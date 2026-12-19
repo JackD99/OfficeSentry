@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime
 
 STALE_DAYS = 90  # an Entra device not seen for this long is probably gone
 NO_SYNC_DAYS = 30  # an Intune device that hasn't checked in for this long isn't getting policy
-BITLOCKER = "BitLockerKey.ReadBasic.All"  # lists which devices have a recovery key saved (added in 2.2)
+BITLOCKER = "BitlockerKey.ReadBasic.All"  # lists which devices have a recovery key saved (added in 2.2)
 LAPS = "DeviceLocalCredential.ReadBasic.All"  # lists which devices back up a local admin password (added in 2.4)
 
 
@@ -161,7 +161,7 @@ def os_label(device: dict) -> str:
 
 def bitlocker_state(snap) -> str | None:
     """How the latest Devices run read the BitLocker recovery key list: "read", "waiting" (the client hasn't
-    approved BitLockerKey.ReadBasic.All yet) or "failed"; None from a run before Office Sentry read it."""
+    approved BitlockerKey.ReadBasic.All yet) or "failed"; None from a run before Office Sentry read it."""
     rows = snap.objects("devices", "bitlocker_status")
     found = rows[0].get("state") if rows and isinstance(rows[0], dict) else None
     return found if isinstance(found, str) else None

@@ -22,7 +22,7 @@ from tests.test_collectors import SKUS
 
 CONFIG = "DeviceManagementConfiguration.Read.All"
 APPS = "DeviceManagementApps.Read.All"
-BITLOCKER = "BitLockerKey.ReadBasic.All"
+BITLOCKER = "BitlockerKey.ReadBasic.All"
 LAPS = "DeviceLocalCredential.ReadBasic.All"
 PIM_GROUPS = "PrivilegedEligibilitySchedule.Read.AzureADGroup"
 
@@ -321,7 +321,7 @@ RECOVERY_KEY = "314159-265358-979323-846264-338327-950288-419716-939937"
 
 
 def test_a_recovery_key_never_reaches_storage_or_output(client, cfg, db, two_tenants):
-    """Keys are never downloadable. The list Office Sentry reads (BitLockerKey.ReadBasic.All) carries no key, and
+    """Keys are never downloadable. The list Office Sentry reads (BitlockerKey.ReadBasic.All) carries no key, and
     even if Microsoft sent one, nothing would keep it: not the stored data, the report or its downloads, the
     support package, or the log."""
     alpha, _ = two_tenants

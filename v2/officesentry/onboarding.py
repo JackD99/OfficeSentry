@@ -697,7 +697,7 @@ CLIENT_WORDS: dict[str, str] = {
     "ReportSettings.Read.All": "Whether your Microsoft 365 usage reports hide people's names.",
     "PrivilegedEligibilitySchedule.Read.AzureADGroup": "Who can activate membership of a group that grants admin "
     "rights (Privileged Identity Management).",
-    "BitLockerKey.ReadBasic.All": "Whether each device has a BitLocker recovery key saved in Entra ID. Never the "
+    "BitlockerKey.ReadBasic.All": "Whether each device has a BitLocker recovery key saved in Entra ID. Never the "
     "key itself.",
     "DeviceManagementConfiguration.Read.All": "Intune configuration and compliance policies, such as firewall, "
     "screen lock and update settings.",

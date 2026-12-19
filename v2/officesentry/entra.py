@@ -63,7 +63,7 @@ GRAPH_PERMISSIONS: dict[str, str] = {
     "TeamsAppInstallation.ReadForTeam.All": "Apps added to each team",
     "ReportSettings.Read.All": "Whether usage reports hide people's names",
     "PrivilegedEligibilitySchedule.Read.AzureADGroup": "Who can activate membership of a privileged group (PIM)",
-    "BitLockerKey.ReadBasic.All": "Whether a device's BitLocker recovery key is saved (never the key)",
+    "BitlockerKey.ReadBasic.All": "Whether a device's BitLocker recovery key is saved (never the key)",
     "DeviceManagementConfiguration.Read.All": "Intune configuration and compliance policies",
     "DeviceManagementApps.Read.All": "Intune app protection policies and managed apps",
     # Added in 2.4 (permission_batch.BATCHES)
@@ -125,6 +125,14 @@ def label(app_id: str, name: str) -> str:
 PERMISSIONS: dict[str, tuple[Resource, str, str]] = {
     label(r.app_id, name): (r, name, why) for r in RESOURCES for name, why in r.permissions.items()
 }
+_BY_LOWER = {name.lower(): name for name in PERMISSIONS}
+
+
+def canonical(name: str) -> str:
+    """``name`` (a label, as ``label`` gives it) spelled as Office Sentry spells it when it's one Office Sentry
+    asks for, else as it is. Microsoft matches permission names without regard to case, and a tenant or an app
+    registration can carry a spelling that differs from the documentation's only in case."""
+    return _BY_LOWER.get((name or "").lower(), name)
 
 
 def admin_consent_url(client_id: str, tenant_ref: str, redirect_uri: str, state: str, cloud: str | None = None) -> str:
@@ -139,13 +147,21 @@ NOT_EVERYWHERE = frozenset(p for c in clouds.CLOUDS.values() for p in c.no_permi
 
 
 def _resource(sp: dict, app_id: str, wanted: dict[str, str]) -> dict:
-    roles = {r["value"]: r["id"] for r in sp.get("appRoles", []) if "Application" in r.get("allowedMemberTypes", [])}
-    missing = sorted(set(wanted) - set(roles) - NOT_EVERYWHERE)
+    # Matched without regard to case, as Microsoft matches them: Graph's own role is BitlockerKey.ReadBasic.All.
+    roles = {
+        (r.get("value") or "").lower(): r["id"]
+        for r in sp.get("appRoles", [])
+        if "Application" in r.get("allowedMemberTypes", [])
+    }
+    everywhere = {p.lower() for p in NOT_EVERYWHERE}
+    missing = sorted(n for n in wanted if n.lower() not in roles and n.lower() not in everywhere)
     if missing:
         raise ValueError(f"{app_id} does not offer these permissions: {', '.join(missing)}")
     return {
         "resourceAppId": app_id,
-        "resourceAccess": [{"id": roles[name], "type": "Role"} for name in sorted(wanted) if name in roles],
+        "resourceAccess": [
+            {"id": roles[name.lower()], "type": "Role"} for name in sorted(wanted) if name.lower() in roles
+        ],
     }
 
 

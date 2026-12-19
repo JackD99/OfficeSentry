@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 from . import store
 from .db import audit, utcnow
-from .entra import PERMISSIONS, SHAREPOINT_APP_ID, label
+from .entra import PERMISSIONS, SHAREPOINT_APP_ID, canonical, label
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,7 @@ BATCHES: tuple[Batch, ...] = (
             "TeamsAppInstallation.ReadForTeam.All",
             "ReportSettings.Read.All",
             "PrivilegedEligibilitySchedule.Read.AzureADGroup",
-            "BitLockerKey.ReadBasic.All",
+            "BitlockerKey.ReadBasic.All",
             "DeviceManagementConfiguration.Read.All",
             "DeviceManagementApps.Read.All",
             label(SHAREPOINT_APP_ID, "Sites.Read.All"),
@@ -76,7 +76,7 @@ ADDS: dict[str, str] = {
     "showing codes without explanation.",
     "PrivilegedEligibilitySchedule.Read.AzureADGroup": "Admin reports include people who can make themselves an "
     "admin through a group (Privileged Identity Management for groups).",
-    "BitLockerKey.ReadBasic.All": "Device reports show whether each computer's BitLocker recovery key is saved, "
+    "BitlockerKey.ReadBasic.All": "Device reports show whether each computer's BitLocker recovery key is saved, "
     "so a locked computer can be recovered.",
     "DeviceManagementConfiguration.Read.All": "Firewall, screen lock and update settings are read from Intune for "
     "the device and Cyber Essentials reports, instead of being typed in.",
@@ -105,8 +105,26 @@ def release_of(permission: str) -> str | None:
     return batch.release if batch else None
 
 
+def normalised(result: dict | None) -> dict:
+    """A connection check's result with every permission spelled as Office Sentry spells it (``canonical``).
+    Checks stored before 2.6.1 spelled ``BitlockerKey.ReadBasic.All`` with a capital L: a client that had
+    granted it was stored with Microsoft's spelling under ``other`` and Office Sentry's under ``missing``, so
+    read as they are they'd say the permission was both waiting and extra until the next check."""
+    r = dict(result or {})
+    if not r.get("permissions_checked"):
+        return r
+    granted = {canonical(p) for p in r.get("granted") or []}
+    other = set()
+    for name in map(canonical, r.get("other") or []):
+        (granted if name in PERMISSIONS else other).add(name)
+    r["granted"] = sorted(granted)
+    r["other"] = sorted(other)
+    r["missing"] = [p for p in dict.fromkeys(map(canonical, r.get("missing") or [])) if p not in granted]
+    return r
+
+
 def _missing(result: dict | None) -> list[str]:
-    r = result or {}
+    r = normalised(result)
     return list(r.get("missing") or []) if r.get("permissions_checked") else []
 
 
@@ -184,7 +202,7 @@ def app_ready(conn, connection, batch: Batch = CURRENT) -> bool:
     ):
         run = store.latest_run(conn, t["id"], "connection")
         rows = store.run_objects(conn, run["id"], "connection") if run else []
-        result = rows[0] if rows else {}
+        result = normalised(rows[0] if rows else {})
         if result.get("permissions_checked") and not set(batch.permissions) - set(result.get("granted") or []):
             return True
     return False

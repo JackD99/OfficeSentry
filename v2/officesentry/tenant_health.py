@@ -415,8 +415,9 @@ def _app_checks(result: dict | None, name: str) -> list[Check]:
     missing = permission_batch.missing_original(result)
     new = permission_batch.waiting(result)
     # What the app asks for in this tenant's cloud: a national cloud may not offer some (clouds.no_permissions).
-    granted = set(result.get("granted") or []) & set(PERMISSIONS)
-    asked = len(granted) + len(result.get("missing") or []) or ALL_PERMISSIONS
+    fixed = permission_batch.normalised(result)
+    granted = set(fixed.get("granted") or []) & set(PERMISSIONS)
+    asked = len(granted) + len(fixed.get("missing") or []) or ALL_PERMISSIONS
     if not result.get("permissions_checked"):
         checks.append(
             Check(
@@ -531,7 +532,7 @@ NOT_EXTRA = {"Exchange.ManageAsAppV2"}
 
 def extra_permissions(result: dict | None) -> list[str]:
     """Permissions the tenant granted the app beyond what Office Sentry asks for."""
-    r = result or {}
+    r = permission_batch.normalised(result)
     return sorted(set(r.get("other") or []) - NOT_EXTRA) if r.get("permissions_checked") else []
 
 
