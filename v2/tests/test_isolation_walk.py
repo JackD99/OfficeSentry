@@ -97,6 +97,7 @@ OTHER_ARGS = {
     "design_id",
     "role_id",
     "ticket_id",
+    "prospect_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
 ROLES = ["analyst", "client", "analyst-by-group", "client-with-group", "client-by-microsoft", "manager"]

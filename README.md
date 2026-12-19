@@ -385,6 +385,16 @@ for. A project drops off by itself once its findings are fixed.
   </tr>
 </table>
 
+<!-- since 2.7.0 -->
+**Check a prospect** does the same groundwork for a company that isn't a client yet. Type its domain (or paste
+its web address or someone's email address) and Office Sentry reads what anyone on the internet can see: whether
+it's on Microsoft 365, whether its people sign in with Microsoft or through another system such as AD FS, who
+receives its mail, and its SPF, DMARC, DKIM, MTA-STS and TLS reporting records. Nothing is read from their tenant
+and nobody there is asked anything. The result is a verdict, what to raise in the meeting with why it matters and
+what you'd do, and what's already good, with a branded PDF to leave behind. It opens from the Clients page and the
+Projects page, for whoever updates projects.
+<!-- /since -->
+
 ### A grade for every client
 
 Every client gets a **grade from A to E**: one letter to put in front of a client, worked out the same way for

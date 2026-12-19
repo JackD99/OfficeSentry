@@ -48,6 +48,7 @@ from . import (
     onboarding,
     people,
     projects,
+    prospects,
     public_demo,
     reporting,
     reports,
@@ -409,6 +410,7 @@ def create_app(cfg: Config | None = None) -> Flask:
     app.register_blueprint(reports.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(projects.bp)
+    app.register_blueprint(prospects.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)

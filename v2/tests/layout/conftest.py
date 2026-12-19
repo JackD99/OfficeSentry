@@ -142,6 +142,9 @@ RESOLVERS = {
         "SELECT id FROM report_plans ORDER BY length(name) DESC LIMIT 1"
     ),
     "design_id": lambda site, browser, page, tenant: site.query("SELECT id FROM report_designs ORDER BY id LIMIT 1"),
+    "prospect_id": lambda site, browser, page, tenant: site.query(
+        "SELECT id FROM prospect_assessments ORDER BY id LIMIT 1"
+    ),
     "period": _period,
 }
 

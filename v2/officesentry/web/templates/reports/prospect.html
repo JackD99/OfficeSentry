@@ -1,0 +1,64 @@
+{#- A prospect check (prospects.Result) as a branded PDF for the sales meeting: the verdict, what to raise, what's
+    already good and what was read. Everything in it is public; the page is prospect.html. -#}
+{% set compact_cover = true %}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set LEVEL = {'high': 'high', 'medium': 'medium', 'low': 'low', 'info': 'low'} %}
+
+{% block doc_title %}Email and Microsoft 365 check{% endblock %}
+{% block client %}{{ result.name }}{% endblock %}
+{% block cover_subtitle %}<div class="client">{{ result.domain }}, from public information</div>{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Prepared by', brand.display_name) }}
+  {{ ui.meta('Checked', row.created_at|day) }}
+  {{ ui.meta('Domain', result.domain) }}
+  {{ ui.meta('On Microsoft 365', 'Yes' if result.on_microsoft_365 else 'No') }}
+{% endblock %}
+{% block cover_status %}{{ ui.verdict(result.verdict) }}{% endblock %}
+
+{% block body %}
+<section class="doc-section" id="summary">
+<h2>At a glance</h2>
+<p class="lede">We looked at what anyone can see about {{ result.domain }}: its public DNS records and the pages Microsoft's sign-in screen reads. Nothing was read from {{ result.name }}'s systems and nobody there was asked anything.</p>
+{% set fix = result.to_fix %}
+{% set serious = fix|selectattr('severity', 'equalto', 'high')|list|length %}
+{% call ui.figures(3) %}
+  {{ ui.figure('To fix', fix|length, (serious ~ ' serious') if serious else ('none serious' if fix else 'nothing found'), 'bad' if serious else ('warn' if fix else 'ok')) }}
+  {{ ui.figure('Microsoft 365', 'Yes' if result.on_microsoft_365 else 'No', 'federated sign-in' if result.federated else ('cloud sign-in' if result.on_microsoft_365 and result.sign_in else '')) }}
+  {{ ui.figure('Mail goes to', result.provider or 'Nowhere', 'by its MX records') }}
+{% endcall %}
+</section>
+
+<section class="doc-section" id="raise">
+<h2>What we found <span class="count">{{ result.points|length }}</span></h2>
+{% if result.points %}
+<p class="section-intro">Most serious first, with why each one matters and what we'd do about it.</p>
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>Severity</th><th>What we found</th><th>Why it matters</th><th>What we'd do</th></tr></thead>
+  <tbody>
+  {% for p in result.points %}<tr class="keep"><td>{% if p.severity == 'info' %}<span class="muted">Note</span>{% else %}{{ ui.sev(LEVEL[p.severity]) }}{% endif %}</td><td><strong>{{ p.title }}</strong>{% for line in p.also %}<div class="small">Also: {{ line }}</div>{% endfor %}<div class="muted small">{{ p.area }}</div></td><td>{{ p.why }}</td><td>{{ p.fix }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>Nothing to raise: {{ result.domain }}'s public set-up looks right.</p>
+{% endif %}
+</section>
+
+{% if result.good %}
+<section class="doc-section keep" id="good">
+<h2>What's already good</h2>
+<ul>{% for line in result.good %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="doc-section keep" id="checked">
+<h2>What we checked</h2>
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>Area</th><th>Result</th><th>What we saw</th></tr></thead>
+  <tbody>
+  {% for area, word, seen, record in result.checked %}<tr><td>{{ area }}</td><td><strong>{{ word }}</strong></td><td>{{ seen|breakable }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="small muted">A full review with {{ result.name }}'s approval also covers sign-in security, admin accounts, devices, sharing and licences, read from Microsoft 365 itself.</p>
+</section>
+{% endblock %}

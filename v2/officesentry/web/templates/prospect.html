@@ -1,0 +1,74 @@
+{#- One prospect check (prospects.Result): the verdict, what to raise, what's good and what was read. While the
+    background worker reads it, a progress box that reloads the page when it's done. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, downloads, csrf %}
+{% from "_progress.html" import progress_script with context %}
+{% set PILL = {'high': ('bad', 'High'), 'medium': ('warn', 'Medium'), 'low': ('', 'Low'), 'info': ('info', 'Note')} %}
+{% block title %}{{ row.company or row.domain }} · Prospect check · Office Sentry{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('prospects.index') }}">Prospect check</a><span>/</span><span>{{ row.domain }}</span></div>
+<div class="page-head"><div><h1>{{ row.company or row.domain }}</h1>
+  <div class="sub">{% if row.company %}{{ row.domain }} · {% endif %}Checked <time title="{{ row.created_at|when }}">{{ row.created_at|ago }}</time> by {{ row.created_by }}, from public DNS and Microsoft's sign-in pages.</div></div>
+  <div class="actions">
+    {% if result and can('export') %}{{ downloads([('PDF', url_for('prospects.pdf', prospect_id=row.id), 'A branded PDF for the sales meeting')]) }}{% endif %}
+    {% if not pending %}<form method="post" action="{{ url_for('prospects.again', prospect_id=row.id) }}" class="inline">{{ csrf() }}<button class="btn" title="Read {{ row.domain }} again; this check stays in the list">{{ icon('refresh') }} Check again</button></form>{% endif %}
+    <form method="post" action="{{ url_for('prospects.delete', prospect_id=row.id) }}" class="inline">{{ csrf() }}<button class="btn ghost" title="Delete this check">Delete</button></form>
+  </div>
+</div>
+
+{% if pending %}
+<section class="card">
+  <div class="progress-box" role="status" data-progress="{{ url_for('prospects.progress', prospect_id=row.id) }}">
+    <strong data-progress-text>Checking {{ row.domain }}…</strong>
+    <progress>Working on it</progress>
+    <p class="small muted m0">{% if worker_running %}It usually takes a few seconds, and this page updates when it's done.{% else %}The background worker isn't running, so this starts as soon as it is.{% endif %}
+      <noscript><a href="{{ url_for('prospects.show', prospect_id=row.id) }}">Refresh</a></noscript></p>
+  </div>
+</section>
+{% elif not result %}
+<div class="callout warn">{{ icon('alert') }}<div><strong>This check didn't finish.</strong><div class="small">Office Sentry couldn't read {{ row.domain }}. Check again in a minute.</div></div></div>
+{% else %}
+{% set v = result.verdict %}
+<div class="callout {{ {'high': 'bad', 'medium': 'warn', 'ok': 'ok'}[v.tone] }}">{{ icon('shield' if v.tone == 'ok' else 'alert') }}<div class="grow"><strong>{{ v.label }}: {{ v.headline }}</strong>{% if v.detail %}<div class="small">Most urgent: {{ v.detail }}</div>{% endif %}</div></div>
+
+<div class="grid-main">
+<section class="card flush">
+  <div class="card-head"><h2>What to raise <span class="count-badge">{{ result.points|length }}</span></h2></div>
+  {% if result.points %}
+  <table class="stack-sm">
+    <thead><tr><th>What we found</th><th>Why it matters</th><th>What we'd do</th></tr></thead>
+    <tbody>
+    {% for p in result.points %}
+    <tr><td><span class="pill {{ PILL[p.severity][0] }}">{{ PILL[p.severity][1] }}</span> <span class="muted small">{{ p.area }}</span><div><strong>{{ p.title }}</strong></div>{% for line in p.also %}<div class="small muted">Also: {{ line }}</div>{% endfor %}</td>
+      <td data-label="Why it matters" class="small">{{ p.why }}</td>
+      <td data-label="What we'd do" class="small">{{ p.fix }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty compact"><p>Nothing to raise: {{ row.domain }}'s public set-up looks right.</p></div>
+  {% endif %}
+</section>
+<div class="stack">
+{% if result.good %}
+<section class="card">
+  <h2>What's already good</h2>
+  <ul class="plain-list">{% for line in result.good %}<li>{{ icon('check') }} {{ line }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card flush">
+  <div class="card-head"><h2>What we checked</h2></div>
+  <table>
+    <tbody>
+    {% for area, word, seen, record in result.checked %}
+    <tr><th scope="row">{{ area }}</th><td><strong>{{ word }}</strong>{% if seen %}<div class="muted small{{ ' mono record' if record }}">{{ seen }}</div>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if result.errors %}<p class="footnote pad">Some lookups didn't answer, so those parts show as not checked: {{ result.errors|join('; ') }}.</p>{% endif %}
+</section>
+</div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if pending %}{{ progress_script() }}{% endif %}{% endblock %}
