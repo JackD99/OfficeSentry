@@ -33,18 +33,20 @@
     var sampleDetails = Array.prototype.slice.call(sample.querySelectorAll('.sample-detail'));
     var sampleJump = sample.querySelector('.sample-jump');
     function selectClient(id, move) {
+      var selected = -1;
+      sampleDetails.forEach(function (detail, i) {
+        var on = detail.id === id;
+        detail.classList.toggle('is-selected', on);
+        if (on) selected = i;
+      });
+      if (selected < 0) return;
       sampleButtons.forEach(function (button) {
-        var on = button.getAttribute('aria-controls') === id;
+        var on = button.getAttribute('aria-controls') === sampleDetails[selected].id;
         button.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
-      sampleDetails.forEach(function (detail) {
-        detail.classList.toggle('is-selected', detail.id === id);
-      });
-      if (sampleJump) sampleJump.setAttribute('href', '#' + id);
-      if (move) {
-        var panel = document.getElementById(id);
-        if (panel) panel.focus({ preventScroll: true });
-      }
+      // Build the jump from the panel index so a DOM attribute never becomes the href.
+      if (sampleJump) sampleJump.setAttribute('href', '#example-' + (selected + 1));
+      if (move) sampleDetails[selected].focus({ preventScroll: true });
     }
     sample.classList.add('js');
     sampleButtons.forEach(function (button) {
