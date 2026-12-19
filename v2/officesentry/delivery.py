@@ -45,6 +45,7 @@ from .mailer import Email, MailError
 from .reports import (
     branding,
     data_reports,
+    defaults,
     designs,
     export,
     findings_report,
@@ -668,7 +669,9 @@ def _attachments(
                 app, "reports/design.html", **designs.context(conn, tenant, row, now, brand=brand, month_end=me)
             )
         else:
-            data = data_reports.to_xlsx(data_reports.build(conn, tenant, key[5:], now), brand=brand)
+            # The team's default view for the report, when it has one (reports/defaults.py).
+            report = views.apply(data_reports.build(conn, tenant, key[5:], now), defaults.view(conn, key[5:]))
+            data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
         files += view_files(app, conn, view_report(conn, tenant, v, now), v, view_stem(v, tenant["name"]), brand)

@@ -70,25 +70,38 @@
    save_action: where the form posts (views.save for a client's report); email: (endpoint, kwargs) of the
    page that emails the current view, given its id as view=, with email_label as its words, or false for
    none (a client's report offers a schedule to whoever manages its emails); empty_note: the words when the
-   person has no views yet. #}
-{% macro saved_views(saved, view_query, key, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='') -%}
+   person has no views yet. team: a detail report's team default (reports.defaults.Chosen), offered to whoever
+   holds settings.manage, or none where reports have no defaults. #}
+{% macro saved_views(saved, view_query, key, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none) -%}
 {% set base = base or request.path %}{% set sep = '&' if '?' in base else '?' %}
 {% set current = saved|selectattr('query', 'equalto', view_query)|first if view_query else none %}
+{% set team_on = team is not none and team.applied %}
+{% set manages = team is not none and can('settings.manage') %}
 {% if email is none %}{% set email = ('email.new_schedule', {'tenant_id': tenant.id}) if tenant and can('emails.manage', tenant.id) else false %}{% endif %}
 <details class="menu" id="views-menu">
-  <summary class="btn sm{{ ' on' if view_query }}" title="Save the filters, columns and sort you use often">{{ icon('eye') }} {{ current.name if current else ('Custom view' if view_query else 'Views') }}</summary>
+  <summary class="btn sm{{ ' on' if view_query }}" title="Save the filters, columns and sort you use often">{{ icon('eye') }} {{ current.name if current else ('Team default' if team_on else ('Custom view' if view_query else 'Views')) }}</summary>
   <div class="menu-panel right">
-    <div class="menu-head"><strong>Saved views</strong>{% if view_query %}<a href="{{ base }}" data-view>Reset</a>{% endif %}</div>
+    <div class="menu-head"><strong>Saved views</strong>{% if view_query %}<a href="{{ base }}{{ (sep ~ 'default=off') if team is not none and team.default }}" data-view>Reset</a>{% endif %}</div>
+    {% if team is not none and team.default %}
+    <div class="view-row{{ ' on' if team_on }}">
+      <a href="{{ base }}" data-view title="The view this report opens on for the whole team">Team default</a>
+      {% if manages %}<form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Remove the team default: the report opens on every row" aria-label="Remove the team default">×</button></form>{% endif %}
+    </div>
+    {% endif %}
     {% for v in saved %}
     <div class="view-row{{ ' on' if current and current.id == v.id }}">
       <a href="{{ base }}{{ sep }}{{ v.query }}" data-view>{{ v.name }}</a>
       <form method="post" action="{{ url_for('views.delete', view_id=v.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Delete this view" aria-label="Delete {{ v.name }}">×</button></form>
     </div>
     {% else %}
-    <p class="muted small m0">{{ empty_note or 'None yet. Filter, sort or hide columns, then save the view here to use it on any client.' }}</p>
+    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort or hide columns, then save the view here to use it on any client.' }}</p>{% endif %}
     {% endfor %}
     {% if current and email %}
     <a class="menu-link small" href="{{ url_for(email[0], view=current.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>
+    {% endif %}
+    {% if manages and view_query and not team_on %}
+    <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+      <button class="link" title="Open this report on this view for the whole team, on every client">{{ icon('check') }} Make this the team's default</button></form>
     {% endif %}
     {% if view_query and not current %}
     <form method="post" action="{{ save_action or url_for('views.save', key=key) }}" class="save-view">{{ csrf() }}

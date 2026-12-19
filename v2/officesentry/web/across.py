@@ -17,6 +17,7 @@ from ..db import audit
 from ..reports import (
     branding,
     data_reports,
+    defaults,
     month_changes,
     our_work,
     over_time,
@@ -228,7 +229,9 @@ def rows_index(key: str):
 def rows(key: str, table: str):
     data = _all_rows(key)
     index = _table_or_404(data, table)
-    view = views.View.parse(request.args)
+    chosen = defaults.chosen(g.db, key, request.args)
+    view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
+    path = request.path + (f"?{defaults.OFF}=off" if chosen.default else "")
     saved = g.db.execute(
         "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
         (g.user["id"], key),
@@ -238,11 +241,12 @@ def rows(key: str, table: str):
         data=data,
         key=key,
         table=table,
-        tv=views.table_view(data.report, index, view, request.path),
+        tv=views.table_view(data.report, index, view, path),
         tables=list(zip(views.table_slugs(data.report), data.report.sections, strict=True)),
         truncated=data.truncated(data.report.sections[index].title),
         max_rows=rollups.MAX_ROWS,
         view_query=view.query(),
+        download_query=view.query() or (f"{defaults.OFF}=off" if chosen.default else ""),
         saved=saved,
         count=len(_tenants_for(key)),
         **_picker(),
@@ -252,7 +256,7 @@ def rows(key: str, table: str):
 def _rows_report(key: str, table: str):
     data = _all_rows(key)
     title = data.report.sections[_table_or_404(data, table)].title
-    return rollups.one_table(data, title, views.View.parse(request.args))
+    return rollups.one_table(data, title, defaults.across_rows(defaults.chosen(g.db, key, request.args).view))
 
 
 @bp.get("/across/<key>/rows/<table>.csv", defaults={"ext": "csv"})
@@ -698,7 +702,7 @@ def data_report_csv(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
-    view = views.View.parse(request.args).with_every_table()
+    view = defaults.chosen(g.db, key, request.args).view.with_every_table()
     report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)

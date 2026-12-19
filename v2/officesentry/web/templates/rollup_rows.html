@@ -20,7 +20,7 @@
     {{ saved_views(saved, view_query, key, save_action=url_for('across.save_rows_view', key=key, table=table),
                    email=('email.new_views', {}) if can('settings.manage') else false, email_label='Email this view to your team',
                    empty_note="None yet. Filter, sort or hide columns, then save the view here. It opens on this page and on each client's own report.") }}
-    {% set q = ('?' ~ view_query) if view_query else '' %}
+    {% set q = ('?' ~ download_query) if download_query else '' %}
     {{ downloads([('PDF', url_for('across.rows_pdf', key=key, table=table) ~ q, 'The rows and columns shown, as a PDF'),
                   ('XLSX', url_for('across.rows_download', key=key, table=table, ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
                   ('CSV', url_for('across.rows_download', key=key, table=table, ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}

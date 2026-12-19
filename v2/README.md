@@ -343,6 +343,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one shown stays, and the page keeps its heading with *Put back*). The PDF, XLSX,
   CSV, saved views, scheduled emails and Every row follow; headline figures still
   count every row.
+- **Team default views**: someone who can manage settings can make the view on
+  screen a report's default for the whole team with *Views → Make this the team's
+  default*. The report then opens on it for every client, and its downloads,
+  scheduled XLSX attachments and Every row follow (Every row without the row
+  limit). *Reset* or `?default=off` shows every row, a link or saved view that
+  names its own view isn't touched, and *Settings → Report defaults* lists and
+  removes them.
 <!-- /since -->
 - **Favourite reports**: *Favourite* on a detail report puts it in your
   favourites, which list first in the "All reports" menu and on the Reports tab

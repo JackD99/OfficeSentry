@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Report defaults · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Report defaults</h2><div class="sub">The view a report opens on for the whole team, on every client: its filters, values left out, columns, sort, first rows and tables left out. Its PDF, downloads and scheduled emails follow it; saved views and headline figures show their own rows.</div></div></div>
+<section class="card flush">
+  {% if rows %}
+  <table class="stack-sm">
+    <thead><tr><th>Report</th><th>Default</th><th class="row-action"></th></tr></thead>
+    <tbody>
+    {% for key, title, query, summary in rows %}
+    <tr>
+      <td>{{ title }}</td>
+      <td data-label="Default">{{ summary }}</td>
+      <td class="row-action" data-label=""><form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty"><h3>No team defaults yet</h3><p>On any client's report, shape the table, then choose <em>Views → Make this the team's default</em>.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -4,15 +4,18 @@ A view is the report page's query string (see ``reports.views``), so it isn't
 tied to a tenant: the same view opens on every tenant the person can see. A
 scheduled email can send one (``delivery.ScheduledView``); it keeps a copy, which
 saving the view again updates.
+
+A detail report can also have a team default view (``reports.defaults``), set
+here by someone with ``settings.manage`` and listed on Settings → Report defaults.
 """
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, flash, g, redirect, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import transaction, utcnow
-from ..reports import data_reports, findings_report, views
-from .access import login_required, safe_next, tenant_or_404
+from ..reports import data_reports, defaults, findings_report, views
+from .access import login_required, needs, safe_next, tenant_or_404
 
 bp = Blueprint("views", __name__)
 
@@ -83,3 +86,46 @@ def delete(view_id: int):
         g.db.execute("DELETE FROM saved_views WHERE id = ?", (view_id,))
     flash(f"Deleted the view “{row['name']}”.", "success")
     return redirect(_back(url_for("reports.overview")))
+
+
+# -- Team default views (reports.defaults) ---------------------------------------------------
+
+
+@bp.get("/admin/report-defaults")
+@needs("settings.manage")
+def defaults_page():
+    """Every detail report with a team default view, and what the default does."""
+    rows = [
+        (key, data_reports.REPORTS[key][0], query, defaults.summary(query))
+        for key, query in defaults.every(g.db).items()
+        if key in data_reports.REPORTS
+    ]
+    rows.sort(key=lambda r: r[1].lower())
+    return render_template("report_defaults.html", rows=rows)
+
+
+@bp.post("/admin/report-defaults/<key>")
+@needs("settings.manage")
+def set_default(key: str):
+    if key not in data_reports.REPORTS:
+        abort(404)
+    with transaction(g.db):
+        query = defaults.store(g.db, key, request.form.get("query", ""), g.user["username"])
+    title = data_reports.REPORTS[key][0]
+    if query:
+        flash(f"{title} now opens on this view for the whole team, on every client.", "success")
+    else:
+        flash("Filter, sort or hide a column first, then make it the team's default.", "error")
+    return redirect(_back(url_for("views.defaults_page")))
+
+
+@bp.post("/admin/report-defaults/<key>/remove")
+@needs("settings.manage")
+def remove_default(key: str):
+    if key not in data_reports.REPORTS:
+        abort(404)
+    with transaction(g.db):
+        removed = defaults.remove(g.db, key, g.user["username"])
+    if removed:
+        flash(f"{data_reports.REPORTS[key][0]} opens on every row again.", "success")
+    return redirect(_back(url_for("views.defaults_page")))
