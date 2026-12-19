@@ -96,11 +96,7 @@ class _DesignLoader(BaseLoader):
         self.inner = inner
 
     def get_source(self, environment, template):
-        if (
-            has_request_context()
-            and not template.startswith("previous/")
-            and appearance.previous()
-        ):
+        if has_request_context() and not template.startswith("previous/") and appearance.previous():
             try:
                 return self.inner.get_source(environment, "previous/" + template)
             except TemplateNotFound:

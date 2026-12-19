@@ -133,9 +133,7 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     login(client, "client")
     page = client.get("/account").get_data(as_text=True)
     assert "Light or dark" in page and 'name="accent"' not in page and 'name="design"' not in page
-    posted = client.post(
-        "/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous"}
-    )
+    posted = client.post("/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous"})
     assert posted.status_code == 302
     row = db.execute("SELECT theme, accent, design FROM users WHERE username = 'client'").fetchone()
     assert (row["theme"], row["accent"], row["design"]) == ("dark", "harbour", "compare")
