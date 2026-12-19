@@ -354,6 +354,13 @@ accountability records) are judged the same way, and so are the **CIS Microsoft 
 questionnaire** packs turn the same data into answers in each form's wording, with a text to complete where
 Microsoft 365 can't answer; one written answer fills every pack.
 
+<!-- since 2.7.0 -->
+For US healthcare clients and their business associates, the **HIPAA Security Rule** pack judges the administrative,
+physical and technical safeguards Microsoft 365 can show (unique accounts, MFA, audit logs, encryption, sharing and
+how mail travels), says which are required and which addressable, and leaves the risk analysis, training,
+contingency plans and business associate agreements as text to complete.
+<!-- /since -->
+
 ![The Evidence page: each pack's verdict, grouped by UK certification, insurance and supplier questionnaires, data protection and frameworks](docs/screenshots/evidence.png)
 
 <table>
