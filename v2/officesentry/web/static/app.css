@@ -72,8 +72,9 @@ td.num { white-space: nowrap; }
 .demo-bar strong { color: var(--text); }
 .demo-bar .btn { flex: none; }
 .demo-design { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.demo-design a { color: var(--text); font-weight: 500; }
-.demo-design a[aria-current="true"] { font-weight: 600; text-decoration: underline; }
+.demo-design a, .demo-design button.link { color: var(--text); font-weight: 500; }
+.demo-design a[aria-current="true"], .demo-design button.link[aria-current="true"] { font-weight: 600; text-decoration: underline; }
+.account .demo-design { margin-top: var(--space-2); }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
@@ -116,9 +117,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
    note. Each tile draws its left and top border a pixel outside itself, and the panel clips them at its edge,
    so only the lines between tiles show however many fit a row. */
 .tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.tile { display: block; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+.tile { display: block; min-width: 0; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
-.tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; }
+.tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; overflow-wrap: anywhere; }
 .tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: break-word; }
 /* Each tile spans three shared rows (label, figure, footnote), so figures line up across a row
    even when one label wraps. */
@@ -801,6 +802,7 @@ a.bar.on .bar-track .gap { fill: var(--accent-soft); }
 /* Sparklines beside headline figures (charts.sparkline): a muted line, the latest point in the accent. */
 .value.has-spark { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-2); }
 .value.has-spark > span { white-space: nowrap; }  /* "68.0 GB" stays on one line; the line drops below instead */
+.value.wordy.has-spark > span { white-space: normal; overflow-wrap: anywhere; }  /* "No one licensed" wraps in a half-width tile */
 svg.spark { flex: none; overflow: visible; }
 .kpi-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--space-0-5); }
 @media (max-width: 640px) { .kpi-cell { flex-direction: row; align-items: center; gap: var(--space-2); } }
@@ -897,7 +899,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .report-main .tiles { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); margin-bottom: var(--space-4); }
 .report-main .tile { padding: var(--space-3) var(--space-3-5); }
 .report-main .tile .value { font-size: var(--fs-2xl); white-space: nowrap; }
-.report-main .tile .value.wordy { white-space: normal; }
+.report-main .tile .value.wordy { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .report-main .tile .value { white-space: normal; } } /* "+3.8 GB a month" wraps in a half-width tile */
 @media (max-width: 1100px) {
   .toolbar.report-title { flex-wrap: wrap; }
@@ -2145,12 +2147,14 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .compare-table { width: 100%; }
 .compare-table td, .compare-table th, .ledger-line .client, .inspect-panel { overflow-wrap: anywhere; }
 .compare-table tr.is-selected td, .ledger-line.is-selected { background: var(--accent-soft); }
+/* Tiny deltas in --ok sit at 4.3:1 on Harbour's selected-row tint; --text keeps 4.5:1. The + or − still says which way. */
+.compare-table tr.is-selected .delta { color: var(--text); }
 .compare-table tr.is-selected .pick .icon, .ledger-line.is-selected .pick .icon { transform: rotate(90deg); }
 .compare-table tr:hover td, .ledger-line:hover { background: var(--surface-2); }
 .compare-table tr.is-selected:hover td, .ledger-line.is-selected:hover { background: var(--accent-soft); }
 .compare-table .pick, .ledger-line .pick { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 38px; }
 .compare-table .pick:hover, .ledger-line .pick:hover, .compare-table .pick:focus-visible, .ledger-line .pick:focus-visible { background: var(--accent-soft); color: var(--text); }
-.inspect-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4) var(--space-5); }
+.inspect-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4) var(--space-5); min-width: 0; }
 .inspect-side { position: static; }
 .inspect-side.is-pinned { position: sticky; top: calc(56px + var(--space-4)); }
 .inspect-panel h2 { margin: 0; overflow-wrap: anywhere; }
@@ -2164,7 +2168,9 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .inspect-facts strong { text-align: right; overflow-wrap: anywhere; }
 .inspect-facts .ok-word { color: var(--ok); font-weight: 600; }
 .inspect-slot > td { padding: 0; background: transparent; }
+.ledger > .inspect-slot { list-style: none; padding: 0 var(--space-4) var(--space-2); }
 .inspect-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.inspect-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .inspect-actions .quiet { color: var(--muted); }
 .inspect-back { display: inline-flex; margin-bottom: var(--space-2); }
 .inspect-inline { display: none; margin: var(--space-3) 0; }

@@ -567,10 +567,10 @@ def account():
 @bp.post("/account/appearance")
 @login_required
 def choose_appearance():
-    """This person's light or dark, and for staff their colour theme and design. Only their own screen changes."""
+    """This person's light or dark, and for staff their colour theme and design. The design stays in this browser."""
     mode = request.form.get("theme", "")
     accent = request.form.get("accent", appearance.theme_of(g.user))
-    design = request.form.get("design", appearance.design_of(g.user))
+    design = request.form.get("design", appearance.cookie_design())
     if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
     if g.user["role"] == "client":
@@ -578,35 +578,27 @@ def choose_appearance():
         design = appearance.DEFAULT_DESIGN
     with transaction(g.db):
         g.db.execute(
-            "UPDATE users SET theme = ?, accent = ?, design = ? WHERE id = ?",
-            (mode, accent, design, g.user["id"]),
+            "UPDATE users SET theme = ?, accent = ? WHERE id = ?",
+            (mode, accent, g.user["id"]),
         )
     flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
-    return redirect(url_for("auth.account") + "#appearance")
+    resp = redirect(url_for("auth.account") + "#appearance")
+    if g.user["role"] != "client":
+        appearance.remember_design(resp, design)
+    return resp
 
 
-@bp.get("/design")
+@bp.post("/design")
 @login_required
 def choose_design():
-    """Switch Previous UI or Compare and inspect. The public demo keeps it in this browser; staff save it."""
-    design = request.args.get("to", "")
+    """Switch Previous UI or Compare and inspect. The choice stays in this browser's cookie."""
+    design = request.form.get("to", "")
     if design not in appearance.DESIGNS:
         abort(400)
-    nxt = safe_next(request.args.get("next"))
+    nxt = safe_next(request.form.get("next"))
     resp = redirect(nxt)
-    if g.get("public_demo"):
-        resp.set_cookie(
-            appearance.COOKIE,
-            design,
-            max_age=365 * 24 * 3600,
-            samesite="Lax",
-            secure=current_app.config["SESSION_COOKIE_SECURE"],
-            httponly=True,
-        )
-        return resp
-    if g.user["role"] != "client":
-        with transaction(g.db):
-            g.db.execute("UPDATE users SET design = ? WHERE id = ?", (design, g.user["id"]))
+    if g.get("public_demo") or g.user["role"] != "client":
+        appearance.remember_design(resp, design)
     return resp
 
 

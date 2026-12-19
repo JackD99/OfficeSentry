@@ -50,7 +50,7 @@
       cell.appendChild(panel);
       slot.appendChild(cell);
     } else {
-      slot = document.createElement('div');
+      slot = document.createElement(row.parentNode && row.parentNode.tagName === 'UL' ? 'li' : 'div');
       slot.className = 'inspect-slot';
       slot.appendChild(panel);
     }

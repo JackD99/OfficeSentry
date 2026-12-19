@@ -1,15 +1,15 @@
 """How the portal looks to each person (Account, Appearance): light, dark or the device's setting, and for
 staff one of the colour themes in ``static/themes.css`` and either the previous UI or Compare and inspect.
-Stored on the person (``users.theme``, ``users.accent``, ``users.design``, migrations 0047 and 0057) and
-drawn by ``base.html`` as ``data-theme``, ``data-accent`` and ``data-design`` on ``<html>``. Only their own
-screen changes: client reports, PDFs and emails never read it. The public demo keeps the design in a
-cookie, because every visitor shares one account."""
+Light or dark and the colour theme are stored on the person (``users.theme``, ``users.accent``, migration
+0047). Previous UI or Compare and inspect is kept in this browser's cookie, for signed-in staff and for the
+public demo. ``base.html`` draws ``data-theme``, ``data-accent`` and ``data-design`` on ``<html>``. Only
+their own screen changes: client reports, PDFs and emails never read it."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from flask import g, has_request_context, request
+from flask import current_app, g, has_request_context, request
 
 # Light or dark: "system" follows the device (no data-theme, so tokens.css's media query decides).
 MODES = {
@@ -37,6 +37,7 @@ DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"
 DEFAULT_DESIGN = "compare"
 COOKIE = "officesentry_design"
+COOKIE_MAX_AGE = 365 * 24 * 3600
 
 
 @dataclass(frozen=True)
@@ -56,15 +57,10 @@ def theme_of(user) -> str:
     return value if value in THEMES else DEFAULT_THEME
 
 
-def design_of(user) -> str:
-    value = _get(user, "design")
-    return value if value in DESIGNS else DEFAULT_DESIGN
-
-
 def look(user) -> Look:
     """What ``base.html`` puts on ``<html>`` for this person: nothing for the defaults or nobody signed in.
     Colour themes and the design switch are for staff; a client account keeps the portal's own colours
-    and Compare and inspect. The public demo reads the design from this browser's cookie."""
+    and Compare and inspect. Staff and the public demo read the design from this browser's cookie."""
     if user is None:
         return Look("", "")
     mode = mode_of(user)
@@ -73,7 +69,7 @@ def look(user) -> Look:
     return Look(
         "" if mode == DEFAULT_MODE else mode,
         "" if accent == DEFAULT_THEME else accent,
-        _design_for(user, staff),
+        cookie_design() if staff else DEFAULT_DESIGN,
     )
 
 
@@ -95,12 +91,17 @@ def cookie_design() -> str:
     return value if value in DESIGNS else DEFAULT_DESIGN
 
 
-def _design_for(user, staff: bool) -> str:
-    if not staff:
-        return DEFAULT_DESIGN
-    if has_request_context() and g.get("public_demo"):
-        return cookie_design()
-    return design_of(user)
+def remember_design(response, design: str):
+    """Keep Previous UI or Compare and inspect in this browser. The cookie is not a sign-in."""
+    response.set_cookie(
+        COOKIE,
+        design if design in DESIGNS else DEFAULT_DESIGN,
+        max_age=COOKIE_MAX_AGE,
+        samesite="Lax",
+        secure=current_app.config["SESSION_COOKIE_SECURE"],
+        httponly=True,
+    )
+    return response
 
 
 def _get(user, column: str) -> str:

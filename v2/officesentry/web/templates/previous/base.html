@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon, csrf %}
+{% from "_macros.html" import icon, csrf, design_switch with context %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
 <html lang="en" data-design="previous"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
@@ -94,6 +94,7 @@
   <span class="name">Demo visitor</span>
   <span class="role">guest</span>
   {% if public_demo_link %}<div class="links"><a href="{{ public_demo_link }}">{{ icon('external', 'fold-icon') }}<span>Back to the website</span></a></div>{% endif %}
+  {{ design_switch(request.full_path) }}
 </div>
 {% else %}
 <div class="account">
@@ -103,6 +104,7 @@
     <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
     <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
   </div>
+  {% if current_user.role != 'client' %}{{ design_switch(request.full_path) }}{% endif %}
 </div>
 {% endif %}
 {%- endmacro %}
@@ -145,10 +147,7 @@
     </details>
     {% if public_demo %}<div class="demo-bar" role="note"><span class="grow"><strong>You're in the demo.</strong>
       Three fictional clients with made-up people. Look around freely: nothing can be changed, and it all resets every night.</span>
-      <nav class="demo-design" aria-label="Design">
-        <a href="{{ url_for('auth.choose_design', to='previous', next=request.full_path) }}"{% if look.design == 'previous' %} aria-current="true"{% endif %}>Previous UI</a>
-        <a href="{{ url_for('auth.choose_design', to='compare', next=request.full_path) }}"{% if look.design == 'compare' %} aria-current="true"{% endif %}>Compare and inspect</a>
-      </nav>
+      {{ design_switch(request.full_path) }}
       {%- if public_demo_link %}<a class="btn sm primary" href="{{ public_demo_link }}">Get Office Sentry</a>{% endif %}</div>{% endif %}
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>

@@ -1,7 +1,8 @@
 """The public demo site: anyone can look around, nobody can change anything.
 
 Every visitor without a session is the demo user, and every request that isn't a
-GET, HEAD or OPTIONS is refused with a plain message. It takes two switches, so
+GET, HEAD or OPTIONS is refused with a plain message, except the design switch,
+which only sets this browser's cookie. It takes two switches, so
 one wrong setting can't open up a real portal:
 
 * ``OFFICESENTRY_PUBLIC_DEMO=1`` in the environment, and
@@ -23,6 +24,8 @@ MARKER = "public_demo"
 USERNAME = "demo"
 ROLES = ("analyst", "client")  # never "admin"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+# The design switch only sets this browser's cookie; it does not change the shared demo account.
+ALLOWED_POST = frozenset({"auth.choose_design"})
 NOTICE = (
     "This is the demo, so nothing can be changed here. Install Office Sentry to try it on your own clients' tenants."
 )
@@ -66,6 +69,8 @@ def refuse_changes():
     from .access import safe_next  # access imports this module
 
     if not g.get("public_demo") or request.method in SAFE_METHODS:
+        return None
+    if request.endpoint in ALLOWED_POST:
         return None
     if request.headers.get("X-Requested-With") or request.accept_mimetypes.best == "application/json":
         return jsonify(ok=False, error=NOTICE), 403

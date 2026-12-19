@@ -116,6 +116,11 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     assert "Fold the menu" in page and "app-previous.css" in page and "Compare clients" not in page
     account = client.get("/account").get_data(as_text=True)
     assert 'value="previous" checked' in account and 'value="bottle" checked' in account
+    switched = client.post("/design", data={"to": "compare", "next": "/"})
+    assert switched.status_code == 302 and switched.headers["Location"] == "/"
+    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
+    row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
+    assert (row["theme"], row["accent"]) == ("light", "bottle")
 
 
 def test_nonsense_is_refused(client, db):
@@ -135,8 +140,10 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     assert "Light or dark" in page and 'name="accent"' not in page and 'name="design"' not in page
     posted = client.post("/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous"})
     assert posted.status_code == 302
-    row = db.execute("SELECT theme, accent, design FROM users WHERE username = 'client'").fetchone()
-    assert (row["theme"], row["accent"], row["design"]) == ("dark", "harbour", "compare")
+    row = db.execute("SELECT theme, accent FROM users WHERE username = 'client'").fetchone()
+    assert (row["theme"], row["accent"]) == ("dark", "harbour")
+    assert client.post("/design", data={"to": "previous", "next": "/"}).status_code == 302
+    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
     page = client.get("/account").get_data(as_text=True)
     assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page and 'data-design="compare"' in page
 
@@ -153,5 +160,5 @@ def test_look_for_nobody_and_for_old_rows():
     assert appearance.look({"role": "admin", "theme": "system", "accent": "green"}) == appearance.Look("", "")
     assert appearance.theme_of({"accent": "green"}) == "harbour"
     assert appearance.look({"role": "admin", "theme": "dark", "accent": "bottle"}) == appearance.Look("dark", "bottle")
-    assert appearance.look({"role": "admin", "design": "previous"}) == appearance.Look("", "", "previous")
-    assert appearance.look({"role": "client", "design": "previous"}) == appearance.Look("", "")
+    assert appearance.look({"role": "admin"}) == appearance.Look("", "")
+    assert appearance.look({"role": "client"}) == appearance.Look("", "")

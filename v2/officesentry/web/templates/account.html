@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ts, csrf %}
+{% from "_macros.html" import ts, csrf, design_switch with context %}
 {% block title %}Account · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Account</h1>
@@ -134,17 +134,14 @@
     {% endfor %}
     </fieldset>
     {% endif %}
-    {% if public_demo and designs %}
-    <p class="footnote">This demo keeps the design in this browser. Colour and light or dark stay as they are.</p>
-    <p class="demo-design">
-      <a href="{{ url_for('auth.choose_design', to='compare', next=url_for('auth.account') ~ '#appearance') }}">Compare and inspect</a>
-      ·
-      <a href="{{ url_for('auth.choose_design', to='previous', next=url_for('auth.account') ~ '#appearance') }}">Previous UI</a>
-    </p>
-    {% else %}
+    {% if not public_demo %}
     <div class="form-actions"><button class="primary">Save</button></div>
     {% endif %}
   </form>
+  {% if public_demo and designs %}
+  <p class="footnote">This demo keeps the design in this browser. Colour and light or dark stay as they are.</p>
+  {{ design_switch(url_for('auth.account') ~ '#appearance') }}
+  {% endif %}
 </section>
 
 <section class="card flush">
