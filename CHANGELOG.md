@@ -198,6 +198,8 @@ each ticket. There is no migration 50 or 53.
   published for the versions before them. Pillow is what draws the charts and images in PDF reports.
 - dnspython 2.9.2 (from 2.9.0), past the advisory published for 2.9.0. It looks up each client domain's SPF,
   DMARC, DKIM and MX records.
+- The image runs Python 3.12.16 (from 3.12.15) and takes Debian's security updates as it's built, so it ships
+  OpenSSL, zlib and apt past the advisories published for the versions in the previous base image.
 
 ## [2.5.0] - 2026-10-17
 
