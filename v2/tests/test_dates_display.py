@@ -79,6 +79,24 @@ def test_display_for_reads_settings(db):
     assert formatting.display_for(db) == Display("UTC", "uk")  # never a broken page over a bad row
 
 
+@pytest.mark.parametrize(
+    "display, today, older, full",
+    [
+        (Display("Europe/London"), "06:41", "9 Oct", "Fri 16 Oct 2026, 06:41 BST"),
+        (Display("America/New_York", "us"), "1:41 AM", "Oct 8", "Fri Oct 16, 2026, 1:41 AM EDT"),
+        (Display("UTC", "iso"), "05:41", "10-08", "Fri 2026-10-16 05:41 UTC"),
+    ],
+)
+def test_todays_ledger_follows_the_zone_and_style(display, today, older, full):
+    from officesentry.web.home import _zone, stamp
+
+    now = datetime.fromisoformat("2026-10-16T12:00:00+00:00")
+    with using(display):
+        zone = _zone()  # the zone picked under Branding, not only the server's
+        assert stamp(datetime.fromisoformat("2026-10-16T05:41:00+00:00"), now, zone) == (today, full)
+        assert stamp(datetime.fromisoformat("2026-10-08T23:30:00+00:00"), now, zone)[0] == older
+
+
 def test_admin_picks_a_zone_and_style(client, db):
     make_user(db, "admin", all_tenants=True)
     login(client, "admin")
