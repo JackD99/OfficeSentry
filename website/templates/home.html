@@ -4,7 +4,7 @@
 {% set s = shots[name] %}<img class="{{ cls }}" src="{{ s.src }}" width="{{ s.w }}" height="{{ s.h }}" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
 {%- endmacro -%}
 {%- macro window(name, alt, eager=false) -%}
-<figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>{{ shot(name, alt, eager=eager) }}</figure>
+<a class="window" href="{{ shots[name].src }}">{{ shot(name, alt, eager=eager) }}<span class="sr-only"> (full size)</span></a>
 {%- endmacro -%}
 {%- macro check() -%}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{%- endmacro -%}
 {#- The icons a "What's new" item can name (WHATS_NEW in build.py). -#}
@@ -26,18 +26,21 @@
 <section class="hero">
   <div class="wrap hero-inner">
     <div class="hero-copy">
-      {% if whats_new %}<a class="hero-chip" href="#whats-new"><span>{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</span> <b>{{ whats_new.chip }}</b></a>{% endif %}
       <p class="eyebrow">{{ "Free and open source" if source_public else "Free software" }} · Built for MSPs</p>
-      <h1>Microsoft 365 reports for every client, without the busywork</h1>
-      <p class="lead">Office Sentry reads each client's Microsoft 365 tenant every night, keeps the history and turns it into the reports you actually send: a branded monthly review, client reports you design yourself, evidence for Cyber Essentials and insurance forms, 57 detail reports, a page for every person, mailbox, group and site, a view across every client and what changed since last month.</p>
+      <h1>Review Microsoft 365 across your clients.</h1>
+      <p class="lead">Compare security findings and licence costs, then turn the results into a monthly report in your own branding.</p>
       <div class="actions">
-        <a class="btn primary lg" href="{{ demo_url }}">Try the live demo</a>
+        <a class="btn primary lg" href="{{ demo_url }}">Try the live demo <span aria-hidden="true">↗</span></a>
         {% if contact and not source_public %}<a class="btn lg" href="{{ contact }}">Ask for early access</a>
-        {% else %}<a class="btn lg" href="/docs/quick-start/">Install it</a>{% endif %}
+        {% else %}<a class="btn lg" href="/docs/quick-start/">Quick start</a>{% endif %}
       </div>
-      <p class="hero-note">No sign-up. The demo has three fictional clients and resets every night.</p>
+      <p class="hero-note">Read-only demo · Three fictional clients · No sign-up</p>
+      {% if whats_new %}<a class="hero-chip" href="#whats-new"><span>{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</span> <b>{{ whats_new.chip }}</b></a>{% endif %}
     </div>
-    <div class="hero-shot">{{ window('tenant-overview', "A client's overview: key figures, what needs attention and what changed since last month", eager=true) }}</div>
+    <figure class="hero-shot">
+      {{ window('pdf-review', 'The branded monthly review for Fabrikam Dental Group, made from fictional demo data', eager=true) }}
+      <figcaption>Branded monthly review · fictional demo data</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -51,18 +54,29 @@
     <div class="pillar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       <h2>Keeps the history</h2>
-      <p>Each day's results are kept for a month and each month's for a year, or longer, so you can see what changed, when, and whether it got better.</p>
+      <p>Compare daily results for a month and monthly results for a year, or keep them longer.</p>
     </div>
     <div class="pillar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
       <h2>Every client side by side</h2>
-      <p>Compare any report across all your clients, worst first, and open the rows behind any figure.</p>
+      <p>Compare a report across all your clients, then open the rows behind a figure.</p>
     </div>
     <div class="pillar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>
       <h2>Your brand, plain English</h2>
       <p>Reports carry your logo and colours and explain findings in words a client understands.</p>
     </div>
+  </div>
+</section>
+
+<section class="compare-clients" id="compare-clients">
+  <div class="wrap compare-clients-inner">
+    <header class="section-head left">
+      <p class="eyebrow">Compare clients</p>
+      <h2>See every client, then inspect one</h2>
+      <p>The same fictional figures as the published monthly review. Open a client to see its findings.</p>
+    </header>
+    {% include "_client_example.html" %}
   </div>
 </section>
 
@@ -129,12 +143,15 @@
         <h3>Every client at once, and what changed</h3>
         <p><strong>Clients</strong> puts every client side by side, worst first, and its menu compares any report across every client, one row each. <strong>What changed</strong> lists the month's changes, most important first: new and fixed findings, admins, accounts, Conditional Access, forwarding, apps and devices.</p>
         <ul class="ticks">
-          <li>{{ check() }}Every figure is clickable</li>
+          <li>{{ check() }}Open a client's overview to see which findings need attention</li>
           <li>{{ check() }}A row-by-row comparison of every detail report</li>
         </ul>
         <a class="more" href="/examples/what-changed-all-clients.pdf">Open the What changed PDF</a>
       </div>
-      <div class="feature-media">{{ window('all-tenants', "Clients, with MFA coverage picked: one report for every client") }}</div>
+      <div class="feature-media">
+        {{ window('all-tenants', "Clients, with MFA coverage picked: one report for every client") }}
+        <a class="more" href="{{ shots['tenant-overview'].src }}">See one client's overview</a>
+      </div>
     </article>
 
     <article class="feature">
@@ -301,7 +318,7 @@
   </div>
 </section>
 
-<section class="examples">
+<section class="examples" id="examples">
   <div class="wrap">
     <header class="section-head">
       <p class="eyebrow">Example reports</p>
@@ -319,9 +336,9 @@
 <section class="compare" id="compare">
   <div class="wrap">
     <header class="section-head">
-      <p class="eyebrow">Instead of a paid tool?</p>
-      <h2>How it compares</h2>
-      <p>Office Sentry reports and never changes a tenant, so it replaces the reporting you'd pay for and sits beside the tools that manage.</p>
+      <p class="eyebrow">Compare reporting tools</p>
+      <h2>Which tool fits the job?</h2>
+      <p>Office Sentry reports on Microsoft 365 without changing a tenant. Keep a management tool alongside it to make changes.</p>
     </header>
     <ul class="compare-grid">
       <li><a href="/docs/compare/"><strong>Microsoft's admin centres</strong> <span>One tenant at a time, with 30 days of logs. Office Sentry puts every client side by side and keeps the history.</span></a></li>
