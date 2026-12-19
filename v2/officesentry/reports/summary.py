@@ -177,7 +177,7 @@ def monthly(report) -> ExecSummary:
             paragraphs.append(
                 f"{plural(report.licences.wasted_units, 'unused licence')} "
                 f"{'is' if report.licences.wasted_units == 1 else 'are'} not priced, so the monthly waste "
-                "isn't shown as £0."
+                "isn't shown as zero."
             )
     if report.unavailable:
         paragraphs.append(

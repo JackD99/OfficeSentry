@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import UTC, datetime
 
 from officesentry import findings, month_end, store
@@ -9,7 +11,7 @@ from officesentry.changes import admin_changes
 from officesentry.checks.identity import unread_admin_role_groups
 from officesentry.grades import BY_KEY, grade
 from officesentry.licences import licence_summary
-from officesentry.reports import evidence, questionnaires, schemes, summary
+from officesentry.reports import evidence, questionnaires, schemes, summary, tables
 from officesentry.reports.evidence_base import NOT_KNOWN
 from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
@@ -239,6 +241,17 @@ def test_failed_run_metrics_do_not_replace_the_published_figure(db, two_tenants)
     assert TenantSnapshot(db, _tenant(db, alpha)).metric("mfa.registered_pct") == published
     history = store.metric_history(db, alpha, "mfa.registered_pct")
     assert any(row["value"] == 10.0 for row in history)
+
+
+# -- 4. Across-client rows ----------------------------------------------------------------
+
+
+def test_a_cut_csv_says_so_in_one_cell():
+    """The cut notice's commas (10,000) don't split it across cells, and the table follows it."""
+    notice = "Only the first 10,000 of 12,345 matching rows are included. Open each client's own report for the rest."
+    body = tables.to_csv(tables.Table("Widgets", ["Client", "Widget"], [["Alpha Ltd", "w1"]]), notice=notice)
+    rows = list(csv.reader(io.StringIO(body.decode("utf-8-sig"))))
+    assert rows == [[notice], ["Client", "Widget"], ["Alpha Ltd", "w1"]]
 
 
 # -- 5. Money and MFA figures -------------------------------------------------------------

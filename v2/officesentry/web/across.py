@@ -270,9 +270,7 @@ def rows_download(key: str, table: str, ext: str):
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}")
     filename = _across_name(key, table)
     if ext == "csv":
-        body = tables.to_csv(data_reports.section_table(report.sections[0]))
-        if report.notice:
-            body = ("\ufeff" + report.notice + "\r\n" + body.decode("utf-8-sig")).encode("utf-8")
+        body = tables.to_csv(data_reports.section_table(report.sections[0]), notice=report.notice or "")
         return file_response(body, filename, ext)
     return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), filename, ext)
 
