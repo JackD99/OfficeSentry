@@ -173,7 +173,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
 | `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each. | `DeviceManagementManagedDevices.Read.All` |
-| `devices` | Devices | Devices registered or joined to Entra ID, which have a BitLocker recovery key saved and which back up a local admin password with Windows LAPS, and Intune compliance, encryption and check-in for managed devices (needs Intune). | `Directory.Read.All`, `DeviceManagementManagedDevices.Read.All`, `BitLockerKey.ReadBasic.All`, `DeviceLocalCredential.ReadBasic.All` |
+| `devices` | Devices | Devices registered or joined to Entra ID, which have a BitLocker recovery key saved and which back up a local admin password with Windows LAPS, and Intune compliance, encryption and check-in for managed devices (needs Intune). | `Directory.Read.All`, `DeviceManagementManagedDevices.Read.All`, `BitlockerKey.ReadBasic.All`, `DeviceLocalCredential.ReadBasic.All` |
 | `directory_sync` | Directory sync | Whether accounts are synced from on-premises Active Directory, when directory and password hash sync last ran, and how each domain signs in and how often its passwords expire. | `Organization.Read.All`, `Directory.Read.All` |
 | `distribution_lists` | Distribution lists | Every distribution list, its owners and members, and how much mail it gets (needs Global Reader). | `Exchange.ManageAsApp` |
 | `domain_health` | Email domains | SPF, DMARC, DKIM, MTA-STS and TLS-RPT for each verified domain, checked in public DNS. | none |
@@ -279,7 +279,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
 | `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection` |
 | `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `sign_ins`, `users` |
-| `BitLockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
+| `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
 | `ChannelMember.Read.All` | Microsoft Graph | Who is in each private and shared channel, guests included | `teams` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |

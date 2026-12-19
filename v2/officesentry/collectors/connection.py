@@ -18,7 +18,7 @@ client's admin, from the instructions shown.
 from __future__ import annotations
 
 from .. import clouds, permission_batch, store
-from ..entra import PERMISSIONS, label
+from ..entra import PERMISSIONS, canonical, label
 from ..graph import PermissionMissing
 from ..text import plural
 from .base import Collector, RunContext, register
@@ -112,7 +112,7 @@ class ConnectionHealth(Collector):
             name = names.get(a.get("appRoleId"))
             if not name:
                 continue
-            name = label(resource.get("appId") or "", name)
+            name = canonical(label(resource.get("appId") or "", name))
             if name in PERMISSIONS:
                 granted.add(name)
             else:
@@ -180,10 +180,10 @@ def _last_result(ctx: RunContext) -> dict:
 
 def granted(ctx: RunContext, permission: str) -> bool | None:
     """Whether the tenant granted ``permission``, from the last connection check (None when not known)."""
-    result = _last_result(ctx)
+    result = permission_batch.normalised(_last_result(ctx))
     if not result.get("permissions_checked"):
         return None
-    return permission in (result.get("granted") or [])
+    return canonical(permission) in result["granted"]
 
 
 def awaiting(ctx: RunContext, *permissions: str) -> list[str]:

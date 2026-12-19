@@ -2,7 +2,7 @@
 have a BitLocker recovery key saved in Entra ID (never the key itself), and which back up a local admin password
 with Windows LAPS (never the password).
 
-The recovery key list needs BitLockerKey.ReadBasic.All, added in Office Sentry 2.2, and the LAPS list
+The recovery key list needs BitlockerKey.ReadBasic.All, added in Office Sentry 2.2, and the LAPS list
 DeviceLocalCredential.ReadBasic.All, added in 2.4 (``permission_batch``): until the client approves one, its
 part is skipped and stored as waiting, so the run doesn't fail."""
 

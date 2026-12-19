@@ -6,6 +6,7 @@ registration in the MSP's own tenant, and the sign-in service for the update wiz
 """
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import jwt
@@ -20,6 +21,7 @@ from officesentry.entra import (
     PERMISSIONS,
     SHAREPOINT_APP_ID,
     merged_resource_access,
+    required_resource_access,
     update_app_permissions,
 )
 from officesentry.graph import GraphClient
@@ -72,7 +74,7 @@ def test_the_batches_hold_the_permissions_other_work_asked_for():
         "TeamsAppInstallation.ReadForTeam.All",
         "ReportSettings.Read.All",
         "PrivilegedEligibilitySchedule.Read.AzureADGroup",
-        "BitLockerKey.ReadBasic.All",
+        "BitlockerKey.ReadBasic.All",
         "DeviceManagementConfiguration.Read.All",
         "DeviceManagementApps.Read.All",
         "SharePoint Sites.Read.All",
@@ -222,13 +224,13 @@ def test_whats_new_page_and_pdf(client, db, two_tenants):
 
 def test_a_client_behind_on_two_batches_is_asked_for_both(client, db, two_tenants):
     alpha, _ = two_tenants
-    _check(db, alpha, missing=("BitLockerKey.ReadBasic.All", "SecurityAlert.Read.All", "ServiceHealth.Read.All"))
+    _check(db, alpha, missing=("BitlockerKey.ReadBasic.All", "SecurityAlert.Read.All", "ServiceHealth.Read.All"))
     health = tenant_health.assess(db, store.get_tenant(db, alpha))
     assert "3 new permissions from Office Sentry 2.2 and 2.4" in health.check("permissions").summary
     assert permission_batch.releases(["ServiceHealth.Read.All"]) == "2.4"
     items = permission_batch.items(onboarding.CLIENT_WORDS, only=health.waiting)
     assert [i.permission for i in items] == [
-        "BitLockerKey.ReadBasic.All",
+        "BitlockerKey.ReadBasic.All",
         "SecurityAlert.Read.All",
         "ServiceHealth.Read.All",
     ]
@@ -236,16 +238,15 @@ def test_a_client_behind_on_two_batches_is_asked_for_both(client, db, two_tenant
     _admin(client, db)
     page = client.get(f"/admin/onboarding/{alpha}").get_data(as_text=True)
     assert "Office Sentry 2.6 asks for 3 new read-only permissions" in page
-    assert "BitLockerKey.ReadBasic.All" in page and "ServiceHealth.Read.All" in page
+    assert "BitlockerKey.ReadBasic.All" in page and "ServiceHealth.Read.All" in page
     assert "DeviceLocalCredential.ReadBasic.All" not in page  # approved already
-    text = permission_batch.waiting_text("Alpha Ltd", ["BitLockerKey.ReadBasic.All", "SecurityAlert.Read.All"])
+    text = permission_batch.waiting_text("Alpha Ltd", ["BitlockerKey.ReadBasic.All", "SecurityAlert.Read.All"])
     assert "added in Office Sentry 2.2 and 2.4" in text
 
 
 def test_a_cloud_without_defender_isnt_asked_for_it(db, two_tenants):
     """Microsoft 365 operated by 21Vianet has no Defender alerts or incidents in Graph: the app there doesn't
     ask for them, so the connection check doesn't count them as waiting."""
-    from officesentry.entra import required_resource_access
 
     alpha, _ = two_tenants
     db.execute("UPDATE tenants SET cloud = 'china' WHERE id = ?", (alpha,))
@@ -256,8 +257,8 @@ def test_a_cloud_without_defender_isnt_asked_for_it(db, two_tenants):
     sp = {"appRoles": [{"id": f"id-{n}", "value": n, "allowedMemberTypes": ["Application"]} for n in offered]}
     asked = {a["id"] for a in required_resource_access(sp)[0]["resourceAccess"]}
     assert asked == {f"id-{n}" for n in offered}
-    with pytest.raises(ValueError, match="BitLockerKey"):  # anything else missing is still an error
-        required_resource_access({"appRoles": [r for r in sp["appRoles"] if "BitLocker" not in r["value"]]})
+    with pytest.raises(ValueError, match="BitlockerKey"):  # anything else missing is still an error
+        required_resource_access({"appRoles": [r for r in sp["appRoles"] if "Bitlocker" not in r["value"]]})
 
 
 def test_the_app_is_ready_once_a_client_has_granted_the_whole_batch(db, two_tenants, connection_id):
@@ -318,6 +319,64 @@ ORIGINAL = [
     {"resourceAppId": GRAPH_APP_ID, "resourceAccess": [{"id": "graph-User.Read.All", "type": "Role"}]},
     {"resourceAppId": "custom-api", "resourceAccess": [{"id": "x", "type": "Scope"}]},  # added by hand: kept
 ]
+
+
+def _recorded_graph_roles() -> list[dict]:
+    """Microsoft Graph's own application roles, as the test tenant answered (the live recording)."""
+    recording = json.loads((Path(__file__).parent / "fixtures" / "live_tenant.json").read_text(encoding="utf-8"))
+    for entry in recording["entries"]:
+        body = json.loads(entry["body"]) if isinstance(entry["body"], str) else entry["body"]
+        if isinstance(body, dict) and body.get("appId") == GRAPH_APP_ID and body.get("appRoles"):
+            return body["appRoles"]
+    raise AssertionError("the recording has no Microsoft Graph service principal")
+
+
+def test_every_permission_is_spelled_as_microsoft_graph_offers_it():
+    """Issue #238: the app asked for BitLockerKey.ReadBasic.All, which Graph spells BitlockerKey.ReadBasic.All, so
+    creating the app stopped. Checked against Graph's real roles, not ones made from Office Sentry's own names."""
+    roles = _recorded_graph_roles()
+    offered = {r["value"] for r in roles if "Application" in r.get("allowedMemberTypes", [])}
+    assert [p for p in GRAPH_PERMISSIONS if p not in offered] == []
+    asked = {a["id"] for a in required_resource_access({"appRoles": roles})[0]["resourceAccess"]}
+    assert next(r["id"] for r in roles if r["value"] == "BitlockerKey.ReadBasic.All") in asked
+    assert len(asked) == len(GRAPH_PERMISSIONS)
+
+
+def test_a_permission_spelled_in_another_case_is_the_same_permission(db, two_tenants, monkeypatch):
+    """Microsoft matches permission names without regard to case: one spelled differently is still asked for,
+    and once granted it is neither waiting nor extra."""
+    from tests import graphdata
+
+    roles = [
+        dict(r, value="BITLOCKERKEY.READBASIC.ALL") if r["value"] == "BitlockerKey.ReadBasic.All" else r
+        for r in graphdata.RESOURCE_APP_ROLES["sp-graph"]["appRoles"]
+    ]
+    monkeypatch.setitem(graphdata.RESOURCE_APP_ROLES, "sp-graph", dict(graphdata.RESOURCE_APP_ROLES["sp-graph"]))
+    monkeypatch.setitem(graphdata.RESOURCE_APP_ROLES["sp-graph"], "appRoles", roles)
+    alpha, _ = two_tenants
+    _, result = _check(db, alpha)
+    assert "BitlockerKey.ReadBasic.All" in result["granted"]
+    assert not any("bitlocker" in p.lower() for p in result["other"] + result["missing"])
+    health = tenant_health.assess(db, store.get_tenant(db, alpha))
+    assert health.waiting == [] and tenant_health.extra_permissions(result) == []
+    sp = {"appRoles": [dict(r, allowedMemberTypes=["Application"]) for r in roles]}
+    assert len(required_resource_access(sp)[0]["resourceAccess"]) == len(GRAPH_PERMISSIONS)
+
+
+def test_a_check_stored_with_the_old_spelling_reads_as_granted():
+    """A connection check stored before the fix kept the client's grant under Microsoft's spelling as extra and
+    Office Sentry's as waiting; read now, it's granted and nothing else."""
+    stored = {
+        "permissions_checked": True,
+        "granted": ["User.Read.All"],
+        "missing": ["BitLockerKey.ReadBasic.All", "SecurityAlert.Read.All"],
+        "other": ["BitlockerKey.ReadBasic.All", "Exchange.ManageAsAppV2", "Mail.Read"],
+    }
+    assert permission_batch.waiting(stored) == ["SecurityAlert.Read.All"]
+    assert permission_batch.missing_original(stored) == []
+    assert tenant_health.extra_permissions(stored) == ["Mail.Read"]
+    assert permission_batch.normalised(stored)["granted"] == ["BitlockerKey.ReadBasic.All", "User.Read.All"]
+    assert permission_batch.normalised({"permissions_checked": False}) == {"permissions_checked": False}
 
 
 def test_merge_adds_what_is_missing_and_keeps_the_rest():
