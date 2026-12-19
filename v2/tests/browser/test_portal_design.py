@@ -41,6 +41,29 @@ def test_client_search_in_both_tables_and_past_show_all(browser, cfg, db, connec
             expect(table.locator("tr.is-selected")).to_be_visible()
 
 
+def test_across_report_figures_follow_the_selected_client(browser, site):
+    server, _, passwords = site
+    with browser.new_context(viewport={"width": 1366, "height": 768}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(server.url + "/across/mfa")
+        table = page.locator("#compare-table")
+        labels = page.locator("#rollup-table thead button").all_text_contents()[1:]
+        assert "Fully protected" in labels
+        expect(table.locator("thead th")).to_have_text(["Client", *labels, "Inspect"])
+        for width, index in ((1366, 1), (390, 0)):
+            page.set_viewport_size({"width": width, "height": 768})
+            row = table.locator("tbody tr[data-inspect]").nth(index)
+            row.locator("[data-pick]").click()
+            values = row.locator("td[data-label]:visible").all_inner_texts()
+            assert len(values) == len(labels)
+            panel = page.locator("[data-panel]:visible")
+            expect(panel.locator("h2")).to_have_text(row.locator("td a").first.inner_text())
+            expect(panel.locator(".inspect-facts div > span")).to_have_text(labels)
+            expect(panel.locator(".inspect-facts strong")).to_have_text(values)
+            expect(page.locator("#rollup-table")).to_be_hidden()
+
+
 def test_switch_keeps_report_view_and_folded_menu_works(browser, site):
     server, ids, passwords = site
     with browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="light") as context:
