@@ -191,6 +191,12 @@ each ticket. There is no migration 50 or 53.
   high findings" or sees a 0 for them, its note on what's new and its empty list name only findings, collections
   or due items it can see, a role that sees none of them reads "Nothing to show" instead of "All clear", and the
   Today/Clients switch only shows when there are two pages to switch between.
+- **Sign in to Microsoft** (creating the app) and **Update the app** stopped with "does not offer these
+  permissions: BitLockerKey.ReadBasic.All": Microsoft spells it `BitlockerKey.ReadBasic.All`, and Office Sentry
+  now does too, and matches permission names without regard to case as Microsoft does. A client that had
+  granted it no longer shows it as both waiting for approval and an extra permission, and its BitLocker
+  recovery keys are read again. If your app was registered by hand without it, press *Update the app* on
+  *Settings → App connection*, then send clients still waiting the approval link from their *What's new* page.
 
 ### Security
 
