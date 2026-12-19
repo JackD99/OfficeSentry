@@ -14,15 +14,15 @@ plain and predictable. Many rows on a screen, figures that line up, a toolbar ab
 on a page that is there to look nice.
 
 Layout, navigation and controls stay as people expect them: a menu on the left, a client's tabs, tables
-with sortable headings, ordinary buttons and forms. The look comes from a tight type scale, one sans family,
-plain grey surfaces and colour kept for what needs someone.
+with sortable headings, ordinary buttons and forms. The look comes from a tight type scale, one sturdy sans,
+plain cool grey surfaces and colour kept for what needs someone.
 
 ## Principles
 
 1. **Data first.** Tables and figures get the room; headings, notes and chrome are small. A laptop shows
    the page's figures and the top of its table without scrolling.
-2. **One family, small steps.** Everything is set in the same sans. Titles are a few pixels larger and
-   heavier than the text around them, never a display face.
+2. **One family, small steps.** Every portal page is set in one sans, every client report in another.
+   Titles are a few pixels larger and heavier than the text around them, never a display face.
 3. **Boxes with borders.** Cards, figure panels and menus have a 1px border and no shadow. Only what drops
    over the page (a menu, a notice, a side sheet) has a shadow. One elevation per element.
 4. **Colour means something.** Red, orange, amber and grey are severity; green, amber and red are status;
@@ -41,11 +41,11 @@ checks). The values below are light / dark.
 
 | Role | Tokens | Light / dark |
 |---|---|---|
-| Surfaces | `--bg`, `--surface`, `--surface-2`, `--sunken` | grey `#f4f4f2` and white / charcoal `#111214`, `#17191b` |
-| Text | `--text`, `--text-2`, `--muted`, `--faint` | `#1c1e20` to `#5d6267` / `#e8e9ea` to `#909498` |
+| Surfaces | `--bg`, `--surface`, `--surface-2`, `--sunken` | cool grey `#f5f6f8` and white / charcoal `#111214`, `#17191b` |
+| Text | `--text`, `--text-2`, `--muted`, `--faint` | `#15181c` to `#59616a` / `#e8e9ea` to `#909498` |
 | Lines | `--border`, `--border-strong`, `--decor` | plain greys; `--border-strong` under column headings; `--decor` is for lines and icons only, never text |
 | Accent | `--accent`, `--accent-hover`, `--accent-soft`, `--accent-text` | ink `#2b4a6b` / pale ink `#9fb8d4` |
-| Menu | `--sidebar*`, `--logo-from`, `--logo-to` | light grey `#e9eae7` / near-black `#0b0c0d`; the mark's tile is ink `#2b4a6b` |
+| Menu | `--sidebar*`, `--logo-from`, `--logo-to` | light grey `#eef0f3` / near-black `#0b0c0d`; the mark's tile is ink `#2b4a6b` |
 | Status | `--ok`, `--warn`, `--bad`, `--info` (and `-soft`) | for states: collected, failing, paused |
 | Severity | `--sev-critical`, `--sev-high`, `--sev-medium`, `--sev-low` (and `-soft`, `-fill`) | for findings only |
 | Charts | `--chart-series`, `--chart-2`, `--chart-3`, `--chart-grid`, `--chart-track` | three series at most, in that order |
@@ -87,9 +87,18 @@ both modes.
 
 ## Type
 
-One family, **Source Sans 3** (`--font`), bundled in `v2/officesentry/web/static/fonts/` (Adobe's own
-files, SIL Open Font License), so pages and PDFs set text the same way and nothing is fetched from
-elsewhere. The website keeps its own serif headings; the build copies its font files from the same folder.
+Two families, one for each kind of page, both bundled in `v2/officesentry/web/static/fonts/` with their
+licences (SIL Open Font License), so nothing is fetched from elsewhere:
+
+- **IBM Plex Sans** (`--font-ui`) sets the staff portal: sturdy at 13 and 14px, with true tabular figures.
+  IBM's own WOFF2 files, unchanged (the licence reserves the name "Plex" for unmodified fonts). Its
+  `@font-face` rules are in `app.css`, so report pages and PDFs never load it; charts in the portal set their
+  words in it too.
+- **Source Sans 3** (`--font`) sets what a client reads: report pages and PDFs (emails use the reader's
+  system font). Adobe's own files, unchanged. A client document is the MSP's, so it doesn't change when the
+  console does.
+
+The website keeps its own serif headings; the build copies its font files from the same folder.
 
 | Token | Size | For |
 |---|---|---|
