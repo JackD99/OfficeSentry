@@ -57,11 +57,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients page.
   **Every row** (`/across/<report>/rows/<table>`) stacks every client's rows of one table of
   a detail report under a Client column, with the same filters, sorting, saved
-  views and PDF, XLSX and CSV downloads (up to 10,000 rows a table; it says when
-  it stops there). **Checks** (`/across/checks`) is every check for every client
-  in one grid, a square per check grouped by area, with a page per area that
-  names each check and XLSX and CSV downloads; a failing or accepted square opens
-  that client's findings.
+  views and PDF, XLSX and CSV downloads (filtered and sorted first, then up to
+  10,000 rows a table; it says when it stops there). **Checks** (`/across/checks`)
+  is every check for every client in one grid, a square per check grouped by
+  area, with a page per area that names each check and XLSX and CSV downloads;
+  a failing or accepted square opens that client's findings.
   **Over time** (`/across/over-time`) shows one measure for every client month
   by month over the last 12 months: open critical and high findings, Secure
   Score, users with MFA or unassigned paid licences. Each value is taken at the
