@@ -16,17 +16,53 @@ PIM for groups; and projects you'd put on a quote. 2.4 brought the optional audi
 and a check that each client's audit log is on; the Security alerts, Service health, Installed
 apps and Trusted organisations and locations reports; Windows LAPS on the Devices report; a
 new look, with light and dark for each person; and Switch client and search from any page.
+2.5 and 2.6 brought usage and Copilot reports, AI agent identities, Outlook and mail apps,
+licence features, and later reporting and portal work listed in the changelog. 2.6.1 brought
+report trimming, team default views, audit log alerts, dates and times, a prospect check and
+a HIPAA evidence pack. 2.6.2 brought Compare and inspect, with Previous UI still available.
+
+## Now
+
+2.6.3 is the current release. It brought the reporting-trust fixes
+([#261](https://github.com/JackD99/OfficeSentry/pull/261)): a partial collection is not a
+pass, incomplete evidence is not an A, figures stay with the run that produced them,
+across-client exports filter before they cap, and unpriced licence waste is not shown as
+zero.
 
 ## Next
 
-Nothing is fixed yet. Ideas are welcome in Discussions.
+**2.6.4** is the leftover reporting-trust work that 2.6.3 did not take: a client's findings
+CSV follows month-end leave-out; an as-of evidence comparison uses acceptance and licences
+as of that day; break-glass is not inferred from a name alone; partial sources say Partial
+on the review, PDF and spreadsheet; What changed CSV keeps "Not compared" notes; and
+first-report wording, the evidence-pack source sentence, unknown licence values, the
+grade-history label, and the 24-hour and 36-hour stale windows are aligned.
 
-## Later
+**2.7** is planned and not started. When it starts: a read-only API and MCP tools for staff;
+a curated client portal; peer comparison and time-limited auditor links; keys only the
+worker can use, and updates that can install server file changes; one batch of new
+read-only Microsoft permissions with identity, device, training and data-protection
+reports; more reports from data already held, including unused apps, quarantine, number
+and currency formats, and scheduled report cards in Teams; then a UI pass on the 2.6.2
+layout.
 
-- Local number and currency formats in client reports.
+## Later, toward 3.0
+
+3.0 is the release after which updates should be small: Microsoft API changes, security
+fixes, and the live canary.
+
+Toward that: recoverable findings sync and mail delivery; restore checks that notice a
+missing month of activity history; daily history that refuses a mismatched series;
+Conditional Access change history including reversals; explanations of MFA and licence-cost
+movement; the next read-only permission batch (Defender for Endpoint, Teams settings,
+directory recommendations, and related reports); mailbox audit bypass; app registration
+owners; Intune compliance outcomes; Teams activity in the audit log add-on, still without
+message content; encryption of collected data at rest after the worker-only keys change.
 
 ## Not planned
 
 Office Sentry never writes to a client tenant. Management actions, bulk changes,
-remediation, reading mail or chat content, an on-premises agent and GDAP management are
-out of scope.
+remediation, incident response, reading mail or chat content, an on-premises agent, GDAP
+management and a Graph Explorer are out of scope unless the owner later asks.
+
+The product stays free and open source (AGPL-3.0), with no paid editions and no telemetry.
