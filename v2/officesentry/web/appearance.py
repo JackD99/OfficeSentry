@@ -1,11 +1,15 @@
 """How the portal looks to each person (Account, Appearance): light, dark or the device's setting, and for
-staff one of the colour themes in ``static/themes.css``. Stored on the person (``users.theme``,
-``users.accent``, migration 0047) and drawn by ``base.html`` as ``data-theme`` and ``data-accent`` on
-``<html>``. Only their own screen changes: client reports, PDFs and emails never read it."""
+staff one of the colour themes in ``static/themes.css`` and either the previous UI or Compare and inspect.
+Stored on the person (``users.theme``, ``users.accent``, ``users.design``, migrations 0047 and 0057) and
+drawn by ``base.html`` as ``data-theme``, ``data-accent`` and ``data-design`` on ``<html>``. Only their own
+screen changes: client reports, PDFs and emails never read it. The public demo keeps the design in a
+cookie, because every visitor shares one account."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from flask import g, has_request_context, request
 
 # Light or dark: "system" follows the device (no data-theme, so tokens.css's media query decides).
 MODES = {
@@ -25,14 +29,21 @@ THEMES = {
     "graphite": "Graphite",
     "plum": "Plum",
 }
+DESIGNS = {
+    "compare": ("Compare and inspect", "Compare clients, then inspect the selected one."),
+    "previous": ("Previous UI", "The layout from before Compare and inspect."),
+}
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"
+DEFAULT_DESIGN = "compare"
+COOKIE = "officesentry_design"
 
 
 @dataclass(frozen=True)
 class Look:
     theme: str  # "light", "dark" or "" (follow the device)
     accent: str  # a key of THEMES, or "" for the default
+    design: str = DEFAULT_DESIGN  # "compare" or "previous"
 
 
 def mode_of(user) -> str:
@@ -45,14 +56,51 @@ def theme_of(user) -> str:
     return value if value in THEMES else DEFAULT_THEME
 
 
+def design_of(user) -> str:
+    value = _get(user, "design")
+    return value if value in DESIGNS else DEFAULT_DESIGN
+
+
 def look(user) -> Look:
     """What ``base.html`` puts on ``<html>`` for this person: nothing for the defaults or nobody signed in.
-    Colour themes are for staff; a client account keeps the portal's own colours."""
+    Colour themes and the design switch are for staff; a client account keeps the portal's own colours
+    and Compare and inspect. The public demo reads the design from this browser's cookie."""
     if user is None:
         return Look("", "")
     mode = mode_of(user)
-    accent = theme_of(user) if user["role"] != "client" else DEFAULT_THEME
-    return Look("" if mode == DEFAULT_MODE else mode, "" if accent == DEFAULT_THEME else accent)
+    staff = user["role"] != "client"
+    accent = theme_of(user) if staff else DEFAULT_THEME
+    return Look(
+        "" if mode == DEFAULT_MODE else mode,
+        "" if accent == DEFAULT_THEME else accent,
+        _design_for(user, staff),
+    )
+
+
+def current() -> Look:
+    """The look for this request, or the defaults outside one."""
+    if not has_request_context():
+        return Look("", "")
+    return look(g.get("user"))
+
+
+def previous() -> bool:
+    return current().design == "previous"
+
+
+def cookie_design() -> str:
+    if not has_request_context():
+        return DEFAULT_DESIGN
+    value = request.cookies.get(COOKIE, "")
+    return value if value in DESIGNS else DEFAULT_DESIGN
+
+
+def _design_for(user, staff: bool) -> str:
+    if not staff:
+        return DEFAULT_DESIGN
+    if has_request_context() and g.get("public_demo"):
+        return cookie_design()
+    return design_of(user)
 
 
 def _get(user, column: str) -> str:

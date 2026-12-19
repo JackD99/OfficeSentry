@@ -447,8 +447,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
-  for the menu and buttons (ink by default, or bottle green, navy, claret, graphite or plum). Only that
-  person's screen changes; client reports, PDFs and emails keep the MSP's branding.
+  for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
+  either Previous UI or Compare and inspect. Only that person's screen changes; client reports, PDFs and
+  emails keep the MSP's branding. The public demo has the same design switch on its banner.
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.
   By default the last collection of each of the last 30 days and of each of

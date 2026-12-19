@@ -125,7 +125,25 @@
     </fieldset>
     {% endif %}
     </div>
+    {% if designs %}
+    <fieldset class="choices">
+      <legend>Design</legend>
+    {% for key, (label, about) in designs.items() %}
+      <label class="choice"><input type="radio" name="design" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
+        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
+    {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% if public_demo and designs %}
+    <p class="footnote">This demo keeps the design in this browser. Colour and light or dark stay as they are.</p>
+    <p class="demo-design">
+      <a href="{{ url_for('auth.choose_design', to='compare', next=url_for('auth.account') ~ '#appearance') }}">Compare and inspect</a>
+      ·
+      <a href="{{ url_for('auth.choose_design', to='previous', next=url_for('auth.account') ~ '#appearance') }}">Previous UI</a>
+    </p>
+    {% else %}
     <div class="form-actions"><button class="primary">Save</button></div>
+    {% endif %}
   </form>
 </section>
 

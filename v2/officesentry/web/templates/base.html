@@ -1,7 +1,7 @@
 {% from "_macros.html" import icon, csrf %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
-<html lang="en"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<html lang="en" data-design="{{ look.design }}"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -150,6 +150,10 @@
     </div>
     {% if public_demo %}<div class="demo-bar" role="note">
       {{ icon('eye') }}<strong>Read-only demo</strong><span> · Second line access · Fictional data resets nightly</span>
+      <nav class="demo-design" aria-label="Design">
+        <a href="{{ url_for('auth.choose_design', to='previous', next=request.full_path) }}"{% if look.design == 'previous' %} aria-current="true"{% endif %}>Previous UI</a>
+        <a href="{{ url_for('auth.choose_design', to='compare', next=request.full_path) }}"{% if look.design == 'compare' %} aria-current="true"{% endif %}>Compare and inspect</a>
+      </nav>
       {%- if public_demo_link %}<a href="{{ public_demo_link }}">Get Office Sentry {{ icon('external') }}</a>{% endif %}</div>{% endif %}
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>

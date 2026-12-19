@@ -559,23 +559,55 @@ def account():
         mode_choice=appearance.mode_of(g.user),
         themes=appearance.THEMES if g.user["role"] != "client" else {},
         theme_choice=appearance.theme_of(g.user),
+        designs=appearance.DESIGNS if g.user["role"] != "client" else {},
+        design_choice=appearance.look(g.user).design,
     )
 
 
 @bp.post("/account/appearance")
 @login_required
 def choose_appearance():
-    """This person's light or dark, and for staff their colour theme. Only their own screen changes."""
+    """This person's light or dark, and for staff their colour theme and design. Only their own screen changes."""
     mode = request.form.get("theme", "")
     accent = request.form.get("accent", appearance.theme_of(g.user))
-    if mode not in appearance.MODES or accent not in appearance.THEMES:
+    design = request.form.get("design", appearance.design_of(g.user))
+    if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
     if g.user["role"] == "client":
         accent = appearance.DEFAULT_THEME
+        design = appearance.DEFAULT_DESIGN
     with transaction(g.db):
-        g.db.execute("UPDATE users SET theme = ?, accent = ? WHERE id = ?", (mode, accent, g.user["id"]))
+        g.db.execute(
+            "UPDATE users SET theme = ?, accent = ?, design = ? WHERE id = ?",
+            (mode, accent, design, g.user["id"]),
+        )
     flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
     return redirect(url_for("auth.account") + "#appearance")
+
+
+@bp.get("/design")
+@login_required
+def choose_design():
+    """Switch Previous UI or Compare and inspect. The public demo keeps it in this browser; staff save it."""
+    design = request.args.get("to", "")
+    if design not in appearance.DESIGNS:
+        abort(400)
+    nxt = safe_next(request.args.get("next"))
+    resp = redirect(nxt)
+    if g.get("public_demo"):
+        resp.set_cookie(
+            appearance.COOKIE,
+            design,
+            max_age=365 * 24 * 3600,
+            samesite="Lax",
+            secure=current_app.config["SESSION_COOKIE_SECURE"],
+            httponly=True,
+        )
+        return resp
+    if g.user["role"] != "client":
+        with transaction(g.db):
+            g.db.execute("UPDATE users SET design = ? WHERE id = ?", (design, g.user["id"]))
+    return resp
 
 
 @bp.route("/account/password", methods=["GET", "POST"])

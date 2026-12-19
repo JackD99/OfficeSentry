@@ -176,6 +176,22 @@ def test_visitors_can_pick_a_group(demo_app, db, two_tenants):
     assert "Bravo Inc" in client.get("/").get_data(as_text=True)
 
 
+def test_demo_visitors_can_switch_design_without_changing_the_shared_account(demo_app, db):
+    client = demo_app.test_client()
+    before = dict(db.execute("SELECT theme, accent, design FROM users WHERE username = 'demo'").fetchone())
+    page = client.get("/").get_data(as_text=True)
+    assert 'data-design="compare"' in page and "Compare and inspect" in page and "Previous UI" in page
+    switched = client.get("/design?to=previous&next=/")
+    assert switched.status_code == 302 and switched.headers["Location"] == "/"
+    page = client.get("/").get_data(as_text=True)
+    assert 'data-design="previous"' in page and "Fold the menu" in page and "app-previous.css" in page
+    assert dict(db.execute("SELECT theme, accent, design FROM users WHERE username = 'demo'").fetchone()) == before
+    other = demo_app.test_client()
+    assert 'data-design="compare"' in other.get("/").get_data(as_text=True)
+    branding = client.get("/brand.css")
+    assert branding.status_code in (200, 404)
+
+
 def test_real_portals_are_unaffected(app, client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")

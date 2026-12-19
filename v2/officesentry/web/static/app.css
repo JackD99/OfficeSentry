@@ -29,11 +29,12 @@ td.num { white-space: nowrap; }
 .app { display: flex; flex-direction: column; min-height: 100vh; background: var(--bg); }
 .sidebar { background: var(--sidebar); color: var(--sidebar-text); position: sticky; top: 0; z-index: 20; }
 .masthead { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-5); min-height: 56px; }
+.masthead .brand { align-self: center; }
 .brand { display: flex; align-items: center; gap: var(--space-2-5); color: var(--sidebar-strong); font-weight: 600; font-size: var(--fs-md); padding: 0; flex: none; }
 .brand:hover { text-decoration: none; }
 .brand .logo { width: 28px; height: 28px; border-radius: 6px; background: var(--logo-from); display: grid; place-items: center; color: var(--logo-text); }
 .brand .logo svg { width: 22px; height: 22px; }
-.nav { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; flex-wrap: wrap; }
+.nav { display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; flex-wrap: nowrap; }
 .nav a, .more-nav > summary, .account-menu > summary { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--sidebar-text); padding: 6px 10px; border-radius: 6px; font-weight: 500; min-height: 38px; }
 .nav a svg, .more-nav > summary svg, .account-menu > summary svg { width: 16px; height: 16px; flex: none; opacity: .8; }
 .nav a:hover, .more-nav > summary:hover, .account-menu > summary:hover { background: var(--sidebar-active); text-decoration: none; color: var(--sidebar-strong); }
@@ -51,6 +52,11 @@ td.num { white-space: nowrap; }
 .nav-search label { display: flex; align-items: center; gap: var(--space-2); background: var(--sidebar-active); border-radius: 6px; padding: 0 10px; min-height: 38px; color: var(--sidebar-muted); }
 .nav-search input { border: 0; background: transparent; color: var(--sidebar-strong); min-width: 12rem; font: inherit; }
 .nav-search-btn { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 38px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--sidebar-active); color: var(--sidebar-text); }
+/* Jump-box styles later in this file were written for the old side menu and set width 100%. On the masthead
+   that wraps search onto a second row and drops the logo between the two rows. */
+.masthead .nav-search-btn { width: auto; flex: none; margin: 0 0 0 auto; }
+.masthead details.menu > summary { color: var(--sidebar-text); }
+.masthead details.menu[open] > summary { background: var(--sidebar-active); color: var(--sidebar-strong); }
 .nav-search-btn kbd { font: inherit; font-size: var(--fs-2xs); color: var(--sidebar-muted); }
 .account { display: grid; gap: var(--space-0-5); }
 .account .name { color: var(--text); font-weight: 600; }
@@ -65,6 +71,9 @@ td.num { white-space: nowrap; }
 .demo-bar { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-6); background: var(--accent-soft); color: var(--text-2); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
 .demo-bar strong { color: var(--text); }
 .demo-bar .btn { flex: none; }
+.demo-design { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.demo-design a { color: var(--text); font-weight: 500; }
+.demo-design a[aria-current="true"] { font-weight: 600; text-decoration: underline; }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
@@ -2182,6 +2191,8 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 }
 @media (max-width: 640px) {
   .compare-table .col-wide { display: none; }
+  table.compare-table.stack-sm td:last-child { display: flex; justify-content: flex-end; }
+  table.compare-table.stack-sm td:last-child::before { content: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .inspect-panel, .inspect-inline { transition: none; }

@@ -100,7 +100,7 @@
   <p class="sr-only" data-compare-live role="status"></p>
   <div class="compare-layout">
     <div class="compare-main table-scroll">
-      <table class="compare-table" id="tenant-table">
+      <table class="compare-table stack-sm" id="tenant-table">
         <thead><tr><th>Client</th><th>Status</th><th>Last good collection</th><th>Failing sources</th><th><span class="sr-only">Inspect</span></th></tr></thead>
         <tbody>
         {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
