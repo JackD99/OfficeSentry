@@ -111,7 +111,7 @@ def test_refusal_never_redirects_off_site(demo_app):
 def test_banner_link_must_be_a_web_address(demo_app):
     demo_app.extensions["officesentry.config"].public_demo_link = "javascript:alert(1)"
     page = demo_app.test_client().get("/").get_data(as_text=True)
-    assert "javascript:" not in page and "Get Office Sentry" not in page
+    assert "javascript:" not in page and "Back to website" not in page
 
 
 def test_two_step_setup_stores_nothing_for_the_shared_visitor(demo_app, db):
@@ -180,18 +180,27 @@ def test_visitors_can_pick_a_group(demo_app, db, two_tenants):
 
 def test_demo_visitors_can_switch_design_without_changing_the_shared_account(demo_app, db):
     client = demo_app.test_client()
-    before = dict(db.execute("SELECT theme, accent FROM users WHERE username = 'demo'").fetchone())
+    before = dict(db.execute("SELECT theme, accent, layout FROM users WHERE username = 'demo'").fetchone())
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="compare"' in page and "Compare and inspect" in page and "Previous UI" in page
-    switched = client.post("/design", data={"to": "previous", "next": "/"})
+    assert 'data-design="previous"' in page and "Compact" in page and "Modern" in page
+    assert "Fold the menu" in page and "app-previous.css" in page
+    assert "public-demo.css" in page and page.count('class="demo-design"') == 1
+    assert "Back to website" in page and "Fictional data" in page
+    switched = client.post("/design", data={"to": "compare", "next": "/"})
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="previous"' in page and "Fold the menu" in page and "app-previous.css" in page
-    appearance = client.get("/account").get_data(as_text=True).split('id="appearance"', 1)[1].split("</section>", 1)[0]
-    assert 'name="design"' not in appearance and 'action="/design"' in appearance
-    assert dict(db.execute("SELECT theme, accent FROM users WHERE username = 'demo'").fetchone()) == before
+    assert 'data-design="compare"' in page and "public-demo.css" in page
+    assert page.count('class="demo-design"') == 1 and "Back to website" in page
+    account = client.get("/account").get_data(as_text=True)
+    assert "/two-step/setup" not in account and "/account/appearance" not in account
+    appearance = account.split('id="appearance"', 1)[1].split("</section>", 1)[0]
+    assert 'name="design"' not in appearance and "<form" not in appearance
+    assert dict(db.execute("SELECT theme, accent, layout FROM users WHERE username = 'demo'").fetchone()) == before
     other = demo_app.test_client()
-    assert 'data-design="compare"' in other.get("/").get_data(as_text=True)
+    assert 'data-design="previous"' in other.get("/").get_data(as_text=True)
+    switched = client.post("/design", data={"to": "previous", "next": "/across/mfa?group=all"})
+    assert switched.headers["Location"] == "/across/mfa?group=all"
+    assert 'data-design="previous"' in client.get("/").get_data(as_text=True)
     branding = client.get("/brand.css")
     assert branding.status_code in (200, 404)
 
@@ -200,7 +209,9 @@ def test_real_portals_are_unaffected(app, client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     assert client.post("/tenants/1/pause").status_code == 302
-    assert "Read-only demo" not in client.get("/").get_data(as_text=True)
+    page = client.get("/").get_data(as_text=True)
+    assert "Read-only demo" not in page and "public-demo.css" not in page and "demo-intro" not in page
+    assert 'data-design="compare"' in page
 
 
 def test_demo_data_public_makes_no_admin(tmp_path, monkeypatch, capsys):

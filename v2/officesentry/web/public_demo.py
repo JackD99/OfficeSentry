@@ -52,7 +52,7 @@ def visitor(conn):
 
 
 def link() -> str:
-    """Where the banner's "Get Office Sentry" goes: OFFICESENTRY_PUBLIC_DEMO_LINK if it's a web address."""
+    """Where the demo links back to the website: OFFICESENTRY_PUBLIC_DEMO_LINK if it's a web address."""
     value = _cfg().public_demo_link
     return value if urlsplit(value).scheme in ("http", "https") and urlsplit(value).netloc else ""
 

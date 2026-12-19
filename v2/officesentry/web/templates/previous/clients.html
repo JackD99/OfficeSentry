@@ -38,7 +38,9 @@
 {%- else %}{{ url_for('reports.data_report', tenant_id=t.id, key=link[0]) }}{{ link[1] }}{% endif %}
 {%- endmacro %}
 {% block content %}
-{{ clients_head(rollup.rows|length) }}
+{% set demo_overview = public_demo and review and rollup.rows %}
+{% if demo_overview %}{% include "_demo_clients.html" %}
+{% else %}{{ clients_head(rollup.rows|length) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 
 {% if not rollup.rows %}
@@ -62,7 +64,7 @@
 {% else %}
 {% set sec = can('reports.security') %}
 {#- The report picked, then its figures and its table, as on Every row and Checks. -#}
-{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}
+{% if not demo_overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
 {% if review %}
 {#- The answer first: how the clients stand, counted over the ones whose figures this person opens. -#}
 <div class="tiles">
@@ -95,7 +97,7 @@
     <div>
       <h2>{{ rollup.title }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
       <p class="muted small m0">{{ rollup.description }}</p>
-      {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Coloured counts') }}{% endif %}
+      {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if demo_overview else 'Coloured counts') }}{% endif %}
     </div>
     <div class="toolbar-actions">
       {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}

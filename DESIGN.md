@@ -75,10 +75,11 @@ reports have their own type sizes and layout in `report.css`, which uses only `-
 ### Colour themes
 
 Staff can pick a colour for their own screen on the Account page: Harbour (the default), Ink, bottle green, navy,
-claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff can also choose Previous UI or
-Compare and inspect on the same Appearance card, and from the account menu. The choice stays in that
-browser. Saved light or dark and colour choices stay as they are when the design changes. The public demo
-offers the same switch on its banner, kept in that browser, without changing the MSP's branding. Bottle green was the default in 2.4.0; a
+claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff choose Compact
+(sidebar and full table) or Modern (top navigation and client comparison) on the same Appearance card.
+The saved layout follows the person across devices. Until they save, an existing browser choice still works.
+The public demo opens in Compact and uses a browser cookie for its layout, leaving the shared account alone.
+Bottle green was the default in 2.4.0; a
 stored `green` reads as today's default, Harbour, so nobody's saved choice points at a missing theme. Ink remains a choice. A theme changes
 only the Accent and Menu tokens; surfaces, text, lines, status and severity stay the same, so a finding reads
 the same in every theme. Each theme meets the same contrast rules in light and dark

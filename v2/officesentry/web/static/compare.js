@@ -73,20 +73,10 @@
     var hidden = panel.hidden;
     var sideWasNone = side && getComputedStyle(side).display === 'none';
     panel.hidden = false;
-    if (side && sideWasNone) {
-      side.style.display = 'block';
-      side.style.position = 'absolute';
-      side.style.visibility = 'hidden';
-      side.style.width = '340px';
-    }
+    if (sideWasNone) side.classList.add('is-measuring');
     var height = panel.offsetHeight;
     panel.hidden = hidden;
-    if (side && sideWasNone) {
-      side.style.display = '';
-      side.style.position = '';
-      side.style.visibility = '';
-      side.style.width = '';
-    }
+    if (sideWasNone) side.classList.remove('is-measuring');
     return height;
   }
 
@@ -135,6 +125,16 @@
       panel.classList.toggle('is-open', on);
     });
     var name = root.querySelector('[data-inspect="' + id + '"]');
+    // Keep the demo's review shortcut on the client being inspected.
+    var review = document.querySelector('[data-demo-review]');
+    if (review && root.querySelector('#compare-table')) {
+      var href = name && name.getAttribute('data-review');
+      review.hidden = !href;
+      if (href) {
+        review.href = href;
+        review.title = 'View monthly review for ' + name.getAttribute('data-name-label');
+      }
+    }
     var live = root.querySelector('[data-compare-live]');
     if (live && name) live.textContent = (name.getAttribute('data-name-label') || 'Item') + ' selected';
     layout(root);

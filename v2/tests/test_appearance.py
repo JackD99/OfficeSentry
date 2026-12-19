@@ -116,6 +116,11 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     assert "Fold the menu" in page and "app-previous.css" in page and "Compare clients" not in page
     account = client.get("/account").get_data(as_text=True)
     assert 'value="previous" checked' in account and 'value="bottle" checked' in account
+    assert "Compact" in account and "Modern" in account and "Previous UI" not in account
+    other = client.application.test_client()
+    other.set_cookie(appearance.COOKIE, "compare")  # The saved account preference takes priority.
+    login(other, "ana")
+    assert 'data-design="previous"' in other.get("/").get_data(as_text=True)
     switched = client.post("/design", data={"to": "compare", "next": "/"})
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
     assert 'data-design="compare"' in client.get("/").get_data(as_text=True)

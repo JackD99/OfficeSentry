@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon, csrf, design_switch with context %}
+{% from "_macros.html" import icon, csrf with context %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
 <html lang="en" data-design="{{ look.design }}"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
+  {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">{% endif %}
+  {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
 {#- Admin settings: one sidebar entry, and on each settings page a row of its four areas with the open
@@ -95,8 +97,7 @@
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
-  <div class="links"><a href="{{ url_for('auth.account') }}">Account</a></div>
-  {{ design_switch(request.full_path) }}
+  <div class="links"><a href="{{ url_for('auth.account') }}">{{ icon('person', 'fold-icon') }}<span>Account</span></a></div>
 </div>
 {% else %}
 <div class="account">
@@ -106,7 +107,6 @@
     <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
     <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
   </div>
-  {% if current_user.role != 'client' %}{{ design_switch(request.full_path) }}{% endif %}
 </div>
 {% endif %}
 {%- endmacro %}
@@ -150,10 +150,7 @@
         <div class="compact-panel">{{ navigation(compact=true) }}{{ account() }}{{ powered_by(version=true) }}</div>
       </details>
     </div>
-    {% if public_demo %}<div class="demo-bar" role="note">
-      {{ icon('eye') }}<strong>Read-only demo</strong><span> · Second line access · Fictional data resets nightly</span>
-      {{ design_switch(request.full_path) }}
-      {%- if public_demo_link %}<a href="{{ public_demo_link }}">Get Office Sentry {{ icon('external') }}</a>{% endif %}</div>{% endif %}
+    {% if public_demo %}{% include "_demo_bar.html" %}{% endif %}
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}

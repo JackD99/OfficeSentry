@@ -46,7 +46,7 @@
         {{ nav_link('/docs/', 'Docs', unless=('/docs/security/', '/docs/compare/')) }}
         {{ nav_link('/docs/compare/', 'Compare') }}
         {{ nav_link('/docs/security/', 'Security') }}
-        {% if source_public %}<a href="{{ github }}">GitHub</a>{% endif %}
+        {% if source_public %}<a class="source" href="{{ github }}">GitHub</a>{% endif %}
         <a class="btn primary" href="{{ demo_url }}">Try the demo <span aria-hidden="true">↗</span></a>
     {%- endmacro %}
     <nav class="site-nav wide" aria-label="Main">{{ links() }}</nav>

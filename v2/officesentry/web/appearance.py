@@ -1,9 +1,6 @@
-"""How the portal looks to each person (Account, Appearance): light, dark or the device's setting, and for
-staff one of the colour themes in ``static/themes.css`` and either the previous UI or Compare and inspect.
-Light or dark and the colour theme are stored on the person (``users.theme``, ``users.accent``, migration
-0047). Previous UI or Compare and inspect is kept in this browser's cookie, for signed-in staff and for the
-public demo. ``base.html`` draws ``data-theme``, ``data-accent`` and ``data-design`` on ``<html>``. Only
-their own screen changes: client reports, PDFs and emails never read it."""
+"""Account appearance for the portal only. Staff layouts retain their original template and cookie keys.
+An unset layout honours existing browser choices. The public demo only uses a cookie and never changes
+the shared account. Client reports, PDFs and emails keep their own branding."""
 
 from __future__ import annotations
 
@@ -30,8 +27,8 @@ THEMES = {
     "plum": "Plum",
 }
 DESIGNS = {
-    "compare": ("Compare and inspect", "Compare clients, then inspect the selected one."),
-    "previous": ("Previous UI", "The layout from before Compare and inspect."),
+    "previous": ("Compact", "Keep the menu on the left and see every column in one table."),
+    "compare": ("Modern", "Use the top menu and inspect one client alongside the comparison."),
 }
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"
@@ -58,18 +55,19 @@ def theme_of(user) -> str:
 
 
 def look(user) -> Look:
-    """What ``base.html`` puts on ``<html>`` for this person: nothing for the defaults or nobody signed in.
-    Colour themes and the design switch are for staff; a client account keeps the portal's own colours
-    and Compare and inspect. Staff and the public demo read the design from this browser's cookie."""
+    """Client accounts choose light or dark only."""
     if user is None:
         return Look("", "")
     mode = mode_of(user)
     staff = user["role"] != "client"
     accent = theme_of(user) if staff else DEFAULT_THEME
+    layout = _get(user, "layout")
+    if layout not in DESIGNS or (has_request_context() and g.get("public_demo")):
+        layout = cookie_design()
     return Look(
         "" if mode == DEFAULT_MODE else mode,
         "" if accent == DEFAULT_THEME else accent,
-        cookie_design() if staff else DEFAULT_DESIGN,
+        layout if staff else DEFAULT_DESIGN,
     )
 
 
@@ -88,11 +86,14 @@ def cookie_design() -> str:
     if not has_request_context():
         return DEFAULT_DESIGN
     value = request.cookies.get(COOKIE, "")
-    return value if value in DESIGNS else DEFAULT_DESIGN
+    if value in DESIGNS:
+        return value
+    # First-time visitors see the full monthly table. Staff keep their existing default.
+    return "previous" if g.get("public_demo") else DEFAULT_DESIGN
 
 
 def remember_design(response, design: str):
-    """Keep Previous UI or Compare and inspect in this browser. The cookie is not a sign-in."""
+    """Keep the demo layout in this browser. The cookie is not a sign-in."""
     response.set_cookie(
         COOKIE,
         design if design in DESIGNS else DEFAULT_DESIGN,
