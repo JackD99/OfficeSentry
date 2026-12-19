@@ -845,6 +845,11 @@ th[aria-sort="descending"] button.sort::after { content: "↓"; color: var(--tex
 }
 td.tenant-col { min-width: 190px; max-width: 20em; } /* a long client name wraps rather than widening its table */
 td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a client's data health, when it needs someone */
+/* The Clients page: a client's grade stays beside its name; a long name wraps next to it rather than leaving
+   the grade on a line of its own. */
+.name-grade { display: flex; align-items: flex-start; gap: var(--space-1-5); }
+.name-grade > :first-child { min-width: 0; }
+.name-grade > .grade { flex: none; margin-top: 1px; }
 @media (max-width: 640px) { td.tenant-col { min-width: 0; } }
 .connection-form { margin: var(--space-4) 0 0; }
 .connection-form > label { flex: 1 1 200px; }
@@ -1552,10 +1557,16 @@ td .group-chips { margin-top: var(--space-1); }
 /* -- Coming up (upcoming.html) ---------------------------------------------------- */
 .callout.ok { background: var(--ok-soft); }
 .callout.ok > .icon { color: var(--ok); }
-.callout.lead-answer { font-size: var(--fs-md); padding: var(--space-3-5) var(--space-4); }
+/* The answer a page leads with (Today, Accounts, Coming up, Updates, Activity history): one sentence on the page
+   itself, not in a tinted box, with its icon in the tone of the worst thing it counts. The figures under it
+   carry the detail. */
+.callout.lead-answer, .callout.lead-answer:is(.ok, .warn, .bad) { background: none; padding: 0; margin: 0 0 var(--space-4); font-size: var(--fs-md); }
+.callout.lead-answer > .icon { color: var(--muted); margin-top: 3px; }
+.callout.lead-answer.ok > .icon { color: var(--ok); }
 .callout.lead-answer.bad > .icon { color: var(--bad); }
 .callout.lead-answer.warn > .icon { color: var(--warn); }
-.callout.lead-answer .small { margin-top: var(--space-1); color: var(--text-2); }
+.callout.lead-answer strong { font-weight: 600; }
+.callout.lead-answer .small { margin-top: var(--space-1); color: var(--muted); }
 .type-counts { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2); margin: -8px 0 16px; }
 .type-counts .pill { font-weight: 500; padding: 3px 10px; }
 .type-counts a.pill:hover { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
@@ -1632,6 +1643,7 @@ dd.sg-row { margin-bottom: 0; }
 .ledger > .ledger-line:first-child { border-top: 0; }
 .ledger-card .card-head + .ledger > .ledger-line:first-child { border-top: 1px solid var(--border); }
 .ledger .when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger .when.same { visibility: hidden; } /* the same time as the line above: shown once, like a timeline */
 .ledger .what { display: grid; gap: 3px; min-width: 0; }
 .ledger .line { display: flex; gap: var(--space-2-5); align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .ledger .line .sevtext { flex: none; min-width: 72px; justify-content: center; }
@@ -1666,6 +1678,7 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
   .ledger-line { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--space-3) var(--space-4); }
   .ledger-line:has(> .line-actions) { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
   .ledger-line > .line-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .ledger .when.same { display: none; }
   .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
   .divider { padding-left: var(--space-4); padding-right: var(--space-4); }
   .page-head .actions .home-switch { order: -1; }

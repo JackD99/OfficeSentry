@@ -20,11 +20,14 @@
   </div>
 </div>
 
+{#- With nobody on a plan there is nothing to count or filter: the empty state below says what to do. -#}
+{% if all_rows %}
 <div class="tiles">
   {% for key, name in states.items() %}
   <div class="tile"><div class="label">{{ name }}</div><div class="value">{{ all_rows|selectattr('state', 'equalto', key)|list|length }}</div></div>
   {% endfor %}
 </div>
+{% endif %}
 
 {% if bulk %}{% set p = bulk.p %}
 {% if p.pending %}
@@ -44,9 +47,11 @@
 {% endif %}
 {% endif %}
 
+{% if all_rows %}
 <nav class="subtabs" aria-label="Show">
   {% for key, name in filters.items() %}<a href="{{ url_for('reporting.queue', period=period, show=key or none) }}"{% if show == key %} class="active" aria-current="page"{% endif %}>{{ name }}<span class="n">{{ counts[key] }}</span></a>{% endfor %}
 </nav>
+{% endif %}
 
 <section class="card flush">
   {% if rows %}

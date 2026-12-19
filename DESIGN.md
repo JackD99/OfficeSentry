@@ -147,6 +147,11 @@ Rules:
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
+- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Accounts, Coming up) sits
+  on the page itself at `--fs-md` and 600, not in a tinted box, with one icon in the tone of the worst
+  thing it counts and a line of detail under it in `--muted`. The figures under it carry the numbers, so it
+  doesn't repeat them in colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
+  work, such as a worker that isn't running.
 - **Headline figures** (`.tiles`): one bordered panel of equal boxes split by thin lines. Each box has a
   label, the figure at `--fs-figure` and a short note or the change since last time. Put the figure that
   answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
@@ -160,6 +165,10 @@ Rules:
   flagged row carries its severity tag beside its first value. A figure that opens its rows looks like the
   figures around it until the pointer is on it. The row the keyboard is on (`j` and `k`) is tinted
   `--accent-soft` and edged in `--accent`.
+- **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
+  shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
+- **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty
+  state. Rows of zeros and a filter over nothing don't help anyone start.
 - **Tabs** (`.tabs`, and the settings tabs): the current tab is underlined in `--accent` and set at 600; a
   count sits in a small grey pill. A second row (`.tab-pages`) is a row of small outlined links, the current
   one tinted.

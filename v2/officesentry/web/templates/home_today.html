@@ -37,9 +37,10 @@
 </details>
 {% endif %}
 {%- endmacro %}
-{% macro line(e) -%}
+{#- repeat: the line before has the same time, so this one leaves its time out and the column reads as a timeline. -#}
+{% macro line(e, repeat=false) -%}
 <li class="ledger-line{{ ' seen' if not e.new and not e.snoozed_until }}" data-kind="{{ e.kind }}">
-  <time class="when" datetime="{{ e.when.isoformat(timespec='minutes') }}" title="{{ e.stamp_full }}">{{ e.stamp }}</time>
+  <time class="when{{ ' same' if repeat }}" datetime="{{ e.when.isoformat(timespec='minutes') }}" title="{{ e.stamp_full }}">{{ e.stamp }}</time>
   <div class="what">
     <div class="line"><span class="sevtext {{ e.level }}">{{ e.word }}</span>
       <a class="client" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">{{ e.tenant.name }}</a>
@@ -116,7 +117,7 @@
   <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}</span></h2>
     <span class="meta small muted">New first, worst first</span></div>
   <ul class="ledger">
-    {% for e in mine %}{{ line(e) }}{% endfor %}
+    {% for e in mine %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
   </ul>
 </section>
 {% endif %}
@@ -127,7 +128,7 @@
     <span class="meta small muted">Worst first</span></div>
   {% if new %}
   <ul class="ledger">
-    {% for e in new %}{{ line(e) }}{% endfor %}
+    {% for e in new %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
   </ul>
   {% else %}
   <p class="ledger-quiet">Nothing new since {{ data.since_label }}{{ " that isn't handed to you" if mine|selectattr('new')|list }}.</p>
@@ -135,7 +136,7 @@
   {% if seen %}
   <div class="divider" role="separator"><span>Seen before <span class="divider-when">{{ since }}</span> · still open</span></div>
   <ul class="ledger">
-    {% for e in seen %}{{ line(e) }}{% endfor %}
+    {% for e in seen %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
   </ul>
   {% endif %}
 </section>
@@ -150,7 +151,7 @@
   <summary class="card-head"><h2>Snoozed <span class="count-badge">{{ data.snoozed|length }}</span></h2>
     <span class="meta small muted">Out of the list and the counts until the snooze ends</span></summary>
   <ul class="ledger">
-    {% for e in data.snoozed %}{{ line(e) }}{% endfor %}
+    {% for e in data.snoozed %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
   </ul>
 </details>
 {% endif %}
