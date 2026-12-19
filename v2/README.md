@@ -44,9 +44,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
   for one client or across all of them, with your custom reports and saved
   views at the top. The search also finds clients and settings.
-- **Clients** (`/`): every client you look after in one sortable, filterable
-  table, worst first, with the monthly review's figures, each client's data
-  health and its review as a PDF.
+- **Clients** (`/`): every client you look after, worst first, in a comparison
+  of the monthly review's figures. Select a client to inspect its findings,
+  collection health and review PDF beside the list. *Full comparison* restores
+  every column. *Download table* covers every client you look after; *Review PDF* is
+  that one client. *Client tools* holds the office board, connection health,
+  prospect check and adding a client.
   Its *All reports* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
@@ -149,8 +152,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   account managers) shows each client's licence waste, renewals in the next 30
   days, this month's month-end reports to approve and projects to propose. Each
   opens with one sentence saying what needs attention. Pick yours on the
-  *Account* page or with *Make this my home page*; *Home* in the menu and the logo
-  open it, and signing in lands there. Until the first collection has run,
+  *Account* page or with *Make this my home page*; *My home page* under *More*
+  and the logo open it, and signing in lands there. *Today* is the first item
+  in the top menu. Until the first collection has run,
   admins see the **Get started** checklist there instead.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
@@ -443,8 +447,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
-  for the menu and buttons (ink by default, or bottle green, navy, claret, graphite or plum). Only that
-  person's screen changes; client reports, PDFs and emails keep the MSP's branding.
+  for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
+  either Previous UI or Compare and inspect, kept in that browser. Only that person's screen changes; client
+  reports, PDFs and emails keep the MSP's branding. The public demo has the same design switch on its banner.
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.
   By default the last collection of each of the last 30 days and of each of

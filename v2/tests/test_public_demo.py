@@ -42,7 +42,7 @@ def test_visitors_are_the_demo_user(demo_app):
     page = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "Alpha Ltd" in page and "Bravo Inc" in page
-    assert "You're in the demo." in page and "https://officesentry.example" in page
+    assert "Read-only demo" in page and 'href="https://officesentry.example"' in page
     assert "Demo visitor" in page and "Sign out" not in page
     assert resp.headers["X-Robots-Tag"] == "noindex, nofollow"
     # Nothing to sign in to, and no session row per visitor.
@@ -73,6 +73,8 @@ def test_nothing_can_be_changed(demo_app, db):
     posts = [r for r in demo_app.url_map.iter_rules() if "POST" in r.methods]
     assert len(posts) > 50
     for rule in posts:
+        if rule.endpoint in public_demo.ALLOWED_POST:
+            continue
         url = re.sub(r"<(?:int:)?\w+>", "1", rule.rule)
         resp = client.post(
             url,
@@ -176,11 +178,27 @@ def test_visitors_can_pick_a_group(demo_app, db, two_tenants):
     assert "Bravo Inc" in client.get("/").get_data(as_text=True)
 
 
+def test_demo_visitors_can_switch_design_without_changing_the_shared_account(demo_app, db):
+    client = demo_app.test_client()
+    before = dict(db.execute("SELECT theme, accent FROM users WHERE username = 'demo'").fetchone())
+    page = client.get("/").get_data(as_text=True)
+    assert 'data-design="compare"' in page and "Compare and inspect" in page and "Previous UI" in page
+    switched = client.post("/design", data={"to": "previous", "next": "/"})
+    assert switched.status_code == 302 and switched.headers["Location"] == "/"
+    page = client.get("/").get_data(as_text=True)
+    assert 'data-design="previous"' in page and "Fold the menu" in page and "app-previous.css" in page
+    assert dict(db.execute("SELECT theme, accent FROM users WHERE username = 'demo'").fetchone()) == before
+    other = demo_app.test_client()
+    assert 'data-design="compare"' in other.get("/").get_data(as_text=True)
+    branding = client.get("/brand.css")
+    assert branding.status_code in (200, 404)
+
+
 def test_real_portals_are_unaffected(app, client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     assert client.post("/tenants/1/pause").status_code == 302
-    assert "You're in the demo" not in client.get("/").get_data(as_text=True)
+    assert "Read-only demo" not in client.get("/").get_data(as_text=True)
 
 
 def test_demo_data_public_makes_no_admin(tmp_path, monkeypatch, capsys):

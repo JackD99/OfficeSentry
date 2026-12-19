@@ -90,7 +90,7 @@
   <p>{{ tv.section.empty }}</p>
 </section>
 {% else %}
-{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=report.key, section=loop.index, **day.query) ~ ('&' ~ download_query if download_query)) }}
+{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=report.key, section=loop.index, **day.query) ~ ('&' ~ download_query if download_query), compare=report.key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')) }}
 {% endif %}
 {% endfor %}
 {% endif %}

@@ -198,6 +198,8 @@ def test_client_list_shows_what_needs_fixing(client, db, two_tenants):
     assert "Alpha Ltd" in page and "Bravo Inc" in page
     assert "1 missing" in page and "Missing" in page and "Healthy" in page
     assert page.index("Bravo Inc") < page.index("Alpha Ltd")  # worst first
+    assert "data-compare" in page and "does not measure a client's security" in page
+    assert "latest success across sources, not a date for one source" in page
 
 
 # -- Pause and archive ------------------------------------------------------------------------------

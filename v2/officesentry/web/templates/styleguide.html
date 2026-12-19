@@ -16,7 +16,7 @@
 <nav class="subtabs sg-toc" aria-label="On this page">
   <a href="#colours">Colours</a><a href="#type">Type</a><a href="#spacing">Spacing and shape</a><a href="#buttons">Buttons</a>
   <a href="#labels">Labels</a><a href="#figures">Figures</a><a href="#messages">Messages</a><a href="#forms">Forms</a>
-  <a href="#tables">Tables</a><a href="#navigation">Navigation</a><a href="#icons">Icons</a>
+  <a href="#tables">Tables</a><a href="#compare">Compare and inspect</a><a href="#navigation">Navigation</a><a href="#icons">Icons</a>
 </nav>
 
 {# -- Colours ------------------------------------------------------------------------------------- #}
@@ -197,6 +197,74 @@
     </table>
   </div>
   {% for tv in tables %}{{ report_table(tv, '#tables') }}{% endfor %}
+</section>
+
+{# -- Compare and inspect --------------------------------------------------------------------------- #}
+<section id="compare">
+  <h2 class="sg-h2">Compare and inspect</h2>
+  <p class="intro">The same list and selected panel used on Clients, connection health, Today and MFA coverage. Light or dark follows your system setting. A short list keeps the panel beside it; a long list puts the detail with the selected row. Long names wrap. Partial collection is a label on the row, not a security grade.</p>
+  {% for kind, rows in (
+    ('short', [
+      ('Fabrikam Dental Group', 'fabrikam.onmicrosoft.com', '1', '31'),
+      ('Northwind Traders International Holdings Limited', 'northwindtraders.onmicrosoft.com', '1', '25'),
+      ('Contoso Legal LLP', 'contoso.onmicrosoft.com', '0', '18'),
+    ]),
+    ('long', [
+      ('Fabrikam Dental Group', 'fabrikam.onmicrosoft.com', '1', '31'),
+      ('Northwind Traders International Holdings Limited', 'northwindtraders.onmicrosoft.com', '1', '25'),
+      ('Contoso Legal LLP', 'contoso.onmicrosoft.com', '0', '18'),
+      ('Adventure Works Cycles', 'adventureworks.onmicrosoft.com', '0', '4'),
+      ('Alpine Ski House', 'alpineskihouse.onmicrosoft.com', '2', '6'),
+      ('Blue Yonder Airlines', 'blueyonder.onmicrosoft.com', '0', '3'),
+      ('Coho Vineyard', 'cohovineyard.onmicrosoft.com', '1', '2'),
+      ('Tailspin Toys', 'tailspintoys.onmicrosoft.com', '0', '1'),
+    ]),
+  ) %}
+  <div class="card flush" data-compare>
+    <div class="card-head"><h2>{{ 'Short list' if kind == 'short' else 'Long list' }}</h2><span class="meta">{{ rows|length }} made-up clients</span></div>
+    <p class="sr-only" data-compare-live role="status"></p>
+    <div class="compare-layout">
+      <div class="compare-main table-scroll">
+        <table class="compare-table">
+          <thead><tr><th>Client</th><th class="num">Critical</th><th class="num">High</th><th><span class="sr-only">Inspect</span></th></tr></thead>
+          <tbody>
+          {% for name, domain, critical, high in rows %}
+          <tr id="sg-{{ kind }}-{{ loop.index }}" data-inspect="{{ kind }}-{{ loop.index }}" data-name="{{ name|lower }} {{ domain }}" data-name-label="{{ name }}" class="{{ 'is-selected' if loop.first }}">
+            <td class="tenant-col"><span class="strong">{{ name }}</span><span class="sub">{{ domain }}</span>{% if kind == 'short' and loop.index == 2 %}<span class="pill warn">Partial data</span>{% endif %}</td>
+            <td class="num">{{ critical }}</td>
+            <td class="num">{{ high }}</td>
+            <td><button type="button" class="btn sm ghost pick" data-pick="{{ kind }}-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ name }}</span></button></td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <div data-compare-inline>
+        {% for name, domain, critical, high in rows %}
+        <article class="inspect-panel inspect-inline" data-panel="{{ kind }}-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+          <a class="inspect-back" href="#sg-{{ kind }}-{{ loop.index }}" data-compare-back>Back to {{ name }}</a>
+          <h2 tabindex="-1">{{ name }}</h2>
+          <p class="domain">{{ domain }}</p>
+          <p class="inspect-lead">{{ critical|int + high|int }} critical and high findings</p>
+        </article>
+        {% endfor %}
+        </div>
+      </div>
+      <aside class="inspect-side" aria-label="Selected client">
+        {% for name, domain, critical, high in rows %}
+        <article class="inspect-panel" data-panel="{{ kind }}-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+          <h2 tabindex="-1">{{ name }}</h2>
+          <p class="domain">{{ domain }}</p>
+          <p class="inspect-lead">{{ critical|int + high|int }} critical and high findings</p>
+        </article>
+        {% endfor %}
+      </aside>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="card empty">
+    <h3>No clients to show</h3>
+    <p>An empty comparison keeps the same heading and says why the list is empty. Missing figures stay blank; they are not shown as zero.</p>
+  </div>
 </section>
 
 {# -- Navigation ------------------------------------------------------------------------------------ #}
