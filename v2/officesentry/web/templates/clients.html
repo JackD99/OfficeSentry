@@ -116,8 +116,8 @@
     {% for row in rollup.rows %}{% set t = row.tenant %}
     {% set state = health[t.id] if review and health and t.id in health else none %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
-      <td class="tenant-col" data-sort="{{ t.name|lower }}">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
-        {%- if shown_grades and shown_grades.get(t.id) %}{% set letter = shown_grades.get(t.id) %} {{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% endif %}
+      <td class="tenant-col" data-sort="{{ t.name|lower }}"><span class="name-grade">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
+        {%- if shown_grades and shown_grades.get(t.id) %}{% set letter = shown_grades.get(t.id) %} {{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% endif %}</span>
         {% if review %}<span class="sub">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
         {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
