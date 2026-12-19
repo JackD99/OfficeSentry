@@ -155,7 +155,11 @@ def test_typical_microsoft_365_domain(typed):
     assert {"DMARC", "DKIM", "MTA-STS"} <= set(areas)
     assert result.points == sorted(result.points, key=lambda p: prospects.RANK[p.severity])  # worst first
     dmarc = next(p for p in result.points if p.area == "DMARC")
-    assert "contoso.com" in dmarc.why and dmarc.fix  # in words for the meeting, with what to do
+    # In words for the meeting, naming the domain, with what to do.
+    assert dmarc.why.startswith(
+        "DMARC tells other mail servers what to do with mail that claims to be from contoso.com"
+    )
+    assert dmarc.fix.startswith("Start DMARC with reports")
     # One point per area, at its worst: the missing report address rides along with p=none.
     assert areas.count("DMARC") == 1 and dmarc.severity == "medium"
     assert dmarc.also == ["DMARC has no rua= address, so nobody sees the reports"]
@@ -217,7 +221,8 @@ def test_federated_sign_in_is_raised(typed):
         {"domain": "contoso.com", "company": "", "data": json.dumps(prospects.check("contoso.com"))}
     )
     sign_in = next(p for p in result.points if p.area == "Sign-in")
-    assert sign_in.severity == "medium" and "adfs.contoso.com" in sign_in.title
+    assert sign_in.severity == "medium"
+    assert sign_in.title == "Sign-in is handed to another system (adfs.contoso.com)"
     assert "Sign-in is handled by Microsoft Entra ID." not in result.good
 
 
