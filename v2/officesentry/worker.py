@@ -35,6 +35,7 @@ from . import (
     audit_alerts,
     clouds,
     findings,
+    formatting,
     lifecycle,
     logs,
     ratelimit,
@@ -592,7 +593,8 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
         log.info("Queued %s", plural(queued, "scheduled run"))
     if retries := store.queue_retries(conn, now):
         log.info("Queued %s of runs that failed for a passing reason", plural(retries, "retry", "retries"))
-    schedule.run_periodic(schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now))
+    with formatting.using(formatting.display_for(conn, cfg.timezone)):
+        schedule.run_periodic(schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now))
 
 
 def prune(conn, cfg: Config) -> int:
@@ -666,7 +668,9 @@ def _collector_thread(
                     stop.wait(IDLE_WAIT)
                     continue
                 try:
-                    _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
+                    # Alert emails sent after the run show times as the install does (formatting.py).
+                    with formatting.using(formatting.display_for(conn, cfg.timezone)):
+                        _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
                 except Exception:  # say, the database stayed locked: keep the thread alive
                     log.exception("Run %s could not be finished", run["id"])
                     _rollback(conn)

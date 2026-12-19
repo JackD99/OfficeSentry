@@ -12,15 +12,14 @@ Nothing is written to a tenant, and the public demo's visitor never changes anyt
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, home, month_end
+from .. import findings, first_run, formatting, home, month_end
 from ..db import audit, transaction, try_write
 from ..formatting import parse
-from ..formatting import strftime as datefmt
 from ..issued import period_label
 from ..reports.monthly_review import setting
 from . import finding, public_demo
@@ -88,19 +87,33 @@ def line_href(entry: home.Entry) -> str:
 
 
 def _zone() -> ZoneInfo:
-    try:
-        return ZoneInfo(current_app.extensions["officesentry.config"].timezone)
-    except (KeyError, ValueError):
-        return ZoneInfo("UTC")
+    """The MSP's time zone: the one picked under Settings → Branding, else the server's."""
+    return formatting.current().tz
+
+
+def _short_date(d: date, style: str) -> str:
+    """A date this year, as briefly as the style allows: "9 Oct", "Oct 9" or "10-09"."""
+    if style == "us":
+        return f"{d:%b} {d.day}"
+    if style == "iso":
+        return f"{d:%m-%d}"
+    return f"{d.day} {d:%b}"
 
 
 def stamp(when: datetime, now: datetime, zone: ZoneInfo) -> tuple[str, str]:
-    """A line's time as the ledger shows it, in the MSP's timezone: the clock time today, the weekday this
-    week, the date before that; and the whole date and time for its tooltip."""
+    """A line's time as the ledger shows it, in the MSP's timezone and date style: the clock time today, the
+    weekday this week, the date before that; and the whole date and time for its tooltip."""
     local, today = when.astimezone(zone), now.astimezone(zone).date()
     days = (today - local.date()).days
-    short = local.strftime("%H:%M") if days <= 0 else (local.strftime("%a") if days < 7 else datefmt(local, "%-d %b"))
-    return short, datefmt(local, "%a %-d %b %Y, %H:%M %Z")
+    style = formatting.current().style
+    if days <= 0:
+        short = formatting.clock(local, style)
+    else:
+        short = local.strftime("%a") if days < 7 else _short_date(local.date(), style)
+    full = (
+        f"{formatting.date_text(local.date(), style)}{' ' if style == 'iso' else ', '}{formatting.clock(local, style)}"
+    )
+    return short, f"{local:%a} {full} {local.tzname()}"
 
 
 def get_started() -> list[first_run.Step] | None:

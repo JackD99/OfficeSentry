@@ -65,6 +65,11 @@ that passed. It is a web page, a branded PDF and a spreadsheet, and reads well o
 two summary pages on their own ([open it](examples/monthly-review-summary.pdf)), and report plans and email schedules
 can send just that.
 
+<!-- since 2.7.0 -->
+Dates and times read the way your clients write them: pick a time zone and a date style (16 Oct 2026, Oct 16, 2026
+with a 12-hour clock, or 2026-10-16) under *Settings → Branding*, and pages, emails and client reports follow.
+<!-- /since -->
+
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/review.png" alt="Monthly review in the browser"></td>

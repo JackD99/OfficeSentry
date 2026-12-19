@@ -12,7 +12,7 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
-from .. import __version__, capabilities, grades, logs, store, system_alerts, system_health, totp, worker
+from .. import __version__, capabilities, formatting, grades, logs, store, system_alerts, system_health, totp, worker
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, load_config, setup_token
@@ -171,6 +171,8 @@ def create_app(cfg: Config | None = None) -> Flask:
             user=user["username"] if user else None,
             tenant=(request.view_args or {}).get("tenant_id"),
         )
+        # Times on the page, and in the PDFs and emails it makes, in the install's zone and style (formatting.py).
+        g.display_token = formatting.set_display(formatting.display_for(g.db, cfg.timezone))
 
     # On the public demo site, nothing but reading (after load_user, which sets g.public_demo).
     app.before_request(public_demo.refuse_changes)
@@ -182,6 +184,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         if db is not None:
             db.close()
         logs.pop(g.pop("log_token", None))
+        if (token := g.pop("display_token", None)) is not None:
+            formatting.reset_display(token)
 
     @app.after_request
     def _security_headers(resp):

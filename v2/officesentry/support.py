@@ -79,7 +79,7 @@ PLAIN_SETTINGS = (
     "updates.audited_job",
     "audit_addon",
 )
-PLAIN_SETTING_PREFIXES = ("retention.", "state_history.", "system_alert.", "backup.")
+PLAIN_SETTING_PREFIXES = ("retention.", "state_history.", "system_alert.", "backup.", "display.")
 
 
 # -- Redaction -----------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Branding · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page.</div></div>
+<div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates and times read.</div></div>
   {% if b.is_default %}<span class="pill warn">Not set up</span>{% else %}<span class="pill ok">Set up</span>{% endif %}</div>
 <div class="grid-main">
 <form method="post" class="card" enctype="multipart/form-data">
@@ -30,6 +30,18 @@
   <h2>Report footer</h2>
   <label>Footer note <textarea name="report_footer" rows="3" maxlength="{{ max_footer }}" placeholder="e.g. This report is provided for information only and doesn't replace a full security audit.">{{ b.report_footer }}</textarea></label>
   <p class="footnote">Printed at the end of every client report and PDF, for a disclaimer or terms. Up to {{ max_footer }} characters.</p>
+
+  <h2 id="dates">Dates and times</h2>
+  <label>Time zone <input name="timezone" value="{{ display.zone }}" list="zones" autocomplete="off" spellcheck="false" maxlength="64" placeholder="Europe/London" aria-describedby="zone-hint"></label>
+  <datalist id="zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist>
+  <p class="footnote" id="zone-hint">Times on pages, in emails and in client reports are shown in this zone, with its abbreviation (14:37 GMT). Report tables keep their times in UTC, as their column headings say.</p>
+  <fieldset class="choices">
+    <legend>Date style</legend>
+    {% for key, label, example in styles %}
+    <label class="choice"><input type="radio" name="date_style" value="{{ key }}"{% if key == display.style %} checked{% endif %}>
+      <span><span class="choice-title">{{ example }}</span><span class="hint">{{ label }}</span></span></label>
+    {% endfor %}
+  </fieldset>
   <div class="form-actions"><button class="primary">Save</button></div>
 </form>
 <section class="card">
