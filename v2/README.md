@@ -348,8 +348,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   default*. The report then opens on it for every client, and its downloads,
   scheduled XLSX attachments and Every row follow (Every row without the row
   limit). *Reset* or `?default=off` shows every row, a link or saved view that
-  names its own view isn't touched, and *Settings → Report defaults* lists and
-  removes them.
+  names its own view isn't touched, and *Settings → Report defaults* lists them,
+  opens each one across every client and removes them.
 <!-- /since -->
 - **Favourite reports**: *Favourite* on a detail report puts it in your
   favourites, which list first in the "All reports" menu and on the Reports tab
