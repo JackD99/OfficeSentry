@@ -32,6 +32,8 @@ OLD_ID = "sha256:" + "1" * 64
 NEW_ID = "sha256:" + "2" * 64
 DIGEST = "sha256:" + "d" * 64
 COMMIT = "c" * 40
+OLD_COMMIT = "b" * 40  # 2.2.0's, the release the install runs
+CADDY_ID = "sha256:" + "c" * 64
 LABEL = "com.docker.compose."
 
 
@@ -123,14 +125,15 @@ class FakeDocker:
                 },
                 "Mounts": [],
             }
-        self.box["caddy"] = {  # the https profile's; the updater never restarts it
+        self.box["caddy"] = {  # the https profile's; restarted only when the update changes what it runs
             "Id": "caddy-id",
             "Created": 1,
-            "Image": "sha256:" + "c" * 64,
-            "State": {"Running": True, "Status": "running"},
-            "Config": {"Image": "caddy:2", "Labels": {**labels, f"{LABEL}service": "caddy"}},
+            "Image": CADDY_ID,
+            "State": {"Running": True, "Status": "running", "StartedAt": "2026-11-01T09:00:00Z"},
+            "Config": {"Image": f"caddy:2@{OLD_CADDY}", "Labels": {**labels, f"{LABEL}service": "caddy"}},
             "Mounts": [],
         }
+        self.caddy_starts = True
         self.box["updater"]["Mounts"] = [
             {"Destination": up.SOCKET, "Source": "/var/run/docker.sock"},
             {"Destination": str(project), "Source": str(project)},
@@ -206,7 +209,11 @@ class FakeDocker:
                     "\x1b[?25hdependency failed to start: container officesentry-web-1 is unhealthy\r\n",
                 )
             version = self.images[image_id]["Config"]["Labels"][up.VERSION_LABEL]
-            for name in [a for a in args[1:] if not a.startswith("-") and a != "never"]:
+            names = [a for a in args[1:] if not a.startswith("-") and a != "never"]
+            if names == ["caddy"]:
+                self._start_caddy()
+                return Result(0, "done\n")
+            for name in names:
                 state = self.health.get(image_id, "healthy")
                 self.box[name].update(
                     Image=image_id,
@@ -221,6 +228,9 @@ class FakeDocker:
                 copy.write_bytes(self.db.read_bytes())
                 os.utime(copy, (NOW.timestamp(), NOW.timestamp()))  # made now, by the fake clock
                 set_schema(self.db, 42)
+        elif verb == "restart":
+            assert args[1:] == ["caddy"]
+            self._start_caddy()
         elif verb == "run":
             assert args[-5:-2] == ["-m", "officesentry", "restore"] and args[-1] == "--force"
             copy = self.data_dir / "backups" / Path(args[-2]).name
@@ -235,6 +245,17 @@ class FakeDocker:
             raise Killed
         return "helper-id"
 
+    def _start_caddy(self) -> None:
+        """Caddy (re)started on the compose file and Caddyfile now in the folder, as compose would."""
+        pinned = up.pinned_images((self.project / "docker-compose.yml").read_text(encoding="utf-8"))
+        self.box["caddy"]["Config"]["Image"] = pinned[0] if pinned else "caddy:2"
+        self.box["caddy"]["Caddyfile"] = (self.project / "Caddyfile").read_text(encoding="utf-8")
+        self.box["caddy"]["State"] = (
+            {"Running": True, "Status": "running", "StartedAt": "2026-11-02T09:00:00Z"}
+            if self.caddy_starts
+            else {"Running": False, "Status": "exited"}
+        )
+
     @property
     def db(self) -> Path:
         return self.data_dir / "officesentry.db"
@@ -248,8 +269,16 @@ class FakeDocker:
 
 # The install files as the repository keeps them; release.yml attaches the compose file with the release's
 # number as its default version.
-COMPOSE = "services:\n  web:\n    image: ghcr.io/jackd99/officesentry:${OFFICESENTRY_VERSION:-2}\n"
+OLD_CADDY = "sha256:" + "a" * 64
+NEW_CADDY = "sha256:" + "e" * 64
+COMPOSE = (
+    "services:\n  web:\n    image: ghcr.io/jackd99/officesentry:${OFFICESENTRY_VERSION:-2}\n"
+    f"  caddy:\n    image: caddy:2@{OLD_CADDY}\n"
+)
 CADDYFILE = "{$OFFICESENTRY_DOMAIN} {\n\treverse_proxy web:8000\n}\n"
+# What a release that changes them brings: a new volume for the worker, Caddy's next pin and a new setting.
+NEW_COMPOSE = COMPOSE.replace(OLD_CADDY, NEW_CADDY) + "  worker:\n    volumes: [tenant-keys:/tenant-keys]\n"
+NEW_CADDYFILE = CADDYFILE.replace("\treverse_proxy", "\theader -Server\n\treverse_proxy")
 
 
 class FakeGitHub:
@@ -259,6 +288,8 @@ class FakeGitHub:
         self.commit = COMMIT
         self.merged = True  # the tag's commit is on main
         self.files = {"v2/docker-compose.yml": COMPOSE.encode(), "v2/Caddyfile": CADDYFILE.encode()}
+        # The same files as 2.2.0 had them, at its tag's commit.
+        self.old_files = dict(self.files)
 
     def release(self, version: Version) -> dict:
         if str(version) not in self.releases:
@@ -269,13 +300,15 @@ class FakeGitHub:
         return self.digests[str(version)]
 
     def tag_commit(self, version: Version) -> str:
-        return self.commit
+        return OLD_COMMIT if str(version) == "2.2.0" else self.commit
 
     def on_main(self, commit: str) -> bool:
         assert commit == self.commit
         return self.merged
 
     def file(self, path: str, commit: str) -> bytes | None:
+        if commit == OLD_COMMIT:  # what the running release came with, to tell an edit from a release's change
+            return self.old_files.get(path)
         assert commit == self.commit  # the files of the commit the image is checked against
         return self.files.get(path)
 
