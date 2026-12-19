@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -222,6 +223,22 @@ def test_rollup_totals_add_up_counts_and_money_only(db, two_tenants, widgets):
     assert total.values == {"open": {"critical": 1, "high": 3, "medium": 3, "low": 1}, "money": 15.25, "ctl": "1 of 2"}
     one = rollups.Rollup("x", "X", "", cols, rows[:1], datetime.now(UTC))
     assert one.total_row() is None
+
+
+def test_compare_clients_shows_report_figures_before_full_comparison(client, db, two_tenants, widgets):
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets").get_data(as_text=True)
+    compare = page.split('id="compare-table"', 1)[1].split("</table>", 1)[0]
+    head, body = compare.split("</thead>")
+    rows, totals = body.split("<tfoot>")
+    panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
+    for label in ("To review", "Widgets", "Saving / month", "Widget score"):
+        assert f">{label}</th>" in head
+        assert f"<span>{label}</span>" in panel
+    assert re.search(r'data-label="Widgets">\s*2\s*</td>', rows)
+    assert re.search(r'data-label="Widgets">\s*4\s*</td>', totals)
+    assert re.search(r"<span>Widgets</span><strong>\s*2\s*</strong>", panel)
 
 
 def test_rollup_page_shows_the_total_row(client, db, two_tenants, widgets):
