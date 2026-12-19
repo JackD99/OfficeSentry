@@ -110,6 +110,13 @@ main:focus { outline: none; }
 .window { display: block; border-radius: var(--radius); overflow: hidden; background: var(--surface); border: 1px solid var(--border); cursor: zoom-in; }
 .window:hover { border-color: var(--accent); }
 .window img { width: 100%; }
+.hero-shot { margin: 0; }
+.hero-shot .window { max-height: 640px; }
+.hero-shot .window img { width: 100%; height: 640px; object-fit: cover; object-position: top center; }
+.hero-shot figcaption { margin-top: 12px; color: var(--muted); font-size: .9375rem; }
+.compare-clients { padding: 64px 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.compare-clients-inner { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; align-items: start; }
+.compare-clients .section-head { margin: 0; }
 
 /* Worked example. The row button covers its row; its label remains the client name. */
 .sample { container-type: inline-size; }
@@ -360,7 +367,7 @@ section.faq { padding: 24px 0 96px; }
 }
 @media (max-width: 960px) {
   .hero { padding: 48px 0 40px; }
-  .hero-inner, .feature, .security-inner, .whats-new-inner { grid-template-columns: 1fr; gap: 32px; }
+  .hero-inner, .feature, .security-inner, .whats-new-inner, .compare-clients-inner { grid-template-columns: 1fr; gap: 32px; }
   .whats-new .section-head { position: static; }
   .feature { margin-bottom: 72px; }
   .feature.flip .feature-copy { order: 0; }
@@ -369,7 +376,7 @@ section.faq { padding: 24px 0 96px; }
   .footer-inner { grid-template-columns: 1fr 1fr; }
   .footer-brand { grid-column: 1 / -1; }
   .demo-inner { flex-direction: column; align-items: flex-start; }
-  section.features, section.examples, section.start, section.security, section.whats-new { padding: 48px 0; }
+  section.features, section.examples, section.start, section.security, section.whats-new, section.compare-clients { padding: 48px 0; }
   section.compare { padding-bottom: 48px; }
   .section-head { margin-bottom: 32px; }
 }
@@ -396,6 +403,7 @@ section.faq { padding: 24px 0 96px; }
   .pillar-grid, .cards, .extras .security-list, .new-grid { grid-template-columns: 1fr; gap: 24px; }
   .new-grid { gap: 14px; }
   .hero { padding: 32px 0 40px; }
+  .hero-shot .window, .hero-shot .window img { max-height: none; height: auto; }
   .hero-chip { font-size: .875rem; }
   .hero-chip b { white-space: normal; }
   .feature-media.pair { grid-template-columns: 1fr; }

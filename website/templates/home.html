@@ -37,7 +37,10 @@
       <p class="hero-note">Read-only demo · Three fictional clients · No sign-up</p>
       {% if whats_new %}<a class="hero-chip" href="#whats-new"><span>{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</span> <b>{{ whats_new.chip }}</b></a>{% endif %}
     </div>
-    {% include "_client_example.html" %}
+    <figure class="hero-shot">
+      {{ window('pdf-review', 'The branded monthly review for Fabrikam Dental Group, made from fictional demo data', eager=true) }}
+      <figcaption>Branded monthly review · fictional demo data</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -63,6 +66,17 @@
       <h2>Your brand, plain English</h2>
       <p>Reports carry your logo and colours and explain findings in words a client understands.</p>
     </div>
+  </div>
+</section>
+
+<section class="compare-clients" id="compare-clients">
+  <div class="wrap compare-clients-inner">
+    <header class="section-head left">
+      <p class="eyebrow">Compare clients</p>
+      <h2>See every client, then inspect one</h2>
+      <p>The same fictional figures as the published monthly review. Open a client to see its findings.</p>
+    </header>
+    {% include "_client_example.html" %}
   </div>
 </section>
 
