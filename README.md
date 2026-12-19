@@ -310,6 +310,11 @@ The same webhook can tell you when someone makes a risky change in a client's te
 log at each collection: "Contoso: bob@contoso.com made Global Administrator", a Conditional Access policy deleted or
 turned off, security defaults turned off, or a sign-in method removed from an admin. Each change is posted once,
 with who made it and when.
+<!-- since 2.7.0 -->
+With the audit log add-on on, it also tells you when mail forwarding is set or an inbox rule forwards or deletes mail,
+someone deletes 100 files in an hour, an admin opens someone else's mailbox, auditing is turned off or a mailbox
+export is requested. A team without Teams or Slack can have these changes emailed to its team contacts instead.
+<!-- /since -->
 
 Today's ledger can also go to your team by email every weekday morning: what happened across your clients since
 the last one, worst first, for people who start the day in their inbox.

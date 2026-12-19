@@ -14,7 +14,9 @@ run reads only GETs, signed in as the add-on's own app:
    stored and the rest dropped. The cursor is saved after every six hours, so a crash or the batch budget
    loses nothing and the next run carries on. Microsoft lists batches for 7 days: anything older that wasn't
    read (the worker was down) is ``lost``, and the report says so.
-3. The last 30 days' figures as metrics, for the report's trends.
+3. What the records stored for the first time call for an alert about (``auditlog/watch.py``), as the run's
+   ``audit_alert`` objects, which ``audit_alerts.py`` posts once the run has finished.
+4. The last 30 days' figures as metrics, for the report's trends.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from .. import events
-from ..auditlog import addon, feed, operations
+from ..auditlog import addon, feed, operations, watch
 from ..devices import parse_ts
 from ..text import plural
 from .base import Collector, RunContext, register
@@ -46,8 +48,9 @@ def _stamp(ts: int) -> str:
 class _Run:
     """What one run read, across content types."""
 
-    def __init__(self, ctx: RunContext, base, key: int):
+    def __init__(self, ctx: RunContext, base, key: int, now: datetime):
         self.ctx, self.base, self.key = ctx, base, key
+        self.watch = watch.Watch(now)  # what's stored for the first time and could alert
         self.batches = self.kept = self.new = self.dropped = self.expired = 0
         self.budget_hit = False
 
@@ -90,7 +93,9 @@ class _Run:
                 )
             )
         batch = str(listed.get("contentId") or uri)
-        added = events.add_activity(self.base, self.key, kept, [(*k, n) for k, n in counted.items()], batch)
+        added = events.add_activity(
+            self.base, self.key, kept, [(*k, n) for k, n in counted.items()], batch, noted=self.watch
+        )
         self.kept += added.rows
         self.new += added.new
 
@@ -175,7 +180,7 @@ class AuditActivity(Collector):
         base = events.root(conn)
         if base is None:
             raise RuntimeError("The activity history needs the database in a file")
-        run = _Run(ctx, base, events.tenant_key(conn, tenant["id"], create=True))
+        run = _Run(ctx, base, events.tenant_key(conn, tenant["id"], create=True), now)
         started = parse_ts(row["started_at"]) or now
         floor = max(int((now - feed.KEPT_FOR).timestamp()) + MARGIN, int(started.timestamp()) - MARGIN)
         end = int(now.timestamp())
@@ -227,6 +232,9 @@ class AuditActivity(Collector):
                 )
             ],
         )
+        if found := run.watch.found(conn, tenant["id"]):
+            ctx.objects("audit_alert", [a.to_object() for a in found])
+            ctx.log(f"{plural(len(found), 'thing')} worth an alert among the new records")
         recent = list(events.activity_between(conn, tenant["id"], now - timedelta(days=FIGURE_DAYS), now))
         for key, value in operations.figures(recent).items():
             ctx.metric(f"audit_activity.{key}", value)

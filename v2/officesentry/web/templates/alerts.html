@@ -33,6 +33,14 @@
   <p class="muted small">“Contoso: bob@contoso.com made Global Administrator”. Read from the client's directory audit log each time it's collected, so with nightly collection they arrive by the next morning. Each change is posted once, with who made it and when.</p>
   {% for key, label in activity.items() %}<label class="check"><input type="checkbox" name="activity" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label }}</label>
   {% endfor %}<p class="footnote">Admin roles are Global Administrator and the others that can change a client's security (Privileged Role, Security, Conditional Access, Exchange, SharePoint, User, Intune Administrator and more), given or made eligible; activating an eligible role isn't alerted. A sign-in method removed from an admin counts whether an admin or the person removed it. A client's first collection doesn't alert on what happened before it.</p>
+  {% if addon_on %}
+  <h2>Files and mailboxes</h2>
+  <p class="muted small">“Contoso: Mail forwarding changed on finance@contoso.com”. From the audit log add-on, for the clients it's on for, read each time it's collected. Each one is posted once, with who did it and when.</p>
+  {% for key, label in audit.items() %}<label class="check"><input type="checkbox" name="audit" value="{{ key }}" {% if key in audit_chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}<p class="footnote">Forwarding counts mail forwarding set on a mailbox and inbox or mail flow rules that forward, redirect, copy or delete mail. Files deleted are counted as the Files and mailbox access report counts them, in clock hours. A mailbox opened by an admin is posted once, and again only after a day in which that admin didn't open it. Records more than 7 days old when Office Sentry first reads them are listed in the report but not posted.</p>
+  {% endif %}
+  <label class="check"><input type="checkbox" name="email" value="1" {% if s['alerts.email'] == '1' %}checked{% endif %}> Email these changes{{ ' and alerts' if addon_on }} to the team contacts too</label>
+  <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} get one email per client each time there's something new, with or without a webhook.{% endif %}</p>
   <h2>Problems with Office Sentry</h2>
   <label class="check"><input type="checkbox" name="system" value="1" {% if s['alerts.system'] == '1' %}checked{% endif %}> The worker stops, a backup fails, the disk is over 85% full or most clients fail to collect</label>
   <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed. See <a href="{{ url_for('system.status') }}">System status</a>.</p>
@@ -45,11 +53,13 @@
   <p class="muted small">Save first, then check the webhook works.</p>
   <div class="form-actions wrap"><button {% if not url_hint %}disabled{% endif %}>Send test alert</button>
     <button name="sample" value="report" {% if not url_hint %}disabled{% endif %}>Send a sample report</button>
-    <button name="sample" value="activity" {% if not url_hint %}disabled{% endif %}>Send a sample change</button></div>
+    <button name="sample" value="activity" {% if not url_hint %}disabled{% endif %}>Send a sample change</button>
+    {% if addon_on %}<button name="sample" value="audit" {% if not url_hint %}disabled{% endif %}>Send a sample audit log alert</button>{% endif %}
+    <button name="sample" value="email" {% if not team or not mail_ready %}disabled{% endif %} title="Email a sample change to the team contacts">Email a sample change</button></div>
 </form>
 <section class="card">
   <h2>{{ icon('mail') }} By email</h2>
-  <p class="muted small">The same new-finding alerts can go to people by email: for one client on its <em>Emailed reports</em> tab, or for every client under <a href="{{ url_for('email.overview') }}">Email reports</a>.{% if email_alerts %} {{ email_alerts }} email alert{{ 's' if email_alerts != 1 }} on.{% endif %} Changes in a client's tenant aren't emailed.</p>
+  <p class="muted small">The same new-finding alerts can go to people by email: for one client on its <em>Emailed reports</em> tab, or for every client under <a href="{{ url_for('email.overview') }}">Email reports</a>.{% if email_alerts %} {{ email_alerts }} email alert{{ 's' if email_alerts != 1 }} on.{% endif %} Changes in a client's tenant{{ ' and files and mailbox alerts' if addon_on }} go to the team contacts when you tick that here.</p>
 </section>
 <section class="card">
   <h2>{{ icon('send') }} In Autotask PSA</h2>

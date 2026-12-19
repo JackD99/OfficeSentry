@@ -272,6 +272,22 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's Admin activity report; tick the ones you want. A client's first
   collection doesn't alert on what happened before it, and nothing new is
   needed from the client.
+<!-- since 2.7.0 -->
+- **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
+  [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
+  records show mail forwarding set or an inbox or mail flow rule that forwards,
+  copies or deletes mail, someone deleting 100 or more files in a clock hour, an
+  admin opening someone else's mailbox (again only after a day away), auditing
+  turned off or a mailbox excluded from it, a mailbox export, malware in a file
+  or, if ticked, an Anyone link. Each is posted once, by the collection that
+  first reads it, however late Microsoft delivers it; records first read more
+  than 7 days late are only listed in the report. The run keeps what it alerted
+  as its `audit_alert` objects.
+- **Changes by email**: tick *Email these changes (and alerts) to the team contacts
+  too* and risky changes and audit log alerts also go to your team contacts, one
+  email per client per collection, with or without a webhook. New findings keep
+  their own alert emails, and a client's Emails tab never lists these.
+<!-- /since -->
 - **Generic JSON alerts** also carry the alert's `severity` (`critical` to
   `low`, or `info` for a report sent or something working again) and a `key`
   that stays the same for the same problem (a collection that keeps failing, a

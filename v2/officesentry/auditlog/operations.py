@@ -17,6 +17,7 @@ that something happened to a mailbox, never what the mail said.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -318,34 +319,47 @@ def summary(record: dict, op: Operation) -> str:
     return ""
 
 
+# Why a record needs a look (``attention``), as the report and the alerts (``auditlog/watch.py``) tell them apart.
+ANYONE_LINK = "Anyone with the link can open it, without signing in."
+ADMIN_OPENED = "An admin opened someone else's mailbox."
+FORWARDING_SET = "Mail forwarding was set on a mailbox."
+RULE_FORWARDS_MAIL = "A rule forwards mail."
+RULE_DELETES_MAIL = "A rule deletes mail."
+AUDIT_OFF = "The audit log was turned off."
+AUDIT_BYPASS = "A mailbox or account was excluded from auditing."
+MAILBOX_AUDIT_OFF = "Mailbox auditing was turned off for the organisation."
+MAILBOX_EXPORT = "A copy of a mailbox was requested."
+MALWARE = "Microsoft found malware in a file."
+
+
 def attention(record: dict, op: Operation) -> str:
     """Why this record goes in "Needs attention", or "" when it doesn't. (A mass delete is spotted across
     records, by the report.)"""
     p = params(record)
     if op.name == "AnonymousLinkCreated":
-        return "Anyone with the link can open it, without signing in."
+        return ANYONE_LINK
     if op.group == "mailbox" and logon_type(record) in (1, 6):
-        return "An admin opened someone else's mailbox."
+        return ADMIN_OPENED
     if op.name == "Set-Mailbox" and _changes(record, FORWARDING[:2]):
         return FORWARDING_SET
     if op.group == "rules" and op.name not in ("Remove-InboxRule", "Remove-TransportRule"):
         actions = " ".join(_changes(record, RULE_FORWARDS + RULE_DELETES)).lower()
         actions += " " + properties(record).get("ruleactions", "").lower()
         if any(w in actions for w in ("forward", "redirect")) or _changes(record, FLOW_FORWARDS):
-            return "A rule forwards mail."
+            return RULE_FORWARDS_MAIL
         if "delete" in actions:
-            return "A rule deletes mail."
+            return RULE_DELETES_MAIL
     if op.name == "Set-AdminAuditLogConfig":
         if any(p.get(k, "").lower() == "false" for k in ("unifiedauditlogingestionenabled", "adminauditlogenabled")):
-            return "The audit log was turned off."
+            return AUDIT_OFF
     if op.name == "Set-MailboxAuditBypassAssociation" and p.get("auditbypassenabled", "").lower() == "true":
-        return "A mailbox or account was excluded from auditing."
+        return AUDIT_BYPASS
     if op.name == "Set-OrganizationConfig" and p.get("auditdisabled", "").lower() == "true":
-        return "Mailbox auditing was turned off for the organisation."
+        return MAILBOX_AUDIT_OFF
     if op.name == "New-MailboxExportRequest":
-        return "A copy of a mailbox was requested."
+        return MAILBOX_EXPORT
     if op.name == "FileMalwareDetected":
-        return "Microsoft found malware in a file."
+        return MALWARE
     return ""
 
 
@@ -364,7 +378,7 @@ FIGURES = {  # key: title
     "rules_changed": "Inbox rules created or changed",
     "forwarding_set": "Forwarding set",
 }
-FORWARDING_SET = "Mail forwarding was set on a mailbox."
+MASS_DELETE = 100  # files one person deletes within a clock hour that make a mass delete
 
 
 def deletes(activities) -> list:
@@ -377,6 +391,15 @@ def deletes(activities) -> list:
             last[key] = a.ts
             out.append(a)
     return out
+
+
+def delete_hours(activities) -> Counter:
+    """Files deleted per (start of the clock hour, who), each delete once (``deletes``): a count of
+    ``MASS_DELETE`` or more is a mass delete."""
+    hours: Counter = Counter()
+    for a in deletes(activities):
+        hours[(a.ts - a.ts % 3600, a.actor)] += 1
+    return hours
 
 
 def figures(activities) -> dict[str, int]:
