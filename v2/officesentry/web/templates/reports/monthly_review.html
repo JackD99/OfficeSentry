@@ -93,7 +93,8 @@
   <h3 class="sub-head">Key figures</h3>
   <div class="kpis">
     {% for k in report.kpis %}
-      {%- if k.value is none -%}{% set value = none %}
+      {%- if k.value is none and k.key == 'waste' and k.note -%}{% set value = k.note %}
+      {%- elif k.value is none -%}{% set value = none %}
       {%- elif k.unit == 'currency' -%}{% set value = money(k.value) %}
       {%- else -%}{% set value = '%g'|format(k.value) ~ k.unit %}{%- endif -%}
       {%- set trend = k.trend -%}
@@ -285,7 +286,7 @@
     {% if paid|length > 1 %}<tfoot><tr><td>Total</td><td class="num">{{ paid|sum(attribute='purchased') }}</td><td class="num">{{ paid|sum(attribute='assigned') }}</td>
       <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') }}</td>
       <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available else 'n/a' }}</td>
-      <td class="num">{{ money(report.licences.monthly_waste or 0) }}</td></tr></tfoot>{% endif %}
+      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
   </table></div>
 </section>
 {% endif %}

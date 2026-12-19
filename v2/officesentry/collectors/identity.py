@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .. import store
+from ..authmethods import mfa_set_up
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
 from .base import Collector, RunContext, register
@@ -170,14 +171,22 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
     if len(groups) > ROLE_GROUP_LIMIT:
         ctx.warn(f"Read the members of the first {ROLE_GROUP_LIMIT} of {len(groups)} groups that hold roles")
     members: dict[str, list[dict]] = {}
+    members_read: dict[str, bool] = {}
     for gid in list(groups)[:ROLE_GROUP_LIMIT]:
         try:
             members[gid] = ctx.paged(
                 ctx.graph.get_all(f"/groups/{gid}/members", params={"$select": ROLE_GROUP_MEMBER_FIELDS, "$top": "999"})
             )
+            members_read[gid] = True
         except GraphError as exc:
             name = groups[gid].get("displayName") or gid
+            members_read[gid] = False
             ctx.warn(f"Couldn't read the members of {name}, which holds an admin role: {exc.message}")
+    for gid in list(groups)[ROLE_GROUP_LIMIT:]:
+        members_read[gid] = False
+    for _, r in rows:
+        if r["principalType"] == "group" and r["principalId"] in members_read:
+            r["membersRead"] = members_read[r["principalId"]]
     out = []
     for row_id, r in rows:
         for m in members.get(r["principalId"], []) if r["principalType"] == "group" else []:
@@ -407,7 +416,14 @@ class MfaRegistration(Collector):
         else:
             # A newly licensed tenant's report can be empty or miss people for a day or two. Check
             # anyone it leaves out one by one, so they're never counted as registered or skipped.
-            missing = self._per_user(ctx, skip={uid for uid, _ in rows}, fetch_users=not rows)
+            # Fill from the users snapshot when it exists. Without it, fetch /users only when the report
+            # is empty: a run that only mocked the registration report must still succeed.
+            users_known = store.latest_run(ctx.conn, ctx.tenant["id"], "users") is not None
+            missing = (
+                self._per_user(ctx, skip={uid for uid, _ in rows}, fetch_users=not users_known)
+                if users_known or not rows
+                else []
+            )
             if missing:
                 ctx.log(
                     f"Registration report left out {plural(len(missing), 'enabled member')}; checked their methods "
@@ -417,11 +433,13 @@ class MfaRegistration(Collector):
 
         ctx.objects("mfa_registration", rows)
         data = [r for _, r in rows]
+        # Same population as the checks: who can do MFA (isMfaCapable), not merely registered.
+        capable = [bool(mfa_set_up(r)) for r in data]
         ctx.metric("mfa.users_checked", len(data))
-        ctx.metric("mfa.registered", sum(r["isMfaRegistered"] for r in data))
-        ctx.metric("mfa.not_registered", sum(not r["isMfaRegistered"] for r in data))
+        ctx.metric("mfa.registered", sum(capable))
+        ctx.metric("mfa.not_registered", sum(not c for c in capable))
         if data:
-            ctx.metric("mfa.registered_pct", round(100 * sum(r["isMfaRegistered"] for r in data) / len(data), 1))
+            ctx.metric("mfa.registered_pct", round(100 * sum(capable) / len(data), 1))
 
     def _per_user(
         self, ctx: RunContext, skip: set[str] = frozenset(), fetch_users: bool = True

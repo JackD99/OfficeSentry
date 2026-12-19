@@ -4,7 +4,7 @@
 {% from "_grade.html" import badge %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
-{% if k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
+{% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
 {%- endmacro %}
 {% block content %}
 {% set open_total = report.counts.values()|sum %}

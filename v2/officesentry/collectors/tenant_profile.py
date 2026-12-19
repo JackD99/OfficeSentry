@@ -63,8 +63,12 @@ class TenantProfile(Collector):
         subs = self._subscriptions(ctx)
         # Unassigned as Licence waste counts them: paid licences only, not free allocations (Power Automate
         # Free's 10,000) or trial seats. What changed tracks this one.
-        lines = licence_summary(skus, None, {}, subscriptions=subs).lines
-        ctx.metric("licences.unassigned_paid", sum(line.unassigned for line in lines if not line.free))
+        if subs is None:
+            # Unused seats may be trials: don't publish a paid-unassigned figure from unread subscriptions.
+            pass
+        else:
+            lines = licence_summary(skus, None, {}, subscriptions=subs, trials_known=True).lines
+            ctx.metric("licences.unassigned_paid", sum(line.unassigned for line in lines if not line.free))
 
     @staticmethod
     def _subscriptions(ctx: RunContext) -> list[dict] | None:

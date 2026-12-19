@@ -236,14 +236,16 @@ def rows(key: str, table: str):
         "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
         (g.user["id"], key),
     ).fetchall()
+    tv = views.table_view(data.report, index, view, path)
+    truncated = rollups.cap_view(tv)
     return render_template(
         "rollup_rows.html",
         data=data,
         key=key,
         table=table,
-        tv=views.table_view(data.report, index, view, path),
+        tv=tv,
         tables=list(zip(views.table_slugs(data.report), data.report.sections, strict=True)),
-        truncated=data.truncated(data.report.sections[index].title),
+        truncated=truncated,
         max_rows=rollups.MAX_ROWS,
         view_query=view.query(),
         download_query=view.query() or (f"{defaults.OFF}=off" if chosen.default else ""),
@@ -268,7 +270,10 @@ def rows_download(key: str, table: str, ext: str):
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}")
     filename = _across_name(key, table)
     if ext == "csv":
-        return file_response(tables.to_csv(data_reports.section_table(report.sections[0])), filename, ext)
+        body = tables.to_csv(data_reports.section_table(report.sections[0]))
+        if report.notice:
+            body = ("\ufeff" + report.notice + "\r\n" + body.decode("utf-8-sig")).encode("utf-8")
+        return file_response(body, filename, ext)
     return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), filename, ext)
 
 

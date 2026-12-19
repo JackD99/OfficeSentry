@@ -74,10 +74,23 @@ def federated_domains(snap: TenantSnapshot) -> list[str]:
     )
 
 
+def _unread_role_groups(snap: TenantSnapshot, roles: list[dict]) -> bool:
+    held = {r.get("viaGroupId") for r in roles if r.get("viaGroupId")}
+    run = snap.runs.get("admin_roles")
+    partial = bool(run and run["status"] == "partial")
+    for r in roles:
+        if r.get("principalType") != "group" or not r.get("privileged") or not r.get("principalId"):
+            continue
+        read = r.get("membersRead")
+        if read is False or (read is None and partial and r["principalId"] not in held):
+            return True
+    return False
+
+
 def privileged_principals(snap: TenantSnapshot) -> set[str] | None:
     """User IDs holding a privileged role, active or eligible."""
     roles = snap.objects("admin_roles", "role_assignment")
-    if roles is None:
+    if roles is None or _unread_role_groups(snap, roles):
         return None
     return {r["principalId"] for r in roles if r.get("privileged") and r.get("principalType") == "user"}
 
@@ -86,7 +99,7 @@ def synced_admins(snap: TenantSnapshot) -> list[dict] | None:
     """Privileged role holders (active and eligible) whose account is synced from on-premises AD."""
     roles = snap.objects("admin_roles", "role_assignment")
     users = snap.objects("users", "user")
-    if roles is None or users is None:
+    if roles is None or users is None or _unread_role_groups(snap, roles):
         return None
     synced = {u["_id"]: u for u in users if u.get("onPremisesSyncEnabled")}
     admins: dict[str, dict] = {}

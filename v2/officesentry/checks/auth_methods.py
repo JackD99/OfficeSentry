@@ -13,6 +13,7 @@ from ..authmethods import PHONE, strength
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _label, _unavailable, rule
+from .identity import admin_members_unavailable
 
 
 def _registration(snap: TenantSnapshot) -> tuple[dict[str, dict] | None, str]:
@@ -28,6 +29,8 @@ def _privileged_people(snap: TenantSnapshot) -> dict[str, tuple[str, list[str]]]
     """Enabled members holding a privileged role, active or PIM-eligible: label and role names.
 
     Guests are left out: they sign in with their own organisation's methods (``guest_admins`` covers them)."""
+    if admin_members_unavailable(snap):
+        return None
     rows = snap.objects("admin_roles", "role_assignment")
     if rows is None:
         return None
@@ -60,6 +63,8 @@ def _privileged_people(snap: TenantSnapshot) -> dict[str, tuple[str, list[str]]]
     "Conditional Access. Codes and push approvals can be relayed by a fake sign-in page; these can't.",
 )
 def admin_phishing_resistant(snap: TenantSnapshot, now: datetime):
+    if unread := admin_members_unavailable(snap):
+        return _unavailable(unread)
     admins = _privileged_people(snap)
     reg, reason = _registration(snap)
     if admins is None:

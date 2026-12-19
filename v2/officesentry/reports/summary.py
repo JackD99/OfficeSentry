@@ -69,6 +69,8 @@ def monthly(report) -> ExecSummary:
     failing = report.failing
     by_sev = {s: [r for r in failing if r.severity == s] for s in SEVERITIES}
     ran = len(report.results) - len(report.unavailable)
+    accepted = [r for r in report.results if getattr(r, "status", None) == "accepted"]
+    passing = [r for r in report.results if getattr(r, "status", "pass") == "pass"]
 
     if not ran:
         verdict = Verdict(
@@ -96,6 +98,14 @@ def monthly(report) -> ExecSummary:
         verdict = Verdict(
             "medium", "In good shape", f"{whose} Microsoft 365 is in good shape, with a few smaller items to tidy up."
         )
+    elif accepted and not failing:
+        named = _join([f"“{getattr(r, 'title', r)}”" for r in accepted[:3]])
+        verdict = Verdict(
+            "medium",
+            "Accepted risks",
+            f"{whose} Microsoft 365 has {plural(len(accepted), 'accepted risk')}"
+            f"{', including ' + named if named else ''}, so this isn't a full pass.",
+        )
     else:
         verdict = Verdict("ok", "In good shape", f"{whose} Microsoft 365 passed every security check we could run.")
 
@@ -119,7 +129,16 @@ def monthly(report) -> ExecSummary:
                 f"{', including ' + named if len(passing) > 1 else ': ' + named}."
             )
     elif ran:
-        paragraphs.append(f"We ran {plural(ran, 'security check')} and {'it' if ran == 1 else 'all of them'} passed.")
+        if accepted:
+            paragraphs.append(
+                f"We ran {plural(ran, 'security check')}: {plural(len(passing), 'check')} passed and "
+                f"{plural(len(accepted), 'accepted risk')} {'was' if len(accepted) == 1 else 'were'} accepted, "
+                "not counted as a pass."
+            )
+        else:
+            paragraphs.append(
+                f"We ran {plural(ran, 'security check')} and {'it' if ran == 1 else 'all of them'} passed."
+            )
 
     kpis = {k.key: k for k in report.kpis}
     progress = []
@@ -148,6 +167,18 @@ def monthly(report) -> ExecSummary:
             f"About {money(waste, report.currency)} a month ({money(waste * 12, report.currency)} a year) "
             "goes on licences that are unused or assigned to disabled or inactive accounts."
         )
+    elif report.licences.lines and report.licences.wasted_units:
+        if not report.licences.trials_known:
+            paragraphs.append(
+                f"{plural(report.licences.wasted_units, 'licence')} look unused, but trial status wasn't read, "
+                "so that waste isn't priced."
+            )
+        elif waste is None:
+            paragraphs.append(
+                f"{plural(report.licences.wasted_units, 'unused licence')} "
+                f"{'is' if report.licences.wasted_units == 1 else 'are'} not priced, so the monthly waste "
+                "isn't shown as £0."
+            )
     if report.unavailable:
         paragraphs.append(
             f"{plural(len(report.unavailable), 'check', 'checks')} couldn't run because the data or "

@@ -432,6 +432,7 @@ class ReviewFacts:
     oldest: str | None  # the oldest collector's data, or None when nothing has been collected
     not_run: int  # checks that couldn't run
     missing: tuple[str, ...] = ()  # data sources never collected, while others have been (titles)
+    incomplete: tuple[str, ...] = ()  # partial admin-role/MFA runs, or MFA checks that couldn't judge
 
 
 def review_facts(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> dict[int, ReviewFacts]:
@@ -446,7 +447,11 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:
         return ReviewFacts(
-            summary.Verdict(*data["verdict"]), data["oldest"], data["not_run"], tuple(data.get("missing", ()))
+            summary.Verdict(*data["verdict"]),
+            data["oldest"],
+            data["not_run"],
+            tuple(data.get("missing", ())),
+            tuple(data.get("incomplete", ())),
         )
     facts = facts_of(monthly_review.build(conn, tenant, now))
     if stored:
@@ -459,6 +464,7 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
                 "oldest": facts.oldest,
                 "not_run": facts.not_run,
                 "missing": list(facts.missing),
+                "incomplete": list(facts.incomplete),
             },
         )
     return facts
@@ -474,7 +480,27 @@ def facts_of(report) -> ReviewFacts:
         # A source that has never come in (Exchange refusing the app, a permission never approved) has no age
         # to be old by, so it's named on its own: the report says "not collected yet" for it.
         tuple(f.title for f in report.freshness if not f.finished_at) if finished else (),
+        _incomplete(report),
     )
+
+
+def _incomplete(report) -> tuple[str, ...]:
+    """Partial admin-role or MFA collection, or an MFA check that couldn't judge, so the month isn't Ready."""
+    flags = []
+    finished = {f.title: f for f in report.freshness}
+    for f in report.freshness:
+        if f.status == "partial" and f.title in ("Admin roles", "MFA registration"):
+            flags.append(f"{f.title} collection is partial")
+    # Never-collected sources are already named on their own. Flag MFA only when that data came in
+    # and the check still couldn't judge, such as registration missing for some enabled members.
+    by_key = {r.key: r for r in report.results}
+    mfa = finished.get("MFA registration")
+    if mfa and mfa.finished_at:
+        for key, label in (("admin_mfa", "Admin MFA"), ("users_mfa_registered", "User MFA")):
+            r = by_key.get(key)
+            if r is not None and r.status == "unavailable":
+                flags.append(f"{label} couldn't be checked")
+    return tuple(flags)
 
 
 def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> tuple[int, list[str]]:
@@ -504,6 +530,7 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
         flags.append(f"{len(facts.missing)} data sources not collected")
     if facts.not_run:
         flags.append(f"{plural(facts.not_run, 'check')} couldn't run")
+    flags.extend(facts.incomplete)
     plan, _ = plan_for(conn, tenant["id"])
     if plan is not None and plan["delivery"] == "email" and not emailed(plan, conn, tenant["id"]):
         flags.append("Nobody to email")
