@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
@@ -559,23 +560,51 @@ def account():
         mode_choice=appearance.mode_of(g.user),
         themes=appearance.THEMES if g.user["role"] != "client" else {},
         theme_choice=appearance.theme_of(g.user),
+        designs=appearance.DESIGNS if g.user["role"] != "client" else {},
+        design_choice=appearance.look(g.user).design,
     )
 
 
 @bp.post("/account/appearance")
 @login_required
 def choose_appearance():
-    """This person's light or dark, and for staff their colour theme. Only their own screen changes."""
+    """This person's light or dark, and for staff their colour theme and design. The design stays in this browser."""
     mode = request.form.get("theme", "")
     accent = request.form.get("accent", appearance.theme_of(g.user))
-    if mode not in appearance.MODES or accent not in appearance.THEMES:
+    design = request.form.get("design", appearance.cookie_design())
+    if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
     if g.user["role"] == "client":
         accent = appearance.DEFAULT_THEME
+        design = appearance.DEFAULT_DESIGN
     with transaction(g.db):
-        g.db.execute("UPDATE users SET theme = ?, accent = ? WHERE id = ?", (mode, accent, g.user["id"]))
+        g.db.execute(
+            "UPDATE users SET theme = ?, accent = ? WHERE id = ?",
+            (mode, accent, g.user["id"]),
+        )
     flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
-    return redirect(url_for("auth.account") + "#appearance")
+    resp = redirect(url_for("auth.account") + "#appearance")
+    if g.user["role"] != "client":
+        appearance.remember_design(resp, design)
+    return resp
+
+
+@bp.post("/design")
+@login_required
+def choose_design():
+    """Switch Previous UI or Compare and inspect. The choice stays in this browser's cookie."""
+    design = request.form.get("to", "")
+    if design not in appearance.DESIGNS:
+        abort(400)
+    # ``to`` is the design name. ``next`` is where to return: only a same-site path.
+    nxt = safe_next(request.form.get("next")).replace("\\", "")
+    parsed = urlparse(nxt)
+    if parsed.scheme or parsed.netloc or not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = url_for("tenants.dashboard")
+    resp = redirect(nxt)
+    if g.get("public_demo") or g.user["role"] != "client":
+        appearance.remember_design(resp, design)
+    return resp
 
 
 @bp.route("/account/password", methods=["GET", "POST"])

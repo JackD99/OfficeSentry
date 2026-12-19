@@ -2,6 +2,19 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {%- endmacro %}
 
+{#- Previous UI or Compare and inspect: a POST with CSRF, kept in this browser. -#}
+{% macro design_switch(next) -%}
+<div class="demo-design" role="group" aria-label="Design">
+  {% for key, label in [('previous', 'Previous UI'), ('compare', 'Compare and inspect')] %}
+  <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
+    <input type="hidden" name="to" value="{{ key }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="link" type="submit"{% if look.design == key %} aria-current="true"{% endif %}>{{ label }}</button>
+  </form>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
 {# Inline icons (24px grid, stroked) so the CSP needs no extra sources. #}
 {% set ICONS = {
   'logo': '<path fill="currentColor" stroke="none" fill-rule="evenodd" transform="translate(0 -.4)" d="M6.2 4.5H17.8C18.46 4.5 19 5.04 19 5.7V11.4C19 16.1 16.1 19.6 12 21.3C7.9 19.6 5 16.1 5 11.4V5.7C5 5.04 5.54 4.5 6.2 4.5ZM7.858 13.042L10.258 15.442A1.05 1.05 0 0 0 11.75 15.434L16.35 10.699A1.05 1.05 0 0 0 14.85 9.301L11.01 13.225L9.342 11.558A1.05 1.05 0 0 0 7.858 13.042Z"/>',
@@ -236,11 +249,11 @@
    opens are drawn (can_open), and nothing when that's none of them. A link without a title gets its
    format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way. #}
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
-{% macro downloads(links) -%}
+{% macro downloads(links, label='Download') -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
 {%- if shown %}
-<div class="downloads" role="group" aria-label="Download">
-  <span class="downloads-label">{{ icon('download') }}<span>Download</span></span>
+<div class="downloads" role="group" aria-label="{{ label }}">
+  <span class="downloads-label">{{ icon('download') }}<span>{{ label }}</span></span>
   {% for label, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(label, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ label }}</a>{% endfor %}
 </div>
 {%- endif %}

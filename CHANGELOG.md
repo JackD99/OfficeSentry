@@ -9,6 +9,49 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.6.2] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.1's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Added
+
+- **A choice of layout** for each person: *Compare and inspect* (the new default) or *Previous UI*, the layout
+  from before, on *Account → Appearance* and in the account menu. The choice is kept in that browser, and
+  switching keeps the report, filters and sort you're on. Light or dark and colour stay as they are. The public
+  demo has the same switch on its banner. Client reports, PDFs and emails keep the MSP's branding either way.
+
+### Changed
+
+- **Compare and inspect**, the staff portal's new layout. A short menu across the top (Today, Clients, Reports,
+  Month-end, More and Settings) takes the place of the side menu, and the version now shows in the account menu.
+  Clients, connection health, Today and MFA coverage compare a list, then show the selected item beside it; on
+  Clients that's the client's findings, collection health and review PDF, and picking a report from *All reports*
+  compares that report's figures for every client. *Full comparison* still shows every column. Searching for a
+  client matches its words in any order, and connection health finds every client, not only those on screen.
+- The default colour is now Harbour, in place of Ink. Anyone who picked a colour keeps it, and Ink is still
+  offered.
+- The website (officesentry.co.uk) has the same look, leads with a sample monthly review from fictional demo
+  data, and has a menu for phones.
+
+### Fixed
+
+- Fixed across-client reports showing only client names in Compare clients and an empty Other figures panel.
+  The selected report's figures now appear straight away. Insurance evidence compares In place and Gaps, and lists
+  every control for the selected client.
+- Settings on a phone stacks the connection health table rather than crushing its columns.
+- *Open client* buttons wrap on across-client reports at laptop widths, and on Today and the Copilot report on a
+  phone.
+
 ## [2.6.1] - 2026-12-19
 
 ### Action required
@@ -2119,6 +2162,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.6.2]: https://github.com/JackD99/OfficeSentry/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/JackD99/OfficeSentry/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/JackD99/OfficeSentry/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/JackD99/OfficeSentry/compare/v2.4.1...v2.5.0

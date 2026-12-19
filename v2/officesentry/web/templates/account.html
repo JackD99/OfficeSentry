@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ts, csrf %}
+{% from "_macros.html" import ts, csrf, design_switch with context %}
 {% block title %}Account · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Account</h1>
@@ -125,8 +125,23 @@
     </fieldset>
     {% endif %}
     </div>
+    {% if designs and not public_demo %}
+    <fieldset class="choices">
+      <legend>Design</legend>
+    {% for key, (label, about) in designs.items() %}
+      <label class="choice"><input type="radio" name="design" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
+        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
+    {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% if not public_demo %}
     <div class="form-actions"><button class="primary">Save</button></div>
+    {% endif %}
   </form>
+  {% if public_demo and designs %}
+  <p class="footnote">This demo keeps the design in this browser. Colour and light or dark stay as they are.</p>
+  {{ design_switch(url_for('auth.account') ~ '#appearance') }}
+  {% endif %}
 </section>
 
 <section class="card flush">

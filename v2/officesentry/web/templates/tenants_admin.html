@@ -3,6 +3,43 @@
 {% from "_tenant_health.html" import status_pill with context %}
 {% from "_groups.html" import group_picker, group_chips with context %}
 {% block title %}Client settings · Office Sentry{% endblock %}
+{% macro health_panel(h, inline=false, first=false) -%}
+{% set t = h.tenant %}{% set c = cells(h) %}
+<article class="inspect-panel{{ ' inspect-inline' if inline else '' }}" data-panel="{{ t.id }}"{% if not first %} hidden{% endif %}>
+  {% if inline %}<a class="inspect-back" href="#health-{{ t.id }}" data-compare-back>Back to {{ t.name }}</a>{% endif %}
+  <h2 tabindex="-1">{{ t.name }}</h2>
+  <p class="domain">{{ t.tenant_ref }}</p>
+  {% if c.failing %}
+  <p class="callout bad inspect-lead" role="status">{{ icon('alert') }}<span>{{ c.failing|length|plural('source') }} failed: {{ c.failing|map(attribute=1)|join(', ') }}.</span></p>
+  <p>{{ describe(h) }}</p>
+  {% else %}
+  <p>{{ status_pill(h) }}</p>
+  <p class="muted">{{ describe(h) }}</p>
+  {% endif %}
+  <p class="muted">Connection health says whether Office Sentry could read the data. It does not measure a client's security.</p>
+  <div class="inspect-group">
+    <h3>Connection checks</h3>
+    <div class="inspect-facts">
+      <div><span>Admin consent</span><strong class="{{ 'ok-word' if c.consent }}">{{ 'Granted' if c.consent else 'Not yet' }}</strong></div>
+      <div><span>Permissions</span><strong class="{{ 'ok-word' if c.missing is not none and not c.missing and not c.waiting }}">{% if c.missing is none %}Not checked{% elif c.missing %}{{ c.missing|length }} missing{% elif c.waiting %}{{ c.waiting|length }} new to approve{% else %}All granted{% endif %}</strong></div>
+      <div><span>Global Reader</span><strong class="{{ 'ok-word' if c.global_reader }}">{% if c.global_reader is none %}Not checked{% elif c.global_reader %}Assigned{% else %}Missing{% endif %}</strong></div>
+      <div><span>Last good collection</span><strong>{{ ts(h.last_success) }}</strong></div>
+    </div>
+    <p class="muted small">Last good collection is the latest success across sources, not a date for one source.</p>
+  </div>
+  {% set passed = h.checks|selectattr('state', 'equalto', 'ok')|list %}
+  {% if passed %}
+  <div class="inspect-group">
+    <h3>Checks that passed</h3>
+    <p class="muted small">{{ passed|map(attribute='title')|join(', ') }}.</p>
+  </div>
+  {% endif %}
+  <div class="inspect-actions">
+    {% if can_open('tenants.collection', tenant_id=t.id) %}<a class="btn primary" href="{{ url_for('tenants.collection', tenant_id=t.id) }}">Open data collection {{ icon('arrow') }}</a>{% endif %}
+    <a class="btn ghost quiet" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">Manage {{ t.name }}</a>
+  </div>
+</article>
+{%- endmacro %}
 {% block content %}
 {% set admin = can('clients.manage') %}
 <div class="page-head">
@@ -57,11 +94,38 @@
   </table>
 </div>
 {% else %}
-<div class="card flush">
-  <div class="card-head toolbar"><h2>All clients</h2>
-    {% if rows|length > 5 %}<input class="search" type="search" id="tenant-filter" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
+<div class="card flush" data-compare>
+  <div class="card-head toolbar"><h2>Connection health</h2>
+    {% if rows|length > 5 %}<input class="search" type="search" data-filter="tenant-table health-full" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
+  <p class="sr-only" data-compare-live role="status"></p>
+  <div class="compare-layout">
+    <div class="compare-main table-scroll">
+      <table class="compare-table stack-sm" id="tenant-table">
+        <thead><tr><th>Client</th><th>Status</th><th>Last good collection</th><th>Failing sources</th><th><span class="sr-only">Inspect</span></th></tr></thead>
+        <tbody>
+        {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
+        <tr id="health-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }} {{ groups_of[t.id]|map(attribute='name')|join(' ')|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
+          <td><a class="strong" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">{{ t.name }}</a>
+            <span class="sub">{{ describe(h) }}</span>{{ group_chips(groups_of[t.id]) }}</td>
+          <td data-label="Status">{{ status_pill(h) }}</td>
+          <td data-label="Last good collection">{{ ts(h.last_success) }}</td>
+          <td data-label="Failing">{% if c.failing %}{{ c.failing|map(attribute=1)|join(', ') }}{% else %}None{% endif %}</td>
+          <td><button type="button" class="btn sm ghost pick" data-pick="{{ t.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ t.name }}</span></button></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div data-compare-inline>{% for h in rows %}{{ health_panel(h, inline=true, first=loop.first) }}{% endfor %}</div>
+    </div>
+    <aside class="inspect-side" aria-label="Selected client">
+      {% for h in rows %}{{ health_panel(h, first=loop.first) }}{% endfor %}
+    </aside>
+  </div>
+</div>
+<details class="card flush full-comparison">
+  <summary class="card-head"><h2>Show all columns</h2></summary>
   <div class="scroll-x">
-  <table class="stack-sm clients-table" id="tenant-table">
+  <table class="stack-sm clients-table" id="health-full">
     <thead><tr><th>Client</th><th>Status</th><th>Consent</th><th>Permissions</th><th>Global Reader</th><th>Last good collection</th><th>Failing</th></tr></thead>
     <tbody>
     {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
@@ -87,19 +151,7 @@
     </tbody>
   </table>
   </div>
-</div>
-<p class="footnote">Permissions and Global Reader are checked with every collection; open a client and press <em>Check connection now</em> to check again straight away. <em>Extra</em> means the client gave Office Sentry's app more than the read-only access it needs; the client's page says how to remove it.</p>
-{% endif %}
-{% endblock %}
-{% block scripts %}
-{% if rows|length > 5 and not show_archived %}
-<script nonce="{{ csp_nonce }}">
-document.getElementById('tenant-filter').addEventListener('input', function (e) {
-  var q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll('#tenant-table tbody tr').forEach(function (tr) {
-    tr.hidden = q && tr.dataset.name.indexOf(q) === -1;
-  });
-});
-</script>
+</details>
+<p class="footnote">Permissions and Global Reader are checked with every collection; open a client and press <em>Check connection now</em> to check again straight away. <em>Extra</em> means the client gave Office Sentry's app more than the read-only access it needs; the client's page says how to remove it. Last good collection is the latest success across sources, not a date for one source.</p>
 {% endif %}
 {% endblock %}

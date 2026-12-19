@@ -13,7 +13,7 @@
 {% set people = holders.get((e.tenant.id, e.kind)) %}
 {% if people is not none %}
 <details class="menu line-actions">
-  <summary class="btn sm ghost" title="Hand on or snooze">{{ icon('person') }}<span class="sr-only">Hand on or snooze: {{ e.text }}</span></summary>
+  <summary class="btn sm" title="Hand on or snooze">Hand on<span class="sr-only"> or snooze: {{ e.tenant.name }}, {{ e.text }}</span>{{ icon('chevron') }}</summary>
   <div class="menu-panel line-menu">
     <p class="line-menu-what small"><strong>{{ e.tenant.name }}</strong> {{ e.text }}</p>
     <form method="post" action="{{ url_for('home.hand_line', tenant_id=e.tenant.id) }}">{{ csrf() }}{{ line_ref(e) }}
@@ -37,15 +37,31 @@
 </details>
 {% endif %}
 {%- endmacro %}
-{#- repeat: the line before has the same time, so this one leaves its time out and the column reads as a timeline. -#}
-{% macro line(e, repeat=false) -%}
-<li class="ledger-line{{ ' seen' if not e.new and not e.snoozed_until }}" data-kind="{{ e.kind }}">
+{% macro due(e) -%}
+<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Due now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
+{%- endmacro %}
+{% macro deadline(item) -%}
+{% if item.due %}<time datetime="{{ item.due.isoformat() }}">{{ item.due|day }}</time>{% endif %}
+{%- endmacro %}
+{% macro line(e, repeat=false, grouped=false, inspect='', first=false) -%}
+<li class="ledger-line{{ ' seen' if not e.new and not e.snoozed_until }}{{ ' is-selected' if first }}" data-kind="{{ e.kind }}"{% if inspect %} id="today-{{ inspect }}" data-inspect="{{ inspect }}" data-name="{{ e.tenant.name|lower }} {{ e.text|lower }}" data-name-label="{{ e.tenant.name }}"{% endif %}>
   <time class="when{{ ' same' if repeat }}" datetime="{{ e.when.isoformat(timespec='minutes') }}" title="{{ e.stamp_full }}">{{ e.stamp }}</time>
   <div class="what">
-    <div class="line"><span class="sevtext {{ e.level }}">{{ e.word }}</span>
+    <div class="line">
+      {% if e.kind != 'due' %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>
+      {% elif not grouped %}{{ due(e) }}{% endif %}
       <a class="client" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">{{ e.tenant.name }}</a>
-      {{ page_link(e.href, e.text, class='what-link') }}</div>
-    {% if e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}
+      {{ page_link(e.href, e.text, class='what-link') }}
+      {% if e.deadlines|length == 1 %}{{ deadline(e.deadlines[0]) }}{% endif %}
+      {% if inspect %}<button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ e.tenant.name }}: {{ e.text }}</span></button>{% endif %}
+    </div>
+    {% if e.deadlines|length > 1 %}
+    <div class="detail">
+      {% for item in e.deadlines %}{% if loop.index0 == 3 %}<details><summary>{{ e.count - 3 }} more</summary>{% elif not loop.first %} · {% endif %}
+        {{ item.title }}{% if item.due %} ({{ deadline(item) }}){% endif %}
+      {% endfor %}{% if e.count > 3 %}</details>{% endif %}
+    </div>
+    {% elif e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}
     {% if e.holder or e.snoozed_until %}<div class="held small">
       {%- if e.holder %}{{ icon('person') }} {% if e.handed_to == current_user.id %}Handed to you{% if e.handed_by and e.handed_by != current_user.username %} by {{ e.handed_by }}{% endif %}{% else %}Handed to {{ e.holder }}{% endif %}{% endif %}
       {%- if e.holder and e.snoozed_until %} · {% endif %}
@@ -53,6 +69,59 @@
   </div>
   {% if e.acts %}{{ actions(e) }}{% endif %}
 </li>
+{%- endmacro %}
+{#- Keep the evidence links and actions on the individual clients, never on the disclosure. -#}
+{% macro today_panel(e, inspect, inline=false, first=false) -%}
+<article class="inspect-panel{{ ' inspect-inline' if inline else '' }}" data-panel="{{ inspect }}"{% if not first %} hidden{% endif %}>
+  {% if inline %}<a class="inspect-back" href="#today-{{ inspect }}" data-compare-back>Back to {{ e.tenant.name }}</a>{% endif %}
+  <h2 tabindex="-1">{{ e.text }}</h2>
+  <p class="domain">{{ e.tenant.name }}</p>
+  {% if e.detail %}<p>{{ e.detail }}</p>{% endif %}
+  {% if e.deadlines %}
+  <div class="inspect-group"><h3>Due</h3>
+    <div class="inspect-facts">{% for item in e.deadlines %}<div><span>{{ item.title }}</span><strong>{{ deadline(item) }}</strong></div>{% endfor %}</div>
+  </div>
+  {% endif %}
+  <div class="inspect-actions">
+    {% if e.href %}{{ page_link(e.href, 'Open evidence', 'btn primary') }}{% endif %}
+    <a class="btn ghost quiet" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">Open {{ e.tenant.name }}</a>
+  </div>
+</article>
+{%- endmacro %}
+{% macro ledger(entries, part='today') -%}
+{% set lines = [] %}
+{% for group in ledger_groups(entries) %}{% for e in group %}{% set _ = lines.append(e) %}{% endfor %}{% endfor %}
+<div data-compare>
+  <p class="sr-only" data-compare-live role="status"></p>
+  <div class="compare-layout">
+    <div class="compare-main">
+<ul class="ledger">
+  {% set n = namespace(i=0) %}
+  {% for group in ledger_groups(entries) %}
+  {% set first = group[0] %}
+  {% if group|length == 1 %}
+    {% set n.i = n.i + 1 %}
+    {{ line(first, loop.previtem is defined and loop.previtem|length == 1 and loop.previtem[0].stamp == first.stamp, inspect=part ~ '-' ~ n.i, first=n.i == 1) }}
+  {% else %}
+    <li class="deadline-group">
+      <details>
+        <summary>{{ due(first) }} <strong>{{ first.text }}{{ ' per client' if first.count > 1 }}</strong>
+          <span>{{ group|length|plural('client') }} {{ icon('chevron') }}</span></summary>
+        <ul class="ledger">
+          {% for e in group %}{% set n.i = n.i + 1 %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp, grouped=true, inspect=part ~ '-' ~ n.i, first=n.i == 1) }}{% endfor %}
+        </ul>
+      </details>
+    </li>
+  {% endif %}
+  {% endfor %}
+</ul>
+      <div data-compare-inline>{% for e in lines %}{{ today_panel(e, part ~ '-' ~ loop.index, inline=true, first=loop.first) }}{% endfor %}</div>
+    </div>
+    <aside class="inspect-side" aria-label="Selected line">
+      {% for e in lines %}{{ today_panel(e, part ~ '-' ~ loop.index, first=loop.first) }}{% endfor %}
+    </aside>
+  </div>
+</div>
 {%- endmacro %}
 {% block content %}
 <div class="page-head">
@@ -116,9 +185,7 @@
 <section class="card flush ledger-card" id="handed">
   <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}</span></h2>
     <span class="meta small muted">New first, worst first</span></div>
-  <ul class="ledger">
-    {% for e in mine %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
-  </ul>
+  {{ ledger(mine, 'handed') }}
 </section>
 {% endif %}
 {% if data.entries %}
@@ -127,17 +194,13 @@
   <div class="card-head"><h2>Since {{ data.since_label }} <span class="count-badge">{{ new|length }}</span></h2>
     <span class="meta small muted">Worst first</span></div>
   {% if new %}
-  <ul class="ledger">
-    {% for e in new %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
-  </ul>
+  {{ ledger(new, 'new') }}
   {% else %}
   <p class="ledger-quiet">Nothing new since {{ data.since_label }}{{ " that isn't handed to you" if mine|selectattr('new')|list }}.</p>
   {% endif %}
   {% if seen %}
   <div class="divider" role="separator"><span>Seen before <span class="divider-when">{{ since }}</span> · still open</span></div>
-  <ul class="ledger">
-    {% for e in seen %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
-  </ul>
+  {{ ledger(seen, 'seen') }}
   {% endif %}
 </section>
 {% endif %}
@@ -150,9 +213,7 @@
 <details class="card flush ledger-card part" id="snoozed">
   <summary class="card-head"><h2>Snoozed <span class="count-badge">{{ data.snoozed|length }}</span></h2>
     <span class="meta small muted">Out of the list and the counts until the snooze ends</span></summary>
-  <ul class="ledger">
-    {% for e in data.snoozed %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp) }}{% endfor %}
-  </ul>
+  {{ ledger(data.snoozed, 'snoozed') }}
 </details>
 {% endif %}
 {% if data.without %}<p class="footnote">Couldn't read: {% for t, part in data.without %}{{ part }} for {{ t.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}

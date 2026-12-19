@@ -1,0 +1,407 @@
+{% macro csrf() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{#- Previous UI or Compare and inspect: a POST with CSRF, kept in this browser. -#}
+{% macro design_switch(next) -%}
+<div class="demo-design" role="group" aria-label="Design">
+  {% for key, label in [('previous', 'Previous UI'), ('compare', 'Compare and inspect')] %}
+  <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
+    <input type="hidden" name="to" value="{{ key }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="link" type="submit"{% if look.design == key %} aria-current="true"{% endif %}>{{ icon('columns', 'fold-icon') }}<span>{{ label }}</span></button>
+  </form>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{# Inline icons (24px grid, stroked) so the CSP needs no extra sources. #}
+{% set ICONS = {
+  'logo': '<path fill="currentColor" stroke="none" fill-rule="evenodd" transform="translate(0 -.4)" d="M6.2 4.5H17.8C18.46 4.5 19 5.04 19 5.7V11.4C19 16.1 16.1 19.6 12 21.3C7.9 19.6 5 16.1 5 11.4V5.7C5 5.04 5.54 4.5 6.2 4.5ZM7.858 13.042L10.258 15.442A1.05 1.05 0 0 0 11.75 15.434L16.35 10.699A1.05 1.05 0 0 0 14.85 9.301L11.01 13.225L9.342 11.558A1.05 1.05 0 0 0 7.858 13.042Z"/>',
+  'home': '<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
+  'tenants': '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>',
+  'projects': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2M3 13h18"/>',
+  'connection': '<path d="M15 7h2a5 5 0 010 10h-2M9 17H7A5 5 0 017 7h2M8 12h8"/>',
+  'price': '<path d="M3 12l9-9h7v7l-9 9-7-7z"/><circle cx="15.5" cy="8.5" r="1.2"/>',
+  'mail': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  'users': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M21.5 20a6.5 6.5 0 00-4-6"/>',
+  'menu': '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  'download': '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  'grip': '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+  'refresh': '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
+  'copy': '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/>',
+  'doc': '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  'shield': '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/>',
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'arrow': '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  'chevron': '<path d="M6 9l6 6 6-6"/>',
+  'check': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  'alert': '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17h.01"/>',
+  'send': '<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/>',
+  'bell': '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2z"/><path d="M10 20a2 2 0 004 0"/>',
+  'eye': '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  'grid': '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  'calendar': '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  'clock': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  'edit': '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>',
+  'filter': '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/>',
+  'columns': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+  'library': '<path d="M4 19.5V5a2 2 0 012-2h14v15H6a2 2 0 00-2 2zm0 0A1.5 1.5 0 005.5 21H20"/><path d="M8 7h8M8 11h5"/>',
+  'search': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  'settings': '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  'external': '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/>',
+  'fold': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15.5 10l-2 2 2 2"/>',
+  'person': '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/>',
+  'sign-out': '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M9 16l-4-4 4-4M5 12h10"/>',
+  'undo': '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/>',
+  'redo': '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/>',
+  'up': '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  'down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  'half': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/><path d="M5.5 8.5h4M5.5 12h4M5.5 15.5h4"/>',
+  'close': '<path d="M6 6l12 12M18 6L6 18"/>',
+  'switch': '<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>',
+  'star': '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>',
+  'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  'hide': '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0112 5c6.5 0 10 7 10 7a17.6 17.6 0 01-3.2 4.2M6.6 6.6C3.8 8.5 2 12 2 12s3.5 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
+} %}
+{% macro icon(name, cls='') -%}
+<svg class="icon {{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ ICONS[name]|safe }}</svg>
+{%- endmacro %}
+
+{#- The Microsoft logo on the "Sign in with Microsoft" button, as Microsoft's branding guidelines draw it. -#}
+{% macro microsoft_logo() -%}
+<svg class="ms-logo" viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+{%- endmacro %}
+
+{# A security change asks again who's making it: the signed-in person's password, or for someone with no
+   password (they sign in with Microsoft) a fresh Microsoft sign-in, which counts for a few minutes (sso.confirm).
+   Goes inside the change's form; the button signs in to Microsoft and comes back to this page. #}
+{% macro confirm_identity(field='password', label='Your password', hint='', optional=false, why="Confirm it's you first") -%}
+{% if not no_password %}
+<label>{{ label }}{% if optional %} <span class="faint">({{ optional }})</span>{% endif %}<input type="password" name="{{ field }}" autocomplete="current-password"{% if not optional %} required{% endif %}>
+  {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+{% elif confirmed_with_microsoft %}
+<p class="confirm-identity small"><span class="pill ok">Confirmed</span> You confirmed it's you with Microsoft a moment ago.</p>
+{% else %}
+<div class="confirm-identity"><p class="small m0">{{ why }}. You have no password here, so sign in to Microsoft again.</p>
+  <button class="sm" formaction="{{ url_for('sso.confirm', next=request.full_path if request.query_string else request.path) }}" formnovalidate>{{ microsoft_logo() }} Confirm with Microsoft</button></div>
+{% endif %}
+{%- endmacro %}
+
+{% macro ts(value, empty='never') -%}
+{% if value %}<time datetime="{{ value }}" title="{{ value|when }}">{{ value|ago }}</time>{% else %}<span class="muted">{{ empty }}</span>{% endif %}
+{%- endmacro %}
+
+{% set RUN_STATUS = {
+  'succeeded': ('ok', 'Succeeded'), 'partial': ('warn', 'Partial'), 'failed': ('bad', 'Failed'),
+  'queued': ('info', 'Queued'), 'running': ('accent', 'Running'), 'cancelled': ('info', 'Cancelled'),
+} %}
+{% macro status(value) -%}
+{% set s = RUN_STATUS.get(value, ('', 'Never run')) %}<span class="pill {{ s[0] }}">{{ s[1] }}</span>
+{%- endmacro %}
+
+{# One label per kind of change, the same on the overview, the Changes tab and its PDF. #}
+{% set CHANGE_KIND = {'added': ('added', 'New'), 'removed': ('removed', 'Gone'), 'changed': ('changed', 'Changed')} %}
+{% macro change_tag(kind) -%}
+{% set k = CHANGE_KIND.get(kind, ('changed', kind)) %}<span class="chg chg-{{ k[0] }}">{{ k[1] }}</span>
+{%- endmacro %}
+
+{% macro sev_counts(counts, levels=('critical', 'high', 'medium', 'low')) -%}
+<span class="sevbar" role="img" aria-label="{% for s in levels %}{{ counts[s] }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for s in levels %}<span class="sev sev-{{ s }}{{ ' zero' if not counts[s] }}" title="{{ counts[s] }} {{ s }}">{{ counts[s] }}</span>{% endfor %}</span>
+{%- endmacro %}
+
+{# Key for the sev_counts bubbles, shown once above a table of them. #}
+{% macro sev_legend(lead='Open findings') -%}
+<p class="sev-legend">{{ lead }}:{% for s in ('critical', 'high', 'medium', 'low') %} <span><i class="sw sev-{{ s }}"></i>{{ s|capitalize }}</span>{% endfor %}</p>
+{%- endmacro %}
+
+{#- How a client's open findings split by severity: one thin bar, each level's share in its colour, and the counts
+    in words under it, so the colour is never the only signal. Nothing when there are none. counts: {level: n}.
+    Drawn in SVG with widths as attributes, since the pages allow no inline styles. A level with any findings
+    keeps a sliver (2%) however few it has, taken from the end of the bar; the lines between the parts are their
+    edges in the card's colour, which also hide in the card above and below the 8px bar. -#}
+{% macro sev_split(counts, levels=('critical', 'high', 'medium', 'low')) -%}
+{%- set ns = namespace(total=0, x=0) %}{% for s in levels %}{% set ns.total = ns.total + (counts.get(s) or 0) %}{% endfor %}
+{%- if ns.total %}
+<div class="sev-split">
+  <svg class="sev-split-bar" width="100%" height="10" aria-hidden="true" focusable="false">
+    {%- for s in levels if counts.get(s) %}{% set w = [100 * counts[s] / ns.total, 2]|max %}<rect class="{{ s }}" x="{{ '%.2f'|format(ns.x) }}%" y="0" width="{{ '%.2f'|format(w) }}%" height="10"/>{% set ns.x = ns.x + w %}{% endfor -%}
+  </svg>
+  <p class="sev-split-key">{% for s in levels %}<span{% if not counts.get(s) %} class="zero"{% endif %}><i class="sw sev-{{ s }}"></i>{{ counts.get(s) or 0 }} {{ s }}</span>{% endfor %}</p>
+</div>
+{%- endif %}
+{%- endmacro %}
+
+{# Tab that each tenant page key highlights. Keys not listed are tabs themselves. #}
+{% set TAB_OF = {
+  'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
+  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
+  'client_sign_in': 'settings', 'audit_addon': 'settings',
+  'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
+} %}
+
+{# Header shared by every tenant page: breadcrumb, name, actions and the tab bar. On laptops the tab bar
+   stays pinned to the top of the window as the page scrolls, with the tenant's name in it (app.js).
+   Staff who see more than one client get a switcher beside the name: this page for another client
+   (web/switcher.py), with a filter box like the report picker's. #}
+{% macro tenant_header(tenant, active, title=None, counts=None, pin=true, back=None) -%}
+{% set staff = current_user.role != 'client' %}
+{% set tid = tenant.id %}
+{% set others = client_switch(tenant.id) if staff else [] %}
+<header class="tenant-head"{% if pin %} data-pin{% endif %}>
+<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><span>/</span><span>{{ tenant.name }}</span></div>
+<div class="page-head">
+  <div class="head-title">
+    <h1>{{ tenant.name }}</h1>
+    {#- The client's grade as last stored (grades.py), for staff who see findings; the Grade page explains it. -#}
+    {% if staff and can('reports.security', tid) %}{% set letter = client_grade(tid) %}{% if letter %}<a class="grade sm {{ letter|lower }}" href="{{ url_for('grade.page', tenant_id=tid) }}" title="Grade {{ letter }}: how it is worked out"><span class="sr-only">Grade </span>{{ letter }}</a>{% endif %}{% endif %}
+    <div class="sub"><span>{{ tenant.tenant_ref }}</span>{% if staff and not cloud_of(tenant).is_default %} <span class="pill info" title="Microsoft national cloud">{{ cloud_of(tenant).label }}</span>{% endif %}{% if tenant.archived_at %} <span class="pill info">Archived</span>{% elif not tenant.enabled %} <span class="pill info" title="No collection or emailed reports until it's resumed">Paused</span>{% endif %}</div>
+    {% if others %}
+    <details class="menu client-switch" id="client-switch" data-recent="{{ current_user.id }}" data-here="{{ tid }}">
+      <summary class="btn sm ghost" title="Open this page for another client">{{ icon('switch') }}<span>Switch client</span></summary>
+      <div class="menu-panel client-panel">
+        <div class="picker-search">
+          {{ icon('search') }}<label for="client-find" class="sr-only">Find a client</label>
+          <input id="client-find" type="search" placeholder="Find a client" autocomplete="off" maxlength="100" data-report-search="client-list">
+        </div>
+        <div class="picker-list" id="client-list">
+          <div class="report-group" data-recent-group hidden>
+            <p class="picker-label" id="recent-clients">Recent</p>
+            <ul aria-labelledby="recent-clients"></ul>
+          </div>
+          <div class="report-group">
+            <p class="picker-label" data-recent-label hidden>Every client</p>
+            <ul aria-label="Clients">
+              {% for c in others %}<li data-name="{{ c.name|lower }}" data-tenant="{{ c.tenant_id }}"><a href="{{ c.href }}"{% if c.current %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+        <p class="no-match" hidden>No client matches.</p>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="actions">{{ caller() if caller }}
+    {% if can('reports.security', tid) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
+  </div>
+</div>
+{# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and
+   Settings group several pages, linked from a second row under the bar. #}
+{% set tab = TAB_OF.get(active, active) %}
+<nav class="tabs" aria-label="{{ tenant.name }}">
+  <span class="pin-name" aria-hidden="true">{{ tenant.name }}</span>
+  {% set tabs = [] %}
+  {#- Each tab needs the capability its page needs (web/access.py), on this tenant. -#}
+  {% if staff %}{% set _ = tabs.append(('overview', 'Overview', url_for('tenants.tenant', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.security', tid) %}{% set _ = tabs.append(('findings', 'Findings', url_for('reports.tenant_findings', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.changes', tid) or can('reports.activity', tid) %}{% set _ = tabs.append(('changes', 'Changes', url_for('across.tenant_changes' if can('reports.changes', tid) else 'history.activity', tenant_id=tenant.id))) %}{% endif %}
+  {% if report_areas_open(tid) %}{% set _ = tabs.append(('reports', 'Reports', url_for('reports.data_index', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.people', tid) %}{% set _ = tabs.append(('users', 'Users', url_for('people.people', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('emails.view', tid) %}{% set _ = tabs.append(('emails', 'Emails', url_for('email.tenant_emails', tenant_id=tenant.id))) %}{% endif %}
+  {% if staff and (can('collect', tid) or can('clients.manage')) %}{% set _ = tabs.append(('settings', 'Settings', url_for('tenants.collection' if can('collect', tid) else 'tenant_admin.manage', tenant_id=tenant.id))) %}{% endif %}
+  {% for key, label, href in tabs %}
+  <a href="{{ href }}"{% if key == tab %} class="active" aria-current="{{ 'page' if key == active else 'true' }}"{% endif %}>{{ label }}{% if counts and counts.get(key) %}<span class="count">{{ counts[key] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+</header>
+{#- The Reports tab's pages are in its report picker (report_picker) rather than a second row. -#}
+{% set pages = [] %}
+{% if tab == 'users' %}
+  {% if can('reports.people', tid) %}{% set _ = pages.append(('users', 'People', url_for('people.people', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.email', tid) %}{% set _ = pages.append(('mailboxes', 'Mailboxes', url_for('mailboxes.mailboxes', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.people', tid) %}{% set _ = pages.append(('group_pages', 'Groups and teams', url_for('group_pages.groups', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.files', tid) %}{% set _ = pages.append(('site_pages', 'Sites', url_for('site_pages.sites', tenant_id=tenant.id))) %}{% endif %}
+{% elif tab == 'changes' and staff %}
+  {% if can('reports.changes', tid) %}{% set _ = pages.append(('changes', 'What changed', url_for('across.tenant_changes', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.activity', tid) %}{% set _ = pages.append(('activity', 'Activity history', url_for('history.activity', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.changes', tid) %}{% set _ = pages.append(('timeline', 'Timeline', url_for('timeline.page', tenant_id=tenant.id))) %}{% endif %}
+{% elif tab == 'settings' and staff %}
+  {% if can('collect', tid) %}{% set _ = pages.append(('collection', 'Data collection', url_for('tenants.collection', tenant_id=tenant.id))) %}{% endif %}
+  {% set _ = pages.append(('manage', 'Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) %}
+  {% if can('users.manage') %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
+  {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id))) %}{% endif %}
+{% endif %}
+{% if pages|length < 2 %}{% set pages = [] %}{% endif %}
+{% if pages %}
+<nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'Users'}.get(tab, 'Settings') }}">
+  {% for key, label, href in pages %}<a href="{{ href }}"{% if key == active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+{#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
+    Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
+    collection" the way a person's page shows "← People") and gives its own title under them, as a report
+    does under its picker. -#}
+{% if back %}<div class="crumbs"><a href="{{ back[1] }}">&larr; {{ back[0] }}</a></div>{% endif %}
+{% if title %}<h2 class="section-title page-title">{{ title }}</h2>{% endif %}
+{%- endmacro %}
+
+
+{# A link to a page in the portal, drawn only for someone who opens it (can_open, from the route's own checks);
+   anyone else gets the text, in a span with the same class (a pill stays a pill). For text that names the
+   thing; a button that only makes sense with its link is left out with {% if can_open(...) %} instead. #}
+{% macro page_link(href, text, class='', title='') -%}
+{%- set attrs %}{% if class %} class="{{ class }}"{% endif %}{% if title %} title="{{ title }}"{% endif %}{% endset -%}
+{%- if can_open(href) %}<a href="{{ href }}"{{ attrs }}>{{ text }}</a>{% elif attrs %}<span{{ attrs }}>{{ text }}</span>{% else %}{{ text }}{% endif -%}
+{%- endmacro %}
+
+{# One "Download" control for a page's formats. links: [(label, href, title)]; only the ones the person
+   opens are drawn (can_open), and nothing when that's none of them. A link without a title gets its
+   format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way. #}
+{% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
+{% macro downloads(links) -%}
+{%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
+{%- if shown %}
+<div class="downloads" role="group" aria-label="Download">
+  <span class="downloads-label">{{ icon('download') }}<span>Download</span></span>
+  {% for label, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(label, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ label }}</a>{% endfor %}
+</div>
+{%- endif %}
+{%- endmacro %}
+
+{# The Reports tab's one report picker: every report the tenant has, grouped, with a search box. On
+   laptops an "All reports" menu above the report (its area beside it), so the report has the page's whole
+   width; a select on phones. The page puts it in a .report-layout above
+   <div class="report-main" id="report" tabindex="-1">. current: a detail report's key, 'review' or 'evidence'.
+   on: the past day a detail report shows (?on=), kept when switching to another detail report. #}
+{% macro _picker_href(tenant, e, on) %}{% if e.kind == 'review' %}{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}{% elif e.kind == 'evidence' %}{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}{% else %}{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key, on=on) }}{% endif %}{% endmacro %}
+{% macro report_picker(tenant, current, on=None) -%}
+{% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
+{% set areas = report_catalogue(tenant.id) %}
+{% set shown = ('data', 'review', 'evidence') %}
+{% set here = namespace(area='') %}
+{#- Custom reports (the MSP's own, staff only) and the person's saved views join the menu after the
+    summaries. current is 'designs' on the list of custom reports, 'design:<id>' on one of them. -#}
+{% set custom = custom_reports(tenant.id) if staff else [] %}
+{% set mine = my_views(tenant.id) %}
+{% set favs = favourite_reports(tenant.id) %}
+{% if current == 'designs' or current.startswith('design:') %}{% set here.area = 'Custom reports' %}{% endif %}
+<nav class="report-menu" aria-label="Reports">
+  <a class="skip-picker" href="#report">Skip to the report</a>
+  <details class="menu report-switch" id="report-switch">
+    <summary class="btn sm" title="Every report for {{ tenant.name }}">{{ icon('library') }}<span>All reports</span>{{ icon('chevron', 'chev') }}</summary>
+    <div class="menu-panel report-panel">
+      <div class="picker-search">
+        {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
+        <input id="report-find" type="search" placeholder="Find a report" autocomplete="off" maxlength="100" data-report-search="report-list">
+      </div>
+      <div class="picker-list" id="report-list">
+        {% if favs %}
+        <div class="report-group">
+          <p class="picker-label" id="picker-favourites">Your favourites</p>
+          <ul aria-labelledby="picker-favourites">
+            {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}">{{ e.title }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% if e.key == current or (current in ('review', 'evidence') and e.kind == current) %}{% set here.area = area.title %}{% endif %}{% endfor %}{% if entries %}
+        <div class="report-group">
+          <p class="picker-label" id="picker-{{ area.key }}">{{ area.title }}</p>
+          <ul aria-labelledby="picker-{{ area.key }}">
+            {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}>{{ e.title }}{% if needs %} <span class="picker-sub">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% if loop.first and staff %}
+        <div class="report-group">
+          <p class="picker-label" id="picker-custom">Custom reports</p>
+          <ul aria-labelledby="picker-custom">
+            {% for c in custom %}<li data-name="{{ c.search }}"><a href="{{ c.href }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}"{% if current == c.key %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
+            {% endfor %}
+            <li data-name="custom reports designs blocks all"><a href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" title="Every custom report, on {{ tenant.name }}'s data"{% if current == 'designs' %} aria-current="page"{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</a></li>
+            {% if can_open('designs.index') %}<li data-name="new custom report design blocks make build"><a class="picker-new" href="{{ url_for('designs.index') }}" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a></li>{% endif %}
+          </ul>
+        </div>
+        {% endif %}
+        {% if loop.first and mine %}
+        <div class="report-group">
+          <p class="picker-label" id="picker-views">Your views</p>
+          <ul aria-labelledby="picker-views">
+            {% for v in mine %}<li data-name="{{ v.search }}"><a href="{{ v.href }}" title="{{ v.report }} with the filters, columns and sort you saved as “{{ v.name }}”">{{ v.name }} <span class="picker-sub">{{ v.report }}</span></a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% endif %}{% endfor %}
+      </div>
+      <p class="no-match" hidden>No report matches. The <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> searches by job too.</p>
+    </div>
+  </details>
+  {% if here.area %}<span class="report-area">{{ here.area }}</span>{% endif %}
+</nav>
+<form method="get" action="{{ url_for('reports.data_index', tenant_id=tenant.id) }}" class="picker-form report-menu-sm" data-autosubmit>
+  <label for="report-key">Report</label>
+  <select id="report-key" name="key">
+    {% if favs %}<optgroup label="Your favourites">{% for e in favs %}<option value="{{ e.key }}">{{ e.title }}</option>{% endfor %}</optgroup>{% endif %}
+    {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}</option>{% endfor %}</optgroup>
+    {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
+    {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}
+  </select>
+  {% if on %}<input type="hidden" name="on" value="{{ on }}">{% endif %}
+  <noscript><button class="btn sm">Show</button></noscript>
+</form>
+{%- endmacro %}
+{% macro report_directory(tenant) -%}
+{#- Every report for one client, as the Reports tab (report_index.html) and the overview's Reports card show
+    it: the summaries as featured cards, the MSP's custom reports and the person's saved views, then every
+    detail report by area; the same entries as report_picker. Each item carries data-name for the card's
+    search box (data-report-search="report-directory"), whose no-match line sits beside this. -#}
+{% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
+{% set areas = report_catalogue(tenant.id) %}
+{% set custom = custom_reports(tenant.id) if staff else [] %}
+{% set mine = my_views(tenant.id) %}
+{% set favs = favourite_reports(tenant.id) %}
+{% set projects = can('projects.view', tenant.id) %}
+{% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
+<p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
+<div id="report-directory">
+  {% if featured or projects %}
+  <div class="report-group report-links featured">
+    {% for e in featured %}
+    <a class="report-link{% if loop.first %} primary{% endif %}" href="{{ _picker_href(tenant, e, none) }}" data-name="{{ e.search }}">
+      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ e.description }}</span></a>
+    {% endfor %}
+    {% if projects %}
+    <a class="report-link" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}" data-name="recommended projects proposal quote work the findings call for">
+      <span class="title">Recommended projects {{ icon('arrow') }}</span><span class="desc">Work the findings call for, to propose to the client.</span></a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if staff or mine or favs %}
+  <div class="report-own">
+    {% if favs %}
+    <div class="report-group">
+      <h3>Your favourites</h3>
+      <div class="opts">{% for e in favs %}<a class="opt" href="{{ _picker_href(tenant, e, none) }}" data-name="{{ e.search }} favourite" title="{{ e.description }}">{{ e.title }}</a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if staff %}
+    <div class="report-group">
+      <h3>Custom reports</h3>
+      <div class="opts">
+        {% for c in custom %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}">{{ c.name }}</a>
+        {% endfor %}<a class="opt" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" data-name="custom reports designs blocks all" title="Every custom report, on {{ tenant.name }}'s data{% if not custom %}: none yet{% endif %}">{{ 'All custom reports' if custom else 'Custom reports' }}</a>
+        {% if can_open('designs.index') %}<a class="opt new" href="{{ url_for('designs.index') }}" data-name="new custom report design blocks make build" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% if mine %}
+    <div class="report-group">
+      <h3>Your views</h3>
+      <div class="opts">{% for v in mine %}<a class="opt" href="{{ v.href }}" data-name="{{ v.search }}" title="{{ v.report }} with the filters, columns and sort you saved as “{{ v.name }}”">{{ v.name }}<span class="n">{{ v.report }}</span></a>
+        {% endfor %}</div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="report-directory">
+    {% for area in areas[1:] %}{% set entries = [] %}{% for e in area.entries if e.kind == 'data' and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}
+    <div class="report-group">
+      <h3>{{ area.title }}</h3>
+      <ul>{% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] %}<li data-name="{{ e.search }}"><a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key) }}" title="{{ e.description }}">{{ e.title }}</a>{% if needs %} <span class="pill" title="{{ tenant.name }}'s licences don't include {{ needs|join(' or ') }}, so this report has nothing to show">Needs {{ needs|join(' and ') }}</span>{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}{% endfor %}
+  </div>
+</div>
+{%- endmacro %}

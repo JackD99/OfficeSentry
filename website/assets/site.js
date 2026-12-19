@@ -6,11 +6,56 @@
   var menu = document.querySelector('.docs-menu');
   if (menu && window.matchMedia('(max-width: 800px)').matches) menu.open = false;
 
-  // The header menu on phones closes when a link in it is followed.
+  // The header menu on phones closes when a link in it is followed, on Escape, or outside it.
   var headerMenu = document.querySelector('.menu');
-  if (headerMenu) headerMenu.addEventListener('click', function (e) {
-    if (e.target.closest('a')) headerMenu.open = false;
-  });
+  if (headerMenu) {
+    var headerSummary = headerMenu.querySelector('summary');
+    function closeHeaderMenu(restore) {
+      if (!headerMenu.open) return;
+      headerMenu.open = false;
+      if (restore && headerSummary) headerSummary.focus();
+    }
+    headerMenu.addEventListener('click', function (e) {
+      if (e.target.closest('a')) closeHeaderMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeHeaderMenu(true);
+    });
+    document.addEventListener('click', function (e) {
+      if (headerMenu.open && !headerMenu.contains(e.target)) closeHeaderMenu(false);
+    });
+  }
+
+  // Compare-and-inspect example on the front page. Without script, every client stays visible.
+  var sample = document.querySelector('.sample');
+  if (sample) {
+    var sampleButtons = Array.prototype.slice.call(sample.querySelectorAll('button[aria-controls]'));
+    var sampleDetails = Array.prototype.slice.call(sample.querySelectorAll('.sample-detail'));
+    var sampleJump = sample.querySelector('.sample-jump');
+    function selectClient(id, move) {
+      var selected = -1;
+      sampleDetails.forEach(function (detail, i) {
+        var on = detail.id === id;
+        detail.classList.toggle('is-selected', on);
+        if (on) selected = i;
+      });
+      if (selected < 0) return;
+      sampleButtons.forEach(function (button) {
+        var on = button.getAttribute('aria-controls') === sampleDetails[selected].id;
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      // Build the jump from the panel index so a DOM attribute never becomes the href.
+      if (sampleJump) sampleJump.setAttribute('href', '#example-' + (selected + 1));
+      if (move) sampleDetails[selected].focus({ preventScroll: true });
+    }
+    sample.classList.add('js');
+    sampleButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        selectClient(button.getAttribute('aria-controls'), window.matchMedia('(max-width: 800px)').matches);
+      });
+    });
+    selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
+  }
 
   // Highlight the heading being read in "On this page".
   var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
