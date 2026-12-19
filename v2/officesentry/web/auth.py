@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
@@ -595,7 +596,11 @@ def choose_design():
     design = request.form.get("to", "")
     if design not in appearance.DESIGNS:
         abort(400)
-    nxt = safe_next(request.form.get("next"))
+    # ``to`` is the design name. ``next`` is where to return: only a same-site path.
+    nxt = safe_next(request.form.get("next")).replace("\\", "")
+    parsed = urlparse(nxt)
+    if parsed.scheme or parsed.netloc or not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = url_for("tenants.dashboard")
     resp = redirect(nxt)
     if g.get("public_demo") or g.user["role"] != "client":
         appearance.remember_design(resp, design)

@@ -119,6 +119,12 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     switched = client.post("/design", data={"to": "compare", "next": "/"})
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
     assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
+    for nxt in ("https://evil.example/", "//evil.example/x", "/\\evil.example", "javascript:alert(1)"):
+        offsite = client.post("/design", data={"to": "compare", "next": nxt})
+        assert offsite.status_code == 302
+        location = offsite.headers["Location"]
+        assert location.startswith("/") and not location.startswith("//")
+        assert "evil.example" not in location and "javascript:" not in location
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("light", "bottle")
 
