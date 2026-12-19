@@ -272,7 +272,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's Admin activity report; tick the ones you want. A client's first
   collection doesn't alert on what happened before it, and nothing new is
   needed from the client.
-<!-- since 2.7.0 -->
 - **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
   [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
   records show mail forwarding set or an inbox or mail flow rule that forwards,
@@ -287,7 +286,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   too* and risky changes and audit log alerts also go to your team contacts, one
   email per client per collection, with or without a webhook. New findings keep
   their own alert emails, and a client's Emails tab never lists these.
-<!-- /since -->
 - **Generic JSON alerts** also carry the alert's `severity` (`critical` to
   `low`, or `info` for a report sent or something working again) and a `key`
   that stays the same for the same problem (a collection that keeps failing, a
@@ -352,7 +350,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
-<!-- since 2.7.0 -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
@@ -366,7 +363,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   limit). *Reset* or `?default=off` shows every row, a link or saved view that
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
-<!-- /since -->
 - **Favourite reports**: *Favourite* on a detail report puts it in your
   favourites, which list first in the "All reports" menu and on the Reports tab
   of every client you open that report on, in the order you starred them (up
@@ -390,7 +386,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   governance and data protection answers to complete, as are the **CIS
   Microsoft 365 benchmark**, **NIST CSF 2.0**, **SOC 2** and the
   **Essential Eight**.
-<!-- since 2.7.0 -->
 - **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
   protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that
   Microsoft 365 speaks to, judged from the data (activity review, leavers,
@@ -400,7 +395,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   incident and contingency plans, facilities and business associate
   agreements as text to complete. Not strict: an addressable specification
   can be met another way.
-<!-- /since -->
 - **Recommended projects** (`/projects` and `/tenants/<id>/projects`, for roles
   with *Recommended projects*): each client's failing checks and missing
   licences grouped into the projects that fix them (Identity and Conditional
@@ -416,7 +410,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
-<!-- since 2.7.0 -->
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -429,7 +422,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the table of what was read; a branded PDF goes to the meeting. Checks are
   kept (newest 50 listed), can be checked again and deleted, and every check
   and delete is in the activity log.
-<!-- /since -->
 - **Client view**: client users land on a page that leads with where they
   stand: the month's verdict and its most urgent item, the account manager's
   note once the month is approved, and buttons for the monthly review, its PDF
@@ -444,14 +436,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and an optional note printed at the end of every report. The name is also
   the email sender's name unless Email delivery sets one.
   Without a colour of its own, reports and emails use the portal's ink blue.
-<!-- since 2.7.0 -->
 - **Dates and times** (*Settings → Branding*): the time zone times are shown
   in on pages, in emails and in client reports, with its abbreviation (14:37
   GMT), and the date style: 16 Oct 2026 with a 24-hour clock, Oct 16, 2026
   with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
-<!-- /since -->
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (ink by default, or bottle green, navy, claret, graphite or plum). Only that
   person's screen changes; client reports, PDFs and emails keep the MSP's branding.

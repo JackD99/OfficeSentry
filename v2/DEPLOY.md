@@ -362,11 +362,9 @@ the certificate) isn't tried again until the next night.
 Some cron examples: `0 2 * * *` nightly at 02:00, `0 2 * * 1-5` weeknights
 only, `30 1,13 * * *` twice a day at 01:30 and 13:30.
 
-<!-- since 2.7.0 -->
 Times on pages, in emails and in client reports are shown in `OFFICESENTRY_TIMEZONE`
 too, until an admin picks another zone, or a date style, under *Settings → Branding*,
 *Dates and times*.
-<!-- /since -->
 
 ## How long data is kept
 

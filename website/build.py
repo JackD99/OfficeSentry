@@ -324,77 +324,69 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.6.0",
-        "title": "Tickets in Autotask, clients from Partner Center, and four new reports",  # the band's heading
+        "version": "2.6.1",
+        "title": "Trim any report, check a prospect, and alerts from the audit log",  # the band's heading
         # a sentence under it
-        "summary": "Alerts can open tickets in your Autotask, GDAP partners pick clients from their customer list, "
-        "risky changes in a client's tenant are posted by the next morning, and Copilot, AI agents, Outlook and "
-        "licence features each get a report.",
-        "chip": "Autotask, Partner Center and new reports",  # a few words for the link at the top of the page
+        "summary": "Leave rows and tables out of any report and give each one a team default, check a company "
+        "before it's a client, hear about forwarding and mass deletes from the audit log, and show times the way "
+        "your clients read them.",
+        "chip": "Report controls, prospects and audit alerts",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "alert",
-                "title": "Alerts become tickets in Autotask",
-                "text": "Pick the alerts that should make a ticket in your Autotask PSA, in the client's own "
-                "company, with the priority following the severity. A problem that lasts makes one ticket, a note "
-                "is added when it clears, and nothing is ever written to a client's tenant.",
-                "href": "/docs/autotask/",
-                "link": "Autotask PSA",
-            },
-            {
-                "icon": "shield",
-                "title": "Know when someone makes a new admin",
-                "text": "A Teams, Slack or webhook post when someone in a client's tenant is made an admin, turns "
-                "off a Conditional Access policy or security defaults, or removes an admin's sign-in method, with "
-                "who did it and when.",
-                "href": "/docs/reference/#reports",
-                "link": "Alerts",
-            },
-            {
-                "icon": "sign-in",
-                "title": "Add clients from Partner Center",
-                "text": "GDAP partners sign in once and tick clients from their customer list instead of typing "
-                "tenant IDs, then approve Office Sentry for several clients one after another. Nothing is read "
-                "from a customer's tenant to list them.",
-                "href": "/docs/onboarding/#adding-clients-from-partner-center-gdap",
-                "link": "Onboarding a client",
-            },
-            {
                 "icon": "table",
-                "title": "Copilot, AI agents, Outlook and licence features",
-                "text": "Who uses the Copilot licences a client pays for and what the unused ones cost, the AI "
-                "agents with their own identity and what they can reach, who is on an unsupported Outlook or a "
-                "POP or IMAP app, and what a client's licences actually cover.",
-                "href": "/docs/reference/#detail-reports-by-area",
-                "link": "Detail reports",
-            },
-            {
-                "icon": "review",
-                "title": "What the team did, and how every client moves",
-                "text": "Our work this quarter counts findings fixed, risks accepted and licences cut across your "
-                "clients, as a branded PDF for the management meeting. Over time sets one measure for every "
-                "client side by side, month by month, those slipping first.",
+                "title": "Trim any report before it goes out",
+                "text": "Leave a value's rows out, keep the first 10, 25, 50 or 100 rows, or leave a whole table "
+                "out. The PDF, spreadsheet, saved views and scheduled emails follow what's on screen.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
-                "icon": "device",
-                "title": "An office board, and Today by email",
-                "text": "Every client on one dark screen for the office TV, worst first, reloading itself. Today's "
-                "ledger comes to the team by email every weekday morning, and lines handed to you sit at the top.",
+                "icon": "review",
+                "title": "A team default for each report",
+                "text": "Make the view on screen the one a report opens on for everyone, on every client, and its "
+                "downloads and scheduled spreadsheets follow it. Settings lists every default in one place.",
                 "href": "/docs/reference/#reports",
-                "link": "Home pages",
+                "link": "Reports",
+            },
+            {
+                "icon": "search",
+                "title": "Check a prospect",
+                "text": "Type a company's domain and see whether it's on Microsoft 365, how its people sign in and "
+                "how well its email is protected, from public records only, with a branded PDF for the sales "
+                "meeting.",
+                "href": "/docs/reference/#reports",
+                "link": "Check a prospect",
+            },
+            {
+                "icon": "alert",
+                "title": "Alerts from the audit log",
+                "text": "With the audit log add-on on, a post or a ticket when mail forwarding is set, someone "
+                "deletes 100 files in an hour, an admin opens someone else's mailbox or a mailbox is exported.",
+                "href": "/docs/audit-log-addon/",
+                "link": "Audit log add-on",
+            },
+            {
+                "icon": "history",
+                "title": "Your time zone and date style",
+                "text": "Pages, emails and client reports show times in your time zone, and dates as 16 Oct 2026, "
+                "Oct 16, 2026 or 2026-10-16.",
+                "href": "/docs/reference/#reports",
+                "link": "Dates and times",
+            },
+            {
+                "icon": "shield",
+                "title": "HIPAA Security Rule evidence",
+                "text": "For US healthcare clients: the safeguards Microsoft 365 can show, judged from the data and "
+                "marked required or addressable, with text to complete for the rest.",
+                "href": "/docs/how-to/cyber-essentials/",
+                "link": "Evidence packs",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "licence prices fill in from Microsoft's list prices plus your margin, and a client can have its own",
-            "import your reseller's price list, in any currency and column order",
-            "a denser, admin-console look for the staff portal",
-            "star your favourite reports, and Switch client starts with the clients you opened last",
-            "copy a table's rows to paste into a ticket, and keyboard shortcuts for staff",
-            "Client documentation: a custom report of how a client's Microsoft 365 is set up, always current",
-            "webhook alerts carry a severity and a key, so a ticketing system updates one ticket",
-            "a guest's organisation, hidden distribution lists and months until a mailbox is full",
+            "changes and audit log alerts by email to your team, for teams without Teams or Slack",
+            "a sturdier typeface and quieter tables in the staff portal",
+            "pages that lead with their answer in a plain sentence",
+            "search for HIPAA, SOC 2 or ISO 27001 to find the evidence packs",
         ],
     },
 ]

@@ -65,10 +65,8 @@ that passed. It is a web page, a branded PDF and a spreadsheet, and reads well o
 two summary pages on their own ([open it](examples/monthly-review-summary.pdf)), and report plans and email schedules
 can send just that.
 
-<!-- since 2.7.0 -->
 Dates and times read the way your clients write them: pick a time zone and a date style (16 Oct 2026, Oct 16, 2026
 with a 12-hour clock, or 2026-10-16) under *Settings → Branding*, and pages, emails and client reports follow.
-<!-- /since -->
 
 <table>
   <tr>
@@ -169,11 +167,9 @@ in a file or an email. Every client, with the add-on or not, is also checked for
 57 detail reports across identity, email, files and Teams, devices and licences. Every table can be filtered by its
 values (or by age, for dates), sorted and have columns hidden; the view can be saved and reused on any client, and
 the PDF, XLSX and CSV downloads contain exactly the rows shown. Every headline figure opens the rows behind it.
-<!-- since 2.7.0 -->
 Trim a long report before it goes to a client: leave out the rows with a value you don't need, keep only the first 10,
 25, 50 or 100 rows in the order you sorted, or leave a whole table out. Make the view the team's default and the report
 opens that way for every client.
-<!-- /since -->
 Star the reports you use most and they list first on every client, and *Switch client* starts with the clients you
 opened last.
 
@@ -315,11 +311,9 @@ The same webhook can tell you when someone makes a risky change in a client's te
 log at each collection: "Contoso: bob@contoso.com made Global Administrator", a Conditional Access policy deleted or
 turned off, security defaults turned off, or a sign-in method removed from an admin. Each change is posted once,
 with who made it and when.
-<!-- since 2.7.0 -->
 With the audit log add-on on, it also tells you when mail forwarding is set or an inbox rule forwards or deletes mail,
 someone deletes 100 files in an hour, an admin opens someone else's mailbox, auditing is turned off or a mailbox
 export is requested. A team without Teams or Slack can have these changes emailed to its team contacts instead.
-<!-- /since -->
 
 Today's ledger can also go to your team by email every weekday morning: what happened across your clients since
 the last one, worst first, for people who start the day in their inbox.
@@ -354,12 +348,10 @@ accountability records) are judged the same way, and so are the **CIS Microsoft 
 questionnaire** packs turn the same data into answers in each form's wording, with a text to complete where
 Microsoft 365 can't answer; one written answer fills every pack.
 
-<!-- since 2.7.0 -->
 For US healthcare clients and their business associates, the **HIPAA Security Rule** pack judges the administrative,
 physical and technical safeguards Microsoft 365 can show (unique accounts, MFA, audit logs, encryption, sharing and
 how mail travels), says which are required and which addressable, and leaves the risk analysis, training,
 contingency plans and business associate agreements as text to complete.
-<!-- /since -->
 
 ![The Evidence page: each pack's verdict, grouped by UK certification, insurance and supplier questionnaires, data protection and frameworks](docs/screenshots/evidence.png)
 
@@ -397,7 +389,6 @@ for. A project drops off by itself once its findings are fixed.
   </tr>
 </table>
 
-<!-- since 2.7.0 -->
 **Check a prospect** does the same groundwork for a company that isn't a client yet. Type its domain (or paste
 its web address or someone's email address) and Office Sentry reads what anyone on the internet can see: whether
 it's on Microsoft 365, whether its people sign in with Microsoft or through another system such as AD FS, who
@@ -405,7 +396,6 @@ receives its mail, and its SPF, DMARC, DKIM, MTA-STS and TLS reporting records. 
 and nobody there is asked anything. The result is a verdict, what to raise in the meeting with why it matters and
 what you'd do, and what's already good, with a branded PDF to leave behind. It opens from the Clients page and the
 Projects page, for whoever updates projects.
-<!-- /since -->
 
 ### A grade for every client
 

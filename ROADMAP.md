@@ -23,7 +23,7 @@ Nothing is fixed yet. Ideas are welcome in Discussions.
 
 ## Later
 
-- Local date and currency formats in client reports.
+- Local number and currency formats in client reports.
 
 ## Not planned
 
