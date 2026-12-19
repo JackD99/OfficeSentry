@@ -125,7 +125,7 @@
     </fieldset>
     {% endif %}
     </div>
-    {% if designs %}
+    {% if designs and not public_demo %}
     <fieldset class="choices">
       <legend>Design</legend>
     {% for key, (label, about) in designs.items() %}

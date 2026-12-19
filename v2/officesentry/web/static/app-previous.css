@@ -33,8 +33,13 @@ td.num { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* -- App shell ------------------------------------------------------------- */
-/* tokens.css sets the menu width to 0 for the Compare and inspect masthead. Previous UI still uses the side menu. */
-:root { --sidebar-w: 232px; --sidebar-w-folded: 64px; }
+/* Keep the side menu and the original portal type scale local to Previous UI. */
+:root {
+  --sidebar-w: 232px; --sidebar-w-folded: 64px;
+  --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --fs-sm: .8125rem; --fs-base: .875rem; --fs-md: .9375rem;
+  --fs-xl: 1.25rem; --fs-2xl: 1.375rem;
+}
 /* The menu is --sidebar-w wide; folded (.menu-folded on <html>, app.js) it keeps only its icons. */
 .app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; background: linear-gradient(to right, var(--sidebar) var(--sidebar-w), transparent var(--sidebar-w)); }
 .sidebar { background: var(--sidebar); color: var(--sidebar-text); padding: 14px 10px; display: flex; flex-direction: column; gap: var(--space-0-5); position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sidebar-active) transparent; border-right: 1px solid var(--sidebar-line); }
@@ -80,6 +85,8 @@ td.num { white-space: nowrap; }
   .menu-folded .sidebar .account { padding: var(--space-2) 0 0; }
   .menu-folded .sidebar .account .links { flex-direction: column; gap: var(--space-0-5); margin: 0; }
   .menu-folded .sidebar .account .links form { display: block; }
+  .menu-folded .sidebar .demo-design form { width: 100%; }
+  .menu-folded .sidebar .demo-design form:has([aria-current]) { display: none; }
   .menu-folded .sidebar .account :is(.links a, button.link) { display: flex; width: 100%; border-radius: var(--radius-sm); }
   .menu-folded .sidebar .account :is(.links a, button.link):hover { background: var(--sidebar-active); color: var(--sidebar-strong); }
   .menu-folded .sidebar .account .links a.active { background: var(--sidebar-active); box-shadow: 0 0 0 1px var(--sidebar-line); }
@@ -90,9 +97,10 @@ td.num { white-space: nowrap; }
 .demo-bar strong { color: var(--text); }
 .demo-bar .btn { flex: none; }
 .demo-design { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.demo-design a, .demo-design button.link { color: var(--text); font-weight: 500; }
+.demo-design a, .demo-design button.link { color: inherit; font-weight: 500; }
+.account .demo-design { color: var(--sidebar-text); margin-top: var(--space-2); }
+.account .demo-design button.link:focus-visible { outline-color: var(--sidebar-marker); }
 .demo-design a[aria-current="true"], .demo-design button.link[aria-current="true"] { font-weight: 600; text-decoration: underline; }
-.account .demo-design { margin-top: var(--space-2); }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
@@ -1286,7 +1294,7 @@ textarea.copy-text { font-size: var(--fs-sm); resize: vertical; margin: var(--sp
 .nav-search-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; margin: 0 0 var(--space-2-5); padding: 7px 10px;
   border: 1px solid var(--sidebar-active); border-radius: var(--radius-sm); background: var(--sidebar-active); color: var(--sidebar-muted);
   font: inherit; font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; }
-.nav-search-btn:hover { color: var(--sidebar-strong); border-color: var(--sidebar-line); }
+.nav-search-btn:hover { background: var(--sidebar-active); color: var(--sidebar-strong); border-color: var(--sidebar-line); }
 .nav-search-btn:focus-visible { border-color: var(--sidebar-marker); outline: none; }
 .nav-search-btn .icon { width: 15px; height: 15px; flex: none; }
 .nav-search-btn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
