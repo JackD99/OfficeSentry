@@ -28,7 +28,8 @@ from ..text import fold
 from . import charts
 from .data_reports import FLAG_ORDER, DataReport, Many, Rows, Section
 
-PARAMS = ("f", "age", "hide", "show", "sort")
+PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit")
+TOPS = (10, 25, 50, 100)  # "Show the first N rows" after sorting (``top=<table>:<n>``)
 FLAG = "flag"
 FLAGS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "none": "No flag"}
 REVIEW = ("critical", "high", "medium")  # what "to review" counts
@@ -115,6 +116,11 @@ class View:
     hidden: list[Key] = field(default_factory=list)
     sorts: dict[str, tuple[str, bool]] = field(default_factory=dict)  # table -> (column, descending)
     shown: list[Key] = field(default_factory=list)  # optional columns shown on the page
+    # Report controls: values whose rows are left out (``x=``; a value is shown only or left out, never both),
+    # the first N rows kept after sorting (``top=``), and tables left out (``omit=``; never every table).
+    excluded: dict[Key, list[str]] = field(default_factory=dict)
+    tops: dict[str, int] = field(default_factory=dict)
+    omitted: list[str] = field(default_factory=list)
 
     @classmethod
     def parse(cls, args) -> View:
@@ -126,14 +132,26 @@ class View:
         pairs = list(args.items(multi=True)) if hasattr(args, "items") and hasattr(args, "getlist") else list(args)
         view = cls()
         for name, raw in [p for p in pairs if p[0] in PARAMS][:MAX_PARAMS]:
+            if name in ("top", "omit"):  # a whole table: no column
+                table, _, value = str(raw).partition(":")
+                if not _SLUG.match(table):
+                    continue
+                if name == "omit" and table not in view.omitted:
+                    view.omitted.append(table)
+                elif name == "top" and value.isdigit() and int(value) in TOPS:
+                    view.tops[table] = int(value)
+                continue
             target, _, value = str(raw).partition(":") if name not in ("hide", "show") else (str(raw), "", "")
             table, _, column = target.partition("/")
             if not (_SLUG.match(table) and _SLUG.match(column)):
                 continue
             column = RENAMED.get(column, column)
             key = (table, column)
-            if name == "f":
-                values = view.filters.setdefault(key, [])
+            if name in ("f", "x"):
+                mine, other = (view.filters, view.excluded) if name == "f" else (view.excluded, view.filters)
+                if value[:200] in other.get(key, []):
+                    continue  # shown only or left out, never both: the first one named holds
+                values = mine.setdefault(key, [])
                 if value[:200] not in values:
                     values.append(value[:200])
             elif name == "age" and value in AGES:
@@ -152,16 +170,22 @@ class View:
         out += [("hide", f"{t}/{c}") for t, c in self.hidden]
         out += [("show", f"{t}/{c}") for t, c in self.shown]
         out += [("sort", f"{t}/{c}:{'desc' if d else 'asc'}") for t, (c, d) in self.sorts.items()]
+        out += [("x", f"{t}/{c}:{v}") for (t, c), values in self.excluded.items() for v in values]
+        out += [("top", f"{t}:{n}") for t, n in self.tops.items()]
+        out += [("omit", t) for t in self.omitted]
         return out
 
     def query(self) -> str:
         return urlencode(self.params())
 
     def __bool__(self) -> bool:
-        return bool(self.filters or self.ages or self.hidden or self.sorts or self.shown)
+        return bool(
+            self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
+        ) or bool(self.omitted)
 
     def tables(self) -> set[str]:
-        return {t for t, _ in [*self.filters, *self.ages, *self.hidden, *self.shown]} | set(self.sorts)
+        keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
+        return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted)
 
     # Each edit returns a new view, so the page can build a link for every option.
 
@@ -172,17 +196,60 @@ class View:
             list(self.hidden),
             dict(self.sorts),
             list(self.shown),
+            {k: list(v) for k, v in self.excluded.items()},
+            dict(self.tops),
+            list(self.omitted),
         )
 
-    def toggle_value(self, key: Key, value: str) -> View:
-        v = self._copy()
-        values = v.filters.setdefault(key, [])
+    @staticmethod
+    def _flip(found: dict[Key, list[str]], key: Key, value: str) -> None:
+        values = found.setdefault(key, [])
         if value in values:
             values.remove(value)
         else:
             values.append(value)
         if not values:
-            del v.filters[key]
+            del found[key]
+
+    def toggle_value(self, key: Key, value: str) -> View:
+        """Show only rows with ``value`` (or stop). A value left out is put back first."""
+        v = self._copy()
+        if value in v.excluded.get(key, []):
+            v._flip(v.excluded, key, value)
+        v._flip(v.filters, key, value)
+        return v
+
+    def toggle_out(self, key: Key, value: str) -> View:
+        """Leave out the rows with ``value`` (or put them back). A value shown only stops being so."""
+        v = self._copy()
+        if value in v.filters.get(key, []):
+            v._flip(v.filters, key, value)
+        v._flip(v.excluded, key, value)
+        return v
+
+    def with_top(self, table: str, n: int | None) -> View:
+        """Keep the first ``n`` rows of ``table`` after sorting, or every row (None)."""
+        v = self._copy()
+        if n in TOPS:
+            v.tops[table] = n
+        else:
+            v.tops.pop(table, None)
+        return v
+
+    def toggle_omit(self, table: str) -> View:
+        """Leave ``table`` out of the report, or put it back."""
+        v = self._copy()
+        if table in v.omitted:
+            v.omitted.remove(table)
+        else:
+            v.omitted.append(table)
+        return v
+
+    def with_every_table(self) -> View:
+        """The view with no table left out: what a download that names a table by its place applies (a CSV), so
+        the table it names is the same one with or without the view."""
+        v = self._copy()
+        v.omitted = []
         return v
 
     def toggle_age(self, key: Key, preset: str) -> View:
@@ -221,12 +288,16 @@ class View:
         v = self._copy()
         v.filters.pop(key, None)
         v.ages.pop(key, None)
+        v.excluded.pop(key, None)
         return v
 
     def without_filters(self, table: str) -> View:
+        """The table's rows all back: no value shown only or left out, no date preset and no row limit."""
         v = self._copy()
         v.filters = {k: x for k, x in v.filters.items() if k[0] != table}
         v.ages = {k: x for k, x in v.ages.items() if k[0] != table}
+        v.excluded = {k: x for k, x in v.excluded.items() if k[0] != table}
+        v.tops.pop(table, None)
         return v
 
     def showing_all(self, table: str, optional: list[Key] = ()) -> View:
@@ -343,6 +414,14 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
         elif c in index:
             i = index[c]
             rows = [r for r in rows if set(values_of(section.rows[r][i])) & set(wanted)]
+    for (t, c), out in view.excluded.items():
+        if t != table:
+            continue
+        if c == FLAG:
+            rows = [r for r in rows if (flags[r] or "none") not in out]
+        elif c in index:
+            i = index[c]
+            rows = [r for r in rows if not set(values_of(section.rows[r][i])) & set(out)]
     for (t, c), preset in view.ages.items():
         if t == table and c in index:
             i = index[c]
@@ -358,7 +437,16 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
             numbers = sorted((x for x in keyed if isinstance(x[0], float)), key=lambda x: x[0], reverse=descending)
             texts = sorted((x for x in keyed if isinstance(x[0], str)), key=lambda x: x[0], reverse=descending)
             rows = [r for _, r in numbers + texts] + [r for k, r in keyed if k is None]
+    if table in view.tops:
+        rows = rows[: view.tops[table]]
     return rows
+
+
+def left_out(report: DataReport, view: View) -> set[str]:
+    """The tables (by slug) the view leaves out of ``report``: never every one of them."""
+    slugs = table_slugs(report)
+    out = {t for t in slugs if t in view.omitted}
+    return out if len(out) < len(slugs) else set()
 
 
 def _visible(section: Section, table: str, view: View, page: bool = False) -> list[int]:
@@ -375,8 +463,9 @@ def _visible(section: Section, table: str, view: View, page: bool = False) -> li
 def describe(report: DataReport, view: View) -> list[str]:
     """The view in words, for a filtered PDF or XLSX."""
     out = []
+    omitted = left_out(report, view)
     for table, section in zip(table_slugs(report), report.sections, strict=True):
-        if table not in view.tables():
+        if table not in view.tables() or table in omitted:
             continue
         names = dict(zip(column_slugs(section), section.columns, strict=True))
         names[FLAG] = section.flag_name
@@ -385,9 +474,15 @@ def describe(report: DataReport, view: View) -> list[str]:
             if t == table and c in names:
                 shown = [FLAGS.get(v, v) for v in values] if c == FLAG else [v or "blank" for v in values]
                 parts.append(f"{names[c]} is {' or '.join(shown)}")
+        for (t, c), values in view.excluded.items():
+            if t == table and c in names:
+                shown = [FLAGS.get(v, v) for v in values] if c == FLAG else [v or "blank" for v in values]
+                parts.append(f"{names[c]} is not {' or '.join(shown)}")
         for (t, c), preset in view.ages.items():
             if t == table and c in names:
                 parts.append(f"{names[c]}: {AGES[preset].lower()}")
+        if table in view.tops:
+            parts.append(f"the first {view.tops[table]} rows")
         hidden = sum(1 for t, c in view.hidden if t == table and c in names)
         if hidden:
             parts.append(f"{hidden} column{'s' if hidden > 1 else ''} hidden")
@@ -397,6 +492,9 @@ def describe(report: DataReport, view: View) -> list[str]:
                 f"{len(_matching_rows(section, table, view, report.generated_at.date()))} of {len(section.rows)} rows",
             )
             out.append(f"{section.title}: {', '.join(parts)}.")
+    if omitted:
+        titles = [s.title for t, s in zip(table_slugs(report), report.sections, strict=True) if t in omitted]
+        out.append(f"Left out: {', '.join(titles)}.")
     return out
 
 
@@ -407,7 +505,10 @@ def apply(report: DataReport, view: View) -> DataReport:
     out = copy.copy(report)
     today = report.generated_at.date()
     out.sections = []
+    omitted = left_out(report, view)
     for table, section in zip(table_slugs(report), report.sections, strict=True):
+        if table in omitted:
+            continue
         rows = _matching_rows(section, table, view, today)
         cols = _visible(section, table, view)
         flags = section.flags or [None] * len(section.rows)
@@ -591,6 +692,8 @@ class Option:
     count: int
     active: bool
     href: str
+    out: bool = False  # the value's rows are left out
+    out_href: str = ""  # leave them out, or put them back ("" where a value can't be left out: date presets)
 
 
 @dataclass
@@ -662,6 +765,9 @@ class TableView:
     clear_href: str
     show_all_href: str
     keys: list = field(default_factory=list)  # each shown row's key (Section.keys), for row actions
+    tops: list[Option] = field(default_factory=list)  # Every row, or the first 10, 25, 50 or 100 after sorting
+    omitted: bool = False  # the view leaves the table out: the page says so, with omit_href to put it back
+    omit_href: str = ""  # leave the table out, or put it back; "" when it's the only table shown
     # Rows under collapsible headings when the section has a group column and the table isn't sorted;
     # the group column is then left out of the rows, since the heading says it.
     groups: list[Group] = field(default_factory=list)
@@ -761,19 +867,28 @@ def _options(
             if counts[p] or active == p
         ]
     wanted = view.filters.get(key, [])
-    if kind == "num" and not always and not wanted:
+    out = view.excluded.get(key, [])
+    if kind == "num" and not always and not wanted and not out:
         return []  # a column of numbers is for sorting; a filter would list every value
     counts: Counter = Counter(v for c in cells for v in values_of(c))
     if (
         not wanted
+        and not out
         and not (2 <= len(counts) <= MAX_VALUES and len(counts) < len(cells))
         and not (always and len(counts) >= 2)
     ):
         return []
     values = sorted(counts, key=_option_order)
-    values += [v for v in wanted if v not in counts]
+    values += [v for v in wanted + out if v not in counts]
     return [
-        Option(v or "Blank", counts.get(v, 0), v in wanted, link(path, view.toggle_value(key, v), anchor(table)))
+        Option(
+            v or "Blank",
+            counts.get(v, 0),
+            v in wanted,
+            link(path, view.toggle_value(key, v), anchor(table)),
+            out=v in out,
+            out_href=link(path, view.toggle_out(key, v), anchor(table)),
+        )
         for v in values
     ]
 
@@ -821,10 +936,18 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             flag.options.append(
                 Option("To review", sum(counts[f] for f in review), reviewing, link(path, target, anchor(table)))
             )
+        out = view.excluded.get(key, [])
         flag.options += [
-            Option(label, counts[f], f in wanted, link(path, view.toggle_value(key, f), anchor(table)))
+            Option(
+                label,
+                counts[f],
+                f in wanted,
+                link(path, view.toggle_value(key, f), anchor(table)),
+                out=f in out,
+                out_href=link(path, view.toggle_out(key, f), anchor(table)),
+            )
             for f, label in FLAGS.items()
-            if (counts[f] and len(counts) > 1) or f in wanted
+            if (counts[f] and len(counts) > 1) or f in wanted or f in out
         ]
     names = {c.slug: c.name for c in columns} | {FLAG: section.flag_name}
     chips = []
@@ -833,9 +956,17 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             for v in values:
                 label = FLAGS.get(v, v) if c == FLAG else (v or "Blank")
                 chips.append(Chip(f"{names[c]}: {label}", link(path, view.toggle_value((t, c), v), anchor(table))))
+    for (t, c), values in view.excluded.items():
+        if t == table and c in names:
+            for v in values:
+                label = FLAGS.get(v, v) if c == FLAG else (v or "Blank")
+                chips.append(Chip(f"{names[c]}: not {label}", link(path, view.toggle_out((t, c), v), anchor(table))))
     for (t, c), preset in view.ages.items():
         if t == table and c in names:
             chips.append(Chip(f"{names[c]}: {AGES[preset].lower()}", link(path, view.without((t, c)), anchor(table))))
+    if table in view.tops:
+        n = view.tops[table]
+        chips.append(Chip(f"First {n} rows", link(path, view.with_top(table, None), anchor(table))))
     flags = section.flags or [None] * len(section.rows)
     visible = [i for i in range(len(section.columns)) if i in shown]
     keys = [section.keys[r] for r in rows] if len(section.keys) == len(section.rows) else []
@@ -853,6 +984,20 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         keys=keys,
         chart=chart(section, table, rows, view, path),
     )
+    if len(section.rows) > TOPS[0] or table in view.tops:
+        at = view.tops.get(table)
+        tv.tops = [
+            Option("Every row", len(section.rows), at is None, link(path, view.with_top(table, None), anchor(table)))
+        ]
+        tv.tops += [
+            Option(f"First {n}", n, at == n, link(path, view.with_top(table, n), anchor(table)))
+            for n in TOPS
+            if n < len(section.rows) or at == n
+        ]
+    slugs_all = table_slugs(report)
+    tv.omitted = table in left_out(report, view)
+    if tv.omitted or len([t for t in slugs_all if t not in view.omitted]) > 1:
+        tv.omit_href = link(path, view.toggle_omit(table), anchor(table))
     if section.group in section.columns and table not in view.sorts:
         at = section.columns.index(section.group)
         tv.group_column = columns[at]

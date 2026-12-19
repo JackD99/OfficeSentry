@@ -298,8 +298,11 @@ def view_format(fmt: str) -> str:
 
 
 def view_tables(v: ScheduledView) -> list[str]:
-    """The slugs of the tables a view filters, sorts or hides columns of, in the order it names them."""
-    return list(dict.fromkeys(value.partition("/")[0] for _, value in v.view().params()))
+    """The slugs of the tables a view filters, sorts or hides columns of, in the order it names them, less the
+    tables it leaves out."""
+    view = v.view()
+    named = dict.fromkeys(value.partition("/")[0].partition(":")[0] for _, value in view.params())
+    return [t for t in named if t not in view.omitted]
 
 
 def view_plan(v: ScheduledView, stem: str) -> list[tuple[str, str]]:

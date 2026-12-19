@@ -336,6 +336,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
+<!-- since 2.7.0 -->
+- **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
+  rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
+  (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
+  one shown stays, and the page keeps its heading with *Put back*). The PDF, XLSX,
+  CSV, saved views, scheduled emails and Every row follow; headline figures still
+  count every row.
+<!-- /since -->
 - **Favourite reports**: *Favourite* on a detail report puts it in your
   favourites, which list first in the "All reports" menu and on the Reports tab
   of every client you open that report on, in the order you starred them (up

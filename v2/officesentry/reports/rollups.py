@@ -541,7 +541,7 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
 
 def one_table(rows: AllRows, title: str, view: views.View | None = None) -> DataReport:
     """The combined report narrowed to one table, with a table view applied, for downloads."""
-    report = views.apply(rows.report, view or views.View())
+    report = views.apply(rows.report, (view or views.View()).with_every_table())
     out = copy.copy(report)
     out.sections = [s for s in report.sections if s.title == title]
     out.title = f"{report.title}: {title}" if title != report.title else report.title

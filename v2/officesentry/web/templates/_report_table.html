@@ -21,18 +21,27 @@
 {%- else %}{{ v|readable|wrappable }}{% endif -%}
 {%- endmacro %}
 
+{#- A value shows only its rows, or (the eye beside it) leaves its rows out; Rows keeps the first few after
+    sorting. Each is a link carrying the whole view (reports/views.py: f=, x=, top=). -#}
 {% macro filter_menu(tv) -%}
 {% set active = tv.chips|length %}
 <details class="menu" id="filter-{{ tv.slug }}">
-  <summary class="btn sm{{ ' on' if active else ' ghost' }}" title="Show only some rows">{{ icon('filter') }} Filter{% if active %} <span class="n">{{ active }}</span>{% endif %}</summary>
+  <summary class="btn sm{{ ' on' if active else ' ghost' }}" title="Show only some rows, or leave some out">{{ icon('filter') }} Filter{% if active %} <span class="n">{{ active }}</span>{% endif %}</summary>
   <div class="menu-panel wide" role="group" aria-label="Filter {{ tv.section.title }}">
     <div class="menu-head"><strong>Show only rows where…</strong>{% if active %}<a href="{{ tv.clear_href }}" data-view>Clear</a>{% endif %}</div>
     {% for c in tv.filters %}
     <div class="menu-group">
       <div class="menu-label">{{ c.name }}</div>
-      <div class="opts">{% for o in c.options %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view aria-pressed="{{ 'true' if o.active else 'false' }}">{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n">{{ o.count }}</span></a>{% endfor %}</div>
+      <div class="opts">{% for o in c.options %}{% if o.out_href %}<span class="opt-pair{{ ' is-out' if o.out }}">{% endif %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view aria-pressed="{{ 'true' if o.active else 'false' }}">{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n">{{ o.count }}</span></a>
+        {%- if o.out_href %}<a class="opt-out{{ ' on' if o.out }}" href="{{ o.out_href }}" data-view aria-pressed="{{ 'true' if o.out else 'false' }}" title="{{ 'Put back' if o.out else 'Leave out' }} the rows where {{ c.name }} is {{ o.label }}" aria-label="Leave out {{ o.label }}">{{ icon('hide') }}</a></span>{% endif %}{% endfor %}</div>
     </div>
     {% endfor %}
+    {% if tv.tops %}
+    <div class="menu-group">
+      <div class="menu-label">Rows</div>
+      <div class="opts">{% for o in tv.tops %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view aria-pressed="{{ 'true' if o.active else 'false' }}"{% if not loop.first %} title="The first {{ o.count }} rows in the table's order"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}{% if loop.first %}<span class="n">{{ o.count }}</span>{% endif %}</a>{% endfor %}</div>
+    </div>
+    {% endif %}
   </div>
 </details>
 {%- endmacro %}
@@ -50,6 +59,7 @@
     {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view role="menuitemcheckbox" aria-checked="{{ 'false' if c.hidden else 'true' }}">{{ icon('check') }}{{ c.name }}</a>{% endif %}
     {% endfor %}
     {% if tv.columns|selectattr('optional')|selectattr('hidden')|list %}<p class="menu-note">Downloads include the columns hidden to fit the page.</p>{% endif %}
+    {% if tv.omit_href %}<a class="menu-link small" href="{{ tv.omit_href }}" data-view title="Leave this table out of the page and its PDF and XLSX">{{ icon('hide') }} Leave this table out</a>{% endif %}
   </div>
 </details>
 {%- endmacro %}
@@ -101,6 +111,15 @@
 {% set filtered = tv.chips|length > 0 %}
 {% set acts = action and caller is defined %}
 {% set act = caller if acts else none %}{# the row macro below has its own caller #}
+{% if tv.omitted %}
+{#- A table the view leaves out (omit=) keeps its heading, so it can be put back. -#}
+<section class="card flush table-card left-out" id="t-{{ tv.slug }}">
+  <div class="card-head toolbar">
+    <h2>{{ section.title }} <span class="count-badge">Left out</span></h2>
+    <div class="toolbar-actions"><a class="btn sm ghost" href="{{ tv.omit_href }}" data-view title="Show this table again">{{ icon('eye') }} Put back</a></div>
+  </div>
+</section>
+{% else %}
 <section class="card flush table-card" id="t-{{ tv.slug }}">
   <div class="card-head toolbar">
     <h2>{{ section.title }} <span class="count-badge" title="{{ 'Rows shown of all rows' if filtered else 'Rows' }}">{% if filtered %}{{ tv.rows|length }} of {{ tv.total }}{% else %}{{ tv.total }}{% endif %}</span></h2>
@@ -108,8 +127,8 @@
       {% if tv.rows|length > 8 %}<input class="search sm" type="search" data-filter="tbl-{{ tv.slug }}" placeholder="Search these rows…" aria-label="Search {{ section.title }}">{% endif %}
       {% if section.flagged and section.review %}{% if tv.flagged_href %}<a class="pill warn" href="{{ tv.flagged_href }}" data-view title="Show only the rows to review">{{ section.flagged }} to review</a>{% else %}<span class="pill warn">{{ section.flagged }} to review</span>{% endif %}{% endif %}
       {% if tv.groups|length > 1 %}<button type="button" class="btn sm ghost" data-groups="tbl-{{ tv.slug }}" aria-expanded="true" title="Fold every {{ section.group|lower }} to its heading, or open them all">{{ icon('chevron') }} <span>Collapse all</span></button>{% endif %}
-      {% if tv.filters %}{{ filter_menu(tv) }}{% endif %}
-      {% if tv.columns|length > 2 and (tv.total > 1 or tv.hidden_count) %}{{ column_menu(tv) }}{% endif %}
+      {% if tv.filters or tv.tops %}{{ filter_menu(tv) }}{% endif %}
+      {% if (tv.columns|length > 2 and (tv.total > 1 or tv.hidden_count)) or tv.omit_href %}{{ column_menu(tv) }}{% endif %}
       {% if tv.rows %}<button type="button" class="btn sm ghost" data-copy-rows="tbl-{{ tv.slug }}" title="Copy the rows shown, to paste into a ticket, an email or a spreadsheet">{{ icon('copy') }} Copy</button>{% endif %}
       {% if csv_href %}<a class="btn sm ghost" href="{{ csv_href }}" title="Download {{ 'the rows and columns shown' if filtered or tv.chosen else 'this table' }} as CSV">{{ icon('download') }} CSV</a>{% endif %}
     </div>
@@ -172,4 +191,5 @@
   </div>
   {% endif %}
 </section>
+{% endif %}
 {%- endmacro %}

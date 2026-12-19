@@ -715,7 +715,8 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
         ).fetchall()
         current = [f for f in open_rows if not findings_report.is_accepted(f, report.generated_at)]
         findings_report.handed_to_you(report, _handed_to_me(current))
-    report = views.apply(report, views.View.parse(request.args))
+    view = views.View.parse(request.args)
+    report = views.apply(report, view.with_every_table() if ext == "csv" else view)
     name = tables.filename(report.key, t["name"])
     if ext == "csv":
         index = request.args.get("section", 1, type=int)

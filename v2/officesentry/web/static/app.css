@@ -1037,6 +1037,15 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
 .opt .n { color: var(--faint); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .opt.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .opt.on .n { color: inherit; opacity: .8; }
+/* A filter value with its "leave out" eye beside it (report controls). */
+.opt-pair { display: inline-flex; max-width: 100%; }
+.opt-pair .opt { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.opt-out { display: inline-flex; align-items: center; padding: 0 7px; border: 1px solid var(--border); border-left: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface); color: var(--muted); }
+.opt-out:hover { border-color: var(--accent); color: var(--accent); }
+.opt-out.on { background: var(--sunken); color: var(--text); }
+.opt-out .icon { width: 13px; height: 13px; }
+.opt-pair.is-out .opt { color: var(--muted); text-decoration: line-through; }
+.table-card.left-out .card-head { border-bottom: 0; }
 .opt .icon { width: 13px; height: 13px; }
 .check { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-1-5); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-base); }
 .check:hover { background: var(--sunken); text-decoration: none; }

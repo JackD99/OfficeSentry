@@ -697,7 +697,9 @@ def data_report_csv(tenant_id: int, key: str):
         abort(404)
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of), views.View.parse(request.args))
+    # A table is named by its place, so none is left out here: the place names the same table either way.
+    view = views.View.parse(request.args).with_every_table()
+    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):
