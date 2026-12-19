@@ -132,39 +132,54 @@ Rules:
 - The page has 24px sides (16px on phones); cards are 16px top and bottom and 20px to the sides; sections
   are 16px apart.
 - Table rows are compact: 7px above and below a line of 14px text, about 34px a row.
-- Controls are about 32px tall (buttons, fields, selects); `.sm` ones about 26px.
+- Controls come in two heights: 32px for a page's own actions (buttons, fields, selects, the group picker)
+  and 28px for toolbars above a table and `.sm` buttons. Controls side by side are the same height.
 - Radii are small: `--radius` 4px for cards and panels, `--radius-sm` 3px for buttons and fields,
   `--radius-xs` 2px for tags and severity. `--radius-pill` is for counts in tabs and the few things that
   are truly round-ended.
 - Cards and figure panels have a border and no shadow (`--shadow` is `none`). Menus that drop over the
   page use `--shadow-menu`, floating notices `--shadow-lg`.
-- A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow.
+- A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow. Nothing
+  is marked by a bar down one side of a box: the menu's current page is a white row with its title at 600
+  and its icon in the menu's marker colour.
 
 ## Components
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
+- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Accounts, Coming up) sits
+  on the page itself at `--fs-md` and 600, not in a tinted box, with one icon in the tone of the worst
+  thing it counts and a line of detail under it in `--muted`. The figures under it carry the numbers, so it
+  doesn't repeat them in colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
+  work, such as a worker that isn't running.
 - **Headline figures** (`.tiles`): one bordered panel of equal boxes split by thin lines. Each box has a
   label, the figure at `--fs-figure` and a short note or the change since last time. Put the figure that
-  answers the page's question first; it is not set larger. Inside a card, a few figures (`.mini-stats`) are
-  one row split by lines, never boxes in a box.
+  answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
+  someone has a dot in its status colour before its label (`tone-bad`, `tone-warn`). Inside a card, a few
+  figures (`.mini-stats`) are one row split by lines, never boxes in a box.
 - **Cards** (`.card`): a white box with a border and a 15px title. A card that holds a table is `.flush`:
   its title row, toolbar (search, filter, columns, copy, download) and table run edge to edge.
 - **Tables**: headings small, grey and sentence case on a light band (`--surface-2`) with a
   `--border-strong` line under them; compact rows; tabular figures; the row under the pointer tints. A
-  flagged row carries its severity tag beside its first value, and a thin band in the same colour down its
-  left edge so a long table can be scanned. The row the keyboard is on (`j` and `k`) is tinted
+  sortable heading shows its arrow only when its column is sorted, or under the pointer or the keyboard. A
+  flagged row carries its severity tag beside its first value. A figure that opens its rows looks like the
+  figures around it until the pointer is on it. The row the keyboard is on (`j` and `k`) is tinted
   `--accent-soft` and edged in `--accent`.
+- **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
+  shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
+- **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty
+  state. Rows of zeros and a filter over nothing don't help anyone start.
 - **Tabs** (`.tabs`, and the settings tabs): the current tab is underlined in `--accent` and set at 600; a
   count sits in a small grey pill. A second row (`.tab-pages`) is a row of small outlined links, the current
   one tinted.
 - **Severity**: one shape everywhere, a small tag in the level's soft colour holding a square key and its
-  word (Critical, High, Medium, Low) in the level's text colour. Counts by severity (`.sev`) are solid
-  squares holding the number, in a fixed order: critical, high, medium, low. Status words in the same shape
+  word (Critical, High, Medium, Low) in the level's text colour. Counts by severity (`.sev`) are squares in
+  the same soft colour with a hairline edge, holding the number in the level's text colour, in a fixed order:
+  critical, high, medium, low; their key (`.sw`) uses the level's fill. Status words in the same shape
   (Failed, Due today, Fixed) take the status colours.
 - **Small charts**: only where a shape says more than the figure alone. A headline figure with 90 days of
   history carries a sparkline beside it (a muted line, the latest point in the accent; never coloured good
-  or bad). How a client's findings split by severity is one thin bar in the count squares' colours, with
+  or bad). How a client's findings split by severity is one thin bar in the levels' fill colours, with
   the counts in words under it (`sev_split()`). No pies, no gauges, nothing drawn for decoration.
 - **Grades**: a bold letter in a tinted square in the colour of what holds it there (A and B green, C
   medium, D high, E critical); a client without one gets a dashed square.
@@ -180,7 +195,8 @@ Rules:
   browser tab (`v2/officesentry/web/static/favicon.svg`, also the sign-in page's logo when the MSP has none)
   and the website (`website/assets/`: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the link
   preview `social-card.png`). Change them together. An MSP's own logo replaces it in the portal, never on the
-  website.
+  website; it sits straight on a light menu, and on a white plate on a dark one (dark mode, or a dark colour
+  theme), since most logos are drawn for white.
 
 ## Checking a change
 

@@ -12,19 +12,22 @@
   <div class="month-nav">
     {{ group_picker() }}
     {% set before, after = period_label(prev), period_label(next) %}
-    <a class="btn sm" href="{{ url_for('reporting.queue', period=prev, show=show) }}" title="Open {{ before }}" aria-label="Previous month, {{ before }}">&larr; {{ before.split(' ')[0] }}</a>
-    {% if period != current %}<a class="btn sm" href="{{ url_for('reporting.queue', period=current) }}">This month</a>{% endif %}
-    <a class="btn sm" href="{{ url_for('reporting.queue', period=next, show=show) }}" title="Open {{ after }}" aria-label="Next month, {{ after }}">{{ after.split(' ')[0] }} &rarr;</a>
-    {% if can_open('reporting.plans') %}<a class="btn sm" href="{{ url_for('reporting.plans') }}">Report plans</a>{% endif %}
-    {% if can_open('designs.index') %}<a class="btn sm" href="{{ url_for('designs.index') }}">Custom reports</a>{% endif %}
+    <a class="btn" href="{{ url_for('reporting.queue', period=prev, show=show) }}" title="Open {{ before }}" aria-label="Previous month, {{ before }}">&larr; {{ before.split(' ')[0] }}</a>
+    {% if period != current %}<a class="btn" href="{{ url_for('reporting.queue', period=current) }}">This month</a>{% endif %}
+    <a class="btn" href="{{ url_for('reporting.queue', period=next, show=show) }}" title="Open {{ after }}" aria-label="Next month, {{ after }}">{{ after.split(' ')[0] }} &rarr;</a>
+    {% if can_open('reporting.plans') %}<a class="btn" href="{{ url_for('reporting.plans') }}">Report plans</a>{% endif %}
+    {% if can_open('designs.index') %}<a class="btn" href="{{ url_for('designs.index') }}">Custom reports</a>{% endif %}
   </div>
 </div>
 
+{#- With nobody on a plan there is nothing to count or filter: the empty state below says what to do. -#}
+{% if all_rows %}
 <div class="tiles">
   {% for key, name in states.items() %}
   <div class="tile"><div class="label">{{ name }}</div><div class="value">{{ all_rows|selectattr('state', 'equalto', key)|list|length }}</div></div>
   {% endfor %}
 </div>
+{% endif %}
 
 {% if bulk %}{% set p = bulk.p %}
 {% if p.pending %}
@@ -44,9 +47,11 @@
 {% endif %}
 {% endif %}
 
+{% if all_rows %}
 <nav class="subtabs" aria-label="Show">
   {% for key, name in filters.items() %}<a href="{{ url_for('reporting.queue', period=period, show=key or none) }}"{% if show == key %} class="active" aria-current="page"{% endif %}>{{ name }}<span class="n">{{ counts[key] }}</span></a>{% endfor %}
 </nav>
+{% endif %}
 
 <section class="card flush">
   {% if rows %}
