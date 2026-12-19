@@ -1,0 +1,37 @@
+{#- Prospect check (web/prospects.py): a domain to check, and the checks so far, newest first. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Prospect check · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Prospect check</h1>
+  <div class="sub">Check a company that isn't a client yet: whether it's on Microsoft 365, how its people sign in and how well its email is protected, from public DNS and Microsoft's sign-in pages. Nothing is read from their tenant and nobody there is asked anything.</div></div></div>
+
+<form method="post" action="{{ url_for('prospects.start') }}" class="card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-row tight">
+    <label class="grow-2">Domain <input name="domain" required maxlength="253" autocomplete="off" spellcheck="false" placeholder="contoso.com" value="{{ typed }}" aria-describedby="prospect-hint"></label>
+    <label>Company name (optional) <input name="company" maxlength="120" placeholder="Contoso Ltd" aria-describedby="prospect-hint"></label>
+    <div class="field"><button class="primary">{{ icon('search') }} Check</button></div>
+  </div>
+  <p class="small muted m0" id="prospect-hint">A web address or someone's email address works too. The company name goes on the PDF's cover.</p>
+</form>
+
+<section class="card flush">
+  <div class="card-head"><h2>Checks so far</h2></div>
+  {% if checks %}
+  <table class="stack-sm">
+    <thead><tr><th>Company</th><th>Verdict</th><th>To fix</th><th>Checked</th></tr></thead>
+    <tbody>
+    {% for row, result, pending in checks %}
+    <tr><td><a href="{{ url_for('prospects.show', prospect_id=row.id) }}"><strong>{{ row.company or row.domain }}</strong></a>{% if row.company %}<div class="muted small">{{ row.domain }}</div>{% endif %}</td>
+      <td data-label="Verdict">{% if result %}<span class="pill {{ {'high': 'bad', 'medium': 'warn', 'ok': 'ok'}[result.verdict.tone] }}">{{ result.verdict.label }}</span>{% elif pending %}<span class="pill info">Checking</span>{% else %}<span class="pill warn">Not read</span>{% endif %}</td>
+      <td data-label="To fix">{% if result %}{{ result.to_fix|length }}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td data-label="Checked" class="nowrap"><time title="{{ row.created_at|when }}">{{ row.created_at|ago }}</time> <span class="muted small">by {{ row.created_by }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty compact"><p>No prospects checked yet. Type a domain above to see what a sales meeting could open with.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -20,6 +20,7 @@ Development only: it imports the test fixtures, which aren't in the Docker image
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import random
 import re
@@ -36,7 +37,7 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import projects, store  # noqa: E402
+from officesentry import dnscheck, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
@@ -2489,7 +2490,39 @@ def populate(
     recommended = projects.assess(db, store.get_tenant(db, ids[0])).projects[:2]
     for rec, status in zip(recommended, ("agreed", "proposed"), strict=False):
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
+    prospect(db, now)
     return ids
+
+
+def prospect(db, now: datetime) -> None:
+    """A prospect checked before a sales meeting (prospects.py), as the background check would have stored it:
+    on Microsoft 365, signing in with Microsoft, and the email gaps most small firms have."""
+    domain = "riverside-dental.example"
+    health = dnscheck.DomainHealth(
+        domain,
+        mx=[f"riverside-dental-example.{dnscheck.M365_MX}"],
+        spf="v=spf1 include:spf.protection.outlook.com include:servers.mcsv.net ~all",
+        spf_records=1,
+        spf_all="~all",
+        spf_lookups=3,
+        dmarc="v=DMARC1; p=none",
+        dmarc_policy="none",
+        dmarc_records=1,
+        dkim={"selector1": False, "selector2": False},
+        transport_checked=True,
+    )
+    data = {
+        "health": health.to_dict(),
+        "tenant_id": "7c1e9a52-3b6d-4f08-9e21-5a4d8c0b6f13",
+        "sign_in": "Managed",
+        "brand": "Riverside Dental Group",
+        "federated_to": None,
+        "errors": [],
+    }
+    db.execute(
+        "INSERT INTO prospect_assessments (domain, company, data, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+        (domain, "Riverside Dental Group", json.dumps(data), "demo", _iso(now - timedelta(days=2, hours=3))),
+    )
 
 
 # -- The audit log add-on -------------------------------------------------------------------------------------------

@@ -2140,3 +2140,7 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .board-foot { display: flex; gap: var(--space-4); font-size: var(--fs-2xs); color: var(--faint); } .board-foot span { flex: 1; }
 .board-foot a, .board-foot .link { color: var(--faint); font-size: inherit; }
 @media (max-width: 640px) { .board { padding: var(--space-4); } .board-head { flex-wrap: wrap; } .board-head h1 { font-size: var(--fs-xl); } }
+
+/* A DNS record or another long value without spaces in a table cell (the prospect check): it breaks anywhere
+   rather than widening the page. */
+.record { overflow-wrap: anywhere; }

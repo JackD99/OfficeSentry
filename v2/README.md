@@ -405,6 +405,20 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
+<!-- since 2.7.0 -->
+- **Check a prospect** (`/prospects`, for roles with *Update projects*; from
+  the Clients and Projects pages): a domain that isn't a client yet, judged
+  from public information only, with nothing read from its tenant. Whether
+  Microsoft knows it as a Microsoft 365 domain and how its people sign in
+  (Microsoft's public OpenID metadata and sign-in realm page: Entra ID or
+  federated to another system), who receives its mail, and its SPF, DMARC,
+  DKIM, MTA-STS and TLS-RPT records, read in the background (task
+  `prospect_check`). The page leads with a verdict, then what to raise (why
+  it matters and what you'd do, most serious first), what's already good and
+  the table of what was read; a branded PDF goes to the meeting. Checks are
+  kept (newest 50 listed), can be checked again and deleted, and every check
+  and delete is in the activity log.
+<!-- /since -->
 - **Client view**: client users land on a page that leads with where they
   stand: the month's verdict and its most urgent item, the account manager's
   note once the month is approved, and buttons for the monthly review, its PDF

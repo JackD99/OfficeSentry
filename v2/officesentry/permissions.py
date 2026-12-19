@@ -97,7 +97,12 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability("month_end.review", "Review month-end reports", "The queue, commentary, notes and assignments.", "work"),
     Capability("month_end.approve", "Approve and send month-end reports", "Approve, send and re-issue.", "work"),
-    Capability("projects.manage", "Update projects", "Mark projects proposed, won or declined.", "work"),
+    Capability(
+        "projects.manage",
+        "Update projects",
+        "Mark projects proposed, won or declined, and check prospects that aren't clients yet.",
+        "work",
+    ),
     Capability("designs.manage", "Design custom reports", "Create and edit report designs.", "work"),
     # Run Office Sentry
     Capability(
