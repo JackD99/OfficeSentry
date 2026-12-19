@@ -6,11 +6,54 @@
   var menu = document.querySelector('.docs-menu');
   if (menu && window.matchMedia('(max-width: 800px)').matches) menu.open = false;
 
-  // The header menu on phones closes when a link in it is followed.
+  // The header menu on phones closes when a link in it is followed, on Escape, or outside it.
   var headerMenu = document.querySelector('.menu');
-  if (headerMenu) headerMenu.addEventListener('click', function (e) {
-    if (e.target.closest('a')) headerMenu.open = false;
-  });
+  if (headerMenu) {
+    var headerSummary = headerMenu.querySelector('summary');
+    function closeHeaderMenu(restore) {
+      if (!headerMenu.open) return;
+      headerMenu.open = false;
+      if (restore && headerSummary) headerSummary.focus();
+    }
+    headerMenu.addEventListener('click', function (e) {
+      if (e.target.closest('a')) closeHeaderMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeHeaderMenu(true);
+    });
+    document.addEventListener('click', function (e) {
+      if (headerMenu.open && !headerMenu.contains(e.target)) closeHeaderMenu(false);
+    });
+  }
+
+  // Compare-and-inspect example on the front page. Without script, every client stays visible.
+  var sample = document.querySelector('.sample');
+  if (sample) {
+    var sampleButtons = Array.prototype.slice.call(sample.querySelectorAll('button[aria-controls]'));
+    var sampleDetails = Array.prototype.slice.call(sample.querySelectorAll('.sample-detail'));
+    var sampleJump = sample.querySelector('.sample-jump');
+    function selectClient(id, move) {
+      sampleButtons.forEach(function (button) {
+        var on = button.getAttribute('aria-controls') === id;
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      sampleDetails.forEach(function (detail) {
+        detail.classList.toggle('is-selected', detail.id === id);
+      });
+      if (sampleJump) sampleJump.setAttribute('href', '#' + id);
+      if (move) {
+        var panel = document.getElementById(id);
+        if (panel) panel.focus({ preventScroll: true });
+      }
+    }
+    sample.classList.add('js');
+    sampleButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        selectClient(button.getAttribute('aria-controls'), window.matchMedia('(max-width: 800px)').matches);
+      });
+    });
+    selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
+  }
 
   // Highlight the heading being read in "On this page".
   var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
