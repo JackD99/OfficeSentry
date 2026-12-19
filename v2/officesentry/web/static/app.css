@@ -1,9 +1,18 @@
 /* Office Sentry portal styles. Colours, type sizes, spacing, radii and shadows come from tokens.css (loaded
    first, and shared with the client reports); /styleguide shows the tokens and every component in both themes. */
 
+/* IBM Plex Sans (--font-ui, tokens.css): IBM's own WOFF2 files, unchanged (SIL Open Font License, beside them).
+   Declared here rather than in tokens.css so report pages and PDFs, which set Source Sans 3, never load it. */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/IBMPlexSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/IBMPlexSans-Medium.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/IBMPlexSans-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/IBMPlexSans-Bold.woff2") format("woff2"); }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font: var(--fs-base)/1.45 var(--font); background: var(--bg); color: var(--text); }
+body { margin: 0; font: var(--fs-base)/1.45 var(--font-ui); background: var(--bg); color: var(--text); }
+/* Charts name Source Sans 3 for PDFs (reports/charts.py); in the portal their words are set like the page's. */
+svg text { font-family: var(--font-ui); }
 ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 ::placeholder { color: var(--faint); opacity: 1; }
 a { color: var(--accent); text-decoration: none; }
@@ -483,7 +492,7 @@ details.accept-risk label { margin-bottom: var(--space-2-5); font-size: var(--fs
 .m0 { margin: 0; }
 h2.section-title { font-size: 1.1rem; margin: 0 0 var(--space-0-5); }
 h2.page-title { font-size: var(--fs-xl); margin-bottom: var(--space-1-5); } /* a page's own title under a client's or Settings' tabs */
-.count-badge { margin-left: var(--space-0-5); font-family: var(--font); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.count-badge { margin-left: var(--space-0-5); font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
 .jump { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--space-4); margin: 0 0 var(--space-4); font-size: var(--fs-base); }
 .jump a { color: var(--text-2); display: inline-flex; gap: var(--space-1-5); align-items: center; }
 th.flagcol, td.flagcol { width: 1%; white-space: nowrap; padding-right: 0; }
@@ -1361,7 +1370,7 @@ tfoot .total-row th { text-align: left; }
 .chk.fail.medium { background: var(--sev-medium); border-color: var(--sev-medium); }
 .chk.fail.low { background: var(--sev-low); border-color: var(--sev-low); }
 /* A letter or tick in each square, so the matrix doesn't rely on colour alone. */
-.chk.pass::after, .chk.fail::after { display: block; text-align: center; font: 700 9px/12px var(--font); color: var(--on-sev); }
+.chk.pass::after, .chk.fail::after { display: block; text-align: center; font: 700 9px/12px var(--font-ui); color: var(--on-sev); }
 .chk.pass::after { content: "\2713"; } .chk.fail::after { content: "!"; }
 .chk.fail.critical::after { content: "C"; } .chk.fail.high::after { content: "H"; }
 .chk.fail.medium::after { content: "M"; } .chk.fail.low::after { content: "L"; }
@@ -2056,7 +2065,7 @@ a.sheet-link[aria-current] { color: var(--text); }
 .measure-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1-5); }
 .measure-head .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .measure-head .value { font-weight: 600; font-size: var(--fs-lg); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
-.measure-head .delta { font-family: var(--font); font-size: var(--fs-sm); font-weight: 600; margin-left: var(--space-1); }
+.measure-head .delta { font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 600; margin-left: var(--space-1); }
 .measures svg.trend { display: block; width: 100%; height: auto; }
 svg.spark .spark-tick { stroke: var(--chart-grid); }
 svg.spark .spark-dot { fill: var(--decor); }

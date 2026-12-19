@@ -15,21 +15,24 @@
    - Dark mode follows the system unless <html data-theme="light">, which PDFs and print pages set, or the
      person chose Light or Dark under Account, Appearance (data-theme on the portal's pages).
    - A colour theme (themes.css, staff pages only) changes only the Accent and Sidebar groups.
-   - Paper and ink are plain greys; colour is kept for links and buttons (the accent), status and severity.
+   - Surfaces and text are plain cool greys; colour is kept for links and buttons (the accent), status and
+     severity.
    - Brand colours (--brand, --brand-ink, ...) are the MSP's and come from /brand.css, not from here. */
 
-/* Source Sans 3 for everything: titles, figures, tables, labels, buttons. Adobe's own WOFF2 files,
-   unchanged (SIL Open Font License, beside them). */
+/* Two families, one for each kind of page. IBM Plex Sans (--font-ui) sets the staff portal: titles, figures,
+   tables, labels, buttons; its @font-face rules are in app.css, so client reports and PDFs never load it.
+   Source Sans 3 (--font) sets what a client reads: report pages, PDFs and emails. Both are their makers' own
+   WOFF2 files, unchanged (SIL Open Font License, beside them). */
 @font-face { font-family: "Source Sans 3"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/SourceSans3-Regular.woff2") format("woff2"); }
 @font-face { font-family: "Source Sans 3"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/SourceSans3-Medium.woff2") format("woff2"); }
 @font-face { font-family: "Source Sans 3"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/SourceSans3-Semibold.woff2") format("woff2"); }
 @font-face { font-family: "Source Sans 3"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/SourceSans3-Bold.woff2") format("woff2"); }
 
 :root {
-  /* Surfaces and text: plain paper and ink */
-  --bg: #f4f4f2; --surface: #ffffff; --surface-2: #f9f9f8; --sunken: #ececea;
-  --text: #1c1e20; --text-2: #34383b; --muted: #5a5f64; --faint: #5d6267; --decor: #a5a8ab;
-  --border: #e0e1df; --border-strong: #c8cac7;
+  /* Surfaces and text: cool neutral greys and near-black */
+  --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f8f9fa; --sunken: #eef0f3;
+  --text: #15181c; --text-2: #2e343a; --muted: #555d66; --faint: #59616a; --decor: #a2a9b1;
+  --border: #e2e5e9; --border-strong: #cdd2d8;
   /* Accent (links, primary buttons, focus): a blue-black ink */
   --accent: #2b4a6b; --accent-hover: #203853; --accent-soft: #e8edf3; --accent-text: #ffffff;
   /* Status */
@@ -47,13 +50,14 @@
   /* Charts (reports/charts.py writes the same light values into the SVG for PDFs). Series take the
      categorical order series, 2, 3 (validated for colour blindness against both surfaces); never more. */
   --chart-series: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-grid: #e3e6eb; --chart-track: #e8ebf0;
-  /* Sidebar: a paper menu that steps back from the page (a colour theme may make it dark) */
-  --sidebar: #e9eae7; --sidebar-text: #303438; --sidebar-muted: #5a5f64; --sidebar-active: #ffffff;
-  --sidebar-strong: #1c1e20; --sidebar-line: #d3d5d2; --sidebar-marker: #2b4a6b;
+  /* Sidebar: a light grey menu that steps back from the page (a colour theme may make it dark) */
+  --sidebar: #eef0f3; --sidebar-text: #2e343a; --sidebar-muted: #555d66; --sidebar-active: #ffffff;
+  --sidebar-strong: #15181c; --sidebar-line: #dde1e6; --sidebar-marker: #2b4a6b;
   --logo-from: #2b4a6b; --logo-to: #2b4a6b; --logo-text: #ffffff; /* the mark: a white shield on its tile */
 
-  /* Type: bundled, so PDFs match the page. The portal's body is 14px (--fs-base); nothing is under 12px. */
-  --font: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Type: bundled, so nothing is fetched from elsewhere. The portal's body is 14px (--fs-base); nothing is under 12px. */
+  --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; /* the staff portal */
+  --font: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; /* client reports and PDFs */
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --fs-2xs: .75rem;    /* 12px: the smallest text: pills, tags, the menu's version line */
   --fs-xs: .8125rem;   /* 13px: small notes */

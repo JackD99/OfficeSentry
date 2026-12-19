@@ -13,8 +13,8 @@
 /* -- Ink (the default) -------------------------------------------------------------------------------- */
 [data-accent="ink"] {
   --accent: #2b4a6b; --accent-hover: #203853; --accent-soft: #e8edf3; --accent-text: #ffffff;
-  --sidebar: #e9eae7; --sidebar-text: #303438; --sidebar-muted: #5a5f64; --sidebar-active: #ffffff;
-  --sidebar-strong: #1c1e20; --sidebar-line: #d3d5d2; --sidebar-marker: #2b4a6b;
+  --sidebar: #eef0f3; --sidebar-text: #2e343a; --sidebar-muted: #555d66; --sidebar-active: #ffffff;
+  --sidebar-strong: #15181c; --sidebar-line: #dde1e6; --sidebar-marker: #2b4a6b;
   --logo-from: #2b4a6b; --logo-to: #2b4a6b;
 }
 @media (prefers-color-scheme: dark) {
