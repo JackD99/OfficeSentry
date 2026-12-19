@@ -42,7 +42,7 @@ def test_visitors_are_the_demo_user(demo_app):
     page = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "Alpha Ltd" in page and "Bravo Inc" in page
-    assert "You're in the demo." in page and "https://officesentry.example" in page
+    assert "Read-only demo" in page and "https://officesentry.example" in page
     assert "Demo visitor" in page and "Sign out" not in page
     assert resp.headers["X-Robots-Tag"] == "noindex, nofollow"
     # Nothing to sign in to, and no session row per visitor.
@@ -180,7 +180,7 @@ def test_real_portals_are_unaffected(app, client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     assert client.post("/tenants/1/pause").status_code == 302
-    assert "You're in the demo" not in client.get("/").get_data(as_text=True)
+    assert "Read-only demo" not in client.get("/").get_data(as_text=True)
 
 
 def test_demo_data_public_makes_no_admin(tmp_path, monkeypatch, capsys):

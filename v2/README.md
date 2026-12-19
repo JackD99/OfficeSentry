@@ -44,9 +44,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
   for one client or across all of them, with your custom reports and saved
   views at the top. The search also finds clients and settings.
-- **Clients** (`/`): every client you look after in one sortable, filterable
-  table, worst first, with the monthly review's figures, each client's data
-  health and its review as a PDF.
+- **Clients** (`/`): every client you look after, worst first, in a comparison
+  of the monthly review's figures. Select a client to inspect its findings,
+  collection health and review PDF beside the list. *Full comparison* restores
+  every column. *Download table* covers every client you look after; *Review PDF* is
+  that one client. *Client tools* holds the office board, connection health,
+  prospect check and adding a client.
   Its *All reports* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
@@ -149,8 +152,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   account managers) shows each client's licence waste, renewals in the next 30
   days, this month's month-end reports to approve and projects to propose. Each
   opens with one sentence saying what needs attention. Pick yours on the
-  *Account* page or with *Make this my home page*; *Home* in the menu and the logo
-  open it, and signing in lands there. Until the first collection has run,
+  *Account* page or with *Make this my home page*; *My home page* under *More*
+  and the logo open it, and signing in lands there. *Today* is the first item
+  in the top menu. Until the first collection has run,
   admins see the **Get started** checklist there instead.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening

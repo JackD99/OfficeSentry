@@ -278,9 +278,9 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
     run = re.search(r'href="(/runs/\d+)"', collection).group(1)
     pages = {
         "/": "Clients",
-        "/home": "Home",
-        "/today": "Home",
-        "/clients": "Home",
+        "/home": "Today",
+        "/today": "Today",
+        "/clients": "Accounts",
         f"/tenants/{alpha}/users": "Clients",
         _user_href(client, alpha): "Clients",
         f"/tenants/{alpha}/findings/resolved": "Clients",

@@ -104,7 +104,7 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
 
     client.post("/account/appearance", data={"theme": "light", "accent": "ink"})
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-theme="light">' in page
+    assert '<html lang="en" data-theme="light" data-accent="ink">' in page
 
     client.post("/account/appearance", data={"theme": "light", "accent": "bottle"})
     page = client.get("/account").get_data(as_text=True)
@@ -128,7 +128,7 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     assert "Light or dark" in page and 'name="accent"' not in page
     assert client.post("/account/appearance", data={"theme": "dark", "accent": "plum"}).status_code == 302
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'client'").fetchone()
-    assert (row["theme"], row["accent"]) == ("dark", "ink")
+    assert (row["theme"], row["accent"]) == ("dark", "harbour")
     page = client.get("/account").get_data(as_text=True)
     assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page
 
@@ -141,7 +141,7 @@ def test_look_for_nobody_and_for_old_rows():
     )
     assert appearance.look({"role": "client", "theme": "dark", "accent": "claret"}) == appearance.Look("dark", "")
     assert appearance.look({"role": "admin", "theme": "neon", "accent": "neon"}) == appearance.Look("", "")
-    # "green" is the column's default and was 2.4.0's default theme: it reads as today's default, Ink.
+    # "green" is the column's default and was 2.4.0's default theme: it reads as today's default, Harbour.
     assert appearance.look({"role": "admin", "theme": "system", "accent": "green"}) == appearance.Look("", "")
-    assert appearance.theme_of({"accent": "green"}) == "ink"
+    assert appearance.theme_of({"accent": "green"}) == "harbour"
     assert appearance.look({"role": "admin", "theme": "dark", "accent": "bottle"}) == appearance.Look("dark", "bottle")

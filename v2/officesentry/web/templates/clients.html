@@ -2,7 +2,7 @@
     review's figures side by side, data health and the monthly review; and the same page for any other report
     picked above the table (across.rollup): that report's headline figures, one row per client. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts, sev_legend, downloads, page_link with context %}
+{% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, downloads, page_link with context %}
 {% from "_across.html" import clients_head, across_bar with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
@@ -37,6 +37,54 @@
 {%- elif link[0] == 'changes' %}{{ url_for('across.tenant_changes', tenant_id=t.id) }}
 {%- else %}{{ url_for('reports.data_report', tenant_id=t.id, key=link[0]) }}{{ link[1] }}{% endif %}
 {%- endmacro %}
+{% macro inspect_panel(row, inline=false, first=false) -%}
+{% set t = row.tenant %}
+{% set counts = row.values.get('open') if can('reports.security', t.id) else none %}
+{% set state = health[t.id] if review and health and t.id in health else none %}
+<article class="inspect-panel{{ ' inspect-inline' if inline else '' }}" data-panel="{{ t.id }}"{% if not first %} hidden{% endif %}>
+  {% if inline %}<a class="inspect-back" href="#compare-{{ t.id }}" data-compare-back>Back to {{ t.name }}</a>{% endif %}
+  <div class="sheet-top">
+    <div>
+      <h2 tabindex="-1">{{ t.name }}</h2>
+      <p class="domain">{{ t.tenant_ref }}</p>
+    </div>
+    {% if shown_grades and shown_grades.get(t.id) %}{{ badge(shown_grades.get(t.id), 'sm', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ shown_grades.get(t.id) ~ ': how ' ~ t.name ~ ' is graded') }}{% endif %}
+  </div>
+  {% if state and state[0] != 'ok' %}
+  <p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2] }}{% endif %}. This is collection health, not a security grade.</span></p>
+  {% endif %}
+  {% if row.note %}<p class="muted">{{ row.note }} Figures stay blank until a collection succeeds.</p>
+  {% elif counts %}
+  <p class="inspect-lead">{{ counts.values()|sum }} open findings</p>
+  {{ sev_split(counts) }}
+  {% endif %}
+  {% if can('reports.security', t.id) and (row.values.get('new') is not none or row.values.get('resolved') is not none) %}
+  <div class="inspect-group">
+    <h3>Last 4 weeks</h3>
+    <div class="inspect-facts">
+      {% if row.values.get('new') is not none %}<div><span>New findings</span><strong>{{ row.values.get('new') }}</strong></div>{% endif %}
+      {% if row.values.get('resolved') is not none %}<div><span>Fixed</span><strong>{{ row.values.get('resolved') }}</strong></div>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="inspect-group">
+    <h3>Other figures</h3>
+    <div class="inspect-facts">
+      {% for c in columns if c.key in ('secure_score.pct', 'mfa.registered_pct', 'admins.privileged_principals', 'users.licensed', 'stale', 'waste') %}
+        {% if can(cell_capability[c.key], t.id) %}<div><span>{{ c.label }}</span><strong>{% if row.values.get(c.key) is none %}–{% else %}{{ cell(row, c) }}{% endif %}</strong></div>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="inspect-actions">
+    {% if can('reports.security', t.id) %}<a class="btn primary" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">Open findings {{ icon('arrow') }}</a>{% endif %}
+    {% if review and t.consented_at and can('reports.security', t.id) %}
+      {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}">{{ icon('download') }} Review PDF</a>
+      {% else %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open review</a>{% endif %}
+    {% endif %}
+    <a class="btn ghost quiet" href="{{ tenant_href(t)|trim }}">Open {{ t.name }}</a>
+  </div>
+</article>
+{%- endmacro %}
 {% block content %}
 {{ clients_head(rollup.rows|length) }}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
@@ -61,10 +109,8 @@
 {% endif %}
 {% else %}
 {% set sec = can('reports.security') %}
-{#- The report picked, then its figures and its table, as on Every row and Checks. -#}
 {{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}
 {% if review %}
-{#- The answer first: how the clients stand, counted over the ones whose figures this person opens. -#}
 <div class="tiles">
   <div class="tile"><div class="label">Clients</div><div class="value">{{ rollup.rows|length }}</div>
     <div class="foot">{{ summary.up_to_date }} up to date{% if summary.data_issues %}, <span class="warn-text">{{ summary.data_issues }} with data problems</span>{% endif %}</div></div>
@@ -73,7 +119,7 @@
   <div class="tile{{ ' tone-bad' if summary.severe }}"><div class="label">Critical and high findings</div>
     <div class="value{{ ' has-spark' if summary.severe_trend }}"><span>{{ summary.severe }}</span>{% if summary.severe_trend %}{{ sparkline(summary.severe_trend.values, label=summary.severe_trend.label)|safe }}{% endif %}</div>
     <div class="foot">across {{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}</div></div>{% endif %}
-  {% if can('reports.tenant') %}<div class="tile"><div class="label">Average Secure Score</div>
+  {% if can('reports.tenant') and rollup.rows|length > 1 %}<div class="tile"><div class="label">Average Secure Score</div>
     <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%.0f%%'|format(summary.avg_score) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
 </div>
@@ -88,22 +134,76 @@
 </div>
 {% endif %}
 
-{#- The monthly review column: each client's review to open or download, for someone who reads findings. -#}
 {% set reviews = review and sec %}
-<div class="card flush">
+{% set compare_keys = ['secure_score.pct', 'mfa.registered_pct', 'waste'] %}
+<div class="card flush" data-compare>
   <div class="card-head toolbar">
     <div>
-      <h2>{{ rollup.title }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
+      <h2>Compare clients <span class="count-badge">{{ rollup.rows|length }}</span></h2>
       <p class="muted small m0">{{ rollup.description }}</p>
-      {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Coloured counts') }}{% endif %}
     </div>
     <div class="toolbar-actions">
-      {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
-      {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), ''),
+      {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-compare-filter data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
+      {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), 'Download this comparison for every client you look after'),
                     ('XLSX', url_for('across.rollup_download', key=rollup.key, ext='xlsx'), ''),
-                    ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), '')]) }}
+                    ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), '')], label='Download table') }}
     </div>
   </div>
+  <p class="sr-only" data-compare-live role="status"></p>
+  {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Coloured counts') }}{% endif %}
+  <div class="compare-layout">
+    <div class="compare-main table-scroll">
+      <table class="compare-table" id="compare-table">
+        <thead><tr>
+          <th>Client</th>
+          {% if columns|selectattr('key', 'equalto', 'open')|list %}<th class="num">Critical</th><th class="num">High</th>{% endif %}
+          {% for c in columns if c.key in compare_keys %}<th class="num col-wide">{{ c.label }}</th>{% endfor %}
+          <th><span class="sr-only">Inspect</span></th>
+        </tr></thead>
+        <tbody>
+        {% for row in rollup.rows %}{% set t = row.tenant %}
+        {% set state = health[t.id] if review and health and t.id in health else none %}
+        {% set counts = row.values.get('open') %}
+        <tr id="compare-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
+          <td class="tenant-col">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
+            {% if review %}<span class="sub">{{ t.tenant_ref }}</span>{% endif %}
+            {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
+            {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
+          {% if columns|selectattr('key', 'equalto', 'open')|list %}
+          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('critical') or 0 }}{% endif %}</td>
+          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('high') or 0 }}{% endif %}</td>
+          {% endif %}
+          {% for c in columns if c.key in compare_keys %}
+          <td class="num col-wide">{% if not can(cell_capability[c.key], t.id) %}–{% else %}{{ cell(row, c) }}{% endif %}</td>
+          {% endfor %}
+          <td><button type="button" class="btn sm ghost pick" data-pick="{{ t.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ t.name }}</span></button></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+        {% if total and rollup.rows|length > 1 %}
+        <tfoot><tr class="total-row">
+          <th scope="row">Total</th>
+          {% if columns|selectattr('key', 'equalto', 'open')|list %}
+          <td class="num">{% set v = total.values.get('open') %}{{ v.get('critical') if v else '–' }}</td>
+          <td class="num">{% set v = total.values.get('open') %}{{ v.get('high') if v else '–' }}</td>
+          {% endif %}
+          {% for c in columns if c.key in compare_keys %}
+          <td class="num col-wide">{% set v = total.values.get(c.key) %}{% if v is none %}–{% else %}{{ cell(total, c) }}{% endif %}</td>
+          {% endfor %}
+          <td></td>
+        </tr></tfoot>
+        {% endif %}
+      </table>
+      <div data-compare-inline>{% for row in rollup.rows %}{{ inspect_panel(row, inline=true, first=loop.first) }}{% endfor %}</div>
+    </div>
+    <aside class="inspect-side" aria-label="Selected client">
+      {% for row in rollup.rows %}{{ inspect_panel(row, first=loop.first) }}{% endfor %}
+    </aside>
+  </div>
+</div>
+
+<details class="card flush full-comparison">
+  <summary class="card-head"><h2>Full comparison</h2></summary>
   <div class="table-scroll{{ ' tall' if rollup.rows|length > 12 }}"{% if rollup.scrolls %} data-scrolls="{{ rollup.scrolls }}"{% endif %}>
   {% set figures = rollup|figure_columns %}
   <table class="stack-sm sortable" id="rollup-table">
@@ -150,8 +250,8 @@
     {% endif %}
   </table>
   </div>
-</div>
-<p class="footnote">{% if review %}+2 is the change in 4 weeks (green is better, red is worse); the line is the last 90 days. Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
+</details>
+<p class="footnote">{% if review %}+2 is the change in 4 weeks (green is better, red is worse); the line is the last 90 days. Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>. Download applies to every client you look after, not the filter. Review PDF is for the named client only.{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

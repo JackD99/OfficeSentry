@@ -91,10 +91,10 @@ def test_staff_who_are_not_admins_see_no_settings(client, db):
     assert ">Settings</span>" not in page and "settings-nav" not in page
 
 
-def test_sidebar_scrolls_on_short_screens():
+def test_the_masthead_stays_in_view():
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     rule = re.search(r"^\.sidebar \{[^}]*\}", css, re.M).group(0)
-    assert "overflow-y: auto" in rule and "height: 100vh" in rule
+    assert "position: sticky" in rule and "top: 0" in rule
 
 
 # -- Month-end review screen ----------------------------------------------------------------------

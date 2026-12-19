@@ -13,9 +13,10 @@ already live in admin centres, PSA and RMM tools, so the portal looks and behave
 plain and predictable. Many rows on a screen, figures that line up, a toolbar above every table, and nothing
 on a page that is there to look nice.
 
-Layout, navigation and controls stay as people expect them: a menu on the left, a client's tabs, tables
-with sortable headings, ordinary buttons and forms. The look comes from a tight type scale, one sturdy sans,
-plain cool grey surfaces and colour kept for what needs someone.
+Layout, navigation and controls stay predictable: a top menu, a client's tabs, tables
+with sortable headings, ordinary buttons and forms. Staff compare clients, then inspect one without
+losing the list. The look comes from a tight type scale, one sturdy sans, cool grey surfaces and colour
+kept for what needs someone.
 
 ## Principles
 
@@ -41,11 +42,11 @@ checks). The values below are light / dark.
 
 | Role | Tokens | Light / dark |
 |---|---|---|
-| Surfaces | `--bg`, `--surface`, `--surface-2`, `--sunken` | cool grey `#f5f6f8` and white / charcoal `#111214`, `#17191b` |
-| Text | `--text`, `--text-2`, `--muted`, `--faint` | `#15181c` to `#59616a` / `#e8e9ea` to `#909498` |
+| Surfaces | `--bg`, `--surface`, `--surface-2`, `--sunken` | cool grey `#f1f5f7` and white / slate `#0e1821`, `#162633` |
+| Text | `--text`, `--text-2`, `--muted`, `--faint` | `#12283b` to `#4f6272` / `#edf5fc` to `#a7b8c2` |
 | Lines | `--border`, `--border-strong`, `--decor` | plain greys; `--border-strong` under column headings; `--decor` is for lines and icons only, never text |
-| Accent | `--accent`, `--accent-hover`, `--accent-soft`, `--accent-text` | ink `#2b4a6b` / pale ink `#9fb8d4` |
-| Menu | `--sidebar*`, `--logo-from`, `--logo-to` | light grey `#eef0f3` / near-black `#0b0c0d`; the mark's tile is ink `#2b4a6b` |
+| Accent | `--accent`, `--accent-hover`, `--accent-soft`, `--accent-text` | Harbour teal `#006963` / mint `#62dfc7` |
+| Menu | `--sidebar*`, `--logo-from`, `--logo-to` | navy masthead `#10293c` / `#091620`; the mark's tile is teal `#006963` |
 | Status | `--ok`, `--warn`, `--bad`, `--info` (and `-soft`) | for states: collected, failing, paused |
 | Severity | `--sev-critical`, `--sev-high`, `--sev-medium`, `--sev-low` (and `-soft`, `-fill`) | for findings only |
 | Charts | `--chart-series`, `--chart-2`, `--chart-3`, `--chart-grid`, `--chart-track` | three series at most, in that order |
@@ -73,9 +74,9 @@ reports have their own type sizes and layout in `report.css`, which uses only `-
 
 ### Colour themes
 
-Staff can pick a colour for their own screen on the Account page: ink (the default), bottle green, navy,
+Staff can pick a colour for their own screen on the Account page: Harbour (the default), Ink, bottle green, navy,
 claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Bottle green was the default in 2.4.0; a
-stored `green` reads as today's default, so nobody's saved choice points at a missing theme. A theme changes
+stored `green` reads as today's default, Harbour, so nobody's saved choice points at a missing theme. Ink remains a choice. A theme changes
 only the Accent and Menu tokens; surfaces, text, lines, status and severity stay the same, so a finding reads
 the same in every theme. Each theme meets the same contrast rules in light and dark
 (`v2/tests/test_appearance.py` measures them). A theme is never loaded by `report.css`, so it never reaches a
@@ -90,13 +91,9 @@ both modes.
 Two families, one for each kind of page, both bundled in `v2/officesentry/web/static/fonts/` with their
 licences (SIL Open Font License), so nothing is fetched from elsewhere:
 
-- **IBM Plex Sans** (`--font-ui`) sets the staff portal: sturdy at 13 and 14px, with true tabular figures.
-  IBM's own WOFF2 files, unchanged (the licence reserves the name "Plex" for unmodified fonts). Its
-  `@font-face` rules are in `app.css`, so report pages and PDFs never load it; charts in the portal set their
-  words in it too.
-- **Source Sans 3** (`--font`) sets what a client reads: report pages and PDFs (emails use the reader's
-  system font). Adobe's own files, unchanged. A client document is the MSP's, so it doesn't change when the
-  console does.
+- **Source Sans 3** (`--font-ui` and `--font`) sets the staff portal and what a client reads: report pages
+  and PDFs (emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
+  A client document keeps the MSP's branding, so a staff colour theme never reaches it.
 
 The website keeps its own serif headings; the build copies its font files from the same folder.
 
@@ -104,12 +101,12 @@ The website keeps its own serif headings; the build copies its font files from t
 |---|---|---|
 | `--fs-2xs` | 12px | tags, severity, counts, menu group labels, the menu's version line |
 | `--fs-xs` | 13px | small notes, footnotes under figures |
-| `--fs-sm` | 13px | secondary text, column headings, form labels, figure labels |
-| `--fs-base` | 14px | body text, table cells, form fields, buttons |
-| `--fs-md` | 15px | card and section titles |
-| `--fs-lg` | 18px | a page's own title under tabs, a worded figure |
-| `--fs-xl` | 20px | page titles on phones, figures on phones |
-| `--fs-2xl` | 22px | page titles |
+| `--fs-sm` | 14px | secondary text, column headings, form labels, figure labels |
+| `--fs-base` | 16px | body text, table cells, form fields, buttons |
+| `--fs-md` | 18px | lead answers and small headings |
+| `--fs-lg` | 18px | a page's own title under tabs; client reports keep this size |
+| `--fs-xl` | 27px | page titles on phones |
+| `--fs-2xl` | 34px | page titles |
 | `--fs-figure` | 24px | headline figures |
 | `--fs-3xl` | 32px | client reports' cover figures only |
 
@@ -140,8 +137,8 @@ Rules:
 - Cards and figure panels have a border and no shadow (`--shadow` is `none`). Menus that drop over the
   page use `--shadow-menu`, floating notices `--shadow-lg`.
 - A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow. Nothing
-  is marked by a bar down one side of a box: the menu's current page is a white row with its title at 600
-  and its icon in the menu's marker colour.
+  is marked by a bar down one side of a box: the top menu's current page is a filled row with its title at 600,
+  its icon in the menu's marker colour, and an underline, so the mark is not colour alone.
 
 ## Components
 
@@ -190,6 +187,8 @@ Rules:
   `--bad` and ask before they act.
 - **Icons**: one set, drawn on a 24px grid with round ends, in `_macros.html` (`icon()`). They sit beside a
   word, never alone without a label or a tooltip.
+- **Compare and inspect**: Clients, connection health, Today and MFA coverage share one arrangement. A short comparison sits beside the selected item; a long list keeps the detail with the selected row and a way back. On a phone a short list keeps the detail under the list, as the approved phone picture shows. The selected row carries an arrow as well as a tint. Download table is the group export; Review PDF and Open findings belong to the named client. Connection health leads with the failed source, then the checks that passed. The side panel pins only when it fits in the viewport. Selection is interface state and clears when a filter hides the row.
+  Where an approved picture and a token disagree, the token stays: page titles keep `--fs-2xl`, cards keep the portal radius already in `app.css`, and connection health does not invent a source-specific collection date. The Clients page keeps the existing All reports picker rather than the picture's Monthly review tabs.
 - **The mark**: a flat-topped shield in solid white with its tick cut out, on a square ink tile with small
   corners (`--logo-from`, `--logo-to`, `--logo-text`; one flat colour, no gradient). It sits in the menu, the
   browser tab (`v2/officesentry/web/static/favicon.svg`, also the sign-in page's logo when the MSP has none)
