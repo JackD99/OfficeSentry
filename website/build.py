@@ -357,7 +357,7 @@ WHATS_NEW = [
             {
                 "icon": "update",
                 "title": "Keep the layout you know",
-                "text": "Choose Previous UI on your Account page or from the account menu. It's kept in that browser, "
+                "text": "Choose Compact on your Account page. It's saved to your account for every device, "
                 "and your light or dark and colour stay as they are.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",

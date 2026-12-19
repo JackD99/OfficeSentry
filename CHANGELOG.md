@@ -9,6 +9,45 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.6.4] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.3's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made: migration 57 adds each person's saved
+layout to their account. It starts empty, so everyone keeps the layout their browser already uses until they
+save one.
+
+### Changed
+
+- **The two layouts are now called Compact and Modern.** Compact (the side menu and full client table) was
+  Previous UI; Modern (the menu across the top and the client comparison) was Compare and inspect, and stays
+  the default for staff. Pick one with the illustrated choices on *Account → Appearance*, beside light or dark
+  and colour; the account menu no longer has a layout switch. A saved layout follows the person to every
+  browser and device.
+- **The public demo opens in Compact.** Its banner keeps the fictional-data and read-only notes, the layout
+  choice and a link back to the website together, and changing the layout there only changes that browser.
+  The monthly review shortcut follows the client selected in Modern, and the demo's Account page no longer
+  shows account changes or sign-in setup.
+- **The website** leads with a fictional branded monthly review, with a shorter product tour, full-size and
+  phone-sized product views, and the demo and install guide on the first screen. Docs pages have clearer
+  headings, stronger code contrast, scroll areas that work with the keyboard and a contents menu that adapts
+  to the window.
+
+### Fixed
+
+- In Compact on a phone, the menu button is no longer also a link to the home page: it says Menu or Close, and
+  the open menu scrolls when it's taller than the screen.
+- A client's pinned header no longer runs past the page edge on a tablet-sized window, and the log folder on
+  the Support page wraps rather than running off a phone screen.
+
 ## [2.6.3] - 2026-12-19
 
 ### Action required
@@ -2199,6 +2238,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.6.4]: https://github.com/JackD99/OfficeSentry/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/JackD99/OfficeSentry/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/JackD99/OfficeSentry/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/JackD99/OfficeSentry/compare/v2.6.0...v2.6.1
