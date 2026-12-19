@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from officesentry import store
 from officesentry.reports import evidence_answers, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
@@ -207,6 +209,14 @@ def test_every_control_links_a_real_report():
 
 
 NEW = ("iasme-cyber-assurance", "iso-27001", "uk-gdpr", "cis-m365", "nist-csf", "soc2", "essential-eight", "hipaa")
+
+
+@pytest.mark.parametrize("typed", ["hipaa", "soc 2", "iso 27001", "gdpr", "nist", "essential eight", "cis"])
+def test_searching_for_a_scheme_finds_the_evidence_page(typed):
+    from officesentry.reports import library
+
+    (entry,) = [e for e in library.catalogue()[0].entries if e.key == "evidence"]
+    assert typed in entry.search  # the All reports menu and the Reports page search these words
 
 
 def test_frameworks_list_the_most_asked_for_first():

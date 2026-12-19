@@ -190,7 +190,8 @@ SUMMARIES = (
         "into cyber insurance and supplier security forms.",
         "evidence",
         "cyber insurance questionnaire controls supplier vendor due diligence cyber essentials plus iasme "
-        "danzell proposal renewal form certification scheme compliance audit",
+        "danzell proposal renewal form certification scheme compliance audit iso 27001 uk gdpr data protection "
+        "cis benchmark nist csf soc 2 essential eight hipaa healthcare",
     ),
     (
         "changes",
