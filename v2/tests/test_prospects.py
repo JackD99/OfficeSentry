@@ -277,6 +277,8 @@ def test_check_a_prospect_end_to_end(app, client, db, vault, cfg, typed):
     page = client.get(page_url).get_data(as_text=True)
     assert "Could be better" in page and "What to raise" in page and "Start DMARC with reports" in page
     assert "What we checked" in page and GUID in page
+    # A long host name wraps after its dots rather than mid-word ("outlook.c" / "om").
+    assert "contoso-com.<wbr>mail.<wbr>protection.<wbr>outlook.com" in page
     listing = client.get("/prospects").get_data(as_text=True)
     assert "Contoso Ltd" in listing and "Could be better" in listing
 

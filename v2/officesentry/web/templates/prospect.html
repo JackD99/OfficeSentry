@@ -61,7 +61,7 @@
   <table>
     <tbody>
     {% for area, word, seen, record in result.checked %}
-    <tr><th scope="row">{{ area }}</th><td><strong>{{ word }}</strong>{% if seen %}<div class="muted small{{ ' mono record' if record }}">{{ seen }}</div>{% endif %}</td></tr>
+    <tr><th scope="row">{{ area }}</th><td><strong>{{ word }}</strong>{% if seen %}<div class="muted small{{ ' mono record' if record }}">{{ seen|wrappable }}</div>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
