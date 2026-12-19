@@ -357,7 +357,9 @@ jobs:
           for _ in $(seq 30); do nc -z -w 3 "$HOST" 22 && break; sleep 3; done
           # The key the server shows right now. It's only used to explain a
           # missing or wrong secret; ssh itself checks against the secret.
-          seen=$(ssh-keyscan -t ed25519 "$HOST" 2>/dev/null | cut -d' ' -f2- || true)
+          # From OpenSSH 9.8 (Ubuntu 26.04's runners) ssh-keyscan prints its "# host:22 SSH-2.0-..." comment on
+          # standard output rather than standard error, so comment lines are dropped here.
+          seen=$(ssh-keyscan -t ed25519 "$HOST" 2>/dev/null | grep -v '^#' | cut -d' ' -f2- || true)
           if [ -z "$HOST_KEY" ]; then
             echo "::error::Add the server's SSH key as a secret named DEPLOY_HOST_KEY (Settings > Secrets and variables > Actions > New repository secret), then run this again. The server at $HOST shows this key: ${seen:-none, as it did not answer}. If you created that server yourself, that's its key."
             exit 1
