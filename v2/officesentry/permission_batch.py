@@ -107,7 +107,7 @@ def release_of(permission: str) -> str | None:
 
 def normalised(result: dict | None) -> dict:
     """A connection check's result with every permission spelled as Office Sentry spells it (``canonical``).
-    Checks stored before 2.6.1 spelled ``BitlockerKey.ReadBasic.All`` with a capital L: a client that had
+    Checks stored before 2.6.0 spelled ``BitlockerKey.ReadBasic.All`` with a capital L: a client that had
     granted it was stored with Microsoft's spelling under ``other`` and Office Sentry's under ``missing``, so
     read as they are they'd say the permission was both waiting and extra until the next check."""
     r = dict(result or {})
