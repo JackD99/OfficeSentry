@@ -7,13 +7,15 @@
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
 {% set review = key == 'review' %}
-{# Detail reports supply their own headlines or table counts. Only summaries use the curated sets. #}
+{# Detail reports supply their own headlines or table counts. Only summaries use the curated sets. Insurance
+   evidence compares its two counts and lists every control for the selected client. #}
 {% set detail = rollup.tenant_link == 'data' %}
+{% set evidence_view = rollup.key == 'evidence' %}
 {% set figures = rollup|figure_columns %}
-{% set compare_keys = ('secure_score.pct', 'mfa.registered_pct', 'waste') %}
+{% set compare_keys = ('in_place', 'gaps') if evidence_view else ('secure_score.pct', 'mfa.registered_pct', 'waste') %}
 {% set inspect_keys = ('secure_score.pct', 'mfa.registered_pct', 'admins.privileged_principals', 'users.licensed', 'stale', 'waste') %}
 {% set compare_columns = columns if detail else columns|selectattr('key', 'in', compare_keys)|list %}
-{% set inspect_columns = columns if detail else columns|selectattr('key', 'in', inspect_keys)|list %}
+{% set inspect_columns = columns if detail or evidence_view else columns|selectattr('key', 'in', inspect_keys)|list %}
 {% macro compare_class(c) -%}
 {% if not detail %}num col-wide{% elif c.kind in ('num', 'pct', 'money') or c.key in figures %}num{% endif %}
 {%- endmacro %}
@@ -78,7 +80,7 @@
   </div>
   {% endif %}
   <div class="inspect-group">
-    <h3>Other figures</h3>
+    <h3>{{ 'Controls' if evidence_view else 'Other figures' }}</h3>
     <div class="inspect-facts">
       {% for c in inspect_columns %}
         {% if can(cell_capability[c.key], t.id) %}<div><span>{{ c.label }}</span><strong>{% if row.values.get(c.key) is none %}–{% else %}{{ cell(row, c) }}{% endif %}</strong></div>{% endif %}

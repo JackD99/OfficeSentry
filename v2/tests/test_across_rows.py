@@ -241,6 +241,21 @@ def test_compare_clients_shows_report_figures_before_full_comparison(client, db,
     assert re.search(r"<span>Widgets</span><strong>\s*2\s*</strong>", panel)
 
 
+def test_insurance_evidence_compares_its_counts_and_lists_every_control(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/evidence").get_data(as_text=True)
+    head = page.split('id="compare-table"', 1)[1].split("</thead>", 1)[0]
+    assert ">In place</th>" in head and ">Gaps</th>" in head
+    panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
+    assert "<h3>Controls</h3>" in panel and "Other figures" not in panel
+    rollup = rollups.build(db, db.execute("SELECT * FROM tenants").fetchall(), "evidence")
+    for column in rollup.columns:
+        assert f"<span>{column.label}</span>" in panel, column.label
+
+
 def test_rollup_page_shows_the_total_row(client, db, two_tenants, widgets):
     make_user(db, "admin")
     login(client, "admin")
