@@ -256,8 +256,9 @@ as `grants` and drops grants past their expiry from exposure.
   not scores or percentages). "Every row" (`/across/<key>/rows/<table slug>`,
   `rollups.all_rows`) stacks each visible tenant's rows from the same builders
   under a Client column, as one `DataReport`, so `views` filters, sorts, saved
-  views and the CSV/XLSX/PDF downloads work unchanged; it keeps
-  `rollups.MAX_ROWS` per table and says when it cut. `/across/checks`
+  views and the CSV/XLSX/PDF downloads work unchanged; it filters and sorts
+  the full stacked set, then keeps `rollups.MAX_ROWS` per table and says when
+  it cut. `/across/checks`
   (`rollups.check_matrix`) is every check for every tenant, evaluated from
   stored data with accepted risks from `findings`. All
   `/across` pages are admin and analyst only, over `visible_tenants()`.
