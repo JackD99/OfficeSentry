@@ -1498,7 +1498,7 @@ td .project-status { flex-wrap: nowrap; }
 
 /* Report tables grouped under collapsible headings (Findings, by check) */
 .subtabs a :is(.n, .count) { margin-left: var(--space-1); font-size: var(--fs-xs); font-weight: 400; color: var(--faint); font-variant-numeric: tabular-nums; }
-.subtabs a.active :is(.n, .count) { color: inherit; opacity: .8; }
+.subtabs a.active :is(.n, .count) { color: inherit; }
 table.grouped tr.group-head th { padding: 0; background: var(--surface-2); border-top: 1px solid var(--border); text-transform: none; letter-spacing: 0; }
 table.grouped tbody.group:first-of-type tr.group-head th { border-top: 0; }
 .group-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 9px 16px; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-base); font-weight: 600; text-align: left; cursor: pointer; }

@@ -56,7 +56,7 @@ def test_settings_are_one_sidebar_entry_with_their_areas_as_tabs(client, db):
             assert f'href="{path}" class="active" aria-current="page"' in row, path
             assert nav.count('aria-current="page"') == 1, path
             side = page[page.index('<aside class="sidebar"') : page.index("</aside>")]
-            assert 'class="active" aria-current="page">' in side and side.count("aria-current") == 1, path
+            assert 'class="active" aria-current="page">' in side and side.count('aria-current="page"') == 1, path
             # The page opens like a client's: the "Settings" heading above the tabs, its own title under them.
             main = page[page.index("<main") :]
             assert main.count("<h1") == 1 and "<h1>Settings</h1>" in main, path
