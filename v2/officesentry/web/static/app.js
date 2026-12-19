@@ -225,8 +225,8 @@
 })();
 
 /* The menu folds to its icons on laptops ([data-fold], .menu-folded on <html>), giving wide reports the
- * room, and stays folded from page to page (localStorage; base.html applies it before the page draws).
- * Folded, each icon's name shows as its tooltip. */
+ * room, and stays folded from page to page (localStorage; previous/base.html applies it before the page draws).
+ * Folded, each icon's name shows as its tooltip. Compare and inspect has no fold button, so this does nothing there. */
 (function () {
   var button = document.querySelector('[data-fold]');
   if (!button) return;
@@ -247,6 +247,26 @@
     try { localStorage.setItem('menu', folded ? 'folded' : 'open'); } catch (e) { /* kept for this page only */ }
     window.dispatchEvent(new Event('resize'));  // tables and the pinned header measure again
   });
+})();
+
+/* Compact navigation overlays the page. Native details stays usable without script. */
+(function () {
+  var menu = document.querySelector('.mobile-bar');
+  if (!menu) return;
+  function close() {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+  document.addEventListener('keydown', function (e) {
+    if (menu.open && e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  window.matchMedia('(min-width: 1280px)').addEventListener('change', function () { menu.open = false; });
 })();
 
 /* Copy buttons: data-copy="#id" copies that element's text (a textarea's value) to the clipboard and says so;

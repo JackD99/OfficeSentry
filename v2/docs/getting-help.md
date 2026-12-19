@@ -131,7 +131,7 @@ the newest release, so update if you're behind and try again. If it still happen
 and say:
 
 - what you did, what you saw and what you expected instead;
-- the version (Settings → Support shows it, as does the foot of the menu);
+- the version (Settings → Support shows it, as does the account menu);
 - the reference from the error page, if there was one;
 - and attach the support package.
 

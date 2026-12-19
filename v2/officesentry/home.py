@@ -116,6 +116,9 @@ class Entry:
     handed_by: str = ""  # who handed it to them (a username)
     snoozed_until: str = ""  # out of the list until then (ISO, UTC)
     snooze_stamp: str = ""  # that time as the page shows it (set by the page)
+    # The page can lead with the evidence and show each deadline without parsing the email's compact text.
+    evidence: list[tuple[str, str]] = field(default_factory=list)  # (subject, detail) for the named findings
+    deadlines: list[upcoming.Item] = field(default_factory=list)
 
     @property
     def acts(self) -> bool:
@@ -306,6 +309,7 @@ def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datet
                 count=len(found),
                 key=f"finding:{rule_key}",
                 ids=[f[1]["id"] for f in found],
+                evidence=[(subject_label(r["subject"]), r["detail"]) for _, r in found[:NAMED]],
                 handed_to=held["handed_to"] if held else None,
                 handed_by=(held["handed_by"] or "") if held else "",
                 snoozed_until=max(f[1]["snoozed_until"] for f in found) if snoozed else "",
@@ -465,6 +469,7 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
                     item.detail,
                     target=item.href or "upcoming",
                     key=f"due:{kind}:{item.title}",
+                    deadlines=group,
                 )
             )
         else:
@@ -482,6 +487,7 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
                     target=href or "upcoming",
                     count=len(group),
                     key=f"due:{kind}",
+                    deadlines=group,
                 )
             )
     return out

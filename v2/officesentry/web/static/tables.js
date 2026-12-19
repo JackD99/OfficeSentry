@@ -61,7 +61,7 @@
   }
   function dataRows(table) {
     return Array.prototype.filter.call(table.querySelectorAll('tbody tr'), function (tr) {
-      return !tr.classList.contains('group-head') && !tr.classList.contains('row-note');
+      return !tr.classList.contains('group-head') && !tr.classList.contains('row-note') && !tr.classList.contains('inspect-slot');
     });
   }
   function rowSearch(root) {
@@ -95,16 +95,22 @@
           var whole = !words.length || (heading && matches(heading, words));
           Array.prototype.forEach.call(body.rows, function (tr) {
             if (tr === heading) return;
-            // A row's note line (tr.row-note) goes with the row above it.
-            if (tr.classList.contains('row-note')) { tr.hidden = !!(tr.previousElementSibling && tr.previousElementSibling.hidden); return; }
+            // A row's note line (tr.row-note) and the inspect slot go with the row above them.
+            if (tr.classList.contains('row-note') || tr.classList.contains('inspect-slot')) {
+              var prev = tr.previousElementSibling;
+              while (prev && (prev.classList.contains('row-note') || prev.classList.contains('inspect-slot'))) prev = prev.previousElementSibling;
+              tr.hidden = !!(prev && prev.hidden);
+              return;
+            }
             tr.hidden = !whole && !matches(tr, words);
             if (!tr.hidden) shown++;
           });
-          if (heading) heading.hidden = !whole && !body.querySelector('tr:not(.group-head):not(.row-note):not([hidden])');
+          if (heading) heading.hidden = !whole && !body.querySelector('tr:not(.group-head):not(.row-note):not(.inspect-slot):not([hidden])');
         });
         if (badge) badge.textContent = words.length ? shown + ' of ' + total : said;
         none.hidden = !words.length || shown > 0;
         none.textContent = 'No rows match “' + input.value.trim() + '”.';
+        if (window.officeSentryCompareSync) window.officeSentryCompareSync();
       });
     });
   }
@@ -363,6 +369,7 @@
         init(main);
         capRows(main);
         if (window.officeSentryHead) window.officeSentryHead();
+        if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
         main.removeAttribute('aria-busy');
       })

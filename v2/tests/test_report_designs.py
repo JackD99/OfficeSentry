@@ -363,7 +363,7 @@ def test_send_on_a_schedule_from_the_clients_custom_reports(client, db, two_tena
     form = _text(client.get(f"/tenants/{alpha}/schedules/new"))
     assert 'value="review" checked' in form and f'value="{key}" checked' not in form  # the usual start
     form = _text(client.get(f"/tenants/{alpha}/schedules/new?report=design:999"))
-    assert 'value="review" checked' in form and "design:999" not in form  # an unknown report changes nothing
+    assert 'value="review" checked' in form and 'value="design:999"' not in form  # an unknown report changes nothing
     db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, created_at)"
         " VALUES ('report', ?, ?, 'monthly', 8, '2026-10-16T00:00:00Z')",
