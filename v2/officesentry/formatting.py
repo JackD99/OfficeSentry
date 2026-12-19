@@ -6,7 +6,11 @@ the emails, so reports never import from ``web``.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 CAPABILITY_LABELS = {
     "entra_p1": "Entra ID P1",
@@ -39,13 +43,128 @@ def strftime(dt: datetime, fmt: str) -> str:
     return dt.strftime(fmt.replace(NO_PAD_DAY, str(dt.day)))
 
 
-def when(value, fmt: str = "%-d %b %Y, %H:%M UTC") -> str:
+# -- Dates and times as this install shows them ------------------------------------------------------------------
+#
+# An admin picks a time zone and a date style (Settings, Branding: "Dates and times"; settings rows
+# ``display.timezone`` and ``display.date_style``). ``when`` and ``day`` show stored UTC times in that zone and
+# style on pages, in emails and in client reports. The portal sets it for each request and the worker for each
+# task (``using``); anywhere it isn't set (tests, scripts) it's UTC with dates like "16 Oct 2026", as it always was.
+# Report table cells keep UTC, as their column headings say; only their dates follow the style.
+
+STYLES = {
+    "uk": "Day month year, 24-hour clock",
+    "us": "Month day, year, 12-hour clock",
+    "iso": "Year-month-day, 24-hour clock",
+}
+DEFAULT_STYLE = "uk"
+TIMEZONE_KEY = "display.timezone"
+STYLE_KEY = "display.date_style"
+
+
+@dataclass(frozen=True)
+class Display:
+    zone: str = "UTC"
+    style: str = DEFAULT_STYLE
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return _zone(self.zone)
+
+
+PLAIN = Display()  # UTC, "16 Oct 2026": anywhere no install's choice is set
+_DISPLAY: ContextVar[Display | None] = ContextVar("display", default=None)
+
+
+def _zone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def current() -> Display:
+    return _DISPLAY.get() or PLAIN
+
+
+def display_for(conn, default_zone: str = "UTC") -> Display:
+    """This install's choice, from its settings rows; the server's time zone (``OFFICESENTRY_TIMEZONE``) until an
+    admin picks one."""
+    rows = dict(
+        conn.execute("SELECT key, value FROM settings WHERE key IN (?, ?)", (TIMEZONE_KEY, STYLE_KEY)).fetchall()
+    )
+    zone = rows.get(TIMEZONE_KEY) or default_zone or "UTC"
+    style = rows.get(STYLE_KEY) if rows.get(STYLE_KEY) in STYLES else DEFAULT_STYLE
+    return Display(zone if _zone(zone).key == zone else "UTC", style)
+
+
+def set_display(display: Display):
+    """Show dates this way from now on in this context (a request); returns the token ``reset_display`` takes."""
+    return _DISPLAY.set(display)
+
+
+def reset_display(token) -> None:
+    _DISPLAY.reset(token)
+
+
+@contextmanager
+def using(display: Display):
+    token = _DISPLAY.set(display)
+    try:
+        yield display
+    finally:
+        _DISPLAY.reset(token)
+
+
+def date_text(d: date, style: str | None = None) -> str:
+    """A date in the install's style: "16 Oct 2026", "Oct 16, 2026" or "2026-10-16"."""
+    style = style or current().style
+    if style == "us":
+        return f"{d:%b} {d.day}, {d.year}"
+    if style == "iso":
+        return d.isoformat()
+    return f"{d.day} {d:%b %Y}"
+
+
+def clock(dt: datetime, style: str | None = None) -> str:
+    """A time of day in the install's style: "14:37" or "2:37 PM"."""
+    style = style or current().style
+    if style == "us":
+        return f"{dt.hour % 12 or 12}:{dt:%M} {'AM' if dt.hour < 12 else 'PM'}"
+    return f"{dt:%H:%M}"
+
+
+def local(value) -> datetime | None:
+    """A stored time in the install's time zone."""
     dt = parse(value)
-    return strftime(dt, fmt) if dt else ""
+    return dt.astimezone(current().tz) if dt else None
+
+
+def when(value, fmt: str | None = None) -> str:
+    """A stored time as people read it: "16 Oct 2026, 14:37 BST" in the install's zone and style. With ``fmt``,
+    that strftime format in UTC, as before."""
+    if fmt is not None:
+        dt = parse(value)
+        return strftime(dt, fmt) if dt else ""
+    dt = local(value)
+    if dt is None:
+        return ""
+    style = current().style
+    joiner = " " if style == "iso" else ", "
+    return f"{date_text(dt.date(), style)}{joiner}{clock(dt, style)} {dt.tzname() or current().zone}"
+
+
+def _date_only(value) -> bool:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return True
+    return isinstance(value, str) and len(value.strip()) == 10
 
 
 def day(value) -> str:
-    return when(value, "%-d %b %Y")
+    """The date of a stored time (in the install's zone) or of a plain date, in the install's style."""
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return date_text(value)
+    dt = parse(value) if _date_only(value) else local(value)
+    return date_text(dt.date()) if dt else ""
 
 
 def capability(key: str) -> str:

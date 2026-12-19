@@ -433,6 +433,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and an optional note printed at the end of every report. The name is also
   the email sender's name unless Email delivery sets one.
   Without a colour of its own, reports and emails use the portal's ink blue.
+<!-- since 2.7.0 -->
+- **Dates and times** (*Settings → Branding*): the time zone times are shown
+  in on pages, in emails and in client reports, with its abbreviation (14:37
+  GMT), and the date style: 16 Oct 2026 with a 24-hour clock, Oct 16, 2026
+  with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the
+  server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
+  their column headings say, and only their dates follow the style.
+<!-- /since -->
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (ink by default, or bottle green, navy, claret, graphite or plum). Only that
   person's screen changes; client reports, PDFs and emails keep the MSP's branding.

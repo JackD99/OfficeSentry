@@ -11,12 +11,16 @@ icon), never any other file or setting.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
+from zoneinfo import available_timezones
 
 from flask import Blueprint, Response, current_app, flash, g, redirect, render_template, request, url_for
 from markupsafe import escape
 from werkzeug.local import LocalProxy
 
+from .. import formatting
 from ..db import audit, connect, transaction
 from ..mailer import valid_email
 from ..reports import branding, charts, summary
@@ -128,6 +132,15 @@ def settings():
             flash("Pick a colour like #2b4a6b.", "error")
             return redirect(url_for("branding.settings"))
         values["brand_accent"] = accent.lower() or branding.DEFAULT_ACCENT
+        zone = request.form.get("timezone", "").strip()
+        if zone:
+            if zone not in _zones():
+                flash("Pick a time zone from the list, like Europe/London or America/New_York.", "error")
+                return redirect(url_for("branding.settings"))
+            values[formatting.TIMEZONE_KEY] = zone
+        style = request.form.get("date_style", "")
+        if style in formatting.STYLES:
+            values[formatting.STYLE_KEY] = style
         upload = request.files.get("logo")
         if request.form.get("remove_logo"):
             values["brand_logo"] = ""
@@ -141,10 +154,27 @@ def settings():
         flash("Branding saved. The portal, new reports and emails use it straight away.", "success")
         return redirect(url_for("branding.settings"))
     sample = g.db.execute("SELECT id FROM tenants ORDER BY name LIMIT 1").fetchone()
+    shown = formatting.display_for(g.db, current_app.extensions["officesentry.config"].timezone)
+    now = datetime.now(UTC)
     return render_template(
         "branding.html",
         b=current_brand(),
         default_accent=branding.DEFAULT_ACCENT,
         max_footer=branding.MAX_FOOTER,
         sample_tenant=sample["id"] if sample else None,
+        display=shown,
+        zones=_zones(),
+        styles=[(key, label, _example(shown.zone, key, now)) for key, label in formatting.STYLES.items()],
     )
+
+
+def _example(zone: str, style: str, now: datetime) -> str:
+    """Now, as the style shows it in the chosen zone, beside each choice."""
+    with formatting.using(formatting.Display(zone, style)):
+        return formatting.when(now)
+
+
+@cache
+def _zones() -> tuple[str, ...]:
+    """Every time zone name the server knows ("Europe/London"), for the Dates and times list."""
+    return ("UTC", *sorted(z for z in available_timezones() if "/" in z and not z.startswith(("Etc/", "SystemV/"))))

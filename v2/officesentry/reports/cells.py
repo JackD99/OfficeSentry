@@ -13,6 +13,8 @@ from datetime import date, datetime
 
 from markupsafe import Markup, escape
 
+from ..formatting import clock, date_text
+
 # 2026-08-20 | 2026-08-20 22:42 | 2026-08-20T22:42:05Z, optionally followed by " (45d)", " (expired)" or " (today)".
 DATE_CELL = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?Z?)?"
@@ -56,7 +58,7 @@ def parse_date(value) -> tuple[date | datetime, str] | None:
 
 
 def _day(d: date) -> str:
-    return f"{d.day} {d:%b %Y}"
+    return date_text(d)  # in the install's date style (formatting.py)
 
 
 def display(value) -> str:
@@ -65,7 +67,7 @@ def display(value) -> str:
     if parsed is None:
         return "" if value is None else str(value)
     when, suffix = parsed
-    text = f"{_day(when)}, {when:%H:%M}" if isinstance(when, datetime) else _day(when)
+    text = f"{_day(when)}, {clock(when)}" if isinstance(when, datetime) else _day(when)
     if suffix in ("expired", "today"):
         return f"{text} ({suffix})"
     if suffix and int(suffix):  # "(0d)" is under a day: the date says enough

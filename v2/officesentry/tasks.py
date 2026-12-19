@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import store
+from . import formatting, store
 from .db import transaction, utcnow
 
 log = logging.getLogger(__name__)
@@ -205,7 +205,9 @@ def run(app, conn, vault, cfg, task) -> str:
     try:
         if fn is None:
             raise TaskFailed(f"Unknown task {task['kind']!r}")
-        result = fn(ctx)
+        # Emails and reports it makes show times as the install does (formatting.py).
+        with formatting.using(formatting.display_for(conn, cfg.timezone if cfg else "UTC")):
+            result = fn(ctx)
     except TaskFailed as exc:
         log.warning("Task %s (%s) failed: %s", task["id"], task["kind"], exc)
         _rollback(conn)

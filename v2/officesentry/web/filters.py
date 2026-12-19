@@ -34,7 +34,7 @@ def ago(value, now: datetime | None = None) -> str:
         return "yesterday"
     if days < 45:
         return f"{days} days ago"
-    return _strftime(dt, "%-d %b %Y")
+    return day(dt)
 
 
 def fromjson(value, default=None):
