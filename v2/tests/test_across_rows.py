@@ -90,12 +90,26 @@ def test_every_row_leaves_out_what_the_client_column_has_no_room_for(client, db,
 def test_all_rows_caps_the_rows_and_says_so(client, db, two_tenants, widgets, monkeypatch):
     monkeypatch.setattr(rollups, "MAX_ROWS", 3)
     data = rollups.all_rows(db, _tenants(db), "widgets")
-    assert len(data.report.sections[0].rows) == 3 and data.truncated("Widgets") == 4
-    assert "first 3 of 4 rows" in rollups.one_table(data, "Widgets").notice
+    assert len(data.report.sections[0].rows) == 4  # stacked in full; the cap is after filter and sort
+    table = rollups.one_table(data, "Widgets")
+    assert len(table.sections[0].rows) == 3 and "first 3 of 4 matching rows" in table.notice
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/across/widgets/rows/widgets").get_data(as_text=True)
     assert "Only the first 3 of 4 rows are here." in page
+    csv_body = client.get("/across/widgets/rows/widgets.csv").data.decode("utf-8-sig")
+    assert csv_body.startswith("Only the first 3 of 4 matching rows")
+
+
+def test_across_rows_filter_before_the_cap(client, db, two_tenants, widgets, monkeypatch):
+    """A match on the last client must survive the cap: filter the full stack, then keep the first rows."""
+    monkeypatch.setattr(rollups, "MAX_ROWS", 3)
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets/rows/widgets?f=widgets/state:bad").get_data(as_text=True)
+    assert "Alpha w2" in page and "Bravo w2" in page and "Alpha w1" not in page
+    rows = _csv(client.get("/across/widgets/rows/widgets.csv?f=widgets/state:bad").data)
+    assert [r[2] for r in rows[1:]] == ["Alpha w2", "Bravo w2"]
 
 
 def test_rows_page_shows_every_tenant_and_applies_filters(client, db, two_tenants, widgets):

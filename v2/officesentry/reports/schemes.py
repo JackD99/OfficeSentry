@@ -357,8 +357,14 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             out.verdict = UNKNOWN
             out.reason = _sentence(results[0].summary) if results else "The data hasn't been collected yet."
         else:
-            out.verdict = _from_rules(ran, strict)
             failing = [r for r in ran if r.status not in ("pass", "accepted")]
+            missing = [r for r in results if r.status == "unavailable"]
+            if strict and missing and not failing:
+                # Pass needs every required check to have run. A gap is Not collected, not a Pass.
+                out.verdict = UNKNOWN
+                out.reason = _sentence(missing[0].summary)
+            else:
+                out.verdict = _from_rules(ran, strict)
             if failing:
                 worst = max(failing, key=lambda r: (r.severity or "") == "critical", default=failing[0])
                 out.fix, out.fix_detail = worst.action, worst.recommendation
@@ -371,9 +377,13 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             out.verdict = _from_answer(answer.suggested, strict)
             (out.evidence if out.verdict == PASS else out.gaps).append(_sentence(answer.why))
     if answer is not None and answer.override:  # the engineer's decision, on record with who and when
-        out.verdict = _from_answer(answer.override.answer, strict)
-        if out.verdict == MANUAL:
-            out.verdict = UNKNOWN if not answer.override.note else PASS  # a saved text with no yes or no
+        if answer.override.answer == NOT_KNOWN:
+            # Not known stays Not collected, even with a note. A Yes override with a note can still Pass.
+            out.verdict, out.reason = UNKNOWN, answer.override.note or answer.why
+        else:
+            out.verdict = _from_answer(answer.override.answer, strict)
+            if out.verdict == MANUAL:
+                out.verdict = UNKNOWN if not answer.override.note else PASS  # a saved text with no yes or no
     if out.verdict in (FAIL, PARTLY) and not out.fix:
         out.fix = out.fix_detail = c.fix
     for k in c.support:
@@ -597,7 +607,7 @@ def figures_mfa_users(ctx: Context) -> list[tuple[str, object]]:
     out: list[tuple[str, object]] = []
     checked, pct = ctx.snap.metric("mfa.users_checked"), ctx.snap.metric("mfa.registered_pct")
     if pct is not None and checked:
-        out.append(("Users with an MFA method registered", f"{pct:g}% of {int(checked)}"))
+        out.append(("Users who can do MFA", f"{pct:g}% of {int(checked)}"))
     defaults = ctx.snap.objects("conditional_access", "security_defaults")
     if defaults and defaults[0].get("isEnabled"):
         out.append(("Security Defaults", "on (MFA required for everyone)"))
