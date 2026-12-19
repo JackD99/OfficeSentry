@@ -3,12 +3,14 @@
 # moves the digest (and patch releases of Python) in its weekly Docker pull request. It comes from AWS's
 # mirror of Docker Hub's official images (same image, same digest), since CI's anonymous pulls from Docker
 # Hub hit its rate limit.
-FROM public.ecr.aws/docker/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+FROM public.ecr.aws/docker/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     OFFICESENTRY_DATA_DIR=/data
-# Pango and a font for PDF reports; tzdata for schedule timezones.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Debian's security updates published since the base image was made (it's rebuilt every few weeks, and the
+# release's image scan stops on a fixed vulnerability), then Pango and a font for PDF reports, and tzdata for
+# schedule timezones.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core tzdata \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

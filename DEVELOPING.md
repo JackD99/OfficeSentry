@@ -292,7 +292,7 @@ only an empty one, and are tested with simulated data only:
   has no compliance policies, configuration profiles or app protection
   policies, so the policies themselves are simulated.
 - **BitLocker recovery keys**: the tenant hasn't approved
-  BitLockerKey.ReadBasic.All yet, so the replay covers the waiting state.
+  BitlockerKey.ReadBasic.All yet, so the replay covers the waiting state.
 - **Windows LAPS, Defender alerts and service health**: recorded before the 2.4 permissions, so the replay covers the waiting state and the rest is simulated.
 - **AI agents**: recorded before the 2.6 permission (AgentIdentity.Read.All), so the replay covers the waiting state and the rest is simulated.
 - **Mail connectors and changed protection policies**: the tenant's mail flow

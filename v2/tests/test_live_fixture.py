@@ -425,7 +425,7 @@ def test_connection_health_on_real_data(db, live):
     # and 2.6 batches: those wait for approval, which is a step to do, not a problem.
     assert set(health.waiting) <= set(permission_batch.BATCH_OF)
     later = [p for b in permission_batch.BATCHES if b.release in ("2.4", "2.6") for p in b.permissions]
-    assert sorted(health.waiting) == sorted(["BitLockerKey.ReadBasic.All", "SharePoint Sites.Read.All", *later])
+    assert sorted(health.waiting) == sorted(["BitlockerKey.ReadBasic.All", "SharePoint Sites.Read.All", *later])
     assert health.check("permissions").state in ("ok", "todo")
     assert health.onboarded
     # The replay signs in without an app connection; that is all there is to fix.

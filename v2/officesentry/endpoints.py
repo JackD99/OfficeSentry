@@ -215,7 +215,7 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint(
         "/informationProtection/bitlocker/recoveryKeys",
         V1,
-        "BitLockerKey.ReadBasic.All",
+        "BitlockerKey.ReadBasic.All",
         ("directory",),
         fallback="Never the key itself; skipped, and the Devices report says so, until the client approves the "
         "permission (2.2)",
