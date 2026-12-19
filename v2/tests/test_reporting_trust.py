@@ -14,7 +14,9 @@ from officesentry.reports.evidence_base import NOT_KNOWN
 from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
+from officesentry.web import appearance
 from tests import graphdata as gd
+from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 from tests.test_grades import _all_pass, _result
@@ -255,6 +257,21 @@ def test_unpriced_licence_waste_is_not_zero(db, two_tenants):
     text = " ".join(summary.monthly(report).paragraphs)
     assert "not priced" in text.lower()
     assert "£0.00" not in text and "£0 a month" not in text
+
+
+def test_clients_says_not_priced_in_both_designs(client, db, two_tenants):
+    """The Clients page shows unpriced waste as words, in Compare and inspect and in Previous UI."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('prices.list', 'off')")
+    db.execute("DELETE FROM sku_prices")
+    make_user(db, "admin")
+    login(client, "admin")
+    for design in ("compare", "previous"):
+        client.set_cookie(appearance.COOKIE, design)
+        page = client.get("/")
+        assert page.status_code == 200, design
+        assert "Not priced" in page.get_data(as_text=True), design
 
 
 def test_unread_trials_are_not_paid_waste(db, two_tenants):
