@@ -88,3 +88,20 @@ def test_open_menus_and_selection_across_breakpoint(browser, site):
             assert not _axe(page)
             page.locator(f"{menu} > summary").click()
             expect(pick).to_have_attribute("aria-pressed", "true")
+
+
+def test_inspection_panel_stays_below_masthead_when_scrolling(browser, site):
+    server, _, passwords = site
+    with browser.new_context(viewport={"width": 1366, "height": 900}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(server.url)
+        panel = page.locator(".inspect-side.is-pinned")
+        expect(panel).to_be_visible()
+        # Give the short demo table enough room to scroll without triggering the long-list layout.
+        page.locator("#compare-table").evaluate("table => table.style.height = '150vh'")
+        start = panel.bounding_box()["y"]
+        offset = panel.evaluate("el => parseFloat(getComputedStyle(el).top)")
+        for distance in (100, 350):
+            page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", start + distance)
+            assert abs(panel.bounding_box()["y"] - offset) < 1
