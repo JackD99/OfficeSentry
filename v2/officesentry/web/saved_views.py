@@ -104,11 +104,21 @@ def defaults_page():
     return render_template("report_defaults.html", rows=rows)
 
 
+def _after_default(key: str) -> str:
+    """Back to the client's report the form came from (a tenant they can open), else Settings → Report
+    defaults. Built here rather than taken from the form, so it never leaves the portal."""
+    tenant_id = request.form.get("tenant_id", type=int)
+    if tenant_id:
+        return page_url(key, tenant_or_404(tenant_id)["id"])
+    return url_for("views.defaults_page")
+
+
 @bp.post("/admin/report-defaults/<key>")
 @needs("settings.manage")
 def set_default(key: str):
     if key not in data_reports.REPORTS:
         abort(404)
+    back = _after_default(key)
     with transaction(g.db):
         query = defaults.store(g.db, key, request.form.get("query", ""), g.user["username"])
     title = data_reports.REPORTS[key][0]
@@ -116,7 +126,7 @@ def set_default(key: str):
         flash(f"{title} now opens on this view for the whole team, on every client.", "success")
     else:
         flash("Filter, sort or hide a column first, then make it the team's default.", "error")
-    return redirect(_back(url_for("views.defaults_page")))
+    return redirect(back)
 
 
 @bp.post("/admin/report-defaults/<key>/remove")
@@ -124,8 +134,9 @@ def set_default(key: str):
 def remove_default(key: str):
     if key not in data_reports.REPORTS:
         abort(404)
+    back = _after_default(key)
     with transaction(g.db):
         removed = defaults.remove(g.db, key, g.user["username"])
     if removed:
         flash(f"{data_reports.REPORTS[key][0]} opens on every row again.", "success")
-    return redirect(_back(url_for("views.defaults_page")))
+    return redirect(back)

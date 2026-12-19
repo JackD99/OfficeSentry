@@ -23,7 +23,7 @@ def _admin(client, db):
 
 
 def _set(client, query=DEFAULT, key=KEY):
-    return client.post(f"/admin/report-defaults/{key}", data={"query": query, "next": f"/reports/{key}"})
+    return client.post(f"/admin/report-defaults/{key}", data={"query": query})
 
 
 def test_chosen_follows_the_link_then_the_default(db):
@@ -74,7 +74,8 @@ def test_an_admin_sets_a_default_that_the_page_and_downloads_follow(client, db, 
     # Settings → Report defaults lists it, and removing it opens the report on every row again.
     listing = unescape(client.get("/admin/report-defaults").get_data(as_text=True))
     assert "Mail forwarding" in listing and "1 value left out" in listing
-    client.post(f"/admin/report-defaults/{KEY}/remove", data={"next": "/admin/report-defaults"})
+    resp = client.post(f"/admin/report-defaults/{KEY}/remove")
+    assert resp.headers["Location"].endswith("/admin/report-defaults")
     assert not defaults.query(db, KEY)
     assert "1 of 3" not in unescape(client.get(base).get_data(as_text=True))
 
@@ -108,3 +109,17 @@ def test_only_settings_managers_set_or_remove_a_default(app, db, two_tenants):
 def test_an_unknown_report_has_no_default(client, db):
     _admin(client, db)
     assert _set(client, key="nope").status_code == 404
+
+
+def test_the_forms_go_back_to_the_clients_report_and_never_elsewhere(client, db, two_tenants):
+    alpha, _ = two_tenants
+    _admin(client, db)
+    resp = client.post(f"/admin/report-defaults/{KEY}", data={"query": DEFAULT, "tenant_id": alpha})
+    assert resp.headers["Location"].endswith(f"/tenants/{alpha}/data/{KEY}")
+    # The way back is built from the client, not taken from the form: a client that isn't there is refused
+    # before anything is stored, and a "next" address is ignored.
+    defaults.remove(db, KEY, "admin")
+    assert client.post(f"/admin/report-defaults/{KEY}", data={"query": DEFAULT, "tenant_id": 999}).status_code == 404
+    assert not defaults.query(db, KEY)
+    resp = client.post(f"/admin/report-defaults/{KEY}", data={"query": DEFAULT, "next": "https://evil.example/"})
+    assert resp.headers["Location"].endswith("/admin/report-defaults")

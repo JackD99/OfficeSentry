@@ -85,7 +85,7 @@
     {% if team is not none and team.default %}
     <div class="view-row{{ ' on' if team_on }}">
       <a href="{{ base }}" data-view title="The view this report opens on for the whole team">Team default</a>
-      {% if manages %}<form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Remove the team default: the report opens on every row" aria-label="Remove the team default">×</button></form>{% endif %}
+      {% if manages %}<form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}<button class="link faint" title="Remove the team default: the report opens on every row" aria-label="Remove the team default">×</button></form>{% endif %}
     </div>
     {% endif %}
     {% for v in saved %}
@@ -100,7 +100,7 @@
     <a class="menu-link small" href="{{ url_for(email[0], view=current.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>
     {% endif %}
     {% if manages and view_query and not team_on %}
-    <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+    <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
       <button class="link" title="Open this report on this view for the whole team, on every client">{{ icon('check') }} Make this the team's default</button></form>
     {% endif %}
     {% if view_query and not current %}
