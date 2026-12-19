@@ -61,6 +61,19 @@ BATCHES: tuple[Batch, ...] = (
         ),
     ),
     Batch("2.6", "AI agent identities", ("AgentIdentity.Read.All",)),
+    Batch(
+        "2.8",
+        "Risk detections, access reviews, Intune admins, phishing training, Autopilot and Cloud PCs",
+        (
+            "IdentityRiskEvent.Read.All",
+            "AccessReview.Read.All",
+            "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+            "DeviceManagementRBAC.Read.All",
+            "AttackSimulation.Read.All",
+            "DeviceManagementServiceConfig.Read.All",
+            "CloudPC.Read.All",
+        ),
+    ),
 )
 CURRENT = BATCHES[-1]
 BATCH_OF: dict[str, Batch] = {p: b for b in BATCHES for p in b.permissions}
@@ -96,6 +109,22 @@ ADDS: dict[str, str] = {
     "action by a date first.",
     "AgentIdentity.Read.All": "An AI agents report: the agents with their own identity in Entra ID, who made "
     "them and when, what they're allowed to read or change, and ones Microsoft has switched off.",
+    "IdentityRiskEvent.Read.All": "A risk detections report beside Risky users: why Entra ID Protection flagged "
+    "each risky sign-in or account, such as an unfamiliar place, a leaked password or password spraying.",
+    "AccessReview.Read.All": "An access reviews report: which reviews of guests, admins and groups run, how often, "
+    "and whether reviewers act on them. Evidence packs judge their access review controls from it instead of "
+    "asking for your own evidence.",
+    "PrivilegedAssignmentSchedule.Read.AzureADGroup": "Admin reports show whether someone's membership of a group "
+    "that holds an admin role is permanent or time-limited, and when it ends.",
+    "DeviceManagementRBAC.Read.All": "An Intune admins report beside Admin roles: who holds Intune's own admin "
+    "roles, and over which devices.",
+    "AttackSimulation.Read.All": "A phishing simulations report: the simulations and training run, how many "
+    "people clicked or reported them, who keeps clicking and who finished the training. Evidence for questions "
+    "about staff training.",
+    "DeviceManagementServiceConfig.Read.All": "An Autopilot and enrolment report: computers registered for "
+    "Autopilot but never set up, and whether personal devices may enrol in Intune.",
+    "CloudPC.Read.All": "A Windows 365 report: who has a Cloud PC, its plan and when it was last used, so ones "
+    "nobody uses show as licence waste.",
 }
 
 
