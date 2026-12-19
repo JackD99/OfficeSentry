@@ -9,6 +9,43 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.6.3] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.2's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Changed
+
+- **Users with MFA** counts the people who can do MFA, as the MFA checks do: someone whose only method the
+  tenant has since turned off no longer counts. The figure, and its change over 4 weeks, may move once after
+  updating. Evidence packs say "can do MFA" in place of "have registered an MFA method".
+- An open critical finding makes a client an E, even when it sits in a part that isn't graded, and the grade's
+  sentence names that part.
+- A monthly review where every check passed but some risks were accepted says so, rather than that every check
+  passed.
+
+### Fixed
+
+- Partial admin-role or MFA collection no longer passes admin checks, resolves open findings, or invents role
+  removals. Month-end shows those clients as not ready, and says why.
+- A client is not graded A, and a strict scheme does not Pass, when required evidence is missing. A Not known
+  override stays Not collected.
+- Figures use the metric from the same collector run. An empty MFA collection does not keep the previous
+  percentage.
+- Across-client exports filter and sort before the 10,000-row cap, and say when results are truncated; a cut
+  CSV starts with a line saying so.
+- Unpriced licence waste is Not priced, not £0. Unread trials are not treated as paid waste.
+- Previous UI's Clients page shows unpriced licence waste as Not priced too.
+
 ## [2.6.2] - 2026-12-19
 
 ### Action required
@@ -2162,6 +2199,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.6.3]: https://github.com/JackD99/OfficeSentry/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/JackD99/OfficeSentry/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/JackD99/OfficeSentry/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/JackD99/OfficeSentry/compare/v2.5.0...v2.6.0
