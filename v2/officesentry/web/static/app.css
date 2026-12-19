@@ -47,7 +47,7 @@ td.num { white-space: nowrap; }
 .more-nav .menu-panel, .account-menu .menu-panel { position: absolute; right: 0; top: calc(100% + 4px); min-width: 220px; padding: var(--space-2); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-menu); z-index: 30; }
 .more-nav .menu-panel { left: 0; right: auto; }
 .more-nav .menu-panel a { display: flex; color: var(--text); }
-.more-nav .menu-panel a.active { background: var(--accent-soft); color: var(--text); }
+.more-nav .menu-panel a:is(.active, :hover, :focus-visible) { background: var(--accent-soft); color: var(--text); }
 .nav-search { margin-left: auto; }
 .nav-search label { display: flex; align-items: center; gap: var(--space-2); background: var(--sidebar-active); border-radius: 6px; padding: 0 10px; min-height: 38px; color: var(--sidebar-muted); }
 .nav-search input { border: 0; background: transparent; color: var(--sidebar-strong); min-width: 12rem; font: inherit; }
@@ -66,7 +66,8 @@ td.num { white-space: nowrap; }
 .account .links a.active { font-weight: 600; }
 .compact-head, .mobile-bar { display: none; }
 .content { min-width: 0; flex: 1; }
-.powered-by { margin: var(--space-2) 0 0; font-size: var(--fs-2xs); color: var(--muted); }
+.account-menu > summary:focus-visible, .more-nav > summary:focus-visible, .nav > a:focus-visible,
+.mobile-bar > summary:focus-visible { outline-color: var(--sidebar-marker); }
 /* The public demo site's bar (web/public_demo.py): what this is, and where to get it. */
 .demo-bar { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-6); background: var(--accent-soft); color: var(--text-2); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
 .demo-bar strong { color: var(--text); }
@@ -410,6 +411,8 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
   .compact-panel .nav a, .compact-panel .nav-search-btn { min-height: 44px; }
   .compact-panel .account { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--sidebar-line); }
   .compact-panel .account .name, .compact-panel .account a, .compact-panel .account button.link { color: var(--sidebar-strong); }
+  .compact-panel .account .role { color: var(--sidebar-muted); }
+  .compact-panel .account :focus-visible { outline-color: var(--sidebar-marker); }
   main { padding: var(--space-5) var(--space-4) var(--space-12); }
   .demo-bar { padding: var(--space-2-5) var(--space-4); flex-wrap: wrap; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
@@ -716,6 +719,8 @@ body.branded .auth-card a { color: var(--brand-ink); }
 /* Always its own line, so a longer version (2.2.0.dev0) never moves the account links above it. */
 .powered-by .app-version { display: block; }
 .powered-by .update-note { display: block; color: var(--sidebar-text); text-decoration: underline; }
+.account-menu .powered-by { color: var(--muted); }
+.account-menu .update-note { color: var(--accent); }
 .auth-card .powered-by { color: var(--muted); text-align: center; padding: 0; }
 
 /* Client home: latest report, open recommendations, who to contact */
@@ -1274,7 +1279,7 @@ textarea.copy-text { font-size: var(--fs-sm); resize: vertical; margin: var(--sp
 .nav-search-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; margin: 0 0 var(--space-2-5); padding: 7px 10px;
   border: 1px solid var(--sidebar-active); border-radius: var(--radius-sm); background: var(--sidebar-active); color: var(--sidebar-muted);
   font: inherit; font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; }
-.nav-search-btn:hover { color: var(--sidebar-strong); border-color: var(--sidebar-line); }
+.nav-search-btn:hover { background: var(--sidebar-active); color: var(--sidebar-strong); border-color: var(--sidebar-line); }
 .nav-search-btn:focus-visible { border-color: var(--sidebar-marker); outline: none; }
 .nav-search-btn .icon { width: 15px; height: 15px; flex: none; }
 .nav-search-btn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2142,6 +2147,8 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .record { overflow-wrap: anywhere; }
 
 /* -- Compare and inspect (Clients, Client settings, Today, MFA, style guide) -- */
+/* Clip rounded corners without making the card the sticky panel's scroll container. */
+.card.flush:where([data-compare], .ledger-card) { overflow: clip; }
 .compare-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--space-4); align-items: start; }
 .compare-main { min-width: 0; }
 .compare-table { width: 100%; }

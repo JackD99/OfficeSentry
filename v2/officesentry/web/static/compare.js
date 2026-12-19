@@ -13,10 +13,15 @@
     return Array.prototype.slice.call(root.querySelectorAll('[data-inspect]'));
   }
 
+  function visible(row) {
+    // Clearing a search restores the table's "Show all" limit.
+    return !row.hidden && !row.matches('table.capped:not(.searching) tr.over-cap');
+  }
+
   function firstVisible(root) {
     var rows = rowsOf(root);
     for (var i = 0; i < rows.length; i++) {
-      if (!rows[i].hidden) return rows[i].getAttribute('data-inspect');
+      if (visible(rows[i])) return rows[i].getAttribute('data-inspect');
     }
     return null;
   }
@@ -150,7 +155,7 @@
 
   function sync(root) {
     var selected = root.querySelector('[data-inspect].is-selected');
-    if (!selected || selected.hidden) {
+    if (!selected || !visible(selected)) {
       var next = firstVisible(root);
       if (next) show(root, next, false);
       else clear(root);
@@ -188,21 +193,7 @@
     show(root, pick.getAttribute('data-pick'), false);
   });
 
-  document.addEventListener('input', function (e) {
-    var filter = e.target;
-    if (!filter || !filter.matches || !filter.matches('[data-compare-filter], [data-filter]')) return;
-    var root = filter.closest('[data-compare]');
-    if (!root) return;
-    if (filter.hasAttribute('data-compare-filter')) {
-      var q = filter.value.trim().toLowerCase();
-      rowsOf(root).forEach(function (row) {
-        row.hidden = !!(q && (row.getAttribute('data-name') || '').indexOf(q) === -1);
-      });
-    }
-    sync(root);
-  });
-
-  wide.addEventListener('change', boot);
+  // Reflow the current selection across the breakpoint. Only a new page needs boot().
   window.addEventListener('resize', function () {
     document.querySelectorAll('[data-compare]').forEach(layout);
   });

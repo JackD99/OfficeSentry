@@ -143,7 +143,7 @@
       <p class="muted small m0">{{ rollup.description }}</p>
     </div>
     <div class="toolbar-actions">
-      {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-compare-filter data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
+      {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="compare-table rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
       {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), 'Download this comparison for every client you look after'),
                     ('XLSX', url_for('across.rollup_download', key=rollup.key, ext='xlsx'), ''),
                     ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), '')], label='Download table') }}
