@@ -69,7 +69,7 @@ td.num { white-space: nowrap; }
 .account-menu > summary:focus-visible, .more-nav > summary:focus-visible, .nav > a:focus-visible,
 .mobile-bar > summary:focus-visible { outline-color: var(--sidebar-marker); }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
-main { --page-gutter: 24px; max-width: 1600px; margin: 0 auto; padding: 20px var(--page-gutter) 48px; }
+main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
 /* -- Page header, breadcrumbs, tabs --------------------------------------- */
 .crumbs { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--space-1); display: flex; gap: var(--space-1-5); flex-wrap: wrap; }
@@ -405,7 +405,7 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
   .compact-panel .account .name, .compact-panel .account a, .compact-panel .account button.link { color: var(--sidebar-strong); }
   .compact-panel .account .role { color: var(--sidebar-muted); }
   .compact-panel .account :focus-visible { outline-color: var(--sidebar-marker); }
-  main { --page-gutter: var(--space-4); padding: var(--space-5) var(--page-gutter) var(--space-12); }
+  main { padding: var(--space-5) var(--space-4) var(--space-12); }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
@@ -925,10 +925,15 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .tenant-head .tabs { margin-bottom: var(--space-4); }
 .pin-name { display: none; }
 @media (min-width: 961px) {
-  .tenant-head.pinned { position: sticky; top: var(--head-top, 0); z-index: 20; margin: 0 calc(-1 * var(--page-gutter)) var(--space-4); padding: 0 var(--page-gutter); background: var(--bg); }
+  .tenant-head.pinned { position: sticky; top: var(--head-top, 0); z-index: 20; margin: 0 -24px var(--space-4); padding: 0 24px; background: var(--bg); }
   .tenant-head.pinned .tabs { margin-bottom: 0; }
   .tenant-head.stuck .tabs { border-bottom-color: var(--border-strong); }
   .tenant-head.stuck .pin-name { display: block; align-self: center; max-width: 260px; margin-right: var(--space-3); padding-right: var(--space-4); border-right: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+}
+
+/* The compact header uses a narrower page inset while client tabs are still pinned. */
+@media (min-width: 961px) and (max-width: 1279px) {
+  .tenant-head.pinned { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
 
 /* -- One Download control per page --------------------------------------------------- */

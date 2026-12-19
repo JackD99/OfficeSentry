@@ -177,9 +177,9 @@
         {% for row in rollup.rows %}{% set t = row.tenant %}
         {% set state = health[t.id] if review and health and t.id in health else none %}
         {% set counts = row.values.get('open') %}
-        <tr id="compare-{{ t.id }}"{% if demo_overview and t.consented_at and not row.note and can('reports.security', t.id) %} data-review="{{ url_for('reports.tenant_report', tenant_id=t.id) }}"{% endif %} data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
+        <tr id="compare-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
           <td class="tenant-col">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
-            {% if review %}<span class="sub">{{ t.tenant_ref|wrappable }}</span>{% endif %}
+            {% if review %}<span class="sub">{{ t.tenant_ref|wrappable if demo_overview else t.tenant_ref }}</span>{% endif %}
             {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
             {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
           {% if columns|selectattr('key', 'equalto', 'open')|list %}
