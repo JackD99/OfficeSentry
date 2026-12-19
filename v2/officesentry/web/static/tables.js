@@ -1,6 +1,6 @@
 /* Tables, report search and in-place views. No dependencies.
  * Sorting: <table class="sortable"> with <button class="sort"> in each <th>; cells may carry data-sort.
- * Searching rows: <input data-filter="table-id"> matches each row's data-name.
+ * Searching rows: data-filter lists the table ids that share one search, separated by spaces.
  * Report pickers: <form data-autosubmit> submits when its <select> changes.
  * Report search: <input data-report-search="list-id"> filters the list's [data-name] items, hiding empty
  *   .report-group blocks; a group marked data-search-only shows only while searching.
@@ -66,7 +66,10 @@
   }
   function rowSearch(root) {
     root.querySelectorAll('input[data-filter]').forEach(function (input) {
-      var table = document.getElementById(input.getAttribute('data-filter'));
+      var tables = input.getAttribute('data-filter').split(/\s+/).map(function (id) {
+        return document.getElementById(id);
+      }).filter(Boolean);
+      var table = tables[0];
       if (!table) return;
       // While a search hides rows, the count beside the table's title says "3 of 40" (when that count is the
       // table's rows, not its columns), and a search that hides them all says so under the table.
@@ -84,9 +87,7 @@
         var name = tr.getAttribute('data-name') || '';
         return words.every(function (w) { return name.indexOf(w) !== -1; });
       }
-      input.addEventListener('input', function () {
-        // Every word typed, in any order: "north admin" finds "Admin, Northwind".
-        var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      function filterRows(table, words) {
         var shown = 0;
         table.classList.toggle('searching', words.length > 0);
         Array.prototype.forEach.call(table.tBodies, function (body) {
@@ -107,6 +108,12 @@
           });
           if (heading) heading.hidden = !whole && !body.querySelector('tr:not(.group-head):not(.row-note):not(.inspect-slot):not([hidden])');
         });
+        return shown;
+      }
+      input.addEventListener('input', function () {
+        // Use the same words in any order for both the summary and the full table.
+        var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var shown = tables.map(function (target) { return filterRows(target, words); })[0];
         if (badge) badge.textContent = words.length ? shown + ' of ' + total : said;
         none.hidden = !words.length || shown > 0;
         none.textContent = 'No rows match “' + input.value.trim() + '”.';

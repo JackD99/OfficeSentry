@@ -9,7 +9,7 @@
   <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
     <input type="hidden" name="to" value="{{ key }}">
     <input type="hidden" name="next" value="{{ next }}">
-    <button class="link" type="submit"{% if look.design == key %} aria-current="true"{% endif %}>{{ label }}</button>
+    <button class="link" type="submit"{% if look.design == key %} aria-current="true"{% endif %}>{{ icon('columns', 'fold-icon') }}<span>{{ label }}</span></button>
   </form>
   {% endfor %}
 </div>

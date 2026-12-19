@@ -187,6 +187,8 @@ def test_demo_visitors_can_switch_design_without_changing_the_shared_account(dem
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
     page = client.get("/").get_data(as_text=True)
     assert 'data-design="previous"' in page and "Fold the menu" in page and "app-previous.css" in page
+    appearance = client.get("/account").get_data(as_text=True).split('id="appearance"', 1)[1].split("</section>", 1)[0]
+    assert 'name="design"' not in appearance and 'action="/design"' in appearance
     assert dict(db.execute("SELECT theme, accent FROM users WHERE username = 'demo'").fetchone()) == before
     other = demo_app.test_client()
     assert 'data-design="compare"' in other.get("/").get_data(as_text=True)

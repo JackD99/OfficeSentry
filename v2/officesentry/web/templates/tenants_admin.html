@@ -96,7 +96,7 @@
 {% else %}
 <div class="card flush" data-compare>
   <div class="card-head toolbar"><h2>Connection health</h2>
-    {% if rows|length > 5 %}<input class="search" type="search" data-compare-filter placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
+    {% if rows|length > 5 %}<input class="search" type="search" data-filter="tenant-table health-full" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
   <p class="sr-only" data-compare-live role="status"></p>
   <div class="compare-layout">
     <div class="compare-main table-scroll">
@@ -125,7 +125,7 @@
 <details class="card flush full-comparison">
   <summary class="card-head"><h2>Show all columns</h2></summary>
   <div class="scroll-x">
-  <table class="stack-sm clients-table">
+  <table class="stack-sm clients-table" id="health-full">
     <thead><tr><th>Client</th><th>Status</th><th>Consent</th><th>Permissions</th><th>Global Reader</th><th>Last good collection</th><th>Failing</th></tr></thead>
     <tbody>
     {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
