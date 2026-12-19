@@ -73,20 +73,10 @@
     var hidden = panel.hidden;
     var sideWasNone = side && getComputedStyle(side).display === 'none';
     panel.hidden = false;
-    if (side && sideWasNone) {
-      side.style.display = 'block';
-      side.style.position = 'absolute';
-      side.style.visibility = 'hidden';
-      side.style.width = '340px';
-    }
+    if (sideWasNone) side.classList.add('is-measuring');
     var height = panel.offsetHeight;
     panel.hidden = hidden;
-    if (side && sideWasNone) {
-      side.style.display = '';
-      side.style.position = '';
-      side.style.visibility = '';
-      side.style.width = '';
-    }
+    if (sideWasNone) side.classList.remove('is-measuring');
     return height;
   }
 
@@ -104,7 +94,15 @@
     else clearSlots(root);
   }
 
+  function showDemoReview(root, id) {
+    if (!root.querySelector('#compare-table')) return;
+    document.querySelectorAll('[data-demo-review]').forEach(function (link) {
+      link.hidden = link.getAttribute('data-demo-review') !== id;
+    });
+  }
+
   function clear(root) {
+    showDemoReview(root, null);
     rowsOf(root).forEach(function (row) {
       row.classList.remove('is-selected');
       var pick = row.querySelector('[data-pick]');
@@ -135,6 +133,7 @@
       panel.classList.toggle('is-open', on);
     });
     var name = root.querySelector('[data-inspect="' + id + '"]');
+    showDemoReview(root, id);
     var live = root.querySelector('[data-compare-live]');
     if (live && name) live.textContent = (name.getAttribute('data-name-label') || 'Item') + ' selected';
     layout(root);

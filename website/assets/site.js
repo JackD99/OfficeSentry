@@ -4,7 +4,19 @@
 
   // The docs menu starts open for laptops; on a phone it starts closed above the page.
   var menu = document.querySelector('.docs-menu');
-  if (menu && window.matchMedia('(max-width: 800px)').matches) menu.open = false;
+  if (menu) {
+    var narrow = window.matchMedia('(max-width: 800px)');
+    function fitDocsMenu() { menu.open = !narrow.matches; }
+    fitDocsMenu();
+    narrow.addEventListener('change', fitDocsMenu);
+  }
+  var product = document.querySelector('.product a');
+  if (product) {
+    var overview = product.querySelector('img');
+    function linkPicture() { product.href = overview.currentSrc || overview.src; }
+    overview.addEventListener('load', linkPicture);
+    linkPicture();
+  }
 
   // The header menu on phones closes when a link in it is followed, on Escape, or outside it.
   var headerMenu = document.querySelector('.menu');
@@ -55,6 +67,20 @@
       });
     });
     selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
+  }
+
+  // Only scrollable examples and tables need an extra stop in the tab order.
+  if ('ResizeObserver' in window) {
+    var scrollRegions = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var region = entry.target;
+        if (region.scrollWidth > region.clientWidth) region.tabIndex = 0;
+        else region.removeAttribute('tabindex');
+      });
+    });
+    document.querySelectorAll('.prose pre, .table-wrap').forEach(function (region) {
+      scrollRegions.observe(region);
+    });
   }
 
   // Highlight the heading being read in "On this page".

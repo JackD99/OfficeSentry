@@ -68,14 +68,6 @@ td.num { white-space: nowrap; }
 .content { min-width: 0; flex: 1; }
 .account-menu > summary:focus-visible, .more-nav > summary:focus-visible, .nav > a:focus-visible,
 .mobile-bar > summary:focus-visible { outline-color: var(--sidebar-marker); }
-/* The public demo site's bar (web/public_demo.py): what this is, and where to get it. */
-.demo-bar { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-6); background: var(--accent-soft); color: var(--text-2); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
-.demo-bar strong { color: var(--text); }
-.demo-bar .btn { flex: none; }
-.demo-design { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.demo-design a, .demo-design button.link { color: var(--text); font-weight: 500; }
-.demo-design a[aria-current="true"], .demo-design button.link[aria-current="true"] { font-weight: 600; text-decoration: underline; }
-.account .demo-design { margin-top: var(--space-2); }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
@@ -121,7 +113,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 .tile { display: block; min-width: 0; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; overflow-wrap: anywhere; }
-.tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: break-word; }
+.tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 /* Each tile spans three shared rows (label, figure, footnote), so figures line up across a row
    even when one label wraps. */
 @supports (grid-template-rows: subgrid) {
@@ -414,7 +406,6 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
   .compact-panel .account .role { color: var(--sidebar-muted); }
   .compact-panel .account :focus-visible { outline-color: var(--sidebar-marker); }
   main { padding: var(--space-5) var(--space-4) var(--space-12); }
-  .demo-bar { padding: var(--space-2-5) var(--space-4); flex-wrap: wrap; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
@@ -938,6 +929,11 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
   .tenant-head.pinned .tabs { margin-bottom: 0; }
   .tenant-head.stuck .tabs { border-bottom-color: var(--border-strong); }
   .tenant-head.stuck .pin-name { display: block; align-self: center; max-width: 260px; margin-right: var(--space-3); padding-right: var(--space-4); border-right: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
+}
+
+/* The compact header uses a narrower page inset while client tabs are still pinned. */
+@media (min-width: 961px) and (max-width: 1279px) {
+  .tenant-head.pinned { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
 }
 
 /* -- One Download control per page --------------------------------------------------- */
@@ -2163,6 +2159,9 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .compare-table .pick:hover, .ledger-line .pick:hover, .compare-table .pick:focus-visible, .ledger-line .pick:focus-visible { background: var(--accent-soft); color: var(--text); }
 .inspect-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4) var(--space-5); min-width: 0; }
 .inspect-side { position: static; }
+html.js-compare [data-compare]:not(.is-beside) .inspect-side.is-measuring {
+  display: block; position: absolute; visibility: hidden; width: 340px;
+}
 .inspect-side.is-pinned { position: sticky; top: calc(56px + var(--space-4)); }
 .inspect-panel h2 { margin: 0; overflow-wrap: anywhere; }
 .inspect-panel .domain { color: var(--muted); overflow-wrap: anywhere; }

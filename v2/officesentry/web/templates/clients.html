@@ -98,7 +98,9 @@
 </article>
 {%- endmacro %}
 {% block content %}
-{{ clients_head(rollup.rows|length) }}
+{% set demo_overview = public_demo and review and rollup.rows %}
+{% if demo_overview %}{% include "_demo_clients.html" %}
+{% else %}{{ clients_head(rollup.rows|length) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 
 {% if not rollup.rows %}
@@ -121,7 +123,7 @@
 {% endif %}
 {% else %}
 {% set sec = can('reports.security') %}
-{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}
+{% if not demo_overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
 {% if review %}
 <div class="tiles">
   <div class="tile"><div class="label">Clients</div><div class="value">{{ rollup.rows|length }}</div>
@@ -161,7 +163,7 @@
     </div>
   </div>
   <p class="sr-only" data-compare-live role="status"></p>
-  {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Coloured counts') }}{% endif %}
+  {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if demo_overview else 'Coloured counts') }}{% endif %}
   <div class="compare-layout">
     <div class="compare-main table-scroll">
       <table class="compare-table{{ ' stack-sm' if detail }}" id="compare-table">
@@ -177,7 +179,7 @@
         {% set counts = row.values.get('open') %}
         <tr id="compare-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
           <td class="tenant-col">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
-            {% if review %}<span class="sub">{{ t.tenant_ref }}</span>{% endif %}
+            {% if review %}<span class="sub">{{ t.tenant_ref|wrappable if demo_overview else t.tenant_ref }}</span>{% endif %}
             {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
             {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
           {% if columns|selectattr('key', 'equalto', 'open')|list %}

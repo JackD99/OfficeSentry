@@ -568,31 +568,28 @@ def account():
 @bp.post("/account/appearance")
 @login_required
 def choose_appearance():
-    """This person's light or dark, and for staff their colour theme and design. The design stays in this browser."""
+    """This person's light or dark, and for staff their colour theme and layout."""
     mode = request.form.get("theme", "")
     accent = request.form.get("accent", appearance.theme_of(g.user))
-    design = request.form.get("design", appearance.cookie_design())
+    design = request.form.get("design", appearance.look(g.user).design)
     if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
     if g.user["role"] == "client":
         accent = appearance.DEFAULT_THEME
-        design = appearance.DEFAULT_DESIGN
+        design = None
     with transaction(g.db):
         g.db.execute(
-            "UPDATE users SET theme = ?, accent = ? WHERE id = ?",
-            (mode, accent, g.user["id"]),
+            "UPDATE users SET theme = ?, accent = ?, layout = ? WHERE id = ?",
+            (mode, accent, design, g.user["id"]),
         )
     flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
-    resp = redirect(url_for("auth.account") + "#appearance")
-    if g.user["role"] != "client":
-        appearance.remember_design(resp, design)
-    return resp
+    return redirect(url_for("auth.account") + "#appearance")
 
 
 @bp.post("/design")
 @login_required
 def choose_design():
-    """Switch Previous UI or Compare and inspect. The choice stays in this browser's cookie."""
+    """Preview a demo layout, or accept the old switch from an open staff tab."""
     design = request.form.get("to", "")
     if design not in appearance.DESIGNS:
         abort(400)
@@ -602,8 +599,11 @@ def choose_design():
     if parsed.scheme or parsed.netloc or not nxt.startswith("/") or nxt.startswith("//"):
         nxt = url_for("tenants.dashboard")
     resp = redirect(nxt)
-    if g.get("public_demo") or g.user["role"] != "client":
+    if g.get("public_demo"):
         appearance.remember_design(resp, design)
+    elif g.user["role"] != "client":
+        with transaction(g.db):
+            g.db.execute("UPDATE users SET layout = ? WHERE id = ?", (design, g.user["id"]))
     return resp
 
 

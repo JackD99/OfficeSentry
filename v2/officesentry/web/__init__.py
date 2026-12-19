@@ -90,7 +90,7 @@ SQLITE_MAX_INT = 2**63 - 1
 
 
 class _DesignLoader(BaseLoader):
-    """Staff who chose Previous UI get those templates; everything else stays on the current files."""
+    """Staff who chose Compact get those templates; everything else stays on the current files."""
 
     def __init__(self, inner):
         self.inner = inner
@@ -108,7 +108,7 @@ class _DesignLoader(BaseLoader):
 
 
 class _DesignCache(dict):
-    """Keep Compare and inspect and Previous UI compilations apart: both load names such as base.html."""
+    """Keep Modern and Compact compilations apart: both load names such as base.html."""
 
     def __init__(self, inner):
         super().__init__()
@@ -132,7 +132,7 @@ class _DesignCache(dict):
 
 
 def _use_previous_templates(app: Flask) -> None:
-    """Jinja caches by name, so Previous UI asks for previous/<name> rather than swapping base.html in place."""
+    """Jinja caches by name, so Compact asks for previous/<name> rather than swapping base.html in place."""
     get_or_select = app.jinja_env.get_or_select_template
 
     def selected(template_name_or_list, parent=None, globals=None):
@@ -359,6 +359,7 @@ def create_app(cfg: Config | None = None) -> Flask:
             "update_available": newer,
             "group_scope": g.get("group_scope"),
             "public_demo": bool(g.get("public_demo")),
+            "layouts": appearance.DESIGNS,
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
             # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for, whether staff may still use
             # passwords, and whether someone without a password has just confirmed a change with Microsoft.

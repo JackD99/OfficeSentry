@@ -64,22 +64,61 @@ def test_across_report_figures_follow_the_selected_client(browser, site):
             expect(page.locator("#rollup-table")).to_be_hidden()
 
 
-def test_switch_keeps_report_view_and_folded_menu_works(browser, site):
+def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
+    browser, cfg, db, two_tenants, connection_id
+):
+    # Import here, not during collection. The shared data sets derive dates at import time,
+    # and the screenshot site's frozen clock starts only when its fixture runs.
+    from officesentry.web import public_demo
+    from tests.seed import seed_tenant
+
+    cfg.public_demo = True
+    cfg.public_demo_link = "https://officesentry.example"
+    db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
+    make_user(db, public_demo.USERNAME, role="analyst", all_tenants=True)
+    for tenant_id in two_tenants:
+        seed_tenant(db, tenant_id)
+    pending = store.create_tenant(db, "Pending", "pending.onmicrosoft.com", connection_id)
+    with screenshots.Server(cfg) as server, browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        server.beat()
+        page = context.new_page()
+        page.goto(server.url + "/")
+        expect(page.locator(".demo-bar [aria-current]")).to_have_text("Compact")
+        expect(page.locator("[data-demo-review]")).to_have_count(1)
+        page.goto(server.url + "/across/mfa?group=all")
+        target = page.url
+        page.locator(".demo-bar").get_by_text("Modern").click()
+        expect(page.locator(".demo-bar [aria-current]")).to_have_text("Modern")
+        expect(page).to_have_url(target)
+        expect(page.locator(".demo-return")).to_have_attribute("href", "https://officesentry.example")
+
+        page.goto(server.url + "/")
+        review = page.locator("[data-demo-review]:visible")
+        for tenant_id in (*two_tenants, pending):
+            row = page.locator(f"#compare-{tenant_id}")
+            row.evaluate("el => el.dataset.review = 'https://invalid.example/'")
+            row.locator("[data-pick]").click()
+            if tenant_id == pending:
+                expect(review).to_have_count(0)
+            else:
+                expect(review).to_have_count(1)
+                expect(review).to_have_attribute("href", f"/tenants/{tenant_id}/report")
+
+
+def test_account_layout_previews_and_folded_menu(browser, site):
     server, ids, passwords = site
     with browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="light") as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
+
+        def choose(layout):
+            page.goto(server.url + "/account#appearance")
+            page.locator(f'#appearance input[value="{layout}"]').check()
+            page.locator("#appearance button.primary").click()
+            expect(page.locator("html")).to_have_attribute("data-design", layout)
+
+        choose("previous")
         page.goto(f"{server.url}/tenants/{ids[0]}/data/mfa")
-        filters = page.locator('details[id^="filter-"]').first
-        filters.locator("summary").click()
-        option = filters.locator("a.opt[data-view]").first
-        target = option.evaluate("link => link.href")
-        option.click()
-        expect(page).to_have_url(target)
-        page.locator(".account-menu summary").click()
-        page.locator(".account-menu .demo-design").get_by_text("Previous UI").click()
-        expect(page.locator("html")).to_have_attribute("data-design", "previous")
-        expect(page).to_have_url(target)
         expect(page.locator("body")).to_have_css("font-size", "14px")
         assert not _axe(page)
         sort = page.locator("a.sort[data-view]:visible").first
@@ -89,9 +128,7 @@ def test_switch_keeps_report_view_and_folded_menu_works(browser, site):
         page.locator("[data-fold]").click()
         sidebar = page.locator(".sidebar")
         assert sidebar.evaluate("el => el.scrollWidth <= el.clientWidth")
-        sidebar.get_by_role("button", name="Compare and inspect").click()
-        expect(page.locator("html")).to_have_attribute("data-design", "compare")
-        expect(page).to_have_url(target)
+        choose("compare")
 
 
 def test_open_menus_and_selection_across_breakpoint(browser, site):

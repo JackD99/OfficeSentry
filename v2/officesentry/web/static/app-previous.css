@@ -33,7 +33,7 @@ td.num { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* -- App shell ------------------------------------------------------------- */
-/* Keep the side menu and the original portal type scale local to Previous UI. */
+/* Compact uses a side menu and a denser type scale. */
 :root {
   --sidebar-w: 232px; --sidebar-w-folded: 64px;
   --font-ui: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -85,22 +85,11 @@ td.num { white-space: nowrap; }
   .menu-folded .sidebar .account { padding: var(--space-2) 0 0; }
   .menu-folded .sidebar .account .links { flex-direction: column; gap: var(--space-0-5); margin: 0; }
   .menu-folded .sidebar .account .links form { display: block; }
-  .menu-folded .sidebar .demo-design form { width: 100%; }
-  .menu-folded .sidebar .demo-design form:has([aria-current]) { display: none; }
   .menu-folded .sidebar .account :is(.links a, button.link) { display: flex; width: 100%; border-radius: var(--radius-sm); }
   .menu-folded .sidebar .account :is(.links a, button.link):hover { background: var(--sidebar-active); color: var(--sidebar-strong); }
   .menu-folded .sidebar .account .links a.active { background: var(--sidebar-active); box-shadow: 0 0 0 1px var(--sidebar-line); }
   .menu-folded .sidebar .fold-icon { width: 16px; height: 16px; }
 }
-/* The public demo site's bar (web/public_demo.py): what this is, and where to get it. */
-.demo-bar { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-6); background: var(--accent-soft); color: var(--text-2); border-bottom: 1px solid var(--border); font-size: var(--fs-base); }
-.demo-bar strong { color: var(--text); }
-.demo-bar .btn { flex: none; }
-.demo-design { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.demo-design a, .demo-design button.link { color: inherit; font-weight: 500; }
-.account .demo-design { color: var(--sidebar-text); margin-top: var(--space-2); }
-.account .demo-design button.link:focus-visible { outline-color: var(--sidebar-marker); }
-.demo-design a[aria-current="true"], .demo-design button.link[aria-current="true"] { font-weight: 600; text-decoration: underline; }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 
@@ -143,10 +132,10 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
    note. Each tile draws its left and top border a pixel outside itself, and the panel clips them at its edge,
    so only the lines between tiles show however many fit a row. */
 .tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.tile { display: block; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+.tile { display: block; min-width: 0; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; }
-.tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: break-word; }
+.tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
 /* Each tile spans three shared rows (label, figure, footnote), so figures line up across a row
    even when one label wraps. */
 @supports (grid-template-rows: subgrid) {
@@ -426,11 +415,12 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
   .mobile-bar { display: block; background: var(--sidebar); color: var(--sidebar-text); position: sticky; top: 0; z-index: 10; }
   .mobile-bar > summary { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2-5) var(--space-4); color: var(--sidebar-strong); }
   .mobile-bar .brand { padding: 0; }
-  .mobile-bar .menu-icon { width: 22px; height: 22px; }
+  .mobile-bar > summary > span:not(.brand) { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .mobile-bar[open] > summary > span:nth-child(2), .mobile-bar:not([open]) > summary > span:last-child { display: none; }
+  .mobile-bar[open] { max-height: 100dvh; overflow-y: auto; }
   .mobile-bar[open] > summary { margin: 0; border-bottom: 1px solid var(--sidebar-line); }
   .mobile-bar .nav, .mobile-bar .account { padding: var(--space-1-5) var(--space-3) var(--space-3); }
   main { padding: var(--space-5) var(--space-4) var(--space-12); }
-  .demo-bar { padding: var(--space-2-5) var(--space-4); flex-wrap: wrap; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {

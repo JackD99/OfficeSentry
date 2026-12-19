@@ -1,12 +1,5 @@
 {% extends "base.html" %}
 {% block body_class %}home{% endblock %}
-{%- macro shot(name, alt, cls='', eager=false) -%}
-{% set s = shots[name] %}<img class="{{ cls }}" src="{{ s.src }}" width="{{ s.w }}" height="{{ s.h }}" alt="{{ alt }}"{% if not eager %} loading="lazy"{% endif %} decoding="async">
-{%- endmacro -%}
-{%- macro window(name, alt, eager=false) -%}
-<a class="window" href="{{ shots[name].src }}">{{ shot(name, alt, eager=eager) }}<span class="sr-only"> (full size)</span></a>
-{%- endmacro -%}
-{%- macro check() -%}<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>{%- endmacro -%}
 {#- The icons a "What's new" item can name (WHATS_NEW in build.py). -#}
 {%- set icons = {
   'sign-in': '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4"/><path d="M10 16l4-4-4-4"/><path d="M14 12H4"/>',
@@ -26,259 +19,117 @@
 <section class="hero">
   <div class="wrap hero-inner">
     <div class="hero-copy">
-      <p class="eyebrow">{{ "Free and open source" if source_public else "Free software" }} · Built for MSPs</p>
-      <h1>Review Microsoft 365 across your clients.</h1>
-      <p class="lead">Compare security findings and licence costs, then turn the results into a monthly report in your own branding.</p>
+      <p class="hero-kicker">{{ icon('shield') }} Free · Read-only · Self-hosted</p>
+      <h1>Microsoft 365<br>reporting for MSPs.</h1>
+      <p class="lead">Office Sentry checks every client’s tenant each night. Spot gaps in MFA, find unused licences and send a monthly review with your own branding.</p>
       <div class="actions">
-        <a class="btn primary lg" href="{{ demo_url }}">Try the live demo <span aria-hidden="true">↗</span></a>
-        {% if contact and not source_public %}<a class="btn lg" href="{{ contact }}">Ask for early access</a>
-        {% else %}<a class="btn lg" href="/docs/quick-start/">Quick start</a>{% endif %}
+        <a class="btn primary lg" href="{{ demo_url }}">Open live demo <span aria-hidden="true">↗</span></a>
+        <a class="btn lg" href="/docs/quick-start/">{{ icon('device') }} Install guide</a>
       </div>
-      <p class="hero-note">Read-only demo · Three fictional clients · No sign-up</p>
-      {% if whats_new %}<a class="hero-chip" href="#whats-new"><span>{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</span> <b>{{ whats_new.chip }}</b></a>{% endif %}
+      <p class="hero-note">No sign-up. The demo uses fictional clients.</p>
     </div>
-    <figure class="hero-shot">
-      {{ window('pdf-review', 'The branded monthly review for Fabrikam Dental Group, made from fictional demo data', eager=true) }}
-      <figcaption>Branded monthly review · fictional demo data</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="pillars" aria-label="Why Office Sentry">
-  <div class="wrap pillar-grid">
-    <div class="pillar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-      <h2>Read-only by design</h2>
-      <p>It asks Microsoft for read permissions only, so it can't change anything in a client's tenant.</p>
-    </div>
-    <div class="pillar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      <h2>Keeps the history</h2>
-      <p>Compare daily results for a month and monthly results for a year, or keep them longer.</p>
-    </div>
-    <div class="pillar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-      <h2>Every client side by side</h2>
-      <p>Compare a report across all your clients, then open the rows behind a figure.</p>
-    </div>
-    <div class="pillar">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>
-      <h2>Your brand, plain English</h2>
-      <p>Reports carry your logo and colours and explain findings in words a client understands.</p>
-    </div>
+    {% include "_review.html" %}
   </div>
 </section>
 
 <section class="compare-clients" id="compare-clients">
   <div class="wrap compare-clients-inner">
     <header class="section-head left">
-      <p class="eyebrow">Compare clients</p>
-      <h2>See every client, then inspect one</h2>
-      <p>The same fictional figures as the published monthly review. Open a client to see its findings.</p>
+      <p class="eyebrow">Across your clients</p>
+      <h2>Who needs attention first?</h2>
+      <p>Compare security findings, Secure Score and MFA coverage. Select a client to see how urgent their findings are.</p>
+      {% if whats_new %}<a class="more" href="#whats-new">{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</a>{% endif %}
     </header>
     {% include "_client_example.html" %}
   </div>
 </section>
 
-<section id="features" class="features">
+<section class="features" id="features">
   <div class="wrap">
     <header class="section-head">
-      <p class="eyebrow">What you get</p>
-      <h2>The reports an MSP sends, ready when you need them</h2>
-      <p>Office Sentry does the gathering every night for every client. You review the report and send it, or let it email itself.</p>
+      <p class="eyebrow">Nightly snapshots</p>
+      <h2>From a finding to the accounts behind it</h2>
+      <p>Open a report for one client or compare all of them. Each guide below walks through a real reporting task.</p>
     </header>
+    <ul class="tasks">
+      {% for symbol, title, path, detail in [
+        ('shield', 'Check MFA coverage', 'mfa-report', 'Find administrators without MFA and separate missing registration from unknown status.'),
+        ('table', 'Find unused licences', 'unused-licences', 'See what unused seats cost each month and which accounts to review before renewal.'),
+        ('mail', 'Trace mail forwarding', 'mail-forwarding', 'See which mailboxes forward messages and where they go, including rules in the inbox.'),
+        ('history', 'Look back at sign-ins', 'sign-in-logs', 'Keep a local history from the first collection and search it after Microsoft’s logs expire.'),
+        ('device', 'Plan SharePoint storage', 'sharepoint-storage', 'Identify the sites using the most space and track how their storage changes.'),
+        ('review', 'Prepare Cyber Essentials evidence', 'cyber-essentials', 'Gather the checks and account lists that support a client’s assessment.')
+      ] %}
+      <li>{{ icon(symbol) }}<div><h3><a href="/docs/how-to/{{ path }}/">{{ title }}</a></h3><p>{{ detail }}</p></div></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
 
-    <article class="feature">
-      <div class="feature-copy">
-        <h3>A monthly review your clients will read</h3>
-        <p>The Monthly Security &amp; Licensing Review leads with the answer on two summary pages, then puts the detail in an appendix.</p>
-        <ul class="ticks">
-          <li>{{ check() }}At a glance: what was checked, what changed and the key figures</li>
-          <li>{{ check() }}This month: findings found and fixed, what was done and what to do next</li>
-          <li>{{ check() }}Each failing check, Secure Score and licence waste in money</li>
-          <li>{{ check() }}Leave anything out of one client's copy for a month, with a preview of what they'll get</li>
-          <li>{{ check() }}A web page, a branded PDF, a two-page summary PDF and a spreadsheet</li>
-        </ul>
-        <a class="more" href="/examples/monthly-security-licensing-review.pdf">Open the example PDF</a>
-      </div>
-      <div class="feature-media pair">
-        {{ window('review', 'The monthly review in the portal') }}
-        {{ shot('phone-review', 'The monthly review on a phone', 'phone') }}
-      </div>
-    </article>
+<section id="demo">
+  <div class="wrap">
+    <header class="section-head">
+      <p class="eyebrow">Inside Office Sentry</p>
+      <h2>Follow one client over time</h2>
+      <p>Explore five weeks of history for three fictional clients. Open a client’s monthly review, check what changed and drill into the detail.</p>
+      <a class="more" href="{{ demo_url }}">Explore the read-only demo</a>
+    </header>
+    {% set desktop = shots['tenant-overview'] %}
+    {% set phone = shots['phone-overview'] %}
+    <figure class="product">
+      <a class="window" href="{{ desktop.src }}" aria-label="Open the full client overview image">
+        <picture>
+          <source media="(max-width: 900px)" srcset="{{ phone.src }}" width="{{ phone.w }}" height="{{ phone.h }}">
+          <img src="{{ desktop.src }}" width="{{ desktop.w }}" height="{{ desktop.h }}" loading="lazy" alt="A fictional client’s overview in Office Sentry, with security findings and trends">
+        </picture>
+      </a>
+      <figcaption>Client overview · Fictional demo data</figcaption>
+    </figure>
+  </div>
+</section>
 
-    <article class="feature flip">
-      <div class="feature-copy">
-        <h3>Design your own client reports, no code needed</h3>
-        <p>Pick the blocks you want, put them in order and watch the report fill in with a real client's data as you go. One custom report works for every client, carries your branding, and a report plan or a client's email schedule can send it as a PDF.</p>
-        <ul class="ticks">
-          <li>{{ check() }}Blocks for everything a report needs: a verdict, key figures, failing checks, what changed, licence spend, a table from any detail report and your own text</li>
-          <li>{{ check() }}Drag blocks in, set each one up and put two side by side</li>
-          <li>{{ check() }}Preview it on any client at the printed page's size, with undo and redo, and download the PDF in one click</li>
-          <li>{{ check() }}<span>Start from an executive summary, a full review, a licensing review or the Quarterly review (<a href="/examples/quarterly-review.pdf">example PDF</a>)</span></li>
-        </ul>
-        <a class="more" href="{{ demo_url }}/reporting/designs/1">See a custom report in the demo</a>
-      </div>
-      <div class="feature-media">{{ window('design-editor', 'The custom report editor: blocks to add, the layout, and a live preview on a real client') }}</div>
-    </article>
+<section class="examples" id="examples">
+  <div class="wrap split">
+    <header class="section-head">
+      <p class="eyebrow">Example reports</p>
+      <h2>Ready for the client meeting</h2>
+      <p>Use your own logo and colours. Schedule delivery or review the figures with your team first. These files use fictional demo data.</p>
+      <a class="more" href="/docs/examples/">All example reports</a>
+    </header>
+    <ul class="exports">
+      {% for e in examples if e.file in ['monthly-security-licensing-review.pdf', 'monthly-security-licensing-review.xlsx', 'quarterly-review.pdf', 'insurance-evidence-pack.pdf', 'recommended-projects.pdf', 'licence-right-sizing.pdf'] %}
+      <li><a href="{{ e.href }}">{{ e.title }} <span>{{ e.kind }} {{ icon('review') }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
 
-    <article class="feature">
-      <div class="feature-copy">
-        <h3>57 detail reports you can filter, save and export</h3>
-        <p>Identity, email, files and Teams, devices and licences: MFA coverage, mail forwarding, mailbox permissions, mail flow per domain, mail flow rules and spam protection, sign-ins, Conditional Access and the organisations and networks it trusts, administrative units, Teams channels and their guests, who can reach each SharePoint site, Intune policies, BitLocker recovery keys and remote access tools on managed devices, Defender alerts, Microsoft 365 outages, licence changes month by month, licence right-sizing and more.</p>
-        <ul class="ticks">
-          <li>{{ check() }}Filter by any value or date, sort and hide columns</li>
-          <li>{{ check() }}Tables fit a laptop: wide reports open on their key columns, and long lists fold to a short form</li>
-          <li>{{ check() }}Save a view and reuse it on any client</li>
-          <li>{{ check() }}PDF, XLSX and CSV downloads contain exactly the rows shown</li>
-          <li>{{ check() }}Every headline figure opens the rows behind it</li>
-        </ul>
-        <a class="more" href="/docs/reference/#reports">See every report</a>
-      </div>
-      <div class="feature-media">{{ window('mfa', 'MFA coverage: who has set up MFA, who is required to, and where the two differ') }}</div>
-    </article>
-
-    <article class="feature flip">
-      <div class="feature-copy">
-        <h3>Every client at once, and what changed</h3>
-        <p><strong>Clients</strong> puts every client side by side, worst first, and its menu compares any report across every client, one row each. <strong>What changed</strong> lists the month's changes, most important first: new and fixed findings, admins, accounts, Conditional Access, forwarding, apps and devices.</p>
-        <ul class="ticks">
-          <li>{{ check() }}Open a client's overview to see which findings need attention</li>
-          <li>{{ check() }}A row-by-row comparison of every detail report</li>
-        </ul>
-        <a class="more" href="/examples/what-changed-all-clients.pdf">Open the What changed PDF</a>
-      </div>
-      <div class="feature-media">
-        {{ window('all-tenants', "Clients, with MFA coverage picked: one report for every client") }}
-        <a class="more" href="{{ shots['tenant-overview'].src }}">See one client's overview</a>
-      </div>
-    </article>
-
-    <article class="feature">
-      <div class="feature-copy">
-        <h3>SharePoint storage: why it's full and what to clean up</h3>
-        <p>See how full a client's SharePoint is and when it will run out at the current rate, where the space goes, and the biggest folders, files, version histories and recycle bin items, each with what to do about it.</p>
-        <a class="more" href="/examples/sharepoint-storage.pdf">Open the example PDF</a>
-      </div>
-      <div class="feature-media">{{ window('sharepoint-storage', 'SharePoint storage: 88% used, full in about 3 months, and where the space goes') }}</div>
-    </article>
-
-    <article class="feature flip">
-      <div class="feature-copy">
-        <h3>Cyber Essentials, ISO 27001 and insurance evidence, answered from the data</h3>
-        <p>Cyber Essentials and CE Plus are judged from the data control by control, with what to fix before applying and the answers for the IASME portal ready to paste. The insurance evidence pack answers the controls cyber-insurance questionnaires ask about, such as MFA, admin accounts, legacy sign-in, email authentication, forwarding, leavers and devices, with the gaps listed, and so does the supplier security questionnaire. IASME Cyber Assurance, ISO 27001 Annex A, UK GDPR, the CIS Microsoft 365 benchmark, NIST CSF 2.0, SOC 2 and the Essential Eight are judged the same way, with the governance answers left for you to complete.</p>
-        <a class="more" href="/examples/cyber-essentials-evidence.pdf">Open the Cyber Essentials example</a>
-      </div>
-      <div class="feature-media">{{ window('evidence', "The Evidence page: each pack's verdict, from Cyber Essentials to the supplier questionnaire") }}</div>
-    </article>
-
-    <article class="feature">
-      <div class="feature-copy">
-        <h3>Who can open what in SharePoint and OneDrive</h3>
-        <p>Three reports answer it, from the site down to the file, with guests and people outside first.</p>
-        <ul class="ticks">
-          <li>{{ check() }}Site access: owners, administrators, members and guests of every site</li>
-          <li>{{ check() }}Site permissions: SharePoint groups, permission levels, and lists and subsites with their own</li>
-          <li>{{ check() }}File and folder permissions: who shared what and when, and links past their expiry</li>
-          <li>{{ check() }}A check for guests with full control, and for people outside who can edit</li>
-        </ul>
-      </div>
-      <div class="feature-media">{{ window('site-permissions', 'Site permissions: guests with full control, access given directly, and who holds which permission level') }}</div>
-    </article>
-
-    <div class="cards">
-      <article class="card">
-        {{ shot('person', 'An account page: needs attention, MFA, admin roles, licences and devices') }}
-        <h3>A page for every person</h3>
-        <p>Sign-in, MFA, admin roles, licences, forwarding, devices and sharing for one account, with how it changed.</p>
-      </article>
-      <article class="card">
-        {{ shot('site-page', "A SharePoint site's page: storage, sharing, the team behind it and its findings") }}
-        <h3>And every mailbox, group and site</h3>
-        <p>A shared mailbox's size, rules and who can open it; a team's owners, members and what membership gives; a site's storage, sharing and findings.</p>
-      </article>
-      <article class="card">
-        {{ shot('projects', 'Recommended projects for every client, worst first') }}
-        <h3>Projects to recommend</h3>
-        <p>Findings become projects you'd put on a quote, each listing only the work that client needs, with a branded proposal PDF. Repairs are quick fixes, and a project drops off once its findings are fixed.</p>
-      </article>
-      <article class="card">
-        {{ shot('emailed-reports', 'Schedules, alerts, contacts and the delivery history') }}
-        <h3>Emailed reports and alerts</h3>
-        <p>Any mix of reports weekly, monthly or quarterly in the client's timezone, plus alert emails and Teams, Slack or webhook alerts.</p>
-      </article>
-      <article class="card">
-        {{ shot('client-view', 'What a client sees when they sign in') }}
-        <h3>A view for your clients</h3>
-        <p>Your clients' people sign in with their own Microsoft work account and see only their own organisation's reports and downloads, never another client or how collection works.</p>
-      </article>
-      <article class="card">
-        {{ shot('upcoming', 'Coming up: renewals, expiring secrets and filling mailboxes across every client') }}
-        <h3>What's coming up</h3>
-        <p>Subscription renewals and trials, expiring app secrets and certificates, mailboxes filling up and risk reviews due in the next 90 days, across every client, with a weekly email.</p>
-      </article>
-      <article class="card">
-        {{ shot('activity-history', "A client's activity history: sign-ins by month and admin changes") }}
-        <h3>Activity history beyond 30 days</h3>
-        <p>Microsoft keeps sign-ins and admin changes for 30 days. Office Sentry keeps them, by default sign-ins for six months and admin changes for seven years, for each client and each person.</p>
-      </article>
-      <article class="card">
-        {{ shot('tenant-groups', 'Client groups by sector and support tier') }}
-        <h3>Groups of clients</h3>
-        <p>Group clients by tier, sector or region. Filter the dashboard, every cross-client page and the digest emails by group, and give someone a group instead of a list.</p>
-      </article>
-      <article class="card">
-        {{ shot('system-status', 'System status: worker, collection, backups, disk and certificates') }}
-        <h3>It watches itself</h3>
-        <p>The worker, collections, backups, disk space and certificates are checked all the time, with an email or webhook when something goes wrong and an address for your uptime monitor.</p>
-      </article>
-      <article class="card">
-        {{ shot('teams', 'Teams: private and shared channels, the guests in them and the apps added') }}
-        <h3>Teams channels, guests and apps</h3>
-        <p>Each team's private and shared channels with their members, the guests and people from other organisations in them, the apps added to each team and teams nobody uses.</p>
-      </article>
-      <article class="card">
-        {{ shot('reports-library', 'The Reports page: every report, searchable, grouped by job') }}
-        <h3>Find a report by the job</h3>
-        <p>The Reports page finds any report by name or by the job you're doing, such as an offboarding check, an insurance renewal or a storage clean-up, for one client or all of them.</p>
-      </article>
-      <article class="card">
-        {{ shot('client-tenants', 'Client settings: connection health for every client') }}
-        <h3>Clients that stay connected</h3>
-        <p>Connection health for every client, worst first. When a release adds permissions, update your app with one sign-in and send each client its What's new page with the approval link.</p>
-      </article>
-      <article class="card">
-        {{ shot('licence-changes', 'Licence changes: who was given or lost a licence, and licences bought and assigned by month') }}
-        <h3>Licences, renewals and changes</h3>
-        <p>What each subscription costs and when it renews, who was given or lost a licence and who made the change, and licences bought and assigned month by month.</p>
-      </article>
-      <article class="card">
-        {{ shot('conditional-access', 'Conditional Access coverage: each policy in plain words, and who it really covers') }}
-        <h3>Conditional Access in plain words</h3>
-        <p>Every policy in plain words, and for each account which policy requires MFA, whether legacy sign-in is blocked and which policies exclude it, with groups expanded.</p>
-      </article>
-      <article class="card">
-        {{ shot('roles', 'Roles: what each kind of person can see and do') }}
-        <h3>Roles for your team</h3>
-        <p>Seven built-in roles, from Administrator to First line and Auditor, your own roles, and single capabilities given or taken away per person and per client.</p>
-      </article>
-      <article class="card">
-        {{ shot('staff-sign-in', 'Staff sign-in: one button sets up sign-in with Microsoft') }}
-        <h3>Staff sign in with Microsoft</h3>
-        <p>Your team uses their work account under your own Conditional Access and MFA, with their role assigned in Entra. Passwords stay as the way in if Microsoft sign-in breaks.</p>
-      </article>
+<section id="security">
+  <div class="wrap split">
+    <header class="section-head">
+      <p class="eyebrow">Security</p>
+      <h2>Read-only access to client tenants</h2>
+      <p>Office Sentry reads Microsoft Graph and runs Exchange Get commands. It never changes a client’s settings or reads message contents.</p>
+      <a class="more" href="/docs/what-it-reads/">See every permission</a>
+    </header>
+    <div>
+      <h3>Keep the data on your server</h3>
+      <p>Collection uses a certificate with an encrypted private key. There’s no telemetry. If you send reports by email, delivery uses your own mail service.</p>
+      <h3>Decide who sees each client</h3>
+      <p>Give staff access by role and client. Client contacts can sign in with their own Microsoft account to see only their organisation’s reports.</p>
+      <a class="more" href="/docs/security/">Read the security model</a>
     </div>
+  </div>
+</section>
 
-    <div class="extras">
-      <h3>Also included</h3>
-      <ul class="security-list">
-        <li><strong>Mail flow by domain</strong> Mail received and sent per domain, quarantined and failed mail, and who gets the most spam and phishing.</li>
-        <li><strong>Intune policies</strong> Which platforms have devices but no compliance policy, what each policy requires, paused update rings, and app protection for phones, with who each applies to.</li>
-        <li><strong>BitLocker recovery keys</strong> Which Windows computers have their recovery key saved in Entra ID, read without ever reading the key.</li>
-        <li><strong>Mail rules and protection</strong> Every mail flow rule and connector in plain words, and the spam, phishing and malware policies with whom each covers, with rules that skip the spam filter or copy mail outside flagged.</li>
-        <li><strong>A support package</strong> One zip of versions, settings, health checks and logs to attach to a bug report, with keys, tokens, addresses and client names taken out.</li>
-      </ul>
+<section class="demo-band" id="compare">
+  <div class="wrap demo-inner">
+    <div>
+      <h2>Run Office Sentry on your own server</h2>
+      <p>Start with Docker Compose, set up the read-only app and connect your first client.</p>
+      <a class="more" href="/docs/compare/">Compare with Microsoft’s admin centres, CIPP and AdminDroid</a>
     </div>
+    <div class="actions"><a class="btn primary lg" href="/docs/quick-start/">Install guide</a><a class="btn lg" href="/docs/deploy/">Deployment options</a></div>
   </div>
 </section>
 
@@ -308,99 +159,9 @@
 </section>
 
 {% endif %}
-<section class="demo-band" id="demo">
-  <div class="wrap demo-inner">
-    <div>
-      <h2>See it for yourself</h2>
-      <p>Open the demo and click around three fictional clients with five weeks of history. Nothing can be changed, and it starts fresh every night.</p>
-    </div>
-    <a class="btn primary lg" href="{{ demo_url }}">Open the live demo</a>
-  </div>
-</section>
-
-<section class="examples" id="examples">
-  <div class="wrap">
-    <header class="section-head">
-      <p class="eyebrow">Example reports</p>
-      <h2>See what your clients would get</h2>
-      <p>Real exports from Office Sentry, made from fictional demo data.</p>
-    </header>
-    <ul class="example-grid">
-      {% for e in examples %}
-      <li><a href="{{ e.href }}"><span class="file-kind">{{ e.kind }}</span> <strong>{{ e.title }}</strong> <span>{{ e.text }}</span></a></li>
-      {% endfor %}
-    </ul>
-  </div>
-</section>
-
-<section class="compare" id="compare">
-  <div class="wrap">
-    <header class="section-head">
-      <p class="eyebrow">Compare reporting tools</p>
-      <h2>Which tool fits the job?</h2>
-      <p>Office Sentry reports on Microsoft 365 without changing a tenant. Keep a management tool alongside it to make changes.</p>
-    </header>
-    <ul class="compare-grid">
-      <li><a href="/docs/compare/"><strong>Microsoft's admin centres</strong> <span>One tenant at a time, with 30 days of logs. Office Sentry puts every client side by side and keeps the history.</span></a></li>
-      <li><a href="/docs/compare/admindroid/"><strong>AdminDroid</strong> <span>Thousands of reports and a long audit trail in its paid editions, on a Windows server. Office Sentry is free, built for many clients, and writes the monthly review for you.</span></a></li>
-      <li><a href="/docs/compare/cipp/"><strong>CIPP</strong> <span>Built to make changes across tenants. Office Sentry only reads, and turns what it reads into reports for clients. Many MSPs run both.</span></a></li>
-    </ul>
-    <a class="more" href="/docs/compare/">Every tool compared, and what Office Sentry doesn't do</a>
-  </div>
-</section>
-
-<section class="security" id="security">
-  <div class="wrap security-inner">
-    <header class="section-head left">
-      <p class="eyebrow">Security</p>
-      <h2>It holds read access to many clients, so it does as little as possible with it</h2>
-      <a class="more" href="/docs/security/">Read the security model</a>
-    </header>
-    <ul class="security-list">
-      <li><strong>Read-only in your clients' tenants.</strong> The app that reads them asks only for read permissions. The code has no way to write to Microsoft Graph, and only runs Exchange commands that start with Get-.</li>
-      <li><strong>Sending email is separate and optional.</strong> Reports and alerts go out through your own mail server, or through a separate app in your own Microsoft 365 tenant that may send mail and nothing else, limited to one mailbox. It has no access to your clients.</li>
-      <li><strong>Certificate sign-in, no stored passwords.</strong> The app signs in with a certificate whose private key is encrypted in the database. Secrets and private keys can never be downloaded.</li>
-      <li><strong>Every client kept apart.</strong> People see only the clients they're given, and only what their role opens there. Clients see only their own reports, and when they sign in with Microsoft, only from their own organisation's tenant.</li>
-      <li><strong>Your team signs in your way.</strong> Staff sign in with a password and a code from an authenticator app, or with their Microsoft work account under your own Conditional Access and MFA, through a sign-in app in your tenant that has no access to anything else.</li>
-      <li><strong>Runs on your own server.</strong> Your clients' data stays with you. There's no telemetry: nothing is sent to us.</li>
-      <li><strong>Releases you can check.</strong> Each release image carries a signed record of how it was built, so you can check it came from this project's code before you run it. The Update button checks it before it installs anything.</li>
-    </ul>
-  </div>
-</section>
-
-<section class="start">
-  <div class="wrap">
-    <header class="section-head">
-      <p class="eyebrow">Get started</p>
-      <h2>Up and running on your own server</h2>
-      <p>Office Sentry runs as two Docker containers with everything in one volume. No database server, no Redis.</p>
-    </header>
-    <ol class="steps">
-      <li><span>1</span><div><h3>Start it</h3><p>Download the compose file, set your domain and timezone, and run <code>docker compose up</code>. Guides cover Portainer, a NAS, Kubernetes, Azure, AWS and other clouds.</p></div></li>
-      <li><span>2</span><div><h3>Create the read-only app</h3><p>Press one button and sign in to Microsoft once: Office Sentry creates the app in your own tenant, with its certificate. A Get started checklist on your home page ticks off each step.</p></div></li>
-      <li><span>3</span><div><h3>Add your clients</h3><p>Each client approves read access once. The first reports are ready after the first collection.</p></div></li>
-    </ol>
-    <div class="actions center">
-      <a class="btn primary lg" href="/docs/quick-start/">Read the quick start</a>
-      <a class="btn lg" href="/docs/deploy/">Deploy guides</a>
-      <a class="btn lg" href="/docs/what-it-reads/">What it reads, for your clients</a>
-    </div>
-  </div>
-</section>
-
-{% if contact %}
-<section class="early-access">
-  <div class="wrap narrow"><div class="early-box">
-    <h2>Run an MSP? Tell us how you report</h2>
-    <p>We're looking for a few MSPs to try Office Sentry with their own clients and say which reports they'd actually send each month. Ask for a walkthrough, a pilot or just a chat.</p>
-    <div class="actions center"><a class="btn primary lg" href="{{ contact }}">Get in touch</a></div>
-  </div></div>
-</section>
-
-{% endif %}
 <section class="faq">
   <div class="wrap narrow">
-    <h2>Questions</h2>
+    <h2>Common questions</h2>
     <details><summary>What does it cost?</summary><p>Nothing. Office Sentry is free software under the AGPL-3.0. You run it on your own server; a small cloud server is enough for most MSPs.</p></details>
     {% if not source_public %}<details><summary>Can I see the source code?</summary><p>Not yet. The code and its install image stay private while security and reliability testing finishes, and the source is published under the AGPL-3.0 after that.{% if contact %} Until then, <a href="{{ contact }}">ask for early access</a> to try it with your own clients.{% endif %}</p></details>{% endif %}
     <details><summary>Can it change anything in a client's tenant?</summary><p>No. It only asks your clients' tenants for read permissions, and its code can't write to Microsoft Graph or run Exchange commands other than ones that read. The one thing it sends is your own email: reports and alerts, through your mail server or a separate app in your own tenant that can only send mail.</p></details>
@@ -411,6 +172,7 @@
     <details><summary>Where is the data kept?</summary><p>On your own server, in a database and the activity history beside it, which its backups copy, encrypted off the server if you like. Office Sentry has no telemetry, so nothing is sent to us: the only thing it asks for is GitHub's list of releases, once a day, which an admin can turn off.</p></details>
     <details><summary>How is it different from Microsoft's own admin centres?</summary><p>Microsoft shows one tenant at a time, in its own words, with little history. Office Sentry collects every client every night, keeps the history, compares it month by month and across clients, and turns it into branded reports.</p></details>
     <details><summary>Can it replace AdminDroid, CIPP or another paid tool?</summary><p>For reporting, yes: monthly client reviews, evidence for Cyber Essentials, ISO 27001 and insurers, 57 detail reports and 71 checks across every client, with history. It never changes a tenant, so for creating users or applying settings keep a management tool such as CIPP beside it. <a href="/docs/compare/">How it compares</a> sets out what each is good at.</p></details>
+    {% if contact %}<a class="more" href="{{ contact }}">Ask a question</a>{% endif %}
   </div>
 </section>
 {% endblock %}
