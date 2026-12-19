@@ -10,7 +10,7 @@
     <tbody>
     {% for key, title, query, summary in rows %}
     <tr>
-      <td>{{ title }}</td>
+      <td>{% if can('clients.compare') %}<a href="{{ url_for('across.rollup', key=key) }}" title="This report across every client">{{ title }}</a>{% else %}{{ title }}{% endif %}</td>
       <td data-label="Default">{{ summary }}</td>
       <td class="row-action" data-label=""><form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}<button class="link">Remove</button></form></td>
     </tr>

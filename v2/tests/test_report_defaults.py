@@ -74,6 +74,7 @@ def test_an_admin_sets_a_default_that_the_page_and_downloads_follow(client, db, 
     # Settings → Report defaults lists it, and removing it opens the report on every row again.
     listing = unescape(client.get("/admin/report-defaults").get_data(as_text=True))
     assert "Mail forwarding" in listing and "1 value left out" in listing
+    assert f'href="/across/{KEY}"' in listing  # the report across every client, where the default applies
     resp = client.post(f"/admin/report-defaults/{KEY}/remove")
     assert resp.headers["Location"].endswith("/admin/report-defaults")
     assert not defaults.query(db, KEY)
