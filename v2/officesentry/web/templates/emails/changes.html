@@ -1,0 +1,20 @@
+{% extends "emails/_layout.html" %}
+{% from "emails/_parts.html" import sev, button with context %}
+{#- A change in a client's tenant or an audit log alert, to the team contacts (alert_email.py). -#}
+{% block preheader %}{{ message.text }}{% endblock %}
+{% block kicker %}{{ 'Change' if message.event == 'activity.changes' else 'Audit log' }}{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 4px;font-size:20px;line-height:1.3;color:#1c1e20;">{{ message.title }}</h1>
+<div style="color:#5a5f64;margin-bottom:12px;">{{ message.text }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for i in message.items %}
+  <tr><td valign="top" width="78" style="padding:9px 0;border-top:1px solid #e0e1df;">{{ sev(i.severity) }}</td>
+    <td valign="top" style="padding:9px 0 9px 8px;border-top:1px solid #e0e1df;">
+      <div style="font-weight:600;color:#1c1e20;word-break:break-word;">{{ i.subject }}</div>
+      <div style="font-size:13px;color:#5a5f64;word-break:break-word;">{{ i.label }} · {{ i.detail }}</div>
+    </td></tr>
+  {% endfor %}
+</table>
+<div style="margin-top:18px;">{{ button(message.link, message.button) }}</div>
+{% endblock %}
+{% block footer %}Office Sentry emails {{ msp_name }}'s team contacts about risky changes in a client's tenant, and what the audit log add-on reads that needs a look, once each. Choose which under Settings → Alerts.{% endblock %}

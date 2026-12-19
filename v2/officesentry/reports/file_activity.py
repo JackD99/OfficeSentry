@@ -21,16 +21,16 @@ from .registry import report
 
 KEY = "files-and-mailboxes"
 DAYS = 30
-MASS_DELETE = 100  # files one person deletes within an hour that make a mass delete
+MASS_DELETE = operations.MASS_DELETE
 HIGH = {
-    "An admin opened someone else's mailbox.",
+    operations.ADMIN_OPENED,
     operations.FORWARDING_SET,
-    "A rule forwards mail.",
-    "The audit log was turned off.",
-    "A mailbox or account was excluded from auditing.",
-    "Mailbox auditing was turned off for the organisation.",
-    "A copy of a mailbox was requested.",
-    "Microsoft found malware in a file.",
+    operations.RULE_FORWARDS_MAIL,
+    operations.AUDIT_OFF,
+    operations.AUDIT_BYPASS,
+    operations.MAILBOX_AUDIT_OFF,
+    operations.MAILBOX_EXPORT,
+    operations.MALWARE,
 }
 TABLES = {  # operations.GROUPS key: (table title, columns, intro)
     "files": (
@@ -90,9 +90,7 @@ def _item(a: events.Activity, cloud: clouds.Cloud):
 
 def _mass_deletes(activities) -> list[tuple[int, str, int]]:
     """(start of the hour, who, files deleted) for each person and hour past ``MASS_DELETE``."""
-    hours: Counter = Counter()
-    for a in operations.deletes(activities):
-        hours[(a.ts - a.ts % 3600, a.actor)] += 1
+    hours = operations.delete_hours(activities)
     return sorted(((h, who, n) for (h, who), n in hours.items() if n >= MASS_DELETE), reverse=True)
 
 

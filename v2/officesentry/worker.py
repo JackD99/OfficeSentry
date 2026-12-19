@@ -29,8 +29,10 @@ import requests
 
 from . import (
     activity_alerts,
+    alert_email,  # noqa: F401 - registers the team contacts' email as an alert destination
     alerts,
     app_setup,
+    audit_alerts,
     clouds,
     findings,
     lifecycle,
@@ -627,6 +629,7 @@ def _execute(conn, run, graph_factory, exchange_factory, alerting, liveness: Liv
             status = execute_run(conn, run, graph_factory, exchange_factory, alerting, feed_factory=feed_factory)
             alerts.after_run(conn, alerting, run["id"], status)
             activity_alerts.after_run(conn, alerting, run["id"], status)
+            audit_alerts.after_run(conn, alerting, run["id"], status)
         finally:
             liveness.end_run()
 

@@ -11,15 +11,18 @@ Sent by the worker when:
     report history, never the files themselves, so only people signed in and granted the tenant can
     open them;
   * a risky change made in a client's tenant, such as someone made a Global Administrator, once each
-    (``activity_alerts.py``, the kinds in ``ACTIVITY_ALERTS`` the admin ticked).
+    (``activity_alerts.py``, the kinds in ``ACTIVITY_ALERTS`` the admin ticked);
+  * with the audit log add-on, mail forwarding set, a mass delete, a mailbox opened by an admin and the rest
+    of ``AUDIT_ALERTS`` the admin ticked, once each (``audit_alerts.py``).
 
 Nothing goes out about a client that is paused or archived, even one paused while its collection ran
 (``alerted_tenant`` reads the tenant again).
 
 Every alert goes out through ``deliver``, to each destination that is set up: the webhook, and any other a
-module adds with ``register`` (a ticketing system, say). Each message says how bad it is (``severity``) and
-carries a ``key`` that stays the same for the same problem, so a destination can update one ticket instead of
-opening another; ``resolves`` marks the message that says it's over.
+module adds with ``register`` (a ticketing system, or the team contacts' email for changes, ``alert_email.py``).
+Each message says how bad it is (``severity``) and carries a ``key`` that stays the same for the same problem,
+so a destination can update one ticket instead of opening another; ``resolves`` marks the message that says
+it's over.
 
 Settings live in the ``settings`` table. The webhook URL (which usually carries
 its own access key) and the optional signing secret are encrypted with the
@@ -46,6 +49,7 @@ from urllib.parse import urlsplit
 import requests
 
 from . import issued, outbound
+from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
 from .crypto import Vault
@@ -65,6 +69,12 @@ ACTIVITY_ALERTS = {
     "security_defaults_off": "Security defaults are turned off",
     "admin_mfa_removed": "A sign-in method is removed from an admin",
 }
+# What the audit log add-on reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
+# add-on is switched on.
+AUDIT_ALERTS = watch.KINDS
+# Alerts about changes and audit records (not findings, failures or reports) that also go to the team contacts by
+# email when the admin ticks it, for a team without a webhook.
+EMAILED = ("activity.changes", "audit.activity")
 DEFAULTS = {
     "alerts.enabled": "0",
     "alerts.format": "teams",
@@ -76,6 +86,10 @@ DEFAULTS = {
     "alerts.on_reports": "0",
     # Comma-separated ACTIVITY_ALERTS keys; empty sends none.
     "alerts.activity": ",".join(ACTIVITY_ALERTS),
+    # Comma-separated AUDIT_ALERTS keys; empty sends none.
+    "alerts.audit": ",".join(k for k in AUDIT_ALERTS if k not in watch.OFF_BY_DEFAULT),
+    # "1": the EMAILED alerts also go to the team contacts by email (alert_email.py).
+    "alerts.email": "0",
     # Problems with Office Sentry itself (system_alerts.py), by email to the team contacts and here.
     "alerts.system": "1",
 }
@@ -162,6 +176,11 @@ def save_settings(conn, values: dict) -> None:
 def activity_kinds(s: dict) -> set[str]:
     """The changes in a client's tenant the admin chose to be alerted about."""
     return {k for k in (s.get("alerts.activity") or "").split(",") if k in ACTIVITY_ALERTS}
+
+
+def audit_kinds(s: dict) -> set[str]:
+    """What the audit log add-on reads that the admin chose to be alerted about."""
+    return {k for k in (s.get("alerts.audit") or "").split(",") if k in AUDIT_ALERTS}
 
 
 def url_problem(url: str) -> str | None:

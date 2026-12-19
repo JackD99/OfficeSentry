@@ -30,6 +30,10 @@ alert on *Settings › Alerts*: each alert goes to every place that's set up.
 Which alerts exist at all is still set on *Settings › Alerts* (the kinds of change in a client's tenant, whether a
 failing collection or Office Sentry's own problems alert). The Autotask page picks which of them make a ticket,
 and the least severe new finding that does.
+<!-- since 2.7.0 -->
+With the audit log add-on on, its alerts (forwarding, mass deletes, mailboxes opened by an admin and the rest) can
+make tickets too: tick *Files and mailbox alerts from the audit log add-on*.
+<!-- /since -->
 
 ## Setting it up
 

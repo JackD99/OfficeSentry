@@ -542,9 +542,17 @@ class Activity:
         return _iso(self.ts)
 
 
-def add_activity(base: Path, key: int, kept: Iterable[Activity], counts: Iterable[tuple], batch: str) -> Added:
+def add_activity(
+    base: Path,
+    key: int,
+    kept: Iterable[Activity],
+    counts: Iterable[tuple],
+    batch: str,
+    noted: Callable[[Activity], None] | None = None,
+) -> Added:
     """Store one batch's kept records, and its counted sync traffic ``(day, actor, operation, n)`` in place of
-    whatever was counted for ``batch`` before, so a batch read twice is counted once."""
+    whatever was counted for ``batch`` before, so a batch read twice is counted once. ``noted`` is called with
+    each record stored for the first time (``auditlog/watch.py`` picks what to alert on from them)."""
     added = Added()
     by_month: dict[str, list[Activity]] = {}
     for a in kept:
@@ -560,7 +568,7 @@ def add_activity(base: Path, key: int, kept: Iterable[Activity], counts: Iterabl
             label = _Labels(db, key)
             for a in by_month.get(month, []):
                 detail = zlib.compress(json.dumps(a.record or {}, separators=(",", ":"), sort_keys=True).encode(), 6)
-                added.new += db.execute(
+                fresh = db.execute(
                     "INSERT OR IGNORE INTO activity VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         key,
@@ -576,6 +584,9 @@ def add_activity(base: Path, key: int, kept: Iterable[Activity], counts: Iterabl
                         detail,
                     ),
                 ).rowcount
+                added.new += fresh
+                if fresh and noted is not None:
+                    noted(a)
             db.execute("DELETE FROM activity_count WHERE tenant = ? AND batch = ?", (key, batch))
             for day, actor, operation, n in counted.get(month, []):
                 db.execute(

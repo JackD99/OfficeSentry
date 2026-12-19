@@ -129,6 +129,13 @@ give the past through the feed: the report fills from the day the feed started.
 - **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did
   to their mailbox.
 - **The client's Activity history page** says how many records are kept and where the add-on is up to.
+<!-- since 2.7.0 -->
+- **Alerts**, under *Settings → Alerts*, "Files and mailboxes": a Teams, Slack or webhook post, an Autotask
+  ticket or an email to your team contacts when the records show mail forwarding set or a rule that forwards
+  or deletes mail, a mass delete, an admin opening someone else's mailbox, auditing turned off, a mailbox
+  export, malware or (if you tick it) an Anyone link. Each is posted once, by the collection that first reads
+  it; a mailbox an admin keeps opening is posted again only after a day without.
+<!-- /since -->
 
 The records are read every night, with the rest of the client's collection. Microsoft keeps them in the
 feed for 7 days; if a client isn't collected for longer than that, or its first collection comes more than 7
