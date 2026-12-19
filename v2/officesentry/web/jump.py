@@ -217,6 +217,7 @@ PAGES: tuple[Page, ...] = (
     Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),
     Page("branding.settings", "Branding", "logo colours msp name report footer support contact favicon", EMAIL),
     Page("reports.prices", "Licence prices", "cost money currency sku", EMAIL),
+    Page("views.defaults_page", "Report defaults", "team default saved view columns filters", EMAIL),
     Page("email.settings", "Email delivery", "smtp mail send graph sender from", EMAIL),
     Page("alerts.settings", "Alerts", "teams slack webhook notifications", EMAIL),
     Page("autotask.settings", "Autotask PSA", "tickets ticketing psa datto kaseya companies", EMAIL),
