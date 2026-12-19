@@ -23,13 +23,11 @@ a HIPAA evidence pack. 2.6.2 brought Compare and inspect, with Previous UI still
 
 ## Now
 
-2.6.2 is the current release. Reporting-trust fixes for 2.6.3 are merged on `main`
+2.6.3 is the current release. It brought the reporting-trust fixes
 ([#261](https://github.com/JackD99/OfficeSentry/pull/261)): a partial collection is not a
 pass, incomplete evidence is not an A, figures stay with the run that produced them,
 across-client exports filter before they cap, and unpriced licence waste is not shown as
-zero. The 2.6.3 release pull request
-([#262](https://github.com/JackD99/OfficeSentry/pull/262)) has merged. The 2.6.3 tag is
-still waiting.
+zero.
 
 ## Next
 
