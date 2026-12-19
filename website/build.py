@@ -324,69 +324,49 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.6.1",
-        "title": "Trim any report, check a prospect, and alerts from the audit log",  # the band's heading
+        "version": "2.6.2",
+        "title": "Compare your clients, then inspect one",  # the band's heading
         # a sentence under it
-        "summary": "Leave rows and tables out of any report and give each one a team default, check a company "
-        "before it's a client, hear about forwarding and mass deletes from the audit log, and show times the way "
-        "your clients read them.",
-        "chip": "Report controls, prospects and audit alerts",  # a few words for the link at the top of the page
+        "summary": "A new layout for the staff portal: a short menu across the top, and pages that compare a list "
+        "and open the one you pick beside it. Prefer the layout you know? It's one click away.",
+        "chip": "A new layout: compare and inspect",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "table",
-                "title": "Trim any report before it goes out",
-                "text": "Leave a value's rows out, keep the first 10, 25, 50 or 100 rows, or leave a whole table "
-                "out. The PDF, spreadsheet, saved views and scheduled emails follow what's on screen.",
+                "icon": "review",
+                "title": "Compare, then inspect",
+                "text": "Clients, Today, connection health and MFA coverage list everything side by side, and the "
+                "one you select opens beside the list with its findings, collection health and review PDF.",
                 "href": "/docs/reference/#reports",
-                "link": "Reports",
+                "link": "Clients",
             },
             {
-                "icon": "review",
-                "title": "A team default for each report",
-                "text": "Make the view on screen the one a report opens on for everyone, on every client, and its "
-                "downloads and scheduled spreadsheets follow it. Settings lists every default in one place.",
+                "icon": "table",
+                "title": "Any report across every client",
+                "text": "Pick a report on Clients and compare its figures for every client at once; Full comparison "
+                "shows every column, and Download table takes it with you.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "search",
-                "title": "Check a prospect",
-                "text": "Type a company's domain and see whether it's on Microsoft 365, how its people sign in and "
-                "how well its email is protected, from public records only, with a branded PDF for the sales "
-                "meeting.",
+                "title": "A short menu across the top",
+                "text": "Today, Clients, Reports and Month-end are always in reach, with search on every page.",
                 "href": "/docs/reference/#reports",
-                "link": "Check a prospect",
+                "link": "Reports",
             },
             {
-                "icon": "alert",
-                "title": "Alerts from the audit log",
-                "text": "With the audit log add-on on, a post or a ticket when mail forwarding is set, someone "
-                "deletes 100 files in an hour, an admin opens someone else's mailbox or a mailbox is exported.",
-                "href": "/docs/audit-log-addon/",
-                "link": "Audit log add-on",
-            },
-            {
-                "icon": "history",
-                "title": "Your time zone and date style",
-                "text": "Pages, emails and client reports show times in your time zone, and dates as 16 Oct 2026, "
-                "Oct 16, 2026 or 2026-10-16.",
+                "icon": "update",
+                "title": "Keep the layout you know",
+                "text": "Choose Previous UI on your Account page or from the account menu. It's kept in that browser, "
+                "and your light or dark and colour stay as they are.",
                 "href": "/docs/reference/#reports",
-                "link": "Dates and times",
-            },
-            {
-                "icon": "shield",
-                "title": "HIPAA Security Rule evidence",
-                "text": "For US healthcare clients: the safeguards Microsoft 365 can show, judged from the data and "
-                "marked required or addressable, with text to complete for the rest.",
-                "href": "/docs/how-to/cyber-essentials/",
-                "link": "Evidence packs",
+                "link": "Reports",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "changes and audit log alerts by email to your team, for teams without Teams or Slack",
-            "a sturdier typeface and quieter tables in the staff portal",
-            "pages that lead with their answer in a plain sentence",
-            "search for HIPAA, SOC 2 or ISO 27001 to find the evidence packs",
+            "Harbour, a calmer default colour, with Ink still offered",
+            "client search that matches words in any order",
+            "this website in the same look, with a menu for phones",
         ],
     },
 ]
