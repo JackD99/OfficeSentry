@@ -28,7 +28,8 @@ a HIPAA evidence pack. 2.6.2 brought Compare and inspect, with Previous UI still
 pass, incomplete evidence is not an A, figures stay with the run that produced them,
 across-client exports filter before they cap, and unpriced licence waste is not shown as
 zero. The 2.6.3 release pull request
-([#262](https://github.com/JackD99/OfficeSentry/pull/262)) is open. 2.6.3 is not tagged yet.
+([#262](https://github.com/JackD99/OfficeSentry/pull/262)) has merged. The 2.6.3 tag is
+still waiting.
 
 ## Next
 
