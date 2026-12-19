@@ -15,6 +15,7 @@ from ..permissions import SUMMARY_CAPABILITY, area_capability
 from ..reports import (
     branding,
     data_reports,
+    defaults,
     designs,
     evidence_answers,
     export,
@@ -384,13 +385,18 @@ def data_report(tenant_id: int, key: str):
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     report = data_reports.build(g.db, t, key, as_of=day.as_of)
-    view = views.View.parse(request.args)
+    chosen = defaults.chosen(g.db, key, request.args)
+    view = chosen.view
     saved = g.db.execute(
         "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
         (g.user["id"], key),
     ).fetchall()
     # A past day stays in every link the tables make (filters, sorting, the rows behind a figure).
-    path = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
+    base = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
+    # With a team default, the tables' own links say "not the default", so taking the last filter off shows
+    # every row; downloads name the view shown, or that it's every row.
+    off = f"{defaults.OFF}=off" if chosen.default else ""
+    path = base + (("&" if "?" in base else "?") + off if off else "")
     return render_template(
         "data_report.html",
         tenant=t,
@@ -399,10 +405,12 @@ def data_report(tenant_id: int, key: str):
         group=active,
         tables=views.table_views(report, view, path),
         view_query=view.query(),
+        download_query=view.query() or off,
+        team_default=chosen,
         links=views.headline_links(report, path),
         saved=saved,
         day=day,
-        base=path,
+        base=base,
         day_query=f"on={day.on.isoformat()}" if day.on else "",
         price_note=_price_note(t, key),
     )
@@ -418,8 +426,9 @@ def _price_note(t, key: str) -> str:
 
 
 def _viewed(report):
-    """The report with the table view in the query string applied, for a download that matches the page."""
-    return views.apply(report, views.View.parse(request.args))
+    """The report with the view the page shows applied (the link's own, else the team default), for a download
+    that matches the page."""
+    return views.apply(report, defaults.chosen(g.db, report.key, request.args).view)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -715,7 +724,8 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
         ).fetchall()
         current = [f for f in open_rows if not findings_report.is_accepted(f, report.generated_at)]
         findings_report.handed_to_you(report, _handed_to_me(current))
-    report = views.apply(report, views.View.parse(request.args))
+    view = views.View.parse(request.args)
+    report = views.apply(report, view.with_every_table() if ext == "csv" else view)
     name = tables.filename(report.key, t["name"])
     if ext == "csv":
         index = request.args.get("section", 1, type=int)

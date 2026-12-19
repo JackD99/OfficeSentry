@@ -164,6 +164,11 @@ in a file or an email. Every client, with the add-on or not, is also checked for
 57 detail reports across identity, email, files and Teams, devices and licences. Every table can be filtered by its
 values (or by age, for dates), sorted and have columns hidden; the view can be saved and reused on any client, and
 the PDF, XLSX and CSV downloads contain exactly the rows shown. Every headline figure opens the rows behind it.
+<!-- since 2.7.0 -->
+Trim a long report before it goes to a client: leave out the rows with a value you don't need, keep only the first 10,
+25, 50 or 100 rows in the order you sorted, or leave a whole table out. Make the view the team's default and the report
+opens that way for every client.
+<!-- /since -->
 Star the reports you use most and they list first on every client, and *Switch client* starts with the clients you
 opened last.
 
