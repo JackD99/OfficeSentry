@@ -206,7 +206,7 @@ def test_every_control_links_a_real_report():
             assert not c.report or c.report in REPORTS, (s.key, c.key, c.report)
 
 
-NEW = ("iasme-cyber-assurance", "iso-27001", "uk-gdpr", "cis-m365", "nist-csf", "soc2", "essential-eight")
+NEW = ("iasme-cyber-assurance", "iso-27001", "uk-gdpr", "cis-m365", "nist-csf", "soc2", "essential-eight", "hipaa")
 
 
 def test_frameworks_list_the_most_asked_for_first():
@@ -254,3 +254,20 @@ def test_new_scheme_pages_and_downloads(client, db, two_tenants):
             assert client.get(f"/tenants/{alpha}/evidence/{key}.{ext}").status_code == 200, (key, ext)
     text = client.get(f"/tenants/{alpha}/evidence/iso-27001.txt").get_data(as_text=True)
     assert "8.5" in text and "Secure authentication" in text
+
+
+def test_hipaa_says_which_safeguards_are_required_and_judges_the_technical_ones(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    assert [s.key for s in dict(schemes.grouped())["Data protection"]] == ["uk-gdpr", "hipaa"]
+    scheme = schemes.SCHEMES["hipaa"]
+    assert not scheme.strict  # an addressable specification can be met another way
+    assert [t.key for t in scheme.themes] == ["administrative", "physical", "technical"]
+    for c in scheme.controls:
+        assert c.ref.startswith("164.3"), c.key
+        assert c.requirement.endswith(" Required.") or "Addressable" in c.requirement, c.key
+    r = _assess(db, alpha, "hipaa")
+    technical = [c for c in r.controls if c.control.key in ("authentication", "audit_controls", "encryption_at_rest")]
+    assert all(c.verdict in (PASS, FAIL, PARTLY, UNKNOWN) for c in technical)
+    assert r.by_key["authentication"].figures  # MFA figures to quote
+    assert r.by_key["training"].verdict == MANUAL

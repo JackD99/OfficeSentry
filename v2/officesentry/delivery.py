@@ -57,6 +57,7 @@ from .reports import (
     schemes_cyber_essentials,  # noqa: F401
     schemes_essential_eight,  # noqa: F401
     schemes_forms,  # noqa: F401
+    schemes_hipaa,  # noqa: F401
     schemes_iasme,  # noqa: F401
     schemes_iso27001,  # noqa: F401
     schemes_nist_csf,  # noqa: F401

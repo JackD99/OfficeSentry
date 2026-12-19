@@ -390,6 +390,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   governance and data protection answers to complete, as are the **CIS
   Microsoft 365 benchmark**, **NIST CSF 2.0**, **SOC 2** and the
   **Essential Eight**.
+<!-- since 2.7.0 -->
+- **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
+  protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that
+  Microsoft 365 speaks to, judged from the data (activity review, leavers,
+  access, malware, log-in monitoring, workstations, unique accounts,
+  encryption, audit controls, integrity, authentication and transmission),
+  each marked required or addressable, with the risk analysis, training,
+  incident and contingency plans, facilities and business associate
+  agreements as text to complete. Not strict: an addressable specification
+  can be met another way.
+<!-- /since -->
 - **Recommended projects** (`/projects` and `/tenants/<id>/projects`, for roles
   with *Recommended projects*): each client's failing checks and missing
   licences grouped into the projects that fix them (Identity and Conditional
