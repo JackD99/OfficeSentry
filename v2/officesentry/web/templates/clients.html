@@ -7,6 +7,16 @@
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
 {% set review = key == 'review' %}
+{# Detail reports supply their own headlines or table counts. Only summaries use the curated sets. #}
+{% set detail = rollup.tenant_link == 'data' %}
+{% set figures = rollup|figure_columns %}
+{% set compare_keys = ('secure_score.pct', 'mfa.registered_pct', 'waste') %}
+{% set inspect_keys = ('secure_score.pct', 'mfa.registered_pct', 'admins.privileged_principals', 'users.licensed', 'stale', 'waste') %}
+{% set compare_columns = columns if detail else columns|selectattr('key', 'in', compare_keys)|list %}
+{% set inspect_columns = columns if detail else columns|selectattr('key', 'in', inspect_keys)|list %}
+{% macro compare_class(c) -%}
+{% if not detail %}num col-wide{% elif c.kind in ('num', 'pct', 'money') or c.key in figures %}num{% endif %}
+{%- endmacro %}
 {#- Each client's grade (grades.py) beside its name on the Clients page itself, for someone who sees findings on
     that client; in the Client cell, since a column of its own doesn't fit a laptop beside the review's figures. -#}
 {% set shown_grades = grade_rows if review and grade_rows is defined and grade_rows else none %}
@@ -70,7 +80,7 @@
   <div class="inspect-group">
     <h3>Other figures</h3>
     <div class="inspect-facts">
-      {% for c in columns if c.key in ('secure_score.pct', 'mfa.registered_pct', 'admins.privileged_principals', 'users.licensed', 'stale', 'waste') %}
+      {% for c in inspect_columns %}
         {% if can(cell_capability[c.key], t.id) %}<div><span>{{ c.label }}</span><strong>{% if row.values.get(c.key) is none %}–{% else %}{{ cell(row, c) }}{% endif %}</strong></div>{% endif %}
       {% endfor %}
     </div>
@@ -135,7 +145,6 @@
 {% endif %}
 
 {% set reviews = review and sec %}
-{% set compare_keys = ['secure_score.pct', 'mfa.registered_pct', 'waste'] %}
 <div class="card flush" data-compare>
   <div class="card-head toolbar">
     <div>
@@ -153,11 +162,11 @@
   {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Coloured counts') }}{% endif %}
   <div class="compare-layout">
     <div class="compare-main table-scroll">
-      <table class="compare-table" id="compare-table">
+      <table class="compare-table{{ ' stack-sm' if detail }}" id="compare-table">
         <thead><tr>
           <th>Client</th>
           {% if columns|selectattr('key', 'equalto', 'open')|list %}<th class="num">Critical</th><th class="num">High</th>{% endif %}
-          {% for c in columns if c.key in compare_keys %}<th class="num col-wide">{{ c.label }}</th>{% endfor %}
+          {% for c in compare_columns %}<th class="{{ compare_class(c) }}"{% if c.hint %} title="{{ c.hint }}"{% endif %}>{{ c.label }}</th>{% endfor %}
           <th><span class="sr-only">Inspect</span></th>
         </tr></thead>
         <tbody>
@@ -173,8 +182,8 @@
           <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('critical') or 0 }}{% endif %}</td>
           <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('high') or 0 }}{% endif %}</td>
           {% endif %}
-          {% for c in columns if c.key in compare_keys %}
-          <td class="num col-wide">{% if not can(cell_capability[c.key], t.id) %}–{% else %}{{ cell(row, c) }}{% endif %}</td>
+          {% for c in compare_columns %}
+          <td class="{{ compare_class(c) }}" data-label="{{ c.label }}">{% if not can(cell_capability[c.key], t.id) %}–{% else %}{{ cell(row, c) }}{% endif %}</td>
           {% endfor %}
           <td><button type="button" class="btn sm ghost pick" data-pick="{{ t.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ t.name }}</span></button></td>
         </tr>
@@ -187,8 +196,8 @@
           <td class="num">{% set v = total.values.get('open') %}{{ v.get('critical') if v else '–' }}</td>
           <td class="num">{% set v = total.values.get('open') %}{{ v.get('high') if v else '–' }}</td>
           {% endif %}
-          {% for c in columns if c.key in compare_keys %}
-          <td class="num col-wide">{% set v = total.values.get(c.key) %}{% if v is none %}–{% else %}{{ cell(total, c) }}{% endif %}</td>
+          {% for c in compare_columns %}
+          <td class="{{ compare_class(c) }}" data-label="{{ c.label }}">{% set v = total.values.get(c.key) %}{% if v is none %}–{% else %}{{ cell(total, c) }}{% endif %}</td>
           {% endfor %}
           <td></td>
         </tr></tfoot>
@@ -205,7 +214,6 @@
 <details class="card flush full-comparison">
   <summary class="card-head"><h2>Full comparison</h2></summary>
   <div class="table-scroll{{ ' tall' if rollup.rows|length > 12 }}"{% if rollup.scrolls %} data-scrolls="{{ rollup.scrolls }}"{% endif %}>
-  {% set figures = rollup|figure_columns %}
   <table class="stack-sm sortable" id="rollup-table">
     <thead><tr>
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
