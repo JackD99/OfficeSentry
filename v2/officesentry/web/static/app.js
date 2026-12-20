@@ -207,12 +207,12 @@
     if (head && head.classList.contains('pinned')) head.classList.toggle('stuck', head.getBoundingClientRect().top <= top + 0.5);
   }
   function picker() {
-    var list = document.querySelector('.picker-list');
+    var list = document.getElementById('report-list');
     var open = list && list.querySelector('a[aria-current]');
-    if (open && list.scrollHeight > list.clientHeight) {
-      var below = Math.round(open.offsetTop - list.offsetTop - list.clientHeight / 3);
-      if (below > 0) list.scrollTop = below;
-    }
+    if (!open) return;
+    // Only when the open report is out of sight: the list's top, with the summaries, otherwise stays in view.
+    var box = list.getBoundingClientRect(), item = open.getBoundingClientRect();
+    if (item.bottom > box.bottom) list.scrollTop += Math.round(item.top - box.top - list.clientHeight / 3);
   }
   function start() {
     head = document.querySelector('.tenant-head[data-pin]');
@@ -223,6 +223,14 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { measure(); picker(); });
   }
   window.officeSentryHead = start;
+  // The All reports menu is closed as the page loads, so its list is measured as it opens: it reaches down
+  // to the foot of the window (and scrolls inside), however far down the page the menu opens.
+  document.addEventListener('toggle', function (e) {
+    if (e.target.id !== 'report-switch' || !e.target.open) return;
+    var list = document.getElementById('report-list');
+    if (list) list.style.maxHeight = Math.max(240, Math.floor(window.innerHeight - list.getBoundingClientRect().top - 16)) + 'px';
+    picker();
+  }, true);
   var ticking = false;
   window.addEventListener('scroll', function () {
     if (ticking) return;

@@ -885,8 +885,19 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .picker-search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--decor); pointer-events: none; }
 .picker-search input[type=search] { margin: 0; padding: 6px 10px 6px 31px; font-size: var(--fs-sm); }
 .picker-list { margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
-.report-panel .picker-list { columns: 4 200px; column-gap: var(--space-5); max-height: min(68vh, 620px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.report-panel .report-group { break-inside: avoid; padding-bottom: var(--space-2); }
+/* The list scrolls; the groups inside it flow down balanced columns. Columns on the scrolling box itself
+   would add columns to the side once the groups outgrow its height. */
+.report-panel .picker-list { max-height: min(72vh, 760px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.report-panel .picker-cols { columns: 4 200px; column-gap: var(--space-5); }
+/* Summaries, custom reports, favourites and saved views are short: a line each across the top, so the
+   report areas under them fill even columns. */
+.report-panel .report-group.lead { column-span: all; display: flex; align-items: baseline; gap: var(--space-3); padding-bottom: 0; }
+.report-panel .report-group.lead:not(:has(+ .report-group.lead)) { margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.report-panel .report-group.lead .picker-label { flex: none; width: 9.5rem; border: 0; padding-bottom: 0; }
+.report-panel .report-group.lead ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); min-width: 0; }
+.report-panel .report-group { break-inside: avoid; padding-bottom: var(--space-4); }
+/* No margin above a group's name: a column starting after a break drops it, and the first column wouldn't. */
+.report-panel .picker-cols .picker-label { margin-top: 0; }
 .picker-list ul { list-style: none; margin: 0; padding: 0; }
 .picker-label { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); }
 .picker-list .report-group li a { display: block; padding: 4px var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }

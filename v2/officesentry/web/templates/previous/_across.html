@@ -69,9 +69,9 @@
         {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
         <input id="report-find" type="search" placeholder="Find a report" autocomplete="off" maxlength="100" data-report-search="report-list">
       </div>
-      <div class="picker-list" id="report-list">
+      <div class="picker-list" id="report-list"><div class="picker-cols">
         {% if summaries %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-summaries">Summaries</p>
           <ul aria-labelledby="picker-summaries">
             {% for k, title, href, tip in summaries %}<li data-name="{{ (title ~ ' ' ~ tip)|lower }}"><a href="{{ href }}" title="{{ tip }}"{% if k == key %} aria-current="page"{% endif %}>{{ title }}</a></li>
@@ -88,7 +88,7 @@
           </ul>
         </div>
         {% endfor %}
-      </div>
+      </div></div>
       <p class="no-match" hidden>No report matches. The <a href="{{ url_for('reports.overview') }}">Reports page</a> searches by job too.</p>
     </div>
   </details>
