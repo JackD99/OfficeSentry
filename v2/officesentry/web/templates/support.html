@@ -22,7 +22,7 @@
     <div class="value">{{ '{:,}'.format(errors) }}</div><div class="foot">last 24 hours, portal and worker</div></div>
   <div class="tile tone-{{ 'warn' if figures.failed_runs else 'ok' }}"><div class="label"><span class="dot {{ 'warn' if figures.failed_runs else 'ok' }}"></span>Failed collections</div>
     <div class="value">{{ '{:,}'.format(figures.failed_runs) }}</div><div class="foot">last {{ failure_days }} days{% if figures.failed_tasks %}, and {{ figures.failed_tasks|plural('failed task') }}{% endif %}</div></div>
-  <div class="tile"><div class="label">Log kept</div><div class="value">{{ '{:,}'.format(log_kb) }} <span class="unit">KB</span></div><div class="foot">{{ log_dir }}</div></div>
+  <div class="tile"><div class="label">Log kept</div><div class="value">{{ '{:,}'.format(log_kb) }} <span class="unit">KB</span></div><div class="foot">{{ log_dir|wrappable }}</div></div>
 </div>
 
 <div class="grid-main">

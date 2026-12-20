@@ -1,0 +1,206 @@
+{% from "_macros.html" import icon, csrf with context %}
+<!doctype html>
+{#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
+<html lang="en" data-design="previous"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% filter page_title %}{% block title %}Office Sentry{% endblock %}{% endfilter %}</title>
+  <link rel="icon" href="{{ url_for('branding.logo', v=brand.version) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css') }}">
+  {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
+  {#- The menu folded to its icons stays folded (app.js), set before the page draws so it doesn't jump. -#}
+  <script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>
+  {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">{% endif %}
+  {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
+</head>
+<body{% if not brand.is_default %} class="branded"{% endif %}>
+{#- Admin settings: one sidebar entry, and on each settings page a row of its four areas with the open
+    area's pages under it, as a client's tabs have. Each page is (endpoint, label, other endpoints that
+    belong to the page, the capability that opens it; '' means any staff role). -#}
+{% set SETTINGS_GROUPS = [
+  ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
+               ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
+               ('admin.connections', 'App connection', ['audit_addon.settings'], 'settings.manage')]),
+  ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
+                         ('views.defaults_page', 'Report defaults', [], 'settings.manage'),
+                         ('email.settings', 'Email delivery', [], 'settings.manage'), ('alerts.settings', 'Alerts', [], 'settings.manage'),
+                         ('autotask.settings', 'Autotask PSA', [], 'settings.manage')]),
+  ('Team', [('admin.users', 'Users', ['admin.edit_user', 'roles.index', 'roles.edit'], 'users.manage'),
+            ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
+  ('System', [('system.status', 'System status', [], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
+              ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
+] %}
+{% set SETTINGS = [] %}
+{% set SETTINGS_AREAS = [] %}
+{% for area, entries in SETTINGS_GROUPS %}{% set shown = [] %}
+  {%- for entry in entries %}{% if current_user and (not entry[3] or can(entry[3])) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
+  {%- if shown %}{% set _ = SETTINGS_AREAS.append((area, shown)) %}{% endif %}
+{%- endfor %}
+{% set SETTINGS_ENDPOINTS = SETTINGS|map(attribute=0)|list + SETTINGS|map(attribute=2)|sum(start=[]) %}
+{#- The Settings entry shows once there's a settings page beyond the client list. -#}
+{% set SHOW_SETTINGS = current_user and current_user.role != 'client' and SETTINGS|length > 1 %}
+{#- A menu entry is highlighted on its own page and on every page under the paths it owns ("/tenants" owns each
+    client's pages, "/admin" every settings page), so a page added under one later is highlighted without being
+    listed here. A path under one entry that belongs to another (custom reports, at /reporting/designs, are
+    Reports, not Month-end) is named in the first entry's unless. -#}
+{% macro on_path(endpoint, under=(), unless=()) -%}
+{%- set here = namespace(on=request.endpoint == endpoint) -%}
+{%- for prefix in under if request.path == prefix or request.path.startswith(prefix ~ '/') %}{% set here.on = true %}{% endfor -%}
+{%- for prefix in unless if request.path == prefix or request.path.startswith(prefix ~ '/') %}{% set here.on = false %}{% endfor -%}
+{{ 'on' if here.on else '' }}
+{%- endmacro %}
+{#- go: the letter that opens the entry after "g" (static/keys.js). -#}
+{% macro nav_link(endpoint, label, ico, under=(), unless=(), go='') -%}
+<a href="{{ url_for(endpoint) }}"{% if go %} data-go="{{ go }}"{% endif %}{% if on_path(endpoint, under, unless)|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a>
+{%- endmacro %}
+{% macro navigation() -%}
+<nav class="nav" aria-label="Main">
+  {% if current_user.role == 'client' %}
+  {{ nav_link('tenants.dashboard', 'Your reports', 'doc', ('/tenants',)) }}
+  {{ nav_link('reports.overview', 'All reports', 'library', ('/reports',)) }}
+  {% else %}
+  {#- Staff: each entry needs the capability its page needs (web/access.py), so the menu only offers what opens. -#}
+  {% set across = can('clients.compare') %}
+  {#- The jump box (jump.js) opens from this box: "/", Ctrl+K and ⌘K open it too. Without script the box
+      is the search form (/search), and folded, a link to it. -#}
+  {% if across %}
+  <form method="get" action="{{ url_for('search.index') }}" class="nav-search" role="search">
+    <label>{{ icon('search') }}<span class="sr-only">Search all clients</span>
+      <input type="search" name="q" placeholder="Search all clients" autocomplete="off" maxlength="200"{% if request.endpoint == 'search.index' %} value="{{ request.args.get('q', '') }}"{% endif %}></label>
+  </form>
+  <a class="nav-search-link" href="{{ url_for('search.index') }}">{{ icon('search') }}<span>Search all clients</span></a>
+  {% endif %}
+  <button type="button" class="nav-search-btn" data-jump-open hidden aria-keyshortcuts="/ Control+K Meta+K">{{ icon('search') }}<span>{{ 'Search all clients' if across else 'Search' }}</span><kbd aria-hidden="true">/</kbd></button>
+  {% if across %}{{ nav_link('home.index', 'Home', 'home', ('/today', '/clients'), go='h') }}{% endif %}
+  {#- Clients: the Clients page (/) and the report it swaps to for every client (/across), every client's pages,
+      runs, schedules, alerts and search results. -#}
+  {{ nav_link('tenants.dashboard', 'Clients', 'tenants', ('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), go='c') }}
+  {{ nav_link('reports.overview', 'Reports', 'library', ('/reports', '/reporting/designs'), go='r') }}
+  {% if across and can('reports.changes') %}{{ nav_link('across.changes', 'What changed', 'clock', ('/changes',), go='w') }}{% endif %}
+  {% if across and can('reports.tenant') %}{{ nav_link('upcoming.index', 'Coming up', 'calendar', ('/upcoming',), go='u') }}{% endif %}
+  {% if can('emails.view') %}{{ nav_link('email.overview', 'Email reports', 'send', ('/emails',), go='e') }}{% endif %}
+  {% if can('month_end.review') %}{{ nav_link('reporting.index', 'Month-end', 'check', ('/reporting',), unless=('/reporting/designs',), go='m') }}{% endif %}
+  {% if across and can('projects.view') %}{{ nav_link('projects.index', 'Projects', 'projects', ('/projects',), go='p') }}{% endif %}
+  {% endif %}
+  {% if SHOW_SETTINGS %}
+  <a href="{{ url_for(SETTINGS[0][0]) }}" data-go="s"{% if on_path(SETTINGS[0][0], ('/admin',))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span></a>
+  {% endif %}
+</nav>
+{%- endmacro %}
+{% macro account() -%}
+{% if public_demo %}
+<div class="account">
+  <span class="name">Demo visitor</span>
+  <span class="role">Second line · read-only</span>
+  <div class="links"><a href="{{ url_for('auth.account') }}">{{ icon('person', 'fold-icon') }}<span>Account</span></a></div>
+</div>
+{% else %}
+<div class="account">
+  <span class="name">{{ current_user.username }}</span>
+  <span class="role">{{ current_role.name if current_role else current_user.role }}</span>
+  <div class="links">
+    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
+{% macro flashes() -%}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{#- An icon as well as the colour says which kind of message it is. -#}
+{% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ icon({'success': 'check', 'error': 'alert', 'warning': 'alert'}.get(category, 'info')) }}<span>{{ message }}</span></div>{% endfor %}
+{% endwith %}
+{%- endmacro %}
+{#- The MSP's logo, or the shield and its name (Office Sentry until branding is set up). -#}
+{% macro brand_mark(link=true) -%}
+{% if link %}<a class="brand" href="{{ url_for('home.index') if current_user else url_for('auth.login') }}">{% else %}<span class="brand">{% endif %}
+{%- if brand.logo %}<span class="logo-chip"><img src="{{ url_for('branding.logo', v=brand.version) }}" alt="{{ brand.display_name }}"></span><span class="logo fold-logo">{{ icon('logo') }}</span>
+{%- else %}<span class="logo">{{ icon('logo') }}</span>{{ brand.display_name }}{% endif %}{% if link %}</a>{% else %}</span>{% endif %}
+{%- endmacro %}
+{#- Signed-in pages say which version is running, for support and after an update; the sign-in page doesn't. -#}
+{% macro powered_by(version=false) -%}
+{% if version %}<p class="powered-by">{% if brand.name or brand.logo %}Powered by {% endif %}Office Sentry <span class="app-version">{{ app_version }}</span>
+  {%- if update_available %}<a class="update-note" href="{{ url_for('updates.index') }}">{{ update_available.version }} is available</a>{% endif %}</p>
+{%- elif brand.name or brand.logo %}<p class="powered-by">Powered by Office Sentry</p>{% endif %}
+{%- endmacro %}
+
+{% if current_user %}
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+  <aside class="sidebar" aria-label="Menu and account">
+    {{ brand_mark() }}
+    {{ navigation() }}
+    <div class="spacer"></div>
+    <button type="button" class="menu-fold" data-fold>{{ icon('fold') }}<span>Fold the menu</span></button>
+    {{ account() }}
+    {{ powered_by(version=true) }}
+  </aside>
+  <div class="content">
+    <details class="mobile-bar">
+      <summary>{{ brand_mark(link=false) }}<span>{{ icon('menu') }} Menu</span><span>{{ icon('close') }} Close</span></summary>
+      {{ navigation() }}
+      {{ account() }}
+      {{ powered_by(version=true) }}
+    </details>
+    {% if public_demo %}{% include "_demo_bar.html" %}{% endif %}
+    <main id="main" tabindex="-1">
+      {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
+        Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}
+      {% for e in expiring_certificates %}<div class="callout {{ e.tone }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ e.headline }}</strong>
+        {{ e.consequence }}</span>{% if e.kind == 'mail' %}<a class="btn sm" href="{{ url_for('email.settings') }}">Renew it</a>{% elif e.kind == 'sign_in' %}<a class="btn sm" href="{{ url_for('sso.settings_page') }}">{{ 'Finish replacing it' if e.replacing else 'Replace it' }}</a>{% elif e.replacing %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Finish replacing it</a>{% else %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Replace it</a>{% endif %}</div>{% endfor %}
+      {#- Settings pages open like a client's pages: the heading, the four areas as tabs, and the open
+          area's pages under them. The page's own title is an <h2 class="page-title"> below. -#}
+      {% if SHOW_SETTINGS and request.endpoint in SETTINGS_ENDPOINTS %}
+      <header class="settings-head">
+      <div class="page-head"><div class="head-title"><h1>Settings</h1></div></div>
+      <nav class="settings-nav" aria-label="Settings">
+        {%- set here = namespace(pages=[]) %}
+        <div class="tabs">
+          {%- for area, entries in SETTINGS_AREAS %}{% set open = namespace(on=false) %}
+          {%- for endpoint, label, more, cap in entries %}{% if request.endpoint == endpoint or request.endpoint in more %}{% set open.on = true %}{% endif %}{% endfor %}
+          {%- set open = open.on %}{% if open %}{% set here.pages = entries %}{% endif %}
+          <a href="{{ url_for(entries[0][0]) }}"{% if open %} class="active" aria-current="{{ 'page' if entries|length == 1 else 'true' }}"{% endif %}>{{ area }}</a>
+          {%- endfor %}
+        </div>
+        {% if here.pages|length > 1 %}<div class="tab-pages">
+          {%- for endpoint, label, more, cap in here.pages %}<a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint or request.endpoint in more %} class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        </div>{% endif %}
+      </nav>
+      </header>
+      {% endif %}
+      {{ flashes() }}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    {{ brand_mark() }}
+    {{ flashes() }}
+    <div class="card">{% block auth %}{% endblock %}</div>
+    {{ powered_by() }}
+  </div>
+</div>
+{% endif %}
+<script nonce="{{ csp_nonce }}">
+  /* Tab bars scroll sideways on phones: show the open tab. */
+  document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+    var bar = a.parentNode;
+    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+  });
+</script>
+<script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% if current_user and current_user.role != 'client' %}
+{% include "_jump.html" %}
+<script src="{{ url_for('static', filename='jump.js') }}" nonce="{{ csp_nonce }}"></script>
+{% include "_keys.html" %}
+<script src="{{ url_for('static', filename='keys.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

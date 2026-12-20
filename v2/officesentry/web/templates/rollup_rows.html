@@ -38,7 +38,7 @@
 {% endif %}
 {% if truncated %}
 <div class="callout warn">{{ icon('alert') }}<div><strong>Only the first {{ '{:,}'.format(max_rows) }} of {{ '{:,}'.format(truncated) }} rows are here.</strong>
-  Filters, sorting and downloads cover these rows. Open each client's own report for the rest.</div></div>
+  Filters and sorting cover every matching row; this page and its downloads keep the first {{ '{:,}'.format(max_rows) }}. Open each client's own report for the rest.</div></div>
 {% endif %}
 {% if data.without %}
 <div class="callout">{{ icon('alert') }}<div><strong>{{ data.without|length|plural('client') }} without data for this report</strong>

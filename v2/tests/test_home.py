@@ -179,8 +179,9 @@ def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants)
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
     assert "Seen before" in page and "still open" in page
-    assert page.index('data-kind="finding"') < page.index("Seen before") < page.index('class="ledger-line seen"')
+    assert page.index('data-kind="finding"') < page.index("Seen before") < page.index("ledger-line seen")
     assert '<time class="when"' in page and 'class="sevtext critical">Critical</span>' in page
+    assert "data-compare" in page and "Open evidence" in page
 
 
 def test_waiting_for_consent_is_on_today(db, two_tenants):
@@ -269,7 +270,8 @@ def test_sidebar_home_link(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    assert '<a href="/home" data-go="h" class="active" aria-current="page">' in page
+    assert '<a href="/today"' in page and 'aria-current="page"' in page
+    assert '<a href="/home" data-go="h"' in page
     assert 'class="brand" href="/home"' in page
 
 
@@ -322,7 +324,7 @@ def test_today_page_remembers_the_last_visit(client, db, two_tenants):
     _finding(db, alpha, "external_forwarding", "critical", age=timedelta(hours=1))
     page = client.get("/today").get_data(as_text=True)
     assert "New since you last looked" in page and "Since you last looked" in page
-    assert page.index('class="sevtext critical"') < page.index("Seen before") < page.index('class="ledger-line seen"')
+    assert page.index('class="sevtext critical"') < page.index("Seen before") < page.index("ledger-line seen")
 
 
 def test_hand_a_finding_line_to_a_colleague(client, db, two_tenants):

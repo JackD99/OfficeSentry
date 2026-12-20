@@ -134,7 +134,7 @@ def _extra_evidence(key: str, snap: TenantSnapshot, now: datetime | None = None)
         out = []
         pct = snap.metric("mfa.registered_pct")
         if pct is not None:
-            out.append(f"{pct:g}% of checked users have registered an MFA method.")
+            out.append(f"{pct:g}% of checked users can do MFA.")
         try:
             cov = coverage.user_coverage(snap)
         except Exception:  # damaged policy or user data: leave this extra line out rather than the whole pack

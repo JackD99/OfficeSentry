@@ -9,9 +9,237 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.7.0] - Unreleased
+## [2.6.5] - 2026-12-20
 
-In progress. What changed is listed here when 2.7.0 is released.
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.4's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Changed
+
+- **Clients looks the same in Compact and Modern**: a one-line guide under the heading, then the report picker,
+  the client group and *Client tools* in one row. With a group picked, the guide says how many of its clients
+  are shown. In Modern the figures sit in cards of their own, two to a row on a phone, where *Client tools*
+  opens from the bottom of the screen.
+- **The selected client is easier to see** in Modern: a bar beside its name and a filled arrow, with its
+  details beside the comparison or, on a phone, below it.
+- **Today and Accounts** lead with their sentence in a marked box, the switch between them shows which one is
+  open, and each figure shows the arrow to the list behind it.
+- **All reports** is one rectangular panel with the reports grouped by area; a long group scrolls inside the
+  panel rather than spilling into extra columns.
+- **Choosing a layout in the public demo**: the banner shows Compact and Modern each with a small picture and a
+  note (Full table, or Compare & inspect), the one in use filled in, and switching keeps the report and filters
+  you're on. *Account → Appearance* describes the two layouts in plainer words.
+- **The website** previews the fictional monthly review beside the demo and install links, switching between
+  its figures and its recommended next steps, and opens the product screenshot full size in a viewer that
+  works with the keyboard. The PDF and the original picture still open without scripts.
+
+### Fixed
+
+- Long site addresses and paths in the monthly review's list of changes wrap on a phone instead of running off
+  the page. Printed and PDF copies are unchanged.
+- In a report compared across clients on a phone, the bar marking the selected client no longer covers the
+  first letter of its name.
+- The figures on Today and Accounts no longer lose their contrast for a moment when the device switches
+  between light and dark.
+
+## [2.6.4] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.3's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made: migration 57 adds each person's saved
+layout to their account. It starts empty, so everyone keeps the layout their browser already uses until they
+save one.
+
+### Changed
+
+- **The two layouts are now called Compact and Modern.** Compact (the side menu and full client table) was
+  Previous UI; Modern (the menu across the top and the client comparison) was Compare and inspect, and stays
+  the default for staff. Pick one with the illustrated choices on *Account → Appearance*, beside light or dark
+  and colour; the account menu no longer has a layout switch. A saved layout follows the person to every
+  browser and device.
+- **The public demo opens in Compact.** Its banner keeps the fictional-data and read-only notes, the layout
+  choice and a link back to the website together, and changing the layout there only changes that browser.
+  The monthly review shortcut follows the client selected in Modern, and the demo's Account page no longer
+  shows account changes or sign-in setup.
+- **The website** leads with a fictional branded monthly review, with a shorter product tour, full-size and
+  phone-sized product views, and the demo and install guide on the first screen. Docs pages have clearer
+  headings, stronger code contrast, scroll areas that work with the keyboard and a contents menu that adapts
+  to the window.
+
+### Fixed
+
+- In Compact on a phone, the menu button is no longer also a link to the home page: it says Menu or Close, and
+  the open menu scrolls when it's taller than the screen.
+- A client's pinned header no longer runs past the page edge on a tablet-sized window, and the log folder on
+  the Support page wraps rather than running off a phone screen.
+
+## [2.6.3] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.2's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Changed
+
+- **Users with MFA** counts the people who can do MFA, as the MFA checks do: someone whose only method the
+  tenant has since turned off no longer counts. The figure, and its change over 4 weeks, may move once after
+  updating. Evidence packs say "can do MFA" in place of "have registered an MFA method".
+- An open critical finding makes a client an E, even when it sits in a part that isn't graded, and the grade's
+  sentence names that part.
+- A monthly review where every check passed but some risks were accepted says so, rather than that every check
+  passed.
+
+### Fixed
+
+- Partial admin-role or MFA collection no longer passes admin checks, resolves open findings, or invents role
+  removals. Month-end shows those clients as not ready, and says why.
+- A client is not graded A, and a strict scheme does not Pass, when required evidence is missing. A Not known
+  override stays Not collected.
+- Figures use the metric from the same collector run. An empty MFA collection does not keep the previous
+  percentage.
+- Across-client exports filter and sort before the 10,000-row cap, and say when results are truncated; a cut
+  CSV starts with a line saying so.
+- Unpriced licence waste is Not priced, not £0. Unread trials are not treated as paid waste.
+- Previous UI's Clients page shows unpriced licence waste as Not priced too.
+
+## [2.6.2] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.1's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Added
+
+- **A choice of layout** for each person: *Compare and inspect* (the new default) or *Previous UI*, the layout
+  from before, on *Account → Appearance* and in the account menu. The choice is kept in that browser, and
+  switching keeps the report, filters and sort you're on. Light or dark and colour stay as they are. The public
+  demo has the same switch on its banner. Client reports, PDFs and emails keep the MSP's branding either way.
+
+### Changed
+
+- **Compare and inspect**, the staff portal's new layout. A short menu across the top (Today, Clients, Reports,
+  Month-end, More and Settings) takes the place of the side menu, and the version now shows in the account menu.
+  Clients, connection health, Today and MFA coverage compare a list, then show the selected item beside it; on
+  Clients that's the client's findings, collection health and review PDF, and picking a report from *All reports*
+  compares that report's figures for every client. *Full comparison* still shows every column. Searching for a
+  client matches its words in any order, and connection health finds every client, not only those on screen.
+- The default colour is now Harbour, in place of Ink. Anyone who picked a colour keeps it, and Ink is still
+  offered.
+- The website (officesentry.co.uk) has the same look, leads with a sample monthly review from fictional demo
+  data, and has a menu for phones.
+
+### Fixed
+
+- Fixed across-client reports showing only client names in Compare clients and an empty Other figures panel.
+  The selected report's figures now appear straight away. Insurance evidence compares In place and Gaps, and lists
+  every control for the selected client.
+- Settings on a phone stacks the connection health table rather than crushing its columns.
+- *Open client* buttons wrap on across-client reports at laptop widths, and on Today and the Copilot report on a
+  phone.
+
+## [2.6.1] - 2026-12-19
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.0's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Added
+
+- **Trimming a report table**: in a table's *Filter*, the eye beside a value leaves its rows out (rather than
+  keeping only them); *Rows* keeps the first 10, 25, 50 or 100 rows in the table's order, for "the 10 biggest
+  mailboxes"; and *Columns → Leave this table out* drops a table, which stays on the page folded with *Put back*.
+  The PDF, XLSX, CSV, saved views, scheduled emails and Every row follow the same view; headline figures still
+  count every row.
+- **Team default views**: someone who can manage settings makes the view on screen a report's default for the
+  whole team from *Views → Make this the team's default*. The report then opens on it for every client, and its
+  downloads, scheduled XLSX attachments and Every row follow it (Every row without the row limit). *Reset* shows
+  every row. *Settings → Report defaults* lists the defaults, opens each report across every client and removes
+  them.
+- **Audit log alerts** (*Settings → Alerts*, "Files and mailboxes", while the audit log add-on is on): a Teams,
+  Slack or webhook post, or an Autotask ticket, when a client's audit records show mail forwarding set or a rule
+  that forwards, copies or deletes mail, someone deleting 100 or more files in an hour, an admin opening someone
+  else's mailbox, auditing turned off or a mailbox left out of it, a mailbox export, malware in a file or, if
+  ticked, an Anyone link. Each is posted once, by the collection that first reads it.
+- **Changes by email**: tick *Email these changes (and alerts) to the team contacts too* and risky changes in a
+  client's tenant and audit log alerts also go to your team contacts, one email per client per collection, for
+  teams without Teams or Slack.
+- **Check a prospect** (from the Clients and Projects pages, for whoever can update projects): type a company's
+  domain and see whether it's on Microsoft 365, how its people sign in and how well its email is protected
+  (SPF, DMARC, DKIM, MTA-STS and TLS reporting), from public DNS and Microsoft's public sign-in pages only. The
+  page leads with a verdict and what to raise, says why each point matters and what you'd do, and a branded
+  two-page PDF goes to the sales meeting. Nothing is read from the prospect's tenant.
+- **Dates and times** (*Settings → Branding*): the time zone times are shown in on pages, in emails and in client
+  reports, with its abbreviation (14:37 GMT), and the date style: 16 Oct 2026 with a 24-hour clock, Oct 16, 2026
+  with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the server's `OFFICESENTRY_TIMEZONE`, so
+  nothing changes on updating. Report tables keep their times in UTC, as their column headings say, and only
+  their dates follow the style.
+- **HIPAA Security Rule** evidence pack, under Data protection, for US healthcare clients and their business
+  associates: the administrative, physical and technical safeguards Microsoft 365 can show (unique accounts, MFA,
+  audit logs, encryption, sharing and how mail travels), judged from the data and marked required or
+  addressable, with the risk analysis, training, contingency plans and business associate agreements as text to
+  complete.
+
+### Changed
+
+- The staff portal is set in IBM Plex Sans, a sturdier face that reads clearly in dense tables, on plain cool
+  grey surfaces in place of the warm greys. Client reports, PDFs and emails keep their look.
+- Quieter tables and figures in the staff portal: sort arrows only on the sorted column, severity counts as soft
+  squares rather than solid blocks, headline figures in the text colour with a status dot, no colour band down
+  flagged rows, and one height for controls side by side. The Office board keeps its solid colours.
+- Today, Accounts, Coming up, Updates and Activity history lead with their answer as a plain sentence rather than
+  in a tinted box; Today's ledger shows each time once for lines at the same time; Month-end leaves out its
+  figures and filter until a client is on a plan; and a client's grade stays beside its name on Clients.
+- Typing a scheme's name (HIPAA, SOC 2, ISO 27001, UK GDPR, CIS, NIST CSF, Essential Eight) in the report search
+  finds the Evidence page.
+
+### Fixed
+
+- 2.6.0 already included the fix for **Sign in to Microsoft** and **Update the app** stopping with "does not offer
+  these permissions: BitLockerKey.ReadBasic.All" (#238), but its notes didn't say so. Microsoft spells it
+  `BitlockerKey.ReadBasic.All`, and Office Sentry does too from 2.6.0, matching permission names without regard
+  to case. If your app was registered by hand without it, press *Update the app* on *Settings → App connection*,
+  then send clients still waiting the approval link from their *What's new* page.
 
 ## [2.6.0] - 2026-12-19
 
@@ -2052,7 +2280,11 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.0...HEAD
+[2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
+[2.6.4]: https://github.com/JackD99/OfficeSentry/compare/v2.6.3...v2.6.4
+[2.6.3]: https://github.com/JackD99/OfficeSentry/compare/v2.6.2...v2.6.3
+[2.6.2]: https://github.com/JackD99/OfficeSentry/compare/v2.6.1...v2.6.2
+[2.6.1]: https://github.com/JackD99/OfficeSentry/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/JackD99/OfficeSentry/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/JackD99/OfficeSentry/compare/v2.4.1...v2.5.0
 [2.4.1]: https://github.com/JackD99/OfficeSentry/compare/v2.4.0...v2.4.1

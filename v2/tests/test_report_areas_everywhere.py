@@ -460,7 +460,9 @@ def test_what_changed_across_clients_counts_only_the_areas_the_person_opens(clie
         assert "Accounts" not in row and "Admin activity" in row
         assert int(cells[2]) < int(everything.split(",")[2])  # fewer changes
         assert cells[8] == ""  # no Users with MFA figure without identity reports
-    assert "Accounts" not in client.get("/changes").data.decode()
+    changes = client.get("/changes").data.decode()
+    body = changes.split("<main", 1)[-1]
+    assert "Accounts" not in body
 
 
 def test_every_change_feed_and_figure_names_the_report_it_comes_from():

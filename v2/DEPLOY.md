@@ -362,11 +362,9 @@ the certificate) isn't tried again until the next night.
 Some cron examples: `0 2 * * *` nightly at 02:00, `0 2 * * 1-5` weeknights
 only, `30 1,13 * * *` twice a day at 01:30 and 13:30.
 
-<!-- since 2.7.0 -->
 Times on pages, in emails and in client reports are shown in `OFFICESENTRY_TIMEZONE`
 too, until an admin picks another zone, or a date style, under *Settings → Branding*,
 *Dates and times*.
-<!-- /since -->
 
 ## How long data is kept
 
@@ -832,7 +830,7 @@ portal is down from `up -d` until the copy and the upgrade finish: seconds
 for a small database, minutes for a large one, so update at a quiet time. The portal's health check
 allows it 15 minutes to come up before Docker calls it unhealthy; if `up -d` gives up on it before the
 worker starts, run `docker compose up -d` again once the portal answers. The version now
-running shows at the foot of the menu and at `/health`.
+running shows in the account menu and at `/health`.
 
 Updated from a release before 2.1.0? `docker compose exec web cat
 /keys/secrets.json` should now print the key. If it says *No such file*, the

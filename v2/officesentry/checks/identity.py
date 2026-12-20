@@ -6,7 +6,7 @@ from datetime import datetime
 
 from .. import coverage
 from ..authmethods import mfa_set_up
-from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence
+from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
 from ..snapshot import TenantSnapshot
 from ..text import day, every, plural, verb
 from .base import Finding, _all_are, _label, _names, _unavailable, rule
@@ -199,13 +199,45 @@ def legacy_auth_blocked(snap: TenantSnapshot, now: datetime):
     return ("fail", "Legacy authentication is allowed", [Finding("high", "Tenant", detail)])
 
 
+def unread_admin_role_groups(snap: TenantSnapshot) -> list[dict]:
+    """Privileged groups whose members were not read. Empty when every such group was read, or none hold a role."""
+    rows = snap.objects("admin_roles", "role_assignment")
+    if not rows:
+        return []
+    held = {r.get("viaGroupId") for r in rows if r.get("viaGroupId")}
+    run = snap.runs.get("admin_roles")
+    partial = bool(run and run["status"] == "partial")
+    unread = []
+    for r in rows:
+        if r.get("principalType") != "group" or not r.get("privileged") or not r.get("principalId"):
+            continue
+        read = r.get("membersRead")
+        if read is False or (read is None and partial and r["principalId"] not in held):
+            unread.append(r)
+    return unread
+
+
+def admin_members_unavailable(snap: TenantSnapshot) -> str | None:
+    """Why admin checks that need group members cannot run, or None when membership was read."""
+    unread = unread_admin_role_groups(snap)
+    if not unread:
+        return None
+    names = [g.get("displayName") or g.get("principalId") or "a group" for g in unread]
+    shown = ", ".join(names[:3])
+    extra = f" and {len(names) - 3} more" if len(names) > 3 else ""
+    return f"Members of {shown}{extra} weren't read, so who holds admin roles through a group is unknown"
+
+
 def _privileged_users(snap: TenantSnapshot, eligible: bool = False) -> list[dict] | None:
     """Privileged role assignments with a principal: active ones, and PIM-eligible ones too when asked.
 
     Members of a group that holds a role have rows of their own, marked with the group (``viaGroup``).
+    None when admin roles haven't been collected, or when a privileged group's members weren't read.
     """
     rows = snap.objects("admin_roles", "role_assignment")
     if rows is None:
+        return None
+    if unread_admin_role_groups(snap):
         return None
     return [
         dict(r, roleName=r.get("roleName") or "Unknown role")
@@ -247,6 +279,8 @@ def _roles_text(assignments: list[dict]) -> str:
 )
 def admin_mfa(snap: TenantSnapshot, now: datetime):
     # PIM-eligible holders count: whoever sets up MFA on the account first can activate the role.
+    if reason := admin_members_unavailable(snap):
+        return _unavailable(reason)
     admins = _privileged_users(snap, eligible=True)
     reg = snap.objects("mfa_registration", "mfa_registration")
     if admins is None or reg is None:
@@ -288,6 +322,8 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
     "Move day-to-day work to narrower roles such as User or Exchange Administrator.",
 )
 def global_admin_count(snap: TenantSnapshot, now: datetime):
+    if reason := admin_members_unavailable(snap):
+        return _unavailable(reason)
     admins = _privileged_users(snap, eligible=True)
     if admins is None:
         return _unavailable("Admin role data hasn't been collected yet")
@@ -332,6 +368,8 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
     "member account in this tenant protected by MFA.",
 )
 def guest_admins(snap: TenantSnapshot, now: datetime):
+    if reason := admin_members_unavailable(snap):
+        return _unavailable(reason)
     admins = _privileged_users(snap, eligible=True)
     if admins is None:
         return _unavailable("Admin role data hasn't been collected yet")
@@ -354,6 +392,8 @@ def guest_admins(snap: TenantSnapshot, now: datetime):
     "with an admin role bypasses MFA entirely.",
 )
 def service_principal_admins(snap: TenantSnapshot, now: datetime):
+    if reason := admin_members_unavailable(snap):
+        return _unavailable(reason)
     admins = _privileged_users(snap, eligible=True)
     if admins is None:
         return _unavailable("Admin role data hasn't been collected yet")
@@ -388,8 +428,24 @@ def users_mfa_registered(snap: TenantSnapshot, now: datetime):
     reg = snap.objects("mfa_registration", "mfa_registration")
     if reg is None:
         return _unavailable("MFA registration data hasn't been collected yet")
-    users = {u["_id"]: u for u in (snap.objects("users", "user") or [])}
+    users_rows = snap.objects("users", "user")
+    users = {u["_id"]: u for u in (users_rows or [])}
+    by_id = {r["_id"]: r for r in reg}
     findings, checked = [], 0
+    if users_rows is not None:
+        members = [
+            u for u in users_rows if u.get("accountEnabled") and str(u.get("userType") or "Member").lower() == "member"
+        ]
+        missing = [u for u in members if u["_id"] not in by_id]
+        if missing:
+            n = len(missing)
+            return (
+                "unavailable",
+                f"MFA registration wasn't read for {plural(n, 'enabled member')}",
+                [],
+                None,
+                [u["_id"] for u in missing],
+            )
     for r in reg:
         user = users.get(r["_id"])
         if user is not None and not user.get("accountEnabled"):
@@ -487,7 +543,9 @@ def unassigned_licences(snap: TenantSnapshot, now: datetime):
     if skus is None:
         return _unavailable("Licence data hasn't been collected yet")
     subscriptions = snap.objects("tenant_profile", "company_subscription")
-    summary = licence_summary(skus, None, load_prices(snap.conn, snap.tenant), now, subscriptions)
+    if not trials_readable(snap):
+        return _unavailable("Trial status wasn't read, so unused licences can't be told from trials")
+    summary = licence_summary(skus, None, load_prices(snap.conn, snap.tenant), now, subscriptions, trials_known=True)
     row = snap.conn.execute("SELECT value FROM settings WHERE key = 'currency'").fetchone()
     currency = row["value"] if row else "GBP"
     findings = []
@@ -519,6 +577,8 @@ def unassigned_licences(snap: TenantSnapshot, now: datetime):
 )
 def admins_ca_mfa(snap: TenantSnapshot, now: datetime):
     defaults, _ = _ca_data(snap)
+    if reason := admin_members_unavailable(snap):
+        return _unavailable(reason)
     admins = _privileged_users(snap)
     if defaults is None or admins is None:
         return _unavailable("Needs Conditional Access and admin role data")

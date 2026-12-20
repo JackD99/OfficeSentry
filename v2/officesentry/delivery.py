@@ -1244,10 +1244,14 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         out = copy.copy(report)
         out.sections = [report.sections[i] for i in keep]
         out.filtered = [line for line in report.filtered if any(line.startswith(f"{s.title}:") for s in out.sections)]
-        if any(rows.truncated(s.title) for s in out.sections):
+        cut = False
+        for section in out.sections:
+            if rollups.cap_section(section) > rollups.MAX_ROWS:
+                cut = True
+        if cut:
             out.notice = (
-                f"Tables keep the first {rollups.MAX_ROWS:,} rows across clients. Filter the view further, "
-                "or open each client's own report for the rest."
+                f"Tables keep the first {rollups.MAX_ROWS:,} matching rows across clients. "
+                "Open each client's own report for the rest."
             )
         counts = [(s.title, len(s.rows)) for s in out.sections]
         lines = [
