@@ -7,6 +7,7 @@ from . import (  # noqa: F401
     auth_methods,
     auto_replies,
     ca_history,
+    ca_sessions,
     copilot,
     data_reports,
     deleted_items,
