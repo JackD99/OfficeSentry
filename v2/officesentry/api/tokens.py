@@ -1,4 +1,4 @@
-"""Personal access tokens for the read-only API (``api_tokens``, migration 0057).
+"""Personal access tokens for the read-only API (``api_tokens``, migration 0058).
 
 A token belongs to one staff account and stands for that person: each request is checked against their
 role, grants and overrides as they are then, so a token never sees more than its owner, and a capability or
