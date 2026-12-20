@@ -65,3 +65,14 @@ def test_missing_feed_is_not_a_disappearance(db, two_tenants):
     revised, listing, gaps = build(db, tenant).sections
     assert len(revised.rows) == 1 and "Updated" in str(revised.rows[0][3])
     assert not listing.rows and len(gaps.rows) == 1
+
+
+def test_replay_uses_collected_posts_without_crossing_an_as_of_cutoff(db, two_tenants):
+    from datetime import UTC, datetime, timedelta
+
+    tenant, _ = two_tenants
+    earlier = datetime.now(UTC) - timedelta(days=1)
+    posts(db, tenant, {"title": "Original"})
+    posts(db, tenant, {"title": "Updated"})
+    assert len(build(db, tenant, now=earlier).sections[0].rows) == 1
+    assert build(db, tenant, as_of=earlier).unavailable

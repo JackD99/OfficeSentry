@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from ..collectors.service_health import MESSAGES
 from ..devices import parse_ts
+from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Highlight, Section
 from .registry import report
@@ -28,7 +30,11 @@ def _runs(snap, now):
     # Keep failed and pruned runs in sequence. Filtering them out would bridge a gap.
     from .. import state_history
 
-    end = parse_ts(snap.as_of) or now
+    # A live snapshot can include a run completed after the report clock was
+    # captured. Keep that baseline, but never cross a historical cutoff.
+    latest = snap.runs.get(SOURCE)
+    finished = parse_ts(latest["finished_at"]) if latest else None
+    end = parse_ts(snap.as_of) or max(now, finished or now)
     return snap.conn.execute(
         f"SELECT id, finished_at, status, truncated, {state_history.READABLE} AS readable "
         "FROM runs WHERE tenant_id = ? AND collector = ? AND finished_at BETWEEN ? AND ? "
@@ -121,7 +127,12 @@ def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         last_seen.update(current)
         previous = current
     if previous is None and not last_seen:
-        report.unavailable = "No complete message centre collection in the last 90 days."
+        status = snap.objects(SOURCE, "service_health_status") or [{}]
+        parts = status[0].get("parts")
+        if isinstance(parts, dict) and parts.get("messages") == "waiting":
+            report.unavailable = waiting_text(snap.tenant["name"], [MESSAGES])
+        else:
+            report.unavailable = "No complete message centre collection in the last 90 days."
         return
     for table in (revised, listings, gaps):
         table.rows.reverse()
