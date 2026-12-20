@@ -20,13 +20,13 @@
   <div class="wrap hero-inner">
     <div class="hero-copy">
       <p class="hero-kicker">{{ icon('shield') }} Free · Read-only · Self-hosted</p>
-      <h1>Microsoft 365<br>reporting for MSPs.</h1>
-      <p class="lead">Office Sentry checks every client’s tenant each night. Spot gaps in MFA, find unused licences and send a monthly review with your own branding.</p>
+      <h1>Microsoft 365<br>reporting <span>for MSPs.</span></h1>
+      <p class="lead">See where clients lack MFA, what unused licences cost and what changed overnight. Send a monthly review in your own branding.</p>
       <div class="actions">
         <a class="btn primary lg" href="{{ demo_url }}">Open live demo <span aria-hidden="true">↗</span></a>
         <a class="btn lg" href="/docs/quick-start/">{{ icon('device') }} Install guide</a>
       </div>
-      <p class="hero-note">No sign-up. The demo uses fictional clients.</p>
+      <p class="hero-note">Explore three fictional clients. No sign-up needed.</p>
     </div>
     {% include "_review.html" %}
   </div>
@@ -83,8 +83,12 @@
           <img src="{{ desktop.src }}" width="{{ desktop.w }}" height="{{ desktop.h }}" loading="lazy" alt="A fictional client’s overview in Office Sentry, with security findings and trends">
         </picture>
       </a>
-      <figcaption>Client overview · Fictional demo data</figcaption>
+      <figcaption>Client overview · Fictional demo data <span>Open image to enlarge</span></figcaption>
     </figure>
+    <dialog id="zoom" aria-label="Client overview">
+      <form method="dialog"><strong>Client overview</strong><button type="submit" class="btn" autofocus>Close <span aria-hidden="true">×</span></button></form>
+      <div class="zoom-view" tabindex="0" role="region" aria-label="Full size screenshot"></div>
+    </dialog>
   </div>
 </section>
 

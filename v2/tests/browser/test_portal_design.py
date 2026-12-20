@@ -1,5 +1,6 @@
 """Staff design switches and the two views of a filtered client list."""
 
+import pytest
 import screenshots
 from playwright.sync_api import expect
 
@@ -64,8 +65,10 @@ def test_across_report_figures_follow_the_selected_client(browser, site):
             expect(page.locator("#rollup-table")).to_be_hidden()
 
 
+@pytest.mark.parametrize("width", [390, 1366])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
-    browser, cfg, db, two_tenants, connection_id
+    browser, cfg, db, two_tenants, connection_id, width, scheme
 ):
     # Import here, not during collection. The shared data sets derive dates at import time,
     # and the screenshot site's frozen clock starts only when its fixture runs.
@@ -79,20 +82,43 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
     for tenant_id in two_tenants:
         seed_tenant(db, tenant_id)
     pending = store.create_tenant(db, "Pending", "pending.onmicrosoft.com", connection_id)
-    with screenshots.Server(cfg) as server, browser.new_context(viewport={"width": 390, "height": 844}) as context:
+    with (
+        screenshots.Server(cfg) as server,
+        browser.new_context(viewport={"width": width, "height": 844}, color_scheme=scheme) as context,
+    ):
         server.beat()
         page = context.new_page()
         page.goto(server.url + "/")
-        expect(page.locator(".demo-bar [aria-current]")).to_have_text("Compact")
+        expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name("Compact")
         expect(page.locator("[data-demo-review]")).to_have_count(1)
         page.goto(server.url + "/across/mfa?group=all")
         target = page.url
-        page.locator(".demo-bar").get_by_text("Modern").click()
-        expect(page.locator(".demo-bar [aria-current]")).to_have_text("Modern")
+        bar = page.locator(".demo-bar")
+        expect(bar).not_to_contain_text("Previous UI")
+        expect(page.locator("#rollup-table")).to_be_visible()
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Modern").press("Enter")
+        expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name("Modern")
         expect(page).to_have_url(target)
         expect(page.locator(".demo-return")).to_have_attribute("href", "https://officesentry.example")
 
+        page.reload()
+        expect(page).to_have_url(target)
+        expect(page.locator("#compare-table")).to_be_visible()
+        expect(page.locator("#rollup-table")).to_be_hidden()
+        # The POST redirects to the same URL. Wait for the new document before reloading.
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Compact").click()
+        expect(bar.locator("[aria-current]")).to_have_accessible_name("Compact")
+        page.reload()
+        expect(page).to_have_url(target)
+        expect(page.locator("#rollup-table")).to_be_visible()
+        expect(page.locator("#compare-table")).to_have_count(0)
+
         page.goto(server.url + "/")
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Modern").click()
+        expect(page.locator("#compare-table")).to_be_visible()
         review = page.locator("[data-demo-review]:visible")
         for tenant_id in (*two_tenants, pending):
             row = page.locator(f"#compare-{tenant_id}")
@@ -103,6 +129,20 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
             else:
                 expect(review).to_have_count(1)
                 expect(review).to_have_attribute("href", f"/tenants/{tenant_id}/report")
+
+
+def test_monthly_review_wraps_long_change_subjects_on_small_phones(browser, site):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 320, "height": 640}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/report")
+        page.evaluate("document.fonts.ready")
+        change = page.locator("#changes ul.changes li").first
+        expect(change).to_be_visible()
+        # A single path component can exceed the usable width of the report.
+        change.evaluate("el => el.append(' https://example.invalid/sites/' + 'a'.repeat(100))")
+        assert change.evaluate("el => el.scrollWidth <= el.clientWidth")
 
 
 def test_account_layout_previews_and_folded_menu(browser, site):
@@ -117,7 +157,18 @@ def test_account_layout_previews_and_folded_menu(browser, site):
             page.locator("#appearance button.primary").click()
             expect(page.locator("html")).to_have_attribute("data-design", layout)
 
+        def check_picker():
+            page.goto(server.url + "/")
+            page.locator("#report-switch summary").press("Enter")
+            panel = page.locator("#report-switch .report-panel")
+            expect(panel).to_be_visible()
+            assert panel.evaluate("el => el.getBoundingClientRect().right <= innerWidth")
+            assert panel.locator(".picker-list").evaluate("el => el.scrollWidth <= el.clientWidth")
+            page.keyboard.press("Escape")
+            expect(panel).to_be_hidden()
+
         choose("previous")
+        check_picker()
         page.goto(f"{server.url}/tenants/{ids[0]}/data/mfa")
         expect(page.locator("body")).to_have_css("font-size", "14px")
         assert not _axe(page)
@@ -129,6 +180,7 @@ def test_account_layout_previews_and_folded_menu(browser, site):
         sidebar = page.locator(".sidebar")
         assert sidebar.evaluate("el => el.scrollWidth <= el.clientWidth")
         choose("compare")
+        check_picker()
 
 
 def test_open_menus_and_selection_across_breakpoint(browser, site):

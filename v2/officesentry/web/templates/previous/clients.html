@@ -38,8 +38,8 @@
 {%- else %}{{ url_for('reports.data_report', tenant_id=t.id, key=link[0]) }}{{ link[1] }}{% endif %}
 {%- endmacro %}
 {% block content %}
-{% set demo_overview = public_demo and review and rollup.rows %}
-{% if demo_overview %}{% include "_demo_clients.html" %}
+{% set overview = review and rollup.rows %}
+{% if overview %}{% include "_clients_header.html" %}
 {% else %}{{ clients_head(rollup.rows|length) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 
@@ -64,10 +64,10 @@
 {% else %}
 {% set sec = can('reports.security') %}
 {#- The report picked, then its figures and its table, as on Every row and Checks. -#}
-{% if not demo_overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
+{% if not overview %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
 {% if review %}
 {#- The answer first: how the clients stand, counted over the ones whose figures this person opens. -#}
-<div class="tiles">
+<div class="tiles" data-client-totals>
   <div class="tile"><div class="label">Clients</div><div class="value">{{ rollup.rows|length }}</div>
     <div class="foot">{{ summary.up_to_date }} up to date{% if summary.data_issues %}, <span class="warn-text">{{ summary.data_issues }} with data problems</span>{% endif %}</div></div>
   {% if sec %}<div class="tile{{ ' tone-warn' if summary.urgent }}"><div class="label">Need urgent attention</div><div class="value">{{ summary.urgent }}</div>
@@ -80,7 +80,7 @@
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
 </div>
 {% else %}
-<div class="tiles">
+<div class="tiles" data-client-totals>
   <div class="tile"><div class="label">Clients</div><div class="value">{{ rollup.rows|length }}</div>
     <div class="foot">that you look after</div></div>
   <div class="tile{% if rollup.with_attention %} tone-warn{% endif %}"><div class="label">Need attention</div><div class="value">{{ rollup.with_attention }}</div>
@@ -97,7 +97,7 @@
     <div>
       <h2>{{ rollup.title }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
       <p class="muted small m0">{{ rollup.description }}</p>
-      {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if demo_overview else 'Coloured counts') }}{% endif %}
+      {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if overview else 'Coloured counts') }}{% endif %}
     </div>
     <div class="toolbar-actions">
       {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
@@ -120,7 +120,7 @@
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><span class="name-grade">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}
         {%- if shown_grades and shown_grades.get(t.id) %}{% set letter = shown_grades.get(t.id) %} {{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% endif %}</span>
-        {% if review %}<span class="sub">{{ t.tenant_ref|wrappable }}</span>{% endif %}
+        {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
         {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
       {% if row.note %}
