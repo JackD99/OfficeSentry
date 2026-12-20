@@ -601,7 +601,9 @@ def _a_urls(app, db, alpha: int, ids: dict) -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize("role", ["analyst", "client", "client-by-microsoft", "manager"])
-def test_nothing_of_another_tenant_on_any_page_or_download(app, client, db, vault, world, role, _pdf_as_page):
+def test_nothing_of_another_tenant_on_any_page_or_download(
+    full_client_portal, app, client, db, vault, world, role, _pdf_as_page
+):
     """Every GET route, opened with A's IDs by someone granted A, plain and with ``?tenant=`` naming B: no page,
     download or file inside one carries anything of B's."""
     alpha, bravo, ids = world

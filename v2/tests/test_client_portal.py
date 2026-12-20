@@ -148,10 +148,17 @@ def test_replies_visible_items_only_withdrawal_and_answers(client, app, db, two_
     staff = app.test_client()
     login(staff, "owner")
     assert "&lt;b&gt;Please help" in staff.get(path).text
+    today = staff.get("/today").text
+    assert path + "#replies" in today and "&lt;b&gt;Please help" in today
+    from officesentry import home, store
+
+    ledger = home.today(db, [store.get_tenant(db, a)])
+    assert not any(e.kind == "reply" for e in ledger.entries)
     answer = {"id": r["id"], "answer": "Call us tomorrow"}
     assert staff.post(f"/tenants/{b}/client-portal/answer", data=answer).status_code == 404
     assert staff.post(path + "/answer", data=answer).status_code == 302
     assert "Call us tomorrow" in client.get("/").text and not portal.waiting(db, [a])
+    assert path + "#replies" not in staff.get("/today").text
     assert client.post(path + "/withdraw", data=answer).status_code == 404
     monkeypatch.setattr(portal, "QUESTIONS_A_DAY", 1)
     assert client.post(path + "/reply", data=form).status_code == 429

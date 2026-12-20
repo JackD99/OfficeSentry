@@ -563,6 +563,8 @@ def today(
     shows: Callable[[str, int], bool] | None = None,
     since: datetime | None = None,
     since_label: str = "yesterday",
+    *,
+    include_replies: bool = False,
 ) -> Today:
     """Today's ledger across ``tenants`` (paused and archived ones are left out): what happened since
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
@@ -586,7 +588,9 @@ def today(
             entries.append(state)
         if soon.get(t["id"]) and shows("due", t["id"]):
             entries += _due(t, soon[t["id"]], _collected_at(latest, now))
-    entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
+    # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
+    if include_replies:
+        entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
     states = _states(conn, list(by_id))
     for e in entries:
         e.new = e.when >= since

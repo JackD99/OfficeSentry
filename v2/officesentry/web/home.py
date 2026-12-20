@@ -194,6 +194,7 @@ def today():
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since=since,
         since_label=label,
+        include_replies=True,
     )
     if not demo:
         try_write(g.db, "UPDATE users SET today_opened_at = ?, today_since = ? WHERE id = ?", (*keep, g.user["id"]))

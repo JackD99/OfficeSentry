@@ -170,7 +170,7 @@
     {% endif %}
   </div>
   <div class="actions">{{ caller() if caller }}
-    {% if can_open(url_for('reports.tenant_report', tenant_id=tenant.id)) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
+    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
   </div>
 </div>
 {# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and
