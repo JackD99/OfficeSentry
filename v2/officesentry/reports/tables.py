@@ -43,9 +43,12 @@ def csv_cell(value) -> str | int | float:
     return text
 
 
-def to_csv(table: Table) -> bytes:
+def to_csv(table: Table, notice: str = "") -> bytes:
+    """The table as CSV, with ``notice`` (such as where a long table was cut) as a one-cell line above it."""
     out = StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
+    if notice:
+        writer.writerow([csv_cell(notice)])
     writer.writerow([csv_cell(c) for c in table.columns])
     for row in table.rows:
         writer.writerow([csv_cell(v) for v in row])

@@ -69,7 +69,7 @@ def test_cyber_essentials_is_all_or_nothing(db, two_tenants):
     # MFA enforced for everyone but a named break-glass account passes, with the exception on record.
     assert by["mfa_admins"].verdict == PASS and "break-glass" in by["mfa_admins"].text
     assert by["mfa_admins"].control.autofail
-    assert by["mfa_users"].figures and any("registered" in label for label, _ in by["mfa_users"].figures)
+    assert by["mfa_users"].figures and any("MFA" in label for label, _ in by["mfa_users"].figures)
     assert (
         by["supported_os"].verdict == FAIL and ("Windows computers out of support", "1") in by["supported_os"].figures
     )

@@ -63,12 +63,15 @@ To see the site as it will look once the next release is out, build it with `SIT
 ## Changing the page about Office Sentry
 
 `templates/home.html` is the front page, `templates/base.html` the header and footer, and
-`assets/site.css` the styles: the app's look from `DESIGN.md`, light and dark, with the app's own fonts,
-which the build copies from `v2/officesentry/web/static/fonts/` into `assets/fonts/`. Screenshots come from
-`docs/screenshots/` (made by `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link
-the styles and script with a fingerprint of their contents (`site.css?v=...`), so a browser that kept the
-last deploy's copy for a day fetches the new one. A new stylesheet or script goes in `assets` in
-`build()` and is linked as `{{ assets['name'] }}`.
+`assets/site.css` the styles: Source Sans 3, a navy masthead, teal actions, mint on dark slate, light and
+dark, with the app's own fonts, which the build copies from `v2/officesentry/web/static/fonts/` into
+`assets/fonts/`. The front page leads with the branded monthly review, then a client comparison that
+uses fictional figures from the same client. Keep the text in `templates/_review.html` in sync
+with the fictional PDF when the example changes. The full-size client overview and phone view come from `docs/screenshots/` (made by
+`v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
+(`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
+stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`. Release
+gating (`<!-- since x.y.z -->` and the What's new band) is unchanged.
 
 ### What's new
 
@@ -108,7 +111,7 @@ The copies in `docs/screenshots/` and `examples/` are what GitHub shows in the R
 pull request that changes how pages look (`python scripts/screenshots.py` in `v2/`).
 
 To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
-image exists, and use it in `templates/home.html` with `shot('name', 'alt text')`. If the page needs data
+image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
 the demo doesn't have, add it to `v2/scripts/demo_data.py`, which the public demo uses too.
 
 ## Trying it on your computer

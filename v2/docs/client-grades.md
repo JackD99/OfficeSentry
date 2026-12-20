@@ -34,9 +34,10 @@ graded before the first collection. The part says why, and the grade comes from 
 if fewer than half of all the counted checks could run, the page says so beside the letter.
 
 **The grade is the worst part.** One critical gap keeps a client out of A and B, whatever else is in good
-shape. Each part says what moves it: fix the checks at its worst level and it takes its next grade. The
-Grade page's *Next step* is the grade the client gets once the worst part's checks are fixed, and *How the
-grade is worked out* lists those checks.
+shape. A critical finding counts even in a part that isn't graded: the client is an E, and the grade's
+sentence names that part. Each part says what moves it: fix the checks at its worst level and it takes its
+next grade. The Grade page's *Next step* is the grade the client gets once the worst part's checks are fixed,
+and *How the grade is worked out* lists those checks.
 
 Only `admin_mfa` (an admin without MFA) is ever critical, so an E always means that: every other check is at
 most high. The [check catalogue](checks.md) has every check's severity.

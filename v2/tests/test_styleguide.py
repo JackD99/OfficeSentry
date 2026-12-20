@@ -23,6 +23,9 @@ def test_staff_see_every_token(client, db):
         assert f">--{name}</code>" in page, name
     assert 'data-token="sev-critical"' in page and "Client report components" in page
     assert "4.5:1" in page  # the contrast note
+    assert 'id="compare"' in page and page.count("data-compare") >= 2
+    assert "Northwind Traders International Holdings Limited" in page
+    assert "Partial data" in page and "No clients to show" in page
 
 
 def test_report_components_page(client, db):

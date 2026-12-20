@@ -7,8 +7,9 @@ import secrets
 import sqlite3
 from datetime import timedelta
 
-from flask import Flask, g, render_template, request
+from flask import Flask, g, has_request_context, render_template, request
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from jinja2 import BaseLoader, TemplateNotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
@@ -88,6 +89,71 @@ WEB_BUSY_TIMEOUT_MS = 5_000
 SQLITE_MAX_INT = 2**63 - 1
 
 
+class _DesignLoader(BaseLoader):
+    """Staff who chose Compact get those templates; everything else stays on the current files."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def get_source(self, environment, template):
+        if has_request_context() and not template.startswith("previous/") and appearance.previous():
+            try:
+                return self.inner.get_source(environment, "previous/" + template)
+            except TemplateNotFound:
+                pass
+        return self.inner.get_source(environment, template)
+
+    def list_templates(self):
+        return self.inner.list_templates()
+
+
+class _DesignCache(dict):
+    """Keep Modern and Compact compilations apart: both load names such as base.html."""
+
+    def __init__(self, inner):
+        super().__init__()
+        self._inner = inner if inner is not None else {}
+
+    def _key(self, key):
+        design = "previous" if has_request_context() and appearance.previous() else "compare"
+        return (design, key)
+
+    def get(self, key, default=None):
+        return self._inner.get(self._key(key), default)
+
+    def __getitem__(self, key):
+        return self._inner[self._key(key)]
+
+    def __setitem__(self, key, value):
+        self._inner[self._key(key)] = value
+
+    def __contains__(self, key):
+        return self._key(key) in self._inner
+
+
+def _use_previous_templates(app: Flask) -> None:
+    """Jinja caches by name, so Compact asks for previous/<name> rather than swapping base.html in place."""
+    get_or_select = app.jinja_env.get_or_select_template
+
+    def selected(template_name_or_list, parent=None, globals=None):
+        names = [template_name_or_list] if isinstance(template_name_or_list, str) else list(template_name_or_list)
+        if has_request_context() and appearance.previous():
+            mapped = []
+            for name in names:
+                if isinstance(name, str) and not name.startswith("previous/"):
+                    try:
+                        app.jinja_env.get_template("previous/" + name)
+                        mapped.append("previous/" + name)
+                        continue
+                    except TemplateNotFound:
+                        pass
+                mapped.append(name)
+            names = mapped
+        return get_or_select(names[0] if len(names) == 1 else names, parent, globals)
+
+    app.jinja_env.get_or_select_template = selected
+
+
 class _Id(IntegerConverter):
     """Every ``<int:...>`` in a route: a number SQLite can't hold is a 404, like any other unknown id."""
 
@@ -101,6 +167,9 @@ def create_app(cfg: Config | None = None) -> Flask:
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
     app.url_map.converters["int"] = _Id  # before any route is added
+    app.jinja_loader = _DesignLoader(app.jinja_loader)
+    app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
+    _use_previous_templates(app)
     app.config.update(
         SECRET_KEY=cfg.secret_key,
         # "__Host-" makes browsers insist on Secure, path=/ and no Domain, so a
@@ -290,6 +359,7 @@ def create_app(cfg: Config | None = None) -> Flask:
             "update_available": newer,
             "group_scope": g.get("group_scope"),
             "public_demo": bool(g.get("public_demo")),
+            "layouts": appearance.DESIGNS,
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
             # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for, whether staff may still use
             # passwords, and whether someone without a password has just confirmed a change with Microsoft.
