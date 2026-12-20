@@ -28,6 +28,16 @@ def test_every_page_requires_login(app, client, db, two_tenants):
         url = re.sub(r"<(?:int:)?\w+>", "1", rule.rule)
         method = "GET" if "GET" in rule.methods else "POST"
         resp = client.open(url, method=method)
+        if rule.endpoint.startswith("api."):
+            # Disabled APIs are hidden. Once enabled, unauthenticated calls get JSON, never a login form.
+            from officesentry.api import tokens
+
+            assert resp.status_code == 404 and resp.is_json
+            tokens.switch(db, True, "admin")
+            denied = client.open(url, method=method)
+            tokens.switch(db, False, "admin")
+            assert denied.status_code == 401 and denied.is_json
+            continue
         assert resp.status_code == 302 and "/login" in resp.headers["Location"], (rule.endpoint, resp.status_code)
 
 

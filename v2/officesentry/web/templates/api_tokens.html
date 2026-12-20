@@ -3,9 +3,9 @@
 {% block title %}API tokens · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>{{ 'Read-only API' if admin_page else 'API tokens' }}</h1>
+  <div>{% if admin_page %}<h2 class="page-title">Read-only API</h2>{% else %}<h1>API tokens</h1>{% endif %}
   <p class="sub">Staff tools can read the same clients and reports as the token owner.</p></div>
-  {% if admin_page %}<a class="btn" href="{{ url_for('api_pages.personal') }}">My tokens</a>
+  {% if admin_page and can('api.tokens') %}<a class="btn" href="{{ url_for('api_pages.personal') }}">My tokens</a>
   {% else %}<a class="btn" href="{{ url_for('auth.account') }}">Account</a>{% endif %}
 </div>
 {% if secret %}
