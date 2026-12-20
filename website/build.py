@@ -324,77 +324,64 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.6.0",
-        "title": "Tickets in Autotask, clients from Partner Center, and four new reports",  # the band's heading
+        "version": "2.6.5",
+        "title": "Clearer everyday pages, in either layout",  # the band's heading
         # a sentence under it
-        "summary": "Alerts can open tickets in your Autotask, GDAP partners pick clients from their customer list, "
-        "risky changes in a client's tenant are posted by the next morning, and Copilot, AI agents, Outlook and "
-        "licence features each get a report.",
-        "chip": "Autotask, Partner Center and new reports",  # a few words for the link at the top of the page
+        "summary": "The pages you open every day are easier to read: the same Clients page in Compact and Modern, "
+        "a clearer selected client, home pages that lead with the answer and a tidier reports menu.",
+        "chip": "Clearer Clients, Today and reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "alert",
-                "title": "Alerts become tickets in Autotask",
-                "text": "Pick the alerts that should make a ticket in your Autotask PSA, in the client's own "
-                "company, with the priority following the severity. A problem that lasts makes one ticket, a note "
-                "is added when it clears, and nothing is ever written to a client's tenant.",
-                "href": "/docs/autotask/",
-                "link": "Autotask PSA",
-            },
-            {
-                "icon": "shield",
-                "title": "Know when someone makes a new admin",
-                "text": "A Teams, Slack or webhook post when someone in a client's tenant is made an admin, turns "
-                "off a Conditional Access policy or security defaults, or removes an admin's sign-in method, with "
-                "who did it and when.",
-                "href": "/docs/reference/#reports",
-                "link": "Alerts",
-            },
-            {
-                "icon": "sign-in",
-                "title": "Add clients from Partner Center",
-                "text": "GDAP partners sign in once and tick clients from their customer list instead of typing "
-                "tenant IDs, then approve Office Sentry for several clients one after another. Nothing is read "
-                "from a customer's tenant to list them.",
-                "href": "/docs/onboarding/#adding-clients-from-partner-center-gdap",
-                "link": "Onboarding a client",
-            },
-            {
                 "icon": "table",
-                "title": "Copilot, AI agents, Outlook and licence features",
-                "text": "Who uses the Copilot licences a client pays for and what the unused ones cost, the AI "
-                "agents with their own identity and what they can reach, who is on an unsupported Outlook or a "
-                "POP or IMAP app, and what a client's licences actually cover.",
-                "href": "/docs/reference/#detail-reports-by-area",
-                "link": "Detail reports",
+                "title": "One Clients page in both layouts",
+                "text": "Compact and Modern share the same heading and toolbar: the report, your client group and "
+                "Client tools in one row, with a line saying how many clients a group shows.",
+                "href": "/docs/reference/#reports",
+                "link": "Clients",
             },
             {
                 "icon": "review",
-                "title": "What the team did, and how every client moves",
-                "text": "Our work this quarter counts findings fixed, risks accepted and licences cut across your "
-                "clients, as a branded PDF for the management meeting. Over time sets one measure for every "
-                "client side by side, month by month, those slipping first.",
+                "title": "See which client you picked",
+                "text": "In Modern the selected client is marked beside its name, and its details open next to "
+                "the comparison, or under it on a phone.",
+                "href": "/docs/reference/#reports",
+                "link": "Clients",
+            },
+            {
+                "icon": "alert",
+                "title": "Today and Accounts lead with the answer",
+                "text": "The day's sentence sits in its own box, and every figure shows it opens the list behind it.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
+            },
+            {
+                "icon": "search",
+                "title": "A tidier All reports menu",
+                "text": "One rectangular panel with reports grouped by area. A long group scrolls inside it.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "device",
-                "title": "An office board, and Today by email",
-                "text": "Every client on one dark screen for the office TV, worst first, reloading itself. Today's "
-                "ledger comes to the team by email every weekday morning, and lines handed to you sit at the top.",
+                "title": "Better on a phone",
+                "text": "Client figures sit two to a row, and long site addresses in the monthly review wrap "
+                "instead of running off the screen.",
                 "href": "/docs/reference/#reports",
-                "link": "Home pages",
+                "link": "Reports",
+            },
+            {
+                "icon": "update",
+                "title": "Compact or Modern, saved to you",
+                "text": "Pick a layout on your Account page and it follows you to every device. The demo lets you "
+                "try both.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "licence prices fill in from Microsoft's list prices plus your margin, and a client can have its own",
-            "import your reseller's price list, in any currency and column order",
-            "a denser, admin-console look for the staff portal",
-            "star your favourite reports, and Switch client starts with the clients you opened last",
-            "copy a table's rows to paste into a ticket, and keyboard shortcuts for staff",
-            "Client documentation: a custom report of how a client's Microsoft 365 is set up, always current",
-            "webhook alerts carry a severity and a key, so a ticketing system updates one ticket",
-            "a guest's organisation, hidden distribution lists and months until a mailbox is full",
+            "a preview of the monthly review on this website",
+            "the demo's banner shows what each layout looks like",
+            "figures that keep their contrast when your device switches light or dark",
         ],
     },
 ]

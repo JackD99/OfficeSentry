@@ -473,6 +473,20 @@ def metric_history(conn, tenant_id: int, key: str, since: str | None = None) -> 
     return conn.execute(sql + " ORDER BY captured_at", args).fetchall()
 
 
+def published_metric_history(conn, tenant_id: int, key: str, since: str | None = None) -> list[sqlite3.Row]:
+    """Metric history for reports: succeeded and partial runs, plus rows with no run (kept after a run was
+    removed). Failed and in-progress runs stay in ``metric_history`` for diagnostics."""
+    sql = (
+        "SELECT m.value, m.captured_at FROM metrics m LEFT JOIN runs r ON r.id = m.run_id"
+        " WHERE m.tenant_id = ? AND m.key = ? AND (m.run_id IS NULL OR r.status IN ('succeeded', 'partial'))"
+    )
+    args: list = [tenant_id, key]
+    if since:
+        sql += " AND m.captured_at >= ?"
+        args.append(since)
+    return conn.execute(sql + " ORDER BY m.captured_at", args).fetchall()
+
+
 def snapshots_to_keep(conn, keep_daily: int = 30, keep_monthly: int = 12, tz: str = "UTC") -> set[int]:
     """Run IDs whose objects the retention policy keeps.
 

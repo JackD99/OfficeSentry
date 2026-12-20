@@ -8,23 +8,23 @@
   <div>
     <h2 class="page-title">Onboarding</h2>
     <div class="sub">{% if total %}{{ counts.connected }} of {{ total|plural('client') }} fully connected.
-      {% if waiting %}{{ waiting }} waiting on {{ 'its client' if waiting == 1 else 'their clients' }}.{% endif %}
+      {% if waiting %}{{ waiting }} awaiting consent or confirmation.{% endif %}
       {% if counts.not_sent %}{{ counts.not_sent }} not sent yet.{% endif %}
       {% if counts.new %}{{ counts.new }} with new permissions to approve.{% endif %}
       {% else %}Add your clients from a spreadsheet, send each one their consent link, and watch them connect.{% endif %}</div>
   </div>
-  <div class="actions">
+  {% if total %}<div class="actions">
     <a class="btn primary" href="{{ url_for('onboarding.partner_customers') }}">{{ icon('plus') }} Add from Partner Center</a>
     <a class="btn" href="{{ url_for('onboarding.import_tenants') }}">Import from CSV</a>
     <a class="btn" href="{{ url_for('tenants.new_tenant') }}">Add one client</a>
-  </div>
+  </div>{% endif %}
 </div>
 
 {% if total %}
 {% for c in behind %}
 <div class="callout warn" role="status">{{ icon('alert') }}<div class="grow"><strong>Update {{ c.name }} before you send the new links.</strong>
   Office Sentry {{ batch.release }} asks for {{ batch.permissions|length|plural('new read-only permission') }}, and your app registration doesn't ask for them yet, so a client approving now would only grant the old ones. It's one sign-in.</div>
-  <a class="btn primary sm" href="{{ url_for('admin.connections') }}#conn-{{ c.id }}">Update the app</a></div>
+  {% if can('settings.manage') %}<a class="btn primary sm" href="{{ url_for('admin.connections') }}#conn-{{ c.id }}">Update the app</a>{% endif %}</div>
 {% endfor %}
 <div class="tiles">
   {% for key, label, foot, tone in [('not_sent', 'Not sent', 'consent link not sent yet', ''),
@@ -48,7 +48,7 @@
   {{ downloads([('Consent links (CSV)', url_for('onboarding.export'), 'Every client with something to approve (the app, or new permissions), with its contact and link, for a mail merge')]) }}
 </div>
 
-<section class="card flush">
+<section class="card flush onboarding-list">
   {% if entries %}
   <form method="post" action="{{ url_for('onboarding.bulk') }}" id="bulk">{{ csrf() }}<input type="hidden" name="show" value="{{ show }}"></form>
   <div class="scroll-x">
@@ -58,7 +58,9 @@
     {% for e in entries %}{% set t = e.tenant %}{% set link = links.get(t.id) %}
     <tr>
       <td><input type="checkbox" name="tenant" value="{{ t.id }}" form="bulk" aria-label="Select {{ t.name }}"></td>
-      <td data-label="Client" class="who"><a class="strong" href="{{ url_for('onboarding.send', tenant_id=t.id) }}">{{ t.name }}</a><span class="sub">{{ t.tenant_ref }}</span></td>
+      <td data-label="Client" class="who"><a class="strong" href="{{ url_for('onboarding.send', tenant_id=t.id) }}">{{ t.name }}</a>
+        <details class="more sub"><summary><span>Tenant {{ 'domain' if '.' in t.tenant_ref else 'ID' }}</span><span class="sr-only"> for {{ t.name }}</span></summary>
+          <span class="settings-id">{{ t.tenant_ref }}</span></details></td>
       <td data-label="Contact" class="wrap">{% if e.row and (e.row.contact_name or e.row.contact_email) %}{{ e.row.contact_name or e.row.contact_email }}{% if e.row.contact_name and e.row.contact_email %}<span class="sub">{{ e.row.contact_email }}</span>{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
       <td data-label="State" class="wrap"><span class="pill {{ e.state.tone }}">{{ e.state.label }}</span>
         <span class="sub">{{ e.state.detail }}{% if e.state.key in ('sent', 'new_sent') and e.sent_at %} Sent {{ ts(e.sent_at) }}.{% endif %}</span></td>
@@ -70,18 +72,18 @@
       <td data-label="Consent link">{% if not e.needs_link %}<span class="faint">Not needed</span>
         {% elif link %}<button type="button" class="sm" data-copy-text="{{ link }}">Copy link</button>
         {% else %}<span class="small bad-text">{{ e.problem }}</span>{% endif %}</td>
-      <td class="num"><a class="btn sm ghost" href="{{ url_for('onboarding.send', tenant_id=t.id) }}">{{ 'Send link' if e.needs_link else 'Open' }}</a></td>
+      <td data-label="Actions" class="num"><a class="btn sm ghost" href="{{ url_for('onboarding.send', tenant_id=t.id) }}">{{ 'Send link' if e.needs_link else 'Open' }}</a></td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  <div class="action-row">
+  <div class="action-row" role="group" aria-label="Actions for selected clients">
+    <span class="hint strong" role="status" data-selected-clients>Selected clients</span>
     <button form="bulk" name="action" value="approve">{{ icon('shield') }} Approve them myself</button>
     <button form="bulk" name="action" value="sent">{{ icon('send') }} Mark as sent</button>
     <button form="bulk" name="action" value="check">{{ icon('refresh') }} Check consent now</button>
     <button form="bulk" name="action" value="unsent" class="ghost">Mark as not sent</button>
-    <span class="muted small hint">For the clients you tick.</span>
   </div>
   {% else %}
   <div class="empty compact"><p>{% if state %}{% if state == 'client' %}Nothing is waiting on a client.{% elif state == 'new' %}Every client has approved the new permissions.{% else %}No clients are {{ states[state][0]|lower }}.{% endif %}{% else %}Every client is connected.{% endif %}
@@ -102,20 +104,24 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 (function () {
-  document.querySelectorAll('[data-copy-text]').forEach(function (button) {
-    button.addEventListener('click', function () {
-      if (!navigator.clipboard) return;
-      navigator.clipboard.writeText(button.dataset.copyText).then(function () {
-        var label = button.textContent;
-        button.textContent = 'Copied';
-        setTimeout(function () { button.textContent = label; }, 2000);
-      });
-    });
+  var table = document.getElementById('onboarding-table');
+  if (!table) return;
+  var all = table.querySelector('[data-check-all]');
+  var boxes = table.querySelectorAll('input[name="tenant"]');
+  var count = document.querySelector('[data-selected-clients]');
+  function update() {
+    var selected = table.querySelectorAll('input[name="tenant"]:checked').length;
+    if (all) {
+      all.checked = boxes.length > 0 && selected === boxes.length;
+      all.indeterminate = selected > 0 && !all.checked;
+    }
+    if (count) count.textContent = selected + ' selected';
+  }
+  table.addEventListener('change', function (event) {
+    if (event.target === all) boxes.forEach(function (box) { box.checked = all.checked; });
+    update();
   });
-  var all = document.querySelector('[data-check-all]');
-  if (all) all.addEventListener('change', function () {
-    document.querySelectorAll('input[name="tenant"]').forEach(function (box) { box.checked = all.checked; });
-  });
+  update();
 })();
 </script>
 {% endblock %}

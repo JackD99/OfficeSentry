@@ -77,14 +77,40 @@ class TenantSnapshot:
         return self._objects[key]
 
     def metric(self, key: str) -> float | None:
+        """The value written by the same collector run the objects come from. Missing is not zero, and a
+        later failed or in-progress run does not replace it."""
+        run_ids = [r["id"] for r in self.runs.values()]
         cutoff = " AND captured_at <= ?" if self.as_of else ""
+        if not run_ids:
+            # No collector run yet (or none by ``as_of``): fixtures and metrics kept after a run was removed.
+            row = self.conn.execute(
+                f"SELECT value FROM metrics WHERE tenant_id = ? AND key = ? AND run_id IS NULL{cutoff}"
+                " ORDER BY captured_at DESC, rowid DESC LIMIT 1",
+                (self.tenant["id"], key, *((self.as_of,) if self.as_of else ())),
+            ).fetchone()
+            return row["value"] if row else None
+        marks = ",".join("?" * len(run_ids))
         row = self.conn.execute(
-            f"SELECT value FROM metrics WHERE tenant_id = ? AND key = ?{cutoff}"
+            f"SELECT value FROM metrics WHERE tenant_id = ? AND key = ? AND run_id IN ({marks}){cutoff}"
+            " ORDER BY captured_at DESC, rowid DESC LIMIT 1",
+            (self.tenant["id"], key, *run_ids, *((self.as_of,) if self.as_of else ())),
+        ).fetchone()
+        if row:
+            return row["value"]
+        wrote = self.conn.execute(
+            f"SELECT 1 FROM metrics WHERE tenant_id = ? AND run_id IN ({marks}){cutoff} LIMIT 1",
+            (self.tenant["id"], *run_ids, *((self.as_of,) if self.as_of else ())),
+        ).fetchone()
+        if wrote:
+            return None  # the selected runs published metrics; this key was omitted, so it is missing
+        # Fixtures and metrics kept after a run was removed have no run_id.
+        row = self.conn.execute(
+            f"SELECT value FROM metrics WHERE tenant_id = ? AND key = ? AND run_id IS NULL{cutoff}"
             " ORDER BY captured_at DESC, rowid DESC LIMIT 1",
             (self.tenant["id"], key, *((self.as_of,) if self.as_of else ())),
         ).fetchone()
         return row["value"] if row else None
 
     def history(self, key: str, since: str | None = None) -> list[tuple[str, float]]:
-        rows = store.metric_history(self.conn, self.tenant["id"], key, since)
+        rows = store.published_metric_history(self.conn, self.tenant["id"], key, since)
         return [(r["captured_at"], r["value"]) for r in rows if not self.as_of or r["captured_at"] <= self.as_of]

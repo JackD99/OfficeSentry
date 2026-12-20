@@ -52,7 +52,7 @@ own data as an assessor would: any gap is a Fail.
   or Word document for the client.
 - The same data also answers cyber-insurance proposals and supplier questionnaires, and IASME Cyber
   Assurance, ISO 27001, UK GDPR, the CIS Microsoft 365 benchmark, NIST CSF 2.0, SOC 2 and the Essential Eight.
-- The HIPAA Security Rule pack does the same for US healthcare clients. <!-- since 2.7.0 -->
+- The HIPAA Security Rule pack does the same for US healthcare clients.
 
 Office Sentry gives you the evidence; it doesn't certify anyone. The assessment, and the sign-off, stay with
 the client and their certification body.

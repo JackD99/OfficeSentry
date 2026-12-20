@@ -56,7 +56,7 @@ def test_settings_are_one_sidebar_entry_with_their_areas_as_tabs(client, db):
             assert f'href="{path}" class="active" aria-current="page"' in row, path
             assert nav.count('aria-current="page"') == 1, path
             side = page[page.index('<aside class="sidebar"') : page.index("</aside>")]
-            assert 'class="active" aria-current="page">' in side and side.count("aria-current") == 1, path
+            assert 'class="active" aria-current="page">' in side and side.count('aria-current="page"') == 1, path
             # The page opens like a client's: the "Settings" heading above the tabs, its own title under them.
             main = page[page.index("<main") :]
             assert main.count("<h1") == 1 and "<h1>Settings</h1>" in main, path
@@ -91,10 +91,10 @@ def test_staff_who_are_not_admins_see_no_settings(client, db):
     assert ">Settings</span>" not in page and "settings-nav" not in page
 
 
-def test_sidebar_scrolls_on_short_screens():
+def test_the_masthead_stays_in_view():
     css = (STATIC / "app.css").read_text(encoding="utf-8")
     rule = re.search(r"^\.sidebar \{[^}]*\}", css, re.M).group(0)
-    assert "overflow-y: auto" in rule and "height: 100vh" in rule
+    assert "position: sticky" in rule and "top: 0" in rule
 
 
 # -- Month-end review screen ----------------------------------------------------------------------

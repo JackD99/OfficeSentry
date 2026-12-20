@@ -105,8 +105,10 @@ RESULTS = {"pass": "Passed", "fail": "Needs attention", "unavailable": "Not chec
 
 
 def _kpi_value(k):
-    if k is None or k.value is None:
+    if k is None:
         return None
+    if k.value is None:
+        return k.note or None
     return f"{k.value:g}%" if k.unit == "%" else k.value
 
 

@@ -34,7 +34,8 @@
 {% set d = item.data %}
 <div class="kpis cols-{{ d.columns }}">
   {% for k in d.kpis %}
-    {%- if k.value is none -%}{% set value = none %}
+    {%- if k.value is none and k.key == 'waste' and k.note -%}{% set value = k.note %}
+    {%- elif k.value is none -%}{% set value = none %}
     {%- elif k.unit == 'currency' -%}{% set value = k.value|money(d.currency, 2) %}
     {%- else -%}{% set value = '%g'|format(k.value) ~ k.unit %}{%- endif -%}
     {%- set trend = k.trend -%}

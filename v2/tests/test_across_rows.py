@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -89,12 +90,26 @@ def test_every_row_leaves_out_what_the_client_column_has_no_room_for(client, db,
 def test_all_rows_caps_the_rows_and_says_so(client, db, two_tenants, widgets, monkeypatch):
     monkeypatch.setattr(rollups, "MAX_ROWS", 3)
     data = rollups.all_rows(db, _tenants(db), "widgets")
-    assert len(data.report.sections[0].rows) == 3 and data.truncated("Widgets") == 4
-    assert "first 3 of 4 rows" in rollups.one_table(data, "Widgets").notice
+    assert len(data.report.sections[0].rows) == 4  # stacked in full; the cap is after filter and sort
+    table = rollups.one_table(data, "Widgets")
+    assert len(table.sections[0].rows) == 3 and "first 3 of 4 matching rows" in table.notice
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/across/widgets/rows/widgets").get_data(as_text=True)
     assert "Only the first 3 of 4 rows are here." in page
+    csv_body = client.get("/across/widgets/rows/widgets.csv").data.decode("utf-8-sig")
+    assert csv_body.startswith("Only the first 3 of 4 matching rows")
+
+
+def test_across_rows_filter_before_the_cap(client, db, two_tenants, widgets, monkeypatch):
+    """A match on the last client must survive the cap: filter the full stack, then keep the first rows."""
+    monkeypatch.setattr(rollups, "MAX_ROWS", 3)
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets/rows/widgets?f=widgets/state:bad").get_data(as_text=True)
+    assert "Alpha w2" in page and "Bravo w2" in page and "Alpha w1" not in page
+    rows = _csv(client.get("/across/widgets/rows/widgets.csv?f=widgets/state:bad").data)
+    assert [r[2] for r in rows[1:]] == ["Alpha w2", "Bravo w2"]
 
 
 def test_rows_page_shows_every_tenant_and_applies_filters(client, db, two_tenants, widgets):
@@ -222,6 +237,37 @@ def test_rollup_totals_add_up_counts_and_money_only(db, two_tenants, widgets):
     assert total.values == {"open": {"critical": 1, "high": 3, "medium": 3, "low": 1}, "money": 15.25, "ctl": "1 of 2"}
     one = rollups.Rollup("x", "X", "", cols, rows[:1], datetime.now(UTC))
     assert one.total_row() is None
+
+
+def test_compare_clients_shows_report_figures_before_full_comparison(client, db, two_tenants, widgets):
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets").get_data(as_text=True)
+    compare = page.split('id="compare-table"', 1)[1].split("</table>", 1)[0]
+    head, body = compare.split("</thead>")
+    rows, totals = body.split("<tfoot>")
+    panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
+    for label in ("To review", "Widgets", "Saving / month", "Widget score"):
+        assert f">{label}</th>" in head
+        assert f"<span>{label}</span>" in panel
+    assert re.search(r'data-label="Widgets">\s*2\s*</td>', rows)
+    assert re.search(r'data-label="Widgets">\s*4\s*</td>', totals)
+    assert re.search(r"<span>Widgets</span><strong>\s*2\s*</strong>", panel)
+
+
+def test_insurance_evidence_compares_its_counts_and_lists_every_control(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/evidence").get_data(as_text=True)
+    head = page.split('id="compare-table"', 1)[1].split("</thead>", 1)[0]
+    assert ">In place</th>" in head and ">Gaps</th>" in head
+    panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
+    assert "<h3>Controls</h3>" in panel and "Other figures" not in panel
+    rollup = rollups.build(db, db.execute("SELECT * FROM tenants").fetchall(), "evidence")
+    for column in rollup.columns:
+        assert f"<span>{column.label}</span>" in panel, column.label
 
 
 def test_rollup_page_shows_the_total_row(client, db, two_tenants, widgets):

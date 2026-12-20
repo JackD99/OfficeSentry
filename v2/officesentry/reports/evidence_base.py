@@ -185,7 +185,7 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
         return YES, "Security Defaults are on, which require MFA for every user signing in to email and cloud apps."
     covering = mfa_for_all_policies(policies)
     pct = snap.metric("mfa.registered_pct")
-    registered = f" {pct:g}% of checked users have registered an MFA method." if pct is not None else ""
+    registered = f" {pct:g}% of checked users can do MFA." if pct is not None else ""
     if not covering:
         report_only = [p for p in policies if p.get("state") == "enabledForReportingButNotEnforced"]
         tail = f" {plural(len(report_only), 'policy')} only in report-only mode." if report_only else ""

@@ -109,7 +109,11 @@ class Rollup:
             if c.kind == "sev":
                 total.values[c.key] = {s: sum(v.get(s, 0) for v in values) for s in SEVERITIES}
             elif c.kind in ("num", "money"):
-                total.values[c.key] = round(sum(values), 2)
+                nums = [v for v in values if isinstance(v, (int, float))]
+                if c.kind == "money" and len(nums) != len(values):
+                    total.values[c.key] = "Not priced"
+                elif nums:
+                    total.values[c.key] = round(sum(nums), 2)
             elif c.kind == "status":
                 total.values[c.key] = f"{sum(1 for r in rows if r.tones.get(c.key) == 'ok')} of {len(values)}"
             elif c.kind == "text" and not any(word in c.label.lower() for word in NO_TOTAL):
@@ -181,6 +185,8 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
         )
         for key, kpi in data["kpis"].items():
             row.values[key] = kpi.value
+            if key == "waste" and kpi.value is None and kpi.note:
+                row.values[key] = kpi.note  # Not priced, or trial status unread: never £0
             if kpi.delta is not None:
                 row.deltas[key] = kpi.delta
         row.links = dict(REVIEW_LINKS)
@@ -523,9 +529,8 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
                 )
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             totals[s.title] += len(s.rows)
-            room = max(MAX_ROWS - len(out.rows), 0)
             flags = s.flags or [None] * len(s.rows)
-            for row, flag in zip(s.rows[:room], flags[:room], strict=False):
+            for row, flag in zip(s.rows, flags, strict=False):
                 out.rows.append(_place(out, s.columns, row, cell))
                 out.flags.append(flag)
     for s in sections.values():  # rows placed before a later tenant added a column
@@ -539,19 +544,55 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
     return AllRows(combined, dict(totals), without)
 
 
+def cap_section(section: Section) -> int:
+    """Keep the first ``MAX_ROWS`` rows after filter and sort. Returns how many matched before the cap."""
+    matched = len(section.rows)
+    if matched > MAX_ROWS:
+        section.rows = section.rows[:MAX_ROWS]
+        section.flags = (section.flags or [])[:MAX_ROWS]
+        if section.keys:
+            section.keys = section.keys[:MAX_ROWS]
+    return matched
+
+
+def cap_view(tv: views.TableView) -> int:
+    """Cap a page table view after it has filtered and sorted the full stacked set."""
+    matched = len(tv.rows)
+    if matched <= MAX_ROWS:
+        return 0
+    tv.rows = tv.rows[:MAX_ROWS]
+    if tv.keys:
+        tv.keys = tv.keys[:MAX_ROWS]
+    if tv.groups:
+        left, groups = MAX_ROWS, []
+        for group in tv.groups:
+            if left <= 0:
+                break
+            kept = group.rows[:left]
+            left -= len(kept)
+            if kept:
+                groups.append(views.Group(group.label, group.anchor, kept))
+        tv.groups = groups
+    return matched
+
+
 def one_table(rows: AllRows, title: str, view: views.View | None = None) -> DataReport:
-    """The combined report narrowed to one table, with a table view applied, for downloads."""
+    """The combined report narrowed to one table, with a table view applied, for downloads.
+
+    Filter and sort the full stacked set first, then keep at most ``MAX_ROWS``.
+    """
     report = views.apply(rows.report, (view or views.View()).with_every_table())
     out = copy.copy(report)
     out.sections = [s for s in report.sections if s.title == title]
     out.title = f"{report.title}: {title}" if title != report.title else report.title
     out.filtered = [line for line in report.filtered if line.startswith(f"{title}:")]
-    cut = rows.truncated(title)
-    if cut:
-        out.notice = (
-            f"Only the first {MAX_ROWS:,} of {cut:,} rows are included. Filter the table on the page, "
-            "or open each client's own report for the rest."
-        )
+    if out.sections:
+        matched = cap_section(out.sections[0])
+        if matched > MAX_ROWS:
+            out.notice = (
+                f"Only the first {MAX_ROWS:,} of {matched:,} matching rows are included. "
+                "Open each client's own report for the rest."
+            )
     return out
 
 
