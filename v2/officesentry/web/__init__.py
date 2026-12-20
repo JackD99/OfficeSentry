@@ -36,6 +36,7 @@ from . import (
     board,
     branding,
     client_access,
+    client_portal,
     data_retention,
     designs,
     email,
@@ -265,6 +266,7 @@ def create_app(cfg: Config | None = None) -> Flask:
     api.install(app, csrf)
     app.register_blueprint(api_pages.bp)
     app.before_request(public_demo.refuse_changes)
+    app.before_request(client_portal.preview_gate)
     app.after_request(public_demo.add_headers)
 
     @app.teardown_request
@@ -545,4 +547,5 @@ def create_app(cfg: Config | None = None) -> Flask:
     app.register_blueprint(evidence.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
+    app.register_blueprint(client_portal.bp)
     return app

@@ -231,7 +231,12 @@ def test_tabs_follow_the_role(client, db, seeded, role):
     page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     labels = _labels(_tab_bar(page))
     if role == "client":
-        assert labels == ["Findings", "Changes", "Reports", "Users", "Emails"]
+        from officesentry import client_portal
+
+        assert labels == ["Home", "Findings", "Reports"]
+        client_portal.save(db, client_portal.EVERYTHING, "owner", tenant_id=alpha)
+        page = client.get(f"/tenants/{alpha}/findings").text
+        assert _labels(_tab_bar(page)) == ["Home", "Findings", "Changes", "Reports", "Users", "Emails"]
         assert f"/tenants/{alpha}/collection" not in page and f"/tenants/{alpha}/manage" not in page
         reports = client.get(f"/tenants/{alpha}/evidence").get_data(as_text=True)
         assert f"/tenants/{alpha}/designs" not in reports and 'value="designs"' not in reports

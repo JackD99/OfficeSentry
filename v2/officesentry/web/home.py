@@ -49,6 +49,7 @@ LINE_NEEDS = {
     "collection": "collect",
     "access": "collect",
     "due": "reports.tenant",
+    "reply": "reports.security",  # a client's reply to a recommendation, from its client portal
 }
 
 
@@ -84,6 +85,8 @@ def line_href(entry: home.Entry) -> str:
         return url_for("tenants.tenant", tenant_id=tenant_id)
     if entry.target == "upcoming":
         return url_for("upcoming.index")
+    if entry.target == "client_portal":
+        return url_for("client_portal.client", tenant_id=tenant_id) + "#replies"
     return entry.target or url_for("tenants.tenant", tenant_id=tenant_id)
 
 
@@ -191,6 +194,7 @@ def today():
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since=since,
         since_label=label,
+        include_replies=True,
     )
     if not demo:
         try_write(g.db, "UPDATE users SET today_opened_at = ?, today_since = ? WHERE id = ?", (*keep, g.user["id"]))

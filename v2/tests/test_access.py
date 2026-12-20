@@ -60,7 +60,9 @@ def test_client_sees_only_granted_tenant(client, db, two_tenants):
     page = client.get("/").get_data(as_text=True)
     assert "Alpha Ltd" in page and "Bravo Inc" not in page
     assert "Open your monthly review" in page  # clients get the report home, not the collection dashboard
-    assert client.get(f"/tenants/{alpha}").status_code == 302
+    own = client.get(f"/tenants/{alpha}")
+    assert own.status_code == 200 and "Open your monthly review" in own.text
+    assert "Bravo Inc" not in own.text and "Collect now" not in own.text
     assert client.get(f"/tenants/{bravo}").status_code == 404
     run_id = store.enqueue_run(db, alpha, "users")
     assert client.get(f"/runs/{run_id}").status_code == 403

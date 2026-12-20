@@ -288,3 +288,15 @@ def two_tenants(db, connection_id):
     b = store.create_tenant(db, "Bravo Inc", "bravo.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z'")  # connected and consented
     return a, b
+
+
+@pytest.fixture
+def full_client_portal(db):
+    """Exercise every client-facing route, as on an upgrade with existing client accounts.
+
+    Tests of roles, exports and isolation must reach those pages even when a new installation's
+    suggested portal would hide them. Keep the normal default for every other test.
+    """
+    from officesentry import client_portal
+
+    client_portal.save(db, client_portal.EVERYTHING, "upgrade")
