@@ -12,6 +12,7 @@
 {% else %}
 <div class="page-head"><div><h1>Account</h1>
   <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div>
+  {% if can('api.tokens') and current_user.role != 'client' %}<a class="btn" href="{{ url_for('api_pages.personal') }}">API tokens</a>{% endif %}
   {% if designs %}<a class="btn" href="#appearance">Appearance</a>{% endif %}
 </div>
 

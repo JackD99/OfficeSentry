@@ -37,7 +37,7 @@ client's new audit records available to this app.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from .. import clouds, store, tasks
@@ -275,13 +275,19 @@ def state(row) -> State:
     return _state("not_sent", "Send the client the add-on's approval link.")
 
 
+def listed(row) -> State:
+    """``state`` as lists of every client show it: one nobody has asked yet is "Not asked", as on Onboarding."""
+    found = state(row)
+    return replace(found, label="Not asked") if found.key == "not_sent" else found
+
+
 def problem(conn, tenant) -> str | None:
     """Why the add-on can't be asked for on this client yet, or None when its link can be sent."""
     cloud = clouds.of(tenant)
     if why := clouds.missing(cloud, COLLECTOR):
         return why
     if ready_connection(conn, cloud.key) is None:
-        return f"No audit log add-on app is set up for {cloud.label} yet (App connection, Audit log add-on)."
+        return f"No audit log add-on app is set up for {cloud.label} yet (Settings, Audit log add-on)."
     if not tenant["consented_at"]:
         return "Connect the client first: the add-on adds to the reports Office Sentry already makes for it."
     return None

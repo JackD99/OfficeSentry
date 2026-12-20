@@ -84,6 +84,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         "All clients, What changed across clients, Coming up, search and the Today and Accounts home pages.",
         "see",
     ),
+    Capability(
+        "api.tokens",
+        "API tokens",
+        "Personal tokens that read what they can see from other tools and AI assistants, once an admin turns "
+        "the API on.",
+        "see",
+    ),
     # Work on clients
     Capability("collect", "Refresh data", "Collect now, see collection runs and check the connection.", "work"),
     Capability(
