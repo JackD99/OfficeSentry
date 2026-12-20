@@ -1,35 +1,25 @@
 /* Only requested in public-demo mode. The portal owns navigation and the report tables. */
-.demo-bar { display: flex; align-items: center; gap: 12px 24px; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); font: .9375rem/1.4 var(--font-ui); flex-wrap: wrap; }
+.demo-bar { display: flex; align-items: center; gap: 12px 24px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); font: .9375rem/1.4 var(--font-ui); flex-wrap: wrap; }
 .demo-info, .demo-info strong, .demo-return { display: flex; gap: 8px; align-items: center; }
 .demo-info { margin-right: auto; gap: 14px; }
 .demo-info strong { color: var(--accent); font-weight: 600; }
 .demo-info span { color: var(--muted); font-size: 14px; }
 .demo-return { min-height: 36px; font-weight: 600; }
 .demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.demo-bar .demo-design button.link { display: block; color: var(--text-2); min-height: 32px; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: 5px; text-decoration: none; }
+.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: 5px; text-decoration: none; }
 .demo-bar .demo-design button.link:hover { color: var(--accent); background: var(--accent-soft); }
-.demo-bar .demo-design button.link[aria-current] { color: var(--accent); background: var(--surface); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
-.demo-intro [hidden] { display: none; }
-.demo-tools ~ .card .toolbar h2 { font-size: 1.2rem; }
-.demo-tools ~ .card > .sev-legend { padding: 6px 20px; }
-.demo-tools ~ [data-compare].is-beside .compare-layout { padding: 12px; }
-.demo-tools ~ [data-compare] .sheet-top { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
-.demo-tools ~ [data-compare] .inspect-lead { margin-top: 0; }
-.demo-intro, .demo-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
-.demo-intro { justify-content: space-between; margin-top: 6px; }
-.demo-intro h1 { font-size: 30px; line-height: 1.2; margin: 0; letter-spacing: -.02em; }
-.demo-intro p { font-size: 15px; margin: 5px 0 0; color: var(--muted); }
-.demo-intro .btn { min-height: 40px; padding-inline: 14px; font-size: 15px; }
-.demo-tools .across-bar { margin: 0; }
-.demo-tools .client-tools { margin-left: auto; position: relative; }
-.demo-tools .client-tools .menu-panel { right: 0; }
-.demo-tools .client-tools a { display: flex; align-items: center; gap: 8px; padding: 9px; color: var(--text); }
-.demo-tools .client-tools a:hover { background: var(--accent-soft); }
-.demo-tools + .tiles { border: 0; border-radius: 0; background: none; gap: 12px; overflow: visible; }
-.demo-tools + .tiles .tile { padding: 16px; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
-.demo-tools + .tiles .value { font-size: 28px; margin: 6px 0 2px; }
-.demo-tools + .tiles .label { font-size: 14px; color: var(--text-2); }
-.demo-tools + .tiles .foot { font-size: 13px; }
+.demo-bar .demo-design button.link[aria-current] { color: var(--accent-text); background: var(--accent); }
+.demo-design strong, .layout-note { display: block; }
+.layout-note { font-size: 13px; font-weight: 400; }
+.layout-symbol { position: relative; width: 26px; height: 21px; border: 1.5px solid; border-radius: 3px; }
+.layout-symbol::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: currentColor; }
+.layout-symbol::after { content: ""; position: absolute; inset: 4px 3px 3px 8px; background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 5px); }
+.demo-design form + form .layout-symbol::before { inset: 0 0 auto; width: auto; height: 4px; }
+.demo-design form + form .layout-symbol::after { inset: 7px 3px 2px; border-right: 6px solid; padding-right: 2px; background-clip: content-box; }
+.demo-design .link:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; }
+@media (forced-colors: active) {
+  .demo-design [aria-current] { border: 2px solid Highlight; }
+}
 @media (max-width: 1160px) {
   .demo-info { align-items: start; flex-direction: column; gap: 2px; }
   .demo-bar { gap: 8px 14px; }
@@ -38,38 +28,13 @@
   .demo-bar { padding: 10px 16px; }
   .demo-info span { font-size: 13px; }
   .demo-bar .demo-design { order: 3; width: 100%; }
-  .demo-bar .demo-design form { flex: auto; }
-  .demo-bar .demo-design button.link { width: 100%; min-height: 38px; padding-inline: 6px; }
+  .demo-bar .demo-design form { flex: 1; }
+  .demo-bar .demo-design button.link { width: 100%; min-height: 48px; padding-inline: 4px; gap: 7px; }
   .demo-return { font-size: 14px; }
-  .demo-intro h1 { font-size: 26px; }
-  .demo-intro p { font-size: 14px; }
-  .demo-intro .btn { min-height: 44px; padding-inline: 10px; }
-  .demo-intro .demo-guide { display: none; }
-  .demo-tools ~ .card .toolbar p.muted { display: none; }
-  .demo-tools ~ .card .toolbar { gap: 6px; }
-  .demo-tools .across-bar select { min-height: 44px; }
-  .demo-intro, .demo-tools { gap: 10px; margin-bottom: 16px; }
-  .demo-tools .group-picker { flex: 1 1 148px; min-width: 0; min-height: 44px; }
-  .demo-tools .group-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .demo-tools .group-picker select { flex: 1; font-size: 14px; min-height: 42px; }
-  .demo-tools .client-tools .menu-panel { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; }
-  .demo-tools summary.btn { min-height: 44px; }
-  .demo-tools .across-bar { order: 3; width: 100%; }
-  .demo-tools + .tiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-  .demo-tools + .tiles .tile { padding: 10px; }
-  .demo-tools + .tiles .label { font-size: 13px; }
-  .demo-tools + .tiles .tile { display: flex; flex-direction: column; }
-  .demo-tools + .tiles .value { align-self: stretch; margin: auto 0 0; }
-  .demo-tools + .tiles .tile:not(:first-child) .foot { display: none; }
-  .demo-tools + .tiles .tile:first-child { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: end; }
-  .demo-tools + .tiles .tile:first-child .label { grid-column: 1 / -1; align-self: start; }
-  .demo-tools + .tiles .tile:first-child .foot { text-align: right; padding-bottom: 4px; }
-  .demo-tools ~ .card .sev-legend { gap: 4px 8px; }
-  .demo-tools + .tiles .value { font-size: 24px; }
 }
 @media (max-width: 370px) {
-  .demo-bar, .demo-tools { column-gap: 5px; }
+  .layout-symbol { display: none; }
+  .demo-bar { column-gap: 5px; }
   .demo-info span { font-size: 12px; }
   .demo-bar .demo-return { font-size: 13px; }
-  .demo-tools + .tiles .tile { padding: 8px; }
 }

@@ -27,8 +27,8 @@ THEMES = {
     "plum": "Plum",
 }
 DESIGNS = {
-    "previous": ("Compact", "Keep the menu on the left and see every column in one table."),
-    "compare": ("Modern", "Use the top menu and inspect one client alongside the comparison."),
+    "previous": ("Compact", "See all figures together. On a laptop the menu stays on the left."),
+    "compare": ("Modern", "Compare clients and open details beside the table or below it on a phone."),
 }
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"

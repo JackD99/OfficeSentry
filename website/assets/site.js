@@ -10,12 +10,39 @@
     fitDocsMenu();
     narrow.addEventListener('change', fitDocsMenu);
   }
+  // The extract and the original PDF work without JavaScript.
+  var preview = document.querySelector('.paper-nav');
+  if (preview) {
+    var choices = preview.querySelectorAll('button');
+    preview.hidden = false;
+    choices.forEach(function (choice) {
+      choice.addEventListener('click', function () {
+        choices.forEach(function (button) {
+          var active = choice === button;
+          button.setAttribute('aria-pressed', String(active));
+          document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+        });
+      });
+    });
+  }
+
+  // Use the same responsive picture in the viewer. A normal link still
+  // supports opening the original screenshot in a new tab.
   var product = document.querySelector('.product a');
-  if (product) {
-    var overview = product.querySelector('img');
-    function linkPicture() { product.href = overview.currentSrc || overview.src; }
-    overview.addEventListener('load', linkPicture);
-    linkPicture();
+  var zoom = document.getElementById('zoom');
+  if (product && zoom && zoom.showModal) {
+    var viewport = zoom.querySelector('.zoom-view');
+    product.setAttribute('aria-haspopup', 'dialog');
+    product.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (!viewport.firstChild) viewport.appendChild(product.querySelector('picture').cloneNode(true));
+      zoom.showModal();
+      viewport.scrollTo(0, 0);
+    });
+    zoom.addEventListener('click', function (event) {
+      if (event.target === zoom) zoom.close();
+    });
   }
 
   // The header menu on phones closes when a link in it is followed, on Escape, or outside it.

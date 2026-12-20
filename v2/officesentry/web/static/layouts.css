@@ -35,3 +35,112 @@
   .compare-table .pick .icon { transition: transform .16s ease; }
   @keyframes reveal-panel { from { translate: 0 -4px; } }
 }
+
+/* Keep the two staff home pages consistent with the client overview.
+   Leave totals and chart scales untouched in client reports. */
+.home-switch.seg a { display: inline-flex; align-items: center; min-height: 32px; padding-inline: 14px; }
+.home-switch.seg a[aria-current] { background: var(--accent); color: var(--accent-text); box-shadow: none; }
+.page-head:has(.make-home) ~ .lead-answer { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; }
+.page-head:has(.make-home) ~ .lead-answer.warn { border-left-color: var(--warn); }
+.page-head:has(.make-home) ~ .lead-answer.bad { border-left-color: var(--bad); }
+.lead-answer + .tiles a.tile.link .go { opacity: 1; color: var(--accent); }
+.lead-answer + .tiles a.tile.link:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+[data-design] .lead-answer + .tiles a.tile.link:hover { background: var(--accent-soft); }
+@media (max-width: 790px) {
+  .home-switch.seg a { min-height: 44px; }
+}
+#appearance .choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#appearance .layout-options .choice:hover { border-color: var(--accent); }
+
+/* The same Clients workspace for staff and visitors. */
+.clients-intro [hidden] { display: none; }
+.clients-tools ~ .card .toolbar h2 { font-size: 1.2rem; }
+.clients-tools ~ .card > .sev-legend { padding: 6px 20px; }
+.clients-tools ~ [data-compare].is-beside .compare-layout { padding: 12px; }
+.clients-tools ~ [data-compare] .sheet-top { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.clients-tools ~ [data-compare] .inspect-lead { margin-top: 0; }
+.clients-intro, .clients-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.clients-intro { justify-content: space-between; margin-top: 6px; }
+.clients-intro h1 { font-size: 30px; line-height: 1.2; margin: 0; letter-spacing: -.02em; }
+.clients-intro p { font-size: 15px; margin: 5px 0 0; color: var(--muted); }
+.clients-intro .btn { min-height: 40px; padding-inline: 14px; font-size: 15px; }
+.clients-tools .across-bar { margin: 0; }
+:is(.clients-intro,.clients-tools) .client-tools { position: relative; }
+:is(.clients-intro,.clients-tools) .client-tools .menu-panel { right: 0; }
+:is(.clients-intro,.clients-tools) .client-tools a { display: flex; align-items: center; gap: 8px; padding: 9px; color: var(--text); }
+:is(.clients-intro,.clients-tools) .client-tools a:hover { background: var(--accent-soft); }
+[data-design="compare"] .lead-answer + .tiles,
+[data-design="compare"] [data-client-totals] { border: 0; border-radius: 0; background: none; gap: 12px; overflow: visible; }
+[data-design="compare"] .lead-answer + .tiles .tile,
+[data-design="compare"] [data-client-totals] .tile { padding: 16px; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+[data-client-totals] .value { font-size: 28px; margin: 6px 0 2px; }
+[data-client-totals] .label { font-size: 14px; color: var(--text-2); }
+[data-client-totals] .foot { font-size: 13px; }
+@media (max-width: 790px) {
+  .clients-intro h1 { font-size: 26px; }
+  .clients-intro p { font-size: 14px; }
+  .clients-intro .btn { min-height: 44px; padding-inline: 10px; }
+  .clients-intro .clients-guide { display: none; }
+  .clients-tools ~ .card .toolbar p.muted { display: none; }
+  .clients-tools ~ .card .toolbar { gap: 6px; }
+  .clients-tools .across-bar select { min-height: 44px; }
+  .clients-intro, .clients-tools { gap: 10px; margin-bottom: 16px; }
+  .clients-tools .group-picker { flex: 1 1 148px; min-width: 0; min-height: 44px; }
+  .clients-tools .group-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .clients-tools .group-picker select { flex: 1; font-size: 14px; min-height: 42px; }
+  :is(.clients-intro,.clients-tools) .client-tools .menu-panel { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; }
+  .clients-tools summary.btn { min-height: 44px; }
+  [data-client-totals] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  [data-design="compare"] [data-client-totals] { gap: 8px; }
+  [data-design] .tiles[data-client-totals] > .tile { padding: 10px; }
+  [data-client-totals] .label { font-size: 13px; }
+  [data-client-totals] .tile { display: flex; flex-direction: column; }
+  [data-client-totals] .value { align-self: stretch; margin: auto 0 0; }
+  [data-client-totals] .tile:not(:first-child) .foot { display: none; }
+  [data-client-totals] .tile:first-child { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; align-items: end; }
+  [data-client-totals] .tile:first-child .label { grid-column: 1 / -1; align-self: start; }
+  [data-client-totals] .tile:first-child .foot { text-align: right; padding-bottom: 4px; }
+  .clients-tools ~ .card .sev-legend { gap: 4px 8px; }
+  [data-client-totals] .value { font-size: 24px; }
+}
+@media (max-width: 370px) {
+  .clients-tools { column-gap: 5px; }
+  [data-client-totals] .tile { padding: 8px; }
+}
+
+/* A single rectangular menu. A long category scrolls vertically inside the list
+   instead of creating extra columns outside the panel. */
+.report-switch > summary.btn { border-radius: var(--radius-xs, 4px); min-height: 36px; padding-inline: 12px; }
+.report-switch[open] > summary.btn { border-color: var(--accent); color: var(--accent); }
+.menu-panel.report-panel { border-radius: 6px; }
+.report-panel .picker-list { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px,100%), 1fr)); gap: 8px 16px; align-content: start; max-height: min(53vh, 560px); }
+.report-panel .picker-label { padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text); }
+.report-panel .report-group li a { padding-block: 6px; overflow-wrap: anywhere; }
+.report-panel .report-group li a:focus-visible { outline-offset: -2px; }
+.report-area { font-weight: 600; }
+.clients-tools .group-picker { margin-left: auto; }
+[data-client-totals] + [data-compare] .compare-table tr.is-selected > td:first-child { box-shadow: inset 4px 0 var(--accent); }
+[data-client-totals] + [data-compare] .inspect-panel { background: var(--surface-2); border-radius: 6px; }
+[data-client-totals] + [data-compare] .inspect-panel .domain { margin: 3px 0 0; }
+[data-client-totals] + [data-compare] .inspect-panel .sheet-top { justify-content: space-between; }
+[data-client-totals] + [data-compare] .inspect-facts div { padding-block: 2px; }
+[data-client-totals] + [data-compare] .pick[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+[data-client-totals] + [data-compare] .pick[aria-pressed=true] .icon { transform: none; }
+[data-client-totals] + [data-compare]:not(.is-beside) .pick[aria-pressed=true] .icon { transform: rotate(90deg); }
+[data-design="previous"] [data-client-totals] .value { font-size: 24px; }
+@media (max-width: 960px) {
+  .clients-tools .across-bar { flex: 1 1 100%; order: 3; }
+  .clients-tools .group-picker { margin-left: 0; }
+  .clients-tools .client-tools { margin-left: auto; }
+}
+@media (max-width: 790px) {
+  [data-design="previous"] [data-client-totals] .tile:has(.warn-text) { flex-wrap: wrap; }
+  [data-design="previous"] [data-client-totals] .tile:first-child .label { align-self: center; }
+  [data-design="previous"] [data-client-totals] .tile { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
+  [data-design="previous"] [data-client-totals] .tile .value { align-self: center; margin: 0; font-size: 20px; }
+  [data-design="previous"] [data-client-totals] .tile .foot:not(:has(.warn-text)),
+  [data-design="previous"] [data-client-totals] .tile svg { display: none; }
+  .compare-table:not(.stack-sm) .tenant-col .client-domain { display: none; }
+  .compare-table:not(.stack-sm) .tenant-col { width: 48%; }
+  .compare-table:not(.stack-sm) .pick { min-width: 40px; padding: 6px; }
+}
