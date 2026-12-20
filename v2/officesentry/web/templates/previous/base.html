@@ -23,13 +23,14 @@
 {% set SETTINGS_GROUPS = [
   ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
-               ('admin.connections', 'App connection', ['audit_addon.settings'], 'settings.manage')]),
+               ('admin.connections', 'App connection', [], 'settings.manage'),
+               ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
   ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
                          ('views.defaults_page', 'Report defaults', [], 'settings.manage'),
                          ('email.settings', 'Email delivery', [], 'settings.manage'), ('alerts.settings', 'Alerts', [], 'settings.manage'),
                          ('autotask.settings', 'Autotask PSA', [], 'settings.manage')]),
   ('Team', [('admin.users', 'Users', ['admin.edit_user', 'roles.index', 'roles.edit'], 'users.manage'),
-            ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
+            ('api_pages.settings', 'API', [], 'settings.manage'), ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
   ('System', [('system.status', 'System status', [], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
               ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
 ] %}

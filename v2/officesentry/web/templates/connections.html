@@ -232,12 +232,21 @@
 
 {% for c in connections %}{{ connection_card(c) }}{% endfor %}
 
-{% if addon_connections %}
-<h2 class="section-title" id="audit-addon">Audit log add-on</h2>
-<p class="muted small">The add-on's own app, which each client that wants the add-on approves separately. Its certificate is replaced here like the shared app's; everything else is on <a href="{{ url_for('audit_addon.settings') }}">Audit log add-on</a>.</p>
+{#- The audit log add-on: whether it's on, and the way to set it up or manage it (its own Settings page). Its
+    own app's card follows, as its certificate is replaced here like the shared app's. -#}
+{% if addon_connections or (ready and not sign_in) %}
+{% set addon_on = audit_addon_on() %}
+<section class="card addon-card" id="audit-addon">
+  <div class="card-head"><h2>Audit log add-on</h2>
+    {% if addon_on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+  <div class="addon-card-body">
+    <p class="m0">Who deleted, downloaded or shared files, and who opened someone else's mailbox, from each client's
+      Microsoft 365 audit log. It uses a second app that each client approves only if they want it.
+      {%- if addon_on %} On for {{ addon_on_for|plural('client') }}.{% elif addon_connections %} Its app is ready: switch it on to ask clients.{% endif %}</p>
+    <a class="btn{% if not addon_on %} primary{% endif %}" href="{{ url_for('audit_addon.settings') }}">{{ icon('shield') }} {{ 'Manage the add-on' if addon_on else ('Switch it on' if addon_connections else 'Set up the add-on') }}</a>
+  </div>
+</section>
 {% for c in addon_connections %}{{ connection_card(c) }}{% endfor %}
-{% elif ready and not sign_in %}
-<p class="muted small">Want to know who deleted, downloaded or shared files, or opened someone else's mailbox? The <a href="{{ url_for('audit_addon.settings') }}">audit log add-on</a> reads that from each client's audit log, with a second app that clients approve one by one.</p>
 {% endif %}
 
 {% if ready and not sign_in %}

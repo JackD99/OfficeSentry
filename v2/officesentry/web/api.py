@@ -262,7 +262,7 @@ def _limit() -> int:
     raw = request.args.get("limit")
     if raw is None:
         return LIMIT
-    if not raw.isdigit() or not 1 <= int(raw) <= MAX_LIMIT:
+    if not raw.isdecimal() or len(raw) > 18 or not 1 <= int(raw) <= MAX_LIMIT:
         fail(400, "bad_limit", f"limit is a whole number from 1 to {MAX_LIMIT}.")
     return int(raw)
 
@@ -280,7 +280,7 @@ def _offset() -> int:
         offset = int(text.removeprefix("o:")) if text.startswith("o:") else -1
     except (binascii.Error, UnicodeDecodeError, ValueError):
         offset = -1
-    if not 0 <= offset <= 10**9:
+    if not 0 <= offset <= 10**9 or raw != _cursor(offset):
         fail(400, "bad_cursor", "That cursor didn't come from this API. Start again without it.")
     return offset
 
@@ -315,7 +315,7 @@ def _tenants() -> list:
     if raw is None:
         return tenants
     offered = {o.id for o in tenant_groups.options(g.db, tenants)}
-    if not raw.isdigit() or int(raw) not in offered:
+    if not raw.isdecimal() or len(raw) > 18 or int(raw) not in offered:
         fail(400, "unknown_group", "There's no group with that id holding a client you see. See /api/v1/groups.")
     return tenant_groups.only(g.db, tenants, int(raw))
 
@@ -417,7 +417,7 @@ def clients():
             "figures": figures,
             "changes_4_weeks": changes,
             "note": row.note or None,
-            "portal_url": _portal("tenants.tenant_detail", tenant_id=t["id"]),
+            "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         }
         if t["id"] in letters:
             entry["grade"] = letters[t["id"]]
@@ -506,7 +506,7 @@ def client(tenant_id: int):
         "status": _status(t),
         "data_sources": _sources(t),
         "figures": figures,
-        "portal_url": _portal("tenants.tenant_detail", tenant_id=t["id"]),
+        "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         "links": {},
     }
     if can("reports.security", t["id"]):
@@ -686,7 +686,7 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
     shaped = views.apply(report, view)
     limit = _limit()
     raw = request.args.get("table")
-    if raw is not None and (not raw.isdigit() or not 1 <= int(raw) <= len(shaped.sections)):
+    if raw is not None and (not raw.isdecimal() or len(raw) > 18 or not 1 <= int(raw) <= len(shaped.sections)):
         fail(400, "bad_table", f"table is a number from 1 to {len(shaped.sections)}.")
     if raw is None and request.args.get("cursor"):
         fail(400, "bad_cursor", "A cursor pages through one table: send the table it came with.")
@@ -778,7 +778,7 @@ def changes(tenant_id: int):
     period = as_of.period(g.db, t["id"], request.args.get("from"), request.args.get("to"))
     if period is None:
         raw = request.args.get("days")
-        if raw is not None and (not raw.isdigit() or int(raw) not in month_changes.PERIODS):
+        if raw is not None and (not raw.isdecimal() or len(raw) > 18 or int(raw) not in month_changes.PERIODS):
             fail(400, "bad_days", f"days is one of {', '.join(str(d) for d in month_changes.PERIODS)}.")
         days = int(raw) if raw else month_changes.DEFAULT_DAYS
         built = month_changes.build(g.db, t, days)
@@ -988,7 +988,7 @@ def across_rollup(key: str):
 def coming_up():
     """Coming up: what falls due in the next 90 days across the clients this person sees, as the page's table
     (renewals, trials, app secrets and certificates, full mailboxes, accepted risks to review)."""
-    up = upcoming.collect(g.db, visible_tenants(g.db, g.user), ours=can("settings.manage"))
+    up = upcoming.collect(g.db, _tenants(), ours=can("settings.manage"))
     return _report(
         upcoming.report(up),
         views.View.parse(request.args),

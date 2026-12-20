@@ -37,7 +37,7 @@ from flask import abort, current_app, g, has_request_context, redirect, request,
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import permissions, roles, sso
+from .. import permissions, roles, secret_tokens, sso
 from ..db import audit_counted
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
@@ -392,7 +392,7 @@ def refused(what: str = "") -> None:
     if user is None or "db" not in g or g.get("public_demo") or g.get("refusal_counted"):
         return
     g.refusal_counted = True  # once per request, however many layers refuse it
-    detail = f"{request.method} {request.path}" + (f" ({what})" if what else "")
+    detail = f"{request.method} {secret_tokens.redact(request.path)}" + (f" ({what})" if what else "")
     audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
 
 

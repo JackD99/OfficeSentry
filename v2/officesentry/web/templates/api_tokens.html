@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, confirm_identity, ts with context %}
+{% block title %}API tokens · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ 'Read-only API' if admin_page else 'API tokens' }}</h1>
+  <p class="sub">Staff tools can read the same clients and reports as the token owner.</p></div>
+  {% if admin_page %}<a class="btn" href="{{ url_for('api_pages.personal') }}">My tokens</a>
+  {% else %}<a class="btn" href="{{ url_for('auth.account') }}">Account</a>{% endif %}
+</div>
+{% if secret %}
+<section class="card">
+  <h2>Copy your token now</h2>
+  <p>Store it in your password manager. You cannot see it again. Anyone with this token can read your reports.</p>
+  <label>New API token<input readonly autocomplete="off" spellcheck="false" value="{{ secret }}"></label>
+  <a class="btn" href="{{ url_for('api_pages.personal') }}">Done</a>
+</section>
+{% endif %}
+{% if admin_page %}
+<section class="card">
+  <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
+  <p>Turning it off immediately stops access for everyone. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
+  <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
+    {{ confirm_identity() }}
+    <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }}</button>
+  </form>
+</section>
+{% elif not enabled %}
+<p class="callout">The API is off. An administrator can turn it on in Settings → API.</p>
+{% elif not secret %}
+<section class="card">
+  <h2>Create a token</h2>
+  <form method="post" action="{{ url_for('api_pages.issue') }}">{{ csrf() }}
+    <div class="form-row"><label>Name<input name="name" maxlength="{{ name_max }}" placeholder="Weekly reporting" required></label>
+    <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label></div>
+    {{ confirm_identity() }}
+    <button class="primary">Create token</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>{{ 'All staff tokens' if admin_page else 'Your tokens' }}</h2>
+  {% for item in items %}
+  <div class="form-row">
+    <div><strong>{{ item.name }}</strong> · …{{ item.hint }}{% if admin_page %} · {{ item.username }}{% endif %}
+    <p class="small">{{ item.state()|capitalize }} · Expires {{ ts(item.expires_at) }} · {% if item.last_used_at %}Last used {{ ts(item.last_used_at) }} from {{ item.last_address }}{% else %}Never used{% endif %}</p></div>
+    {% if item.active %}<form method="post" action="{{ url_for('api_pages.admin_revoke' if admin_page else 'api_pages.revoke') }}">{{ csrf() }}
+      <button class="sm" name="id" value="{{ item.id }}" aria-label="Revoke {{ item.name }}">Revoke</button>
+    </form>{% endif %}
+  </div>
+  {% else %}<p>No tokens yet.</p>{% endfor %}
+  {% if not admin_page and items|selectattr('active')|list %}
+  <form method="post" action="{{ url_for('api_pages.revoke') }}">{{ csrf() }}<button name="all" value="yes">Revoke all my tokens</button></form>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Connect a tool</h2>
+  <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> over HTTPS. Never put a token in the URL.</p>
+  <p>Try <code>GET /api/v1/me</code>, then <code>GET /api/v1/clients</code>. Your tool can read the OpenAPI document at <code>/api/v1/openapi.json</code> with the same header.</p>
+</section>
+{% endblock %}

@@ -44,15 +44,16 @@ def sign_in() -> None:
     if (wait := tokens.refused_for(g.db, ip)) is not None:
         g.api_refusal, g.api_retry_after = "throttled", wait
         return
+    path = secret_tokens.redact(request.path)
     raw = secret_tokens.bearer(request)
     found = tokens.verify(g.db, raw) if raw else None
     if found is None:
         g.api_refusal = "token"
         if raw:  # no token at all is a mistake, not a guess
             tokens.note_refusal(g.db, ip)
-            audit_counted(g.db, "api_token_refused", ip, None, f"{request.method} {request.path}")
+            audit_counted(g.db, "api_token_refused", ip, None, f"{request.method} {path}")
         return
     token, user = found
     tokens.touch(g.db, token, ip)
-    tokens.count_use(g.db, token, user["username"], ip, f"{request.method} {request.path}")
+    tokens.count_use(g.db, token, user["username"], ip, f"{request.method} {path}")
     g.user, g.api_token = user, token

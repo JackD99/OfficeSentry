@@ -500,6 +500,9 @@ details.accept-risk[open] { background: var(--surface-2); border: 1px solid var(
 details.accept-risk label { margin-bottom: var(--space-2-5); font-size: var(--fs-sm); }
 @media (max-width: 640px) { table.stack-sm tr.group { padding: 0; border: 0; } table.stack-sm tr.group td { display: block; text-align: left; padding: var(--space-2) var(--space-4) !important; } }
 .m0 { margin: 0; }
+/* App connection: the audit log add-on's card, what it reads beside the way in. */
+.addon-card-body { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); flex-wrap: wrap; }
+.addon-card-body p { flex: 1 1 320px; max-width: 80ch; }
 h2.section-title { font-size: 1.1rem; margin: 0 0 var(--space-0-5); }
 h2.page-title { font-size: var(--fs-xl); margin-bottom: var(--space-1-5); } /* a page's own title under a client's or Settings' tabs */
 .count-badge { margin-left: var(--space-0-5); font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -778,6 +781,7 @@ svg.chart.bars .good { fill: var(--accent); }
 svg.chart.bars .bad { fill: var(--bad); }
 svg.chart.bars .nodata { fill: var(--border-strong); }
 svg.chart.bars .hit:hover { fill: var(--text); fill-opacity: .07; }
+svg.chart .hit.go { cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: .8125rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); display: inline-block; }
@@ -885,8 +889,19 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .picker-search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--decor); pointer-events: none; }
 .picker-search input[type=search] { margin: 0; padding: 6px 10px 6px 31px; font-size: var(--fs-sm); }
 .picker-list { margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
-.report-panel .picker-list { columns: 4 200px; column-gap: var(--space-5); max-height: min(68vh, 620px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.report-panel .report-group { break-inside: avoid; padding-bottom: var(--space-2); }
+/* The list scrolls; the groups inside it flow down balanced columns. Columns on the scrolling box itself
+   would add columns to the side once the groups outgrow its height. */
+.report-panel .picker-list { max-height: min(72vh, 760px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.report-panel .picker-cols { columns: 4 200px; column-gap: var(--space-5); }
+/* Summaries, custom reports, favourites and saved views are short: a line each across the top, so the
+   report areas under them fill even columns. */
+.report-panel .report-group.lead { column-span: all; display: flex; align-items: baseline; gap: var(--space-3); padding-bottom: 0; }
+.report-panel .report-group.lead:not(:has(+ .report-group.lead)) { margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.report-panel .report-group.lead .picker-label { flex: none; width: 9.5rem; border: 0; padding-bottom: 0; }
+.report-panel .report-group.lead ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); min-width: 0; }
+.report-panel .report-group { break-inside: avoid; padding-bottom: var(--space-4); }
+/* No margin above a group's name: a column starting after a break drops it, and the first column wouldn't. */
+.report-panel .picker-cols .picker-label { margin-top: 0; }
 .picker-list ul { list-style: none; margin: 0; padding: 0; }
 .picker-label { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-2xs); font-weight: 600; color: var(--muted); }
 .picker-list .report-group li a { display: block; padding: 4px var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }
