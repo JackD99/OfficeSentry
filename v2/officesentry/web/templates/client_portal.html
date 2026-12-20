@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tenant_header, ts with context %}
+{% block title %}Client portal &middot; {{ tenant.name if tenant else 'Settings' }}{% endblock %}
+{% block content %}
+{% set editable = not public_demo and (not tenant or can('clients.manage', tenant.id)) %}
+{% if tenant %}
+{{ tenant_header(tenant, 'client_portal', title='Client portal') }}
+<div class="callout">
+  <div class="grow">The pages below are {{ effective.where }}. Preview uses the Client viewer role, limited to reports you can open. Individual permissions may differ.</div>
+  {% if not public_demo and not tenant.archived_at %}
+  <form method="post" action="{{ url_for('client_portal.preview', tenant_id=tenant.id) }}">{{ csrf() }}<button class="btn">See as this client</button></form>
+  {% endif %}
+</div>
+<section class="card" id="replies">
+  <h2>Client replies</h2>
+  {% for r in replies %}
+  <article class="wrap" id="reply-{{ r.id }}">
+    <h3>{{ r.title }}</h3>
+    <p class="small muted">{{ r.username }} &middot; {{ ts(r.created_at) }}{% if r.withdrawn_at %} &middot; Withdrawn{% endif %}</p>
+    <p>{{ r.message if r.kind == 'question' else 'Done on their side' }}</p>
+    {% if r.answered_at %}<p><strong>{{ r.answered_by }}</strong> &middot; {{ ts(r.answered_at) }}<br>{{ r.answer or 'Noted' }}</p>
+    {% elif not r.withdrawn_at and can('month_end.review', tenant.id) and not public_demo %}
+    <form method="post" action="{{ url_for('client_portal.answer', tenant_id=tenant.id) }}">
+      {{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}">
+      <label>Answer visible to this client<textarea name="answer" rows="2" maxlength="{{ limit }}" placeholder="Leave blank to acknowledge"></textarea></label>
+      <button class="btn sm">Send reply</button>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}<p class="muted">Questions and updates from this client will appear here and on Today.</p>
+  {% endfor %}
+</section>
+{% else %}
+<div class="page-head"><div><h2 class="page-title">Client portal</h2>
+  <p class="sub">Set a starting point for all clients or for one group. A client's own settings take priority. Where groups overlap, clients see only what all those groups share.</p></div></div>
+{% if groups %}
+<nav class="tab-pages" aria-label="Portal settings for">
+  <a href="{{ url_for('client_portal.settings') }}"{% if not group %} class="active" aria-current="page"{% endif %}>Every client</a>
+  {% for gr in groups %}<a href="{{ url_for('client_portal.settings', group=gr.id) }}"{% if group and group.id == gr.id %} class="active" aria-current="page"{% endif %}>{{ gr.name }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% endif %}
+{% if editable %}<form method="post" action="{{ url_for('client_portal.save_client', tenant_id=tenant.id) if tenant else url_for('client_portal.save_settings', group=group.id if group else none) }}" class="card">
+  {{ csrf() }}{% else %}<section class="card">{% endif %}
+  <h2>What {{ tenant.name if tenant else group.name if group else 'clients' }} can see</h2>
+  <p>These choices can only narrow account permissions. The home page stays available. Report history includes the files sent to the client, even if the corresponding live page is hidden.</p>
+  {% if updated %}<p class="small muted">Last set by {{ updated.updated_by }} &middot; {{ ts(updated.updated_at) }}</p>
+  {% elif not tenant %}<p class="small muted">Currently using {{ effective.where }}.</p>{% endif %}
+  <fieldset class="choices"{% if not editable %} disabled{% endif %}>
+    <legend>Pages and actions</legend>
+    {% for p in pages %}
+    <label class="choice"><input type="checkbox" name="pages" value="{{ p.key }}"{% if p.key in choice.pages %} checked{% endif %}>
+      <span><strong>{{ p.title }}</strong><span class="sub">{{ p.help }}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  {% for name, label, selected, sections in [('reports','Detail reports',choice.reports,areas), ('schemes','Evidence schemes',choice.schemes,schemes)] %}
+  <fieldset class="choices"{% if not editable %} disabled{% endif %}>
+    <legend>{{ label }}</legend>
+    <label class="choice"><input type="radio" name="{{ name }}_mode" value="all"{% if selected is none %} checked{% endif %}>All, including future additions</label>
+    <label class="choice"><input type="radio" name="{{ name }}_mode" value="pick"{% if selected is not none %} checked{% endif %}>Only those selected below</label>
+    {% for section in sections %}
+    {% set entries = section.entries|selectattr('kind','equalto','data')|list if name == 'reports' else section[1] %}
+    {% if entries %}
+    <details>
+      <summary>{{ section.title if name == 'reports' else section[0] }} ({{ entries|length }})</summary>
+      {% for entry in entries %}
+      <label class="choice"><input type="checkbox" name="{{ name }}" value="{{ entry.key }}"{% if selected is none or entry.key in selected %} checked{% endif %}>{{ entry.title }}</label>
+      {% endfor %}
+    </details>
+    {% endif %}
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  {% if editable %}
+  <div class="actions">
+    <button class="btn primary" name="action" value="save">Save for {{ 'this client' if tenant else 'this group' if group else 'every client' }}</button>
+    {% if updated %}<button class="btn" name="action" value="inherit">{{ 'Use inherited settings' if tenant or group else 'Use suggested settings' }}</button>{% endif %}
+  </div>
+  {% endif %}
+{% if editable %}</form>{% else %}</section>{% endif %}
+{% endblock %}

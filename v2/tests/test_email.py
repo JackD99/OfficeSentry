@@ -917,7 +917,7 @@ def test_overview_page(client, db, two_tenants):
     assert "Alpha Ltd" in page and "Set up a digest" in page and "Your team" in page
 
 
-def test_client_sees_their_emails_but_not_internal_details(client, db, two_tenants):
+def test_client_sees_their_emails_but_not_internal_details(full_client_portal, client, db, two_tenants):
     alpha, bravo = two_tenants
     sid = _schedule(
         db,

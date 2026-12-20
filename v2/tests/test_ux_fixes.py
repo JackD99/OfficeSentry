@@ -18,7 +18,7 @@ STATIC = Path(__file__).resolve().parents[1] / "officesentry" / "web" / "static"
 NOW = datetime.now(UTC)
 PERIOD = f"{NOW.year}-{NOW.month:02d}"
 SETTINGS_AREAS = {
-    "Clients": ("/admin/tenants", "/admin/groups", "/admin/connections"),
+    "Clients": ("/admin/tenants", "/admin/groups", "/admin/client-portal", "/admin/connections", "/admin/audit-addon"),
     "Reports and email": (
         "/admin/branding",
         "/admin/report-defaults",
@@ -27,7 +27,7 @@ SETTINGS_AREAS = {
         "/admin/alerts",
         "/admin/autotask",
     ),
-    "Team": ("/admin/users", "/admin/sign-in", "/admin/activity"),
+    "Team": ("/admin/users", "/admin/api", "/admin/sign-in", "/admin/activity"),
     "System": ("/admin/status", "/admin/retention", "/admin/updates", "/admin/support"),
 }
 
