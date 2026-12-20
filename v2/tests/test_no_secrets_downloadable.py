@@ -219,6 +219,7 @@ def _urls(app, db, alpha: int, ids: dict):
 
 
 @pytest.mark.parametrize("who", ["admin", "analyst", "client", "client-by-microsoft"])
+@pytest.mark.usefixtures("full_client_portal")
 def test_no_secret_on_any_page_or_download(app, client, db, cfg, vault, planted, _pdf_as_page, who):  # noqa: F811
     alpha, bravo, ids, secrets = planted
     if who == "client-by-microsoft":

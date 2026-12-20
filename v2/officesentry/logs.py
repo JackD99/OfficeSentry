@@ -96,6 +96,11 @@ class Formatter(logging.Formatter):
     def __init__(self) -> None:
         super().__init__(FORMAT, DATE_FORMAT)
 
+    def format(self, record):
+        from .secret_tokens import redact
+
+        return redact(super().format(record))
+
 
 class SharedRotatingFileHandler(RotatingFileHandler):
     """A rotating log file that several processes may write (gunicorn's workers share ``web.log``).

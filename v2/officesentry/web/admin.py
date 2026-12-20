@@ -527,6 +527,7 @@ def connections():
         "connections.html",
         connections=rows,
         addon_connections=addon_rows,
+        addon_on_for=len(addon.on_names(g.db)) if addon.enabled(g.db) else 0,
         permissions=entra.PERMISSIONS,
         batch=permission_batch.CURRENT,
         release_of=permission_batch.release_of,

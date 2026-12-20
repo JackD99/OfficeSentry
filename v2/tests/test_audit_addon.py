@@ -239,7 +239,6 @@ def test_nothing_shows_while_the_addon_is_off(client, db, two_tenants):
         assert client.get(url).status_code == 404, url
     for url in (
         f"/tenants/{alpha}/collection",
-        "/admin/onboarding?show=all",
         "/reports",
         f"/tenants/{alpha}/data/mailboxes",
     ):
@@ -248,9 +247,16 @@ def test_nothing_shows_while_the_addon_is_off(client, db, two_tenants):
         assert resp.status_code == 200 and "Audit log add-on" not in page and "Files and mailbox access" not in page, (
             url
         )
+    # Settings pages name the add-on's own page in their row, so an admin finds it, and nothing more.
+    page = client.get("/admin/onboarding?show=all").get_data(as_text=True)
+    assert "Add-on:" not in page and "Files and mailbox access" not in page
+    assert '<a href="/admin/audit-addon">Audit log add-on</a>' in page
     assert "Files and mailbox events" not in client.get("/admin/retention").get_data(as_text=True)
-    # The add-on's own page is there, for an admin to set it up.
+    # The add-on's own page is there, for an admin to set it up, and App connection says it's off.
     assert "Create the add-on's app" in client.get("/admin/audit-addon").get_data(as_text=True)
+    page = client.get("/admin/connections").get_data(as_text=True)
+    card = page[page.index('id="audit-addon"') :]
+    assert '<span class="pill">Off</span>' in card[:400] and "Set up the add-on" in card
 
 
 def test_the_report_shows_only_where_the_addon_is(client, db, vault, two_tenants):
@@ -277,7 +283,17 @@ def test_the_report_shows_only_where_the_addon_is(client, db, vault, two_tenants
 
     # The add-on's own page and the client's: where each client has got.
     page = client.get("/admin/audit-addon").get_data(as_text=True)
-    assert "Alpha Ltd" in page and "Bravo Inc" not in page
+    table = page[page.index('id="clients"') :]
+    alpha_at, bravo_at = table.index("Alpha Ltd"), table.index("Bravo Inc")
+    # Clients asked first, then the rest as Not asked, each opening its page to send the link.
+    assert alpha_at < bravo_at and "Not asked" in table[bravo_at:] and f'href="/tenants/{bravo}/audit-addon"' in table
+    # Each client's Settings tab says where it has got, and App connection how many it's on for.
+    page = client.get(f"/tenants/{alpha}/collection").get_data(as_text=True)
+    assert 'Audit log add-on <span class="pill ok">On</span></a>' in page
+    page = client.get(f"/tenants/{bravo}/collection").get_data(as_text=True)
+    assert 'Audit log add-on <span class="pill info">Not asked</span></a>' in page
+    page = client.get("/admin/connections").get_data(as_text=True)
+    assert "On for 1 client." in page and "Manage the add-on" in page
     resp = client.post("/admin/audit-addon/switch", data={"on": "0"})
     assert resp.status_code == 302 and addon.enabled(db)  # not while a client's feed is on
     page = client.get(f"/tenants/{alpha}/audit-addon").get_data(as_text=True)

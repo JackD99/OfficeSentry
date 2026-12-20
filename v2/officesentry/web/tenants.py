@@ -279,8 +279,10 @@ def tenant(tenant_id: int):
     from ..reports.monthly_review import build
 
     t = tenant_or_404(tenant_id)
-    if not is_staff():  # clients see reports, not collection internals
-        return redirect(url_for("tenants.dashboard"))
+    if not is_staff():  # a client's people get their portal's home page, not collection internals
+        from . import client_home
+
+        return client_home.render([t], single=True)
     connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
     latest = _latest_runs(t["id"])
     report = build(g.db, t)

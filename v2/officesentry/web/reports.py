@@ -37,6 +37,7 @@ from .access import (
     is_staff,
     login_required,
     needs,
+    portal_of,
     report_capability,
     require,
     tenant_or_404,
@@ -72,9 +73,18 @@ def entry_capability(entry: library.Entry) -> str:
 
 
 def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
-    """Reports that aren't there for this tenant (without one: anywhere), as ``data_reports.hidden``."""
+    """Reports that aren't there for this tenant (without one: anywhere), as ``data_reports.hidden``. For a client
+    account also every report and summary its client's portal leaves out (``client_portal.Portal.hidden``; without
+    a tenant, those left out on every client it sees), so menus, the library and favourites match what opens."""
     tenant = store.get_tenant(g.db, tenant_id) if tenant_id is not None else None
-    return data_reports.hidden(g.db, tenant)
+    hidden = data_reports.hidden(g.db, tenant)
+    if is_staff() or g.get("user") is None:
+        return hidden
+    keys = data_reports.REPORTS.keys()
+    if tenant_id is not None:
+        return hidden | portal_of(tenant_id).hidden(keys)
+    every = [portal_of(t["id"]).hidden(keys) for t in visible_tenants(g.db, g.user)]
+    return hidden | (frozenset.intersection(*every) if every else frozenset())
 
 
 def exists(key: str, tenant_id: int | None = None) -> bool:
@@ -272,11 +282,17 @@ def evidence_pack(tenant_id: int):
             url_for("evidence.scheme_page", tenant_id=t["id"], scheme=_scheme_for(request.args["set"]), show=_show())
         )
     results = schemes.assess_all(g.db, t)
+    if not is_staff():  # a client account sees the schemes its client's portal shows
+        results = [r for r in results if portal_of(t["id"]).shows_scheme(r.scheme.key)]
     by_key = {r.scheme.key: r for r in results}
     return render_template(
         "evidence_index.html",
         tenant=t,
-        groups=[(title, [by_key[s.key] for s in found]) for title, found in schemes.grouped()],
+        groups=[
+            (title, [by_key[s.key] for s in found if s.key in by_key])
+            for title, found in schemes.grouped()
+            if any(s.key in by_key for s in found)
+        ],
         oldest_data=results[0].oldest_data if results else None,
         V=schemes,
     )

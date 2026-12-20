@@ -123,6 +123,11 @@ def settings():
         key=lambda pair: (list(addon.STATES).index(pair[1].key), pair[0]["name"].lower()),
     )
     counts = {key: sum(1 for _, s in clients if s.key == key) for key in addon.STATES}
+    # Then every other active client, so the add-on can be asked for from here: each opens its page to send
+    # the link.
+    asked = {r["tenant_id"] for r in rows}
+    not_asked = [t for t in tenants.values() if t["id"] not in asked and not t["archived_at"]]
+    clients += [(t, addon.listed(None)) for t in sorted(not_asked, key=lambda t: t["name"].lower())]
     ready = {clouds.of(c).key for c in connections if c["client_id"]}
     return render_template(
         "audit_addon.html",

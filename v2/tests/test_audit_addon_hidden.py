@@ -105,7 +105,7 @@ def test_coming_back_from_the_link_unasked_doesnt_give_a_client_the_report(app, 
 # -- What a client's own sign-in reads -------------------------------------------------------------------------
 
 
-def test_a_clients_sign_in_reads_nothing_meant_for_the_team(app, client, db, vault, two_tenants):
+def test_a_clients_sign_in_reads_nothing_meant_for_the_team(full_client_portal, app, client, db, vault, two_tenants):
     alpha, bravo = two_tenants
     _collected(db, vault, alpha)
     make_user(db, "admin")
