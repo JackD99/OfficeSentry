@@ -27,6 +27,7 @@ from . import (  # noqa: F401
     mail_flow,
     mail_protection,
     mail_reports,
+    mailbox_auditing,
     mailbox_page,
     mailbox_trend,
     message_revisions,
