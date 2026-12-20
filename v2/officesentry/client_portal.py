@@ -3,7 +3,7 @@
 The MSP picks which pages (``PAGES``), detail reports and evidence schemes a client's people see: once for every
 client (Settings → Client portal), for a client group, and for one client (its Settings tab). A client's own
 choice wins; else what its groups show (a client in several groups with a choice of their own sees what any of
-them shows); else the choice for every client; else Office Sentry's suggested set (``SUGGESTED``). Migration 0058
+them shows); else the choice for every client; else Office Sentry's suggested set (``SUGGESTED``). Migration 0059
 stored "everything" for every client on installs that already had client accounts, so nothing they saw went
 away on the upgrade.
 
