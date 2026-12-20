@@ -28,6 +28,7 @@ from . import (  # noqa: F401
     mailbox_page,
     mailbox_trend,
     mobile_devices,
+    pim_activations,
     risky_users,
     security_alerts,
     service_health,
