@@ -273,9 +273,9 @@
         {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
         <input id="report-find" type="search" placeholder="Find a report" autocomplete="off" maxlength="100" data-report-search="report-list">
       </div>
-      <div class="picker-list" id="report-list">
+      <div class="picker-list" id="report-list"><div class="picker-cols">
         {% if favs %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-favourites">Your favourites</p>
           <ul aria-labelledby="picker-favourites">
             {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}">{{ e.title }}</a></li>
@@ -284,7 +284,7 @@
         </div>
         {% endif %}
         {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% if e.key == current or (current in ('review', 'evidence') and e.kind == current) %}{% set here.area = area.title %}{% endif %}{% endfor %}{% if entries %}
-        <div class="report-group">
+        <div class="report-group{% if area.key == 'summaries' %} lead{% endif %}">
           <p class="picker-label" id="picker-{{ area.key }}">{{ area.title }}</p>
           <ul aria-labelledby="picker-{{ area.key }}">
             {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}>{{ e.title }}{% if needs %} <span class="picker-sub">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
@@ -292,7 +292,7 @@
           </ul>
         </div>
         {% if loop.first and staff %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-custom">Custom reports</p>
           <ul aria-labelledby="picker-custom">
             {% for c in custom %}<li data-name="{{ c.search }}"><a href="{{ c.href }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}"{% if current == c.key %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
@@ -303,7 +303,7 @@
         </div>
         {% endif %}
         {% if loop.first and mine %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-views">Your views</p>
           <ul aria-labelledby="picker-views">
             {% for v in mine %}<li data-name="{{ v.search }}"><a href="{{ v.href }}" title="{{ v.report }} with the filters, columns and sort you saved as “{{ v.name }}”">{{ v.name }} <span class="picker-sub">{{ v.report }}</span></a></li>
@@ -312,7 +312,7 @@
         </div>
         {% endif %}
         {% endif %}{% endfor %}
-      </div>
+      </div></div>
       <p class="no-match" hidden>No report matches. The <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> searches by job too.</p>
     </div>
   </details>

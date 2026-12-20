@@ -213,7 +213,7 @@
   </div>
   {% endif %}
 
-  <form method="post" action="{{ url_for('admin.set_client_id', conn_id=c.id) }}" class="form-row step-form">
+  <form method="post" action="{{ url_for('admin.set_client_id', conn_id=c.id) }}" class="form-row step-form ids-form">
     {{ csrf() }}
     <label>Application (client) ID <input name="client_id" value="{{ c.client_id or '' }}" placeholder="00000000-0000-0000-0000-000000000000" required class="mono" autocomplete="off"></label>
     <label>Directory (tenant) ID <input name="home_tenant" placeholder="Optional: tests the certificate" class="mono" autocomplete="off"></label>
