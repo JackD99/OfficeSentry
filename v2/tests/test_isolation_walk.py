@@ -427,14 +427,20 @@ def _form(rule, ids: dict) -> dict:
 def test_the_walk_opens_real_pages(app, client, db, world):
     """Proof the walk isn't vacuous: with access to both tenants, B's URLs open, and B's pages carry its
     mark where a leak would show it (people, groups, devices, distribution lists), while A's don't."""
+    from officesentry.api import tokens
+
     alpha, bravo, ids = world
-    make_user(db, "admin")
+    uid = make_user(db, "admin")
     login(client, "admin")
+    tokens.switch(db, True, "admin")
+    owner = db.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    _, secret = tokens.create(db, owner, "Route walk", 30)
     opened = 0
     for rule in _tenant_rules(app):
         if "GET" not in rule.methods:
             continue
-        resp = client.get(_url(rule, ids))
+        headers = {"Authorization": "Bearer " + secret} if rule.endpoint.startswith("api.") else {}
+        resp = client.get(_url(rule, ids), headers=headers)
         assert resp.status_code in (200, 302), (rule.endpoint, resp.status_code)
         assert "/login" not in resp.headers.get("Location", ""), rule.endpoint
         opened += 1

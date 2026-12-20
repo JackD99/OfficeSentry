@@ -27,7 +27,7 @@ SETTINGS_AREAS = {
         "/admin/alerts",
         "/admin/autotask",
     ),
-    "Team": ("/admin/users", "/admin/sign-in", "/admin/activity"),
+    "Team": ("/admin/users", "/admin/api", "/admin/sign-in", "/admin/activity"),
     "System": ("/admin/status", "/admin/retention", "/admin/updates", "/admin/support"),
 }
 

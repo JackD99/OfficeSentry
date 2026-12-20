@@ -5,7 +5,8 @@
   brand colours and logo (``/brand.css``, ``/brand/logo``) for the sign-in page, and the thank-you page a
   client's administrator reaches through a signed consent link (``/consent/callback``, see
   ``onboarding.client_returned``). On the public demo site (``public_demo.py``) every visitor is the
-  read-only demo user, which is never an admin.
+  read-only demo user, which is never an admin. The read-only API (``api.py``) signs in with a personal
+  access token instead of a session (``bearer.py``), as the person who made it, with the same checks.
 * Any view that touches a tenant must load it through ``tenant_or_404()``, which returns 404 for tenants
   the user may not see (no existence leak) and 403 when a capability the view declared is taken away from
   them on that one client.
@@ -36,16 +37,22 @@ from flask import abort, current_app, g, has_request_context, redirect, request,
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import permissions, roles, sso
+from .. import permissions, roles, secret_tokens, sso
 from ..db import audit_counted
 from ..reports.registry import DECLARED
-from . import public_demo, sessions
+from . import bearer, public_demo, sessions
 
 ROLES = ("admin", "analyst", "client")  # what users.role may say (permissions.ROLE_COLUMN)
 STAFF_KINDS = (permissions.ADMIN, permissions.STAFF)
 
 
 def load_user() -> None:
+    # The API signs in with a personal access token only, never a browser's session or the demo's visitor
+    # (bearer.py); the person it belongs to then gets the same checks as on their own pages.
+    if bearer.is_token_path(request.path):
+        g.public_demo = public_demo.active(g.db)
+        bearer.sign_in()
+        return
     # Sessions live server-side (see sessions.py): a deleted or disabled user, a
     # password, role or two-step change, sign-out and idle time all end them.
     g.session_row, g.user = sessions.current()
@@ -385,7 +392,7 @@ def refused(what: str = "") -> None:
     if user is None or "db" not in g or g.get("public_demo") or g.get("refusal_counted"):
         return
     g.refusal_counted = True  # once per request, however many layers refuse it
-    detail = f"{request.method} {request.path}" + (f" ({what})" if what else "")
+    detail = f"{request.method} {secret_tokens.redact(request.path)}" + (f" ({what})" if what else "")
     audit_counted(g.db, "access_refused", (request.remote_addr or "")[:64], user["username"], detail)
 
 

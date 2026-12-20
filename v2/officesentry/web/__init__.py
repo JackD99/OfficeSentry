@@ -8,6 +8,7 @@ import sqlite3
 from datetime import timedelta
 
 from flask import Flask, g, has_request_context, render_template, request
+from flask.sessions import SecureCookieSessionInterface
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from jinja2 import BaseLoader, TemplateNotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -26,9 +27,12 @@ from . import (
     activity,
     admin,
     alerts,
+    api,
+    api_pages,
     appearance,
     auth,
     autotask,
+    bearer,
     board,
     branding,
     client_access,
@@ -162,10 +166,24 @@ class _Id(IntegerConverter):
         super().__init__(map, *args, **kwargs)
 
 
+class _Sessions(SecureCookieSessionInterface):
+    """API requests must neither consume a browser identity nor refresh its cookie."""
+
+    def open_session(self, app, req):
+        if bearer.is_token_path(req.path):
+            return self.session_class()
+        return super().open_session(app, req)
+
+    def save_session(self, app, session, response):
+        if not bearer.is_token_path(request.path):
+            super().save_session(app, session, response)
+
+
 def create_app(cfg: Config | None = None) -> Flask:
     cfg = cfg or load_config()
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
+    app.session_interface = _Sessions()
     app.url_map.converters["int"] = _Id  # before any route is added
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
@@ -244,6 +262,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         g.display_token = formatting.set_display(formatting.display_for(g.db, cfg.timezone))
 
     # On the public demo site, nothing but reading (after load_user, which sets g.public_demo).
+    api.install(app, csrf)
+    app.register_blueprint(api_pages.bp)
     app.before_request(public_demo.refuse_changes)
     app.after_request(public_demo.add_headers)
 
@@ -375,6 +395,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         }
 
     def _error(code: int, message: str, detail: str = ""):
+        if bearer.is_token_path(request.path):
+            return api.error_for(code)
         return render_template("error.html", code=code, message=message, detail=detail), code
 
     @app.errorhandler(sqlite3.OperationalError)
@@ -384,6 +406,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         if not is_locked(exc):
             raise exc
         log.warning("The database was locked for %s %s; asked the person to try again", request.method, request.path)
+        if bearer.is_token_path(request.path):
+            return api.error_for(503, {"Retry-After": "10"})
         page = render_template(
             "error.html",
             code=503,
@@ -450,6 +474,8 @@ def create_app(cfg: Config | None = None) -> Flask:
 
     @app.errorhandler(500)
     def _failed(_e):
+        if bearer.is_token_path(request.path):
+            return api.error_for(500)
         # Flask has already logged the traceback with this request's id in its context.
         return render_template(
             "error.html",
