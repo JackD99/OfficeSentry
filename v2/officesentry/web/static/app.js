@@ -177,6 +177,17 @@
   var wide = window.matchMedia ? window.matchMedia('(min-width: 961px)') : { matches: true };
   var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
+  // The app's own bar across the top (the masthead, or the compact header below 1280px) stays in view
+  // too, so the tabs pin just under it instead of over it. Compact's side menu isn't a bar across the top.
+  function bar() {
+    var height = 0;
+    document.querySelectorAll('.sidebar, .compact-head').forEach(function (el) {
+      var style = window.getComputedStyle(el);
+      if (style.display === 'none' || (style.position !== 'sticky' && style.position !== 'fixed')) return;
+      if (el.offsetWidth > window.innerWidth / 2) height = Math.max(height, el.offsetHeight);
+    });
+    return height;
+  }
   function measure() {
     var root = document.documentElement;
     if (!head || !wide.matches) {
@@ -186,7 +197,7 @@
     }
     head.classList.add('pinned');
     var tabs = head.querySelector('.tabs');
-    var keep = tabs.offsetHeight + GAP;
+    var keep = bar() + tabs.offsetHeight + GAP;
     top = keep - head.offsetHeight;
     head.style.setProperty('--head-top', top + 'px');
     root.style.setProperty('--pin-h', keep + 'px');
