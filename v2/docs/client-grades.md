@@ -17,7 +17,7 @@ is, so they don't count towards a grade; they stay on the Findings tab and in th
 | Admin accounts | Who holds admin roles: MFA registered and required for every admin, phishing-resistant methods, how many Global Administrators, guests and apps with admin roles, cloud-only admins, and changes to how domains sign in |
 | Sign-in and accounts | Everyone else's sign-in: MFA enforced and registered, legacy sign-in methods, text or call as the only second factor, risky sign-ins and at-risk accounts, inactive accounts, password hash sync, and open Defender alerts |
 | Mail | Forwarding outside the organisation and inbox rules that hide mail, mail flow rules, spam, spoof and malware filtering, the audit log and mailbox auditing, SMTP AUTH, shared mailbox sign-in, and each domain's SPF, DKIM, DMARC, MTA-STS and TLS-RPT |
-| Devices | Intune enrolment, compliance policies and whether devices meet them, encryption and saved BitLocker keys, Windows versions still getting updates, devices checking in, old device records, and LAPS |
+| Devices | Intune enrolment, compliance policies and whether devices meet them, encryption and saved BitLocker keys, Windows versions still getting updates, devices checking in, old device records, LAPS, and whether Conditional Access requires a compliant or hybrid-joined device |
 | Sharing and apps | Anyone links and sharing outside the organisation, site owners and guests with full control, who can invite guests and create groups, ownerless groups and group expiry, what users may do with apps and registrations, and third-party apps' permissions and credentials |
 
 The Grade page lists every check in each part under *What each part checks*.

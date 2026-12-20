@@ -76,11 +76,9 @@ your server's outbound traffic is limited, allow it as well as the others in
 
 ## 2. Ask a client
 
-<!-- since 2.7.0 -->
 **Settings → Audit log add-on** lists every client: the ones asked first, with where each has got, then the rest
 as *Not asked*, each opening its page. The **App connection** page says whether the add-on is on and how many
 clients it's on for, and each client's Settings tab shows where that client has got beside **Audit log add-on**.
-<!-- /since -->
 
 1. Open the client, then **Settings → Audit log add-on**. The page says why if the client can't be asked yet:
    it isn't connected to the main app, or no add-on app is set up for its Microsoft cloud.

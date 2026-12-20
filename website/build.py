@@ -324,64 +324,67 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.6.5",
-        "title": "Clearer everyday pages, in either layout",  # the band's heading
+        "version": "2.7.0",
+        "title": "A staff API, a client portal and six new reports",  # the band's heading
         # a sentence under it
-        "summary": "The pages you open every day are easier to read: the same Clients page in Compact and Modern, "
-        "a clearer selected client, home pages that lead with the answer and a tidier reports menu.",
-        "chip": "Clearer Clients, Today and reports",  # a few words for the link at the top of the page
+        "summary": "Staff can read collected reports through a read-only API, clients can see a chosen set of "
+        "pages and reply to recommendations, and six reports cover Conditional Access, Message centre, "
+        "mailbox auditing and PIM activations.",
+        "chip": "API, client portal and new reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "table",
-                "title": "One Clients page in both layouts",
-                "text": "Compact and Modern share the same heading and toolbar: the report, your client group and "
-                "Client tools in one row, with a line saying how many clients a group shows.",
-                "href": "/docs/reference/#reports",
-                "link": "Clients",
+                "icon": "sign-in",
+                "title": "A read-only API for staff",
+                "text": "An administrator turns it on. Staff make a personal token that sees only what they see, "
+                "and expires. Client accounts and the public demo cannot use it.",
+                "href": "/docs/api/",
+                "link": "Read-only API",
             },
             {
                 "icon": "review",
-                "title": "See which client you picked",
-                "text": "In Modern the selected client is marked beside its name, and its details open next to "
-                "the comparison, or under it on a phone.",
-                "href": "/docs/reference/#reports",
-                "link": "Clients",
+                "title": "A curated client portal",
+                "text": "Choose the pages, reports and evidence schemes a client's people see. They can mark work "
+                "done or ask a question; the team answers on the client's Client portal page.",
+                "href": "/docs/client-portal/",
+                "link": "Client portal",
             },
             {
-                "icon": "alert",
-                "title": "Today and Accounts lead with the answer",
-                "text": "The day's sentence sits in its own box, and every figure shows it opens the list behind it.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
+                "icon": "history",
+                "title": "Conditional Access change history",
+                "text": "Policy additions, edits and removals over the last 90 days, with before and after values. "
+                "Same-day reversals stay separate.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
             },
             {
-                "icon": "search",
-                "title": "A tidier All reports menu",
-                "text": "One rectangular panel with reports grouped by area. A long group scrolls inside it.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
+                "icon": "shield",
+                "title": "Device grants, sessions and PIM",
+                "text": "A new check asks whether Conditional Access requires a compliant or hybrid-joined device. "
+                "Session controls and PIM role activations have reports of their own.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
             },
             {
-                "icon": "device",
-                "title": "Better on a phone",
-                "text": "Client figures sit two to a row, and long site addresses in the monthly review wrap "
-                "instead of running off the screen.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
+                "icon": "mail",
+                "title": "Mailbox auditing and Message centre",
+                "text": "Each mailbox's auditing flag sits beside the organisation default. Message centre "
+                "revisions list changed titles, deadlines and other metadata, without post bodies.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
             },
             {
-                "icon": "update",
-                "title": "Compact or Modern, saved to you",
-                "text": "Pick a layout on your Account page and it follows you to every device. The demo lets you "
-                "try both.",
+                "icon": "table",
+                "title": "Charts you can select",
+                "text": "Select a point on a report's trend chart to see the report as it was that day. On "
+                "Activity history, a day's bar opens Sign-in activity for that week.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "a preview of the monthly review on this website",
-            "the demo's banner shows what each layout looks like",
-            "figures that keep their contrast when your device switches light or dark",
+            "the audit log add-on has its own Settings page",
+            "All reports puts short groups on one line and fills the window",
+            "the pinned client header no longer covers the top bar",
         ],
     },
 ]

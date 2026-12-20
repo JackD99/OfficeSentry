@@ -9,9 +9,64 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.7.0] - Unreleased
+## [2.7.0] - 2026-12-20
 
-In progress. What changed is listed here when 2.7.0 is released.
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.5's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made: migration 58 adds personal API tokens
+for staff, and migration 59 adds the client portal's page choices and client replies. An install that already
+has client accounts keeps showing them every page, report and evidence scheme they could open before, until
+someone picks a set. Other installs start with the suggested set.
+
+### Added
+
+- **A read-only API for staff** (*Settings → API*, off until an administrator turns it on): staff with *API
+  tokens* make a personal token on *Account → API tokens*, shown once, that expires (90 days by default, a
+  year at most). Each request uses that person's current role and client grants. Client accounts and the
+  public demo cannot use it. The guide is [Read-only API](v2/docs/api.md).
+- **A curated client portal**: *Settings → Clients → Client portal* chooses the pages, detail reports and
+  evidence schemes a client's people see, for every client, a group, or one client. Clients can mark a
+  recommendation done on their side or ask a question; the team answers on the client's Client portal page,
+  and open replies appear on Today. *See as this client* is a read-only preview. Nothing is written to a
+  tenant, and marking work done does not close a finding. The guide is [Client portal](v2/docs/client-portal.md).
+- **Conditional Access change history**: policy additions, edits and removals between consecutive collections
+  over the last 90 days, with before and after values. Same-day reversals stay separate.
+- **Message centre revision history**: changes to Microsoft 365 post titles, deadlines and other metadata
+  over the last 90 days, for one client or across clients. Post bodies are not read.
+- **Conditional Access session controls**: how often people must sign in, persistent browser, app-enforced
+  restrictions, Cloud App Security and resilience defaults, per policy, with the policy state shown separately.
+- **Mailbox auditing**: the Exchange organisation default beside the auditing flag returned for each mailbox.
+  Off and unknown values stay visible even when the organisation check passes.
+- **PIM role activations**: who activated an admin role through Privileged Identity Management, which role
+  and when, from Admin activity. Only successful, completed activations count.
+- **Conditional Access requires a compliant or hybrid-joined device**: a new Devices check, also shown on
+  Conditional Access coverage. An enabled policy must require a compliant or hybrid-joined device across apps
+  for modern sign-ins. A report-only policy, an excluded account or a grant that allows MFA instead does not
+  qualify.
+- **Charts you can select**: on a report with a trend chart, selecting a point shows the report as it was
+  that day. On Activity history, selecting a day's bar opens Sign-in activity for the week to that day.
+
+### Changed
+
+- **The audit log add-on is easier to find**: *Settings → Audit log add-on* is its own page, App connection
+  says whether it is on, every client is listed, and each client's Settings tab shows where that client has got.
+- **All reports** puts Summaries, Custom reports, favourites and views on one line each, then the report
+  areas in balanced columns, and reaches the foot of the window.
+
+### Fixed
+
+- In Modern, a client's pinned tab bar no longer covers the menu across the top when you scroll. Sign out
+  lines up with Account, buttons beside a field with a hint line up with the field, the office board's footer
+  buttons line up, and App connection's ID boxes are wide enough to show a whole ID. Compact gets the same
+  form, board and ID-box fixes.
 
 ## [2.6.5] - 2026-12-20
 
@@ -2284,7 +2339,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...HEAD
+[2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/JackD99/OfficeSentry/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/JackD99/OfficeSentry/compare/v2.6.2...v2.6.3
