@@ -96,7 +96,8 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
         bar = page.locator(".demo-bar")
         expect(bar).not_to_contain_text("Previous UI")
         expect(page.locator("#rollup-table")).to_be_visible()
-        bar.get_by_role("button", name="Modern").press("Enter")
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Modern").press("Enter")
         expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name("Modern")
         expect(page).to_have_url(target)
         expect(page.locator(".demo-return")).to_have_attribute("href", "https://officesentry.example")
@@ -105,14 +106,18 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
         expect(page).to_have_url(target)
         expect(page.locator("#compare-table")).to_be_visible()
         expect(page.locator("#rollup-table")).to_be_hidden()
-        bar.get_by_role("button", name="Compact").click()
+        # The POST redirects to the same URL. Wait for the new document before reloading.
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Compact").click()
+        expect(bar.locator("[aria-current]")).to_have_accessible_name("Compact")
         page.reload()
         expect(page).to_have_url(target)
         expect(page.locator("#rollup-table")).to_be_visible()
         expect(page.locator("#compare-table")).to_have_count(0)
 
         page.goto(server.url + "/")
-        bar.get_by_role("button", name="Modern").click()
+        with page.expect_navigation():
+            bar.get_by_role("button", name="Modern").click()
         expect(page.locator("#compare-table")).to_be_visible()
         review = page.locator("[data-demo-review]:visible")
         for tenant_id in (*two_tenants, pending):
