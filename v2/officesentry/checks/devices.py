@@ -42,8 +42,7 @@ def _device_label(d: dict) -> str:
     needs=("entra_p1", "intune"),
 )
 def ca_device_required(snap: TenantSnapshot, now: datetime):
-    accounts = coverage.user_coverage(snap)
-    required, reason = coverage.device_requirements(snap, accounts)
+    accounts, required, reason = coverage.device_requirements(snap)
     if reason:
         return _unavailable(reason)
     gaps = [

@@ -823,6 +823,9 @@ def _in_last_30_days(iso: str | None, now: datetime) -> bool:
     keywords="ca policies policy require mfa block",
 )
 def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    if not coverage.role_ids_readable(snap):
+        report.unavailable = "Account or role data is unreadable."
+        return
     defaults = snap.objects("conditional_access", "security_defaults")
     d = coverage.directory(snap)
     cov = coverage.user_coverage(snap)
@@ -896,7 +899,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
             flag,
         )
     report.sections.append(accounts)
-    required, reason = coverage.device_requirements(snap, cov)
+    _, required, reason = coverage.device_requirements(snap, cov)
     device_table = Section(
         "Device requirements",
         ["Account", "Type", "Required by"],

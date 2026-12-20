@@ -86,3 +86,18 @@ def test_missing_licences_are_not_a_pass(db, two_tenants, missing):
     result, table = setup(db, two_tenants[0], ["compliantDevice"], **{missing: False})
     assert result.status == "unavailable"
     assert not table.rows and "Unavailable" in table.empty
+
+
+@pytest.mark.parametrize("available", [True, None])
+def test_damaged_role_or_intune_data_does_not_grade_as_covered(db, two_tenants, available):
+    tenant, _ = two_tenants
+    setup(db, tenant, ["compliantDevice"])
+    collect(db, tenant, {"intune_status": [("intune", {"available": available})]}, "devices")
+    collect(db, tenant, {"role_definition": [("role", {"templateId": ["invalid"]})]}, "admin_roles")
+    snap = TenantSnapshot(db, store.get_tenant(db, tenant))
+    result = evaluate(snap, only={CHECK})[0]
+    assert result.status == "unavailable" and not result.findings
+    assert "role data" in build(db, tenant).unavailable
+    assert ("role data" if available else "Intune") in result.summary
+    part = next(p for p in grades.grade([result]).parts if p.key == "devices")
+    assert part.grade is None and part.ran == 0 and not part.pulls
