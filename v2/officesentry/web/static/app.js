@@ -469,3 +469,45 @@ document.addEventListener('submit', function (e) {
   seen = [here].concat(seen.filter(function (id) { return id !== here; })).slice(0, KEEP + 1);
   try { localStorage.setItem(store, JSON.stringify(seen)); } catch (e) { /* not kept */ }
 })();
+
+/* Charts (reports/charts.py): a point or a day's bar carries data-day. In a card with a form[data-day-go] it sends
+ * that form with the day as "on", from the form's data-day-min (Activity history: Sign-in activity for the week to
+ * that day); on a report with "Show as it was on" it sends that form, showing the report as it was that day. Days
+ * outside those dates stay as they are. The date picker is the keyboard way to the same place. */
+(function () {
+  var pick = document.querySelector('form.date-pick input[type=date][name=on]');
+  function form(hit) {
+    var card = hit.closest('.card');
+    return card && card.querySelector('form[data-day-go]');
+  }
+  function target(hit) {
+    var day = hit.getAttribute('data-day');
+    var go = form(hit);
+    var input = go ? go.elements.namedItem('on') : pick;
+    if (!input) return null;
+    var min = go ? go.getAttribute('data-day-min') : input.min;
+    var max = go ? '' : input.max;
+    if ((min && day < min) || (max && day > max)) return null;
+    return function () {
+      input.value = day;
+      if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+    };
+  }
+  var any = false;
+  document.querySelectorAll('svg.chart [data-day]').forEach(function (hit) {
+    if (!target(hit)) return;
+    hit.classList.add('go');
+    any = true;
+    var tip = hit.querySelector('title');
+    var go = form(hit);
+    var hint = go ? go.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
+    if (tip) tip.textContent += '. ' + hint;
+  });
+  if (!any) return;
+  document.addEventListener('click', function (e) {
+    var hit = e.target.closest && e.target.closest('svg.chart .go[data-day]');
+    if (!hit || e.button !== 0) return;
+    var go = target(hit);
+    if (go) go();
+  });
+})();
