@@ -450,3 +450,42 @@ document.addEventListener('submit', function (e) {
   seen = [here].concat(seen.filter(function (id) { return id !== here; })).slice(0, KEEP + 1);
   try { localStorage.setItem(store, JSON.stringify(seen)); } catch (e) { /* not kept */ }
 })();
+
+/* Charts (reports/charts.py): a point or a day's bar carries data-day. Inside a box with data-day-href it opens that
+ * link with the day added, from the box's data-day-min (Activity history: the week of sign-ins to that day). On a
+ * report with "Show as it was on" it shows the report as it was that day. Days outside those dates stay as they are.
+ * The form is the keyboard way to the same place. */
+(function () {
+  var pick = document.querySelector('form.date-pick input[type=date][name=on]');
+  function target(hit) {
+    var day = hit.getAttribute('data-day');
+    var box = hit.closest('[data-day-href]');
+    if (box) {
+      var min = box.getAttribute('data-day-min');
+      if (min && day < min) return null;
+      return function () { window.location.href = box.getAttribute('data-day-href') + encodeURIComponent(day); };
+    }
+    if (!pick || (pick.min && day < pick.min) || (pick.max && day > pick.max)) return null;
+    return function () {
+      pick.value = day;
+      if (pick.form.requestSubmit) pick.form.requestSubmit(); else pick.form.submit();
+    };
+  }
+  var any = false;
+  document.querySelectorAll('svg.chart [data-day]').forEach(function (hit) {
+    if (!target(hit)) return;
+    hit.classList.add('go');
+    any = true;
+    var tip = hit.querySelector('title');
+    var box = hit.closest('[data-day-hint]');
+    var hint = box ? box.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
+    if (tip) tip.textContent += '. ' + hint;
+  });
+  if (!any) return;
+  document.addEventListener('click', function (e) {
+    var hit = e.target.closest && e.target.closest('svg.chart .go[data-day]');
+    if (!hit || e.button !== 0) return;
+    var go = target(hit);
+    if (go) go();
+  });
+})();

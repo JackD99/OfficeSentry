@@ -755,6 +755,7 @@ svg.chart.bars .good { fill: var(--accent); }
 svg.chart.bars .bad { fill: var(--bad); }
 svg.chart.bars .nodata { fill: var(--border-strong); }
 svg.chart.bars .hit:hover { fill: var(--text); fill-opacity: .07; }
+svg.chart .hit.go { cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: .8125rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); display: inline-block; }
