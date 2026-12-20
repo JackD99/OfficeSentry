@@ -27,6 +27,15 @@ CREATE TABLE api_refusals (
 );
 CREATE INDEX api_refusals_ip ON api_refusals (ip, ts);
 
+-- Requests per token and minute, for the last few minutes only (web/api.py): a token past its limit waits for
+-- the next minute. Kept here rather than in memory so the portal's worker processes share one count.
+CREATE TABLE api_usage (
+    token_id  INTEGER NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+    minute    TEXT NOT NULL,                     -- 2026-12-20T17:05
+    requests  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (token_id, minute)
+) WITHOUT ROWID;
+
 -- Making and using tokens is a capability (permissions.py, "api.tokens"). The built-in staff roles that hold
 -- every "see" capability get it, as the code's templates have it; a role an MSP changed gets it too, since it
 -- only reads what that role already sees. The API itself stays off until an admin turns it on (setting

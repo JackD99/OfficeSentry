@@ -42,6 +42,7 @@ TOUCH_EVERY = timedelta(minutes=1)  # don't write on every request
 REFUSAL_WINDOW = timedelta(minutes=15)
 REFUSALS_ALLOWED = 20
 USE_WINDOW = timedelta(hours=1)  # one activity log row per token, address and hour
+PER_MINUTE = 120  # requests a token may make each minute
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -247,8 +248,32 @@ def refused_for(conn, address: str, now: datetime | None = None) -> int | None:
 def note_refusal(conn, address: str, now: datetime | None = None) -> None:
     """Count a token that didn't work from this address, and forget ones older than the window."""
     now = now or datetime.now(UTC)
-    conn.execute("INSERT INTO api_refusals (ip, ts) VALUES (?, ?)", (address, _iso(now)))
-    conn.execute("DELETE FROM api_refusals WHERE ts < ?", (_iso(now - REFUSAL_WINDOW),))
+    # Best effort, as below: the answer is a 401 either way, and it never waits for the write lock.
+    if try_write(conn, "INSERT INTO api_refusals (ip, ts) VALUES (?, ?)", (address, _iso(now))):
+        try_write(conn, "DELETE FROM api_refusals WHERE ts < ?", (_iso(now - REFUSAL_WINDOW),))
+
+
+# -- Requests per token -------------------------------------------------------------------------------------
+
+
+def spend(conn, token_id: int, per_minute: int = PER_MINUTE, now: datetime | None = None) -> int | None:
+    """Count one request for this token in this minute: seconds until the next minute when the token is past
+    ``per_minute``, else None. When the database is too busy to count, the request goes ahead."""
+    now = now or datetime.now(UTC)
+    minute = now.strftime("%Y-%m-%dT%H:%M")
+    if not try_write(
+        conn,
+        "INSERT INTO api_usage (token_id, minute, requests) VALUES (?, ?, 1)"
+        " ON CONFLICT(token_id, minute) DO UPDATE SET requests = requests + 1",
+        (token_id, minute),
+    ):
+        return None
+    used = conn.execute(
+        "SELECT requests FROM api_usage WHERE token_id = ? AND minute = ?", (token_id, minute)
+    ).fetchone()[0]
+    if used == 1:  # the token's first request this minute: forget its earlier minutes
+        try_write(conn, "DELETE FROM api_usage WHERE token_id = ? AND minute < ?", (token_id, minute))
+    return 60 - now.second if used > per_minute else None
 
 
 def touch(conn, token, address: str, now: datetime | None = None) -> None:
