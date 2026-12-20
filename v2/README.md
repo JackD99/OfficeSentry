@@ -354,7 +354,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
-  Selecting a point on a report's trend chart shows the report as it was that day. <!-- since 2.7.0 -->
+  Selecting a point on a report's trend chart shows the report as it was that day.
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
@@ -500,7 +500,16 @@ Each report is listed under its area in the report menu, in menu order.
   they are in and administer.
 - *Conditional Access coverage*: every policy in plain words, and for each
   account which enforced policy requires MFA, whether legacy sign-in is
-  blocked, and which policies exclude it (group membership expanded).
+  blocked, which policies exclude it (group membership expanded), and whether
+  an enforced policy requires a compliant or hybrid-joined device.
+- *Conditional Access change history*: policy additions, edits and removals
+  between consecutive collections over the last 90 days, with before and after
+  values. Same-day reversals stay separate.
+- *Conditional Access session controls*: how often people must sign in, persistent
+  browser, app-enforced restrictions, Cloud App Security and resilience defaults,
+  per policy, with the policy state shown separately.
+- *PIM role activations*: who activated an admin role through Privileged Identity
+  Management, which role and when. Only successful, completed activations count.
 - *Trusted organisations and locations*: the cross-tenant access settings (what other organisations' people can do here, as guests and in Teams shared channels, and whether their MFA and devices are trusted), each organisation with settings of its own, and every named location with the Conditional Access policies that include or leave it out. Trusting every organisation's MFA and wide IP ranges marked trusted are flagged.
 - *Inactive accounts*: members and guests with no sign-in for 90 days, or
   never signed in and created over 30 days ago (admins and licensed accounts
@@ -546,6 +555,9 @@ Each report is listed under its area in the report menu, in menu order.
   rule that sends mail elsewhere, and every rule in every mailbox.
 - *Mailbox permissions*: full access, send as and send on behalf, by person
   and by mailbox, with blocked, guest and outside accounts flagged.
+- *Mailbox auditing*: the Exchange organisation default beside the auditing
+  flag returned for each mailbox. Off and unknown values stay visible even
+  when the organisation check passes.
 - *Shared mailboxes*: shared, room and equipment mailboxes whose account can
   be signed in to, their last sign-in, who has access, and their size.
 - *Mailbox size*: each mailbox's size against its send quota
@@ -800,10 +812,11 @@ Each report is listed under its area in the report menu, in menu order.
   deleted or switched off and security defaults turned off are listed first,
   then every change and who made them.
 - *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
+- *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
 
 ### Checks
 
-71 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
+72 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
 Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
 settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
@@ -930,6 +943,8 @@ work without it.
   for Caddy, nginx, Traefik and a CDN.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
+- [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
+- [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 
 ## Sign-in security
 

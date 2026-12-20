@@ -89,7 +89,7 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Collected data: snapshots, findings, reports sent to clients, users and settings | The database, `/data/officesentry.db` | Compressed, not encrypted by Office Sentry. Protect the server and its disk, and encrypt the disk if your policy asks for encryption at rest. |
 | Sign-in and directory audit history | A file per month beside the database, `/data/events` | As the database. |
 | The app certificates' private keys, the sign-in app's key, two-step secrets, mail passwords and secrets, the alert webhook and its signing secret, the Autotask API user's secret and tracking identifier | In the database | Encrypted with the encryption key (Fernet: AES with an integrity check). Never written to disk as a file, never sent to a browser; only an app's public `.cer` can be downloaded. |
-| Passwords, recovery codes, session tokens | In the database | Only as hashes: scrypt for passwords, an HMAC under an encrypted key for recovery codes. |
+| Passwords, recovery codes, session tokens, staff API tokens | In the database | Only as hashes: scrypt for passwords, an HMAC under an encrypted key for recovery codes, SHA-256 for session and API tokens. An API token is shown once, when it is made. |
 | Session key and encryption key | `secrets.json`, in its own volume (`/keys`), readable only by Office Sentry | Never in the data volume or a backup. Keep a copy apart, in a password manager say. |
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
 | Off-site backups (optional) | S3-compatible storage you choose | Encrypted by restic with your password before they leave the server. |
