@@ -3,7 +3,7 @@
 <div class="clients-intro">
   <div>
     <h1>Clients</h1>
-    <p class="clients-guide">{% if group_scope and group_scope.group %}Showing {{ group_scope.group.name }}. {% endif %}{{ 'All figures in one table, highest risk first. Select a client to open their overview.' if look.design == 'previous' else 'Select a row to inspect a client. Select their name to open the full overview.' }}</p>
+    <p class="clients-guide">{% if group_scope and group_scope.group %}Showing the {{ rollup.rows|length|plural('client') }} in {{ group_scope.group.name }}. {% endif %}{{ 'All figures in one table, highest risk first. Select a client to open their overview.' if look.design == 'previous' else 'Select a row to inspect a client. Select their name to open the full overview.' }}</p>
   </div>
   {% if public_demo %}
   {% for row in rollup.rows if row.tenant.consented_at and not row.note and can('reports.security', row.tenant.id) %}
