@@ -122,6 +122,11 @@
 .report-area { font-weight: 600; }
 .clients-tools .group-picker { margin-left: auto; }
 [data-client-totals] + [data-compare] .compare-table tr.is-selected > td:first-child { box-shadow: inset 4px 0 var(--accent); }
+/* Stacked on a phone, the client's name has no inset for the bar, so the tint marks the selected client. */
+@media (max-width: 640px) {
+  [data-client-totals] + [data-compare] .compare-table.stack-sm tr.is-selected > td:first-child,
+  .compare-table.stack-sm tr.is-selected:focus-within td:first-child { box-shadow: none; }
+}
 [data-client-totals] + [data-compare] .inspect-panel { background: var(--surface-2); border-radius: 6px; }
 [data-client-totals] + [data-compare] .inspect-panel .domain { margin: 3px 0 0; }
 [data-client-totals] + [data-compare] .inspect-panel .sheet-top { justify-content: space-between; }
