@@ -188,6 +188,76 @@ def mfa_optional(policies: list[dict]) -> str:
     return "; ".join(out) + ", so those sign-ins can skip MFA. Set the grant to require all of the selected controls."
 
 
+def requires_device(policy: dict) -> bool:
+    """Require a device on every grant path, across apps and modern clients."""
+    grant = policy.get("grantControls") or {}
+    controls = grants(policy)
+    device = {"compliantDevice", "domainJoinedDevice"}
+    if policy.get("state") != "enabled" or not controls & device or "block" in controls:
+        return False
+    if str(grant.get("operator") or "OR").upper() != "AND":
+        if controls - device or grant.get("termsOfUse") or grant.get("customAuthenticationFactors"):
+            return False
+    cond = policy.get("conditions") or {}
+    clients = set(cond.get("clientAppTypes") or ["all"])
+    return (
+        all_apps(policy)
+        and not narrowing_conditions(policy)
+        and not (cond.get("locations") or {}).get("excludeLocations")
+        and not (cond.get("platforms") or {}).get("excludePlatforms")
+        and ("all" in clients or {"browser", "mobileAppsAndDesktopClients"} <= clients)
+    )
+
+
+def role_ids_readable(snap) -> bool:
+    """A damaged role ID may conceal a policy exclusion. Never infer coverage from it."""
+    for row in snap.objects("admin_roles", "role_definition") or []:
+        if row.get("templateId") is not None and not isinstance(row["templateId"], str):
+            return False
+    for row in snap.objects("admin_roles", "role_assignment") or []:
+        if row.get("assignment") == "active" and row.get("directoryScopeId") in (None, "/"):
+            if not all(isinstance(row.get(key), str) for key in ("roleDefinitionId", "principalId")):
+                return False
+    return True
+
+
+def device_requirements(snap, accounts=None):
+    """Return the accounts, their enforced policies and any reason we cannot assess them.
+
+    Check source availability before reading the directory. An unreadable Intune
+    snapshot cannot establish device coverage, even if policy data exists.
+    """
+    if snap.capabilities.get("entra_p1") is False:
+        return [], {}, "Conditional Access requires Entra ID P1"
+    status = snap.objects("devices", "intune_status") or []
+    if (
+        snap.capabilities.get("intune") is False
+        or not status
+        or not isinstance(status[0], dict)
+        or status[0].get("available") is not True
+    ):
+        return [], {}, "The tenant has no Intune licence, or Intune isn't readable"
+    policies = snap.objects("conditional_access", "ca_policy")
+    if policies is None or (not policies and snap.metric("ca.policies_total") != 0):
+        return [], {}, "Conditional Access policies haven't been read"
+    if not snap.has("users") or any(snap.runs[c]["truncated"] for c in ("users", "conditional_access")):
+        return [], {}, "Account or policy collection was incomplete"
+    if not role_ids_readable(snap):
+        return [], {}, "Account or role data is unreadable"
+    if accounts is None:
+        accounts = user_coverage(snap)
+    if accounts is None:
+        return [], {}, "Account or role data is unreadable"
+    if not accounts:
+        return [], {}, "No enabled accounts to assess"
+    directory_data = directory(snap)
+    enforced = [p for p in policies if requires_device(p)]
+    required = {
+        c.id: [policy_name(p) for p in enforced if applies(p, c.id, c.user_type, directory_data)] for c in accounts
+    }
+    return accounts, required, ""
+
+
 def requires_mfa_everywhere(policy: dict) -> bool:
     client_apps = set((policy.get("conditions") or {}).get("clientAppTypes") or ["all"])
     return (

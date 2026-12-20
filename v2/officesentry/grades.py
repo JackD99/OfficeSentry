@@ -132,8 +132,9 @@ PARTS: tuple[Part, ...] = (
         "Devices",
         "Intune enrolment, compliance policies and whether devices meet them, encryption and saved BitLocker "
         "keys, Windows versions still getting updates, devices checking in, old devices left in Entra ID, and "
-        "LAPS.",
+        "LAPS. Conditional Access must require a compliant or hybrid-joined device.",
         (
+            "ca_device_required",
             "device_compliance",
             "device_encryption",
             "supported_windows",

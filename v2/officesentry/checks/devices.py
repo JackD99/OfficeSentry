@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import devices, intune
+from .. import coverage, devices, intune
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _all_are, _unavailable, rule
@@ -31,6 +31,28 @@ def _device_label(d: dict) -> str:
     name = d.get("deviceName") or d.get("displayName") or d.get("_id", "?")
     user = d.get("userPrincipalName")
     return f"{name} ({user})" if user else name
+
+
+@rule(
+    "ca_device_required",
+    "Conditional Access requires a compliant or hybrid-joined device",
+    "Devices",
+    "Review exclusions and test a Conditional Access policy for all apps in report-only mode. "
+    "Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it.",
+    needs=("entra_p1", "intune"),
+)
+def ca_device_required(snap: TenantSnapshot, now: datetime):
+    accounts, required, reason = coverage.device_requirements(snap)
+    if reason:
+        return _unavailable(reason)
+    gaps = [
+        Finding("medium", c.label, "No enforced policy requires a compliant or hybrid-joined device for all apps", c.id)
+        for c in accounts
+        if not required[c.id]
+    ]
+    if gaps:
+        return "fail", f"No device requirement across all apps for {plural(len(gaps), 'account')}", gaps
+    return "pass", "All enabled accounts require a compliant or hybrid-joined device", []
 
 
 @rule(
