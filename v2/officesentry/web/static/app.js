@@ -451,24 +451,27 @@ document.addEventListener('submit', function (e) {
   try { localStorage.setItem(store, JSON.stringify(seen)); } catch (e) { /* not kept */ }
 })();
 
-/* Charts (reports/charts.py): a point or a day's bar carries data-day. Inside a box with data-day-href it opens that
- * link with the day added, from the box's data-day-min (Activity history: the week of sign-ins to that day). On a
- * report with "Show as it was on" it shows the report as it was that day. Days outside those dates stay as they are.
- * The form is the keyboard way to the same place. */
+/* Charts (reports/charts.py): a point or a day's bar carries data-day. In a card with a form[data-day-go] it sends
+ * that form with the day as "on", from the form's data-day-min (Activity history: Sign-in activity for the week to
+ * that day); on a report with "Show as it was on" it sends that form, showing the report as it was that day. Days
+ * outside those dates stay as they are. The date picker is the keyboard way to the same place. */
 (function () {
   var pick = document.querySelector('form.date-pick input[type=date][name=on]');
+  function form(hit) {
+    var card = hit.closest('.card');
+    return card && card.querySelector('form[data-day-go]');
+  }
   function target(hit) {
     var day = hit.getAttribute('data-day');
-    var box = hit.closest('[data-day-href]');
-    if (box) {
-      var min = box.getAttribute('data-day-min');
-      if (min && day < min) return null;
-      return function () { window.location.href = box.getAttribute('data-day-href') + encodeURIComponent(day); };
-    }
-    if (!pick || (pick.min && day < pick.min) || (pick.max && day > pick.max)) return null;
+    var go = form(hit);
+    var input = go ? go.elements.namedItem('on') : pick;
+    if (!input) return null;
+    var min = go ? go.getAttribute('data-day-min') : input.min;
+    var max = go ? '' : input.max;
+    if ((min && day < min) || (max && day > max)) return null;
     return function () {
-      pick.value = day;
-      if (pick.form.requestSubmit) pick.form.requestSubmit(); else pick.form.submit();
+      input.value = day;
+      if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
     };
   }
   var any = false;
@@ -477,8 +480,8 @@ document.addEventListener('submit', function (e) {
     hit.classList.add('go');
     any = true;
     var tip = hit.querySelector('title');
-    var box = hit.closest('[data-day-hint]');
-    var hint = box ? box.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
+    var go = form(hit);
+    var hint = go ? go.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
     if (tip) tip.textContent += '. ' + hint;
   });
   if (!any) return;

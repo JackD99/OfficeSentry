@@ -39,7 +39,8 @@
   <div class="card-head"><h2>Sign-ins per day</h2></div>
   <p class="legend" aria-hidden="true"><span><i class="sw sw-good"></i>Signed in</span> <span><i class="sw sw-bad"></i>Failed</span> <span><i class="sw sw-none"></i>No data</span></p>
   {% set week = reports_from and can_open('reports.data_report', tenant_id=tenant.id, key='sign-ins') %}
-  <div class="chart-scroll"{% if week %} data-day-href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='sign-ins') }}?on=" data-day-min="{{ reports_from.isoformat() }}" data-day-hint="Select to see Sign-in activity for the week to this day."{% endif %}>{{ page.chart|safe }}</div>
+  {% if week %}<form method="get" action="{{ url_for('reports.data_report', tenant_id=tenant.id, key='sign-ins') }}" data-day-go data-day-min="{{ reports_from.isoformat() }}" data-day-hint="Select to see Sign-in activity for the week to this day." hidden><input type="hidden" name="on"></form>{% endif %}
+  <div class="chart-scroll">{{ page.chart|safe }}</div>
   <p class="footnote m0">The last 90 days, interactive sign-ins only. Hover over a day for its numbers{% if week %}, or select one from {{ reports_from.isoformat()|day }} for the week of sign-ins to it{% endif %}; sign-ins interrupted by an MFA or other prompt are counted there too.</p>
 </section>
 {% endif %}
