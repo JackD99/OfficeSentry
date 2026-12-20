@@ -7,7 +7,6 @@
 {% set ready = connections|selectattr('client_id')|list %}
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
-<div class="crumbs"><a href="{{ url_for('admin.connections') }}">&larr; App connection</a></div>
 <div class="page-head"><div><h2 class="page-title">Audit log add-on {% if on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</h2>
   <div class="sub">Who deleted, downloaded and shared files, and who opened someone else's mailbox, from each client's Microsoft 365 audit log. It uses a second app, with one read-only permission, that each client approves only if they want it. Clients who don't keep everything they have today.</div></div></div>
 
@@ -101,6 +100,7 @@
   <div class="card-head"><h2>Clients</h2>
     <span class="meta">{% for key, (label, tone) in states.items() if key != 'not_sent' and counts[key] %}<span class="pill {{ tone }}">{{ counts[key] }} {{ label|lower }}</span> {% endfor %}</span></div>
   {% if clients %}
+  {% if not counts.values()|sum %}<p class="intro muted">No client has been asked yet. Choose one to send its Global Administrator the add-on's link.</p>{% endif %}
   <table class="stack-sm">
     <thead><tr><th>Client</th><th>Add-on</th><th>What's happening</th></tr></thead>
     <tbody>
@@ -112,7 +112,7 @@
     </tbody>
   </table>
   {% else %}
-  <p class="intro muted">No client has been asked yet. Open a client, then Settings, Audit log add-on, to send them the link.</p>
+  <p class="intro muted">No clients yet.</p>
   {% endif %}
 </section>
 {% endif %}

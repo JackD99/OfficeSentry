@@ -1,19 +1,27 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts %}
+{% from "_macros.html" import icon, ts, csrf with context %}
 {% block title %}Your reports · Office Sentry{% endblock %}
 {% set VERDICT_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
-<div class="page-head"><div><h1>{{ rows[0].tenant.name if rows|length == 1 else 'Your Microsoft 365 reports' }}</h1>
+<div class="page-head"><div><h1>{{ row.tenant.name }}</h1>
   <div class="sub">Read-only reports on your Microsoft 365 security and licences{% if brand.name %} from {{ brand.name }}{% endif %}, updated every night.</div></div></div>
-{% for row in rows %}{% set t = row.tenant %}
+{% set t = row.tenant %}
 <section class="client-tenant">
-  {% if rows|length > 1 %}<h2 class="section-title">{{ t.name }}</h2>{% endif %}
+  {% if row.graded %}
+  <div class="card toolbar">
+    <span>Your grade</span>
+    {% if row.graded.letter %}
+    <span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span>
+    {% if row.trend %}<span>{{ row.trend.text }}</span>{% endif %}
+    {% else %}<span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
+  </div>
+  {% endif %}
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}
   {% set security = can('reports.security', t.id) %}
 
   {#- Where they stand, first: the verdict from the client's copy of this month's review, their MSP's note
       once the month is approved, and the review itself. -#}
-  {% if security %}{% set v = row.verdict %}
+  {% if security and row.review %}{% set v = row.verdict %}
   <div class="callout verdict-callout client-latest {{ VERDICT_TONE.get(v.tone, 'warn') }}" role="status">
     <div class="grow">
       <span class="pill {{ VERDICT_TONE.get(v.tone, 'warn') }}">{{ v.label }}</span>
@@ -32,32 +40,66 @@
   </div>
   {% endif %}
 
-  {#- What to do next: the MSP's own recommendations for the month when it has them, else what the checks
-      found, worst first, then accepted risks. Read-only. -#}
-  {% if security %}
-  <div class="card client-recs">
-    <h2>{{ 'What we recommend next' if row.from_msp else 'What needs attention' }}</h2>
-    {% if row.recommendations %}
-    <ol>
-      {% for rec in row.recommendations %}
-      <li>
-        <div class="rec-body">
-          <div class="rec-title">{{ rec.title }}</div>
-          {% if rec.action %}<div class="rec-action">{{ rec.action }}</div>{% endif %}
-          {% if rec.target %}<div class="small muted">Target: {{ rec.target }}</div>{% endif %}
-        </div>
-        {% if rec.severity and rec.severity != 'info' %}<span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span>{% endif %}
-        <span class="pill {{ rec.tone }}">{{ rec.status }}</span>
-      </li>
-      {% endfor %}
-    </ol>
-    {% if row.more_recommendations %}<p class="small">{% if row.from_msp %}<a href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}#all-recommendations">{{ row.more_recommendations|plural('more recommendation') }} in your monthly review &rarr;</a>{% else %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">{{ row.more_recommendations|plural('more item') }} in Findings &rarr;</a>{% endif %}</p>{% endif %}
-    {% else %}
-    <p class="muted">Nothing open right now. Every check that could run passed.</p>
-    {% endif %}
-  </div>
+{% macro reply_status(r) %}
+<div class="small wrap">
+  <p><strong>{{ r.username }}</strong> &middot; {{ ts(r.created_at) }}<br>{{ r.message if r.kind == 'question' else 'Done on our side' }}</p>
+  {% if r.answered_at %}<p><strong>{{ brand.display_name }}</strong> &middot; {{ ts(r.answered_at) }}<br>{{ r.answer or 'Noted' }}</p>
+  {% elif r.user_id == current_user.id and not g.preview_tenant %}
+  <form method="post" action="{{ url_for('client_portal.withdraw', tenant_id=t.id) }}">
+    {{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><button class="link">Withdraw {{ 'question' if r.kind == 'question' else 'update' }}</button>
+  </form>
   {% endif %}
-
+</div>
+{% endmacro %}
+{% if security %}
+{% for title, recs in [('Waiting on you',row.waiting), ('What we recommend next' if row.from_msp else 'What needs attention',row.recommendations)] %}
+{% if recs or (not loop.first and not row.waiting) %}
+<section class="card client-recs">
+  <h2>{{ title }}</h2>
+  {% if recs %}
+  <ol>
+    {% for rec in recs %}
+    <li id="{{ rec.item }}">
+      <div class="rec-body wrap">
+        <div class="rec-title">{{ rec.title }}</div>
+        {% if rec.action %}<div class="rec-action">{{ rec.action }}</div>{% endif %}
+        {% if rec.target %}<div class="small muted">Target {{ rec.target }}</div>{% endif %}
+        {% if row.replies %}
+          {% if rec.done %}{{ reply_status(rec.done) }}{% endif %}
+          {% for q in rec.questions %}{{ reply_status(q) }}{% endfor %}
+          {% if not g.preview_tenant %}
+          <details>
+            <summary>Reply about this recommendation</summary>
+            <p class="small muted">Your IT provider and others with access to this organisation can see your reply. This does not change Microsoft 365 or close a finding.</p>
+            <form method="post" action="{{ url_for('client_portal.reply', tenant_id=t.id) }}">
+              {{ csrf() }}<input type="hidden" name="item" value="{{ rec.item }}">
+              <label>Question<textarea name="message" rows="2" maxlength="{{ row.message_max }}" required></textarea></label>
+              <button class="btn sm" name="kind" value="question">Ask a question</button>
+            </form>
+            {% if not rec.done %}
+            <form method="post" action="{{ url_for('client_portal.reply', tenant_id=t.id) }}">
+              {{ csrf() }}<input type="hidden" name="item" value="{{ rec.item }}">
+              <button class="btn sm" name="kind" value="done">Mark done on our side</button>
+            </form>
+            {% endif %}
+          </details>
+          {% endif %}
+        {% endif %}
+      </div>
+      {% if rec.severity and rec.severity != 'info' %}<span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span>{% endif %}
+      <span class="pill {{ rec.tone }}">{{ rec.status }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}<p>No open recommendations to show.</p>{% endif %}
+  {% if loop.last and row.more_recommendations %}
+    {% if row.from_msp and row.review %}<a href="{{ url_for('reports.tenant_report',tenant_id=t.id) }}#all-recommendations">All recommendations</a>
+    {% elif can_open('reports.tenant_findings',tenant_id=t.id) %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">All findings</a>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endfor %}
+{% endif %}
   {#- Headline figures. -#}
   {% set ss = row.kpis['secure_score.pct'] %}{% set mfa = row.kpis['mfa.registered_pct'] %}
   <div class="tiles">
@@ -70,23 +112,34 @@
     <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved }}</div><div class="foot">&nbsp;</div></div>{% endif %}
   </div>
 
-  {#- Other reports. -#}
   <div class="report-links">
-    {% if security %}<a class="report-link" href="{{ url_for('reports.evidence_pack', tenant_id=t.id) }}">
-      <span class="title">Evidence and certifications {{ icon('arrow') }}</span><span class="desc">Cyber Essentials readiness with the fixes, and answers for insurance and supplier forms.</span></a>
-    <a class="report-link" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">
-      <span class="title">Findings {{ icon('arrow') }}</span><span class="desc">Every account and setting the checks flagged.</span></a>{% endif %}
-    <a class="report-link" href="{{ url_for('reports.data_index', tenant_id=t.id) }}">
-      <span class="title">Detail reports {{ icon('arrow') }}</span><span class="desc">{{ report_groups|map(attribute='title')|join(', ') }}.</span></a>
-    {% if can('emails.view', t.id) %}<a class="report-link" href="{{ url_for('email.report_history', tenant_id=t.id) }}">
-      <span class="title">Report history {{ icon('arrow') }}</span><span class="desc">Every report emailed to you, exactly as it was sent.</span></a>{% endif %}
+    {% for endpoint,label,description in [
+      ('reports.tenant_findings','Findings','Open and resolved findings.'),
+      ('reports.data_index','Detail reports','Explore the figures behind your review.'),
+      ('reports.evidence_pack','Evidence and certifications','Readiness checks and questionnaire answers.'),
+      ('across.tenant_changes','What changed','Changes over time.'),
+      ('people.people','People','Look up accounts in your organisation.'),
+      ('email.tenant_emails','Emailed reports','When your reports are sent.'),
+      ('email.report_history','Report history','Past reports as they were sent.')] if can_open(endpoint,tenant_id=t.id) %}
+    <a class="report-link" href="{{ url_for(endpoint, tenant_id=t.id) }}">
+      <span class="title">{{ label }} {{ icon('arrow') }}</span><span class="desc">{{ description }}</span>
+    </a>
+    {% endfor %}
   </div>
+  {% if row.sends %}
+  <section class="card">
+    <h2>Recently sent</h2>
+    {% for s in row.sends %}
+    <p>{{ s.period_label or 'Sent by hand' }} &middot; {{ s.titles|join(' + ') }}
+      {% if can('export', t.id) %}{% for f in s.files %}
+        <a href="{{ url_for('email.issued_report', tenant_id=t.id, report_id=f.id) }}">{{ f.title }} ({{ f.format }})</a>
+      {% endfor %}{% endif %}
+    </p>
+    {% endfor %}
+  </section>
+  {% endif %}
   {% if row.stale_data %}<p class="footnote warn-text">Some of this data is more than a day old.</p>{% endif %}
 </section>
-{% else %}
-<div class="card empty"><h3>No reports yet</h3><p>You haven't been given access to any reports yet. Ask {{ brand.name or 'your IT provider' }} to grant access.</p></div>
-{% endfor %}
-
 {#- Who to contact: the MSP's support details from the Branding page. -#}
 {% if brand.has_support or brand.contact %}
 <section class="card client-contact">

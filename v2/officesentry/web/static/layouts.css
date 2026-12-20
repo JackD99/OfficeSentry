@@ -110,12 +110,12 @@
   [data-client-totals] .tile { padding: 8px; }
 }
 
-/* A single rectangular menu. A long category scrolls vertically inside the list
-   instead of creating extra columns outside the panel. */
+/* A single rectangular menu. Its groups flow down balanced columns (app.css), so a short group leaves
+   no gap under it, and the list scrolls down when they don't all fit. */
 .report-switch > summary.btn { border-radius: var(--radius-xs, 4px); min-height: 36px; padding-inline: 12px; }
 .report-switch[open] > summary.btn { border-color: var(--accent); color: var(--accent); }
 .menu-panel.report-panel { border-radius: 6px; }
-.report-panel .picker-list { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px,100%), 1fr)); gap: 8px 16px; align-content: start; max-height: min(53vh, 560px); }
+.report-panel .report-group { padding-bottom: var(--space-5); }
 .report-panel .picker-label { padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text); }
 .report-panel .report-group li a { padding-block: 6px; overflow-wrap: anywhere; }
 .report-panel .report-group li a:focus-visible { outline-offset: -2px; }

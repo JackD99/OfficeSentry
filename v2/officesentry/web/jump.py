@@ -212,6 +212,7 @@ PAGES: tuple[Page, ...] = (
     # Settings, as base.html's SETTINGS_GROUPS lists them (tests/test_jump.py keeps the two in step).
     Page("tenant_admin.clients", "Client settings", "connection health onboarding paused add new client", "Clients"),
     Page("onboarding.index", "Onboarding", "consent pack tracker import csv approval", "Clients"),
+    Page("client_portal.settings", "Client portal", "client pages reports replies", "Clients"),
     Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
     Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
     Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),
@@ -223,6 +224,7 @@ PAGES: tuple[Page, ...] = (
     Page("autotask.settings", "Autotask PSA", "tickets ticketing psa datto kaseya companies", EMAIL),
     Page("admin.users", "Users", "people access roles accounts staff team sign-in", "Team"),
     Page("roles.index", "Roles", "permissions capabilities access", "Team"),
+    Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
     Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
     Page("activity.index", "Activity log", "audit who did what", "Team"),
     Page("system.status", "System status", "health worker database disk backups", "System"),

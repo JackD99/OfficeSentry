@@ -83,7 +83,7 @@
   </div>
   {% endif %}
   <div class="inspect-actions">
-    {% if e.href %}{{ page_link(e.href, 'Open evidence', 'btn primary') }}{% endif %}
+    {% if e.href %}{{ page_link(e.href, 'View client replies' if e.kind == 'reply' else 'Open evidence', 'btn primary') }}{% endif %}
     <a class="btn ghost quiet" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">Open {{ e.tenant.name }}</a>
   </div>
 </article>
