@@ -27,6 +27,7 @@ from ..licences import (
     never_signed_in,
     shared_needing_licence,
     sku_name,
+    trials_readable,
 )
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
@@ -776,7 +777,15 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     currency = setting(snap.conn, "currency", "GBP")
     subscriptions = snap.objects("tenant_profile", "company_subscription")
     keep = shared_needing_licence(snap)
-    summary = licence_summary(skus, users, load_prices(snap.conn, snap.tenant), now, subscriptions, keep)
+    summary = licence_summary(
+        skus,
+        users,
+        load_prices(snap.conn, snap.tenant),
+        now,
+        subscriptions,
+        keep,
+        trials_known=trials_readable(snap),
+    )
     paid = {line.sku_id: line for line in summary.lines if not line.free}
 
     def cash(value: float | None) -> object:
@@ -793,6 +802,8 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
     if summary.kept:
         report.notes.append(_kept_note(summary.kept, "counted as waste"))
+    if not summary.trials_known:
+        report.notes.append("Trial status wasn't read, so unused seats aren't counted as paid waste.")
     if any(line.monthly_price is None for line in paid.values()):
         report.notes.append(
             "Some licences have no price, so their waste is counted in licences rather than money. "
@@ -892,14 +903,20 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.highlights = [
         Highlight(
             "Waste per month",
-            Money(summary.monthly_waste, currency) if priced else "Not priced",
-            f"{plural(unpriced, 'unpriced licence')} not included" if unpriced and priced else "Unused paid licences",
+            Money(summary.monthly_waste, currency) if summary.monthly_waste is not None else "Not priced",
+            (
+                "Trial status wasn't read"
+                if not summary.trials_known
+                else f"{plural(unpriced, 'unpriced licence')} not included"
+                if unpriced and priced
+                else "Unused paid licences"
+            ),
             "warn" if summary.monthly_waste else None,
             WASTE_ROWS,
         ),
         Highlight(
             "Waste per year",
-            Money(summary.monthly_waste * 12, currency) if priced else "Not priced",
+            Money(summary.monthly_waste * 12, currency) if summary.monthly_waste is not None else "Not priced",
             "If nothing changes",
             rows=WASTE_ROWS,
         ),

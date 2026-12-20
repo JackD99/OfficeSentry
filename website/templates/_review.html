@@ -1,0 +1,36 @@
+{# A reflowable extract from the cover and "At a glance" of the fictional monthly review. #}
+<figure class="review">
+  <div class="paper">
+    <div class="letterhead">
+      <div class="firm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 12 3l9 17Z"/></svg>Harbour IT <span>Fictional demo data</span></div>
+      <p>Monthly security &amp; licensing review</p>
+      <h2>Fabrikam Dental Group</h2>
+    </div>
+    <div class="paper-nav" role="group" aria-label="Preview the monthly review" hidden>
+      <button aria-pressed="true" aria-controls="figures">At a glance</button>
+      <button aria-pressed="false" aria-controls="recommendations">Next steps</button>
+    </div>
+    <div class="paper-body" id="figures">
+      <dl class="report-figures">
+        <div><dt>Secure Score</dt><dd>33%</dd></div>
+        <div><dt>Users with MFA</dt><dd>50% <small>+3.9 pts</small></dd></div>
+        <div><dt>Licence waste <span>/ month</span></dt><dd>£164.40</dd></div>
+      </dl>
+      <p class="check-total"><strong>49 of 64 checks</strong> need attention</p>
+      <svg class="distribution" viewBox="0 0 49 1" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="1" height="1"/><rect x="1" width="15" height="1"/><rect x="16" width="20" height="1"/><rect x="36" width="13" height="1"/>
+      </svg>
+      <ul class="key"><li>1 critical</li><li>15 high</li><li>20 medium</li><li>13 low</li></ul>
+      <div class="priority"><strong>Action needed</strong> One administrator has no MFA. Registration is unknown for two others.</div>
+    </div>
+    <div class="paper-body" id="recommendations" hidden>
+      <h3>What we recommend next</h3>
+      <ol>
+        <li><strong>Register MFA for administrators</strong>One admin has no MFA. Confirm registration for two others.</li>
+        <li><strong>Check Conditional Access</strong>One admin falls outside the policy requiring MFA.</li>
+        <li><strong>Review guest privileges</strong>One guest holds an administrator role.</li>
+      </ol>
+    </div>
+  </div>
+  <figcaption><span>Monthly review extract</span><a href="/examples/monthly-security-licensing-review.pdf">Full PDF <span aria-hidden="true">↗</span></a></figcaption>
+</figure>

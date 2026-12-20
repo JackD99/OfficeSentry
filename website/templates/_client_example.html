@@ -1,0 +1,51 @@
+{# A worked example, not a portal screenshot or a live feed. Counts follow the
+   fictional monthly review: critical, high, medium and low, in that order. #}
+{% set clients = [
+  ('Fabrikam Dental Group', '33%', '50%', [1, 31, 101, 41]),
+  ('Northwind Traders', '47.5%', '60.5%', [1, 25, 67, 34]),
+  ('Contoso Legal LLP', '68%', '82.6%', [0, 18, 39, 30]),
+] %}
+{% set levels = ['Critical', 'High', 'Medium', 'Low'] %}
+<section class="sample" aria-labelledby="sample-title">
+  <div class="sample-list">
+    <header>
+      <h2 id="sample-title">Compare clients</h2>
+      <a href="/examples/all-clients-monthly-review.pdf">Example PDF <span aria-hidden="true">↗</span></a>
+    </header>
+    <table aria-labelledby="sample-title">
+      <thead><tr>
+        <th scope="col">Client</th><th scope="col">Critical</th><th scope="col">High</th>
+        <th scope="col" class="wide-stat">Secure Score</th><th scope="col" class="wide-stat">Users with MFA</th>
+      </tr></thead>
+      <tbody>
+        {% for name, score, mfa, counts in clients %}
+        <tr>
+          <th scope="row"><button type="button" aria-controls="example-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ name }}</button></th>
+          <td>{{ counts[0] }}</td><td>{{ counts[1] }}</td>
+          <td class="wide-stat">{{ score }}</td><td class="wide-stat">{{ mfa }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <a class="sample-jump" href="#example-1">See the selected client</a>
+  <div aria-live="polite" aria-atomic="true">
+    {% for name, score, mfa, counts in clients %}
+    <div class="sample-detail{% if loop.first %} is-selected{% endif %}" id="example-{{ loop.index }}" tabindex="-1">
+      <header><h3>{{ name }}</h3><strong>{{ counts|sum }} open findings</strong></header>
+      <p class="compact-stat">Secure Score: <strong>{{ score }}</strong> · Users with MFA: <strong>{{ mfa }}</strong></p>
+      <svg viewBox="0 0 {{ counts|sum }} 1" preserveAspectRatio="none" aria-hidden="true">
+        {% for count in counts %}
+        <rect class="{{ levels[loop.index0]|lower }}" x="{{ counts[:loop.index0]|sum }}" width="{{ count }}" height="1"/>
+        {% endfor %}
+      </svg>
+      <ul>
+        {% for level in levels %}
+        <li class="{{ level|lower }}"><strong>{{ counts[loop.index0] }}</strong> {{ level }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="sample-note">Fictional demo data from the published monthly review. <a href="{{ demo_url }}">Open the live demo</a> to inspect a client.</p>
+</section>

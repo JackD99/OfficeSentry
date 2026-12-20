@@ -1,6 +1,10 @@
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
 {%- set cur = report.currency -%}
+{# Prefer a break after a slash in long screen addresses. Leave printed reports alone. #}
+{%- macro change_subject(value) -%}
+  {{ value|wrappable if not pdf and not print_view and value and '/' in value else value }}
+{%- endmacro -%}
 {%- macro money(v) -%}{{ v|money(cur, 2) }}{%- endmacro -%}
 {%- set es = summary.monthly(report) -%}
 {%- set whole_org = ('Tenant', 'Organisation') -%}
@@ -93,7 +97,8 @@
   <h3 class="sub-head">Key figures</h3>
   <div class="kpis">
     {% for k in report.kpis %}
-      {%- if k.value is none -%}{% set value = none %}
+      {%- if k.value is none and k.key == 'waste' and k.note -%}{% set value = k.note %}
+      {%- elif k.value is none -%}{% set value = none %}
       {%- elif k.unit == 'currency' -%}{% set value = money(k.value) %}
       {%- else -%}{% set value = '%g'|format(k.value) ~ k.unit %}{%- endif -%}
       {%- set trend = k.trend -%}
@@ -183,16 +188,16 @@
   <h3 class="changes-head">Findings</h3>
   <p class="section-intro">{{ report.resolved|length }} fixed and {{ new|length }} new or returning{% if new %}. New ones are also marked <span class="new">New</span> in the checks below{% endif %}.</p>
   <ul class="changes">
-    {% for f in report.resolved[:15] %}<li>{{ ui.change_tag("fixed") }} {{ f.subject|subject_label }}: {{ f.detail }}</li>{% endfor %}
+    {% for f in report.resolved[:15] %}<li>{{ ui.change_tag("fixed") }} {{ change_subject(f.subject|subject_label) }}: {{ f.detail }}</li>{% endfor %}
     {% if report.resolved|length > 15 %}<li class="muted">…and {{ report.resolved|length - 15 }} more fixed</li>{% endif %}
-    {% for r, f in new[:15] %}<li>{{ ui.change_tag("added") }} {{ f.subject|subject_label }}: {{ f.detail }}</li>{% endfor %}
+    {% for r, f in new[:15] %}<li>{{ ui.change_tag("added") }} {{ change_subject(f.subject|subject_label) }}: {{ f.detail }}</li>{% endfor %}
     {% if new|length > 15 %}<li class="muted">…and {{ new|length - 15 }} more new</li>{% endif %}
   </ul>
   {% endif %}
   {% if report.changes %}
   <h3 class="changes-head">In Microsoft 365</h3>
   <ul class="changes">
-    {% for c in report.changes[:30] %}<li>{{ ui.change_tag(c.kind) }} <strong>{{ c.area }}:</strong> {{ c.subject }}: {{ c.detail }}</li>{% endfor %}
+    {% for c in report.changes[:30] %}<li>{{ ui.change_tag(c.kind) }} <strong>{{ c.area }}:</strong> {{ change_subject(c.subject) }}: {{ c.detail }}</li>{% endfor %}
     {% if report.changes|length > 30 %}<li class="muted">…and {{ report.changes|length - 30 }} more changes</li>{% endif %}
   </ul>
   {% endif %}
@@ -285,7 +290,7 @@
     {% if paid|length > 1 %}<tfoot><tr><td>Total</td><td class="num">{{ paid|sum(attribute='purchased') }}</td><td class="num">{{ paid|sum(attribute='assigned') }}</td>
       <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') }}</td>
       <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available else 'n/a' }}</td>
-      <td class="num">{{ money(report.licences.monthly_waste or 0) }}</td></tr></tfoot>{% endif %}
+      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
   </table></div>
 </section>
 {% endif %}

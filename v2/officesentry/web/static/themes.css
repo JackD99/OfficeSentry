@@ -7,10 +7,30 @@
    colours inside it (the swatches on the Account page). Each theme is three blocks: light, dark when the
    device is dark, and dark when the person chose Dark; each block names every Accent and Sidebar token, so
    tokens.css's own dark values never mix into a theme. Every one meets the contrast rules in tokens.css,
-   and ink is tokens.css's own values (tests/test_appearance.py checks both). Bottle green was the default
-   in 2.4.0; it stays here for anyone who prefers it. */
+   and Harbour is tokens.css's own values (tests/test_appearance.py checks both). Bottle green was the default
+   in 2.4.0; it stays here for anyone who prefers it. Ink stays for anyone who saved it. */
 
-/* -- Ink (the default) -------------------------------------------------------------------------------- */
+/* -- Harbour (the default) ---------------------------------------------------------------------------- */
+[data-accent="harbour"] {
+  --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf2ef; --accent-text: #ffffff;
+  --sidebar: #10293c; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #2e4a5e;
+  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #96f2e0;
+  --logo-from: #006963; --logo-to: #006963;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="harbour"], :root:not([data-theme="light"]) [data-accent="harbour"] {
+    --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
+    --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
+    --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+  }
+}
+:root[data-theme="dark"][data-accent="harbour"], :root[data-theme="dark"] [data-accent="harbour"] {
+  --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
+  --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
+  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+}
+
+/* -- Ink ---------------------------------------------------------------------------------------------- */
 [data-accent="ink"] {
   --accent: #2b4a6b; --accent-hover: #203853; --accent-soft: #e8edf3; --accent-text: #ffffff;
   --sidebar: #eef0f3; --sidebar-text: #2e343a; --sidebar-muted: #555d66; --sidebar-active: #ffffff;

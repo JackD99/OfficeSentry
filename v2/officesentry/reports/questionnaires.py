@@ -476,7 +476,7 @@ class Row:
     def state(self) -> str:
         """What the row's label says: the answer, Answered (a list or description), or Your input."""
         a = self.answer
-        if a.needs_input or (a.answer == NOT_KNOWN and not a.override):
+        if a.needs_input or a.answer == NOT_KNOWN:
             return INPUT
         if a.topic and a.topic.kind == "text":
             return ANSWERED

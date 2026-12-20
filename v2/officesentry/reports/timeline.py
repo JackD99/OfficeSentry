@@ -630,7 +630,7 @@ def _measures(conn, tenant_id: int, months: list[date], now: datetime, opens, fi
         else:
             if not opens(FIGURE_REPORTS[key]):
                 continue
-            history = store.metric_history(conn, tenant_id, key, since=_iso(months[0]))
+            history = store.published_metric_history(conn, tenant_id, key, since=_iso(months[0]))
             values = []
             for m, end in zip(months, ends, strict=True):
                 start = _iso(m)
@@ -688,7 +688,7 @@ def _month_metrics(conn, tenant_id: int, since_iso: str) -> dict[str, dict[str, 
     """Secure Score and MFA values captured in each month, oldest first: ``{"2026-10": {key: [values]}}``."""
     out: dict[str, dict[str, list[float]]] = {}
     for key in ("secure_score.pct", "mfa.registered_pct"):
-        for h in store.metric_history(conn, tenant_id, key, since=since_iso):
+        for h in store.published_metric_history(conn, tenant_id, key, since=since_iso):
             out.setdefault(h["captured_at"][:7], {}).setdefault(key, []).append(h["value"])
     return out
 

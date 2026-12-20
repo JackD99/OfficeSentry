@@ -372,21 +372,20 @@ def compare_report(
 
 
 def _figures(conn, tenant_id: int, since: str, until: str | None = None) -> list[Figure]:
+    tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+    if tenant is None:
+        return []
+    until_at = datetime.fromisoformat(until.replace("Z", "+00:00")) if until else None
+    since_at = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    now_snap = TenantSnapshot(conn, tenant, as_of=until_at)
+    then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
     out = []
     for key, label, unit, better in FIGURES:
-        latest = conn.execute(
-            "SELECT value FROM metrics WHERE tenant_id = ? AND key = ? AND captured_at <= ?"
-            " ORDER BY captured_at DESC, rowid DESC LIMIT 1",
-            (tenant_id, key, until or "9999"),
-        ).fetchone()
+        latest = now_snap.metric(key)
         if latest is None:
             continue
-        before = conn.execute(
-            "SELECT value FROM metrics WHERE tenant_id = ? AND key = ? AND captured_at <= ?"
-            " ORDER BY captured_at DESC, rowid DESC LIMIT 1",
-            (tenant_id, key, since),
-        ).fetchone()
-        out.append(Figure(key, label, unit, better, before["value"] if before else None, latest["value"]))
+        before = then_snap.metric(key)
+        out.append(Figure(key, label, unit, better, before, latest))
     return out
 
 

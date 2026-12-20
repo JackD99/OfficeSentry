@@ -266,7 +266,15 @@ class Grade:
 
     @property
     def worst_parts(self) -> list[PartGrade]:
-        return [p for p in self.parts if p.grade is not None and p.grade == self.letter]
+        graded = [p for p in self.parts if p.grade is not None and p.grade == self.letter]
+        if graded:
+            return graded
+        # A critical finding in an ungraded part still sets the letter, so name that part.
+        return [
+            p
+            for p in self.parts
+            if p.grade is None and p.pulls and SEVERITY_GRADE.get(p.pulls[0].severity) == self.letter
+        ]
 
     @property
     def graded(self) -> list[PartGrade]:
@@ -287,8 +295,16 @@ class Grade:
         if self.letter is None or self.letter == "A":
             return None
         best: str | None = None
+        for p in self.worst_parts:
+            if p.grade is None:
+                rest = [x for x in p.pulls if x.severity != p.worst]
+                nxt = SEVERITY_GRADE[rest[0].severity] if rest else "A"
+            else:
+                nxt = p.next_grade
+            best = worse(best, nxt)
         for p in self.graded:
-            best = worse(best, p.next_grade if p.grade == self.letter else p.grade)
+            if p.grade != self.letter:
+                best = worse(best, p.grade)
         return best
 
     @property
@@ -305,7 +321,14 @@ class Grade:
             return f"{name} is an A: every check that could run passed."
         names = _join([p.title for p in worst])
         first = worst[0].pulls[0]
-        return f"{name} is {article(self.letter)} {self.letter} because of {names}: {_lower(first.summary)}."
+        extra = ""
+        ungraded = [p.title for p in worst if p.grade is None]
+        if ungraded:
+            extra = (
+                f" {_join(ungraded)} {'is' if len(ungraded) == 1 else 'are'} not graded,"
+                " and the open finding still counts."
+            )
+        return f"{name} is {article(self.letter)} {self.letter} because of {names}: {_lower(first.summary)}.{extra}"
 
     def next_step(self, name: str) -> str:
         """What moves the grade, in a line; "" for an A or an ungraded client."""
@@ -382,7 +405,11 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
     if not graded:
         reason = "no data has been collected yet" if not ran else "too few checks could run"
         return Grade(None, parts, ran, total, reason)
-    return Grade(max(p.grade for p in graded), parts, ran, total)
+    letter = max(p.grade for p in graded)
+    # One critical gap keeps a client out of A and B, even when that check's part is ungraded.
+    if any(pull.severity == "critical" for p in parts for pull in p.pulls):
+        letter = "E"
+    return Grade(letter, parts, ran, total)
 
 
 def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] | None = None) -> Grade:

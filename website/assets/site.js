@@ -4,13 +4,111 @@
 
   // The docs menu starts open for laptops; on a phone it starts closed above the page.
   var menu = document.querySelector('.docs-menu');
-  if (menu && window.matchMedia('(max-width: 800px)').matches) menu.open = false;
+  if (menu) {
+    var narrow = window.matchMedia('(max-width: 800px)');
+    function fitDocsMenu() { menu.open = !narrow.matches; }
+    fitDocsMenu();
+    narrow.addEventListener('change', fitDocsMenu);
+  }
+  // The extract and the original PDF work without JavaScript.
+  var preview = document.querySelector('.paper-nav');
+  if (preview) {
+    var choices = preview.querySelectorAll('button');
+    preview.hidden = false;
+    choices.forEach(function (choice) {
+      choice.addEventListener('click', function () {
+        choices.forEach(function (button) {
+          var active = choice === button;
+          button.setAttribute('aria-pressed', String(active));
+          document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+        });
+      });
+    });
+  }
 
-  // The header menu on phones closes when a link in it is followed.
+  // Use the same responsive picture in the viewer. A normal link still
+  // supports opening the original screenshot in a new tab.
+  var product = document.querySelector('.product a');
+  var zoom = document.getElementById('zoom');
+  if (product && zoom && zoom.showModal) {
+    var viewport = zoom.querySelector('.zoom-view');
+    product.setAttribute('aria-haspopup', 'dialog');
+    product.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (!viewport.firstChild) viewport.appendChild(product.querySelector('picture').cloneNode(true));
+      zoom.showModal();
+      viewport.scrollTo(0, 0);
+    });
+    zoom.addEventListener('click', function (event) {
+      if (event.target === zoom) zoom.close();
+    });
+  }
+
+  // The header menu on phones closes when a link in it is followed, on Escape, or outside it.
   var headerMenu = document.querySelector('.menu');
-  if (headerMenu) headerMenu.addEventListener('click', function (e) {
-    if (e.target.closest('a')) headerMenu.open = false;
-  });
+  if (headerMenu) {
+    var headerSummary = headerMenu.querySelector('summary');
+    function closeHeaderMenu(restore) {
+      if (!headerMenu.open) return;
+      headerMenu.open = false;
+      if (restore && headerSummary) headerSummary.focus();
+    }
+    headerMenu.addEventListener('click', function (e) {
+      if (e.target.closest('a')) closeHeaderMenu(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeHeaderMenu(true);
+    });
+    document.addEventListener('click', function (e) {
+      if (headerMenu.open && !headerMenu.contains(e.target)) closeHeaderMenu(false);
+    });
+  }
+
+  // Compare-and-inspect example on the front page. Without script, every client stays visible.
+  var sample = document.querySelector('.sample');
+  if (sample) {
+    var sampleButtons = Array.prototype.slice.call(sample.querySelectorAll('button[aria-controls]'));
+    var sampleDetails = Array.prototype.slice.call(sample.querySelectorAll('.sample-detail'));
+    var sampleJump = sample.querySelector('.sample-jump');
+    function selectClient(id, move) {
+      var selected = -1;
+      sampleDetails.forEach(function (detail, i) {
+        var on = detail.id === id;
+        detail.classList.toggle('is-selected', on);
+        if (on) selected = i;
+      });
+      if (selected < 0) return;
+      sampleButtons.forEach(function (button) {
+        var on = button.getAttribute('aria-controls') === sampleDetails[selected].id;
+        button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      // Build the jump from the panel index so a DOM attribute never becomes the href.
+      if (sampleJump) sampleJump.setAttribute('href', '#example-' + (selected + 1));
+      if (move) sampleDetails[selected].focus({ preventScroll: true });
+    }
+    sample.classList.add('js');
+    sampleButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        selectClient(button.getAttribute('aria-controls'), window.matchMedia('(max-width: 800px)').matches);
+      });
+    });
+    selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
+  }
+
+  // Only scrollable examples and tables need an extra stop in the tab order.
+  if ('ResizeObserver' in window) {
+    var scrollRegions = new ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var region = entry.target;
+        if (region.scrollWidth > region.clientWidth) region.tabIndex = 0;
+        else region.removeAttribute('tabindex');
+      });
+    });
+    document.querySelectorAll('.prose pre, .table-wrap').forEach(function (region) {
+      scrollRegions.observe(region);
+    });
+  }
 
   // Highlight the heading being read in "On this page".
   var tocLinks = Array.prototype.slice.call(document.querySelectorAll('.toc a'));

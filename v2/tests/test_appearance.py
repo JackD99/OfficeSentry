@@ -86,7 +86,7 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en">' in page  # nothing chosen: the device decides, in ink
+    assert '<html lang="en" data-design="compare">' in page  # nothing chosen: the device decides, in ink
     assert 'data-accent="navy"' in page  # the swatches
 
     response = client.post("/account/appearance", data={"theme": "dark", "accent": "navy"})
@@ -94,7 +94,7 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("dark", "navy")
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-theme="dark" data-accent="navy">' in page
+    assert '<html lang="en" data-design="compare" data-theme="dark" data-accent="navy">' in page
     assert re.search(r'value="navy" checked', page) and re.search(r'value="dark" checked', page)
     assert "themes.css" in page
 
@@ -104,17 +104,40 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
 
     client.post("/account/appearance", data={"theme": "light", "accent": "ink"})
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-theme="light">' in page
+    assert '<html lang="en" data-design="compare" data-theme="light" data-accent="ink">' in page
 
     client.post("/account/appearance", data={"theme": "light", "accent": "bottle"})
     page = client.get("/account").get_data(as_text=True)
-    assert '<html lang="en" data-theme="light" data-accent="bottle">' in page
+    assert '<html lang="en" data-design="compare" data-theme="light" data-accent="bottle">' in page
+
+    client.post("/account/appearance", data={"theme": "light", "accent": "bottle", "design": "previous"})
+    page = client.get("/").get_data(as_text=True)
+    assert 'data-design="previous"' in page and 'data-theme="light"' in page and 'data-accent="bottle"' in page
+    assert "Fold the menu" in page and "app-previous.css" in page and "Compare clients" not in page
+    account = client.get("/account").get_data(as_text=True)
+    assert 'value="previous" checked' in account and 'value="bottle" checked' in account
+    assert "Compact" in account and "Modern" in account and "Previous UI" not in account
+    other = client.application.test_client()
+    other.set_cookie(appearance.COOKIE, "compare")  # The saved account preference takes priority.
+    login(other, "ana")
+    assert 'data-design="previous"' in other.get("/").get_data(as_text=True)
+    switched = client.post("/design", data={"to": "compare", "next": "/"})
+    assert switched.status_code == 302 and switched.headers["Location"] == "/"
+    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
+    for nxt in ("https://evil.example/", "//evil.example/x", "/\\evil.example", "javascript:alert(1)"):
+        offsite = client.post("/design", data={"to": "compare", "next": nxt})
+        assert offsite.status_code == 302
+        location = offsite.headers["Location"]
+        assert location.startswith("/") and not location.startswith("//")
+        assert "evil.example" not in location and "javascript:" not in location
+    row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
+    assert (row["theme"], row["accent"]) == ("light", "bottle")
 
 
 def test_nonsense_is_refused(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")
-    for form in ({"theme": "sepia"}, {"theme": "dark", "accent": "orange"}, {}):
+    for form in ({"theme": "sepia"}, {"theme": "dark", "accent": "orange"}, {"theme": "dark", "design": "neon"}, {}):
         assert client.post("/account/appearance", data=form).status_code == 400
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'ana'").fetchone()
     assert (row["theme"], row["accent"]) == ("system", "green")
@@ -125,12 +148,15 @@ def test_a_client_chooses_light_or_dark_only(client, db, two_tenants):
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
     page = client.get("/account").get_data(as_text=True)
-    assert "Light or dark" in page and 'name="accent"' not in page
-    assert client.post("/account/appearance", data={"theme": "dark", "accent": "plum"}).status_code == 302
+    assert "Light or dark" in page and 'name="accent"' not in page and 'name="design"' not in page
+    posted = client.post("/account/appearance", data={"theme": "dark", "accent": "plum", "design": "previous"})
+    assert posted.status_code == 302
     row = db.execute("SELECT theme, accent FROM users WHERE username = 'client'").fetchone()
-    assert (row["theme"], row["accent"]) == ("dark", "ink")
+    assert (row["theme"], row["accent"]) == ("dark", "harbour")
+    assert client.post("/design", data={"to": "previous", "next": "/"}).status_code == 302
+    assert 'data-design="compare"' in client.get("/").get_data(as_text=True)
     page = client.get("/account").get_data(as_text=True)
-    assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page
+    assert 'data-theme="dark"' in page and 'data-accent="plum"' not in page and 'data-design="compare"' in page
 
 
 def test_look_for_nobody_and_for_old_rows():
@@ -141,7 +167,9 @@ def test_look_for_nobody_and_for_old_rows():
     )
     assert appearance.look({"role": "client", "theme": "dark", "accent": "claret"}) == appearance.Look("dark", "")
     assert appearance.look({"role": "admin", "theme": "neon", "accent": "neon"}) == appearance.Look("", "")
-    # "green" is the column's default and was 2.4.0's default theme: it reads as today's default, Ink.
+    # "green" is the column's default and was 2.4.0's default theme: it reads as today's default, Harbour.
     assert appearance.look({"role": "admin", "theme": "system", "accent": "green"}) == appearance.Look("", "")
-    assert appearance.theme_of({"accent": "green"}) == "ink"
+    assert appearance.theme_of({"accent": "green"}) == "harbour"
     assert appearance.look({"role": "admin", "theme": "dark", "accent": "bottle"}) == appearance.Look("dark", "bottle")
+    assert appearance.look({"role": "admin"}) == appearance.Look("", "")
+    assert appearance.look({"role": "client"}) == appearance.Look("", "")

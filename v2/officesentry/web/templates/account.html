@@ -1,9 +1,19 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ts, csrf %}
+{% from "_macros.html" import ts, csrf with context %}
 {% block title %}Account · Office Sentry{% endblock %}
 {% block content %}
+{% if public_demo %}
+<div class="page-head"><h1>Demo visitor</h1></div>
+<section class="card" id="appearance">
+  <h2>Appearance</h2>
+  <p>Try Compact or Modern in the demo bar. Your choice stays in this browser. The demo follows your device for light and dark.</p>
+  <a class="btn" href="{{ url_for('tenants.dashboard') }}">Back to clients</a>
+</section>
+{% else %}
 <div class="page-head"><div><h1>Account</h1>
-  <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div></div>
+  <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div>
+  {% if designs %}<a class="btn" href="#appearance">Appearance</a>{% endif %}
+</div>
 
 {% if not current_user.totp_enabled_at and has_password %}
 <div class="callout warn"><div><strong>Two-step sign-in is off.</strong> Anyone with your password can sign in. <a href="{{ url_for('auth.two_step_setup') }}">Set it up</a>; it takes about a minute.</div></div>
@@ -105,8 +115,18 @@
 
 <section class="card" id="appearance">
   <h2>Appearance</h2>
-  <p class="muted">How Office Sentry looks on your screen. Nobody else's changes{% if themes %}, and client reports, PDFs and emails keep your company's branding{% endif %}.</p>
+  <p class="muted">These settings follow your account on every device.{% if themes %} Client reports, PDFs and emails keep your company's branding.{% endif %}</p>
   <form method="post" action="{{ url_for('auth.choose_appearance') }}">{{ csrf() }}
+    {% if designs %}
+    <fieldset class="choices layout-options">
+      <legend>Layout</legend>
+    {% for key, (label, about) in designs.items() %}
+      <label class="choice"><input type="radio" name="design" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
+        <span class="layout-preview" data-layout="{{ key }}" aria-hidden="true"></span>
+        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
+    {% endfor %}
+    </fieldset>
+    {% endif %}
     <div{% if themes %} class="grid-2"{% endif %}>
     <fieldset class="choices">
       <legend>Light or dark</legend>
@@ -116,7 +136,7 @@
     {% endfor %}
     </fieldset>
     {% if themes %}
-    <fieldset class="choices">
+    <fieldset class="choices colours">
       <legend>Colour</legend>
     {% for key, label in themes.items() %}
       <label class="choice"><input type="radio" name="accent" value="{{ key }}"{% if key == theme_choice %} checked{% endif %}>
@@ -149,4 +169,5 @@
     </tbody>
   </table>
 </section>
+{% endif %}
 {% endblock %}
