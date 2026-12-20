@@ -306,6 +306,9 @@ def test_detail_reports_and_exports(db, live, key):
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
     elif key == "agents":  # nor the 2.6 batch's
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
+    elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
+        assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
+        assert "ServiceMessage.Read.All" in report.unavailable
     elif key in data_reports.hidden(db, live):  # nor the audit log add-on
         assert report.unavailable and not report.sections
     else:
