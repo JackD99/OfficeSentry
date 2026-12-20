@@ -23,13 +23,15 @@
 {% set SETTINGS_GROUPS = [
   ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
-               ('admin.connections', 'App connection', ['audit_addon.settings'], 'settings.manage')]),
+               ('client_portal.settings', 'Client portal', [], 'settings.manage'),
+               ('admin.connections', 'App connection', [], 'settings.manage'),
+               ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
   ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
                          ('views.defaults_page', 'Report defaults', [], 'settings.manage'),
                          ('email.settings', 'Email delivery', [], 'settings.manage'), ('alerts.settings', 'Alerts', [], 'settings.manage'),
                          ('autotask.settings', 'Autotask PSA', [], 'settings.manage')]),
   ('Team', [('admin.users', 'Users', ['admin.edit_user', 'roles.index', 'roles.edit'], 'users.manage'),
-            ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
+            ('api_pages.settings', 'API', [], 'settings.manage'), ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
   ('System', [('system.status', 'System status', [], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
               ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
 ] %}
@@ -91,7 +93,8 @@
 </nav>
 {%- endmacro %}
 {% macro account() -%}
-{% if public_demo %}
+{% if g.preview_tenant %}<span>Client viewer</span>
+{% elif public_demo %}
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
@@ -146,6 +149,12 @@
       {{ powered_by(version=true) }}
     </details>
     {% if public_demo %}{% include "_demo_bar.html" %}{% endif %}
+    {% if g.preview_tenant %}
+    <div class="callout" role="status">
+      <span class="grow">Read-only preview &middot; {{ g.preview_tenant.name }} &middot; Client viewer</span>
+      <form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>
+    </div>
+    {% endif %}
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}

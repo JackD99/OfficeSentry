@@ -99,10 +99,10 @@ def line_chart(
             f'<circle class="hit" cx="{px(d.toordinal()):.1f}" cy="{py(v):.1f}" r="6" fill="#2a78d6" '
             f'fill-opacity="0"><title>Forecast {d.isoformat()}: {v:g}{escape(unit)}</title></circle>'
         )
-    for (d, v), x in zip(points, xs, strict=True):
+    for (d, v), x in zip(points, xs, strict=True):  # data-day: on a page, the point opens that day (app.js)
         parts.append(
-            f'<circle class="hit" cx="{px(x):.1f}" cy="{py(v):.1f}" r="6" fill="#2a78d6" fill-opacity="0">'
-            f"<title>{d.isoformat()}: {v:g}{escape(unit)}</title></circle>"
+            f'<circle class="hit" cx="{px(x):.1f}" cy="{py(v):.1f}" r="6" fill="#2a78d6" fill-opacity="0" '
+            f'data-day="{d.isoformat()}"><title>{d.isoformat()}: {v:g}{escape(unit)}</title></circle>'
         )
     last_x, last_v = px(xs[-1]), values[-1]
     parts.append(f'<circle class="end" cx="{last_x:.1f}" cy="{py(last_v):.1f}" r="4" {END}/>')
@@ -237,7 +237,7 @@ def daily_bars(
             f'<text class="axis" x="{x:.1f}" y="{height - 6}" text-anchor="{anchor}" {AXIS}>{d.day} {d:%b}</text>'
         )
     base = py(0)
-    for i, (_, good, bad, text) in enumerate(days):
+    for i, (d, good, bad, text) in enumerate(days):
         x = pad_l + slot * i + 1
         if good is None and bad is None:
             parts.append(
@@ -254,9 +254,10 @@ def daily_bars(
                     f'height="{size:.1f}" rx="{min(1.5, bar / 4):.1f}" fill="{fill}"/>'
                 )
                 y -= size + 2
+        day = "" if good is None and bad is None else f' data-day="{d.isoformat()}"'  # opens the day on a page
         parts.append(
             f'<rect class="hit" x="{pad_l + slot * i:.1f}" y="{pad_t}" width="{slot:.1f}" height="{h}" '
-            f'fill="#000" fill-opacity="0"><title>{escape(text)}</title></rect>'
+            f'fill="#000" fill-opacity="0"{day}><title>{escape(text)}</title></rect>'
         )
     parts.append("</svg>")
     return "".join(parts)

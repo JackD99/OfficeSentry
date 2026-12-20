@@ -15,7 +15,7 @@
 <nav class="subtabs evidence-sets" aria-label="Scheme">
   <a href="{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}">{{ icon('arrow', 'back') }} All packs</a>
   {# the packs in this one's group; All packs lists the rest #}
-  {% for title, found in groups if scheme in found %}{% for s in found %}<a href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=s.key) }}"{% if s.key == scheme.key %} class="active" aria-current="page"{% endif %}>{{ s.short }}</a>{% endfor %}{% endfor %}
+  {% for title, found in groups if scheme in found %}{% for s in found if can_open('evidence.scheme_page',tenant_id=tenant.id,scheme=s.key) %}<a href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=s.key) }}"{% if s.key == scheme.key %} class="active" aria-current="page"{% endif %}>{{ s.short }}</a>{% endfor %}{% endfor %}
 </nav>
 
 <div class="toolbar report-title">

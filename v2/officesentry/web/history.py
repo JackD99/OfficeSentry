@@ -11,6 +11,7 @@ from flask import Blueprint, Response, abort, current_app, g, render_template
 from .. import retention
 from ..db import audit, connect
 from ..reports import activity_history, tables
+from . import as_of
 from .access import needs, tenant_or_404
 
 bp = Blueprint("history", __name__)
@@ -27,7 +28,12 @@ def activity(tenant_id: int):
     policy = retention.load(g.db, current_app.extensions["officesentry.config"])
     page = activity_history.build(g.db, t["id"], policy)
     return render_template(
-        "activity_history.html", tenant=t, page=page, describe=retention.describe, ranges=activity_history.ranges_text
+        "activity_history.html",
+        tenant=t,
+        page=page,
+        describe=retention.describe,
+        ranges=activity_history.ranges_text,
+        reports_from=as_of.earliest(g.db, t["id"]),  # the first day a day's bar can open the report as it was
     )
 
 

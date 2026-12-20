@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Your reports &middot; Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Your Microsoft 365 reports</h1><p class="sub">Choose an organisation to see its recommendations and reports.</p></div></div>
+{% for card in cards %}
+<section class="card">
+  <div class="page-head"><h2>{{ card.tenant.name }}</h2>
+    {% if card.letter %}<span class="grade {{ card.letter|lower }}"><span class="sr-only">Grade </span>{{ card.letter }}</span>{% endif %}
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('tenants.tenant', tenant_id=card.tenant.id) }}">Open {{ card.tenant.name }}</a>
+    {% if card.review %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=card.tenant.id) }}">Monthly review</a>{% endif %}
+  </div>
+</section>
+{% else %}
+<div class="card empty"><h2>No reports yet</h2><p>You haven't been given access to any reports yet. Ask {{ brand.name or 'your IT provider' }} to grant access.</p></div>
+{% endfor %}
+{% endblock %}

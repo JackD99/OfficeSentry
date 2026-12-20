@@ -155,6 +155,7 @@ def row(tenant) -> dict:
         "waiting": waiting if security else [],
         "recommendations": rest[:MAX_RECOMMENDATIONS] if security else [],
         "more_recommendations": max(0, len(rest) - MAX_RECOMMENDATIONS) if security else 0,
+        "message_max": client_portal.MESSAGE_MAX,
         "replies": security and portal.shows_page("replies"),
         "sends": _recent_sends(tid) if history else [],
         "history": history,

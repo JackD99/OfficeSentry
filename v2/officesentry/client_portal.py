@@ -409,9 +409,9 @@ def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, 
     if kind not in REPLY_KINDS:
         raise ValueError(kind)
     conn.execute(
-        "UPDATE client_replies SET withdrawn_at = ? WHERE tenant_id = ? AND item = ? AND kind = ?"
+        "UPDATE client_replies SET withdrawn_at = ? WHERE tenant_id = ? AND item = ? AND kind = ? AND user_id = ?"
         " AND withdrawn_at IS NULL AND answered_at IS NULL",
-        (utcnow(), tenant_id, item, kind),
+        (utcnow(), tenant_id, item, kind, user["id"]),
     )
     return conn.execute(
         "INSERT INTO client_replies (tenant_id, item, title, kind, message, user_id, username, created_at)"
@@ -429,13 +429,13 @@ def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, 
     ).lastrowid
 
 
-def withdraw(conn, tenant_id: int, reply_id: int) -> bool:
+def withdraw(conn, tenant_id: int, reply_id: int, user_id: int) -> bool:
     """Take back an open reply (the client changed their mind). Answered replies stay."""
     return (
         conn.execute(
             "UPDATE client_replies SET withdrawn_at = ? WHERE id = ? AND tenant_id = ? AND withdrawn_at IS NULL"
-            " AND answered_at IS NULL",
-            (utcnow(), reply_id, tenant_id),
+            " AND answered_at IS NULL AND user_id = ?",
+            (utcnow(), reply_id, tenant_id, user_id),
         ).rowcount
         > 0
     )
@@ -446,7 +446,7 @@ def answer(conn, tenant_id: int, reply_id: int, text: str, user: str) -> bool:
     return (
         conn.execute(
             "UPDATE client_replies SET answer = ?, answered_by = ?, answered_at = ? WHERE id = ? AND tenant_id = ?"
-            " AND withdrawn_at IS NULL",
+            " AND withdrawn_at IS NULL AND answered_at IS NULL",
             (plain(text), user, utcnow(), reply_id, tenant_id),
         ).rowcount
         > 0

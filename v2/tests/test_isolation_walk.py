@@ -157,6 +157,10 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "client_portal.save_client": lambda ids: {"action": "inherit"},
+    "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
+    "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
+    "client_portal.answer": lambda ids: {"id": ids["reply_id"], "answer": "Thanks"},
     "client_access.add": lambda ids: {"email": "jo@bravo.example"},
     "email.add_tenant_contact": lambda ids: {"name": "Bravo Ops", "email": "ops@bravo.example"},
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
@@ -196,6 +200,7 @@ SCHEDULE_FORM = {
 }
 # POST routes with no form of their own: a button.
 BUTTONS = {
+    "client_portal.preview",
     "audit_addon.check",
     "audit_addon.switch_on",
     "email.delete_alert",
@@ -218,7 +223,7 @@ BUTTONS = {
 }
 # What an authorised admin gets back from a valid form, where it isn't the usual redirect or page:
 # the month isn't approved yet, so there is nothing to send again (400).
-EXPECTED_FROM_ADMIN = {"reporting.send_again": (400,)}
+EXPECTED_FROM_ADMIN = {"client_portal.reply": (403,), "client_portal.withdraw": (403,), "reporting.send_again": (400,)}
 
 
 def _objects(db, tenant: int, word: str) -> dict:
@@ -316,6 +321,10 @@ def world(app, db, vault, connection_id):
         group = tenant_groups.create(db, {"name": name, "category": "", "description": ""}, "test")
         tenant_groups.set_members(db, group, [tenant])
         ids[name] = group
+    from officesentry import client_portal
+
+    author = db.execute("SELECT * FROM users WHERE id = ?", (ids["account_id"],)).fetchone()
+    ids["reply_id"] = client_portal.reply(db, bravo, "check:mfa", "MFA", "question", "Help", author)
     return alpha, bravo, ids
 
 
@@ -427,14 +436,20 @@ def _form(rule, ids: dict) -> dict:
 def test_the_walk_opens_real_pages(app, client, db, world):
     """Proof the walk isn't vacuous: with access to both tenants, B's URLs open, and B's pages carry its
     mark where a leak would show it (people, groups, devices, distribution lists), while A's don't."""
+    from officesentry.api import tokens
+
     alpha, bravo, ids = world
-    make_user(db, "admin")
+    uid = make_user(db, "admin")
     login(client, "admin")
+    tokens.switch(db, True, "admin")
+    owner = db.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    _, secret = tokens.create(db, owner, "Route walk", 30)
     opened = 0
     for rule in _tenant_rules(app):
         if "GET" not in rule.methods:
             continue
-        resp = client.get(_url(rule, ids))
+        headers = {"Authorization": "Bearer " + secret} if rule.endpoint.startswith("api.") else {}
+        resp = client.get(_url(rule, ids), headers=headers)
         assert resp.status_code in (200, 302), (rule.endpoint, resp.status_code)
         assert "/login" not in resp.headers.get("Location", ""), rule.endpoint
         opened += 1
@@ -457,12 +472,22 @@ def test_every_form_is_accepted_from_an_authorised_person(app, client, db, world
     assert not unlisted, f"New POST route(s) {sorted(unlisted)}: add the form they accept to FORMS, or to BUTTONS"
     # Deletes after the other forms for the same object, and deleting B itself last, since nothing of B's
     # opens after it.
-    rules.sort(key=lambda r: (r.endpoint == "tenant_admin.delete", "delete" in r.endpoint, r.rule))
+    # Preview needs an active client, so exercise it before the archive form.
+    rules.sort(
+        key=lambda r: (
+            r.endpoint != "client_portal.preview",
+            r.endpoint == "tenant_admin.delete",
+            "delete" in r.endpoint,
+            r.rule,
+        )
+    )
     accepted = 0
     for rule in rules:
         if rule.endpoint in NO_NETWORK:
             continue
         resp = client.post(_url(rule, ids), data=_form(rule, ids))
+        if rule.endpoint == "client_portal.preview":
+            assert client.post("/client-portal/exit").status_code == 302
         expected = EXPECTED_FROM_ADMIN.get(rule.endpoint, (200, 302))
         assert resp.status_code in expected, (rule.endpoint, resp.status_code)
         assert "/login" not in resp.headers.get("Location", ""), rule.endpoint
@@ -655,6 +680,8 @@ def test_forms_naming_another_tenant_change_nothing_of_it(app, client, db, world
         resp = client.post(_url(rule, url_ids), data={**_form(rule, ids), **naming_b})
         if "/login" in resp.headers.get("Location", ""):
             login(client, "someone")  # a form that signs everyone holding a role out; carry on
+        if rule.endpoint == "client_portal.preview" and resp.status_code == 302:
+            assert client.post("/client-portal/exit").status_code == 302
         posted += 1
     assert posted >= 90
     assert _b_state(db, bravo, ids) == before
