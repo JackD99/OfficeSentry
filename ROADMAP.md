@@ -24,18 +24,21 @@ a HIPAA evidence pack. 2.6.2 brought Compare and inspect, with Previous UI still
 ([#261](https://github.com/JackD99/OfficeSentry/pull/261)): a partial collection is not a
 pass, incomplete evidence is not an A, figures stay with the run that produced them,
 across-client exports filter before they cap, and unpriced licence waste is not shown as
-zero.
+zero. 2.6.4 renamed the two layouts Compact and Modern, saved each person's choice to their
+account, opened the public demo in Compact and rebuilt the website around a fictional
+branded monthly review ([#264](https://github.com/JackD99/OfficeSentry/pull/264)).
 
 ## Now
 
-2.6.4 is the current release. The two layouts are now called Compact and Modern, and each
-person's choice is saved to their account; the public demo opens in Compact, and the
-website was rebuilt around a fictional branded monthly review
-([#264](https://github.com/JackD99/OfficeSentry/pull/264)).
+2.6.5 is the current release. It polishes the everyday staff pages in both layouts: one
+Clients page for Compact and Modern, a clearer selected client, Today and Accounts that lead
+with their answer, a tidier All reports menu, the monthly review on small phones, and a
+preview of the monthly review on the website
+([#266](https://github.com/JackD99/OfficeSentry/pull/266)).
 
 ## Next
 
-**2.6.5** is the leftover reporting-trust work that 2.6.3 did not take: a client's findings
+**2.6.6** is the leftover reporting-trust work that 2.6.3 did not take: a client's findings
 CSV follows month-end leave-out; an as-of evidence comparison uses acceptance and licences
 as of that day; break-glass is not inferred from a name alone; partial sources say Partial
 on the review, PDF and spreadsheet; What changed CSV keeps "Not compared" notes; and

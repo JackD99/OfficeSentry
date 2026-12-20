@@ -324,49 +324,64 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.6.2",
-        "title": "Compare your clients, then inspect one",  # the band's heading
+        "version": "2.6.5",
+        "title": "Clearer everyday pages, in either layout",  # the band's heading
         # a sentence under it
-        "summary": "A new layout for the staff portal: a short menu across the top, and pages that compare a list "
-        "and open the one you pick beside it. Prefer the layout you know? It's one click away.",
-        "chip": "A new layout: compare and inspect",  # a few words for the link at the top of the page
+        "summary": "The pages you open every day are easier to read: the same Clients page in Compact and Modern, "
+        "a clearer selected client, home pages that lead with the answer and a tidier reports menu.",
+        "chip": "Clearer Clients, Today and reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "review",
-                "title": "Compare, then inspect",
-                "text": "Clients, Today, connection health and MFA coverage list everything side by side, and the "
-                "one you select opens beside the list with its findings, collection health and review PDF.",
+                "icon": "table",
+                "title": "One Clients page in both layouts",
+                "text": "Compact and Modern share the same heading and toolbar: the report, your client group and "
+                "Client tools in one row, with a line saying how many clients a group shows.",
                 "href": "/docs/reference/#reports",
                 "link": "Clients",
             },
             {
-                "icon": "table",
-                "title": "Any report across every client",
-                "text": "Pick a report on Clients and compare its figures for every client at once; Full comparison "
-                "shows every column, and Download table takes it with you.",
+                "icon": "review",
+                "title": "See which client you picked",
+                "text": "In Modern the selected client is marked beside its name, and its details open next to "
+                "the comparison, or under it on a phone.",
+                "href": "/docs/reference/#reports",
+                "link": "Clients",
+            },
+            {
+                "icon": "alert",
+                "title": "Today and Accounts lead with the answer",
+                "text": "The day's sentence sits in its own box, and every figure shows it opens the list behind it.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "search",
-                "title": "A short menu across the top",
-                "text": "Today, Clients, Reports and Month-end are always in reach, with search on every page.",
+                "title": "A tidier All reports menu",
+                "text": "One rectangular panel with reports grouped by area. A long group scrolls inside it.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
+            },
+            {
+                "icon": "device",
+                "title": "Better on a phone",
+                "text": "Client figures sit two to a row, and long site addresses in the monthly review wrap "
+                "instead of running off the screen.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "update",
-                "title": "Keep the layout you know",
-                "text": "Choose Compact on your Account page. It's saved to your account for every device, "
-                "and your light or dark and colour stay as they are.",
+                "title": "Compact or Modern, saved to you",
+                "text": "Pick a layout on your Account page and it follows you to every device. The demo lets you "
+                "try both.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "Harbour, a calmer default colour, with Ink still offered",
-            "client search that matches words in any order",
-            "this website in the same look, with a menu for phones",
+            "a preview of the monthly review on this website",
+            "the demo's banner shows what each layout looks like",
+            "figures that keep their contrast when your device switches light or dark",
         ],
     },
 ]
