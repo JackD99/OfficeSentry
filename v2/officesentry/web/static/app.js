@@ -177,6 +177,17 @@
   var wide = window.matchMedia ? window.matchMedia('(min-width: 961px)') : { matches: true };
   var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
+  // The app's own bar across the top (the masthead, or the compact header below 1280px) stays in view
+  // too, so the tabs pin just under it instead of over it. Compact's side menu isn't a bar across the top.
+  function bar() {
+    var height = 0;
+    document.querySelectorAll('.sidebar, .compact-head').forEach(function (el) {
+      var style = window.getComputedStyle(el);
+      if (style.display === 'none' || (style.position !== 'sticky' && style.position !== 'fixed')) return;
+      if (el.offsetWidth > window.innerWidth / 2) height = Math.max(height, el.offsetHeight);
+    });
+    return height;
+  }
   function measure() {
     var root = document.documentElement;
     if (!head || !wide.matches) {
@@ -186,7 +197,7 @@
     }
     head.classList.add('pinned');
     var tabs = head.querySelector('.tabs');
-    var keep = tabs.offsetHeight + GAP;
+    var keep = bar() + tabs.offsetHeight + GAP;
     top = keep - head.offsetHeight;
     head.style.setProperty('--head-top', top + 'px');
     root.style.setProperty('--pin-h', keep + 'px');
@@ -196,12 +207,12 @@
     if (head && head.classList.contains('pinned')) head.classList.toggle('stuck', head.getBoundingClientRect().top <= top + 0.5);
   }
   function picker() {
-    var list = document.querySelector('.picker-list');
+    var list = document.getElementById('report-list');
     var open = list && list.querySelector('a[aria-current]');
-    if (open && list.scrollHeight > list.clientHeight) {
-      var below = Math.round(open.offsetTop - list.offsetTop - list.clientHeight / 3);
-      if (below > 0) list.scrollTop = below;
-    }
+    if (!open) return;
+    // Only when the open report is out of sight: the list's top, with the summaries, otherwise stays in view.
+    var box = list.getBoundingClientRect(), item = open.getBoundingClientRect();
+    if (item.bottom > box.bottom) list.scrollTop += Math.round(item.top - box.top - list.clientHeight / 3);
   }
   function start() {
     head = document.querySelector('.tenant-head[data-pin]');
@@ -212,6 +223,14 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { measure(); picker(); });
   }
   window.officeSentryHead = start;
+  // The All reports menu is closed as the page loads, so its list is measured as it opens: it reaches down
+  // to the foot of the window (and scrolls inside), however far down the page the menu opens.
+  document.addEventListener('toggle', function (e) {
+    if (e.target.id !== 'report-switch' || !e.target.open) return;
+    var list = document.getElementById('report-list');
+    if (list) list.style.maxHeight = Math.max(240, Math.floor(window.innerHeight - list.getBoundingClientRect().top - 16)) + 'px';
+    picker();
+  }, true);
   var ticking = false;
   window.addEventListener('scroll', function () {
     if (ticking) return;
@@ -449,4 +468,46 @@ document.addEventListener('submit', function (e) {
   }
   seen = [here].concat(seen.filter(function (id) { return id !== here; })).slice(0, KEEP + 1);
   try { localStorage.setItem(store, JSON.stringify(seen)); } catch (e) { /* not kept */ }
+})();
+
+/* Charts (reports/charts.py): a point or a day's bar carries data-day. In a card with a form[data-day-go] it sends
+ * that form with the day as "on", from the form's data-day-min (Activity history: Sign-in activity for the week to
+ * that day); on a report with "Show as it was on" it sends that form, showing the report as it was that day. Days
+ * outside those dates stay as they are. The date picker is the keyboard way to the same place. */
+(function () {
+  var pick = document.querySelector('form.date-pick input[type=date][name=on]');
+  function form(hit) {
+    var card = hit.closest('.card');
+    return card && card.querySelector('form[data-day-go]');
+  }
+  function target(hit) {
+    var day = hit.getAttribute('data-day');
+    var go = form(hit);
+    var input = go ? go.elements.namedItem('on') : pick;
+    if (!input) return null;
+    var min = go ? go.getAttribute('data-day-min') : input.min;
+    var max = go ? '' : input.max;
+    if ((min && day < min) || (max && day > max)) return null;
+    return function () {
+      input.value = day;
+      if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+    };
+  }
+  var any = false;
+  document.querySelectorAll('svg.chart [data-day]').forEach(function (hit) {
+    if (!target(hit)) return;
+    hit.classList.add('go');
+    any = true;
+    var tip = hit.querySelector('title');
+    var go = form(hit);
+    var hint = go ? go.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
+    if (tip) tip.textContent += '. ' + hint;
+  });
+  if (!any) return;
+  document.addEventListener('click', function (e) {
+    var hit = e.target.closest && e.target.closest('svg.chart .go[data-day]');
+    if (!hit || e.button !== 0) return;
+    var go = target(hit);
+    if (go) go();
+  });
 })();

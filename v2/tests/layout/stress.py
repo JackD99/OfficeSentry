@@ -164,7 +164,7 @@ def add(db, ids: list[int]) -> dict:
     import demo_data
     import screenshots
 
-    from officesentry import delivery, month_end, roles, tenant_groups
+    from officesentry import client_portal, delivery, month_end, roles, tenant_groups
     from officesentry.db import utcnow
     from tests import graphdata
 
@@ -228,6 +228,8 @@ def add(db, ids: list[int]) -> dict:
         (CLIENT_USER, generate_password_hash(password), utcnow()),
     ).lastrowid
     db.execute("INSERT INTO user_tenants (user_id, tenant_id) VALUES (?, ?)", (uid, tenant))
+    # Include the wide Conditional Access report used by the client layout sweep.
+    client_portal.save(db, client_portal.EVERYTHING, "layout", tenant_id=tenant)
     return {"tenant": tenant, "client_password": password}
 
 

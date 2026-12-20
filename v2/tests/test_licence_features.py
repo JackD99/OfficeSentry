@@ -84,7 +84,7 @@ def test_people_are_counted_from_the_licences_they_hold(db, two_tenants):
     assert capabilities.held_by(None, skus) == set()
 
 
-def test_the_page_opens_for_a_client_as_well(client, db, two_tenants):
+def test_the_page_opens_for_a_client_as_well(full_client_portal, client, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "someone", role="client", tenants=(alpha,))

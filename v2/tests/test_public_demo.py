@@ -235,3 +235,18 @@ def test_demo_container_has_no_way_out():
     assert "env_file" not in demo and "volumes" not in demo
     networks = compose.split("\nnetworks:\n", 1)[1]
     assert re.search(r"^  public:\n(?:    .*\n)*    internal: true$", networks, re.M)
+
+
+def test_api_stays_off_even_with_a_valid_staff_token(demo_app, db):
+    from officesentry.api import tokens
+
+    owner = make_user(db, "staff")
+    tokens.switch(db, True, "staff")
+    user = db.execute("SELECT * FROM users WHERE id = ?", (owner,)).fetchone()
+    token, raw = tokens.create(db, user, "Test", 30)
+    client = demo_app.test_client()
+    answer = client.get("/api/v1/me", headers={"Authorization": "Bearer " + raw})
+    assert answer.status_code == 404 and answer.is_json
+    assert not tokens.get(db, token.id).last_used_at
+    assert client.get("/account/api").status_code in (403, 404)
+    assert "API tokens" not in client.get("/account").text

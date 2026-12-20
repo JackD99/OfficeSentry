@@ -123,7 +123,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'client_portal': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -170,7 +170,7 @@
     {% endif %}
   </div>
   <div class="actions">{{ caller() if caller }}
-    {% if can('reports.security', tid) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
+    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
   </div>
 </div>
 {# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and
@@ -179,15 +179,16 @@
 <nav class="tabs" aria-label="{{ tenant.name }}">
   <span class="pin-name" aria-hidden="true">{{ tenant.name }}</span>
   {% set tabs = [] %}
-  {#- Each tab needs the capability its page needs (web/access.py), on this tenant. -#}
-  {% if staff %}{% set _ = tabs.append(('overview', 'Overview', url_for('tenants.tenant', tenant_id=tenant.id))) %}{% endif %}
+  {#- Each tab needs the capability its page needs (web/access.py), on this tenant; a client account's tabs are
+      the pages its client's portal shows (client_portal.py), starting from its home page. -#}
+  {% set _ = tabs.append(('overview', 'Overview' if staff else 'Home', url_for('tenants.tenant', tenant_id=tenant.id))) %}
   {% if can('reports.security', tid) %}{% set _ = tabs.append(('findings', 'Findings', url_for('reports.tenant_findings', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.changes', tid) or can('reports.activity', tid) %}{% set _ = tabs.append(('changes', 'Changes', url_for('across.tenant_changes' if can('reports.changes', tid) else 'history.activity', tenant_id=tenant.id))) %}{% endif %}
   {% if report_areas_open(tid) %}{% set _ = tabs.append(('reports', 'Reports', url_for('reports.data_index', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.people', tid) %}{% set _ = tabs.append(('users', 'Users', url_for('people.people', tenant_id=tenant.id))) %}{% endif %}
   {% if can('emails.view', tid) %}{% set _ = tabs.append(('emails', 'Emails', url_for('email.tenant_emails', tenant_id=tenant.id))) %}{% endif %}
   {% if staff and (can('collect', tid) or can('clients.manage')) %}{% set _ = tabs.append(('settings', 'Settings', url_for('tenants.collection' if can('collect', tid) else 'tenant_admin.manage', tenant_id=tenant.id))) %}{% endif %}
-  {% for key, label, href in tabs %}
+  {% for key, label, href in tabs if staff or can_open(href) %}
   <a href="{{ href }}"{% if key == tab %} class="active" aria-current="{{ 'page' if key == active else 'true' }}"{% endif %}>{{ label }}{% if counts and counts.get(key) %}<span class="count">{{ counts[key] }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
@@ -207,12 +208,15 @@
   {% if can('collect', tid) %}{% set _ = pages.append(('collection', 'Data collection', url_for('tenants.collection', tenant_id=tenant.id))) %}{% endif %}
   {% set _ = pages.append(('manage', 'Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) %}
   {% if can('users.manage') %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
-  {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
+  {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it. -#}
+  {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id), audit_addon_state(tenant.id))) %}{% endif %}
 {% endif %}
+{% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
 {% if pages %}
 <nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'Users'}.get(tab, 'Settings') }}">
-  {% for key, label, href in pages %}<a href="{{ href }}"{% if key == active %} class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
 {#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
@@ -272,9 +276,9 @@
         {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
         <input id="report-find" type="search" placeholder="Find a report" autocomplete="off" maxlength="100" data-report-search="report-list">
       </div>
-      <div class="picker-list" id="report-list">
+      <div class="picker-list" id="report-list"><div class="picker-cols">
         {% if favs %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-favourites">Your favourites</p>
           <ul aria-labelledby="picker-favourites">
             {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}">{{ e.title }}</a></li>
@@ -283,7 +287,7 @@
         </div>
         {% endif %}
         {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% if e.key == current or (current in ('review', 'evidence') and e.kind == current) %}{% set here.area = area.title %}{% endif %}{% endfor %}{% if entries %}
-        <div class="report-group">
+        <div class="report-group{% if area.key == 'summaries' %} lead{% endif %}">
           <p class="picker-label" id="picker-{{ area.key }}">{{ area.title }}</p>
           <ul aria-labelledby="picker-{{ area.key }}">
             {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}>{{ e.title }}{% if needs %} <span class="picker-sub">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
@@ -291,7 +295,7 @@
           </ul>
         </div>
         {% if loop.first and staff %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-custom">Custom reports</p>
           <ul aria-labelledby="picker-custom">
             {% for c in custom %}<li data-name="{{ c.search }}"><a href="{{ c.href }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}"{% if current == c.key %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
@@ -302,7 +306,7 @@
         </div>
         {% endif %}
         {% if loop.first and mine %}
-        <div class="report-group">
+        <div class="report-group lead">
           <p class="picker-label" id="picker-views">Your views</p>
           <ul aria-labelledby="picker-views">
             {% for v in mine %}<li data-name="{{ v.search }}"><a href="{{ v.href }}" title="{{ v.report }} with the filters, columns and sort you saved as “{{ v.name }}”">{{ v.name }} <span class="picker-sub">{{ v.report }}</span></a></li>
@@ -311,7 +315,7 @@
         </div>
         {% endif %}
         {% endif %}{% endfor %}
-      </div>
+      </div></div>
       <p class="no-match" hidden>No report matches. The <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> searches by job too.</p>
     </div>
   </details>
