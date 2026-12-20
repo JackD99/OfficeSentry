@@ -538,6 +538,9 @@ label.check { margin-bottom: var(--space-2-5); }
 .setup-steps .step-body { color: var(--text-2); font-size: var(--fs-base); }
 .setup-steps .step-body ol { margin: var(--space-2) 0 0; padding-left: 18px; display: grid; gap: var(--space-1); }
 .step-form { margin-top: var(--space-3); max-width: 560px; }
+/* App connection: the audit log add-on's card, what it reads beside the way in. */
+.addon-card-body { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); flex-wrap: wrap; }
+.addon-card-body p { flex: 1 1 320px; max-width: 80ch; }
 details.by-hand { margin-top: var(--space-2); }
 details.add-another > summary { display: flex; gap: var(--space-1-5); align-items: center; }
 details.card[open] > summary { margin-bottom: var(--space-3); }
