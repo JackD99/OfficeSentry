@@ -131,6 +131,20 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
                 expect(review).to_have_attribute("href", f"/tenants/{tenant_id}/report")
 
 
+def test_monthly_review_wraps_long_change_subjects_on_small_phones(browser, site):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 320, "height": 640}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/report")
+        page.evaluate("document.fonts.ready")
+        change = page.locator("#changes ul.changes li").first
+        expect(change).to_be_visible()
+        # A single path component can exceed the usable width of the report.
+        change.evaluate("el => el.append(' https://example.invalid/sites/' + 'a'.repeat(100))")
+        assert change.evaluate("el => el.scrollWidth <= el.clientWidth")
+
+
 def test_account_layout_previews_and_folded_menu(browser, site):
     server, ids, passwords = site
     with browser.new_context(viewport={"width": 1366, "height": 900}, color_scheme="light") as context:
