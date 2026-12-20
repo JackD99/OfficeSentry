@@ -3,7 +3,7 @@
 --
 -- What a client's people see: one row for every client (tenant_id and group_id both NULL), one per client group
 -- that has its own choice, and one per client that has its own. A client's own row wins, then its groups' rows
--- (a client in several shows what any of them shows), then the row for every client, then Office Sentry's
+-- (a client in several sees only what every one of them shows), then the row for every client, then Office Sentry's
 -- suggested set. shows is JSON: {"pages": [...], "reports": "all" or [...], "schemes": "all" or [...]}.
 CREATE TABLE client_portal (
     id          INTEGER PRIMARY KEY,

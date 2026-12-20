@@ -211,8 +211,9 @@ SUMMARIES = (
 
 
 def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
-    """Every report once, under its area, with the summaries first, but the detail reports in ``hide``
-    (``data_reports.hidden()``: an add-on's report where it isn't on)."""
+    """Every report once, under its area, with the summaries first, but the reports and summaries in ``hide``
+    (``data_reports.hidden()``: an add-on's report where it isn't on; for a client account, what its client's
+    portal leaves out)."""
     uses = {}
     for use in USES:
         for key in use.reports:
@@ -224,6 +225,7 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
             [
                 Entry(key, title, desc, SUMMARY_AREA, kind, tuple(uses.get(key, ())), f"{title} {desc} {words}".lower())
                 for key, title, desc, kind, words in SUMMARIES
+                if key not in hide
             ],
         )
     ]

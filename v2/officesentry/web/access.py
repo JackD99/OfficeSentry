@@ -22,6 +22,11 @@ client never gets tenants through a group). Tenant groups otherwise only narrow 
 A client account that signs in with a client's own Microsoft account sees only clients in that
 organisation (``_organisation``), whatever it was granted.
 
+A client account also only opens the pages its client's portal shows (``client_portal.py``, chosen by the MSP):
+any page that needs a capability and isn't a client portal page is a 404 for it, and so is a portal page, report
+or scheme its client's set leaves out (``needs``, ``tenant_or_404``, ``can_open`` and ``opens_on`` all ask
+``_portal_allows``). Staff are never narrowed by it.
+
 ``roles_required`` is kept for code written before capabilities: ``"admin"`` alone means
 ``needs("settings.manage")`` and ``("admin", "analyst")`` means any staff role. New code names a capability.
 """
@@ -36,7 +41,7 @@ from flask import abort, current_app, g, has_request_context, redirect, request,
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import permissions, roles, sso
+from .. import client_portal, permissions, roles, sso
 from ..db import audit_counted
 from ..reports.registry import DECLARED
 from . import public_demo, sessions
@@ -99,7 +104,42 @@ def opens_on(tenant_id: int) -> Callable[[str], bool]:
     """Whether the signed-in person opens a report on this client, by its key or "findings" (the Findings
     tab), for a page that shows parts of many reports (What changed). Each capability is asked about once."""
     allowed = cache(lambda capability: can(capability, tenant_id))
-    return lambda key: allowed(permissions.SUMMARY_CAPABILITY.get(key) or report_capability(key))
+    a = current()
+    if a is None or a.is_staff:
+        return lambda key: allowed(permissions.SUMMARY_CAPABILITY.get(key) or report_capability(key))
+    portal = portal_of(tenant_id)
+    return lambda key: (
+        allowed(permissions.SUMMARY_CAPABILITY.get(key) or report_capability(key))
+        and (
+            portal.shows_page(client_portal.SUMMARY_PAGE[key])
+            if key in client_portal.SUMMARY_PAGE
+            else portal.any_scheme
+            if key == "evidence"
+            else portal.shows_report(key)
+        )
+    )
+
+
+def portal_of(tenant_id: int) -> client_portal.Portal:
+    """What this client's people see (``client_portal.for_tenant``), worked out once per request."""
+    known = g.setdefault("portals", {})
+    if tenant_id not in known:
+        known[tenant_id] = client_portal.for_tenant(g.db, tenant_id)
+    return known[tenant_id]
+
+
+def _outside_portal(a: roles.Access, endpoint: str | None, values: dict | None) -> bool:
+    """A client account opening a page that needs a capability but isn't a client portal page at all."""
+    return not a.is_staff and client_portal.item_for(endpoint, values) is None
+
+
+def _portal_allows(a: roles.Access, tenant_id: int, endpoint: str | None, values: dict | None) -> bool:
+    """Whether this client's portal shows the page to a client account (staff always: it never narrows them). A
+    page that isn't a portal page at all is refused before this, by ``needs``."""
+    if a.is_staff:
+        return True
+    item = client_portal.item_for(endpoint, values)
+    return item is None or portal_of(tenant_id).allows(item)
 
 
 def is_staff() -> bool:
@@ -151,6 +191,9 @@ def needs(*capabilities: str, kind: str | None = None, also: Callable[..., tuple
             if _turned_away(current(), capabilities, kind):
                 refused()
                 abort(403)
+            if _outside_portal(current(), request.endpoint, request.view_args):
+                refused("not a client portal page")
+                abort(404)
             g.needed = capabilities
             return view(*args, **kwargs)
 
@@ -204,12 +247,13 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
     added = tuple(view.also(**values)) if view.also else ()
     tenant_id = values.get("tenant_id", tenant)
     known = g.setdefault("can_open", {})
-    asked = (endpoint, tenant_id, added)
+    asked = (endpoint, tenant_id, added, client_portal.item_for(endpoint, values) if not a.is_staff else None)
     if asked not in known:
         known[asked] = (
             not _turned_away(a, view.needs, view.kind)
+            and not _outside_portal(a, endpoint, values)
             and all(a.can(cap, tenant_id) for cap in added)
-            and (tenant_id is None or _refusal(tenant_id, view.needs)[1] is None)
+            and (tenant_id is None or _refusal(tenant_id, view.needs, endpoint, values)[1] is None)
         )
     return known[asked]
 
@@ -355,16 +399,16 @@ def can_see_tenant(conn, user, tenant_id: int) -> bool:
 def tenant_or_404(tenant_id: int):
     """The tenant, if this user may see it. An archived tenant is only there for someone who manages
     clients (to restore or delete). 403 when a capability the view needs is taken away on this client."""
-    tenant, status, why = _refusal(tenant_id, g.get("needed") or ())
+    tenant, status, why = _refusal(tenant_id, g.get("needed") or (), request.endpoint, request.view_args)
     if status is not None:
         refused(why)
         abort(status)
     return tenant
 
 
-def _refusal(tenant_id: int, needed) -> tuple[object, int | None, str]:
+def _refusal(tenant_id: int, needed, endpoint=None, values=None) -> tuple[object, int | None, str]:
     """The tenant, and how ``tenant_or_404`` turns the signed-in person away from it for a view needing
-    ``needed``: 404 or 403 and what to note, or None."""
+    ``needed`` (the page ``endpoint`` with its URL ``values``): 404 or 403 and what to note, or None."""
     tenant = g.db.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
     if tenant is None or not can_see_tenant(g.db, g.user, tenant_id):
         return tenant, 404, f"tenant {tenant_id}"
@@ -373,6 +417,8 @@ def _refusal(tenant_id: int, needed) -> tuple[object, int | None, str]:
         return tenant, 404, f"tenant {tenant_id} (archived)"
     if not a.can_all(needed, tenant_id):
         return tenant, 403, f"tenant {tenant_id}"
+    if not _portal_allows(a, tenant_id, endpoint, values):
+        return tenant, 404, f"tenant {tenant_id} (not in its client portal)"
     return tenant, None, ""
 
 

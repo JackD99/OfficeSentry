@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import findings, store, tenant_health, upcoming
+from . import client_portal, findings, store, tenant_health, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .rules import RULES
@@ -67,7 +67,7 @@ _NOUNS = {
     upcoming.DMARC: "domain",
     upcoming.RISK: "accepted risk",
 }
-KINDS = ("finding", "collection", "access", "due", "fixed")  # what a line can be about
+KINDS = ("finding", "collection", "access", "due", "fixed", "reply")  # what a line can be about
 
 
 def home_of(user) -> str:
@@ -93,7 +93,7 @@ def join(parts: list[str]) -> str:
 class Entry:
     """One line of Today's ledger."""
 
-    kind: str  # finding | fixed | collection | access | due
+    kind: str  # finding | fixed | collection | access | due | reply (a client's, client_portal.py)
     level: str  # critical | high | bad | now | warn | ok: the colour of the line's key, and its place
     word: str  # the key's word: Critical, High, Failed, Due today, Fixed, ...
     when: datetime  # when it happened (UTC): the collection that found it, the run that failed
@@ -199,6 +199,9 @@ class Today:
         due = sum(e.count for e in new if e.kind == "due")
         if due:
             parts.append((due, "thing due this week", "things due this week"))
+        replies = [e for e in new if e.kind == "reply"]
+        if replies:
+            parts.append((len(replies), "client reply", "client replies"))
         fixed = f" {plural(self.fixed, 'finding')} {'was' if self.fixed == 1 else 'were'} fixed." if self.fixed else ""
         if not parts:
             seen = self.seen
@@ -493,6 +496,34 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
     return out
 
 
+def _reply_entries(conn, by_id: dict) -> list[Entry]:
+    """What clients' people said about a recommendation in their portal and nobody has answered yet: a question,
+    or that they've done it on their side. Each is a line until the team answers it on the client's Client
+    portal page."""
+    out = []
+    for r in client_portal.waiting(conn, list(by_id)):
+        question = r["kind"] == client_portal.QUESTION
+        text = (
+            f"{r['username']} asked about “{r['title']}”"
+            if question
+            else f"{r['username']} marked “{r['title']}” done on their side"
+        )
+        out.append(
+            Entry(
+                "reply",
+                "warn",
+                "Question" if question else "Done",
+                parse(r["created_at"]) or datetime.now(UTC),
+                by_id[r["tenant_id"]],
+                text,
+                r["message"] or "",
+                target="client_portal",
+                key=f"reply:{r['id']}",
+            )
+        )
+    return out
+
+
 def since_for(user, now: datetime) -> tuple[datetime, str, tuple[str, str]]:
     """Where Today's line falls for this person, how the page names it, and what to store for next time
     (``users.today_opened_at`` and ``today_since``). The first visit shows the last day; opening Today again
@@ -555,6 +586,7 @@ def today(
             entries.append(state)
         if soon.get(t["id"]) and shows("due", t["id"]):
             entries += _due(t, soon[t["id"]], _collected_at(latest, now))
+    entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
     states = _states(conn, list(by_id))
     for e in entries:
         e.new = e.when >= since

@@ -2,8 +2,9 @@
 
 The MSP picks which pages (``PAGES``), detail reports and evidence schemes a client's people see: once for every
 client (Settings → Client portal), for a client group, and for one client (its Settings tab). A client's own
-choice wins; else what its groups show (a client in several groups with a choice of their own sees what any of
-them shows); else the choice for every client; else Office Sentry's suggested set (``SUGGESTED``). Migration 0059
+choice wins; else what its groups show (a client in several groups with a choice of their own sees only what
+every one of them shows, so adding a group never shows more); else the choice for every client; else Office
+Sentry's suggested set (``SUGGESTED``). Migration 0059
 stored "everything" for every client on installs that already had client accounts, so nothing they saw went
 away on the upgrade.
 
@@ -28,7 +29,8 @@ from dataclasses import dataclass
 from .db import utcnow
 
 ALL = "all"
-MESSAGE_MAX = 1000  # a client's question, or the team's answer
+MESSAGE_MAX = 2000  # a client's question, or the team's answer, in characters
+QUESTIONS_A_DAY = 20  # questions one client account may ask in a day
 TITLE_MAX = 300
 
 
@@ -121,11 +123,15 @@ class Choice:
             keys(data.get("schemes", [])),
         )
 
-    def union(self, other: Choice) -> Choice:
-        def both(a, b):
-            return None if a is None or b is None else a | b
+    def narrowed(self, other: Choice) -> Choice:
+        """What both choices show (a client in two groups with a choice each)."""
 
-        return Choice(self.pages | other.pages, both(self.reports, other.reports), both(self.schemes, other.schemes))
+        def both(a, b):
+            if a is None:
+                return b
+            return a if b is None else a & b
+
+        return Choice(self.pages & other.pages, both(self.reports, other.reports), both(self.schemes, other.schemes))
 
 
 SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history"}), frozenset(SUGGESTED_REPORTS))
@@ -274,7 +280,7 @@ def for_tenant(conn, tenant_id: int) -> Portal:
     if found:
         merged = found[0][1]
         for _, c in found[1:]:
-            merged = merged.union(c)
+            merged = merged.narrowed(c)
         return Portal(merged, GROUPS, tuple(name for name, _ in found))
     every = stored(conn)
     if every is not None:
@@ -375,6 +381,28 @@ DONE, QUESTION = "done", "question"
 REPLY_KINDS = {DONE: "Done on their side", QUESTION: "Question"}
 
 
+def plain(text: str, limit: int = MESSAGE_MAX) -> str:
+    """Text a client or the team typed, as it's kept: control characters out (line breaks stay, at most two in a
+    row), spaces trimmed, cut at ``limit`` characters. Pages escape it and never read it as markup."""
+    kept = "".join(ch if ch == "\n" or ch >= " " and ch != "\x7f" else " " for ch in text.replace("\r\n", "\n"))
+    lines = [" ".join(line.split()) for line in kept.split("\n")]
+    out: list[str] = []
+    for line in lines:
+        if line or (out and out[-1]):
+            out.append(line)
+    return "\n".join(out).strip()[:limit]
+
+
+def questions_today(conn, user_id: int, now: str | None = None) -> int:
+    """How many questions this account asked in the last day (``QUESTIONS_A_DAY`` at most)."""
+    since = (now or utcnow())[:19]
+    return conn.execute(
+        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = 'question'"
+        " AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', ?, '-1 day')",
+        (user_id, since),
+    ).fetchone()[0]
+
+
 def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, user) -> int:
     """Store a client's reply to one recommendation (``check:<rule key>`` or ``action:<id>``). Marking an item
     done again, or asking again, replaces their earlier open reply of that kind."""
@@ -391,9 +419,9 @@ def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, 
         (
             tenant_id,
             item,
-            title[:TITLE_MAX],
+            plain(title, TITLE_MAX),
             kind,
-            message[:MESSAGE_MAX],
+            plain(message),
             user["id"],
             user["username"],
             utcnow(),
@@ -419,7 +447,7 @@ def answer(conn, tenant_id: int, reply_id: int, text: str, user: str) -> bool:
         conn.execute(
             "UPDATE client_replies SET answer = ?, answered_by = ?, answered_at = ? WHERE id = ? AND tenant_id = ?"
             " AND withdrawn_at IS NULL",
-            (text[:MESSAGE_MAX], user, utcnow(), reply_id, tenant_id),
+            (plain(text), user, utcnow(), reply_id, tenant_id),
         ).rowcount
         > 0
     )
