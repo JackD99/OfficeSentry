@@ -22,6 +22,7 @@ from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
 from ..reports.monthly_review import setting
+from ..text import plural
 from . import finding, public_demo
 from .access import (
     access_of,
@@ -144,6 +145,37 @@ def _homes() -> dict:
     return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
 
 
+def _finding_headline(entry: home.Entry) -> str:
+    """What the collection actually found, not the check's goal. Keep each detail with its own subject."""
+    observations = []
+    for subject, detail in entry.evidence:
+        if entry.key == "finding:anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
+            expires = " (link never expires)" if detail.endswith("never expires") else ""
+            observations.append(f"Anyone with the link can edit {subject}{expires}")
+        else:
+            observations.append(f"{subject}: {detail}" if detail else subject)
+    if not observations:
+        return entry.detail
+    more = entry.count - len(observations)
+    return " · ".join(observations) + (f" and {more} more" if more else "")
+
+
+def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
+    """Fold matching deadline messages at their first position, only within one section of the visible ledger."""
+    groups = []
+    deadlines = {}
+    for entry in entries:
+        if entry.kind != "due":
+            groups.append([entry])
+            continue
+        key = (entry.new, entry.level, entry.word, entry.text)
+        if key not in deadlines:
+            deadlines[key] = []
+            groups.append(deadlines[key])
+        deadlines[key].append(entry)
+    return groups
+
+
 @bp.get("/today")
 @needs("clients.compare", kind="staff")
 @group_aware
@@ -168,6 +200,9 @@ def today():
     for entry in data.entries + data.snoozed:
         entry.href = line_href(entry)
         entry.stamp, entry.stamp_full = stamp(entry.when, now, zone)
+        if entry.kind == "finding":
+            count = f"{plural(entry.count, 'finding')} · " if entry.count > 1 else ""
+            entry.text, entry.detail = _finding_headline(entry), f"{count}Check: {entry.text}"
         if entry.snoozed_until:
             entry.snooze_stamp = stamp(parse(entry.snoozed_until) or now, now, zone)[1]
     lines = [e for e in data.entries + data.snoozed if e.acts and can("findings.manage", e.tenant["id"])]
@@ -178,7 +213,8 @@ def today():
         homes=_homes(),
         mine=home.home_of(g.user),
         get_started=get_started(),
-        holders=_holders(lines),
+        ledger_groups=_ledger_groups,
+        holders={} if demo else _holders(lines),
         snoozes=SNOOZES,
     )
 

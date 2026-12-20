@@ -1,0 +1,22 @@
+{% from "_client_tools.html" import client_tools with context %}
+{% from "_groups.html" import group_picker with context %}
+<div class="clients-intro">
+  <div>
+    <h1>Clients</h1>
+    <p class="clients-guide">{% if group_scope and group_scope.group %}Showing the {{ rollup.rows|length|plural('client') }} in {{ group_scope.group.name }}. {% endif %}{{ 'All figures in one table, highest risk first. Select a client to open their overview.' if look.design == 'previous' else 'Select a row to inspect a client. Select their name to open the full overview.' }}</p>
+  </div>
+  {% if public_demo %}
+  {% for row in rollup.rows if row.tenant.consented_at and not row.note and can('reports.security', row.tenant.id) %}
+  {# Keep destinations server-rendered. Modern only toggles which link is visible. #}
+  {% if loop.first or look.design == 'compare' %}
+  <a class="btn primary" data-demo-review="{{ row.tenant.id }}"{% if not loop.first %} hidden{% endif %}
+     href="{{ url_for('reports.tenant_report', tenant_id=row.tenant.id) }}" title="View monthly review for {{ row.tenant.name }}">{{ icon('doc') }} Monthly review {{ icon('arrow') }}</a>
+  {% endif %}
+  {% endfor %}
+  {% else %}{{ client_tools() }}{% endif %}
+</div>
+<div class="clients-tools">
+  {{ across_bar(key, main) }}
+  {{ group_picker() }}
+  {% if public_demo %}{{ client_tools() }}{% endif %}
+</div>

@@ -24,6 +24,7 @@ from ..licences import (
     own_margin,
     price_fingerprint,
     shared_needing_licence,
+    trials_readable,
 )
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -179,10 +180,22 @@ def _value_on_or_before(history: list[tuple[str, float]], when: datetime) -> flo
     return earlier[-1] if earlier else None
 
 
+def _waste_note(licences: LicenceSummary) -> str:
+    if not licences.lines:
+        return ""
+    if not licences.trials_known:
+        return "Trial status wasn't read"
+    if licences.monthly_waste is None and licences.wasted_units:
+        return "Not priced"
+    if licences.unpriced_waste_units:
+        return f"{plural(licences.unpriced_waste_units, 'unpriced licence')} not counted"
+    return ""
+
+
 def _kpi(snap: TenantSnapshot, key: str, label: str, now: datetime, start: datetime, **kwargs) -> Kpi:
     """The figure now, and ``previous`` as it stood at the start of the period (``start``)."""
     history = snap.history(key)
-    value = history[-1][1] if history else None
+    value = snap.metric(key)
     previous = _value_on_or_before(history, start)
     since = (now - timedelta(days=SPARK_DAYS)).strftime(ISO)
     daily = {ts[:10]: v for ts, v in history if ts >= since}  # each day's last value
@@ -306,7 +319,13 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
     users = snap.objects("users", "user")
     subscriptions = snap.objects("tenant_profile", "company_subscription")
     licences = licence_summary(
-        skus, users, load_prices(conn, snap.tenant), now, subscriptions, shared_needing_licence(snap)
+        skus,
+        users,
+        load_prices(conn, snap.tenant),
+        now,
+        subscriptions,
+        shared_needing_licence(snap),
+        trials_known=trials_readable(snap),
     )
 
     stale = by_key["stale_users"]
@@ -329,9 +348,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
             licences.monthly_waste if licences.lines else None,
             unit="currency",
             better="down",
-            note=f"{plural(licences.unpriced_waste_units, 'unpriced licence')} not counted"
-            if licences.unpriced_waste_units
-            else "",
+            note=_waste_note(licences),
         ),
     ]
 

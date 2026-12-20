@@ -75,10 +75,28 @@ def admin_changes(conn, tenant_id: int, before: str, until: str | None = None) -
 
     old, new = keyed(pair[0]), keyed(pair[1])
     out = [Change("Admins", "added", _who(o), f"Now holds {o['roleName']}") for k, o in new.items() if k not in old]
-    out += [
-        Change("Admins", "removed", _who(o), f"No longer holds {o['roleName']}") for k, o in old.items() if k not in new
-    ]
+    unread = _unread_role_groups(pair[1])
+    for k, o in old.items():
+        if k in new:
+            continue
+        # A member missing because the group's members weren't read is not a removal.
+        if o.get("viaGroupId") and o["viaGroupId"] in unread:
+            continue
+        out.append(Change("Admins", "removed", _who(o), f"No longer holds {o['roleName']}"))
     return out
+
+
+def _unread_role_groups(rows: dict) -> set[str]:
+    """Group IDs whose members weren't in this snapshot."""
+    held = {o.get("viaGroupId") for o in rows.values() if o.get("viaGroupId")}
+    unread = set()
+    for o in rows.values():
+        if o.get("principalType") != "group" or not o.get("privileged") or not o.get("principalId"):
+            continue
+        read = o.get("membersRead")
+        if read is False or (read is None and o["principalId"] not in held):
+            unread.add(o["principalId"])
+    return unread
 
 
 def user_changes(conn, tenant_id: int, before: str, until: str | None = None) -> list[Change]:

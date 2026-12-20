@@ -296,18 +296,35 @@ class LicenceSummary:
     lines: list[SkuLine] = field(default_factory=list)
     stale_available: bool = False
     kept: int = 0  # shared mailboxes holding paid licences they need, not counted as waste
+    trials_known: bool = True  # False when subscriptions weren't read, so trial seats are unknown
 
     @property
     def wasted_units(self) -> int:
         return sum(line.wasted_units for line in self.lines)
 
     @property
-    def monthly_waste(self) -> float:
-        return round(sum(line.monthly_waste or 0 for line in self.lines), 2)
+    def monthly_waste(self) -> float | None:
+        """Priced waste in money. None when every wasted seat is unpriced, or trial status wasn't read.
+        Mixed priced and unpriced keeps the priced sum. No waste is 0, not unknown."""
+        wasted = [line for line in self.lines if line.wasted_units and not line.free]
+        if not wasted:
+            return 0.0
+        if not self.trials_known:
+            return None
+        priced = [line.monthly_waste for line in wasted if line.monthly_waste is not None]
+        if not priced:
+            return None
+        return round(sum(priced), 2)
 
     @property
     def unpriced_waste_units(self) -> int:
         return sum(line.wasted_units for line in self.lines if line.monthly_price is None)
+
+
+def trials_readable(snap) -> bool:
+    """Whether the tenant's subscriptions were read, so trial seats can be told from paid ones."""
+    status = snap.objects("tenant_profile", "subscription_status")
+    return bool(status and status[0].get("available"))
 
 
 def trial_seats(subscriptions: list[dict] | None) -> dict[str, int]:
@@ -328,14 +345,20 @@ def licence_summary(
     now: datetime | None = None,
     subscriptions: list[dict] | None = None,
     keep: set[str] | None = None,
+    trials_known: bool | None = None,
 ) -> LicenceSummary:
     """Licences bought, assigned and wasted per SKU. Pass the tenant's subscriptions (company_subscription
     objects) so trial licences aren't counted as bought and unused, and ``keep`` (``shared_needing_licence``)
-    so shared mailboxes that need their licence aren't counted as disabled accounts holding one."""
+    so shared mailboxes that need their licence aren't counted as disabled accounts holding one.
+    ``trials_known`` False means subscriptions weren't read: unused seats are not treated as paid waste."""
     now = now or datetime.now(UTC)
     summary = LicenceSummary()
+    if trials_known is None:
+        # Callers without a snapshot keep the old rule: missing subscriptions mean no known trials.
+        trials_known = True
+    summary.trials_known = trials_known
     by_id: dict[str, SkuLine] = {}
-    trials = trial_seats(subscriptions)
+    trials = trial_seats(subscriptions) if trials_known else {}
     for s in skus:
         if s.get("appliesTo") != "User":
             continue

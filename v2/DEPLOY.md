@@ -830,7 +830,7 @@ portal is down from `up -d` until the copy and the upgrade finish: seconds
 for a small database, minutes for a large one, so update at a quiet time. The portal's health check
 allows it 15 minutes to come up before Docker calls it unhealthy; if `up -d` gives up on it before the
 worker starts, run `docker compose up -d` again once the portal answers. The version now
-running shows at the foot of the menu and at `/health`.
+running shows in the account menu and at `/health`.
 
 Updated from a release before 2.1.0? `docker compose exec web cat
 /keys/secrets.json` should now print the key. If it says *No such file*, the

@@ -119,7 +119,7 @@
    that the caller fills per row, called with the row's key (Section.keys), as in
    {% call(key) report_table(tv, href, action='Action') %}...{% endcall %}. A section with a group
    column draws its rows under collapsible headings (tv.groups) until the table is sorted. #}
-{% macro report_table(tv, csv_href='', action='') -%}
+{% macro report_table(tv, csv_href='', action='', compare=false) -%}
 {% set section = tv.section %}
 {% set filtered = tv.chips|length > 0 %}
 {% set acts = action and caller is defined %}
@@ -133,7 +133,7 @@
   </div>
 </section>
 {% else %}
-<section class="card flush table-card" id="t-{{ tv.slug }}">
+<section class="card flush table-card" id="t-{{ tv.slug }}"{% if compare and tv.rows %} data-compare{% endif %}>
   <div class="card-head toolbar">
     <h2>{{ section.title }} <span class="count-badge" title="{{ 'Rows shown of all rows' if filtered else 'Rows' }}">{% if filtered %}{{ tv.rows|length }} of {{ tv.total }}{% else %}{{ tv.total }}{% endif %}</span></h2>
     <div class="toolbar-actions">
@@ -165,20 +165,25 @@
   {% set flagcol = tv.flag and section.flag_name != 'Flag' %}
   {% set notes = tv.notes %}
   {% set once = tv.repeated %}
-  {% set width = tv.shown|length - notes|length + (1 if flagcol else 0) + (1 if acts else 0) %}
+  {% set width = tv.shown|length - notes|length + (1 if flagcol else 0) + (1 if acts else 0) + (1 if compare else 0) %}
+  {% set rid = namespace(n=0) %}
+  {% if compare %}<p class="sr-only" data-compare-live role="status"></p><div class="compare-layout"><div class="compare-main">{% endif %}
   <div class="table-scroll{{ ' tall' if tv.rows|length > 12 }}" data-key="{{ tv.slug }}">
-  <table class="stack-sm{{ ' grouped' if tv.groups }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ section.group }}"{% endif %}>
+  <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ section.group }}"{% endif %}>
     <thead><tr>
       {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
       {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view>{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}
       {% if acts %}<th class="row-action">{{ action }}</th>{% endif %}
+      {% if compare %}<th><span class="sr-only">Inspect</span></th>{% endif %}
     </tr></thead>
     {#- A row's key (Section.keys), when the section carries them, is on the row for scripts that act on it. -#}
     {% macro row(cells, flag, key) -%}
-    <tr{% if flag %} class="flag-{{ flag }}"{% endif %}{% if key is not none %} data-key="{{ key }}"{% endif %} data-name="{{ cells|join(' ')|lower }}{{ (' ' ~ flag) if flag }}">
+    {% if compare %}{% set rid.n = rid.n + 1 %}{% set inspect = tv.slug ~ '-' ~ rid.n %}{% endif %}
+    <tr{% if flag %} class="flag-{{ flag }}{{ ' is-selected' if compare and rid.n == 1 }}"{% elif compare and rid.n == 1 %} class="is-selected"{% endif %}{% if key is not none %} data-key="{{ key }}"{% endif %} data-name="{{ cells|join(' ')|lower }}{{ (' ' ~ flag) if flag }}"{% if compare %} id="inspect-{{ inspect }}" data-inspect="{{ inspect }}" data-name-label="{{ cells[0]|string }}"{% endif %}>
       {% if flagcol %}<td class="flagcol">{% if flag %}<span class="sevtext {{ flag }}">{{ flag|capitalize }}</span>{% endif %}</td>{% endif %}
       {% for v in cells %}{% if loop.index0 not in notes %}{% set c = tv.shown[loop.index0] %}<td class="{{ 'nowrap' if c.kind == 'date' else 'wrap' }} w-{{ c.width }}{{ ' num' if c.kind == 'num' }}{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ c.name }}"{% endif %}>{{ cell(v) }}{% if loop.first and flag and not flagcol %} <span class="flag-pill {{ flag }}">{{ flag|capitalize }}</span>{% endif %}</td>{% endif %}{% endfor %}
       {% if acts %}<td class="row-action" data-label="{{ action }}">{{ act(key) }}</td>{% endif %}
+      {% if compare %}<td><button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if rid.n == 1 else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ cells[0]|string }}</span></button></td>{% endif %}
     </tr>
     {%- set said = [] %}{% for i in notes if i not in once and (cells[i]|string) not in ('', 'Nothing', 'None', '-', '–', '—') %}{% set _ = said.append(i) %}{% endfor %}
     {%- if said %}
@@ -202,6 +207,39 @@
     {% endif %}
   </table>
   </div>
+  {% if compare %}
+      <div data-compare-inline>
+      {% set pid = namespace(n=0) %}
+      {% for cells, flag in tv.rows %}{% set pid.n = pid.n + 1 %}{% set inspect = tv.slug ~ '-' ~ pid.n %}
+      <article class="inspect-panel inspect-inline" data-panel="{{ inspect }}"{% if pid.n != 1 %} hidden{% endif %}>
+        <a class="inspect-back" href="#inspect-{{ inspect }}" data-compare-back>Back to this row</a>
+        <h2 tabindex="-1">{{ cell(cells[0]) }}</h2>
+        <div class="inspect-facts">
+          {% for v in cells %}{% if not loop.first and loop.index0 not in notes %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
+        </div>
+        {% if cells[0].page_href is defined and cells[0].page_href and can_open(cells[0].page_href) %}
+        <div class="inspect-actions"><a class="btn primary" href="{{ cells[0].page_href }}">Open this person {{ icon('arrow') }}</a></div>
+        {% endif %}
+      </article>
+      {% endfor %}
+      </div>
+    </div>
+    <aside class="inspect-side" aria-label="Selected person">
+      {% set sid = namespace(n=0) %}
+      {% for cells, flag in tv.rows %}{% set sid.n = sid.n + 1 %}{% set inspect = tv.slug ~ '-' ~ sid.n %}
+      <article class="inspect-panel" data-panel="{{ inspect }}"{% if sid.n != 1 %} hidden{% endif %}>
+        <h2 tabindex="-1">{{ cell(cells[0]) }}</h2>
+        <div class="inspect-facts">
+          {% for v in cells %}{% if not loop.first and loop.index0 not in notes %}<div><span>{{ tv.shown[loop.index0].name }}</span><strong>{{ cell(v) }}</strong></div>{% endif %}{% endfor %}
+        </div>
+        {% if cells[0].page_href is defined and cells[0].page_href and can_open(cells[0].page_href) %}
+        <div class="inspect-actions"><a class="btn primary" href="{{ cells[0].page_href }}">Open this person {{ icon('arrow') }}</a></div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </aside>
+  </div>
+  {% endif %}
   {% endif %}
 </section>
 {% endif %}

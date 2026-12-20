@@ -1,0 +1,17 @@
+<div class="demo-bar" role="region" aria-label="Public demo">
+  <div class="demo-info"><strong>{{ icon('eye') }} Read-only demo</strong><span>Fictional data · Resets nightly</span></div>
+  <div class="demo-design" role="group" aria-label="Demo layout">
+    {% for key, (label, about) in layouts.items() %}
+    <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
+      <input type="hidden" name="to" value="{{ key }}">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <button class="link" type="submit" aria-label="{{ label }}"
+              aria-description="{{ about }}" title="{{ about }}"{% if look.design == key %} aria-current="true"{% endif %}>
+        <span class="layout-symbol" aria-hidden="true"></span>
+        <span><strong>{{ label }}</strong><span class="layout-note">{{ 'Full table' if key == 'previous' else 'Compare & inspect' }}</span></span>
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  {% if public_demo_link %}<a class="demo-return" href="{{ public_demo_link }}">Back to website {{ icon('external') }}</a>{% endif %}
+</div>
