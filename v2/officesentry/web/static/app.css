@@ -487,6 +487,9 @@ details.accept-risk[open] { background: var(--surface-2); border: 1px solid var(
 details.accept-risk label { margin-bottom: var(--space-2-5); font-size: var(--fs-sm); }
 @media (max-width: 640px) { table.stack-sm tr.group { padding: 0; border: 0; } table.stack-sm tr.group td { display: block; text-align: left; padding: var(--space-2) var(--space-4) !important; } }
 .m0 { margin: 0; }
+/* App connection: the audit log add-on's card, what it reads beside the way in. */
+.addon-card-body { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); flex-wrap: wrap; }
+.addon-card-body p { flex: 1 1 320px; max-width: 80ch; }
 h2.section-title { font-size: 1.1rem; margin: 0 0 var(--space-0-5); }
 h2.page-title { font-size: var(--fs-xl); margin-bottom: var(--space-1-5); } /* a page's own title under a client's or Settings' tabs */
 .count-badge { margin-left: var(--space-0-5); font-family: var(--font-ui); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }

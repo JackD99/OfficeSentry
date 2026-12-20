@@ -324,6 +324,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         # Whether the audit log add-on is switched on for this install (``auditlog/addon.py``): until it is,
         # nothing about it shows.
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
+        # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
+        audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
