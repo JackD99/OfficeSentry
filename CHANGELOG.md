@@ -9,6 +9,48 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.6.5] - 2026-12-20
+
+### Action required
+
+None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.6.4's.
+
+### New Microsoft permissions
+
+None.
+
+### Database upgrade
+
+None.
+
+### Changed
+
+- **Clients looks the same in Compact and Modern**: a one-line guide under the heading, then the report picker,
+  the client group and *Client tools* in one row. With a group picked, the guide says how many of its clients
+  are shown. In Modern the figures sit in cards of their own, two to a row on a phone, where *Client tools*
+  opens from the bottom of the screen.
+- **The selected client is easier to see** in Modern: a bar beside its name and a filled arrow, with its
+  details beside the comparison or, on a phone, below it.
+- **Today and Accounts** lead with their sentence in a marked box, the switch between them shows which one is
+  open, and each figure shows the arrow to the list behind it.
+- **All reports** is one rectangular panel with the reports grouped by area; a long group scrolls inside the
+  panel rather than spilling into extra columns.
+- **Choosing a layout in the public demo**: the banner shows Compact and Modern each with a small picture and a
+  note (Full table, or Compare & inspect), the one in use filled in, and switching keeps the report and filters
+  you're on. *Account → Appearance* describes the two layouts in plainer words.
+- **The website** previews the fictional monthly review beside the demo and install links, switching between
+  its figures and its recommended next steps, and opens the product screenshot full size in a viewer that
+  works with the keyboard. The PDF and the original picture still open without scripts.
+
+### Fixed
+
+- Long site addresses and paths in the monthly review's list of changes wrap on a phone instead of running off
+  the page. Printed and PDF copies are unchanged.
+- In a report compared across clients on a phone, the bar marking the selected client no longer covers the
+  first letter of its name.
+- The figures on Today and Accounts no longer lose their contrast for a moment when the device switches
+  between light and dark.
+
 ## [2.6.4] - 2026-12-19
 
 ### Action required
@@ -2238,6 +2280,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/JackD99/OfficeSentry/compare/v2.6.3...v2.6.4
 [2.6.3]: https://github.com/JackD99/OfficeSentry/compare/v2.6.2...v2.6.3
 [2.6.2]: https://github.com/JackD99/OfficeSentry/compare/v2.6.1...v2.6.2
