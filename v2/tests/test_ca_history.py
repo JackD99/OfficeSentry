@@ -87,3 +87,12 @@ def test_past_report_stops_at_requested_date(db, two_tenants):
         db.execute("UPDATE runs SET finished_at=? WHERE id=?", (stamp, policy(db, tenant, state)))
     assert len(build(db, tenant, as_of=cutoff).sections[0].rows) == 1
     assert len(build(db, tenant).sections[0].rows) == 2
+
+
+def test_first_collection_is_a_baseline_even_if_report_clock_is_earlier(db, two_tenants):
+    tenant, _ = two_tenants
+    earlier = datetime.now(UTC) - timedelta(days=1)
+    policy(db, tenant, "enabled")
+    report = build(db, tenant, now=earlier)
+    assert not report.unavailable and not report.sections[0].rows
+    assert build(db, tenant, as_of=earlier).unavailable

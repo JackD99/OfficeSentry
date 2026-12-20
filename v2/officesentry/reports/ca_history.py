@@ -45,7 +45,11 @@ def _runs(snap, now):
     # Keep failed and pruned runs in sequence. Filtering them out would bridge a gap.
     from .. import state_history
 
-    end = parse_ts(snap.as_of) or now
+    # A live snapshot can include a run completed after the report clock was
+    # captured. Keep that baseline, but never cross a historical cutoff.
+    latest = snap.runs.get(SOURCE)
+    finished = parse_ts(latest["finished_at"]) if latest else None
+    end = parse_ts(snap.as_of) or max(now, finished or now)
     return snap.conn.execute(
         f"SELECT id, finished_at, status, truncated, {state_history.READABLE} AS readable "
         "FROM runs WHERE tenant_id = ? AND collector = ? AND finished_at BETWEEN ? AND ? "
