@@ -74,7 +74,7 @@ def test_detail_page_shows_its_group_and_downloads(client, db, two_tenants):
     assert '<optgroup label="Identity and access">' in page
 
 
-def test_detail_reports_tab_opens_the_catalogue_or_the_picked_report(client, db, two_tenants):
+def test_detail_reports_tab_opens_the_catalogue_or_the_picked_report(full_client_portal, client, db, two_tenants):
     alpha, bravo = two_tenants
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
@@ -219,7 +219,7 @@ def test_pdf_detail_matches_the_page(client, db, two_tenants, no_weasyprint):
         assert tile.label in pdf
 
 
-def test_pdfs_respect_tenant_access(client, db, two_tenants, no_weasyprint):
+def test_pdfs_respect_tenant_access(full_client_portal, client, db, two_tenants, no_weasyprint):
     alpha, bravo = two_tenants
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
