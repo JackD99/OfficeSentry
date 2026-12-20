@@ -817,7 +817,7 @@ def _in_last_30_days(iso: str | None, now: datetime) -> bool:
     "conditional-access",
     "Conditional Access coverage",
     "Every policy in plain words, and which accounts each one actually covers.",
-    ("conditional_access", "admin_roles", "users"),
+    ("conditional_access", "admin_roles", "users", "devices"),
     group="identity",
     order=40,
     keywords="ca policies policy require mfa block",
@@ -896,6 +896,20 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
             flag,
         )
     report.sections.append(accounts)
+    required, reason = coverage.device_requirements(snap, cov)
+    device_table = Section(
+        "Device requirements",
+        ["Account", "Type", "Required by"],
+        intro="An enforced policy must require a compliant or hybrid-joined device across all apps for browser "
+        "and desktop or mobile sign-ins. Report-only policies and optional device grants do not count.",
+        empty=f"Unavailable. {reason}" if reason else "No enabled accounts.",
+    )
+    if not reason:
+        for account in cov:
+            names = required[account.id]
+            device_table.add([account.label, account.user_type, names or "Not required"], None if names else "medium")
+    report.sections.append(device_table)
+
     admins = accounts.flags.count("high")
     legacy = sum(not (c.legacy_blocked or sd) for c in cov)
     report.tiles = [

@@ -116,20 +116,25 @@ def test_accepted_risks_are_set_aside():
 
 
 def test_a_part_is_only_graded_when_half_its_checks_could_run():
-    missing = {k: _result(k, "unavailable", summary="Needs Intune") for k in grades.BY_KEY["devices"].checks[:5]}
+    checks = grades.BY_KEY["devices"].checks
+    unavailable = len(checks) // 2 + 1
+    missing = {k: _result(k, "unavailable", summary="Needs Intune") for k in checks[:unavailable]}
     g = grades.grade(_all_pass(**missing))
     devices = next(p for p in g.parts if p.key == "devices")
     assert (
-        devices.grade is None and devices.reason == "Only 4 of 9 checks could run" and devices.why == ["Needs Intune"]
+        devices.grade is None
+        and devices.reason == f"Only {len(checks) - unavailable} of {len(checks)} checks could run"
+        and devices.why == ["Needs Intune"]
     )
     assert g.letter == "A" and g.ungraded == [devices] and len(g.graded) == 4
-    assert not g.partial and g.ran == g.total - 5
+    assert not g.partial and g.ran == g.total - unavailable
     missing = {k: _result(k, "unavailable", summary="Needs Intune") for k in grades.BY_KEY["devices"].checks}
     g = grades.grade(_all_pass(**missing))
     assert g.parts[3].reason == "No check could run"
-    # Four checks that ran out of nine: graded, but flagged as partial.
-    missing = {k: _result(k, "unavailable") for k in grades.BY_KEY["devices"].checks[:4]}
-    assert grades.grade(_all_pass(**missing)).parts[3].partial
+    # At the threshold the part is graded, but still flagged as partial.
+    missing = {k: _result(k, "unavailable") for k in checks[: unavailable - 1]}
+    at_threshold = grades.grade(_all_pass(**missing)).parts[3]
+    assert at_threshold.grade == "A" and at_threshold.partial
 
 
 def test_no_grade_without_data():

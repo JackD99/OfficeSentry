@@ -188,6 +188,48 @@ def mfa_optional(policies: list[dict]) -> str:
     return "; ".join(out) + ", so those sign-ins can skip MFA. Set the grant to require all of the selected controls."
 
 
+def requires_device(policy: dict) -> bool:
+    """Require a device on every grant path, across apps and modern clients."""
+    grant = policy.get("grantControls") or {}
+    controls = grants(policy)
+    device = {"compliantDevice", "domainJoinedDevice"}
+    if policy.get("state") != "enabled" or not controls & device or "block" in controls:
+        return False
+    if str(grant.get("operator") or "OR").upper() != "AND":
+        if controls - device or grant.get("termsOfUse") or grant.get("customAuthenticationFactors"):
+            return False
+    cond = policy.get("conditions") or {}
+    clients = set(cond.get("clientAppTypes") or ["all"])
+    return (
+        all_apps(policy)
+        and not narrowing_conditions(policy)
+        and not (cond.get("locations") or {}).get("excludeLocations")
+        and not (cond.get("platforms") or {}).get("excludePlatforms")
+        and ("all" in clients or {"browser", "mobileAppsAndDesktopClients"} <= clients)
+    )
+
+
+def device_requirements(snap, accounts):
+    """Policy names per enabled account, or a reason the check is unavailable."""
+    if snap.capabilities.get("entra_p1") is False:
+        return {}, "Conditional Access requires Entra ID P1"
+    status = snap.objects("devices", "intune_status")
+    if snap.capabilities.get("intune") is False or not status or status[0].get("available") is not True:
+        return {}, "The tenant has no Intune licence, or Intune isn't readable"
+    policies = snap.objects("conditional_access", "ca_policy")
+    if policies is None or (not policies and snap.metric("ca.policies_total") != 0):
+        return {}, "Conditional Access policies haven't been read"
+    if not accounts:
+        return {}, "No enabled accounts to assess"
+    if any(snap.runs[c]["truncated"] for c in ("users", "conditional_access")):
+        return {}, "Account or policy collection was incomplete"
+    directory_data = directory(snap)
+    enforced = [p for p in policies if requires_device(p)]
+    return {
+        c.id: [policy_name(p) for p in enforced if applies(p, c.id, c.user_type, directory_data)] for c in accounts
+    }, ""
+
+
 def requires_mfa_everywhere(policy: dict) -> bool:
     client_apps = set((policy.get("conditions") or {}).get("clientAppTypes") or ["all"])
     return (
