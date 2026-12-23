@@ -222,6 +222,7 @@ GRAPH: tuple[Endpoint, ...] = (
     ),
     Endpoint("/servicePrincipals/{id}", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals/{id}/appRoleAssignments", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/servicePrincipals/{id}/transitiveMemberOf", V1, "Application.Read.All", ("directory",)),
     Endpoint("/oauth2PermissionGrants", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/roleManagement/directory/roleDefinitions", V1, "RoleManagement.Read.Directory", ("directory",)),
     Endpoint("/roleManagement/directory/roleAssignments", V1, "RoleManagement.Read.Directory", ("directory",)),

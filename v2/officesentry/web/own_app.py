@@ -56,6 +56,7 @@ def sign(sign_id: int):
         if row["kind"] in own_app.ANYWHERE
         else [],
         note_limit=NOTE_LIMIT,
+        nameless=row["subject"] in own_app.NAMELESS,
     )
 
 
@@ -71,7 +72,10 @@ def known(sign_id: int):
     own_app.know(g.db, row["id"], g.user["username"], note)
     # What it is and where. Never the note: it's typed, and an alert goes out with this.
     audit(g.db, g.user["username"], "own_app_sign_known", row["tenant_id"], own_app.what(row))
-    flash("Noted. You won't be told about this one again unless it changes.", "success")
+    if row["subject"] in own_app.NAMELESS:
+        flash("Noted. Microsoft doesn't say which one it was, so you're told again if it's seen again.", "success")
+    else:
+        flash("Noted. You won't be told about this one again unless it changes.", "success")
     return redirect(url_for("own_app.index"))
 
 

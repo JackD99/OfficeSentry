@@ -14,7 +14,7 @@ import pytest
 import responses
 from responses import matchers
 
-from officesentry import __version__, onboarding, permission_batch, store, tenant_health
+from officesentry import __version__, entra, onboarding, permission_batch, store, tenant_health
 from officesentry.entra import (
     DEFENDER_APP_ID,
     DEFENDER_RESOURCE,
@@ -136,6 +136,66 @@ def test_purviews_permission_is_not_mistaken_for_exchanges_of_the_same_name(db, 
     _, result = _check(db, bravo, missing=("Exchange.ManageAsApp",))
     assert permission_batch.waiting(result) == []
     assert permission_batch.missing_original(result) == ["Exchange.ManageAsApp"]
+
+
+# Every permission a version up to 2.10 asks a client for. Add to it; never take one out.
+EVER_ASKED = """
+AccessReview.Read.All
+ActivityFeed.Read
+AgentIdentity.Read.All
+Application.Read.All
+AttackSimulation.Read.All
+AuditLog.Read.All
+BitlockerKey.ReadBasic.All
+CallRecord-PstnCalls.Read.All
+Channel.ReadBasic.All
+ChannelMember.Read.All
+CloudPC.Read.All
+Defender Machine.Read.All
+Defender SecurityRecommendation.Read.All
+Defender Software.Read.All
+Defender Vulnerability.Read.All
+DeviceLocalCredential.ReadBasic.All
+DeviceManagementApps.Read.All
+DeviceManagementConfiguration.Read.All
+DeviceManagementManagedDevices.Read.All
+DeviceManagementRBAC.Read.All
+DeviceManagementServiceConfig.Read.All
+Directory.Read.All
+Exchange.ManageAsApp
+IdentityRiskEvent.Read.All
+IdentityRiskyUser.Read.All
+MailboxSettings.Read
+Organization.Read.All
+Policy.Read.All
+PrivilegedAssignmentSchedule.Read.AzureADGroup
+PrivilegedEligibilitySchedule.Read.AzureADGroup
+Purview Exchange.ManageAsApp
+ReportSettings.Read.All
+Reports.Read.All
+RoleManagement.Read.Directory
+SecurityAlert.Read.All
+SecurityEvents.Read.All
+SecurityIncident.Read.All
+ServiceHealth.Read.All
+ServiceMessage.Read.All
+SharePoint Sites.Read.All
+SharePointTenantSettings.Read.All
+Sites.Read.All
+TeamsAppInstallation.ReadForTeam.All
+TeamsTelephoneNumber.Read.All
+User.Read.All
+UserAuthenticationMethod.Read.All
+"""
+
+
+def test_a_permission_dropped_later_is_remembered():
+    """Clients that approved it still have it, and ``own_app`` would take it for something an intruder added."""
+    defenders = {label(DEFENDER_APP_ID, p) for p in entra.DEFENDER_PERMISSIONS}
+    asked = {*PERMISSIONS, *entra.AUDIT_PERMISSIONS, *defenders}
+    ever = set(EVER_ASKED.split("\n")) - {""}
+    assert ever - asked == entra.NO_LONGER_ASKED
+    assert asked <= ever, "add the new one to EVER_ASKED"
 
 
 def test_nothing_unproven_is_in_a_release():

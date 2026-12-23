@@ -267,7 +267,9 @@ the certificate.
 4. **Delete the old certificate from the app registration**, straight away.
    Its thumbprint is shown on the App connection page until you confirm with
    *I've removed it*. From this moment the leaked key can't sign in.
-5. **Look for misuse.** In each client tenant's Entra sign-in logs, filter
+5. **Look for misuse.**
+   *Something's wrong → Is anyone else using our app?* lists sign-ins that weren't Office Sentry's. <!-- since 2.10.0 -->
+   In each client tenant's Entra sign-in logs, filter
    *Service principal sign-ins* by the app's ID for sign-ins from addresses
    other than your server's. The app is read-only, so the risk is data being
    read, not changed; tell affected clients if you find any.

@@ -266,38 +266,50 @@ def _sign(db, tenant_id, subject, known=None):
 
 
 @pytest.mark.parametrize("why", carry_over.REASONS)
-def test_a_restore_never_quiets_the_watch_for_a_break_in(install, db, two_tenants, why):
-    """What counts as this server's, and what was explained, is what the copy and today agree on."""
-    first, second = two_tenants
-    for address, at in (("both", "x"), ("copy only", "x"), ("said since", None)):
-        _address(db, address, at, at)
-    for subject, known in (("both", "x"), ("explained then", "x"), ("explained since", None)):
-        _sign(db, first, subject, known)
-    _sign(db, second, "gone", "x")
+def test_an_old_servers_address_isnt_trusted_after_a_restore(install, db, why):
+    """It may be broken into and still running. Undoing a restore keeps what the copy and today both have."""
+    for address, at in (("both", "x"), ("copy only", "x"), ("proven since", None)):
+        _address(db, address, at, "x" if address == "both" else None)
     db.execute("INSERT INTO own_app_tokens VALUES ('both', 'x'), ('copy', 'x')")
     name = install.backup()
     db.execute("DELETE FROM own_app_addresses WHERE address = 'copy only'")
-    _address(db, "said since", "x", "x")
-    _address(db, "today only", "x", "x")
+    for address in ("proven since", "today only"):
+        _address(db, address, "x", "x")
+    db.execute("UPDATE own_app_tokens SET token_id = 'today' WHERE token_id = 'copy'")
+    install.restore(name, why)
+    rows = install.db.execute("SELECT address, proven_at, confirmed_at, confirmed_by FROM own_app_addresses")
+    undo = why == carry_over.UNDO
+    assert [tuple(r) for r in rows] == ([("both", "x", "x", "boss")] if undo else [])
+    assert install.names("SELECT token_id FROM own_app_tokens ORDER BY 1") == (["both", "today"] if undo else [])
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_restore_never_explains_what_was_found_about_our_app(install, db, two_tenants, why):
+    first, second = two_tenants
+    for subject, known in (("both", "x"), ("explained then", "x"), ("explained since", None), ("wiped", None)):
+        _sign(db, first, subject, known)
+    _sign(db, first, "gone since", None)
+    _sign(db, second, "of a client that's back", "x")
+    name = install.backup()
     _sign(db, first, "explained then", None)
     _sign(db, first, "explained since", "x")
     _sign(db, first, "new", "x")
+    db.execute("DELETE FROM own_app_signs WHERE subject = 'wiped'")
+    db.execute("UPDATE own_app_signs SET gone_at = 'x' WHERE subject = 'gone since'")
     db.execute("DELETE FROM tenants WHERE id = ?", (second,))
-    db.execute("DELETE FROM own_app_tokens WHERE token_id = 'copy'")
-    db.execute("INSERT INTO own_app_tokens VALUES ('today', 'x')")
     install.restore(name, why, bring_back=[second])
-    rows = install.db.execute("SELECT address, proven_at, confirmed_at, confirmed_by FROM own_app_addresses ORDER BY 1")
-    assert [tuple(r) for r in rows] == [("both", "x", "x", "boss"), ("said since", None, None, None)]
-    rows = install.db.execute("SELECT tenant_id, subject, known_at, known_by, note FROM own_app_signs ORDER BY 1, 2")
-    assert [tuple(r) for r in rows] == [
-        (first, "both", "x", "x", "x"),
-        (first, "explained since", None, None, None),
-        (first, "explained then", None, None, None),
-        (first, "new", None, None, None),
-        (second, "gone", "x", "x", "x"),  # nothing is known of it today
-    ]
-    left = ["both", "today"] if why == carry_over.LOST else ["both"]  # this undo is of a copy that may be an intruder's
-    assert install.names("SELECT token_id FROM own_app_tokens ORDER BY 1") == left
+    rows = install.db.execute("SELECT * FROM own_app_signs").fetchall()
+    assert {r["subject"]: (r["known_at"], r["known_by"], r["note"]) for r in rows if r["known_at"]} == {
+        "both": ("x", "x", "x")
+    }
+    assert {r["subject"] for r in rows if not r["known_at"] and not r["gone_at"]} == {
+        "explained then",
+        "explained since",
+        "wiped",
+        "gone since",
+        "new",
+        "of a client that's back",
+    }
 
 
 @pytest.mark.parametrize("why", carry_over.REASONS)
@@ -338,6 +350,33 @@ def test_the_key_checklist_is_todays_and_a_reset_before_a_restore_proves_nothing
     install.restore(name, why)
     assert state("ssh") == "done" and state("monitoring") == "open"
     assert state("sign_ins") == ("done" if why == carry_over.BROKE_IN else "open")  # that one reset them again
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_key_checklist_only_the_copy_has_comes_back_with_it(install, db, why):
+    """After a restore for a loss or a break-in. What an undo brings back is today's."""
+    key_checklist.start(db, key_checklist.SERVER, "boss")
+    db.execute(
+        "INSERT INTO key_replacement_steps"
+        " SELECT id, 'ssh', 'done', '2026-01-02T00:00:00Z', 'boss' FROM key_replacements"
+    )
+    name = install.backup()
+    db.execute("DELETE FROM key_replacements")
+    install.restore(name, why)
+    now = key_checklist.current(install.db)
+    assert (now is None) == (why == carry_over.UNDO)
+    if now:
+        assert install.names("SELECT step FROM key_replacement_steps") == ["ssh"]
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_key_checklist_finished_since_stays_finished(install, db, why):
+    key_checklist.start(db, key_checklist.SERVER, "boss")
+    name = install.backup()
+    db.execute("UPDATE key_replacements SET finished_at = 'x', finished_by = 'boss'")
+    install.restore(name, why)
+    assert key_checklist.current(install.db) is None
+    assert install.names("SELECT finished_by FROM key_replacements") == ["boss"]
 
 
 def _everything_but_tasks(db) -> list[str]:

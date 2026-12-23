@@ -45,7 +45,7 @@
 {% if not s.known_at and not s.gone_at %}
 <section class="card">
   <h2>You know what it is?</h2>
-  <p class="muted small">Only this one, in {{ s.client }}. You're told again if it changes. Every Administrator is told that you said so.</p>
+  <p class="muted small">{% if nameless %}Only what has been seen in {{ s.client }} so far. Microsoft doesn't say which one it was, so another would look the same, and you're told each time.{% else %}Only this one, in {{ s.client }}. You're told again if it changes.{% endif %} Every Administrator is told that you said so.</p>
   <form method="post" action="{{ url_for('own_app.known', sign_id=s.id) }}">{{ csrf() }}
     <label>What it is<input name="note" maxlength="{{ note_limit }}" required placeholder="Added by our SOC for their own checks, ticket 4821"></label>
     <div class="form-actions"><button>I know about this</button></div>

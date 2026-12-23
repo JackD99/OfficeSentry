@@ -5,7 +5,8 @@ open them without anyone signing in to Office Sentry. This reads what a client c
 Application.Read.All and AuditLog.Read.All, which the app has); ``officesentry.own_app`` decides what isn't ours.
 
 * The credentials on the app's service principal in the client, where we never put any.
-* What it may do beyond what Office Sentry asks for: permissions and directory roles somebody else gave it.
+* What it may do beyond what Office Sentry asks for: permissions and directory roles somebody else gave it, itself or
+  through a group. Roles inside Exchange, Azure or another service aren't looked at.
 * The app registration's own credentials, the identity providers it trusts, who owns it, and whether it's locked
   against credentials being added in clients. Only the organisation that owns the app has it, so this needs the MSP's
   own Microsoft 365 to be a client.
@@ -26,7 +27,7 @@ from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..own_app import ABSENT, FAILED, PARTLY, READ, REFUSED, STATUS, UNLICENSED
 from ..text import plural
 from .base import Collector, RunContext, register
-from .connection import GLOBAL_READER, KNOWN_ROLES, last_result, permissions_held, roles_held
+from .connection import GLOBAL_READER, KNOWN_ROLES, last_result, permissions_held, roles_by_group, roles_held
 
 LOOK_BACK = timedelta(days=7)  # at most, and the first time
 OVERLAP = timedelta(hours=12)  # Microsoft can take hours to put a sign-in in the log
@@ -142,7 +143,15 @@ class OwnApp(Collector):
                 roles = roles_held(ctx, sp_id)
             except PermissionMissing as exc:
                 ctx.warn(f"Couldn't read what {name} may do here: {exc.message}")
-        signs += own_app.access_signs(permissions or (), [r for r in roles or () if r not in allowed])
+        if roles is not None:
+            try:
+                roles = {*roles, *roles_by_group(ctx, sp_id)}
+            except GraphError as exc:
+                ctx.warn(f"Couldn't read which admin roles the app has through a group here: {exc.message}")
+                signs += own_app.access_signs((), sorted({*roles} - allowed))
+                roles = None  # what was found still counts, but not as all there is
+        permissions = None if permissions is None else {*permissions} - entra.NO_LONGER_ASKED
+        signs += own_app.access_signs(sorted(permissions or ()), sorted({*(roles or ())} - allowed))
         looked |= {
             (kind, "granted") for kind, read in (("permission", permissions), ("role", roles)) if read is not None
         }

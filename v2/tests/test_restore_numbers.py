@@ -171,3 +171,14 @@ def test_a_backup_from_before_the_activity_history(cfg, db, opened, monkeypatch,
     new = _client(conn, "New")
     assert new > old and _signed_in(conn, new, "nina") > was
     assert _people(conn, new) == {"nina@example.com"}
+
+
+def test_a_restore_on_a_new_server_doesnt_trust_the_old_ones_address(cfg, db, opened):
+    """The old one may be broken into and still running (``own_app``)."""
+    db.execute("INSERT INTO own_app_addresses VALUES ('203.0.113.10', 'x', 'x', 'x', 'x', 'boss')")
+    db.execute("INSERT INTO own_app_tokens VALUES ('token', 'x')")
+    copy = _back_up(cfg)
+    _restore(cfg, copy)
+    conn = opened(cfg)
+    for table in ("own_app_addresses", "own_app_tokens"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0

@@ -41,6 +41,9 @@ SWITCHED = timedelta(hours=2)  # a run that began before a certificate was repla
 
 TOLD_APART = timedelta(hours=12)  # the same sign in another client, within this of an alert about it, isn't another
 AGAIN = timedelta(days=7)  # a sign-in that hadn't been seen for this long is news again
+# What a sign is about when Microsoft doesn't say which secret, service or credential it was. Another one would look the
+# same, so what an Administrator says of it only covers what had been seen by then.
+NAMELESS = ("secret", "federated", "unnamed")
 NAMED = 3  # clients or addresses an alert names; the page has every one
 
 CREDENTIALS = ("secret", "certificate", "federated")
@@ -329,6 +332,15 @@ def forget_address(conn, address: str) -> bool:
     return conn.execute("DELETE FROM own_app_addresses WHERE address = ?", (address,)).rowcount > 0
 
 
+def start_again(conn) -> None:
+    """After a restore: forget which addresses and tokens are ours. The server a backup came from may be broken into and
+    still running, and what it does mustn't pass for ours. This one's address is proven on the first nights. The
+    database can be of any older version."""
+    for table in ("own_app_addresses", "own_app_tokens"):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone():
+            conn.execute(f"DELETE FROM {table}")
+
+
 # -- Keeping what was found ------------------------------------------------------------------------------------------
 
 
@@ -373,6 +385,8 @@ def record(conn, tenant_id: int, app: OurApp, signs: list[Sign], now: datetime, 
 
 
 def _new_again(old, s: Sign, seen: str) -> bool:
+    if s.subject in NAMELESS and old["known_at"] is not None:
+        return s.kind in STANDING or seen > old["last_seen"]
     if s.kind in STANDING:
         was = json.loads(old["detail"])
         return old["gone_at"] is not None or any(
@@ -410,10 +424,28 @@ def only_reads(permission: str) -> bool:
     return re.search(r"\.Read(Basic)?(\.|$)", permission) is not None
 
 
+# Built-in admin roles that can't change anything (Microsoft's "Entra built-in roles"). Any other is taken for one that
+# can: a new one, one a client made (``connection.roles_held`` says so in its name) and one whose name wasn't given.
+READING_ROLES = frozenset(
+    {
+        "Attribute Assignment Reader",
+        "Attribute Definition Reader",
+        "Attribute Log Reader",
+        "Directory Readers",
+        "Global Reader",
+        "Message Center Privacy Reader",
+        "Message Center Reader",
+        "Reports Reader",
+        "Security Reader",
+        "Teams Reader",
+        "Usage Summary Reports Reader",
+    }
+)
+
+
 def severity(kind: str, subject: str) -> str:
-    if kind in ("address", "role") or (kind == "permission" and only_reads(subject)):
-        return "high"
-    return "critical"
+    reads = kind == "address" or (kind == "permission" and only_reads(subject)) or subject in READING_ROLES
+    return "high" if reads else "critical"
 
 
 def what(row) -> str:

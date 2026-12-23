@@ -89,6 +89,17 @@ def test_everything_secret_has_a_step(db, vault, connection_id, tmp_path, monkey
     assert covered - held == {"setting health.token_hash"}  # only its hash is kept
 
 
+def test_every_app_has_a_step_for_its_certificate(db, connection_id):
+    for kind in (store.AUDIT, store.DEFENDER):
+        db.execute(
+            "INSERT INTO app_connections (name, client_id, thumbprint, kind, cert_pem, key_enc, not_after, created_at)"
+            " VALUES (?1, ?1, 'x', ?1, 'x', 'x', 'x', 'x')",
+            (kind,),
+        )
+    steps = [s for s in key_checklist.steps(db, "", {}) if s.key.startswith("certificate:")]
+    assert len(steps) == 3 and len({s.title for s in steps}) == 3
+
+
 def test_the_order_puts_what_opens_the_rest_first(db, vault, connection_id):
     _everything(db, vault)
     found = key_checklist.steps(db, "", {})

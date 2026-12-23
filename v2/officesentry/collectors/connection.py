@@ -174,9 +174,23 @@ def roles_held(ctx: RunContext, sp_id: str) -> list[str]:
             )
         )
         for d in definitions:
-            names.setdefault(d.get("id"), d.get("displayName"))
-            names.setdefault(d.get("templateId"), d.get("displayName"))
+            name = d.get("displayName")
+            if name and d.get("isBuiltIn") is False:  # the client named it, perhaps after one of Microsoft's
+                name = f"{name} (custom role)"
+            names.setdefault(d.get("id"), name)
+            names.setdefault(d.get("templateId"), name)
     return sorted({names.get(a.get("roleDefinitionId")) or "Another admin role" for a in assignments})
+
+
+def roles_by_group(ctx: RunContext, sp_id: str) -> set[str]:
+    """The directory roles an app has here, by name, with the ones it only has as a member of a group. They're always
+    Microsoft's own: a role a client made isn't listed here."""
+    held = ctx.paged(ctx.graph.get_all(f"/servicePrincipals/{sp_id}/transitiveMemberOf"))
+    return {
+        KNOWN_ROLES.get(r.get("roleTemplateId")) or r.get("displayName") or "Another admin role"
+        for r in held
+        if r.get("@odata.type") == "#microsoft.graph.directoryRole"
+    }
 
 
 def last_result(ctx: RunContext) -> dict:

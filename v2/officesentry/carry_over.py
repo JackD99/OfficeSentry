@@ -17,8 +17,10 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
-* What was found out about our own Microsoft app is today's. An address counts as this server's, and a finding as
-  explained, only where the copy and today both say so. A download limit is the lower of the two (``_watch``).
+* The watch for a break-in (``_watch``) trusts nothing from before. No address counts as this server's until it's proven
+  again, since the old server may still be running in someone else's hands. (Undoing a restore keeps the ones the copy
+  and today both have.) What was found out about our own Microsoft app is kept from both, and explained only where both
+  say so. A download limit is the lower of the two.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
 
@@ -33,7 +35,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backup_copies, client_settings, download_limits, phone_numbers, retention, share_links, sso
+from . import backup_copies, client_settings, download_limits, own_app, phone_numbers, retention, share_links, sso
 from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
@@ -565,44 +567,25 @@ def _assistants(conn, asked: Asked) -> None:
 
 def _watch(conn, asked: Asked) -> None:
     """The watch for a break-in (``own_app``, ``key_checklist``, ``download_limits``): a restore never quiets it."""
-    both = "EXISTS (SELECT 1 FROM main.own_app_addresses m WHERE m.address = today.own_app_addresses.address AND {})"
-    chosen = ", ".join(_columns(conn, "own_app_addresses"))
-    conn.execute(
-        "CREATE TEMP TABLE ours AS SELECT address, first_seen, last_seen,"
-        f" CASE WHEN {both.format('m.proven_at IS NOT NULL')} THEN proven_at END AS proven_at,"
-        f" CASE WHEN {both.format('m.confirmed_at IS NOT NULL')} THEN confirmed_at END AS confirmed_at,"
-        f" CASE WHEN {both.format('m.confirmed_at IS NOT NULL')} THEN confirmed_by END AS confirmed_by"
-        f" FROM today.own_app_addresses WHERE {both.format('1')}"
-    )
-    conn.execute("DELETE FROM main.own_app_addresses")
-    conn.execute(f"INSERT INTO main.own_app_addresses ({chosen}) SELECT {chosen} FROM temp.ours")
-    conn.execute("DROP TABLE temp.ours")
-
-    conn.execute(
-        "CREATE TEMP TABLE explained AS SELECT tenant_id, client_id, kind, subject FROM main.own_app_signs"
-        " WHERE known_at IS NOT NULL"
-    )
-    conn.execute("DELETE FROM main.own_app_signs WHERE tenant_id IN (SELECT id FROM today.tenants)")
-    chosen = ", ".join(c for c in _columns(conn, "own_app_signs") if c != "id")
-    conn.execute(
-        f"INSERT INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM today.own_app_signs"
-        " WHERE tenant_id IN (SELECT id FROM main.tenants)"
-    )
-    conn.execute(
-        "UPDATE main.own_app_signs SET known_at = NULL, known_by = NULL, note = NULL"
-        " WHERE (tenant_id, client_id, kind, subject) NOT IN (SELECT * FROM temp.explained)"
-    )
-    conn.execute("DROP TABLE temp.explained")
-
-    if asked.resets:  # one an intruder added to today's would pass their sign-in off as ours
-        conn.execute(
-            "DELETE FROM main.own_app_tokens WHERE token_id NOT IN (SELECT token_id FROM today.own_app_tokens)"
+    if asked.why == UNDO:
+        both = (
+            "EXISTS (SELECT 1 FROM temp.held m WHERE m.address = today.own_app_addresses.address AND m.{} IS NOT NULL)"
         )
-    else:
+        conn.execute("CREATE TEMP TABLE held AS SELECT * FROM main.own_app_addresses")
+        conn.execute("DELETE FROM main.own_app_addresses")
+        proven, confirmed = both.format("proven_at"), both.format("confirmed_at")
+        conn.execute(
+            "INSERT INTO main.own_app_addresses (address, first_seen, last_seen, proven_at, confirmed_at, confirmed_by)"
+            f" SELECT address, first_seen, last_seen, IIF({proven}, proven_at, NULL),"
+            f" IIF({confirmed}, confirmed_at, NULL), IIF({confirmed}, confirmed_by, NULL) FROM today.own_app_addresses"
+        )
+        conn.execute("DELETE FROM main.own_app_addresses WHERE proven_at IS NULL AND confirmed_at IS NULL")
+        conn.execute("DROP TABLE temp.held")
         _replace(conn, "own_app_tokens", "1")
-    conn.execute("DELETE FROM main.key_replacement_steps")
-    for table in ("key_replacements", "key_replacement_steps"):
-        _replace(conn, table, "1")
+    else:
+        own_app.start_again(conn)
+    _signs(conn)
+    _key_checklist(conn, asked)
     _replace(
         conn,
         "download_claims",
@@ -616,6 +599,61 @@ def _watch(conn, asked: Asked) -> None:
             for r in [conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (key,)).fetchone()]
         ]
         _store(conn, key, str(min((n for n in now if n), default=0)))  # 0 is no limit at all
+
+
+def _signs(conn) -> None:
+    """What was found out about our app, by the copy or today. One counts as explained only where both say so. One
+    that's gone today but wasn't in the copy is looked at again: the next night says whether it is."""
+    chosen = ", ".join(c for c in _columns(conn, "own_app_signs") if c != "id")
+    same = "(tenant_id, client_id, kind, subject)"
+    conn.execute("CREATE TEMP TABLE held AS SELECT * FROM main.own_app_signs")
+    conn.execute("DELETE FROM main.own_app_signs")
+    conn.execute(
+        f"INSERT INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM today.own_app_signs"
+        " WHERE tenant_id IN (SELECT id FROM main.tenants)"
+    )
+    conn.execute(f"INSERT OR IGNORE INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM temp.held")
+    explained = " AND ".join(
+        f"{same} IN (SELECT tenant_id, client_id, kind, subject FROM {t} WHERE known_at IS NOT NULL)"
+        for t in ("temp.held", "today.own_app_signs")
+    )
+    conn.execute(f"UPDATE main.own_app_signs SET known_at = NULL, known_by = NULL, note = NULL WHERE NOT ({explained})")
+    conn.execute(
+        f"UPDATE main.own_app_signs SET gone_at = NULL WHERE {same} IN (SELECT tenant_id, client_id, kind, subject"
+        " FROM temp.held WHERE gone_at IS NULL)"
+    )
+    conn.execute("DROP TABLE temp.held")
+
+
+def _key_checklist(conn, asked: Asked) -> None:
+    """Today's, and the copy's when it has one under way that today knows nothing of. (``key_checklist`` itself leaves
+    out what was done before a restore that brought it back.)"""
+    kept = None
+    if (
+        asked.why != UNDO
+        and not conn.execute("SELECT 1 FROM today.key_replacements WHERE finished_at IS NULL").fetchone()
+    ):
+        kept = conn.execute(
+            "SELECT * FROM main.key_replacements m WHERE finished_at IS NULL AND NOT EXISTS (SELECT 1 FROM"
+            " today.key_replacements t WHERE t.started_at = m.started_at)"
+        ).fetchone()
+    steps = conn.execute(
+        "SELECT * FROM main.key_replacement_steps WHERE replacement_id = ?", (kept["id"] if kept else None,)
+    ).fetchall()
+    conn.execute("DELETE FROM main.key_replacement_steps")
+    for table in ("key_replacements", "key_replacement_steps"):
+        _replace(conn, table, "1")
+    if kept is None:
+        return
+    again = {k: kept[k] for k in kept.keys() if k != "id"}  # noqa: SIM118 (a row, not a dict)
+    marks = ", ".join("?" * len(again))
+    ident = conn.execute(
+        f"INSERT INTO main.key_replacements ({', '.join(again)}) VALUES ({marks})", tuple(again.values())
+    ).lastrowid
+    conn.executemany(
+        "INSERT INTO main.key_replacement_steps (replacement_id, step, state, done_at, done_by) VALUES (?, ?, ?, ?, ?)",
+        [(ident, s["step"], s["state"], s["done_at"], s["done_by"]) for s in steps],
+    )
 
 
 def _nothing_twice(conn) -> None:

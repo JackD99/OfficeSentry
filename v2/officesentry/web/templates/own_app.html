@@ -46,7 +46,7 @@
     <tr><td><strong>{{ c.tenant.name }}</strong></td><td data-label="Who can sign in">{% if c.open %}<span class="pill bad">{{ c.who }}</span>{% else %}{{ c.who }}{% endif %}</td><td data-label="Sign-ins">{{ c.sign_ins }}</td><td data-label="Looked at" class="nowrap">{% if c.looked_at %}{{ ts(c.looked_at) }}{% if c.state == 'unknown' %} <span class="pill warn">Not up to date</span>{% endif %}{% else %}<span class="faint">Not yet</span>{% endif %}</td></tr>{% endfor %}
     </tbody>
   </table>
-  <p class="footnote table-note">Clients that are paused, archived or not connected yet aren't looked at. Microsoft only shows an app's sign-ins to clients with Entra ID P1, and can take some hours to list one.</p>
+  <p class="footnote table-note">Clients that are paused, archived or not connected yet aren't looked at. Nor are roles the app was given inside Exchange or Azure. Microsoft only shows an app's sign-ins to clients with Entra ID P1, and can take some hours to list one.</p>
   {% else %}<div class="empty compact">No clients yet.</div>{% endif %}
 </section>
 </div>

@@ -67,17 +67,22 @@ every client, and tells you about:
 - a secret, certificate or federated credential on the app that Office Sentry
   didn't add. It only ever signs in with its own certificate, so there should
   be nothing else;
-- a permission or admin role the app has and doesn't need;
+- a permission or admin role the app has and doesn't need, given to it directly
+  or through a group;
 - a sign-in as the app with something other than Office Sentry's certificate,
   or from an address that isn't your server's.
 
 *Something's wrong → Is anyone else using our app?* lists what needs
 explaining, with the steps for each, and what it could see in each client. If
-you know what something is, say so there and it stops alerting.
+you know what something is, say so there and it stops alerting. When Microsoft
+doesn't say which secret was used, that only covers what's been seen so far.
 
 Office Sentry learns your server's address from its own sign-ins, usually by
 the second night. If it can't tell, the page asks you which address is yours:
-look it up at your hosting company, and don't guess.
+look it up at your hosting company, and don't guess. After you restore a backup
+it learns it again, because the server the backup came from may still be
+running in someone else's hands. Sign-ins by that one are then listed too: if
+you only moved to a new server, say so.
 
 What it can't see:
 
@@ -86,6 +91,7 @@ What it can't see:
 - It sees the app's registration, where a secret opens every client, only if
   your own Microsoft 365 is one of your clients in Office Sentry. Otherwise the
   page says so and tells you where to look yourself.
+- It doesn't look at roles inside Exchange or Azure.
 - It looks once a night, and Microsoft can take some hours to list a sign-in.
 - It runs on the server it watches over. Someone who controls the server can
   change what it says, so after a break-in there, look in Entra yourself.

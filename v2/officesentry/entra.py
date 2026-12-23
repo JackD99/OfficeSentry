@@ -170,6 +170,9 @@ def label(app_id: str, name: str) -> str:
 PERMISSIONS: dict[str, tuple[Resource, str, str]] = {
     label(r.app_id, name): (r, name, why) for r in RESOURCES for name, why in r.permissions.items()
 }
+# Permissions a released version asked for and this one doesn't, by label. A client that approved one still has it,
+# and that's no sign of a break-in (``own_app``). One taken out of the lists above goes here.
+NO_LONGER_ASKED: frozenset[str] = frozenset()
 _BY_LOWER = {name.lower(): name for name in PERMISSIONS}
 
 

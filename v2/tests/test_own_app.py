@@ -13,7 +13,8 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 import responses
 
-from officesentry import own_app, portal_alerts, store, token_ids
+from officesentry import entra, own_app, portal_alerts, store, token_ids
+from officesentry.collectors.connection import GLOBAL_READER
 from officesentry.db import iso
 from officesentry.entra import DEFENDER_APP_ID
 from officesentry.graph import GraphClient
@@ -61,7 +62,7 @@ class Tenant:
     def __init__(self):
         self.sp = {"id": "sp-us", "appId": APP, "keyCredentials": [], "passwordCredentials": []}
         self.registration = None
-        self.federated, self.owners = [], []
+        self.federated, self.owners, self.groups = [], [], []
         self.sign_ins = []
         self.fails = {}  # a part of the path -> (status, body)
         self.asked = []
@@ -80,6 +81,8 @@ class Tenant:
             rows = self.federated
         elif parts.path.endswith("/owners"):
             rows = self.owners
+        elif parts.path.endswith("/transitiveMemberOf"):
+            rows = self.groups
         else:
             since = re.search(r"createdDateTime ge (\S+)", parse_qs(parts.query)["$filter"][0]).group(1)
             rows = [r for r in self.sign_ins if r["createdDateTime"] >= since]
@@ -262,7 +265,11 @@ def _connection(db, tenant_id, **result):
     [
         ({"other": ["User.ReadWrite.All"]}, ("permission", "User.ReadWrite.All"), "critical"),
         ({"other": ["Mail.Read"]}, ("permission", "Mail.Read"), "high"),
-        ({"roles": ["Global Reader", "Global Administrator"]}, ("role", "Global Administrator"), "high"),
+        ({"roles": ["Global Reader", "Global Administrator"]}, ("role", "Global Administrator"), "critical"),
+        ({"roles": ["Security Reader"]}, ("role", "Security Reader"), "high"),
+        # One the client made, which its name says nothing about.
+        ({"roles": ["Security Reader (custom role)"]}, ("role", "Security Reader (custom role)"), "critical"),
+        ({"roles": ["Another admin role"]}, ("role", "Another admin role"), "critical"),
     ],
 )
 def test_access_nobody_asked_for_is_one_alert(db, alpha, result, sign, severity):
@@ -273,6 +280,37 @@ def test_access_nobody_asked_for_is_one_alert(db, alpha, result, sign, severity)
     assert alert.severity == severity
     look(db, alpha, Tenant())
     assert told(db, NOW + timedelta(days=1)) == []
+
+
+def _through_a_group(name, template="x"):
+    return {"@odata.type": "#microsoft.graph.directoryRole", "displayName": name, "roleTemplateId": template}
+
+
+def test_a_role_through_a_group_is_a_sign_too(db, alpha):
+    _connection(db, alpha, roles=["Global Reader"])
+    t = Tenant()
+    t.groups = [
+        {"@odata.type": "#microsoft.graph.group", "displayName": "User Administrator"},
+        _through_a_group("Global Reader", GLOBAL_READER),
+        _through_a_group("User Administrator"),
+        _through_a_group(None),
+    ]
+    look(db, alpha, t)
+    assert sorted(signs(db)) == [("role", "Another admin role"), ("role", "User Administrator")]
+    # What couldn't be read isn't taken for gone.
+    t.fails = {"/transitiveMemberOf": (403, {"error": {"code": "Authorization_RequestDenied", "message": "no"}})}
+    assert look(db, alpha, t)["run"] == "partial"
+    assert len(signs(db)) == 2
+    t.fails, t.groups = {}, []
+    look(db, alpha, t)
+    assert signs(db) == []
+
+
+def test_a_permission_office_sentry_used_to_ask_for_isnt_a_sign(db, alpha, monkeypatch):
+    _connection(db, alpha, other=["Old.Read.All", "Mail.Read"])
+    monkeypatch.setattr(entra, "NO_LONGER_ASKED", frozenset({"Old.Read.All"}))
+    look(db, alpha, Tenant())
+    assert signs(db) == [("permission", "Mail.Read")]
 
 
 def test_our_own_certificate_on_the_registration_isnt_a_sign(db, alpha, ours):
@@ -336,6 +374,41 @@ def test_a_known_secret_is_quiet_until_its_dates_change(db, alpha):
     t.sp["passwordCredentials"] = [secret(startDateTime=when(0))]
     look(db, alpha, t)
     assert signs(db) == [("secret", "s-1")]
+
+
+@pytest.mark.parametrize(
+    ("how", "kind"), [("clientSecret", "secret_used"), ("federatedIdentityCredential", "federated_used")]
+)
+def test_saying_what_a_nameless_one_was_covers_no_later_one(db, alpha, how, kind):
+    """Microsoft doesn't always say which secret it was: another one would look just the same."""
+
+    def used(hours):
+        more = {"clientCredentialType": how, "servicePrincipalCredentialKeyId": None}
+        return sign_in(OTHERS, hours, **more)
+
+    known_address(db)
+    t = Tenant()
+    t.sign_ins = [used(5), used(4)]
+    look(db, alpha, t)
+    [row] = own_app.open_signs(db)
+    assert row["kind"] == kind and row["subject"] in own_app.NAMELESS and len(told(db)) == 1
+    own_app.know(db, row["id"], "admin", "ours")
+    look(db, alpha, t)  # which reads the same sign-ins again
+    assert signs(db) == [] and told(db) == []
+    t.sign_ins.append(used(1))
+    look(db, alpha, t)
+    assert signs(db) == [(kind, row["subject"])] and len(told(db, NOW + timedelta(days=60))) == 1
+
+
+def test_a_nameless_credential_is_asked_about_each_night(db, alpha):
+    t = Tenant()
+    t.sp["passwordCredentials"] = [secret(None)]
+    look(db, alpha, t)
+    [row] = own_app.open_signs(db)
+    assert row["subject"] in own_app.NAMELESS
+    own_app.know(db, row["id"], "admin", "ours")
+    look(db, alpha, t)
+    assert signs(db) == [("secret", row["subject"])]
 
 
 def test_what_is_known_in_one_client_still_counts_in_another(db, two_tenants):
