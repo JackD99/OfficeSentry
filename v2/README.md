@@ -403,6 +403,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   On a phone a long table shows its first rows with *Show next 20* and *Show all*.
   A search looks through every row and counts what it finds. If a filter or sort
   can't load, the rows on screen stay and *Try again* asks once more.
+  <!-- since 2.9.0 -->
+  A table of more than 1,000 rows draws its first 1,000 (under group headings,
+  some from every group, each heading keeping its own count) and says how many
+  there are, with *Show them all* under it. A search, the filters, sorting, the
+  counts and every download still cover all the rows: typing in the search box
+  loads the rest first.
+  <!-- /since -->
 - **Team default views**: someone who can manage settings can make the view on
   screen a report's default for the whole team with *Views → Make this the team's
   default*. The report then opens on it for every client, and its downloads,

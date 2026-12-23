@@ -14,6 +14,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``projects``: recommended projects and quick fixes (``projects.pipeline``), also on Clients;
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
+* ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -165,7 +166,7 @@ class Rows:
 
 def refresh(conn, tenant, rebuild: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index."""
-    from .. import grades, month_end, projects, search_index
+    from .. import grades, month_end, projects, search_index, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, rollups  # they import this module
 
@@ -179,6 +180,7 @@ def refresh(conn, tenant, rebuild: bool = False) -> None:
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
+    upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
     for key in data_reports.REPORTS:
         rollups.data_rollup(conn, [tenant], key, rebuild=rebuild, snap=current.snap, reports=current.reports)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
