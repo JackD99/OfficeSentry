@@ -8,7 +8,7 @@
 {% if tenant %}
 {{ tenant_header(tenant, 'client_portal', title='Client portal') }}
 <section class="card" id="seen">
-  <div class="card-head"><h2>What {{ tenant.name }}'s people see now</h2>
+  <div class="card-head"><h2>What {{ tenant.name|possessive }} people see now</h2>
     {% if not public_demo and not tenant.archived_at %}
     <form method="post" action="{{ url_for('client_portal.preview', tenant_id=tenant.id) }}">{{ csrf() }}<button class="btn sm">{{ icon('eye') }} See as this client</button></form>
     {% endif %}</div>
