@@ -66,32 +66,18 @@
     row.parentNode.insertBefore(slot, after);
   }
 
-  function panelHeight(root, id) {
-    var panel = (id && root.querySelector('.inspect-side [data-panel="' + id + '"]'))
-      || root.querySelector('.inspect-side [data-panel]:not([hidden])')
-      || root.querySelector('.inspect-inline.is-open');
-    if (!panel) return 0;
-    var side = root.querySelector('.inspect-side');
-    var hidden = panel.hidden;
-    var sideWasNone = side && getComputedStyle(side).display === 'none';
-    panel.hidden = false;
-    if (sideWasNone) side.classList.add('is-measuring');
-    var height = panel.offsetHeight;
-    panel.hidden = hidden;
-    if (sideWasNone) side.classList.remove('is-measuring');
-    return height;
-  }
-
   function layout(root) {
     var side = root.querySelector('.inspect-side');
     var selected = root.querySelector('[data-inspect].is-selected');
-    var id = selected ? selected.getAttribute('data-inspect') : firstVisible(root);
     var long = rowsOf(root).filter(function (row) { return !row.hidden; }).length > LONG;
-    var fits = panelHeight(root, id) + 80 < window.innerHeight;
-    var beside = wide.matches && fits && !long;
+    var beside = wide.matches && !long;
     root.classList.toggle('is-beside', beside);
     root.classList.toggle('is-with-row', !beside);
-    if (side) side.classList.toggle('is-pinned', beside);
+    // Pinned while the page scrolls only when all of it can be seen; taller, it scrolls with the page.
+    if (side) {
+      var panel = side.querySelector('[data-panel]:not([hidden])');
+      side.classList.toggle('is-pinned', beside && !!panel && panel.offsetHeight + 80 < window.innerHeight);
+    }
     if (selected && !selected.hidden) place(root, selected.getAttribute('data-inspect'));
     else clearSlots(root);
     return beside;
@@ -232,6 +218,11 @@
       settle(root);
     });
   });
+
+  // The panel was measured in a stand-in font if the page's own had not arrived.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { document.querySelectorAll('[data-compare]').forEach(layout); });
+  }
 
   window.officeSentryCompare = boot;
   window.officeSentryCompareSync = syncAll;

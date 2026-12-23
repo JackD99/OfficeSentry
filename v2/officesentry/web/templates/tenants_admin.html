@@ -110,7 +110,7 @@
           <td data-label="Status">{{ status_pill(h) }}</td>
           <td data-label="Last good collection">{{ ts(h.last_success) }}</td>
           <td data-label="Failing">{% if c.failing %}{{ c.failing|map(attribute=1)|join(', ') }}{% else %}None{% endif %}</td>
-          <td><button type="button" class="btn sm ghost pick" data-pick="{{ t.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ t.name }}</span></button></td>
+          <td><button type="button" class="btn sm ghost pick" data-pick="{{ t.id }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('chevron') }}<span class="sr-only">Inspect {{ t.name }}</span></button></td>
         </tr>
         {% endfor %}
         </tbody>

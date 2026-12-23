@@ -2190,9 +2190,6 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .compare-table .pick:hover, .ledger-line .pick:hover, .compare-table .pick:focus-visible, .ledger-line .pick:focus-visible { background: var(--surface-2); color: var(--text); }
 .inspect-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4) var(--space-5); min-width: 0; }
 .inspect-side { position: static; }
-html.js-compare [data-compare]:not(.is-beside) .inspect-side.is-measuring {
-  display: block; position: absolute; visibility: hidden; width: 340px;
-}
 .inspect-side.is-pinned { position: sticky; top: calc(56px + var(--space-4)); }
 .inspect-panel h2 { margin: 0; overflow-wrap: anywhere; }
 .inspect-panel .domain { color: var(--muted); overflow-wrap: anywhere; }
