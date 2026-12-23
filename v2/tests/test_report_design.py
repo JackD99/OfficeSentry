@@ -125,7 +125,7 @@ def test_monthly_summary_when_all_pass():
     class R:
         tenant = {"name": "Tidy Co"}
         failing, results, unavailable, kpis, resolved, changes = [], ["mfa_enforced"], [], [], [], []
-        new_count, period_start, currency = 0, None, "GBP"
+        new_count, period_start, currency, first_report = 0, None, "GBP", True
 
         class licences:
             lines, monthly_waste = [], 0
