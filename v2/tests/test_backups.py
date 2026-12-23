@@ -1,6 +1,7 @@
 """Backups before upgrades, and restoring a backup."""
 
 import gzip
+import json
 import os
 import shutil
 import sqlite3
