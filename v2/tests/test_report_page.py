@@ -70,3 +70,10 @@ def test_the_more_menu_leaves_out_what_a_person_cannot_open(client, db, alpha):
     login(client, "reader")
     page = client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True)
     assert "/across/" not in re.search(menu, page, re.S)[1] and "/across/mfa" not in page
+
+
+def test_the_monthly_review_link_names_its_client(client, alpha):
+    link = 'Monthly review<span class="sr-only"> for Alpha Ltd</span>'
+    assert link in client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True).count(link) == 2  # and in the More menu
+    assert 'Review PDF<span class="sr-only"> for Alpha Ltd</span>' in client.get("/").get_data(as_text=True)

@@ -136,7 +136,7 @@
 <div class="inspect-actions">
   {% if can('reports.security', t.id) %}<a class="btn primary" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">Open findings {{ icon('arrow') }}</a>{% endif %}
   {% if review and t.consented_at and can('reports.security', t.id) %}
-    {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}">{{ icon('download') }} Review PDF</a>
+    {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}" title="{{ t.name }}'s monthly review as a PDF">{{ icon('download') }} Review PDF<span class="sr-only"> for {{ t.name }}</span></a>
     {% else %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open review</a>{% endif %}
   {% endif %}
   <a class="btn ghost quiet" href="{{ tenant_href(t)|trim }}">{{ 'Evidence' if evidence_view else 'Client overview' }}</a>
