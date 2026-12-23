@@ -491,9 +491,12 @@ docker compose exec web python -m officesentry setup-link
 This prints a link and checks that it will open. If it won't, it says what's missing: fix that and run it again. Open
 the link, choose a password, then scan the QR code with an authenticator app and save the recovery codes.
 
+**You should see** your home page, with **Get started** on it. If you closed the page before scanning the QR code, open
+the portal and sign in with your new password: it carries on from there.
+
 ### 3. Connect it to Microsoft 365
 
-Your home page now shows **Get started**. Press **Set up the app connection**, then **Sign in to Microsoft**. Enter the
+Under **Get started**, press **Set up the app connection**, then **Sign in to Microsoft**. Enter the
 code it shows on Microsoft's page, and sign in as an admin of **your own** tenant who can create app registrations.
 Office Sentry creates its read-only app for you. You only do this once, for all your clients.
 
@@ -520,6 +523,9 @@ backups:
 docker compose exec web cat /keys/secrets.json
 docker compose exec worker cat /tenant-keys/tenant-keys.json
 ```
+
+**You should see** one block of text from each, which starts with `{` and ends with `}`. Save all of it. If a command says
+the service isn't running, run `docker compose up -d` and try again: printing the keys changes nothing.
 
 Next, set up [a copy of your backups somewhere else](v2/docs/backups.md#keep-a-copy-somewhere-else). The nightly ones stay
 on the same server.
