@@ -382,8 +382,11 @@ jobs:
       - run: pip install --require-hashes -r ../.github/requirements-ci.txt
       # Every hash-pinned lock, without resolving anything: what the Docker image installs, what CI tests
       # with, the browser and nightly tests, the website build and CI's own tools.
-      - run: pip-audit --strict --disable-pip -r requirements.txt
-      - run: pip-audit --strict --disable-pip -r requirements-dev.txt
+      # One exception, for the two locks with Pillow: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) is a crash in
+      # ImageMath, which neither Office Sentry nor the packages it installs use, and Pillow 13.0.0 (the
+      # newest) has no fixed release to move to. Take --ignore-vuln out when Pillow is updated past 13.0.0.
+      - run: pip-audit --strict --disable-pip --ignore-vuln CVE-2026-137940 -r requirements.txt
+      - run: pip-audit --strict --disable-pip --ignore-vuln CVE-2026-137940 -r requirements-dev.txt
       - run: pip-audit --strict --disable-pip -r tests/browser/requirements.txt
       - run: pip-audit --strict --disable-pip -r tests/nightly/requirements.txt
       - run: pip-audit --strict --disable-pip -r ../website/requirements.txt
