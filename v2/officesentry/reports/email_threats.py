@@ -212,7 +212,8 @@ def email_threats(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     clicks = _clicks(snap, out, parts, status, since, "clicks" in cut)
     settings = _settings(snap, out, parts)
     allowed = _allowed(snap, now, out, parts, status)
-    out.sections = [caught[0], clicks[0], settings, allowed, caught[1], clicks[1]]
+    # The figures and the chart have said what was caught: what needs doing comes next, then the detail.
+    out.sections = [clicks[0], settings, allowed, caught[0], caught[1], clicks[1]]
     out.footnote = (
         "From Microsoft's threat protection, Safe Links and configuration analyzer reports. A message to five people "
         "counts five times. Caught means Microsoft judged the message harmful or unwanted: most are held or sent to "

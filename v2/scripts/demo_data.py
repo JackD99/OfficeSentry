@@ -1097,7 +1097,8 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
         },
     )
     clicks = [data.click(0, staff[3 % len(staff)], "Blocked", "paypa1-billing.example")] if defender else []
-    totals = [("Allowed", len(staff) * 38, len(staff)), ("Blocked", 7, 5), ("ClickedEvenBlocked", 1, 1)]
+    safe = ("Allowed", len(staff) * 38, len(staff))
+    totals = [safe, ("Blocked", 6, 5), ("ClickedEvenBlocked", 1, 1), ("ClickedDuringScan", 1, 1)]
     return {
         "Get-MailTrafficATPReport": data.threats(caught),
         # The same time in both collections, so it's one click and not two.

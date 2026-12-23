@@ -221,6 +221,11 @@ for them and who still has training to finish, and answers the insurance and com
 where it shows enough. **Unused apps** now lists the client's own app registrations too, and flags the ones nobody uses
 whose secret or certificate still works.
 
+<!-- since 2.9.0 -->
+New in 2.9: **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, the
+dangerous links people clicked, and the email settings weaker than Microsoft recommends.
+<!-- /since -->
+
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
 [read-only connection](v2/docs/mcp.md) that sees only what they see, off until an administrator turns it on, with a
 choice of which clients it may read. Figures are written the way you choose, such as 1,234.56 or 1.234,56, with the
