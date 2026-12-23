@@ -3,24 +3,33 @@ name: CI
 # Windows, the Docker build and the dependency audit, on every pull request and push to main. The weekly run
 # also catches newly published vulnerabilities in the dependencies.
 #
-# Pull requests run the tests on Python 3.12, the Docker image's; pushes to main and the weekly and manual
-# runs add 3.11 and 3.13. GitHub runs 20 of the account's jobs at once, and with several pull requests open
-# their jobs waited for a machine longer than they ran. A pull request that changes the dependencies or this
-# workflow still runs all three, since that's where a version-specific failure comes from. (On a private
-# fork on GitHub Free, where minutes are limited, pull requests run Python 3.12 only and the Windows job
-# waits for the weekly run: the jobs below check github.event.repository.private.)
+# Pull requests run the tests on Python 3.12, the Docker image's, and on 3.14, where measuring coverage costs
+# next to nothing (on 3.12 it doubles the time), and pushes to main and the weekly and manual runs add 3.11
+# and 3.13. GitHub runs 20 of the account's jobs at once, and with several pull requests open their jobs
+# waited for a machine longer than they ran. A pull request that changes the version (a release), the
+# dependencies or how CI runs still runs every Python: a release's is then tested in full before it merges.
+# (On a private fork on GitHub Free, where minutes are limited, pull requests skip 3.11 and 3.13 and the
+# Windows job waits for the weekly run: the jobs below check github.event.repository.private.)
 #
-# Each Python's tests run in parts on separate machines at the same time (pytest --shard, tests/conftest.py):
-# four for 3.12, which measures coverage, two each for 3.11 and 3.13, and three for Windows' subset, so a run
-# takes minutes rather than a quarter of an hour. The coverage job then adds up the parts' coverage for the
-# 90% floor and checks that every test ran in exactly one part (scripts/check_shards.py).
+# A push to main doesn't repeat what its pull request just ran. When main's files are exactly the ones the
+# pull request passed on, only the Pythons (or Windows) it didn't run are tested, beside the lint, the Docker
+# build and the audit; after a release's pull request that leaves nothing, so the release can start within
+# minutes of the merge. .github/scripts/tested_already.py decides, from GitHub's own records, and anything it
+# can't be sure of is tested again in full. So a passing run on main always means every Python, Windows,
+# Docker, lint and audit passed on that commit's files.
+#
+# Each Python's tests run in three parts on separate machines at the same time (pytest --shard,
+# tests/conftest.py), and so does Windows' subset, so a run takes minutes rather than a quarter of an hour.
+# The coverage job then adds up the parts' coverage for the 90% floor and checks that every test ran in
+# exactly one part (scripts/check_shards.py).
 #
 # Pull requests and pushes to main that only touch Markdown, docs/, examples/ or website/ skip the jobs
 # (website.yml builds the site), but "CI passed" always runs and reports, so it can be the one required check
 # on main: it fails when any job failed or was cancelled, and passes when they passed or were skipped for a
-# docs-only change. It also needs the sign-off check (DCO) on pull requests from outside contributors
+# docs-only change or because main reuses the pull request's result. It also needs the sign-off check (DCO) on pull requests from outside contributors
 # (CONTRIBUTING.md, "Signing off"). A docs-only push to main still gets a passing run, so the release workflow
-# can release that commit: its code is the code the push before it tested.
+# can release that commit: its code is the code the push before it tested, and the tests are only skipped when
+# that push's run passed.
 on:
   # No paths-ignore: a skipped workflow never reports, a required check that never reports blocks the merge,
   # and a commit on main with no run can't be released. The "changes" job decides instead.
@@ -56,12 +65,17 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      # What tested_already.py reads: the pull request's CI run, and whether it was ever for another branch.
+      actions: read
+      issues: read
     defaults:
       run:
         working-directory: .
     outputs:
       code: ${{ steps.files.outputs.code }}
-      pythons: ${{ steps.files.outputs.pythons }}
+      # What this run tests: a JSON list of Pythons ([] for none) and whether Windows.
+      pythons: ${{ steps.plan.outputs.pythons }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
       - if: github.event_name == 'push'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -72,43 +86,73 @@ jobs:
           BEFORE: ${{ github.event.before }}
           PRIVATE: ${{ github.event.repository.private }}
         run: |
-          all='["3.11", "3.12", "3.13"]'
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)')
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != "" ] \
               && git fetch -q --depth=1 origin "$BEFORE"; then
-            # What main had before this push, against what it has now.
-            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            # What main had before this push, against what it has now. A moved file counts under both its names,
+            # here and above, so moving code into docs/ isn't only a change to docs.
+            files=$(git diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA")
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "pythons=$all" >> "$GITHUB_OUTPUT"
+            echo "everywhere=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           code=false
           # Pushes to main test on every Python; pull requests only when they change what each Python installs
-          # or how CI runs it.
+          # or how CI runs it, or when they're a release (the version is in __init__.py).
           everywhere=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then everywhere=false; fi
           # In a case pattern, * also matches /.
           while IFS= read -r f; do
             case "$f" in
               *.md|docs/*|examples/*|website/*) ;;
-              v2/pyproject.toml|v2/requirements*.txt|.github/workflows/v2.yml) code=true; everywhere=true ;;
+              v2/pyproject.toml|v2/requirements*.txt|v2/officesentry/__init__.py) code=true; everywhere=true ;;
+              .github/workflows/v2.yml|.github/scripts/tested_already.py) code=true; everywhere=true ;;
               *) code=true ;;
             esac
           done <<<"$files"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$code" = false ]; then
+            # The code is the push before's, so its run has to have passed (one still going hasn't yet).
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success" --jq .total_count) || passed=0
+            [[ "$passed" =~ ^[0-9]+$ ]] || passed=0  # an answer that isn't a number isn't a yes
+            if [ "$passed" -lt 1 ]; then
+              code=true
+              echo "Only docs changed, but the run on the commit before hasn't passed, so everything is tested." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$PRIVATE" = true ]; then everywhere=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          if [ "$everywhere" = true ]; then
-            echo "pythons=$all" >> "$GITHUB_OUTPUT"
-          else
-            echo 'pythons=["3.12"]' >> "$GITHUB_OUTPUT"
-          fi
+          echo "everywhere=$everywhere" >> "$GITHUB_OUTPUT"
           if [ "$code" = false ]; then
             echo "Only docs changed, so the tests are skipped." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$everywhere" = false ]; then
-            echo "Tests run on Python 3.12; main adds 3.11 and 3.13 after the merge." >> "$GITHUB_STEP_SUMMARY"
+            echo "Tests run on Python 3.12 and 3.14; main adds 3.11 and 3.13 after the merge." >> "$GITHUB_STEP_SUMMARY"
           fi
+      # What the pull request already passed on exactly these files. It never fails: when in doubt it says
+      # nothing was, and everything runs.
+      - id: reuse
+        if: github.event_name == 'push' && steps.files.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 -I .github/scripts/tested_already.py "$BEFORE" "$GITHUB_SHA"
+      - id: plan
+        env:
+          EVERYWHERE: ${{ steps.files.outputs.everywhere }}
+          DONE: ${{ steps.reuse.outputs.pythons || '[]' }}
+          WINDOWS_DONE: ${{ steps.reuse.outputs.windows || 'false' }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          pythons='["3.12", "3.14"]'
+          if [ "$EVERYWHERE" = true ]; then pythons='["3.11", "3.12", "3.13", "3.14"]'; fi
+          echo "pythons=$(jq -cn --argjson all "$pythons" --argjson passed "$DONE" '$all - $passed')" >> "$GITHUB_OUTPUT"
+          windows=true
+          if [ "$WINDOWS_DONE" = true ]; then windows=false; fi
+          # While the repository is private, Windows minutes count double against GitHub Free's allowance.
+          case "$GITHUB_EVENT_NAME" in pull_request|push) if [ "$PRIVATE" = true ]; then windows=false; fi ;; esac
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: changes
@@ -137,30 +181,22 @@ jobs:
         run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=style
 
   test:
-    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of ${{ matrix.python == '3.12' && 4 || 2 }})
+    # tested_already.py knows these jobs, and Windows', by their names (tests/test_ci_reuse.py checks).
+    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of 3)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.pythons != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        # 3.12 (the Docker image's Python) on pull requests, 3.11, 3.12 and 3.13 on main and the weekly run:
+        # 3.12 (the Docker image's Python) and 3.14 on pull requests, every Python on main and the weekly run:
         # the changes job decides (see the top of this file).
         python: ${{ fromJSON(needs.changes.outputs.pythons) }}
-        # Change PARTS and the name above with these lists; the coverage job fails if a part is missing.
-        part: [1, 2, 3, 4]
-        # 3.11 and 3.13 run without coverage, in half the time, so two parts each finish with 3.12's four.
-        exclude:
-          - {python: '3.11', part: 3}
-          - {python: '3.11', part: 4}
-          - {python: '3.13', part: 3}
-          - {python: '3.13', part: 4}
-        include:
-          - python: '3.12'  # the Docker image's Python
-            coverage: true
+        # Change PARTS and the name above with this list; the coverage job fails if a part is missing.
+        part: [1, 2, 3]
     env:
-      PARTS: ${{ matrix.python == '3.12' && 4 || 2 }}
+      PARTS: 3
       PART: ${{ matrix.part }}
       NAME: tests-${{ matrix.python }}-${{ matrix.part }}
     steps:
@@ -182,14 +218,17 @@ jobs:
           pip install --require-hashes --no-deps -r requirements-dev.txt
           pip install --no-deps --no-build-isolation -e .
           pip check
-      - if: ${{ !matrix.coverage }}
+      - if: matrix.python != '3.14'
         run: |
           mkdir -p "$RUNNER_TEMP/part"
           pytest -n auto --shard "$PART/$PARTS" --shard-list "$RUNNER_TEMP/part/$NAME.json"
-      # Branch coverage on Python 3.12 needs coverage's classic tracer (sys.monitoring only measures branches
-      # from 3.14), which makes these parts the slowest. The coverage job adds the four up.
+      # From Python 3.14, sys.monitoring measures branches too, at almost no cost; before it, coverage's
+      # classic tracer took as long again as the tests. The figure is the same. The coverage job adds the
+      # parts up.
       - name: pytest with coverage (the coverage job checks the 90% floor)
-        if: ${{ matrix.coverage }}
+        if: matrix.python == '3.14'
+        env:
+          COVERAGE_CORE: sysmon
         run: |
           mkdir -p "$RUNNER_TEMP/part"
           pytest -n auto --shard "$PART/$PARTS" --shard-list "$RUNNER_TEMP/part/$NAME.json" --cov=officesentry --cov-report=
@@ -203,12 +242,12 @@ jobs:
           retention-days: 3
           overwrite: true  # re-running every job uploads each part again
 
-  # The four parts of each Python's run, added up: every test collected ran in exactly one part, and the
-  # Python 3.12 parts' coverage together meets the floor.
+  # The parts of each Python's run, added up: every test collected ran in exactly one part, and the Python 3.14
+  # parts' coverage together meets the floor (on main, only when 3.14 isn't reused from the pull request).
   coverage:
     name: Coverage and every test ran
     needs: [changes, test]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.pythons != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -218,8 +257,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'  # the one that measured it
       - name: Install coverage from the dev lock
+        if: contains(needs.changes.outputs.pythons, '3.14')
         run: |
           awk '/^coverage==/ {p = 1} p {print} p && !/\\$/ {exit}' requirements-dev.txt > "$RUNNER_TEMP/coverage.txt"
           pip install --require-hashes --no-deps -r "$RUNNER_TEMP/coverage.txt"
@@ -233,6 +273,7 @@ jobs:
           python scripts/check_shards.py "$RUNNER_TEMP/parts" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Coverage of the parts together (fails under 90%)
         id: combine
+        if: contains(needs.changes.outputs.pythons, '3.14')
         run: |
           find "$RUNNER_TEMP/parts" -name '*.coverage' -print0 | xargs -0 coverage combine
           coverage report --skip-covered --fail-under=90
@@ -252,17 +293,12 @@ jobs:
     # Windows without Docker: no Pango, so PDF buttons fall back to print-ready pages and the tests that
     # need real PDF rendering skip themselves. The files below cover the parts that differ on Windows
     # (file modes, paths, SQLite files, the waitress server, date formats on the account page and in
-    # emails). Not required until it has a run of passes.
-    # On the weekly and manual runs, and on pull requests once the repo is public: while it's private, Windows
-    # minutes count double against GitHub Free's allowance.
+    # emails). On main only when the pull request's result can't be reused (see the top of this file).
     name: test (Windows, no Pango, part ${{ matrix.part }} of 3)
     needs: changes
-    if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && !github.event.repository.private && needs.changes.outputs.code == 'true')
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -437,7 +473,7 @@ jobs:
   ci:
     name: CI passed
     if: always()
-    needs: [changes, lint, test, coverage, docker, audit, dco]
+    needs: [changes, lint, test, coverage, windows, docker, audit, dco]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     defaults:
@@ -450,3 +486,14 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
           [ "$FAILED" = false ]
+          # A job skipped for any reason but the two above (only docs changed, or the pull request already
+          # passed it on these files) is a test nobody ran.
+          jq -e '
+            . as $needs | .changes.outputs as $plan
+            | if $plan.code == "false" then true else
+                ["lint", "docker", "audit"]
+                + (if $plan.pythons == "[]" then [] else ["test", "coverage"] end)
+                + (if $plan.windows == "false" then [] else ["windows"] end)
+                | map(select($needs[.].result != "success"))
+                | if . == [] then true else error("didn\u0027t run: " + join(", ")) end
+              end' <<<"$RESULTS" > /dev/null

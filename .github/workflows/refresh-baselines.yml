@@ -4,8 +4,8 @@ name: Refresh baselines
 # "refresh-baselines" to the pull request does it from the pull request itself: the pinned browser retakes
 # the screenshots (tests/browser/baselines), the nightly suite redraws the example PDFs' pages
 # (tests/nightly/pdf_baselines), whatever changed is committed to the branch, the label comes off, and the
-# ui and nightly comparisons run again on that commit. Look at the new images in the pull request before
-# merging.
+# ui and nightly comparisons run again on that commit, unless a newer push has already started them. Look at
+# the new images in the pull request before merging.
 #
 # The pull request can't merge on that commit as it stands. GitHub holds a pull request's runs for a push
 # made with the workflow's own token until someone with write access approves them ("Approve workflows to
@@ -49,6 +49,7 @@ jobs:
       contents: write  # commits the new baselines to the pull request's branch
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
+      commit: ${{ steps.commit.outputs.commit }}
     # The same image as ui.yml: screenshots only match in the browser that made the baselines.
     container:
       image: mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
@@ -59,7 +60,7 @@ jobs:
       - name: Install from the lock files
         run: pip install --root-user-action=ignore --require-hashes --no-deps -r requirements-dev.txt -r tests/browser/requirements.txt
       - name: Save new screenshot baselines (accessibility still checked)
-        run: python -m pytest tests/browser --ui --update -p no:cacheprovider
+        run: python -m pytest tests/browser --ui --update -n 4 -p no:cacheprovider
       - name: Commit them to the branch
         id: commit
         working-directory: .
@@ -119,6 +120,7 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           SCREENSHOTS: ${{ needs.screenshots.outputs.changed }}
           PDFS: ${{ steps.commit.outputs.changed }}
+          COMMIT: ${{ steps.commit.outputs.commit || needs.screenshots.outputs.commit }}
         run: |
           gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/$LABEL"
           if [ "$SCREENSHOTS" != true ] && [ "$PDFS" != true ]; then
@@ -132,7 +134,14 @@ jobs:
           # straight away they could compare the merge from before the new baselines and fail on the old
           # difference (#123 on 16 October), so they wait until it merges the branch's new head (asking for
           # the pull request makes GitHub work out the merge).
-          head=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          # Someone who has pushed since has started every check on their own commit already, new baselines
+          # included, so starting them here as well would only run them twice.
+          pushed_since() {
+            head=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+            [ "$head" != "$COMMIT" ] || return 1
+            echo "$BRANCH has moved on to $head, whose own checks cover this."
+          }
+          if pushed_since; then exit 0; fi
           merged=false
           for _ in $(seq 60); do
             gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .mergeable > /dev/null
@@ -142,6 +151,7 @@ jobs:
             fi
             sleep 5
           done
+          if pushed_since; then exit 0; fi
           if [ "$merged" != true ]; then
             echo "::error::GitHub hasn't merged $head with main for #$PR after five minutes (a conflict?), so the" \
               "ui and nightly checks weren't started. Once it has, start them from Actions > Run workflow with" \
