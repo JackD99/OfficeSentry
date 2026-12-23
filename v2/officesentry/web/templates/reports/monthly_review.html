@@ -161,8 +161,8 @@
 {% endif %}
 
 {% if this_month %}
-{#- The full report starts This month on a page of its own; the summary lets it follow on, so it's two pages. -#}
-<section class="{{ 'page-break ' if glance and with_appendix }}exec" id="month">
+{#- Follows on, without a page of its own: a few lines left over from At a glance would leave a page nearly empty. -#}
+<section class="exec" id="month">
   <h2>This month</h2>
   {% set chart = report.months_chart if with_appendix else report.months_columns(height=120) %}
   {% if chart_on %}
