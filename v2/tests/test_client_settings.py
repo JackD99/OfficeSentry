@@ -235,6 +235,18 @@ def test_a_period_that_cant_be_read_deletes_nothing(db, cfg, two_tenants):
     assert held(db, bravo, rows[bravo]) == LEFT
 
 
+def test_a_default_that_cant_be_read_deletes_nothing(db, cfg, two_tenants, caplog):
+    alpha, bravo = two_tenants
+    rows = {t: fill(db, t, who) for t, who in ((alpha, "ann"), (bravo, "bob"))}
+    set_default(db, cfg, SHORT)
+    own(db, alpha, **SHORT)
+    db.execute("UPDATE settings SET value = 'soon' WHERE key LIKE 'retention.%'")
+    retention.apply(db, cfg)
+    assert held(db, alpha, rows[alpha]) == LEFT  # its own periods still hold
+    assert held(db, bravo, rows[bravo]) == dict.fromkeys(LEFT, 3)
+    assert "The retention setting for findings_days can't be read" in caplog.text
+
+
 def test_a_setting_left_alone_follows_a_later_default(db, cfg, two_tenants):
     alpha, bravo = two_tenants
     own(db, alpha, findings_days=90)

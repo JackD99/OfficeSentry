@@ -28,8 +28,8 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 
 A client can have its own period for anything kept about it (``client_settings.RETENTION_KEYS``: all of these
 except run logs and the activity log), one setting at a time; the rest follow the default. ``Plan`` is every
-client's policy, and every step of the prune, and its dry run, takes each client's period from it. A client's
-own value that can't be read deletes nothing (``_own_value``). ``losses`` is what a change would delete that
+client's policy, and every step of the prune, and its dry run, takes each client's period from it. A stored
+period that can't be read deletes nothing (``_parse``). ``losses`` is what a change would delete that
 isn't due to go already, for the page that asks before saving it.
 
 Metrics hold counts only (no names or addresses), so they're kept forever.
@@ -136,15 +136,16 @@ def defaults(cfg) -> Policy:
     return Policy(keep_daily=cfg.keep_daily, keep_monthly=cfg.keep_monthly)
 
 
-def _parse(key: str, raw: str | None, default):
-    if raw is None:
-        return default
-    if raw in (FOREVER, SNAPSHOTS):
-        return None if key in OPEN_ENDED else default
+def _parse(key: str, raw: str, whose: str):
+    """A stored period. One that can't be read keeps as much as the setting can, rather than fall back to a period
+    that may be shorter than the one that was chosen."""
+    if raw in (FOREVER, SNAPSHOTS) and key in OPEN_ENDED:
+        return None
     try:
         value = int(raw)
     except ValueError:
-        return default
+        log.warning("%s retention setting for %s can't be read, so nothing is deleted under it", whose, key)
+        return None if key in OPEN_ENDED else LIMITS[key][1]
     low, high = LIMITS[key]
     return min(max(value, low), high)  # the floors hold even if the table was edited by hand
 
@@ -163,26 +164,13 @@ def _load_default(conn, cfg) -> Policy:
         r["key"][len(PREFIX) :]: r["value"]
         for r in conn.execute("SELECT key, value FROM settings WHERE key LIKE 'retention.%'")
     }
-    return Policy(**{f.name: _parse(f.name, stored.get(f.name), getattr(base, f.name)) for f in fields(Policy)})
-
-
-def _own_value(tenant_id: int, key: str, raw: str):
-    """A client's own stored value. One that can't be read keeps everything rather than follow a default that may
-    be shorter than what was agreed with the client."""
-    if raw in (FOREVER, SNAPSHOTS) and key in OPEN_ENDED:
-        return None
-    try:
-        value = int(raw)
-    except ValueError:
-        log.warning("Client %d's own setting for %s can't be read, so nothing is deleted under it", tenant_id, key)
-        return None if key in OPEN_ENDED else LIMITS[key][1]
-    low, high = LIMITS[key]
-    return min(max(value, low), high)
+    known = {f.name for f in fields(Policy)}
+    return replace(base, **{k: _parse(k, v, "The") for k, v in stored.items() if k in known})
 
 
 def _overlaid(tenant_id: int, default: Policy, own: dict[str, str]) -> Policy:
     values = {k.removeprefix(PREFIX): v for k, v in own.items()}
-    return replace(default, **{k: _own_value(tenant_id, k, v) for k, v in values.items()})
+    return replace(default, **{k: _parse(k, v, f"Client {tenant_id}'s own") for k, v in values.items()})
 
 
 @dataclass(frozen=True)

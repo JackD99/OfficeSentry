@@ -406,8 +406,8 @@ table except run logs, the activity log and API tokens), on its *Settings →
 Defaults and overrides* page; the rest of its periods follow this page. The
 daily pass applies each client's own. A change that would delete anything not
 due to go already isn't saved until you've seen what would go and agreed,
-whether it's for one client or for all of them. If a client's own period can't
-be read, nothing is deleted under it and the worker's log says so.
+whether it's for one client or for all of them. If a stored period can't be
+read, nothing is deleted under it and the worker's log says so.
 <!-- /since -->
 
 The **daily history** keeps every collection, not one a day or a month, at a
