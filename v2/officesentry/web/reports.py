@@ -37,6 +37,7 @@ from .access import (
     is_staff,
     login_required,
     needs,
+    opens_on,
     portal_of,
     report_capability,
     require,
@@ -46,7 +47,7 @@ from .access import (
 from .client_overrides import set_margin
 from .groups import group_aware
 from .printing import file_response, pdf_response
-from .reporting import report_extras
+from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
 
 bp = Blueprint("reports", __name__)
@@ -193,7 +194,7 @@ def overview():
     compares = staff and len(tenants) > 1  # one client has nothing to stand beside
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
-    use = next((u for u in library.USES if u.key == request.args.get("use")), None)
+    use = next((u for u in library.jobs() if u.key == request.args.get("use")), None)
     areas = library.catalogue(hidden_reports(tenant["id"] if tenant else None))
     for area in areas:
         if use:
@@ -211,7 +212,7 @@ def overview():
         staff=staff,
         compares=compares,
         use=use,
-        uses=library.uses(),
+        uses=[(u, n) for u, n in library.uses() if is_staff() or u.key != library.NEW],
         total=library.count(),
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
@@ -405,7 +406,7 @@ def data_report(tenant_id: int, key: str):
     groups = report_groups(t["id"])
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = data_reports.build(g.db, t, key, as_of=day.as_of)
+    report = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     chosen = defaults.chosen(g.db, key, request.args)
     view = chosen.view
     saved = g.db.execute(
@@ -463,7 +464,10 @@ def data_report_pdf(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return pdf_response(
-        "reports/detail.html", name, report=_viewed(data_reports.build(g.db, t, key, as_of=day.as_of)), day=day
+        "reports/detail.html",
+        name,
+        report=_viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+        day=day,
     )
 
 
@@ -478,7 +482,10 @@ def data_report_xlsx(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return file_response(
-        data_reports.to_xlsx(_viewed(data_reports.build(g.db, t, key, as_of=day.as_of)), brand=branding.load(g.db)),
+        data_reports.to_xlsx(
+            _viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+            brand=branding.load(g.db),
+        ),
         name,
         "xlsx",
     )
@@ -494,7 +501,7 @@ def _known_skus() -> list[tuple[str, str]]:
     parts = {p for p in parts if p and isinstance(p, str)}
     parts |= {r["sku_part_number"] for r in g.db.execute("SELECT sku_part_number FROM sku_prices")}
     if parts:  # the cheaper plans right-sizing suggests, so its savings can be priced
-        parts |= set(usage.TARGETS)
+        parts |= usage.targets(parts)
     return sorted(((p, sku_name(p)) for p in parts), key=lambda x: x[1].lower())
 
 
@@ -656,13 +663,15 @@ def import_prices():
 def _findings_page(t, resolved: bool, open_finding=None):
     """The Findings tab; with ``open_finding`` (a findings row), its sheet is open beside the table (the
     sheet page, ``finding``), and the table starts on the columns that leave it room."""
-    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None)
+    without = left_out_checks(t["id"])
+    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None, without=without)
     view = views.View.parse(request.args)
     saved = g.db.execute(
         "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
         (g.user["id"], report.key),
     ).fetchall()
     rows = g.db.execute("SELECT * FROM findings WHERE tenant_id = ?", (t["id"],)).fetchall()
+    rows = [f for f in rows if f["rule_key"] not in without]
     unresolved = [f for f in rows if not f["resolved_at"]]
     current = [f for f in unresolved if not findings_report.is_accepted(f, report.generated_at)]
     lapsed = {f["id"]: f for f in current if f["accepted_at"]}  # past their review date, back among the open ones
@@ -753,7 +762,7 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
     t = tenant_or_404(tenant_id)
     if ext not in ("pdf", "xlsx", "csv"):
         abort(404)
-    report = findings_report.build(g.db, t, resolved=resolved)
+    report = findings_report.build(g.db, t, resolved=resolved, without=left_out_checks(t["id"]))
     if not resolved and _mine_view():
         open_rows = g.db.execute(
             "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (t["id"],)

@@ -13,6 +13,21 @@
 # The private portal, for the addresses in OFFICESENTRY_PORTAL_IPS only (the server's firewall lets everyone
 # in, for the website and demo). Anyone else gets a plain "not found".
 {$SITE_ADDRESS} {
+	# AI assistants that connect from their provider's servers (OFFICESENTRY_ASSISTANT_IPS, README.md here): those
+	# addresses may send a POST to /mcp and nothing else. Caddy matches a cleaned-up path but would pass on the one
+	# that was sent, so the path is rewritten to exactly /mcp, without a query or a cookie. With no address
+	# listed this matches nobody. The token is still what lets an assistant read: a provider's addresses are
+	# shared by all its customers.
+	@assistant {
+		method POST
+		path /mcp
+		remote_ip {$ASSISTANT_ALLOWED_IPS}
+	}
+	handle @assistant {
+		rewrite * /mcp?
+		request_header -Cookie
+		reverse_proxy web:8000
+	}
 	@outside not remote_ip {$PORTAL_ALLOWED_IPS}
 	respond @outside "Not found" 404 {
 		close

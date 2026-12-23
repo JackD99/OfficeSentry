@@ -12,6 +12,7 @@ from datetime import datetime
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..usage_sites import finder
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .sharepoint import site_type
@@ -155,13 +156,23 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         if isinstance(r, dict) and not is_system_site(r.get("url"), r.get("template"))  # collected before 2.4.0
     ]
     groups = {g["_id"]: g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")}
-    usage = {(s.get("url") or "").lower(): s for s in snap.objects("sharepoint_usage", "site") or [] if s.get("url")}
+    usage = finder(snap)
+
+    def used(r):
+        return usage(r.get("_id"), r.get("url"))
 
     def activity(r):
-        return _date((usage.get((r.get("url") or "").lower()) or {}).get("lastActivityDate")) or "None recorded"
+        if not used(r):
+            return "Not known"  # not in Microsoft's usage report
+        return _date(used(r).get("lastActivityDate")) or "None recorded"
 
-    def kind(r):
-        return site_type({"template": r.get("template")}) if r.get("template") else "Unknown"
+    def kind(r):  # collected without it while the usage report left the address out
+        template = r.get("template") or used(r).get("template")
+        return site_type({"template": template}) if template else "Unknown"
+
+    def sharing(r):
+        found = used(r).get("externalSharing") if r.get("externalSharing") is None else r["externalSharing"]
+        return "Unknown" if found is None else bool(found)
 
     ownerless = [r for r in rows if _problem(r) == "No owner"]
     single = [r for r in rows if _problem(r) == "One owner"]
@@ -282,7 +293,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 _members(r),
                 r.get("guestCount") or 0,
                 everyone,
-                "Unknown" if r.get("externalSharing") is None else bool(r.get("externalSharing")),
+                sharing(r),
                 activity(r),
             ],
             "medium" if r.get("everyone") == "all" else ("low" if r.get("guestCount") else None),

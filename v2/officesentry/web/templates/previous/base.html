@@ -22,24 +22,24 @@
     area's pages under it, as a client's tabs have. Each page is (endpoint, label, other endpoints that
     belong to the page, the capability that opens it; '' means any staff role, 'admin' only an Administrator). -#}
 {% set SETTINGS_GROUPS = [
-  ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
+  ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send', 'onboarding.approve', 'onboarding.partner_customers'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
                ('client_portal.settings', 'Client portal', ['share.settings'], 'settings.manage'),
                ('admin.connections', 'App connection', [], 'settings.manage'),
                ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
-  ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
+  ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', ['reports.import_prices'], 'settings.manage'),
                          ('views.defaults_page', 'Report defaults', [], 'settings.manage'),
                          ('email.settings', 'Email delivery', [], 'settings.manage'), ('alerts.settings', 'Alerts', [], 'settings.manage'),
                          ('autotask.settings', 'Autotask PSA', [], 'settings.manage')]),
   ('Team', [('admin.users', 'Users', ['admin.edit_user', 'roles.index', 'roles.edit'], 'users.manage'),
-            ('api_pages.settings', 'API', [], 'settings.manage'), ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
-  ('System', [('system.status', 'System status', [], 'system.manage'), ('backups.index', 'Backups', ['restore.choose', 'restore.restored'], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
+            ('api_pages.settings', 'API', [], 'settings.manage'), ('assistant_pages.settings', 'AI assistants', ['assistant_pages.new_team', 'assistant_pages.edit_team'], 'settings.manage'), ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
+  ('System', [('system.status', 'System status', [], 'system.manage'), ('backups.index', 'Backups', ['backups.cloud', 'backups.save_cloud', 'backups.recovery_key', 'backups.save_recovery_key', 'restore.choose', 'restore.restoring_now', 'restore.restored'], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
               ('trouble.index', "Something's wrong", ['trouble.account'], 'admin'), ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
 ] %}
 {% set SETTINGS = [] %}
 {% set SETTINGS_AREAS = [] %}
 {% for area, entries in SETTINGS_GROUPS %}{% set shown = [] %}
-  {%- for entry in entries %}{% if current_user and (not entry[3] or (current_user.role == 'admin' if entry[3] == 'admin' else can(entry[3]))) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
+  {%- for entry in entries %}{% if current_user and can_open(entry[0]) and (not entry[3] or (current_user.role == 'admin' if entry[3] == 'admin' else can(entry[3]))) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
   {%- if shown %}{% set _ = SETTINGS_AREAS.append((area, shown)) %}{% endif %}
 {%- endfor %}
 {% set SETTINGS_ENDPOINTS = SETTINGS|map(attribute=0)|list + SETTINGS|map(attribute=2)|sum(start=[]) %}
@@ -164,7 +164,7 @@
       {% if after_restore and request.endpoint != 'restore.restored' %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>Emails, alerts and tickets are paused since a backup was restored.</strong>
         {% if current_user.role == 'admin' %}Nothing goes to clients until you finish the list.{% else %}An Administrator turns them back on.{% endif %}</span>{% if current_user.role == 'admin' %}<a class="btn sm" href="{{ url_for('restore.restored') }}">Look things over</a>{% endif %}</div>{% endif %}
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
-        Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}
+        Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span>{% if can_open('system.status') %}<a class="btn sm" href="{{ url_for('system.status') }}">System status</a>{% endif %}</div>{% endif %}
       {% for e in expiring_certificates %}<div class="callout {{ e.tone }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ e.headline }}</strong>
         {{ e.consequence }}</span>{% if e.kind == 'mail' %}<a class="btn sm" href="{{ url_for('email.settings') }}">Renew it</a>{% elif e.kind == 'sign_in' %}<a class="btn sm" href="{{ url_for('sso.settings_page') }}">{{ 'Finish replacing it' if e.replacing else 'Replace it' }}</a>{% elif e.replacing %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Finish replacing it</a>{% else %}<a class="btn sm" href="{{ url_for('admin.connections') }}#conn-{{ e.id }}">Replace it</a>{% endif %}</div>{% endfor %}
       {#- Settings pages open like a client's pages: the heading, the four areas as tabs, and the open

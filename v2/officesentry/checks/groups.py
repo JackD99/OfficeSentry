@@ -6,7 +6,7 @@ from datetime import datetime
 
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
-from .base import Finding, _unavailable, rule
+from .base import Finding, _absent, _unavailable, rule
 
 
 def m365_groups(snap: TenantSnapshot) -> list[dict] | None:
@@ -65,7 +65,7 @@ def ownerless_groups(snap: TenantSnapshot, now: datetime):
     if groups is None:
         return _unavailable("Group data hasn't been collected yet")
     if not groups:
-        return _unavailable("The tenant has no teams or Microsoft 365 groups")
+        return _absent("The tenant has no teams or Microsoft 365 groups")
     checked = [g for g in groups if g.get("examined")]
     if not checked:
         return _unavailable("Owners of teams and groups couldn't be read")
@@ -105,7 +105,7 @@ def guest_owners(snap: TenantSnapshot, now: datetime):
     if groups is None:
         return _unavailable("Group data hasn't been collected yet")
     if not groups:
-        return _unavailable("The tenant has no teams or Microsoft 365 groups")
+        return _absent("The tenant has no teams or Microsoft 365 groups")
     checked = [g for g in groups if g.get("examined")]
     if not checked:
         return _unavailable("Owners of teams and groups couldn't be read")

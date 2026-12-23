@@ -171,7 +171,9 @@ def _inside(skus, users, by_sku) -> Section:
         if not features or not capabilities.working_sku(sku):
             continue  # add-ons and free products that bring none of the features Office Sentry reports on
         name = sku_name(sku.get("skuPartNumber"))
-        rows.append((name.lower(), [name, working_units(sku), held.get(sku_id, 0), features]))
+        rows.append(
+            (name.lower(), [name, working_units(sku), held.get(sku_id, 0) if users is not None else "", features])
+        )
     for _, row in sorted(rows):
         section.add(row)
     return section

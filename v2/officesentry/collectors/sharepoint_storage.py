@@ -7,8 +7,10 @@ reads SharePoint's own storage metrics for each file and folder:
 * ``SMTotalFileStreamSize``: the current version only
 * ``SMTotalFileCount``: files in a folder, at any depth
 
-so older versions are ``SMTotalSize - SMTotalFileStreamSize``. Each site's
-default drive gives its quota and recycle bin size. OneDrives don't count
+so older versions are ``SMTotalSize - SMTotalFileStreamSize``, except where that can't
+be right (``split_versions``). Each site's default drive gives its quota and recycle bin
+size. Sites Microsoft keeps for itself aren't walked: only what they use is kept, as it
+counts towards the total. OneDrives don't count
 towards the tenant's SharePoint storage; they're only walked when nearly full.
 
 Only totals per site and library and the largest few hundred files, folders
@@ -25,8 +27,9 @@ from urllib.parse import unquote, urlparse
 from ..graph import GraphError, PermissionMissing
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..usage_sites import finder
 from .base import Collector, RunContext, register
-from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, refused
+from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, refused
 
 ITEM_FIELDS = "FileLeafRef,FileRef,FSObjType,SMTotalSize,SMTotalFileStreamSize,SMTotalFileCount,_UIVersionString"
 ITEM_PARAMS = {
@@ -70,6 +73,20 @@ def _int(value) -> int:
 def version_number(value) -> int:
     """``_UIVersionString`` "512.0" -> 512. Minor (draft) versions count with their major."""
     return _int(str(value or "0").split(".", 1)[0])
+
+
+def split_versions(total: int, stream: int, version) -> tuple[int | None, int | None]:
+    """A file's current size and its older versions' (``total`` is both). ``stream`` is what SharePoint says the
+    current version takes, which can be 0, or less than the file for no reason it gives:
+
+    * a file with one version has no older ones, whatever ``stream`` says
+    * a file with more, whose current version supposedly takes nothing, is (None, None): it isn't known
+    """
+    if str(version or "").strip() in ("1.0", "0.1"):
+        return total, 0
+    if total and stream <= 0:
+        return None, None
+    return min(stream, total), max(total - stream, 0)
 
 
 def _who(identity: dict | None) -> str | None:
@@ -146,6 +163,8 @@ class _Scan:
             "folders": 0,
             "total": 0,
             "current": 0,
+            "versions": 0,
+            "unsplit": 0,  # files with older versions, where SharePoint doesn't say how much of them those are
             "staleFiles": 0,
             "staleBytes": 0,
             "maxVersion": 0,
@@ -174,15 +193,16 @@ class _Scan:
                     continue
                 self.folders.add(total, {**base, "files": _int(f.get("SMTotalFileCount")), "depth": rel.count("/") + 1})
                 continue
-            current = (
-                min(_int(f.get("SMTotalFileStreamSize")), total) if total else _int(f.get("SMTotalFileStreamSize"))
-            )
-            total = max(total, current)
+            stream = _int(f.get("SMTotalFileStreamSize"))
+            total = total or stream
+            current, versions = split_versions(total, stream, f.get("_UIVersionString"))
             version = version_number(f.get("_UIVersionString"))
-            row = {**base, "total": total, "current": current, "versions": total - current, "version": version}
+            row = {**base, "total": total, "current": current, "versions": versions, "version": version}
             lib["files"] += 1
             lib["total"] += total
-            lib["current"] += current
+            lib["current"] += current or 0
+            lib["versions"] += versions or 0
+            lib["unsplit"] += total if current is None else 0
             lib["maxVersion"] = max(lib["maxVersion"], version)
             if modified and (lib["lastModified"] is None or modified > lib["lastModified"]):
                 lib["lastModified"] = modified
@@ -194,10 +214,9 @@ class _Scan:
                 self.onedrive.add(total, row)
                 continue
             self.largest.add(total, row)
-            self.versions.add(total - current, row)
+            self.versions.add(versions or 0, row)
             if stale:
                 self.stale.add(total, row)
-        lib["versions"] = lib["total"] - lib["current"]
         if result.truncated:
             ctx.warn(f"Stopped reading {lst.get('webUrl')} after {result.pages} pages; its totals are partial")
             ctx.truncated = True
@@ -233,6 +252,7 @@ class SharePointStorage(Collector):
         team_sites = [
             s for s in sites if not s.get("isPersonalSite") and "-my.sharepoint." not in (s.get("webUrl") or "")
         ]
+        usage = finder(TenantSnapshot(ctx.conn, ctx.tenant))
         site_rows, libraries, recycle_candidates, skipped = [], [], [], 0
         for site in team_sites[:MAX_SITES]:
             name = site.get("displayName") or site.get("webUrl")
@@ -241,8 +261,9 @@ class SharePointStorage(Collector):
                 drive = ctx.graph.get(f"/sites/{site['id']}/drive", {"$select": "id,quota"})
             except GraphError:
                 drive = None  # some system sites have no default library
+            system = is_system_site(site.get("webUrl"), usage(site["id"], site.get("webUrl")).get("template"))
             try:
-                lists = ctx.graph.get_all(f"/sites/{site['id']}/lists", LIST_PARAMS).items
+                lists = [] if system else ctx.graph.get_all(f"/sites/{site['id']}/lists", LIST_PARAMS).items
             except GraphError as exc:
                 skipped += 1
                 ctx.log(f"Couldn't list libraries of {site.get('webUrl')}: {exc.message}", "warning")
@@ -259,11 +280,13 @@ class SharePointStorage(Collector):
             row = {
                 **where,
                 "url": site.get("webUrl"),
+                "system": system,
                 **q,
                 "files": sum(x["files"] for x in libs),
                 "total": sum(x["total"] for x in libs),
                 "current": sum(x["current"] for x in libs if not x["preservationHold"]),
                 "versions": sum(x["versions"] for x in libs if not x["preservationHold"]),
+                "unsplit": sum(x["unsplit"] for x in libs if not x["preservationHold"]),
                 "preservationHold": sum(x["total"] for x in libs if x["preservationHold"]),
                 "staleBytes": sum(x["staleBytes"] for x in libs),
                 "libraries": len(libs),
@@ -271,7 +294,7 @@ class SharePointStorage(Collector):
                 "lastModified": max((x["lastModified"] for x in libs if x["lastModified"]), default=None),
             }
             site_rows.append((site["id"], row))
-            if q["recycleBin"]:
+            if q["recycleBin"] and not system:
                 recycle_candidates.append((q["recycleBin"], site))
         if scan.out_of_pages:
             ctx.warn(f"Stopped after reading {MAX_PAGES:,} pages of files; later sites aren't fully counted")
@@ -305,7 +328,7 @@ class SharePointStorage(Collector):
                     "status",
                     {
                         "available": True,
-                        "sites": len(site_rows),
+                        "sites": sum(not r["system"] for _, r in site_rows),
                         "libraries": len(libraries),
                         "pages": scan.pages,
                         "files": sum(x["files"] for x in libraries if not x["personal"]),
@@ -318,6 +341,7 @@ class SharePointStorage(Collector):
 
         rows = [r for _, r in site_rows]
         ctx.metric("sharepoint.storage.used_bytes", sum(r["used"] for r in rows))
+        rows = [r for r in rows if not r["system"]]  # the report's own figures leave Microsoft's sites out
         ctx.metric("sharepoint.storage.versions_bytes", sum(r["versions"] for r in rows))
         ctx.metric("sharepoint.storage.recycle_bin_bytes", sum(r["recycleBin"] for r in rows))
         ctx.metric("sharepoint.storage.stale_bytes", sum(r["staleBytes"] for r in rows))

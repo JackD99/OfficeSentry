@@ -154,11 +154,12 @@ ACCESS = Theme(
             "CC6.8",
             "Malicious software prevented or detected",
             "Unauthorised or malicious software is prevented or detected on managed devices.",
-            rules=("device_compliance", "intune_enrolled"),
             topic="anti_malware",
+            support=("malware_file_filter", "intune_enrolled", "intune_compliance_coverage"),
             report="devices",
             figures=figures_devices,
-            scope="Intune shows devices are managed and compliant; describe the anti-malware product.",
+            scope="Microsoft 365 shows whether mail is filtered and devices are managed, not whether each one runs "
+            "malware protection; describe the anti-malware product.",
         ),
     ),
 )
@@ -219,7 +220,8 @@ OPERATIONS = Theme(
             "Change management",
             "Changes to infrastructure, data and software are authorised, tested and approved; tenant settings that "
             "let users make their own changes are locked down.",
-            rules=("app_registration", "tenant_creation", "group_creation"),
+            rules=("app_registration", "tenant_creation"),
+            licensed=("group_creation",),
             topic="change_management",
             report="tenant-settings",
             scope="Microsoft 365 shows the tenant settings; describe the change process.",

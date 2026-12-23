@@ -65,7 +65,7 @@ def site_row(r: dict) -> dict:
         "pageViews": _int(r.get("pageViewCount")),
         "storageUsed": _int(r.get("storageUsedInBytes")),
         "storageAllocated": _int(r.get("storageAllocatedInBytes")),
-        "externalSharing": bool(r.get("externalSharing")),
+        "externalSharing": None if r.get("externalSharing") is None else bool(r["externalSharing"]),
         "anyoneLinks": _int(r.get("anonymousLinkCount")),
         "companyLinks": _int(r.get("companyLinkCount")),
         "guestLinks": _int(r.get("secureLinkForGuestCount")),
@@ -187,6 +187,15 @@ TIME_BUDGET = timedelta(hours=2)
 # kept as a ``drive_cursor`` object) and re-reads the permissions of changed items only; the rest keep last
 # night's answer. Every library is walked whole again after this long, so nothing drifts for good.
 FULL_SCAN_DAYS = 30
+# How items are read, kept on each library's cursor: a library last read another way is walked whole again. 2 (2.9)
+# leaves out what only inherits its permissions, and reads what has its own inside a shared folder.
+SCAN_VERSION = 2
+# Asked of the change feed: say an item is shared only when it has permissions of its own (or is the library's
+# top), instead of on everything inside a shared site or folder too. An empty ``shared`` means its own, no links.
+HIERARCHY = {"Prefer": "hierarchicalsharing"}
+# If this many items in a row inside shared folders turn out only to inherit, the library doesn't do as asked, and
+# the rest inside shared folders aren't looked up one by one.
+NESTED_TRIES = 50
 MAX_STORED_ITEMS = 20000  # shared files and folders kept per tenant; the ones shared furthest come first
 clock = time.monotonic
 SCOPES = {
@@ -239,6 +248,40 @@ def _can(roles: list, link: dict | None) -> str:
     return ROLE_WORDS["write"] if "write" in roles else ROLE_WORDS["read"]
 
 
+def _grant_key(p: dict) -> tuple | None:
+    """What makes two permissions the same grant: the link, or who has which roles."""
+    if isinstance(link := p.get("link"), dict):
+        return ("link", p.get("id") or link.get("webUrl"))
+    identity = p.get("grantedToV2") if isinstance(p.get("grantedToV2"), dict) else {}
+    for part in ("siteUser", "siteGroup", "group", "user"):
+        if isinstance(who := identity.get(part), dict):
+            name = next((who[k] for k in ("loginName", "id", "email", "displayName") if who.get(k)), "")
+            roles = tuple(sorted(r for r in p.get("roles") or [] if isinstance(r, str)))
+            return ("grant", str(name).lower(), roles)
+    return None
+
+
+def _grant_keys(perms: list[dict]) -> set[tuple]:
+    return {key for p in perms if (key := _grant_key(p))}
+
+
+def own_permissions(perms: list[dict], above: set[tuple] | None = None) -> list[dict]:
+    """The permissions an item has of its own, leaving out what it only inherits.
+
+    Microsoft's reference says SharePoint doesn't give ``inheritedFrom``, but it does send it, empty, on what's
+    inherited, so its being there at all is what counts. That's not enough: sharing a file copies its site's
+    groups to it, and from then on they don't say they're inherited. So ``above`` is what the library (or the
+    shared folder the item is in) grants, as ``_grant_keys``: while the item still grants all of that, the same
+    grants on the item aren't its own either. An item that has lost some of them was given permissions of its
+    own, so what's left all counts. Grants with no roles don't matter to that: they open nothing (Limited Access,
+    left on a library because something inside it is shared). None: not known, so only Microsoft's word is used.
+    """
+    own = [p for p in perms if p.get("inheritedFrom") is None]
+    if above and {k for k in above if k[0] == "grant" and k[2]} <= _grant_keys(perms):
+        own = [p for p in own if _grant_key(p) not in above]
+    return own
+
+
 def describe_permissions(perms: list[dict], domains: set[str], now: datetime | None = None) -> dict:
     """Reduce an item's own (not inherited) permissions to what matters for exposure, and list each grant.
 
@@ -249,7 +292,7 @@ def describe_permissions(perms: list[dict], domains: set[str], now: datetime | N
     """
     links, people, grants = [], [], []
     for p in perms:
-        if p.get("inheritedFrom"):
+        if p.get("inheritedFrom") is not None:  # there but empty is inherited too (``own_permissions``)
             continue
         roles = [r for r in p.get("roles") or [] if r != "owner"] if isinstance(p.get("roles"), list) else []
         link = p.get("link") if isinstance(p.get("link"), dict) else None
@@ -504,9 +547,14 @@ class SharedFiles(Collector):
             if stopped:
                 break
             cursor = cursors.get(drive["id"])
-            incremental = bool(cursor and cursor.get("deltaLink") and (cursor.get("fullScanAt") or "") > rescan_before)
+            incremental = bool(
+                cursor
+                and cursor.get("deltaLink")
+                and cursor.get("scan") == SCAN_VERSION
+                and (cursor.get("fullScanAt") or "") > rescan_before
+            )
             try:
-                scan = self._scan_drive(ctx, drive, budget, domains, last_items, cursor if incremental else None)
+                scan = self._scan_drive(ctx, drive, budget, domains, last_items, cursor, incremental)
             except GraphError as exc:
                 skipped_drives += 1
                 ctx.log(f"Skipped {drive['webUrl'] or drive['id']}: {exc.message}", "warning")
@@ -527,7 +575,7 @@ class SharedFiles(Collector):
             scanned_drives += 1
         left = drives[scanned_drives + skipped_drives :]
         next_drive = left[0]["id"] if left else None
-        carried = 0
+        carried = outdated = 0
         if left:
             # Those libraries keep what the last scan found, so a report doesn't lose its rows for a night.
             left_ids = {d["id"] for d in left}
@@ -536,6 +584,7 @@ class SharedFiles(Collector):
                     stored.append((item_id, item))
                     carried += 1
             for d in left:
+                outdated += bool(d["id"] in cursors and cursors[d["id"]].get("scan") != SCAN_VERSION)
                 if d["id"] in cursors:
                     new_cursors.append((d["id"], {k: v for k, v in cursors[d["id"]].items() if k[0] != "_"}))
             ctx.warn(
@@ -570,6 +619,7 @@ class SharedFiles(Collector):
                         "changed": changed,
                         "next_drive": next_drive,
                         "carried": carried,
+                        "outdated": outdated,  # libraries still holding what an earlier version read
                         "at": self.now,
                     },
                 )
@@ -589,26 +639,50 @@ class SharedFiles(Collector):
         ctx.metric("sharing.external_people", len({p for r in rows for p in r["externalPeople"]}))
 
     def _scan_drive(
-        self, ctx: RunContext, drive: dict, budget: Budget, domains: set[str], last_items: dict, cursor: dict | None
+        self,
+        ctx: RunContext,
+        drive: dict,
+        budget: Budget,
+        domains: set[str],
+        last_items: dict,
+        cursor: dict | None,
+        incremental: bool,
     ) -> _DriveScan:
-        """Walk one library: whole (``cursor`` None), or only what changed since its delta link."""
+        """Walk one library: whole, or (``incremental``) only what changed since its delta link."""
         scan = _DriveScan()
         prefix = drive["id"] + ":"
         mine = {k: v for k, v in last_items.items() if k.startswith(prefix)}
         pages = min(MAX_PAGES_PER_DRIVE, MAX_PAGES - budget.pages)
         result = None
-        if cursor:
+        # What's found on a library's first read was shared some time before, not when it was seen: only what
+        # turns up after that is dated by when it was first seen.
+        read_before = bool(cursor and cursor.get("scan") == SCAN_VERSION)
+        first_read = (
+            None if read_before else min((v["firstSeen"] for v in mine.values() if v.get("firstSeen")), default="")
+        )
+
+        def first_seen(key: str) -> str | None:
+            if key in mine:
+                seen = mine[key].get("firstSeen")
+                return None if seen == first_read else seen  # an earlier version dated the first read's too
+            return self.now if read_before else None
+
+        if incremental:
             try:
-                result = ctx.graph.get_all(cursor["deltaLink"], max_pages=pages, stop=budget.over)
+                result = ctx.graph.get_all(cursor["deltaLink"], headers=HIERARCHY, max_pages=pages, stop=budget.over)
             except GraphError as exc:
                 if exc.status != 410:  # 410 Gone: the token expired, so walk the library whole again
                     raise
                 ctx.log(f"Change tracking for {drive['webUrl'] or drive['id']} expired; scanning it whole")
-                cursor = None
-        if cursor is None:
+                incremental = False
+        if not incremental:
             scan.full = True
             result = ctx.graph.get_all(
-                f"/drives/{drive['id']}/root/delta", {"$select": ITEM_FIELDS}, max_pages=pages, stop=budget.over
+                f"/drives/{drive['id']}/root/delta",
+                {"$select": ITEM_FIELDS},
+                headers=HIERARCHY,
+                max_pages=pages,
+                stop=budget.over,
             )
         budget.pages += result.pages
         if result.truncated:
@@ -618,22 +692,35 @@ class SharedFiles(Collector):
         items = [i for i in result.items if "deleted" not in i and "root" not in i]
         scan.items = len(items)
         gone = {prefix + i["id"] for i in result.items if "deleted" in i}
-        shared_ids = {i["id"] for i in items if i.get("shared") is not None}
+        by_id = {i["id"]: i for i in items}
+        # Listed twice: the last one counts. One listed before is read again even if it doesn't say it's shared any
+        # more, because the feed only promises to say so when the sharing itself changed.
+        candidates = {i["id"]: i for i in items if i.get("shared") is not None or prefix + i["id"] in mine}
+        shared_ids = set(candidates)
         if not scan.full:
-            # Unchanged items keep last night's answer; the shared folders among them still shelter their
-            # changed children from a lookup of their own.
-            unchanged = {
-                k: v for k, v in mine.items() if k not in gone and k[len(prefix) :] not in {i["id"] for i in items}
-            }
+            # Unchanged items keep last night's answer.
+            unchanged = {k: v for k, v in mine.items() if k not in gone and k[len(prefix) :] not in by_id}
             shared_ids |= {k[len(prefix) :] for k in unchanged}
             scan.found.extend(unchanged.items())
             scan.kept = len(unchanged)
-        # Children of a shared folder report the folder's sharing too. Read
-        # permissions only at the top of each shared branch.
-        tops = [
-            i for i in items if i["id"] in shared_ids and (i.get("parentReference") or {}).get("id") not in shared_ids
-        ]
-        for item in tops:
+
+        def parents(item: dict) -> list[str]:
+            """The folders an item is in, nearest first, as far as this read listed them."""
+            out: list[str] = []
+            while item is not None and (up := (item.get("parentReference") or {}).get("id")) and up not in out:
+                out.append(up)
+                item = by_id.get(up)
+            return out
+
+        library = self._library_grants(ctx, drive, budget) if candidates else None
+        granted: dict[str, set[tuple]] = {}  # what each item read so far grants
+        only_inherit = 0  # items in a row, inside shared folders, with nothing of their own
+        # Folders before what's in them, so what a file inherits from its folder is known.
+        for _, item in sorted(((len(parents(i)), i) for i in candidates.values()), key=lambda pair: pair[0]):
+            above = parents(item)
+            nested = any(p in shared_ids for p in above)
+            if nested and only_inherit >= NESTED_TRIES:
+                continue
             if budget.no_lookups():
                 scan.complete = False
                 break
@@ -645,9 +732,17 @@ class SharedFiles(Collector):
             except GraphError as exc:
                 ctx.log(f"Couldn't read sharing for {item.get('webUrl')}: {exc.message}", "warning")
                 continue
-            info = describe_permissions(perms, domains, self.now_dt)
+            granted[item["id"]] = _grant_keys(perms)
+            inherited = next((granted[p] for p in above if p in granted), library)
+            info = describe_permissions(own_permissions(perms, inherited), domains, self.now_dt)
             if not info["grants"]:
+                only_inherit += nested
+                if only_inherit == NESTED_TRIES:
+                    ctx.log(
+                        f"Skipped the rest inside shared folders of {drive['webUrl'] or drive['id']}: they only inherit"
+                    )
                 continue
+            only_inherit = 0
             key = prefix + item["id"]
             by, at = _shared_by(item)
             scan.found.append(
@@ -667,7 +762,7 @@ class SharedFiles(Collector):
                         "owner": drive["owner"],
                         "sharedBy": by,
                         "sharedAt": at,
-                        "firstSeen": (mine.get(key) or {}).get("firstSeen") or self.now,
+                        "firstSeen": first_seen(key),
                         **info,
                     },
                 )
@@ -675,10 +770,24 @@ class SharedFiles(Collector):
         if scan.complete and result.delta_link:
             scan.cursor = {
                 "deltaLink": result.delta_link,
-                "fullScanAt": self.now if scan.full else cursor.get("fullScanAt") or self.now,
+                "fullScanAt": self.now if scan.full else (cursor or {}).get("fullScanAt") or self.now,
                 "checkedAt": self.now,
+                "scan": SCAN_VERSION,
             }
         return scan
+
+    @staticmethod
+    def _library_grants(ctx: RunContext, drive: dict, budget: Budget) -> set[tuple] | None:
+        """What a library itself grants, which everything in it inherits; None when that can't be read."""
+        if budget.no_lookups():
+            return None
+        budget.lookups += 1
+        try:
+            perms = ctx.graph.get_all(f"/drives/{drive['id']}/root/permissions", {"$select": PERMISSION_FIELDS}).items
+        except GraphError as exc:
+            ctx.log(f"Couldn't read who {drive['webUrl'] or drive['id']} is shared with: {exc.message}", "warning")
+            return None
+        return _grant_keys(perms)
 
     def _drives(self, ctx: RunContext, catalog: Lookups) -> list[dict]:
         """Every document library and OneDrive, de-duplicated by drive ID."""

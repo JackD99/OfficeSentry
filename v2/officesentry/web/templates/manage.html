@@ -109,7 +109,7 @@
 
     {% if assistants %}
     <section class="card" id="assistants">
-      <div class="card-head"><h2>AI assistants</h2>{% if can_open('api_pages.settings') %}<a class="small" href="{{ url_for('api_pages.settings') }}">All clients</a>{% endif %}</div>
+      <div class="card-head"><h2>AI assistants</h2>{% if can_open('assistant_pages.settings') %}<a class="small" href="{{ url_for('assistant_pages.settings') }}#clients">All clients</a>{% endif %}</div>
       <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
         {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
         {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>

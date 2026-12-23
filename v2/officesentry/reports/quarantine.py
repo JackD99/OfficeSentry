@@ -207,7 +207,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.chart, out.chart_title = _chart(by_day, now)
     risky = sum(f == "high" for f in waiting.flags)
     chosen = released.flagged
-    known = Rows(PEOPLE)
+    targets = Rows(PEOPLE, some=("Threats",))
     out.tiles = [
         Tile(
             WAITING,
@@ -224,7 +224,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             Rows(BY_KIND, {"Kind": [KIND_NAMES[k] for k in THREATS]}),
             metric_trend(snap, "quarantine.threats", now),
         ),
-        Tile("People targeted", sum(r[1] > 0 for r in rows), "Sent phishing or malware", None, known),
+        Tile("People targeted", sum(r[1] > 0 for r in rows), "Sent phishing or malware", None, targets),
         Tile(
             "Threats released",
             chosen if read else "Not read",

@@ -15,6 +15,10 @@ Nothing else needs to change::
 slots in between. ``keywords`` are words people search the library for that
 aren't in the title or description, and ``uses`` adds it to jobs in
 ``library.USES``. A builder's module must be imported in ``reports/__init__.py``.
+
+``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
+Not everyone who opens it can open all of those, so its builder asks ``report.may_use(key)`` before it uses
+anything that report shows (``data_reports.build``).
 """
 
 from __future__ import annotations
@@ -84,6 +88,7 @@ class Declaration:
     # An add-on's report: (conn, tenant or None) -> whether it's there for that tenant (or, without one, at all).
     # None for every other report, which is always there.
     shown: Callable | None = None
+    draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
 
 
 @dataclass
@@ -111,6 +116,7 @@ def report(
     uses: tuple[str, ...] = (),
     keywords: str = "",
     shown: Callable | None = None,
+    draws_on: tuple[str, ...] = (),
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -120,7 +126,17 @@ def report(
         if key in DECLARED:
             raise ValueError(f"Report {key!r} is declared twice")
         DECLARED[key] = Declaration(
-            key, title, description, tuple(collectors), builder, group, order, tuple(uses), keywords, shown
+            key,
+            title,
+            description,
+            tuple(collectors),
+            builder,
+            group,
+            order,
+            tuple(uses),
+            keywords,
+            shown,
+            tuple(draws_on),
         )
         _rebuild()
         return builder

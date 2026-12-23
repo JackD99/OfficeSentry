@@ -69,10 +69,11 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict
     they have no password. That counts on this browser for ``sso.CONFIRM_MINUTES``.
 
     ``what`` finishes "Confirm it's you to ..." on the page that asks. That page carries the form they sent and
-    sends it again with the answer, so nothing typed is lost. ``again`` names the fields it asks for once more
-    instead (and what to call them), because a page never sends a secret back. ``when`` limits it to some of the
-    view's posts. Goes under ``needs`` or ``login_required``. ``tests/test_confirm_first.py`` lists every POST route
-    without it, and why."""
+    sends it again with the answer, so nothing typed is lost. That includes a new password or secret somebody has
+    just typed: the page goes only to the browser that sent it and is never stored (``no-store``). ``again`` names
+    fields it asks for once more instead, and what to call them. ``when`` limits it to some of the view's posts.
+    Goes under ``needs`` or ``login_required``. ``tests/test_confirm_first.py`` lists every POST route without it,
+    and why."""
 
     def decorator(view):
         @wraps(view)

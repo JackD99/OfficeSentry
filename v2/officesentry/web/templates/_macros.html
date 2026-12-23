@@ -92,7 +92,7 @@
 {%- endmacro %}
 
 {% macro sev_counts(counts, levels=('critical', 'high', 'medium', 'low')) -%}
-<span class="sevbar" role="img" aria-label="{% for s in levels %}{{ counts[s] }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for s in levels %}<span class="sev sev-{{ s }}{{ ' zero' if not counts[s] }}" title="{{ counts[s] }} {{ s }}">{{ counts[s] }}</span>{% endfor %}</span>
+<span class="sevbar" role="img" aria-label="{% for s in levels %}{{ counts.get(s, 'unknown') }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for s in levels %}<span class="sev sev-{{ s }}{{ ' zero' if not counts.get(s) }}" title="{{ counts.get(s, 'unknown') }} {{ s }}">{{ counts.get(s, '–') }}</span>{% endfor %}</span>
 {%- endmacro %}
 
 {# Key for the sev_counts bubbles, shown once above a table of them. #}
@@ -112,7 +112,7 @@
   <svg class="sev-split-bar" width="100%" height="10" aria-hidden="true" focusable="false">
     {%- for s in levels if counts.get(s) %}{% set w = [100 * counts[s] / ns.total, 2]|max %}<rect class="{{ s }}" x="{{ '%.2f'|format(ns.x) }}%" y="0" width="{{ '%.2f'|format(w) }}%" height="10"/>{% set ns.x = ns.x + w %}{% endfor -%}
   </svg>
-  <p class="sev-split-key">{% for s in levels %}<span{% if not counts.get(s) %} class="zero"{% endif %}><i class="sw sev-{{ s }}"></i>{{ counts.get(s) or 0 }} {{ s }}</span>{% endfor %}</p>
+  <p class="sev-split-key">{% for s in levels %}<span{% if not counts.get(s) %} class="zero"{% endif %}><i class="sw sev-{{ s }}"></i>{{ counts.get(s, '–') }} {{ s }}</span>{% endfor %}</p>
 </div>
 {%- endif %}
 {%- endmacro %}
@@ -210,8 +210,9 @@
   {% if can('users.manage') %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
   {% if can('clients.manage', tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
-  {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it. -#}
-  {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id), audit_addon_state(tenant.id))) %}{% endif %}
+  {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it: nothing
+      is read while the client is archived or cut off, so then it says nothing. -#}
+  {% if audit_addon_on() and can('clients.manage', tid) %}{% set addon_page = ('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id)) %}{% set _ = pages.append(addon_page if tenant.archived_at else addon_page + (audit_addon_state(tenant.id),)) %}{% endif %}
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
@@ -224,7 +225,7 @@
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report
     does under its picker. -#}
-{% if back %}<div class="crumbs"><a href="{{ back[1] }}">&larr; {{ back[0] }}</a></div>{% endif %}
+{% if back and can_open(back[1]) %}<div class="crumbs"><a href="{{ back[1] }}">&larr; {{ back[0] }}</a></div>{% endif %}
 {% if title %}<h2 class="section-title page-title">{{ title }}</h2>{% endif %}
 {%- endmacro %}
 
@@ -239,15 +240,25 @@
 
 {# One "Download" control for a page's formats. links: [(label, href, title)]; only the ones the person
    opens are drawn (can_open), and nothing when that's none of them. A link without a title gets its
-   format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way. #}
+   format's usual one (DOWNLOAD_TIPS), so every page explains its formats the same way.
+   On a phone more than one is a Download menu, a line each, saying what it covers (shared.css). #}
 {% set DOWNLOAD_TIPS = {'PDF': 'This page as a PDF', 'XLSX': 'This page as a spreadsheet', 'CSV': 'This table as CSV'} %}
 {% macro downloads(links, label='Download') -%}
 {%- set shown = [] %}{% for link in links if link[1].startswith('#') or can_open(link[1]) %}{% set _ = shown.append(link) %}{% endfor %}
 {%- if shown %}
-<div class="downloads" role="group" aria-label="{{ label }}">
+<div class="downloads{{ ' downloads-wide' if shown|length > 1 }}" role="group" aria-label="{{ label }}">
   <span class="downloads-label">{{ icon('download') }}<span>{{ label }}</span></span>
-  {% for label, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(label, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"{% if title %} title="{{ title }}"{% endif %}>{{ format }}</a>{% endfor %}
 </div>
+{% if shown|length > 1 %}
+<details class="menu downloads-menu">
+  <summary class="btn sm">{{ icon('download') }} {{ label }}{{ icon('chevron', 'chev') }}</summary>
+  <div class="menu-panel">
+    {% for format, href, title in shown %}{% set title = title or DOWNLOAD_TIPS.get(format, '') %}<a href="{{ href }}"><strong>{{ format }}</strong>{% if title %}<span>{{ title }}</span>{% endif %}</a>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
 {%- endif %}
 {%- endmacro %}
 
@@ -267,6 +278,7 @@
 {% set custom = custom_reports(tenant.id) if staff else [] %}
 {% set mine = my_views(tenant.id) %}
 {% set favs = favourite_reports(tenant.id) %}
+{% set recents = recent_reports(tenant.id, tenant.name, current) %}
 {% if current == 'designs' or current.startswith('design:') %}{% set here.area = 'Custom reports' %}{% endif %}
 <nav class="report-menu" aria-label="Reports">
   <a class="skip-picker" href="#report">Skip to the report</a>
@@ -284,6 +296,15 @@
           <p class="picker-label" id="picker-favourites">Your favourites</p>
           <ul aria-labelledby="picker-favourites">
             {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}">{{ e.title }}</a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% if recents %}
+        <div class="report-group lead">
+          <p class="picker-label" id="picker-recent">Recently viewed</p>
+          <ul aria-labelledby="picker-recent">
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else _picker_href(tenant, r, on) }}" title="{{ r.description }}">{{ r.title }}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -327,6 +348,7 @@
   <label for="report-key">Report</label>
   <select id="report-key" name="key">
     {% if favs %}<optgroup label="Your favourites">{% for e in favs %}<option value="{{ e.key }}">{{ e.title }}</option>{% endfor %}</optgroup>{% endif %}
+    {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}</option>{% endfor %}</optgroup>{% endif %}
     {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}</option>{% endfor %}</optgroup>
     {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
     {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}
@@ -345,6 +367,7 @@
 {% set custom = custom_reports(tenant.id) if staff else [] %}
 {% set mine = my_views(tenant.id) %}
 {% set favs = favourite_reports(tenant.id) %}
+{% set recents = recent_reports(tenant.id, tenant.name) %}
 {% set projects = can('projects.view', tenant.id) %}
 {% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
 <p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
@@ -361,12 +384,18 @@
     {% endif %}
   </div>
   {% endif %}
-  {% if staff or mine or favs %}
+  {% if staff or mine or favs or recents %}
   <div class="report-own">
     {% if favs %}
     <div class="report-group">
       <h3>Your favourites</h3>
       <div class="opts">{% for e in favs %}<a class="opt" href="{{ _picker_href(tenant, e, none) }}" data-name="{{ e.search }} favourite" title="{{ e.description }}">{{ e.title }}</a>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if recents %}
+    <div class="report-group">
+      <h3>Recently viewed</h3>
+      <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }} recent" title="{{ r.description }}">{{ r.title }}</a>{% endfor %}</div>
     </div>
     {% endif %}
     {% if staff %}

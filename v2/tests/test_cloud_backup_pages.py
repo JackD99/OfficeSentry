@@ -68,6 +68,8 @@ def test_connecting_saves_what_was_typed_and_has_the_worker_check_it(form, clien
 
 
 def test_the_page_comes_back_without_the_secret_when_somethings_wrong(form, client, db):
+    right = form["recovery_public"]
+    mistyped = right[:-1] + ("p" if right.endswith("q") else "q")
     for changes, says in (
         ({"endpoint": "http://storage.example"}, "starts with https://"),
         ({"endpoint": "https://storage.example/bucket"}, "Use only the server"),
@@ -75,7 +77,7 @@ def test_the_page_comes_back_without_the_secret_when_somethings_wrong(form, clie
         ({"key_id": "a b"}, "Enter the key ID"),
         ({"secret": ""}, "Enter the secret key"),
         ({"recovery_public": ""}, "It starts with age1"),
-        ({"recovery_public": form["recovery_public"][:-1] + "q"}, "typing mistake"),
+        ({"recovery_public": mistyped}, "typing mistake"),
     ):
         answer = _connect(client, form, **changes)
         text = answer.get_data(as_text=True)
@@ -167,6 +169,20 @@ def test_turning_it_off_forgets_the_storage_key(form, client, db):
     assert cloud_backups.destination(db) is None and _actions(db)[-1] == "backup_cloud_disconnected"
     assert client.post("/admin/backups/cloud/check").status_code == 404
     assert client.get("/admin/backups/recovery-key").status_code == 404
+
+
+@pytest.mark.parametrize("design", ["compare", "previous"])
+def test_the_pages_open_in_both_layouts_for_someone_who_confirmed_long_ago(form, client, db, asking, design):  # noqa: F811
+    _connect(client, form)  # from the portal that doesn't ask
+    browser = asking.test_client()
+    login(browser, "admin")
+    browser.post("/account/appearance", data={"theme": "light", "accent": "ink", "design": design})
+    db.execute("UPDATE sessions SET confirmed_at = '2020-01-01T00:00:00Z'")
+    for path in ("", "/cloud", "/recovery-key"):
+        page = browser.get(f"/admin/backups{path}")
+        assert page.status_code == 200 and "<h1>Settings</h1>" in page.text, path
+        assert f'data-design="{design}"' in page.text
+    assert 'name="confirm_password"' in browser.get("/admin/backups/cloud").text
 
 
 def test_every_change_is_confirmed_with_the_password_first(form, client, db, asking):  # noqa: F811

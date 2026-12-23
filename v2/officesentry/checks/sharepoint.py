@@ -10,7 +10,7 @@ from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
-from .base import Finding, _unavailable, rule
+from .base import Finding, _absent, _unavailable, rule
 
 
 def _where(item: dict) -> str:
@@ -53,7 +53,7 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
     if usage is None:
         return _unavailable("SharePoint usage hasn't been collected yet")
     if not usage.get("available"):
-        return _unavailable("The tenant has no SharePoint licence")
+        return _absent("The tenant has no SharePoint licence")
     sites = [s for s in snap.objects("sharepoint_usage", "site") or [] if s.get("anyoneLinks") and not s.get("deleted")]
     findings = [
         Finding(
@@ -121,11 +121,9 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     if status is None:
         return _unavailable("Site access hasn't been collected yet")
     if not status.get("available"):
-        return _unavailable(
-            "The tenant has no SharePoint licence"
-            if status.get("reason") == "no_sharepoint"
-            else "Office Sentry can't read this tenant's sites yet (Sites.Read.All)"
-        )
+        if status.get("reason") == "no_sharepoint":
+            return _absent("The tenant has no SharePoint licence")
+        return _unavailable("Office Sentry can't read this tenant's sites yet (Sites.Read.All)")
     sites = [
         s
         for s in snap.objects("site_access", "site") or []
@@ -188,10 +186,10 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     if status is None:
         return _unavailable("Site permissions haven't been collected yet")
     if not status.get("available"):
+        if status.get("reason") == "no_sharepoint":
+            return _absent("The tenant has no SharePoint licence")
         return _unavailable(
-            "The tenant has no SharePoint licence"
-            if status.get("reason") == "no_sharepoint"
-            else "Waiting for the SharePoint permission to be approved"
+            "Waiting for the SharePoint permission to be approved"
             if status.get("reason") == "consent"
             else "Office Sentry can't read this tenant's SharePoint permissions yet"
         )
@@ -245,11 +243,9 @@ def outside_edit_access(snap: TenantSnapshot, now: datetime):
     if status is None:
         return _unavailable("Shared files haven't been scanned yet")
     if not status.get("available"):
-        return _unavailable(
-            "The tenant has no SharePoint licence"
-            if status.get("reason") == "no_sharepoint"
-            else "Office Sentry can't read this tenant's files (Sites.Read.All)"
-        )
+        if status.get("reason") == "no_sharepoint":
+            return _absent("The tenant has no SharePoint licence")
+        return _unavailable("Office Sentry can't read this tenant's files (Sites.Read.All)")
     items = [i for i in snap.objects("shared_files", "shared_item") or [] if isinstance(i, dict)]
     if items and not any("grants" in i for i in items):
         return _unavailable("The last scan was made by an earlier version; the next one records who can edit")

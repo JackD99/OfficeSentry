@@ -341,22 +341,10 @@ def _connect_sync(snap: TenantSnapshot, now: datetime) -> Match:
 
 
 def _computers(snap: TenantSnapshot, now: datetime) -> list[tuple[dict, str]] | None:
-    """The Windows computers the Devices report counts, each with its version: Intune's when it has any, else those
-    that signed in to Entra ID lately. None before devices are read."""
-    entra = devices.objects(snap, "entra_device")
-    status = devices.objects(snap, "intune_status") or []
-    managed = devices.objects(snap, "managed_device") if status and status[0].get("available") else None
-    if managed:
-        return [(d, _text(d.get("osVersion"))) for d in managed if devices.is_windows(d)]
-    if entra is None:
-        return None
-    return [
-        (d, _text(d.get("operatingSystemVersion")))
-        for d in entra
-        if devices.is_windows(d)
-        and d.get("accountEnabled")
-        and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-    ]
+    """The Windows computers the Devices report counts (``devices.in_use``), each with its version. None before
+    devices are read."""
+    found = devices.in_use(snap, now)
+    return None if found is None else [(d, _text(devices.version(d))) for d in found if devices.is_windows(d)]
 
 
 def _windows(ends: date):

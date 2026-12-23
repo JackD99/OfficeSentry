@@ -28,7 +28,7 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from .. import app_setup, cert_lifecycle, clouds, entra, permissions, roles, sso, store
 from ..certs import cert_der
 from ..db import audit, audit_counted, transaction, utcnow
-from . import sessions
+from . import gate, sessions
 from .access import login_required, needs, out_of_reach, safe_next, visible_tenants
 from .admin import _user_or_404
 from .confirm import confirm_first
@@ -199,7 +199,7 @@ def _signed_in(user, flow: sso.Flow):
         (utcnow(), user["id"]),
     )
     sessions.start(user, method="microsoft")
-    audit(g.db, user["username"], "login", detail="Microsoft")
+    audit(g.db, user["username"], "login", detail=gate.sign_in_detail(user, "Microsoft"))
     target = flow.next
     return redirect(safe_next(target) if target and target != "/" else home_url(user))
 

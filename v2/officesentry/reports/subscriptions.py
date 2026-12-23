@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ..devices import parse_ts
-from ..licences import Assignment, assignment_error, assignments, is_free, load_prices, sku_name, trial_seats
+from ..licences import Assignment, assignment_error, assignments, is_free, load_prices, paid_units, sku_name
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from .data_reports import Chart, DataReport, Highlight, Rows, Section
@@ -148,7 +148,12 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             f"{plural(unpriced, 'product')} not priced" if unpriced and priced else "Licences bought, at your prices",
             rows=Rows(SUBSCRIPTIONS),
         ),
-        Highlight("Licences in use", f"{assigned} of {bought}", "Paid licences assigned", rows=Rows(SUBSCRIPTIONS)),
+        Highlight(
+            "Licences in use",
+            f"{assigned} of {bought}",
+            "Paid licences assigned",
+            rows=Rows(SUBSCRIPTIONS, some=("Assigned",)),
+        ),
         Highlight(
             "Lapsing within 30 days",
             soon if known else "Not checked",
@@ -218,7 +223,8 @@ def _subscriptions(skus, subs, names, prices, currency, now):
             "Trial",
         ],
         intro="Every product the tenant has, with licences bought, assigned and still available, and "
-        "what they cost a month at your prices. Free products are listed last.",
+        "what they cost a month at your prices. A product in its grace period still works, so it's counted at its "
+        "normal cost. Free products are listed last.",
         empty="The tenant has no subscriptions.",
         optional=("In grace period", "Suspended", "Price / month"),
     )
@@ -226,7 +232,6 @@ def _subscriptions(skus, subs, names, prices, currency, now):
     next_dates = _next_dates(subs, now)
     trials = {s.get("skuId") for s in subs if s.get("isTrial") is True and _status(s.get("status")) != "Ended"}
     paid_subs = {s.get("skuId") for s in subs if s.get("isTrial") is not True and _status(s.get("status")) != "Ended"}
-    free_seats = trial_seats(subs)  # active trials' licences are in the purchased count, but cost nothing
     cost, priced, unpriced, assigned, bought = 0.0, False, 0, 0, 0
     rows = []
     for s in skus:
@@ -238,16 +243,16 @@ def _subscriptions(skus, subs, names, prices, currency, now):
         trial = sid in trials and sid not in paid_subs
         status = _status(s.get("capabilityStatus"), trial)
         price = None if free else prices.get(part)
-        paid = max(purchased - free_seats.get(sid, 0), 0)
+        paid = paid_units(s, subs)  # a trial's are in the purchased count, but cost nothing
         if not free and status != "Ended":
             if price is None:
                 unpriced += paid > 0
             else:
                 priced = True
                 cost += paid * price
-            if per_user and status not in LAPSING[1:] and paid + grace:  # suspended licences aren't in use
+            if per_user and status not in LAPSING[1:] and paid:  # suspended licences aren't in use
                 # Paid licences only: a trial's may never be bought.
-                assigned, bought = assigned + min(used, paid + grace), bought + paid + grace
+                assigned, bought = assigned + min(used, paid), bought + paid
         when = next_dates.get(sid)
         days = (when - now).days if when else None
         flag = None
@@ -261,7 +266,7 @@ def _subscriptions(skus, subs, names, prices, currency, now):
             flag = "medium"
         if free:
             each, total = "Free", ""
-        elif purchased and not paid:
+        elif purchased + grace and not paid:
             each, total = "Trial", ""  # nothing to pay until the trial is bought
         elif price is None:
             each = total = "Not priced"
@@ -373,6 +378,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         intro="One row for each licence each account holds, and whether it was assigned directly or by a "
         "group. Filter by licence to see who has it.",
         empty="Nobody holds a licence.",
+        needs=("users",),
     )
     problems = Section(
         PROBLEMS,
@@ -380,6 +386,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         intro="Licences that couldn't be assigned, licensed accounts without a usage location, and "
         "licences assigned both directly and by a group.",
         empty="No licence assignment problems.",
+        needs=("users",),
     )
     by_group: dict[str, dict] = {}
     errors = 0

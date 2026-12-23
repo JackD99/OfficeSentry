@@ -281,8 +281,14 @@ def test_legacy_sign_ins_retention_removed_are_said_to_be_gone_not_compared(db, 
     tenant = store.get_tenant(db, then_and_now)
     then = data_reports.build(db, tenant, "legacy-auth", as_of=as_of.end_of(TODAY - timedelta(days=30)))
     assert "Legacy sign-ins from that day is no longer held" in then.notice
-    legacy = next(r for r in month_changes.build(db, tenant, 30).reports if r.key == "legacy-auth")
+    tc = month_changes.build(db, tenant, 30)
+    legacy = next(r for r in tc.reports if r.key == "legacy-auth")
     assert legacy.count == 0 and "Legacy sign-ins from the start of the period is no longer held" in legacy.note
+    # The downloads say so too: a report they leave out reads as one with no changes.
+    csv = month_changes.all_changes_table(tc)
+    sheet = next(t for t in month_changes.to_tables(tc) if t.title == "Changes by report")
+    for table in (csv, sheet):
+        assert [legacy.title, "", "Not compared", "", legacy.note] in table.rows
 
 
 def test_the_first_day_with_data_moves_on_when_the_daily_history_is_pruned(db, then_and_now):

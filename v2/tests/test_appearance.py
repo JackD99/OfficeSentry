@@ -191,3 +191,14 @@ def test_look_for_nobody_and_for_old_rows():
     assert appearance.look({"role": "admin", "theme": "dark", "accent": "bottle"}) == appearance.Look("dark", "bottle")
     assert appearance.look({"role": "admin"}) == appearance.Look("", "")
     assert appearance.look({"role": "client"}) == appearance.Look("", "")
+
+
+def test_each_layout_has_every_macro():
+    """A page imports them by name from the layout's own file, and one that's missing is an error page there."""
+    templates = STATIC.parent / "templates"
+
+    def macros(path: Path) -> set[str]:
+        return set(re.findall(r"{%-? macro (\w+)", path.read_text(encoding="utf-8")))
+
+    for own in (templates / "previous").glob("_*.html"):
+        assert macros(own) == macros(templates / own.name) != set(), own.name

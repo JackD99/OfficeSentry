@@ -306,7 +306,7 @@ def tenant(tenant_id: int):
     if peers is not None:
         peers = peers.only(lambda m: can(m.area, t["id"]))
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-    attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), -len(r.findings)))
+    attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), r.unconfirmed, -len(r.findings)))
     from .tenant_admin import _check_problem
 
     setup = tenant_health.assess(g.db, t)  # the onboarding checklist, until every step is done

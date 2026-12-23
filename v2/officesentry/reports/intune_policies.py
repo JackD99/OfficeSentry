@@ -485,6 +485,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         if managed_status[:1] and managed_status[0].get("available")
         else []
     )
+    known = snap.has("devices")
     enrolled: dict[str, int] = {}
     for d in managed:
         platform = intune.device_platform(d)
@@ -521,7 +522,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         coverage.add(
             [
                 platform,
-                n,
+                n if known else "",
                 _shown(counts, "compliance", parts.get("compliance")),
                 _shown(counts, "profiles", parts.get("configuration")),
                 _shown(counts, "catalog", parts.get("settings")),
@@ -551,6 +552,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             "Devices enrolled, no compliance policy" if compliance_read else _unread(parts, "compliance")[1],
             ("bad" if gaps else "ok") if compliance_read else None,
             Rows(COVERAGE, flagged=True),
+            needs=("devices",),
         ),
         Tile(
             "Policies assigned to nobody",
@@ -574,7 +576,11 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             _protection_value(protected)
             if parts.get("app_protection") == "read"
             else _unread(parts, "app_protection")[0],
-            (f"{plural(mobile_devices, 'enrolled phone')}; personal phones count too")
+            (
+                f"{plural(mobile_devices, 'enrolled phone')}; personal phones count too"
+                if known
+                else "Devices not collected yet"
+            )
             if parts.get("app_protection") == "read"
             else _unread(parts, "app_protection")[1],
             ("ok" if len(protected) == 2 else "warn") if parts.get("app_protection") == "read" else None,

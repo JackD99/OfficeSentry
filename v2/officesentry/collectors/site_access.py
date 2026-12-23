@@ -24,6 +24,7 @@ from .. import site_groups
 from ..graph import GraphError, PermissionMissing
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..usage_sites import finder
 from .base import Collector, RunContext, register
 from .sharepoint import PERMISSION_FIELDS
 from .sharepoint_logins import classify_login, guest_address
@@ -237,18 +238,14 @@ class SiteAccess(Collector):
             for key in ("userPrincipalName", "mail"):
                 if isinstance(u.get(key), str) and u[key]:
                     users.setdefault(u[key].lower(), u)
-        usage = {
-            s["url"].lower(): s
-            for s in snap.objects("sharepoint_usage", "site") or []
-            if isinstance(s.get("url"), str) and s["url"]
-        }
+        usage = finder(snap)  # each site's row in Microsoft's usage report
 
         team_sites = [
             s
             for s in sites
             if not s.get("isPersonalSite")
             and "-my.sharepoint." not in (s.get("webUrl") or "")
-            and not is_system_site(s.get("webUrl"), (usage.get((s.get("webUrl") or "").lower()) or {}).get("template"))
+            and not is_system_site(s.get("webUrl"), usage(s.get("id"), s.get("webUrl")).get("template"))
         ]
         pages = 0
         unreadable = 0
@@ -288,7 +285,7 @@ class SiteAccess(Collector):
                         found.access.append(row)
             except GraphError as exc:
                 ctx.log(f"Couldn't read the default library's permissions on {url}: {exc.message}", "warning")
-            use = usage.get(url.lower(), {})
+            use = usage(site["id"], url)
             if found.group_id is None:
                 owner = use.get("ownerPrincipalName")
                 found.group_id = group_by_mail.get(owner.lower()) if isinstance(owner, str) else None

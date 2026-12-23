@@ -117,7 +117,8 @@ class Profile:
 class Person:
     """What every part needs: the snapshot, the account and the ways other data names it."""
 
-    def __init__(self, snap: TenantSnapshot, user: dict, now: datetime):
+    def __init__(self, snap: TenantSnapshot, user: dict, now: datetime, roles: dict[str, dict] | None = None):
+        """``roles`` is everyone's (``identity_reports._roles``), when the caller reads many people."""
         self.snap = snap
         self.user = user
         self.id = user["_id"]
@@ -129,7 +130,7 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
-        self.roles = (_roles(snap) or {}).get(self.id)
+        self.roles = ((_roles(snap) or {}) if roles is None else roles).get(self.id)
         self._index: dict[str, str] | None = None
         self._pages: list = []
 

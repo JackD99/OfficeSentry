@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from . import delivery, issued, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
+from .findings import IS_NEWS
 from .reports import designs, monthly_review, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
@@ -508,7 +509,7 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
     counts = conn.execute(
         "SELECT SUM(severity IN ('critical', 'high')) AS severe, SUM(severity = 'critical') AS critical"
         " FROM findings WHERE tenant_id = :t AND resolved_at IS NULL AND accepted_at IS NULL"
-        " AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since)",
+        f" AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}",
         {"t": tenant["id"], "since": since},
     ).fetchone()
     flags = []
@@ -719,6 +720,11 @@ def valid_item(conn, tenant_id: int, item: str) -> bool:
     if row is None:
         return False
     return kind == "notes" or any(b["id"] == block_id for b in designs.document(row)["blocks"])
+
+
+def checks_left_out(items) -> frozenset[str]:
+    """The checks among what's left out of a client's copy (``hidden``), by key."""
+    return frozenset(item.removeprefix("check:") for item in items or () if item.startswith("check:"))
 
 
 def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
@@ -958,14 +964,18 @@ def freeze(
     return ids
 
 
-def deliver(app, conn, vault, tenant, period: str, user: str, now: datetime | None = None) -> str | None:
+def deliver(
+    app, conn, vault, tenant, period: str, user: str, now: datetime | None = None, on_sent=None, once_key: str = ""
+) -> str | None:
     """Send the frozen files per the plan, or publish them (they're already in the report history).
     Returns an error message, or None once the month is Sent. An email plan with nobody to send to returns
     an error too: the month stays Approved until it really goes out.
 
     The email's delivery record, the schedule, the recipients on the issued files and the Sent state are
-    written in one transaction after the email goes, so a retry after a crash either sees Sent or sends
-    again; only a crash in the moment between the mail server accepting it and that commit sends twice."""
+    written in one transaction after the email goes, with ``on_sent()``. A worker that stops between handing the
+    email over and that commit can't know whether it arrived: the next one doesn't send it again, and the month
+    stays Approved, saying so, until someone does (``mailer.Unconfirmed``). ``once_key`` names the post that says
+    the report is ready."""
     now = now or datetime.now(UTC)
     plan, link = plan_for(conn, tenant["id"])
     rows = frozen_files(conn, tenant["id"], period)
@@ -981,6 +991,8 @@ def deliver(app, conn, vault, tenant, period: str, user: str, now: datetime | No
     def sent(conn) -> None:
         update_review(conn, tenant["id"], period, user, state="sent", sent_at=now.strftime(ISO), error=None)
         audit(conn, user, "report_sent", tenant["id"], period)
+        if on_sent is not None:
+            on_sent()
 
     if plan["delivery"] == "email" and not contacts:
         # The files are in the report history, but nobody was emailed: that isn't Sent. The month stays
@@ -1009,14 +1021,24 @@ def deliver(app, conn, vault, tenant, period: str, user: str, now: datetime | No
 
         files = [(r["filename"], r["content_type"], bytes(r["data"])) for r in rows]
         error = delivery.send_frozen(
-            app, conn, vault, schedule, tenant, period, files, user=user, now=now, on_sent=emailed
+            app,
+            conn,
+            vault,
+            schedule,
+            tenant,
+            period,
+            files,
+            user=user,
+            now=now,
+            on_sent=emailed,
+            once_key=approval_key(tenant["id"], period),
         )
         if error:
             with store.atomic(conn):
                 update_review(conn, tenant["id"], period, user, error=error[:1000])
                 audit(conn, user, "report_send_failed", tenant["id"], period)
         else:
-            delivery.report_ready(app, conn, vault, tenant, period, list(dict.fromkeys(r["title"] for r in rows)))
+            delivery.report_ready(app, conn, vault, tenant, period, _titles(rows), once_key=once_key)
         return error
     with store.atomic(conn):
         if schedule is not None:
@@ -1027,10 +1049,43 @@ def deliver(app, conn, vault, tenant, period: str, user: str, now: datetime | No
                 (period, period, schedule["id"]),
             )
         sent(conn)
-    delivery.report_ready(
-        app, conn, vault, tenant, period, list(dict.fromkeys(r["title"] for r in rows)), emailed=False
-    )
+    delivery.report_ready(app, conn, vault, tenant, period, _titles(rows), emailed=False, once_key=once_key)
     return None
+
+
+def arrived(conn, tenant, period: str, user: str) -> bool:
+    """Someone checked: the month's email that couldn't be confirmed did arrive, so the month is Sent without sending
+    it again. Returns whether there was one."""
+    with store.atomic(conn):
+        r = review(conn, tenant["id"], period)
+        if r is None or r["state"] != "approved" or not mailer.not_confirmed(r["error"]):
+            return False
+        _, link = plan_for(conn, tenant["id"])
+        went = conn.execute(
+            "SELECT * FROM email_deliveries WHERE tenant_id = ? AND period = ? AND kind = 'report'"
+            " AND status = 'failed' ORDER BY id DESC LIMIT 1",
+            (tenant["id"], period),
+        ).fetchone()
+        at = went["created_at"] if went else utcnow()
+        if went:
+            ids = [f["id"] for f in frozen_files(conn, tenant["id"], period)]
+            conn.execute(
+                f"UPDATE issued_reports SET recipients = ?, bcc = ? WHERE id IN ({','.join('?' * len(ids))})",
+                (went["recipients"], went["bcc"], *ids),
+            )
+        if link and link["schedule_id"]:
+            conn.execute(
+                f"UPDATE email_schedules SET last_period = {delivery.LATER_PERIOD}, attempts = 0, retry_at = NULL,"
+                " last_status = 'sent', last_sent_at = ? WHERE id = ?",
+                (period, period, at, link["schedule_id"]),
+            )
+        update_review(conn, tenant["id"], period, user, state="sent", sent_at=at, error=None)
+        audit(conn, user, "report_arrived", tenant["id"], period)
+    return True
+
+
+def _titles(rows) -> list[str]:
+    return list(dict.fromkeys(r["title"] for r in rows))
 
 
 def approve(
@@ -1113,6 +1168,13 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
     tenant = ctx.tenant
     if tenant is None:
         raise tasks.TaskFailed("The client has been removed")
+    if ctx.done == delivery.EMAILED:  # and then the worker stopped: all that's left is saying it's ready
+        plan, _ = plan_for(conn, tenant["id"])
+        titles = _titles(frozen_files(conn, tenant["id"], period))
+        by_email = plan is not None and emailed(plan, conn, tenant["id"])
+        key = delivery.ready_key(ctx)
+        delivery.report_ready(ctx.app, conn, ctx.vault, tenant, period, titles, emailed=by_email, once_key=key)
+        return {"state": "sent"}
     if refused := delivery.not_sending_to(tenant):  # Send again too, and a client paused while this waited
         raise tasks.TaskFailed(refused)
     if p.get("send_only"):
@@ -1152,7 +1214,16 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
     plan, _ = plan_for(conn, tenant["id"])
     ctx.progress("Sending" if plan and emailed(plan, conn, tenant["id"]) else "Publishing")
     with mailer.patient():  # a bulk approval sends faster than Microsoft 365 takes them; wait our turn
-        error = deliver(ctx.app, conn, ctx.vault, tenant, period, user)
+        error = deliver(
+            ctx.app,
+            conn,
+            ctx.vault,
+            tenant,
+            period,
+            user,
+            on_sent=lambda: ctx.checkpoint(delivery.EMAILED),
+            once_key=delivery.ready_key(ctx),
+        )
     if error:
         raise tasks.TaskFailed(error)
     return {"state": "sent"}

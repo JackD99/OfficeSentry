@@ -90,12 +90,12 @@ ADMINISTRATIVE = Theme(
             "164.308(a)(5)(ii)(B)",
             "Protection from malicious software",
             "Procedures to guard against, detect and report malicious software." + ADDRESSABLE,
-            rules=("device_compliance", "intune_enrolled", "malware_file_filter"),
             topic="anti_malware",
+            support=("malware_file_filter", "intune_enrolled", "intune_compliance_coverage"),
             report="devices",
             figures=figures_devices,
-            scope="Intune shows devices are managed and compliant, and Exchange Online's malware filter its "
-            "settings; describe the anti-malware product.",
+            scope="Microsoft 365 shows whether mail is filtered and devices are managed, not whether each one runs "
+            "malware protection; describe the anti-malware product.",
         ),
         Control(
             "login_monitoring",
@@ -175,7 +175,7 @@ PHYSICAL = Theme(
             "164.310(c)",
             "Workstation security",
             "Workstations that reach ePHI are protected and restricted to authorised users." + REQUIRED,
-            rules=("device_compliance", "intune_enrolled"),
+            rules=("intune_enrolled", "intune_compliance_coverage", "device_compliance"),
             topic="devices_managed",
             support=("device_encryption", "stale_devices"),
             report="devices",

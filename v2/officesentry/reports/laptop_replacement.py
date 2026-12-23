@@ -180,7 +180,7 @@ def _notes(snap: TenantSnapshot, left_out: Counter, unnamed: int) -> list[str]:
     group="devices",
     order=16,
     keywords="hardware refresh lifecycle age old budget cost new computers windows 11 upgrade readiness endpoint "
-    "analytics slow boot blue screen crash storage serial number warranty",
+    "analytics slow boot blue screen crash storage serial number warranty device pcs",
     uses=("quarterly",),
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -228,6 +228,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             else "No company laptops",
             "bad" if due else None,
             Rows(PLAN, {"Replace": laptops.NOW}),
+            needs=(laptops.COLLECTOR,),
         ),
         Tile(
             laptops.SOON,

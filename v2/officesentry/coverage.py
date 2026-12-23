@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .licences import is_free
 from .text import plural
 
 STATE_NAMES = {"enabled": "On", "disabled": "Off", "enabledForReportingButNotEnforced": "Report-only"}
@@ -210,6 +211,35 @@ def requires_device(policy: dict) -> bool:
     )
 
 
+PLATFORM_NAMES = {
+    "windows": "Windows",
+    "macOS": "macOS",
+    "iOS": "iOS",
+    "android": "Android",
+    "linux": "Linux",
+    "windowsPhone": "Windows Phone",
+}
+
+
+def device_on_some_platforms(policies: list[dict]) -> str:
+    """The policies that would require a device everywhere but for the platforms they name, in words
+    ('"Compliant PCs" asks only on Windows'); "" when there are none."""
+    out = []
+    for p in policies:
+        cond = p.get("conditions") or {}
+        platforms = cond.get("platforms") or {}
+        if not platforms or not requires_device({**p, "conditions": {**cond, "platforms": None}}):
+            continue
+        only, but = (
+            [PLATFORM_NAMES.get(x, x) for x in platforms.get(key) or [] if x != "all"]
+            for key in ("includePlatforms", "excludePlatforms")
+        )
+        if only or but:
+            on = f"only on {' and '.join(only)}" if only else f"on every platform except {' and '.join(but)}"
+            out.append(f'"{policy_name(p)}" asks {on}')
+    return "; ".join(out)
+
+
 def role_ids_readable(snap) -> bool:
     """A damaged role ID may conceal a policy exclusion. Never infer coverage from it."""
     for row in snap.objects("admin_roles", "role_definition") or []:
@@ -224,6 +254,40 @@ def role_ids_readable(snap) -> bool:
 
 # How emergency accounts are usually named.
 BREAK_GLASS_NAME = re.compile(r"break.?glass|emergency|\bbg[-_.]?admin|\beaa\b", re.IGNORECASE)
+SYNC_NAME = re.compile(r"^(sync_|adtoaadsync)|directory synchroni[sz]ation service account", re.IGNORECASE)
+SERVICE_NAME = re.compile(r"\bsvc\b|^svc|service.?account", re.IGNORECASE)
+# What the usual advice for a person would break, by the kind of account it looks like. It's a guess from the name,
+# so the finding stays: only what to do about it changes.
+CARE = {
+    "emergency": {
+        "inactive": "Looks like an emergency account, so don't block it: check it still signs in",
+        "mfa": "Looks like an emergency account: give it a security key kept somewhere safe, not an app on a phone",
+        "excluded": "Looks like an emergency account, which is usually left out on purpose: accept the risk if so",
+    },
+    "sync": {
+        "inactive": "Looks like the account directory sync uses, so don't block it while sync is on",
+        "mfa": "Looks like the account directory sync uses, which can't do MFA: limit where it can sign in from",
+        "excluded": "Looks like the account directory sync uses, which can't do MFA: keep it out, and limit where it "
+        "can sign in from",
+    },
+    "service": {
+        "inactive": "Looks like a service account: find out what uses it before blocking it",
+        "mfa": "Looks like a service account, which can't answer an MFA prompt: move what uses it to an app of its own",
+        "excluded": "Looks like a service account: move what uses it to an app of its own, then remove the exclusion",
+    },
+}
+
+
+def care(user: dict, advice: str) -> str:
+    """ " Looks like an emergency account, ..." to end a finding's detail with, when the usual advice (``advice``: a
+    key of ``CARE``'s) could lock someone out or stop something; "" for an ordinary account."""
+    if str(user.get("userType") or "Member").lower() != "member":
+        return ""
+    names = [str(user.get(k) or "") for k in ("userPrincipalName", "displayName", "userDisplayName")]
+    for kind, pattern in (("sync", SYNC_NAME), ("emergency", BREAK_GLASS_NAME), ("service", SERVICE_NAME)):
+        if any(pattern.search(n) for n in names):
+            return f". {CARE[kind][advice]}"
+    return ""
 
 
 def global_admins(snap) -> set[str]:
@@ -242,8 +306,17 @@ def user_mailboxes(snap) -> set[str]:
     }
 
 
-def licensed(user: dict) -> bool:
-    return bool(user.get("skuIds") or user.get("licensed"))
+def free_skus(snap) -> set[str]:
+    """The ids of the tenant's free licences (Power Automate Free, say), which come with no mailbox or apps and
+    which people can often give themselves."""
+    rows = snap.objects("tenant_profile", "subscribed_sku") or []
+    return {s["skuId"] for s in rows if isinstance(s.get("skuId"), str) and is_free(s)}
+
+
+def licensed(user: dict, free: set[str] = frozenset()) -> bool:
+    """Whether an account holds a licence, other than the ``free`` ones (``free_skus``)."""
+    held = user.get("skuIds")
+    return bool(set(held) - free) if held else bool(user.get("licensed"))
 
 
 def break_glass(snap, labels: dict[str, str]) -> set[str]:
@@ -255,13 +328,14 @@ def break_glass(snap, labels: dict[str, str]) -> set[str]:
     design, whatever the policy says."""
     users = {u["_id"]: u for u in snap.objects("users", "user") or [] if u.get("_id")}
     usable = global_admins(snap) - user_mailboxes(snap)
+    free = free_skus(snap)
     return {
         uid
         for uid, label in labels.items()
         if uid in usable
         and (
             BREAK_GLASS_NAME.search(f"{label} {(users.get(uid) or {}).get('displayName') or ''}")
-            or not licensed(users.get(uid) or {})
+            or not licensed(users.get(uid) or {}, free)
         )
     }
 

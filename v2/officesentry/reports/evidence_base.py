@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from .. import coverage, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
-from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies
+from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .views import anchor, slug
@@ -121,7 +121,8 @@ def _quoted(names) -> str:
 
 
 def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple[str, str]:
-    """All checks pass: Yes; none could run: Not known; all fail: No; anything in between: Partly."""
+    """All checks pass: Yes; all fail: No; some of each: Partly. Not known when none could run, or when those that
+    ran pass but another couldn't: that isn't a Yes, and nothing was found that would make it a Partly."""
     found = [results[k] for k in keys if k in results]
     ran = [r for r in found if r.status != "unavailable"]
     if not ran:
@@ -133,7 +134,9 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
         _sentence(r.summary) if r.status == "pass" else f"{r.title}: exceptions accepted as a documented risk."
         for r in good
     ] + [_sentence(r.summary) for r in bad]
-    answer = YES if not bad else NO if not good else PARTLY
+    missed = [r for r in found if r.status == "unavailable" and not r.absent]
+    parts += [f"Not checked: {r.title[:1].lower() + r.title[1:]} ({r.summary.rstrip('.')})." for r in missed]
+    answer = PARTLY if good and bad else NO if bad else NOT_KNOWN if missed else YES
     return answer, " ".join(parts)
 
 
@@ -167,21 +170,25 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
             "Defaults are off." + (f" {left_out}" if left_out else "") + tail + registered
         )
     names = _names(snap)
-    d = coverage.directory(snap)
-    role_names = d.role_names if d else {}  # policies name roles by template id
     people, groups = {}, {}
     for p in covering:
         spec = (p.get("conditions") or {}).get("users") or {}
         for uid in spec.get("excludeUsers") or []:
-            people.setdefault(uid, names.get(uid, uid))
+            if uid == "GuestsOrExternalUsers":
+                groups.setdefault("guests", "Guests and external users")
+            else:
+                people.setdefault(uid, names.get(uid, uid))
         for gid in spec.get("excludeGroups") or []:
             groups.setdefault(gid, f"{names.get(gid, gid)} (group)")
-        for rid in spec.get("excludeRoles") or []:
-            groups.setdefault(rid, f"{role_names.get(rid) or names.get(rid, rid)} (role)")
         if spec.get("excludeGuestsOrExternalUsers"):
             groups.setdefault("guests", "Guests and external users")
     by = f"Enforced by Conditional Access ({_quoted(coverage.policy_name(p) for p in covering)})"
+    # As the check: leaving out admin roles is a gap only for the people no other policy requires MFA of.
+    for g in role_gaps(snap, covering, policies, names):
+        groups[f"roles:{g.policy.get('id')}"] = f"{', '.join(g.people)} (through the {', '.join(g.roles)} role)"
     if not people and not groups:
+        if any(((p.get("conditions") or {}).get("users") or {}).get("excludeRoles") for p in covering):
+            return YES, f"{by} for all users and apps. The admin roles it leaves out are covered by another policy."
         return YES, f"{by} for all users and apps, with no exclusions."
     glass = coverage.break_glass(snap, people)
     listed = [_excluded(label, uid in glass) for uid, label in sorted(people.items(), key=lambda kv: kv[1].lower())]
@@ -256,13 +263,14 @@ def _legacy(snap: TenantSnapshot, results: dict[str, RuleResult]):
 
 
 def _separate_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
-    """An admin account that holds a licence or a user mailbox looks like someone's everyday account."""
+    """An admin account that holds a licence (not a free one) or a user mailbox looks like someone's everyday
+    account."""
     admins = _privileged_users(snap)
     users = snap.objects("users", "user")
     if admins is None or users is None:
         return NOT_KNOWN, "Admin role and user data haven't been collected yet."
     by_id = {u["_id"]: u for u in users}
-    mailboxes = coverage.user_mailboxes(snap)
+    mailboxes, free = coverage.user_mailboxes(snap), coverage.free_skus(snap)
     people = {
         a["principalId"]: a.get("userPrincipalName") or a.get("displayName") or a["principalId"]
         for a in admins
@@ -271,7 +279,7 @@ def _separate_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if not people:
         return NOT_KNOWN, "No active admin accounts were found to check."
     daily = sorted(
-        label for pid, label in people.items() if coverage.licensed(by_id.get(pid) or {}) or pid in mailboxes
+        label for pid, label in people.items() if coverage.licensed(by_id.get(pid) or {}, free) or pid in mailboxes
     )
     if not daily:
         return YES, (

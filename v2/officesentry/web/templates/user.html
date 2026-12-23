@@ -92,7 +92,7 @@
         {% if p.unavailable %}<span class="pill">Not checked</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
       </summary>
       {% if p.key == 'reclaim' %}
-      <div class="part-downloads">{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist on one page, with a line for the client to sign')]) }}</div>
+      <div class="part-downloads">{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist, with a line for the client to sign')]) }}</div>
       {% endif %}
       {% if p.unavailable %}
       <p class="muted m0">{{ p.unavailable }}</p>

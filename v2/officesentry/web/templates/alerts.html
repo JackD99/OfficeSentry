@@ -53,7 +53,7 @@
     A change to where alerts go is sent the old way first.</p>
   <h2>Problems with Office Sentry</h2>
   <label class="check"><input type="checkbox" name="system" value="1" {% if s['alerts.system'] == '1' %}checked{% endif %}> The worker stops, a backup fails, cloud storage for backups is changed, the disk is over 85% full or most clients fail to collect</label>
-  <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed. See <a href="{{ url_for('system.status') }}">System status</a>.</p>
+  <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed.{% if can_open('system.status') %} See <a href="{{ url_for('system.status') }}">System status</a>.{% endif %}</p>
   <div class="form-actions"><button class="primary">Save</button></div>
 </form>
 <div class="stack">

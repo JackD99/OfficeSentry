@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from . import grades, home, upcoming
+from .findings import IS_FIXED
 from .reports.monthly_review import rollup_row
 from .text import plural
 
@@ -138,7 +139,7 @@ def _fixed(conn, tenant_ids: list[int], now: datetime) -> tuple[int, int]:
     marks = ",".join("?" * len(tenant_ids))
     row = conn.execute(
         f"SELECT COUNT(*), COUNT(DISTINCT tenant_id) FROM findings WHERE tenant_id IN ({marks})"
-        " AND resolved_at >= ? AND severity IN ('critical', 'high')",
+        f" AND resolved_at >= ? AND severity IN ('critical', 'high') AND {IS_FIXED}",
         (*tenant_ids, (now - FIXED_WITHIN).strftime(_ISO)),
     ).fetchone()
     return row[0], row[1]

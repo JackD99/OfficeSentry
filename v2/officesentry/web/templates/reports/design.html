@@ -12,7 +12,7 @@
   {% if not preview %}
   <a class="back" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}">&larr; {{ tenant.name }}</a>
   <span class="spacer"></span>
-  {% if pdf_available %}<a class="button primary" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}"><span class="wide">Download </span>PDF</a>{% endif %}
+  {% if pdf_available and can_open('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) %}<a class="button primary" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}"><span class="wide">Download </span>PDF</a>{% endif %}
   {% endif %}
 {% endblock %}
 {% block cover_subtitle %}{% if subtitle %}<div class="client">{{ subtitle }}</div>{% endif %}{% endblock %}

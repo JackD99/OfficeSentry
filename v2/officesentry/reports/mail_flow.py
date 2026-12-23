@@ -186,9 +186,15 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
             totals["quarantined"],
             "Held in quarantine",
             "warn" if totals["quarantined"] else "ok",
-            Rows(DOMAINS),
+            Rows(DOMAINS, some=("Quarantined",)),
         ),
-        counted("Failed", totals["failed"], "Not delivered", "warn" if totals["failed"] else "ok", Rows(DOMAINS)),
+        counted(
+            "Failed",
+            totals["failed"],
+            "Not delivered",
+            "warn" if totals["failed"] else "ok",
+            Rows(DOMAINS, some=("Failed",)),
+        ),
         Tile(
             "Phishing recipients",
             len(tops["phish"].rows) if read.get("phish") else "Not read",

@@ -73,3 +73,12 @@ def test_without_intune_says_so(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha, skus=[])
     assert _report(db, alpha).unavailable.startswith("Installed apps come from Intune")
+
+
+def test_no_apps_listed_is_not_no_remote_access_tools(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, detected_apps=[])
+    report = _report(db, alpha)
+    tile = next(t for t in report.tiles if t.label == "Remote access tools")
+    assert (tile.value, tile.tone) == ("Not known", None)
+    assert report.sections[0].empty.startswith("Not known")

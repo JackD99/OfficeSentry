@@ -19,14 +19,14 @@
 
 {% if not q %}
 <div class="card empty">
-  <h3>Find something in any client</h3>
+  <h2>Find something in any client</h2>
   <p>Search for {% if not one %}a client's name or domain, {% endif %}a person's name or email address, an address mail is forwarded to, the start of an IP address (such as 203.0.113), an app name or ID, a device name or a domain.</p>
 </div>
 {% elif short %}
 <p class="muted">Type at least {{ min_length }} characters.</p>
 {% elif not groups and not clients %}
 <div class="card empty">
-  <h3>Nothing found</h3>
+  <h2>Nothing found</h2>
   <p>Nothing matches "{{ q }}" in {{ searched|plural('client') }}. Searches use each client's latest collected data; IP addresses come from the last 7 days of sign-ins.</p>
 </div>
 {% else %}

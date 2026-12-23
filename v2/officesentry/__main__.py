@@ -351,8 +351,13 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> 
         if new and not cfg.tenant_keys:
             changed = tenant_keys.rotate(conn, vault, cfg)
             with transaction(conn):
-                backup_signing.rotate(cfg, distrust_old=distrust)
+                signs_anew = backup_signing.rotate(cfg, distrust_old=distrust)
                 cloud_backups.rotate_opener(cfg)
+            if distrust and signs_anew:
+                from . import backup_copies
+
+                backup_copies.distrust(conn, cfg)
+                print("The backups on this server don't count as the worker's any more. Make a new one now.")
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:
@@ -436,7 +441,7 @@ def cmd_backup(args, cfg):
     from pathlib import Path
 
     from . import backup_copies
-    from .backups import BackupFailed, backup_and_record
+    from .backups import BackupFailed, backup_and_record, one_at_a_time
 
     folder = Path(args.dir) if args.dir else backup_copies.folder(cfg)
     own = folder.resolve() == backup_copies.folder(cfg).resolve()
@@ -455,7 +460,8 @@ def cmd_backup(args, cfg):
                 workers = {c["name"] for c in (backup_copies.current(conn, cfg) or {"copies": []})["copies"]}
                 keep = 7 if args.keep is None else args.keep
                 made = {}
-                dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, keep, spare=workers, made=made)
+                with one_at_a_time(cfg.data_dir):
+                    dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, keep, spare=workers, made=made)
                 if keys := backup_signing.signer(cfg):
                     backup_copies.sign(conn, dest, made, keys)
     except BackupFailed as exc:

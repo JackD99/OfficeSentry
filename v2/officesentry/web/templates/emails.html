@@ -21,7 +21,7 @@
   <div class="tile"><div class="label">Sent in the last 30 days</div><div class="value">{{ sent }}</div>
     <div class="foot">{{ tenant_alerts }} client alert{{ 's' if tenant_alerts != 1 }} on</div></div>
   <div class="tile"><div class="label">Failed in the last 30 days</div><div class="value {{ 'bad-text' if failed }}">{{ failed }}</div>
-    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% else %}Everything arrived{% endif %}</div></div>
+    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% elif failed %}alerts and other emails: see Delivery history{% else %}Everything arrived{% endif %}</div></div>
 </div>
 
 {% for s in failing %}{% set d = last.get(s.id) %}

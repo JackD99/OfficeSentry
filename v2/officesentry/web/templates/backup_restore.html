@@ -31,7 +31,7 @@
     <label class="check"><input type="radio" name="why" value="broke_in"><span><strong>Someone broke in</strong><br><span class="small muted">Access goes back to what it was in the copy, and every password, two-step sign-in, API token and auditor link is reset. Pick a copy from before the break-in. If the server itself was taken over, <a href="{{ url_for('trouble.index') }}#server">build a new one instead</a>.</span></span></label>
   </div></fieldset>{% endif %}
   {% if found.deleted and not copy.safety %}<fieldset><legend><h2>Clients you've deleted since</h2></legend>
-  <p class="small muted">They stay deleted unless you tick them. One that comes back has the data from the copy, without its sign-ins and admin activity: Microsoft has the last 30 days of those.</p>
+  <p class="small muted">They stay deleted unless you tick them. One that comes back has the data from the copy, without its sign-ins and admin activity: Microsoft has the last 30 days of those. Everyone who could see it then sees it again.</p>
   <div class="check-list">{% for c in found.deleted %}<label class="check"><input type="checkbox" name="bring_back" value="{{ c.id }}"><span>Bring back {{ c.name }}</span></label>{% endfor %}</div></fieldset>{% endif %}
   <h2>What happens</h2>
   <ol class="steps"><li>A safety copy of today's data is made first, so you can come back.</li><li>Office Sentry closes for a few minutes, longer on a large install. Everyone sees a page that says so.</li><li>Everyone is signed out. Emails, alerts and tickets stay paused until you've looked things over.</li></ol>
