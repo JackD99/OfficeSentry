@@ -30,7 +30,7 @@ def test_the_steps_tick_off_from_stored_state(db, vault):
     a = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", cid)
     steps = first_run.steps(db)
     assert done() == ["connection", "tenant"] and "Alpha Ltd is added" in steps[1].text
-    assert steps[2].target == f"tenant:{a}" and steps[3].target == f"collection:{a}"
+    assert steps[2].target == f"tenant:{a}" and steps[3].target == f"tenant:{a}"
 
     # A failed run isn't a first collection; a partial one is.
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), a))
@@ -61,7 +61,7 @@ def test_admins_see_the_checklist_on_every_home_page_until_the_first_collection(
     assert "2 of 4 done" in page and f'href="/tenants/{a}"' in page and "Open Alpha Ltd" in page
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), a))
     page = client.get("/").get_data(as_text=True)
-    assert "3 of 4 done" in page and f'href="/tenants/{a}/collection"' in page
+    assert "3 of 4 done" in page and f'href="/tenants/{a}">See how' in page
 
     _run(db, a)
     for path in ("/today", "/clients", "/"):

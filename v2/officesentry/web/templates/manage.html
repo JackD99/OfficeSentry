@@ -152,4 +152,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}{% if check and check.pending %}{{ progress_script() }}{% endif %}{% endblock %}
+{% block scripts %}{% if (check and check.pending) or (health.collecting and not health.onboarded) %}{{ progress_script() }}{% endif %}{% endblock %}
