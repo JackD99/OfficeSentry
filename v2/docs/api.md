@@ -3,7 +3,7 @@
 Use the API from staff reporting tools to read the collections Office Sentry already holds. It makes no changes in Microsoft 365. The public demo and client accounts cannot use it.
 
 1. An administrator opens **Settings → API**, confirms their identity and turns access on. It starts off.
-2. A staff member with **API tokens** opens **Account → API tokens**, names the integration, chooses an expiry and confirms their identity. Use the narrowest role and client grants the integration needs.
+2. A staff member with **API tokens** opens **My account → API tokens**, names the integration, chooses an expiry and confirms their identity. Use the narrowest role and client grants the integration needs.
 3. Copy the token once into a secret store. Send it over HTTPS in the Authorization header. Do not put it in a URL, script, log or source file.
 
 ```sh
@@ -46,7 +46,7 @@ Report data needs the **Download files** capability, as downloading the same dat
 
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 
-Revoke individual tokens in Account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.
+Revoke individual tokens in My account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.
 
 <!-- since 2.8.0 -->
 An administrator also revokes all of someone's tokens when they reset that person's password or two-step sign-in, sign them out everywhere, or disable the account. The tokens stay revoked if the account is enabled again, so the person makes new ones. Someone changing their own password keeps their tokens; **Revoke all my tokens** on the token page ends them.

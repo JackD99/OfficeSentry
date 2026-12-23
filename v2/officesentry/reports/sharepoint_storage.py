@@ -97,7 +97,7 @@ def _months_left(free: int, growth: float | None) -> str:
     ("sharepoint_storage", "tenant_profile", "sharepoint_usage"),
     group="files",
     order=20,
-    keywords="quota versions recycle bin large old files cleanup",
+    keywords="spo quota versions recycle bin large old files cleanup",
 )
 def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = (snap.objects("sharepoint_storage", "storage_status") or [None])[0]

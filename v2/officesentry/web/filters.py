@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from ..formatting import capability, day, money, parse, strftime, when
 from ..reports.cells import breakable, display, pdf_cell, wrappable
 from ..reports.summary import possessive
+from ..reports.tables import slug
 from ..store import retry_pending
 from ..text import counted, plural, subject_label
 
@@ -150,4 +151,5 @@ def register(app) -> None:
         breakable=breakable,
         wrappable=wrappable,
         subject_label=subject_label,
+        slug=slug,
     )

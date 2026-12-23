@@ -44,6 +44,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
   for one client or across all of them, with your custom reports and saved
   views at the top. The search also finds clients and settings.
+  It knows the short forms people type too, such as CA sessions, PIM or EXO. <!-- since 2.8.0 -->
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
   collection health and review PDF beside the list, or under the client on a
@@ -160,10 +161,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   account managers) shows each client's licence waste, renewals in the next 30
   days, this month's month-end reports to approve and projects to propose. Each
   opens with one sentence saying what needs attention. Pick yours on the
-  *Account* page or with *Make this my home page*; *My home page* under *More*
-  and the logo open it, and signing in lands there. *Today* is the first item
-  in the top menu. Until the first collection has run,
+  *My account* page or with *Make this my home page*: the menu marks it *Home*,
+  the logo opens it, and signing in lands there. *Today* and *Accounts* are the
+  first items in the top menu. Until the first collection has run,
   admins see the **Get started** checklist there instead.
+  <!-- since 2.8.0 -->
+  Today's sentence counts what needs someone now (new findings, failed
+  collections, items that have expired or are nearly full) and says apart what
+  is only due this week, what is being tried again and what was fixed. On
+  Accounts, *Renewals in 30 days* opens Coming up on those renewals.
+  <!-- /since -->
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
   sentence. A client's Findings tab has a *Handed to me* view of the open
@@ -376,7 +383,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)
   opens on its report catalogue: the summaries, your custom reports and saved views, and
-  every detail report by area, with a search box; the "All reports" menu above each
+  every detail report by area, with a search box; the "Change report" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
@@ -418,7 +425,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
 - **Favourite reports**: *Favourite* on a detail report puts it in your
-  favourites, which list first in the "All reports" menu and on the Reports tab
+  favourites, which list first in the "Change report" menu and on the Reports tab
   of every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
@@ -440,6 +447,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   governance and data protection answers to complete, as are the **CIS
   Microsoft 365 benchmark**, **NIST CSF 2.0**, **SOC 2** and the
   **Essential Eight**.
+<!-- since 2.8.0 -->
+  A pack opens with an index of its sections, each with how much is done and
+  what's left, and a **Sections** button stays in view to come back to it.
+  Every control and question has its own link to share, and a report opened
+  from one shows the way back to it.
+<!-- /since -->
 - **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
   protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that
   Microsoft 365 speaks to, judged from the data (activity review, leavers,
@@ -518,11 +531,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you type yourself (commentary, messages, the report footer) is printed as
   you typed it.
 <!-- /since -->
-- **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
+- **Appearance** (each person's My account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
   a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a
   comparison with details for the selected client. Save to use your layout across devices. Client reports,
   PDFs and emails keep the MSP's branding. In the public demo, the banner changes only this browser's layout.
+<!-- since 2.8.0 -->
+  A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
+  and Cancel puts your choices back.
+<!-- /since -->
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.
   By default the last collection of each of the last 30 days and of each of
@@ -1012,6 +1029,12 @@ Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
 
+<!-- since 2.8.0 -->
+On the review screen each failing check opens its evidence and keeps your team's
+discussion apart from your commentary for the client. Every note says *Staff
+only* or *Visible to client* beside it, and so does the finding's own page.
+<!-- /since -->
+
 ### Custom reports: your own client reports
 
 **Reports → Custom reports** builds a client report from blocks, the way a website builder builds a
@@ -1037,7 +1060,7 @@ naming any of them. It's in none of the starting designs, so a client only gets 
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
-Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "All reports" menu
+Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "Change report" menu
 above a client's reports and the Reports page list them too, and a report plan or a client's email schedule
 can send one (as a PDF) alongside or instead of the monthly review: *Send on a schedule* beside a custom
 report on a client's Custom reports page starts a schedule with it ticked, and that page says which of the
@@ -1142,7 +1165,7 @@ work without it.
   assigned to people or groups in Entra and read from the ID token at every
   sign-in ([docs/staff-sign-in.md](docs/staff-sign-in.md)). Which clients
   someone sees is still granted here, so tenant isolation doesn't change.
-  Existing accounts link from the Account page or by a matching username; new
+  Existing accounts link from the My account page or by a matching username; new
   staff get an account at their first sign-in. Passwords
   stay as the break-glass route until an admin signed in with Microsoft turns
   them off (`python -m officesentry staff-sign-in --passwords on` turns them
@@ -1189,7 +1212,7 @@ work without it.
   Details in [DEPLOY.md](DEPLOY.md#sign-in-protection).
 - **Sessions are stored on the server.** Signing out ends the session, so a
   copied cookie stops working. People can see where they're signed in and
-  sign out other browsers on their **Account** page. Sessions end after 2 hours
+  sign out other browsers on their **My account** page. Sessions end after 2 hours
   without activity or 8 hours in total, and when a password, role, access or
   two-step setting changes.
 - **Activity log:** Administrators and Team leaders see sign-ins and every

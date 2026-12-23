@@ -148,7 +148,7 @@
 {# -- Messages -------------------------------------------------------------------------------------- #}
 <section class="card" id="messages">
   <div class="card-head"><h2>Messages</h2><span class="meta">the answer a page leads with, flash after a form, callouts on a page, empty states</span></div>
-  <div class="callout lead-answer warn" role="status">{{ icon('alert') }}<div><strong>5 things need someone today: 2 new high findings and 3 things due this week.</strong>
+  <div class="callout lead-answer warn" role="status">{{ icon('alert') }}<div><strong>2 new high findings need attention. 3 things are due this week.</strong>
     <div class="small">New since you last looked: what the night's collection found and what's due this week.</div></div></div>
   <div class="flash success" role="status">{{ icon('check') }}<span>Saved. The next collection uses the new schedule.</span></div>
   <div class="flash warning" role="status">{{ icon('alert') }}<span>Saved, but two contacts have no email address.</span></div>
@@ -206,7 +206,7 @@
 <section class="card" id="navigation">
   <div class="card-head"><h2>Navigation</h2><span class="meta"><code>tenant_header()</code> (its tab bar stays pinned on laptops), <code>report_picker()</code>, pill rows, segmented controls</span></div>
   <div class="sg-frame">{{ tenant_header(tenant, 'data', counts={'findings': 137}, pin=false) }}</div>
-  <div class="sg-frame"><div class="report-layout">{{ report_picker(tenant, 'mfa') }}<div class="report-main"><p class="muted m0">The open report, under an "All reports" menu (every report in columns, with a search box) and the report's area. Phones get a select instead.</p></div></div></div>
+  <div class="sg-frame"><div class="report-layout">{{ report_picker(tenant, 'mfa') }}<div class="report-main"><p class="muted m0">The open report, under a "Change report" menu (every report in columns, with a search box) and the report's area. Phones get a select instead.</p></div></div></div>
   <div class="sg-frame"><nav class="subtabs m0" aria-label="Example pill row"><a class="active" aria-current="page" href="#navigation">Monthly review</a><a href="#navigation">Insurance evidence <span class="n">4</span></a><a href="#navigation">Checks</a></nav><p class="muted small m0">A pill row (<code>.subtabs</code>) is a row of links that choose what the page lists; a count sits in <code>.n</code>.</p></div>
   <div class="sg-frame"><div class="seg sm" role="radiogroup" aria-label="Example segmented control"><label><input type="radio" name="sg-seg" checked><span>Weekly</span></label><label><input type="radio" name="sg-seg"><span>Monthly</span></label><label><input type="radio" name="sg-seg"><span>Quarterly</span></label></div><p class="muted small m0">A segmented control (<code>.seg</code>) is a choice inside a form, or a toggle that changes how the same thing is shown.</p></div>
 </section>

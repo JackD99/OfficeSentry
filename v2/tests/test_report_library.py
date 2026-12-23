@@ -10,7 +10,7 @@ from html import unescape
 
 from openpyxl import load_workbook
 
-from officesentry import roles, text
+from officesentry import roles, tenant_groups, text
 from officesentry.reports import data_reports, designs, library, rollups, views
 from officesentry.reports.data_reports import DataReport, Many, Rows, Section
 from tests import auditdata
@@ -554,3 +554,24 @@ def test_the_page_says_a_repeated_note_once_and_marks_rows_with_their_keys(clien
     assert '<p class="intro note-once"><strong>What it means:</strong> Covered by a policy</p>' in table
     assert "<strong>Why:</strong> Admin" in table  # a note that differs stays under its row
     assert 'data-key="u1"' in table and 'data-key="u2"' in table
+
+
+def test_library_names_the_clients_its_reports_cover(client, db, two_tenants):
+    """One client: the page is about that client, with nothing to compare. Several: the group picked on the
+    Clients page is named, so a report found here never quietly covers more clients than were being looked at."""
+    alpha, bravo = two_tenants
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/reports").get_data(as_text=True)
+    assert ", for one client or across all 2." in page and '<option value="" selected>All clients</option>' in page
+    group = tenant_groups.create(db, {"name": "Gold", "category": "", "description": ""}, "admin")
+    tenant_groups.set_members(db, group, {alpha})
+    page = client.get(f"/reports?group={group}", follow_redirects=True).get_data(as_text=True)
+    assert "across the 1 client in Gold." in page and '<option value="" selected>Gold (1 client)</option>' in page
+    assert "All clients</a>" not in client.get(f"/reports?tenant={bravo}").get_data(as_text=True)
+    client.post("/logout")
+    make_user(db, "one", role="analyst", tenants=[bravo])
+    login(client, "one")
+    page = client.get("/reports").get_data(as_text=True)
+    assert re.search(r"\d+ reports for Bravo Inc\.", page) and "Show for" not in page
+    assert f'href="/tenants/{bravo}/data/mfa"' in page and 'href="/across/mfa"' not in page
