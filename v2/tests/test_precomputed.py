@@ -13,6 +13,7 @@ import pytest
 from officesentry import findings, lifecycle, month_end, projects, search_index, store, tasks, tenant_groups, worker
 from officesentry.reports import data_reports, month_changes, precomputed, rollups
 from officesentry.reports.identity_reports import Money
+from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collection_performance import _plan
@@ -462,3 +463,34 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0
     assert alpha in search_index.current(db, _tenants(db))
+
+
+# -- Speed with a long history -------------------------------------------------------------------
+
+
+def test_an_older_snapshot_goes_back_to_the_last_run_it_can_read(db, two_tenants):
+    """The latest run by the date when it can be read, else that collector's last one that can."""
+    alpha, bravo = two_tenants
+
+    def run(tenant, collector, day, objects, *, status="succeeded", held=False):
+        when = f"2026-09-{day:02}T02:00:00Z"
+        rid = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at, object_count)"
+            " VALUES (?, ?, ?, 'schedule', ?, ?, ?)",
+            (tenant, collector, status, when, when, objects),
+        ).lastrowid
+        if held:  # in the daily history, though retention removed its snapshot
+            db.execute("INSERT INTO state_runs VALUES (?, ?, ?, ?, ?)", (rid, tenant, collector, when, objects))
+        return rid
+
+    kept = run(alpha, "users", 1, 5, held=True)
+    run(alpha, "users", 2, 5)  # its objects are gone and the history never had them
+    run(alpha, "users", 3, 0, status="failed")
+    empty = run(alpha, "groups", 2, 0, status="partial")  # it stored nothing, so nothing is missing
+    run(alpha, "devices", 2, 9)  # nothing of this collector can be read
+    run(alpha, "groups", 9, 0)  # after the date
+    run(bravo, "users", 2, 0)
+    tenant = store.get_tenant(db, alpha)
+    runs = TenantSnapshot(db, tenant, as_of=datetime(2026, 9, 5, tzinfo=UTC)).runs
+    assert {k: r["id"] for k, r in runs.items()} == {"users": kept, "groups": empty}
+    assert TenantSnapshot(db, tenant).runs["devices"]["object_count"] == 9  # the latest data needs no such look
