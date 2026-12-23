@@ -190,12 +190,15 @@ def _comes_back(outcome: dict):
 @needs("system.manage", kind="admin")
 def restored():
     cfg = _cfg()
-    outcome = restoring.read(cfg.data_dir)
-    if not outcome or g.public_demo:
+    # While emails are held back there's always a way to turn them on, even if the restore wasn't from here (the
+    # command removes the outcome) or a later one failed.
+    outcome, holding = restoring.read(cfg.data_dir), gate.holding(cfg.data_dir)
+    if g.public_demo or not (outcome or holding):
         abort(404)
     if restoring.busy(cfg.data_dir):
         return redirect(url_for("restore.restoring_now"))
-    said = outcome.get("said") or {}
+    worked = outcome.get("state") == restoring.DONE
+    said = (outcome.get("said") or {}) if worked else {}  # one that failed changed nothing
     came_back = [
         u
         for name in said.get("disabled") or []
@@ -205,11 +208,12 @@ def restored():
     return render_template(
         "backup_restored.html",
         outcome=outcome,
+        worked=worked,
         said=said,
-        reset=outcome.get("reset") is True,
+        reset=worked and outcome.get("reset") is True,
         undone=outcome.get("why") == carry_over.UNDO,
         came_back=came_back,
-        holding=gate.holding(cfg.data_dir),
+        holding=holding,
         sign_ins=_sign_ins(),
         due=delivery.came_due(g.db, cfg),
         safety=safety,

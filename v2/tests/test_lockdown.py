@@ -365,6 +365,16 @@ def test_auditor_links_stop_while_its_locked_down(app, client, shared):  # noqa:
     assert stranger.get(path).status_code == 200
 
 
+@pytest.mark.parametrize("restored", [False, True])
+def test_lifting_it_says_whether_emails_go_out_now(boss, cfg, restored):
+    if restored:
+        gate.hold(cfg.data_dir, "boss", "x")
+    boss.post("/admin/trouble/lock")
+    page = boss.post("/admin/trouble/lift", follow_redirects=True).get_data(as_text=True)
+    assert ("Emails stay paused until the restore has been looked over." in page) is restored
+    assert ("Emails that came due go out now." in page) is not restored
+
+
 def test_cutting_a_client_off_ends_its_links_for_good(app, client, db, shared):  # noqa: F811
     alpha, _ = shared
     path, stranger = make(client, alpha), app.test_client()
