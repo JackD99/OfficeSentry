@@ -115,8 +115,15 @@ def test_monthly_summary_reads_plainly(db, two_tenants):
     es = summary.monthly(report)
     assert es.verdict.tone == "critical" and es.verdict.label == "Action needed"
     assert es.verdict.headline.startswith("Alpha Ltd's Microsoft 365")
-    assert es.paragraphs[0].startswith(f"We ran {len(report.results) - len(report.unavailable)} security checks")
-    assert "1 critical" in es.paragraphs[0]
+    ran, failing, passed = len(report.results) - len(report.unavailable), len(report.failing), len(report.passing)
+    accepted = sum(1 for r in report.results if r.status == "accepted")
+    assert ran == failing + passed + accepted  # the counts a reader adds up
+    assert es.paragraphs[0].startswith(f"We assessed {ran} security checks: {failing} need attention")
+    assert f"{passed} passed" in es.paragraphs[0]
+    assert es.paragraphs[1].startswith(f"{len(report.unavailable)} more couldn't be assessed")
+    assert "1 critical" in es.paragraphs[2]
+    assert es.tally[0].startswith(f"{ran} assessed: {failing} need attention, {passed} passed")
+    assert es.tally[1] == f"{len(report.unavailable)} more couldn't be assessed"
     assert 1 <= len(es.actions) <= 3 and es.actions[0].severity == "critical"
     assert es.actions[0].anchor == f"check-{report.failing[0].key}"
 
@@ -132,7 +139,7 @@ def test_monthly_summary_when_all_pass():
 
     es = summary.monthly(R())
     assert es.verdict.tone == "ok" and "passed every security check" in es.verdict.headline
-    assert es.paragraphs[0] == "We ran 1 security check and it passed."
+    assert es.paragraphs[0] == "We assessed 1 security check and it passed."
     assert es.actions == []
 
     R.results = []  # nothing collected yet: never "all 0 checks passed"

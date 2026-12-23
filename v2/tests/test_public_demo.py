@@ -187,13 +187,13 @@ def test_demo_visitors_can_switch_design_without_changing_the_shared_account(dem
     page = client.get("/").get_data(as_text=True)
     assert 'data-design="previous"' in page and "Compact" in page and "Modern" in page
     assert "Fold the menu" in page and "app-previous.css" in page
-    assert "public-demo.css" in page and page.count('class="demo-design"') == 1
+    assert "public-demo.css" in page and page.count('class="demo-design"') == 2  # one is a phone's, behind its notice
     assert "Back to website" in page and "Fictional data" in page
     switched = client.post("/design", data={"to": "compare", "next": "/"})
     assert switched.status_code == 302 and switched.headers["Location"] == "/"
     page = client.get("/").get_data(as_text=True)
     assert 'data-design="compare"' in page and "public-demo.css" in page
-    assert page.count('class="demo-design"') == 1 and "Back to website" in page
+    assert page.count('class="demo-design"') == 2 and "Back to website" in page
     account = client.get("/account").get_data(as_text=True)
     assert "/two-step/setup" not in account and "/account/appearance" not in account
     appearance = account.split('id="appearance"', 1)[1].split("</section>", 1)[0]
