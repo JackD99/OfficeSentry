@@ -276,6 +276,8 @@ def cmd_rotate_keys(args, cfg):
         if args.new:
             from_env = bool(os.environ.get("OFFICESENTRY_SECRET_KEY") or os.environ.get("OFFICESENTRY_ENCRYPTION_KEYS"))
             if from_env:
+                if args.distrust_old_backups:
+                    _distrust_old_backups(conn, cfg)
                 sys.exit(
                     "Your keys come from environment variables, so change them there: put a new key first in "
                     "OFFICESENTRY_ENCRYPTION_KEYS (keep the old one after it), run rotate-keys, then remove the "
@@ -303,16 +305,40 @@ def cmd_rotate_keys(args, cfg):
                 "Restart the web and worker processes; everyone will need to sign in again."
             )
             # Last, so that if it can't, what did change is done, recorded and said.
-            _rotate_tenant_keys(
-                conn, Vault(fresh["encryption_keys"]), cfg, new=True, distrust=args.distrust_old_backups
-            )
+            if args.distrust_old_backups:
+                _distrust_old_backups(conn, cfg)
+            _rotate_tenant_keys(conn, Vault(fresh["encryption_keys"]), cfg, new=True)
             return
         audit(conn, "cli", "keys_reencrypted", detail=plural(count, "value"))
         print(f"Re-encrypted {plural(count, 'value')}. Old keys can now be removed from the configuration.")
+        if args.distrust_old_backups:
+            _distrust_old_backups(conn, cfg)
         _rotate_tenant_keys(conn, Vault(keys), cfg, new=False)
 
 
-def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> None:
+def _distrust_old_backups(conn, cfg) -> None:
+    """Accept nothing the old signing keys signed, and take what's on the worker's list off it, whether or not there's
+    a key in its file now: one saved before the first signed backup has none."""
+    from . import backup_copies
+
+    if not backup_copies.is_worker(cfg):
+        print(
+            "The old backups still count: only the worker has the key that signs them. Run this in its container: "
+            "docker compose exec worker python -m officesentry rotate-keys --new --distrust-old-backups"
+        )
+        return
+    with transaction(conn):
+        backup_signing.rotate(cfg, distrust_old=True)
+    backup_copies.distrust(conn, cfg)
+    print("The backups on this server don't count as the worker's any more. Make a new one now.")
+    if cfg.backup_signing_keys:
+        print(
+            "Those signed with a key that's still in OFFICESENTRY_BACKUP_SIGNING_KEY count again in a minute. If the "
+            "stolen one is there, put a new one in its place, restart the worker, and run this again."
+        )
+
+
+def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
     """Seal every certificate key to the worker's first key, a new one with ``new``."""
     held = tenant_keys.counts(conn)
     try:
@@ -336,13 +362,8 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> 
         if new and not cfg.tenant_keys:
             changed = tenant_keys.rotate(conn, vault, cfg)
             with transaction(conn):
-                signs_anew = backup_signing.rotate(cfg, distrust_old=distrust)
+                backup_signing.rotate(cfg)
                 cloud_backups.rotate_opener(cfg)
-            if distrust and signs_anew:
-                from . import backup_copies
-
-                backup_copies.distrust(conn, cfg)
-                print("The backups on this server don't count as the worker's any more. Make a new one now.")
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:
@@ -949,7 +970,7 @@ def main(argv=None):
     rotate.add_argument(
         "--distrust-old-backups",
         action="store_true",
-        help="with --new, in the worker's container: stop accepting backups signed with the old key (it was stolen)",
+        help="in the worker's container: stop accepting the backups there are, since the key may have been stolen",
     )
     rotate.set_defaults(func=cmd_rotate_keys)
 

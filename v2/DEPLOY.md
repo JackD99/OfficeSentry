@@ -546,7 +546,8 @@ Where the worker's keys come from the environment (Kubernetes, a container
 manager), give the worker one as `OFFICESENTRY_BACKUP_SIGNING_KEY`, and never the
 portal. `openssl rand -base64 32` makes one. Without it, backups work but aren't
 signed. To change it, put the new key first and keep the old one after a comma
-while there are copies signed with it.
+while there are copies signed with it. If the old one may have been stolen, leave
+it out, restart the worker and run `rotate-keys --distrust-old-backups` there.
 
 `rotate-keys --new` in the worker's container changes this key too, and goes on
 accepting copies signed with the old one. If the old key may have been stolen,
