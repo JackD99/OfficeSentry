@@ -144,6 +144,7 @@ class ReportChanges:
     title: str
     sections: list[SectionChanges] = field(default_factory=list)
     note: str = ""  # why it couldn't be compared
+    cut_from: int = 0  # how many changes it has, when a PDF keeps only some (printing.cap_changes)
 
     @property
     def count(self) -> int:
