@@ -266,6 +266,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   "Signed webhooks"); only https URLs that
   resolve to public addresses are called (`OFFICESENTRY_ALLOW_PRIVATE_WEBHOOKS=1`
   allows internal ones).
+<!-- since 2.8.0 -->
+  The "report is ready" post is a summary card: the client's grade and how it
+  moved, open findings by severity, what's new and fixed in the last four weeks
+  and Secure Score, above the link to the report history. The generic webhook
+  carries the same as `figures`.
+<!-- /since -->
 - **Activity alerts** (Settings → Alerts, "Changes in a client's tenant"): the
   same webhook when someone makes a risky change in a client's tenant, read from
   its directory audit log each time it's collected: someone given an admin role
