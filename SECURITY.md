@@ -249,8 +249,16 @@ the certificate.
    mail certificate under *Settings → Email delivery*, and a new webhook URL
    in Teams or Slack).
 
-If you can't wait for the steps above, delete the certificate from the app
-registration first: collection stops for every client until a new one is in
+If you can't wait for the steps above, deactivate the app first: *App
+registrations →* the app *→ Deactivate*, as a Cloud Application Administrator
+or Application Administrator
+([Microsoft's guide](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/deactivate-app-registration)).
+Entra then gives it no new tokens for any client, and keeps its settings and
+your clients' approvals. Tokens it already gave out work until they expire,
+usually within 90 minutes, and collection stops. Add the new certificate and
+delete the old one before you press *Reactivate*, then test and switch as in
+step 3. If you don't see the button, delete the certificate from the app
+registration instead: collection stops for every client until a new one is in
 place, but nobody can sign in with the old one.
 
 ## Deployment
