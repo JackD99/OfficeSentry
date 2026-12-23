@@ -38,12 +38,16 @@ if args[:3] == ["compose", "--profile", "offsite"]:
     if "ls" in rest:
         for name in sorted(os.listdir(signed)) if signed else ["{name}"]:
             print("/data/backups/" + name)
+        for file in sorted(Path(signed).glob("events/*/*.gz")) if signed else []:
+            print("/data/backups/" + str(file.relative_to(signed)))
     elif "restore" in rest and signed:
         target = root / "restore" / "data" / "backups"
         target.mkdir(parents=True, exist_ok=True)
-        for pattern in [Path(a).name for a in rest if a.startswith("/data/backups/")]:
+        for pattern in [a.removeprefix("/data/backups/") for a in rest if a.startswith("/data/backups/")]:
             for file in Path(signed).glob(pattern):
-                shutil.copy(file, target) if file.is_file() else shutil.copytree(file, target / file.name)
+                to = target / file.relative_to(signed)
+                to.parent.mkdir(exist_ok=True)
+                shutil.copy(file, to) if file.is_file() else shutil.copytree(file, to)
     elif "restore" in rest:
         target = root / "restore" / "data" / "backups"
         target.mkdir(parents=True, exist_ok=True)
@@ -55,6 +59,11 @@ if args[:2] == ["compose", "run"] and "officesentry" in args and "restore" in ar
     file, *more = args[args.index("restore", args.index("officesentry")) + 1:]
     assert file.startswith("/restore/")
     sys.exit(subprocess.run([sys.executable, "-m", "officesentry", "restore", str(root) + file, *more]).returncode)
+if args[:2] == ["compose", "run"] and "sh" in args:  # the drill saves what the storage lists of the history
+    (root / args[-1].split("> /")[1]).write_bytes(sys.stdin.buffer.read())
+if args[:2] == ["compose", "run"] and "check-backup" in args:
+    more = [str(root) + a if a.startswith("/restore/") else a for a in args[args.index("check-backup"):]]
+    sys.exit(subprocess.run([sys.executable, "-m", "officesentry", *more]).returncode)
 if args[:2] == ["compose", "run"] and "newest-backup" in args:
     sys.exit(subprocess.run([sys.executable, "-m", "officesentry", "newest-backup", str(root) + args[-1]]).returncode)
 sys.exit(0)
@@ -81,9 +90,9 @@ def server(cfg, monkeypatch, tmp_path):
     return tmp_path
 
 
-def _restore_job(root, *args):
+def _restore_job(root, *args, job="restore"):
     done = subprocess.run(  # noqa: S603 (the repository's own script)
-        [shutil.which("bash"), str(V2 / "deploy" / "jobs.sh"), "restore", *args],
+        [shutil.which("bash"), str(V2 / "deploy" / "jobs.sh"), job, *args],
         capture_output=True,
         text=True,
         timeout=120,

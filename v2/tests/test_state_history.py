@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import zlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -342,8 +343,65 @@ def test_a_run_that_reads_back_differently_is_logged_and_counted(db, two_tenants
         rid = _collect(db, two_tenants[0], {"user": [("a", person("Ann"))], "group": [("g", {"name": "x"})]})
     assert f"run {rid} reads back differently from its snapshot (user)" in caplog.text
     status = state_history.status(db)
-    assert (status["mismatches"], status["last_mismatch"]) == (1, f"run {rid}: user")
-    assert state_history.verify_run(db, rid) == ["user"]
+    assert (status["mismatches"], status["last_mismatch"]) == (1, f"run {rid}: user (left out)")
+    # Started again it still differs, so it isn't kept, and the next run follows on from the last that matched.
+    assert state_history.recorded(db, rid) is None and db.execute("SELECT 1 FROM state_packs").fetchall() == []
+    monkeypatch.undo()
+    later = _collect(db, two_tenants[0], {"user": [("a", person("Ann"))], "group": [("g", {"name": "x"})]})
+    assert state_history.recorded(db, later) is None  # in order: the worker's next pass records both
+    assert state_history.catch_up(db, seconds=None) == (2, True)
+    assert state_history.verify_run(db, rid) == [] == state_history.verify_run(db, later)
+    assert state_history.status(db)["mismatches"] == 1
+
+
+def test_a_run_left_out_doesnt_hold_up_the_ones_after_it(db, two_tenants, monkeypatch):
+    real = state_history.verify_run
+    monkeypatch.setattr(state_history, "verify_run", lambda conn, rid: ["user"] if rid == 1 else real(conn, rid))
+    first = _collect(db, two_tenants[0], {"user": [("a", person("Ann"))]})
+    later = _collect(db, two_tenants[0], {"user": [("a", person("Ann Lee"))]})
+    assert first == 1 and state_history.catch_up(db, seconds=None) == (1, True)
+    assert state_history.recorded(db, first) is None and real(db, later) == []
+    assert state_history.run_objects(db, first, "user")[0]["displayName"] == "Ann"  # from its snapshot
+    last = _collect(db, two_tenants[0], {"user": [("a", person("Ann Lee"))]})
+    assert state_history.recorded(db, last) and real(db, last) == []
+
+
+def test_a_history_that_doesnt_match_starts_again_from_the_run_that_shows_it(db, two_tenants):
+    """What was stored earlier was changed behind its back: kept, every later run would be wrong with it."""
+    tenant = two_tenants[0]
+    people = {n: person(n) for n in ("Ann", "Bob")}
+    first = _collect(db, tenant, {"user": list(people.items()), "group": [("g", {"name": "x"})]})
+    # Bob's version now says it held Ann's row's content, and the fast-changing fields are gone.
+    pack = db.execute("SELECT pack_id FROM state_versions WHERE object_id = 'Bob'").fetchone()[0]
+    ann = state_history._version("user", "Ann", people["Ann"])[1]
+    lossy = store.PACK_ZLIB + zlib.compress(ann + b"\n" + ann.replace(b'"Ann"', b'"Bob"', 1))
+    db.execute("UPDATE state_packs SET data = ? WHERE id = ?", (lossy, pack))
+    db.execute("DELETE FROM state_volatile")
+    second = _collect(db, tenant, {"user": list(people.items()), "group": [("g", {"name": "x"})]})
+    assert state_history.verify_run(db, second) == []
+    assert state_history.status(db)["last_mismatch"] == f"run {second}: user (started again)"
+    rows = db.execute("SELECT object_id, from_run, to_run FROM state_versions ORDER BY object_id, from_run").fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("Ann", first, second),
+        ("Ann", second, None),
+        ("Bob", first, second),
+        ("Bob", second, None),
+        ("g", first, None),  # groups matched, so they carry on
+    ]
+    third = _collect(db, tenant, {"user": [("Ann", people["Ann"])], "group": [("g", {"name": "x"})]})
+    assert state_history.verify_run(db, third) == [] and state_history.status(db)["mismatches"] == 1
+
+
+def test_fast_changing_fields_that_dont_match_are_written_again(db, two_tenants):
+    """Also when the run has none left: a full row of nothing stops the older ones from being read."""
+    tenant = two_tenants[0]
+    _collect(db, tenant, {"user": [("a", person("Ann"))]})
+    run_id = _collect(db, tenant, {"user": [("a", {"displayName": "Ann", "accountEnabled": True})]})
+    run = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    db.execute("DELETE FROM state_volatile WHERE run_id = ?", (run_id,))
+    assert state_history.verify_run(db, run_id) == ["user"]
+    assert state_history._check(db, run_id) and state_history.verify_run(db, run_id) == []
+    assert state_history.recorded(db, run["id"])
 
 
 # -- Retention and tenant deletion -----------------------------------------------------------------

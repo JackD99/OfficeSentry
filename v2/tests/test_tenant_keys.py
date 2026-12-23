@@ -518,7 +518,7 @@ def test_a_backup_says_which_key_it_needs(db, cfg, worker_cfg, connection_id, tm
     assert named in elsewhere and "tenant-keys.json" in elsewhere
     tenant_keys.write_file(worker_cfg.tenant_keys_file, [tenant_keys.new_key()])
     assert "isn't the one here" in backups.inspect(saved, worker_cfg)["keys_note"]
-    cli.cmd_check_backup(SimpleNamespace(file=str(saved), record=False), worker_cfg)
+    cli.cmd_check_backup(SimpleNamespace(file=str(saved), record=False, history=None), worker_cfg)
     assert named in capsys.readouterr().out
 
 

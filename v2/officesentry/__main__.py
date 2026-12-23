@@ -539,7 +539,7 @@ def _worker_running(cfg) -> bool:
 def _restore(cfg, source, events, force: bool) -> None:
     """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
     ``backups.restore_events``."""
-    from . import restore_command, restoring
+    from . import history_check, restore_command, restoring
     from .backups import RestoreError, restore
     from .db import latest_version
 
@@ -565,6 +565,12 @@ def _restore(cfg, source, events, force: bool) -> None:
     print(f"Restored {source} (database version {result['version']}).")
     if result.get("events"):
         print(f"Put back {plural(result['events'], 'missing activity history file')} from the backup folder.")
+    if result.get("history_missing"):
+        gone = history_check.named(result["history_missing"])
+        print(
+            f"Not in the activity history that came with this backup: {gone}. "
+            "If you have an older copy, its events folder may still have it."
+        )
     if result.get("history_forgotten"):
         print(
             "No activity history came with this backup (no events folder beside it), so sign-ins and audit "
@@ -677,7 +683,10 @@ def cmd_check_backup(args, cfg):
             raise RestoreError(why)
         if genuine is None and args.record and backup_signing.signer(cfg):  # the drill, on a server that signs them
             raise RestoreError(why)
-        found = inspect(source, cfg)
+        listed = Path(args.history).read_text(encoding="utf-8").splitlines() if args.history else None
+        found = inspect(source, cfg, listed)
+        if problem := found["history"].problem:
+            raise RestoreError(problem)
     except (RestoreError, OSError, sqlite3.Error) as exc:
         if args.record:
             record_status(cfg.data_dir, "restore_check", False, f"{source.name}: {exc}")
@@ -691,6 +700,7 @@ def cmd_check_backup(args, cfg):
         f"{found['bytes'] / 2**20:,.1f} MB unpacked."
     )
     print(why)
+    print(found["history"].note)
     if found["keys_note"]:
         print(found["keys_note"])
 
@@ -1053,6 +1063,11 @@ def main(argv=None):
     check = sub.add_parser("check-backup", help="check a backup is sound and say what's in it, without restoring it")
     check.add_argument("file", help="the backup to check (.db or .db.gz)")
     check.add_argument("--record", action="store_true", help="record the result as the restore check")
+    check.add_argument(
+        "--history",
+        metavar="FILE",
+        help="a list of the off-site storage's activity history files, one a line, when they aren't beside the copy",
+    )
     check.set_defaults(func=cmd_check_backup)
 
     newest = sub.add_parser("newest-backup", help="name the newest backup in a folder that this worker signed")
