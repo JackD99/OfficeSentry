@@ -723,6 +723,27 @@ class Built:
     titles: list[str] = field(default_factory=list)  # what the attachments are, once each
 
 
+def _asked_lines(asked: summary.Decisions) -> list[str]:
+    """What the client has to decide, in the plain text of the email: the same words as the review and its PDF."""
+    lines = []
+    if asked.lead or asked.intro:
+        lines += [f"{asked.heading}:"] + ([asked.intro] if asked.intro else [])
+    for n, d in enumerate(asked.lead, 1):
+        lines.append(f"  {n}. {d.title.rstrip('.')}.")
+        lines += [f"     {part}" for part in (d.found, d.matters) if part]
+        if d.request:
+            lines.append(f"     What we need from you: {d.request}")
+        if d.status_label:
+            lines.append(f"     {d.status_label}{f' (target: {d.target})' if d.target else ''}")
+    after = asked.rest[:3] if asked.heading == summary.ASKED else []
+    if after:
+        lines += ["", f"{summary.RECOMMENDED}:"]
+        lines += [f"  - {d.title.rstrip('.')}. {d.status_label}." for d in after]
+    if len(asked.rest) > len(after):
+        lines.append(f"  And {len(asked.rest) - len(after)} more in the full report.")
+    return [numerals.text(line) for line in lines] + ([""] if lines else [])
+
+
 def build_report_email(
     app,
     conn,
@@ -764,7 +785,9 @@ def build_report_email(
     # The account manager's words for the month, and their own recommendations, lead as they do in the PDF.
     me = context["month_end"]
     commentary = [p.strip() for p in (me["commentary"] or "").split("\n\n") if p.strip()]
-    planned = [a for a in me["actions"] if a["status"] != "done"]
+    # Parts the reviewer left out of the review are left out here too.
+    asked = summary.Decisions("") if "part:next" in me["hidden"] else summary.decisions(review, me["actions"])
+    kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
     by_check = {s: sum(1 for r in failing if r.severity == s) for s in summary.SEVERITIES}
     subject = (
@@ -781,18 +804,16 @@ def build_report_email(
         tenant=tenant,
         review=review,
         label=label,
-        failing=failing[:6],
-        more=max(0, len(failing) - 6),
+        failing=failing,
         by_check=by_check,
         commentary=commentary,
-        planned=planned[:6],
-        more_planned=max(0, len(planned) - 6),
+        asked=asked,
         files=files,
         stale=stale,
         message=message,
         frequency=schedule["frequency"],
         **look,
-        kpis=[k for k in review.kpis if k.value is not None],
+        kpis=kpis,
     )
 
     lines = [f"{tenant['name']}: security report for {label}", ""]
@@ -808,23 +829,13 @@ def build_report_email(
             "Some of your organisation's data is more than 36 hours old, so a few figures may be out of date.",
             "",
         ]
-    for k in review.kpis:
-        if k.value is None:
-            continue
+    lines += _asked_lines(asked)
+    for k in kpis:
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
         change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
-    if planned:
-        lines += ["", "What we recommend next:"]
-        for a in planned[:6]:
-            target = f" (target: {a['target_label']})" if a["target_label"] else ""
-            detail = f" {a['detail'].rstrip('.')}." if a["detail"] else ""
-            lines.append(f"  - {a['title'].rstrip('.')}.{detail} {a['status_label']}{target}.")
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
     lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
-    if not planned:
-        for r in failing[:6]:
-            lines.append(f"  [{(r.severity or 'info').upper()}] {r.summary.rstrip('.')}. {r.action}.")
     if review.new_count or review.resolved:
         lines.append(f"New: {review.new_count} · Fixed: {len(review.resolved)}")
     if files:
@@ -1060,7 +1071,7 @@ EMAIL_ROWS = 5  # items listed per window in the Coming up email; the page has t
 
 def upcoming_subject(counts: dict[str, int]) -> str:
     """The answer first: what needs attention now and what's due within a month."""
-    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_30]
+    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_7] + counts[upcoming.DAYS_30]
     if not now and not soon:
         later = counts[upcoming.DAYS_60] + counts[upcoming.DAYS_90]
         return (

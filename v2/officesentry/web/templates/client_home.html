@@ -53,18 +53,26 @@
 </div>
 {% endmacro %}
 {% if security %}
-{% for title, recs in [('Waiting on you',row.waiting), ('What we recommend next' if row.from_msp else 'What needs attention',row.recommendations)] %}
-{% if recs or (not loop.first and not row.waiting) %}
-<section class="card client-recs">
+{#- What the review opens with, in its words, then the rest. -#}
+{% set after = 'What we recommend next' if row.from_msp else ('Also worth fixing' if row.lead else 'What needs attention') %}
+{% for title, recs in [(row.asked.heading, row.lead), (after, row.recommendations)] %}
+{% if recs or (loop.first and row.asked.intro) or (loop.last and not row.lead and not row.asked.intro) %}
+<section class="card client-recs{{ ' client-asks' if loop.first }}">
   <h2>{{ title }}</h2>
+  {% if loop.first and row.asked.intro %}<p class="m0">{{ row.asked.intro }}</p>{% endif %}
   {% if recs %}
   <ol>
     {% for rec in recs %}
     <li id="{{ rec.item }}">
       <div class="rec-body wrap">
         <div class="rec-title">{{ rec.title }}</div>
-        {% if rec.action %}<div class="rec-action">{{ rec.action }}</div>{% endif %}
-        {% if rec.target %}<div class="small muted">Target {{ rec.target }}</div>{% endif %}
+        {% if rec.action or rec.matters %}<div class="rec-action">{{ rec.action }}{{ ' ' if rec.action and rec.matters }}{{ rec.matters }}</div>{% endif %}
+        {% if rec.request %}<div class="rec-ask"><strong>What we need from you:</strong> {{ rec.request }}</div>{% endif %}
+        {% if rec.target or rec.checked or (rec.anchor and row.review) %}<div class="small muted rec-meta">
+          {%- if rec.target %}<span>Target {{ rec.target }}</span>{% endif %}
+          {%- if rec.checked %}<span>Checked {{ rec.checked[:10]|day }}</span>{% endif %}
+          {%- if rec.anchor and row.review %}<a href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}#{{ rec.anchor }}">See the evidence</a>{% endif -%}
+        </div>{% endif %}
         {% if row.replies %}
           {% if rec.done %}{{ reply_status(rec.done) }}{% endif %}
           {% for q in rec.questions %}{{ reply_status(q) }}{% endfor %}
@@ -88,11 +96,11 @@
         {% endif %}
       </div>
       {% if rec.severity and rec.severity != 'info' %}<span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span>{% endif %}
-      <span class="pill {{ rec.tone }}">{{ rec.status }}</span>
+      {% if rec.status %}<span class="pill {{ rec.tone }}">{{ rec.status }}</span>{% endif %}
     </li>
     {% endfor %}
   </ol>
-  {% else %}<p>No open recommendations to show.</p>{% endif %}
+  {% elif loop.last %}<p>No open recommendations to show.</p>{% endif %}
   {% if loop.last and row.more_recommendations %}
     {% if row.from_msp and row.review %}<a href="{{ url_for('reports.tenant_report',tenant_id=t.id) }}#all-recommendations">All recommendations</a>
     {% elif can_open('reports.tenant_findings',tenant_id=t.id) %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">All findings</a>{% endif %}

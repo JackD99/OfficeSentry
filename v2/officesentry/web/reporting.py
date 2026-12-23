@@ -264,6 +264,8 @@ def queue(period: str):
     if show not in FILTERS:
         show = ""
     every = month_end.queue(g.db, scoped_tenants(), period)
+    for r in every:
+        r.going = month_end.going(g.db, r.tenant, _cfg().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
     counts = {
@@ -298,7 +300,42 @@ def queue(period: str):
         admin=can("month_end.approve"),
         bulk=_bulk_progress(period, every),
         worker_running=worker.is_alive(g.db),
+        lead=_lead(rows, period),
     )
+
+
+def _lead(rows, period: str) -> str:
+    """The Reviews page's first line: what's left to do this month, or why nothing is and when the next one goes."""
+    label = month_end.issued.period_label(period)
+    left = [r for r in rows if _needs_review(r)]
+    queued = sum(r.approving for r in rows)
+    failed = [r for r in rows if r.error or r.approval_failed]
+    timed = sorted(r.going.next for r in rows if r.going and r.going.next)
+    text = []
+    if left:
+        own = [at for r in left if r.going and (at := r.going.next) and f"{at:%Y-%m}" == period]
+        need = "needs" if len(left) == 1 else "need"
+        text.append(f"{len(left)} of {plural(len(rows), 'review')} still {need} a look.")
+        if own:
+            n = len(own)
+            text.append(f"{n} {'goes' if n == 1 else 'go'} out without approval, the first on {_when(min(own))}.")
+        elif timed:
+            text.append(f"The next one that goes out by itself is on {_when(timed[0])}.")
+    else:
+        text.append(f"Nothing is due: every review for {label} has been approved.")
+        if timed:
+            text.append(f"The next one goes out on {_when(timed[0])}.")
+        elif period == _period_now():
+            text.append("Next month's drafts appear here on the 1st.")
+    if queued:
+        text.append(f"{queued} {'is' if queued == 1 else 'are'} waiting to be sent.")
+    if failed:
+        text.append(f"{len(failed)} didn't go out as expected: see State.")
+    return " ".join(text)
+
+
+def _when(at: datetime) -> str:
+    return f"{at.day} {at:%B %Y at %H:%M} {at.tzname()}"
 
 
 def _needs_review(row: month_end.QueueRow) -> bool:
@@ -456,6 +493,8 @@ def review(period: str, tenant_id: int):
         label=month_end.issued.period_label(period),
         report=report,
         verdict=summary.monthly(report).verdict,
+        steps=month_end.steps(g.db, t, period, state=state),
+        going=month_end.going(g.db, t, _cfg().timezone),
         review=r,
         state=state,
         edited=month_end.changed_since_approval(g.db, t["id"], period, r, state),

@@ -32,18 +32,22 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 ## Reports
 
 - **Monthly Security & Licensing Review** (`/tenants/<id>/report`): two summary
-  pages that lead with the answer (what was checked and what changed, key figures
-  with their 4-week change, findings found and fixed each month, what was done
-  this month and what to do next), then an appendix with the detail: what
+  pages that open with what needs a decision (up to three points in the client's
+  words, each with why it matters, what you're asking and when it was last
+  checked), then key figures with their 4-week change, findings found and fixed
+  each month and what was done, then an appendix with the detail: what
   changed, the Secure Score trend, failing checks with affected accounts and
   recommendations, licence waste in money, passing checks, checks that the
   client's licences can't support, and data freshness. The *Summary PDF* (and the
   "Monthly review: summary only" option in plans and schedules) is the two
-  summary pages on their own.
+  summary pages on their own. The page, the PDF, the email and the client's home
+  page open with the same points in the same order. On the page each one links to
+  its evidence and back; on a phone the evidence opens under it.
 - **Reports** (`/reports`): every report in one searchable page, by area and by
-  job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
-  for one client or across all of them, with your custom reports and saved
-  views at the top. The search also finds clients and settings.
+  question ("Who can access client data?", "Which licences are going to waste?"...),
+  opened for one client or across all of them. Reports you saved or opened
+  recently come first, each with its client; *Clear* empties the recent ones. The
+  search also finds clients and settings.
   It knows the short forms people type too, such as CA sessions, PIM or EXO.
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
@@ -91,6 +95,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Access, forwarding, app, device and group changes, and a row-by-row
   comparison of every detail report. Each person sees the changes in the
   report areas they open on that client, and findings only with findings.
+  <!-- since 2.9.0 -->
+  Across every client it opens with one sentence, names the clients that
+  couldn't be compared and why, and says "No net change" where nothing differs
+  between the two dates: a setting changed and put back in between shows in
+  *Activity history*, not here. A client's own page names both dates.
+  <!-- /since -->
 - **Downloads**: the reports above have CSV and XLSX. Values from clients can
   never become spreadsheet formulas.
 - **Copy**: a report table's *Copy* button puts the rows shown (after its
@@ -115,7 +125,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   12 or 24 months or everything kept, and download it as PDF, XLSX or CSV.
   Each person sees only the parts whose report they open on that client.
 - **Coming up** (`/upcoming`): what falls due in the next 90 days across your
-  clients, sorted into now, 30, 60 and 90 days and no date: subscription
+  clients, sorted into now, this week, 8 to 30 days, 31 to 60, 61 to 90 and no
+  date, with a line of the periods that hold something: subscription
   renewals and trials (lapsing ones need attention now), client app secrets and
   certificates (and those expired in the last 30 days), teams and groups about
   to expire, mailboxes at 90% of their send limit or forecast to fill, DMARC
@@ -150,28 +161,33 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   down and up the rows of a table, Enter or `o` opens the row (a finding's
   sheet on Findings), and `g` then a letter opens an entry of the menu (`g c`
   Clients, `g r` Reports).
-- **Home pages** (staff): **Today** (`/today`, for technicians) is a ledger of
-  what happened across your clients, one line per thing, worst first, each with
-  the time it happened: critical and high findings first seen or back,
-  collections that failed or are out of date, access not granted yet, Coming up
-  items due within a week, and the critical and high findings a collection no
-  longer saw. What's new since you last looked (yesterday, on your first visit)
-  sits above a line; what you'd seen before and is still open sits below it.
+- **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
+  sentence saying what needs someone, and which clients' data it knows about.
+  Below it are up to six parts, each with its count: *Needs review* (critical
+  and high findings first seen or back), *Due this week* (Coming up items that
+  are due now or within a week), *Waiting for data* (collections that failed or
+  are out of date, and access not granted yet), and, folded, what was *Fixed*
+  and *Snoozed*.
   Anyone who can annotate a client's findings hands any line to a colleague who
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
-  on a failed collection or a renewal goes once that line clears. **Renewals and costs** (`/clients`, for
-  account managers) shows each client's licence waste, renewals in the next 30
-  days, this month's month-end reports to approve and projects to propose. Each
-  opens with one sentence saying what needs attention. Pick yours on the
-  *My account* page or with *Make this my home page*: the menu lists it first,
-  marked *Home*, the logo opens it, and signing in lands there. The other one is
-  under *More*. Until the first collection has run,
-  admins see the **Get started** checklist there instead.
-  Today's sentence counts what needs someone now (new findings, failed
-  collections, items that have expired or are nearly full) and says apart what
-  is only due this week, what is being tried again and what was fixed. On
-  Renewals and costs, *Renewals in 30 days* opens Coming up on those renewals.
+  on a failed collection or a renewal goes once that line clears.
+  **Renewals and costs** (`/clients`, for account managers) opens with
+  subscriptions that have lapsed and need a decision, then shows each client's
+  licence waste, renewals in the next 30 days, this month's reports to approve
+  (when a client has a report plan) and projects to propose. Pick yours on the
+  *My account* page or with *Make this my home page*: the menu lists it
+  first, marked *Home*, the logo opens it, and signing in lands there. The other
+  one is under *More*. Until the first collection has
+  run, admins see the **Get started** checklist there instead. *Renewals in 30
+  days* opens Coming up on those renewals.
+  <!-- since 2.9.0 -->
+- **New to you**: a line on Today is marked *New* until you open it, press *Mark
+  as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
+  page doesn't use anything up, so you can leave and come back. What you've seen
+  is yours alone: it changes nothing for your colleagues and never changes the
+  finding. A line you've seen is new again if the finding is fixed and comes back.
+  <!-- /since -->
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
   sentence. A client's Findings tab has a *Handed to me* view of the open
@@ -476,7 +492,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
 - **New in this release**: the reports a release adds have a button of their own
-  on the Reports page, beside the jobs.
+  on the Reports page, beside the questions.
+- **What a saved view shows**: opening one names it, its client and its filters
+  above the table. Change a filter and it reads as changed, with *Update*, *Save
+  as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
+  report keeps the filters the next one has and names those it doesn't.
+- **Start here**: a client's Reports tab opens with the few reports behind that
+  client's worst findings, for the reports you can open.
+- **Long reports**: a table comes before its chart unless change over time is the
+  question, a filtered table says which rows it has ("2 of 56 accounts") with a
+  way back to all of them, and sorting puts rows without a value last either way.
 <!-- /since -->
 - **Evidence and certifications** (`/tenants/<id>/evidence`): the client's
   schemes, each judged from the data. **Cyber Essentials** and **CE Plus**
@@ -1154,7 +1179,7 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
-### Month-end reporting
+### Reviews: checking monthly reports before they go
 
 **Reviews** in the menu (`month_end.py`, for roles that review month-end
 reports) is where each client's monthly report is checked before it goes out.
@@ -1169,10 +1194,13 @@ report, or nobody to send it to, with a fix for each.
 
 The **queue** (`/reporting/<yyyy-mm>`) lists every client on a plan for the
 month as Draft, In review, Approved or Sent, with filters for your own, those
-needing review and those ready to approve. It flags new critical findings
+needing review and those ready to approve. Its first line says how many still
+need a look, or why nothing is due and when the next one goes. Each row names who
+it goes to and when the last one was sent. It flags new critical findings
 since the last report, data more than 36 hours old, a data source not collected,
 checks that couldn't run and nobody to email. A client's **review** screen has the month's verdict and commentary,
-*What we recommend next* (kept from month to month), notes on failing checks
+*What we recommend next* (kept from month to month, and what the report opens
+with once you've picked something), notes on failing checks
 (for the client or for staff only), who is reviewing it, what's in the report
 (see Report designs below) and a preview of the client's copy. **Approving**
 one client, or many ticked at once, renders the files once, keeps them in the
@@ -1197,6 +1225,12 @@ On the review screen each failing check opens its evidence and keeps your team's
 discussion apart from your commentary for the client. Every note says *Staff
 only* or *Visible to client* beside it, and so does the finding's own page.
 
+<!-- since 2.9.0 -->
+**Where it's got to** on the review screen, and *Review for this client* on the client's overview, follow the month
+from preparing to approving to sending, with who and when. An email that's queued never reads as sent. Both say who
+the report goes to, when the next one goes (in the plan's timezone) and what became of the last one.
+<!-- /since -->
+
 ### Custom reports: your own client reports
 
 **Reports → Custom reports** builds a client report from blocks, the way a website builder builds a
@@ -1206,7 +1240,8 @@ the insurance questionnaire answers, this month's commentary, headings, your own
 page break), set it up in its panel (which severities, how many rows, the heading), put two blocks side
 by side, and watch the preview on a real client update as you go. The preview is drawn at the printed
 page's width, so it lays out as the PDF does; click a block in it to change that block, and Undo (Ctrl+Z)
-takes back any change. The cover is a page of its own, or a band on page one for a short report. Start
+takes back any change. Moving or removing a block also says so where it happened, with *Undo* beside it, and an open
+block's *Position* moves it straight to a place in a long report without dragging. The cover is a page of its own, or a band on page one for a short report. Start
 from an executive summary, a full security review, a licensing review, a quarterly review (three months
 of Secure Score and findings, what was fixed, the projects on the table and where each stands, licence
 spend, and what's coming up in the next 90 days) or a blank page.
@@ -1241,7 +1276,7 @@ is kept in the client's Report history, so the newest is always current.
 Setup notes written for your team (a detail report saying Microsoft is hiding people's names, and how to
 sign in as a Global Admin to show them) stay out of the client's copy unless the report's **Include setup
 notes in the client's copy** is ticked; the portal and the previews show them, marked "Only your team sees
-this". On the month-end review screen, **What's in the report** leaves any block of a custom report, any part of
+this". On a client's review screen, **What's in the report** leaves any block of a custom report, any part of
 the monthly review or any key figure out of one client's copy for that month, and **Leave out** does the
 same for one check or recommendation. The custom report and other clients stay as they are, the preview beside
 it shows the client's copy, and the sent PDFs, spreadsheet, email and portal copy never have what was left

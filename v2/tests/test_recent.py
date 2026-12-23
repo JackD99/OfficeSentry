@@ -334,7 +334,7 @@ def test_new_reports_are_a_job_of_their_own(admin, db, two_tenants, monkeypatch)
     alpha, _ = two_tenants
     monkeypatch.setattr(library, "__version__", "2.9.3")
     page = _html(admin, "/reports")
-    assert "New in 2.9" in page and page.index("New in 2.9") < page.index("Offboarding check")
+    assert "New in 2.9" in page and page.index("New in 2.9") < page.index("Has a leaver lost all access?")
     page = _html(admin, f"/reports?tenant={alpha}&use=new")
     assert "The reports version 2.9 added." in page
     assert f'href="/tenants/{alpha}/data/laptop-protection"' in page

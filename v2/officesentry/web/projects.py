@@ -17,23 +17,29 @@ from .printing import file_response, pdf_response
 bp = Blueprint("projects", __name__)
 
 
+ORDER = ("agreed", "proposed", "suggested")  # what was sold first, then what waits on the client, then ideas
+
+
 def _filters():
+    """The project and the status shown: every open one without a status, or the declined ones."""
     project = request.args.get("project", "")
     project = projects.MERGED.get(project, project)  # links to a project since folded into a bigger one
-    return (project if project in projects.PROJECTS else ""), request.args.get("view") == "declined"
+    status = "declined" if request.args.get("view") == "declined" else request.args.get("status", "")
+    return (project if project in projects.PROJECTS else ""), (status if status in projects.STATUSES else "")
 
 
 @bp.get("/projects")
 @needs("projects.view", "clients.compare")
 def index():
-    project, declined = _filters()
+    project, status = _filters()
     data = projects.pipeline(g.db, visible_tenants(g.db, g.user))
     return render_template(
         "projects.html",
         data=data,
-        items=data.items(project, declined),
+        groups=[(s, data.items(project, s)) for s in ([status] if status else ORDER)],
         project=project,
-        declined=declined,
+        status=status,
+        order=ORDER,
         catalog=projects.CATALOG,
         statuses=projects.STATUSES,
     )
@@ -43,9 +49,9 @@ def index():
 @bp.get("/projects.xlsx", defaults={"ext": "xlsx"})
 @needs("projects.view", "clients.compare", "export")
 def download(ext: str):
-    project, declined = _filters()
+    project, status = _filters()
     data = projects.pipeline(g.db, visible_tenants(g.db, g.user))
-    table = projects.to_table(data.items(project, declined))
+    table = projects.to_table(data.items(project, status))
     audit(g.db, g.user["username"], "projects_downloaded", None, f"projects.{ext}")
     body = (
         tables.to_csv(table)

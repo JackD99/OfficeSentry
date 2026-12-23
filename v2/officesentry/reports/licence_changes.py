@@ -374,6 +374,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             limit=(sum(c.bought for c in latest.values()), "Bought"),
         )
         report.chart_title = "Paid licences assigned over the last year"
+        report.chart_first = True
 
     since = (end or now) - timedelta(days=RECENT_DAYS)
     recent = [m for m in moves if m.seen > since]

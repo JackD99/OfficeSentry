@@ -37,7 +37,7 @@ from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
 from .reports import exists, hidden_reports, report_capability
-from .saved_views import MAX_VIEWS, saved_note
+from .saved_views import MAX_VIEWS, OPENED, full, mine, opened, saved_note, saved_text, within
 from .saved_views import store as store_view
 
 bp = Blueprint("across", __name__)
@@ -284,10 +284,9 @@ def rows(key: str, table: str):
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
     path = request.path + (f"?{defaults.OFF}=off" if chosen.default else "")
-    saved = g.db.execute(
-        "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
-        (g.user["id"], key),
-    ).fetchall()
+    saved = mine(g.db, g.user["id"], key)
+    on_view = opened(saved, view, request.args)
+    path = within(path, on_view)
     tv = views.table_view(data.report, index, view, path)
     truncated = rollups.cap_view(tv)
     return render_template(
@@ -302,6 +301,7 @@ def rows(key: str, table: str):
         view_query=view.query(),
         download_query=view.query() or (f"{defaults.OFF}=off" if chosen.default else ""),
         saved=saved,
+        on_view=on_view,
         count=len(_tenants_for(key)),
         read_dates=_rows_read(data, key),
         **_picker(),
@@ -349,14 +349,14 @@ def save_rows_view(key: str, table: str):
     if not query or not name:
         flash("Filter, sort, hide or move a column first, then give the view a name.", "error")
         return redirect(page)
-    count = g.db.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (g.user["id"],)).fetchone()[0]
-    if count >= MAX_VIEWS:
+    existing = next((v for v in mine(g.db, g.user["id"], key) if v["name"] == name), None)
+    if existing is None and full(g.db, g.user["id"]):
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
     view_id = store_view(g.db, g.user["id"], key, name, query)
-    text = f"Saved “{name}”. It's under Views on this report, here and for every client."
+    text = saved_text(name, existing, "It's under Views on this report, here and for every client.", view_id)
     flash(saved_note(text, "email.new_views", "Email it to your team", view=view_id), "success")
-    return redirect(f"{page}?{query}")
+    return redirect(f"{page}?{query}&{OPENED}={view_id}")
 
 
 # -- Every check, for every tenant ---------------------------------------------------------
@@ -610,6 +610,10 @@ def _across_changes(days: int):
         "score": round(sum(scored) / len(scored), 1) if scored else None,
         "no_baseline": sum(1 for s in summaries if not s.has_baseline),
         "pending": sum(1 for s in summaries if s.pending),
+        "scored": len(scored),
+        "compared": sum(1 for s in summaries if not s.gap),
+        "gaps": [(s.tenant["name"], s.gap) for s in summaries if s.gap],
+        "since": min((s.since for s in summaries), default=""),
     }
     return summaries, totals
 

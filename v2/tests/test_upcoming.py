@@ -105,7 +105,7 @@ def _items(db, tenants, **kw) -> dict[str, upcoming.Item]:
 def test_subscriptions_trials_and_lapsing(db, tenant):
     items = _items(db, [tenant])
     trial = items["Microsoft 365 Copilot trial ends"]
-    assert (trial.type, trial.window, trial.severity, trial.days) == ("Trial", "Next 30 days", "high", 12)
+    assert (trial.type, trial.window, trial.severity, trial.days) == ("Trial", "8 to 30 days", "high", 12)
     assert "2 people use it" in trial.detail and "Buy it before then" in trial.detail
     visio = items["Visio Plan 2 (grace period)"]
     assert (visio.window, visio.severity, visio.now) == ("Now", "high", True)
@@ -118,7 +118,7 @@ def test_subscriptions_trials_and_lapsing(db, tenant):
 def test_app_secrets_and_certificates(db, tenant):
     items = _items(db, [tenant])
     secret = items["Payroll sync: “prod” secret"]
-    assert (secret.type, secret.window, secret.severity) == ("App secret", "Next 30 days", "high")
+    assert (secret.type, secret.window, secret.severity) == ("App secret", "8 to 30 days", "high")
     cert = items["Backup agent: “cert” certificate"]
     assert (cert.type, cert.window, cert.severity) == ("App certificate", "31 to 60 days", "medium")
     expired = items["Old connector: “s1” secret"]
@@ -137,7 +137,7 @@ def test_teams_and_groups_expiring(db, two_tenants):
     board = items["Board expires"]
     assert (board.type, board.window, board.severity, board.days) == (
         "Team or group expiry",
-        "Next 30 days",
+        "8 to 30 days",
         "medium",
         20,
     )
@@ -181,7 +181,7 @@ def test_mailbox_growth_forecast(db, two_tenants):
     seed_tenant(db, bravo, exchange=_exchange(used_gb=40))
     assert "ann@x.com fills up" not in _items(db, [store.get_tenant(db, bravo)])  # 81%, no history: nothing yet
     ann = _items(db, [store.get_tenant(db, alpha)])["ann@x.com fills up"]
-    assert (ann.window, ann.severity) == ("Next 30 days", "medium") and 27 <= ann.days <= 29
+    assert (ann.window, ann.severity) == ("8 to 30 days", "medium") and 27 <= ann.days <= 29
     assert "growing about 10.0 GB a month" in ann.detail
 
 
@@ -244,7 +244,7 @@ def test_accepted_risks_due_for_review(db, tenant):
     risks = [i for i in _items(db, [tenant]).values() if i.type == "Accepted risk"]
     assert len(risks) == 1
     risk = risks[0]
-    assert (risk.window, risk.severity, risk.days) == ("Next 30 days", "medium", 20)
+    assert (risk.window, risk.severity, risk.days) == ("8 to 30 days", "medium", 20)
     assert risk.title.endswith(f": {f[0]['subject']}") and "Accepted by jack" in risk.detail
 
 
@@ -252,7 +252,7 @@ def test_our_own_certificates(db, tenant, connection_id):
     db.execute("UPDATE app_connections SET not_after = ? WHERE id = ?", (_in(20), connection_id))
     assert not any(i.type == "Office Sentry certificate" for i in _items(db, [tenant]).values())
     ours = _items(db, [tenant], ours=True)["The Test app certificate"]
-    assert (ours.tenant, ours.window, ours.severity, ours.days) == (None, "Next 30 days", "high", 20)
+    assert (ours.tenant, ours.window, ours.severity, ours.days) == (None, "8 to 30 days", "high", 20)
     assert "Collection from every client stops" in ours.detail
     assert ours.href == f"/admin/connections#conn-{connection_id}"
 
@@ -262,7 +262,7 @@ def test_soonest_first_and_paused_tenants_left_out(db, tenant):
     windows = [i.window for i in up.items]
     assert windows == sorted(windows, key=upcoming.WINDOWS.index)
     assert up.soonest.window == "Now"
-    dated = [i.due for i in up.in_window("Next 30 days")]
+    dated = [i.due for i in up.in_window("8 to 30 days")]
     assert dated == sorted(dated)
     lifecycle.pause(db, tenant, "jack")
     paused = upcoming.collect(db, [store.get_tenant(db, tenant["id"])])
@@ -339,7 +339,9 @@ def test_page_leads_with_the_answer_and_links_rows(client, db, tenant, connectio
     login(client, "admin")
     page = client.get("/upcoming").get_data(as_text=True)
     assert "items need attention now." in page  # the answer first
-    assert "Needs attention now" in page and "Next 30 days" in page and "61 to 90 days" in page
+    assert "Needs attention now" in page and "8 to 30 days" in page
+    periods = page.split('aria-label="Show one period"')[1].split("</nav>")[0]
+    assert "31 to 60 days" in periods and "61 to 90 days" not in periods  # only those with something in them
     assert "Copilot trial ends" in page and "Payroll sync" in page and "The Test app certificate" in page
     assert f'href="/tenants/{tenant["id"]}/data/subscriptions"' in page
     # A tile opens its rows: the table filtered to that window.
@@ -418,7 +420,7 @@ def test_weekly_email_to_the_team(client, db, tenant, app, cfg, vault):
     assert "Needs attention now" in html and "Copilot trial ends" in html and "Alpha Ltd" in html
     assert f"/tenants/{tenant['id']}/data/subscriptions" in html
     text = msg.get_body(("plain",)).get_content()
-    assert "Next 30 days:" in text and "Copilot trial ends" in text
+    assert "8 to 30 days:" in text and "Copilot trial ends" in text
     (attachment,) = [p.get_filename() for p in msg.iter_attachments() if p.get_filename().endswith(".xlsx")]
     assert attachment.startswith("coming-up-")
     row = db.execute("SELECT * FROM email_deliveries ORDER BY id DESC").fetchone()
@@ -455,7 +457,7 @@ def test_subject_leads_with_the_answer():
     assert delivery.upcoming_subject(counts) == "Coming up: nothing due in the next 90 days"
     assert delivery.upcoming_subject({**counts, "61 to 90 days": 2}) == "Coming up: 2 items in the next 90 days"
     assert (
-        delivery.upcoming_subject({**counts, "Now": 1, "Next 30 days": 4})
+        delivery.upcoming_subject({**counts, "Now": 1, "This week": 1, "8 to 30 days": 3})
         == "Coming up: 1 needs attention now, 4 due within 30 days"
     )
 

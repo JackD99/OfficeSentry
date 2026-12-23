@@ -530,7 +530,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Admins with a gap",
             admin_gaps if enf.known else "Not checked",
-            "Fix these first",
+            "Among the people counted here already: fix these first",
             "bad" if admin_gaps else None,
             Rows(
                 "Accounts with a gap",
@@ -1343,7 +1343,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     def title(name: str) -> str:
         return (profiles.get(name) or {}).get("title") or name
 
-    report.chart = line_chart(points, label="Secure Score over time")
+    report.chart, report.chart_first = line_chart(points, label="Secure Score over time"), True
     if not profiles:
         report.notes.append(
             "Microsoft didn't return control names and maximum points, so controls show their "

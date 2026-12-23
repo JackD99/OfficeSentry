@@ -62,8 +62,8 @@ WRITES_WHEN_OPENED = {
     "tenants.tenant": {"consent_requests"},
     "tenant_admin.manage": {"consent_requests"},
     # Today remembers when the person last opened it, for "since you last looked" (a visit from elsewhere is
-    # still the page in front of them), and forgets hand-offs and snoozes on lines that have cleared.
-    "home.today": {"users", "item_state"},
+    # still the page in front of them), and forgets hand-offs, snoozes and what they'd seen of lines that have cleared.
+    "home.today": {"users", "item_state", "today_seen"},
 }
 # A report's page puts itself first in the person's own recently viewed list (web/recent.py). A visit from elsewhere
 # only adds a report they can already open to a list nobody else sees.

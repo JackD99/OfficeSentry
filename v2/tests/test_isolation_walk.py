@@ -206,6 +206,7 @@ FORMS = {
     "finding.hand": lambda ids: {"to": ""},
     "finding.note": lambda ids: {"note": "Waiting on the client"},
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
+    "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},

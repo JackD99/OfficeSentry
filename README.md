@@ -55,10 +55,11 @@ AdminDroid, and [Office Sentry vs AdminDroid](website/pages/compare/admindroid.m
 
 ### Client reports and PDFs
 
-The **Monthly Security & Licensing Review** leads with two summary pages: what was checked, what changed, what was
-fixed and what to do next. The detail follows: the Secure Score trend, each failing check with the accounts affected,
-licence waste in money, and the checks that passed. It's a web page, a branded PDF and a spreadsheet, and the two summary
-pages can go out on their own ([Summary PDF](examples/monthly-review-summary.pdf)).
+The **Monthly Security & Licensing Review** opens with what the client needs to decide: up to three points in plain words,
+each with why it matters and what you're asking for. The two summary pages then have the key figures, what changed and what
+was fixed. The detail follows: the Secure Score trend, each failing check with the accounts affected, licence waste in money,
+and the checks that passed. It's a web page, a branded PDF and a spreadsheet, and the two summary pages can go out on their
+own ([Summary PDF](examples/monthly-review-summary.pdf)).
 
 <table>
   <tr>
@@ -75,7 +76,7 @@ pages can go out on their own ([Summary PDF](examples/monthly-review-summary.pdf
 
 ![This month: findings found and fixed each month, what was done and what to do next](docs/screenshots/review-attention.png)
 
-**Month-end** lists every client to review before the reports go out. Write your commentary, pick what to recommend, leave
+**Reviews** lists every client to review before the reports go out. Write your commentary, pick what to recommend, leave
 out anything that client shouldn't get this month, and see the client's copy beside you as you work. Approve one client or
 many, and each report is frozen as it is, then emailed or published to the client's portal.
 
@@ -173,8 +174,8 @@ New in 2.9:
   weaker than Microsoft recommends.
 <!-- /since -->
 
-The **Reports** page finds any report by name or by the job you're doing, such as "Offboarding check" or "Insurance
-renewal". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
+The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
+"What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
 [technical reference](v2/README.md#reports) describes them by area.
 
 <table>
@@ -312,7 +313,7 @@ An answer you write once fills every pack that asks for it. Download a pack as P
 
 **Projects** turns findings into work an account manager can sell. No Conditional Access becomes an *Identity and Conditional
 Access* project; unencrypted laptops become a *Device management* one. Each has what was found, how big the job is, a rough
-estimate and where it stands, and a branded proposal PDF to send. It drops off the list once its findings are fixed.
+estimate and where it stands, agreed work first, and a branded proposal PDF to send. It drops off the list once its findings are fixed.
 
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the

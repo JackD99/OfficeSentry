@@ -87,6 +87,8 @@ class Section:
     keys: list = field(default_factory=list)
     review: bool = True  # False: rows already dealt with (accepted, resolved), so no "<n> to review"
     chart: Chart | None = None  # drawn from the rows the view leaves (views.chart)
+    ask: str = ""  # the column most people narrow this table by first: it gets a button of its own beside Filter
+    folded: bool = False  # the page folds the table to its heading and count: past or background, not a problem now
     figure: str = ""  # the chart as drawn for a download, set by views.apply()
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
@@ -359,6 +361,9 @@ class DataReport:
     notice: str = ""  # something to fix before the data is complete, shown above everything
     chart: str = ""  # server-side SVG
     chart_title: str = ""
+    # The chart comes before the first table only where change over time is the report's question; elsewhere the
+    # page shows that table's rows first and the chart after them.
+    chart_first: bool = False
     footnote: str = ""
     highlights: list[Highlight] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # what couldn't be checked, and why
@@ -368,6 +373,13 @@ class DataReport:
     parts: dict[str, str] = field(default_factory=dict)
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
+
+    @property
+    def logs_events(self) -> bool:
+        """Whether a table here lists events by the time each happened, which isn't when they were collected."""
+        return any(
+            {"When (UTC)", "Time (UTC)", "Received (UTC)", "Detected (UTC)"} & set(s.columns) for s in self.sections
+        )
 
     def may_use(self, key: str) -> bool:
         """Whether what the report ``key`` shows may be used here, for a report declared with ``draws_on``."""
@@ -778,6 +790,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         f"in {covered}, newest first.",
         empty="No admin changes in the window.",
         optional=("Area", "IP address"),
+        ask="By",
     )
     actors: dict[str, dict] = {}
     for e in events:

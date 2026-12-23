@@ -389,6 +389,7 @@ class QueueRow:
     task: dict | None = None  # the latest approval task for the month (``approval_task``)
     blocked: str | None = None  # why approving would send nothing (``nothing_to_send``)
     edited: bool = False  # changed since it was approved (``changed_since_approval``)
+    going: Going | None = None  # who it goes to and when, and the last one that went (``going``)
 
     @property
     def state_label(self) -> str:
@@ -577,6 +578,107 @@ def queue(conn, tenants, period: str, now: datetime | None = None, *, cached: bo
     return rows
 
 
+# -- Where a review has got to ------------------------------------------------------------------------
+
+
+@dataclass
+class Step:
+    """One thing that happens to a month's review. Approving, queueing and sending are separate steps: a report
+    that was approved, or is waiting for the worker, hasn't been sent."""
+
+    name: str  # Prepared | Approved | Sent | Published
+    text: str
+    at: str | None = None
+    tone: str = ""  # ok | warn | bad, and "" for one still to come
+
+
+@dataclass
+class Going:
+    """Who a client's reviews go to and when, and how the last one went (the Reviews list and the client's page)."""
+
+    to: str  # "Ann Lee and 2 others", "Client portal only", "Nobody yet"
+    nobody: bool = False
+    next: datetime | None = None  # when the timer sends it, in the plan's time zone; None: when it's approved
+    reports: list[str] = field(default_factory=list)
+    last: dict | None = None  # the last one that went out: at, period, recipients, error
+
+
+def going(conn, tenant, default_tz: str, now: datetime | None = None) -> Going | None:
+    """How a client's reviews go out, or None when it isn't on a report plan."""
+    plan, link = plan_for(conn, tenant["id"])
+    if plan is None:
+        return None
+    schedule = None
+    if link["schedule_id"]:
+        schedule = conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
+    if plan["delivery"] == "portal":
+        to, nobody = "Client portal only", False
+    else:
+        contacts = delivery.recipients(conn, "schedule", schedule["id"]) if schedule else []
+        names = [delivery.contact_label(c) for c in contacts if c["tenant_id"] is not None]
+        nobody = not names
+        to = "Nobody yet" if nobody else names[0]
+        if len(names) > 1:
+            to += f" and {names[1]}" if len(names) == 2 else f" and {len(names) - 1} others"
+    timed = schedule is not None and tenant["enabled"] and not waits_for_approval(plan)
+    last = conn.execute(
+        "SELECT issued_at AS at, period, recipients FROM issued_reports WHERE tenant_id = ? AND period IS NOT NULL"
+        " AND ((trigger <> 'approval' AND schedule_id = ?) OR (trigger = 'approval' AND (tenant_id, period) IN"
+        " (SELECT tenant_id, period FROM report_reviews WHERE state = 'sent')))"
+        " ORDER BY issued_at DESC, id DESC LIMIT 1",
+        (tenant["id"], link["schedule_id"]),
+    ).fetchone()
+    return Going(
+        to,
+        nobody,
+        delivery.next_send(schedule, default_tz, now) if timed else None,
+        delivery.report_titles(plan["reports"], conn),
+        dict(last) if last else None,
+    )
+
+
+def steps(conn, tenant, period: str, *, task=None, state: str | None = None) -> list[Step]:
+    """What has happened to the client's review for ``period``, and what's next, in order: when its data was
+    collected, who approved it, and whether it went out."""
+    plan, _ = plan_for(conn, tenant["id"])
+    r = review(conn, tenant["id"], period)
+    state = state or state_of(conn, tenant["id"], period, r)
+    task = task if task is not None else approval_task(conn, tenant["id"], period)
+    sent = conn.execute(
+        "SELECT issued_at, recipients FROM issued_reports WHERE tenant_id = ? AND period = ? AND (trigger = 'approval'"
+        " OR schedule_id = (SELECT schedule_id FROM report_plan_tenants WHERE tenant_id = ?))"
+        " ORDER BY issued_at DESC, id DESC LIMIT 1",
+        (tenant["id"], period, tenant["id"]),
+    ).fetchone()
+    by_hand = plan is None or waits_for_approval(plan) or bool(r and r["approved_at"])
+    out = []
+    if state in ("draft", "in_review"):
+        out.append(Step("Prepared", "From the latest data, until it's approved"))
+    else:
+        out.append(Step("Prepared", "", sent["issued_at"] if sent else r["approved_at"] if r else None, "ok"))
+    if r and r["approved_at"]:
+        out.append(Step("Approved", f"by {r['approved_by']}" if r["approved_by"] else "", r["approved_at"], "ok"))
+    elif by_hand:
+        out.append(Step("Approved", tone="ok") if state == "approved" else Step("Approved", "Not yet"))
+    elif state != "sent":
+        out.append(Step("Approved", f"Not needed: “{plan['name']}” sends by itself"))
+    portal = plan is not None and plan["delivery"] == "portal"
+    name = "Published" if portal else "Sent"
+    if state == "sent":
+        to = sent["recipients"] if sent else ""
+        text = "to the client portal" if portal or not to else f"to {plural(len(to.split(', ')), 'person', 'people')}"
+        out.append(Step(name, text, (r["sent_at"] if r else None) or (sent["issued_at"] if sent else None), "ok"))
+    elif task is not None and task["status"] in tasks.PENDING:
+        out.append(Step(name, "Being sent now" if task["status"] == "running" else "Queued, not sent yet", tone="warn"))
+    elif r and r["error"]:
+        unsure = mailer.not_confirmed(r["error"])
+        text = "It may not have arrived" if unsure else "It didn't send"
+        out.append(Step(name, text, tone="warn" if unsure else "bad"))
+    else:
+        out.append(Step(name, "Not yet"))
+    return out
+
+
 # -- Recommendations and notes ------------------------------------------------------------------------
 
 
@@ -669,12 +771,12 @@ def notes(conn, tenant_id: int, staff: bool) -> list:
 
 # Parts of the monthly review a reviewer can leave out (``part:<key>``), in the order the report has them.
 PARTS = {
+    "next": "What needs a decision, and what we recommend next",
     "summary": "At a glance: the plain-English summary",
     "kpis": "Key figures",
     "breakdown": "Checks by severity",
     "month_chart": "Findings found and fixed each month",
     "did": "What we did",
-    "next": "What we recommend next",
     "changes": "What changed",
     "secure_score": "Secure Score chart",
     "licences": "Licences",

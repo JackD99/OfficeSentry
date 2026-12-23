@@ -187,13 +187,13 @@ def test_get_started_stays_until_the_first_collection_has_finished(client, db, c
     for path in ("/today", "/clients"):
         page = client.get(path).get_data(as_text=True)
         assert "Get started" in page and "Collecting now: 2 of 3 data sources done" in page, path
-    assert "New critical and high" not in client.get("/today").get_data(as_text=True)
+    assert 'id="ledger"' not in client.get("/today").get_data(as_text=True)
 
     db.execute("UPDATE runs SET status = 'succeeded' WHERE status = 'queued'")
     # Each source has been tried: one being tried again doesn't bring the list back.
     _run(db, alpha, "mailboxes", "queued", trigger="schedule")
     page = client.get("/today").get_data(as_text=True)
-    assert "Get started" not in page and "New critical and high" in page
+    assert "Get started" not in page and 'id="ledger"' in page
 
 
 def test_an_install_already_in_use_never_goes_back_to_get_started(db, connection_id, alpha):

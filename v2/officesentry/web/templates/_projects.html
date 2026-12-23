@@ -2,9 +2,14 @@
 {% from "_macros.html" import csrf %}
 {% set STATUS_TONE = {'suggested': '', 'proposed': 'info', 'agreed': 'ok', 'declined': ''} %}
 
-{# What was found, linked to its findings, with the check's goal under it (Reason.detail). #}
-{% macro reason(tenant, r, sub='desc') -%}
+{# What was found, linked to its findings. #}
+{% macro why(tenant, r) -%}
 {% if r.check and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.check }}">{{ r.headline }}</a>{% else %}{{ r.headline }}{% endif %}
+{%- endmacro %}
+
+{# The same, with the check's goal under it (Reason.detail). #}
+{% macro reason(tenant, r, sub='desc') -%}
+{{ why(tenant, r) }}
 <span class="{{ sub }}">{{ r.detail }}</span>
 {%- endmacro %}
 

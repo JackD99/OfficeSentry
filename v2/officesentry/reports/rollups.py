@@ -526,8 +526,15 @@ def data_rollup(
         if use_headlines
         else "Numbers count the rows in each of the report's tables."
     ) + " Each client's own report has the detail."
-    footnote = " ".join(filter(None, (footnote, _left_out(tenants, key, opens))))
+    footnote = " ".join(filter(None, (footnote, OVERLAPS.get(key, ""), _left_out(tenants, key, opens))))
     return Rollup(key, title, description, columns, rows, now, tenant_link="data", footnote=footnote)
+
+
+# Reports whose headline columns count some of the same people twice, so nobody adds them up.
+OVERLAPS = {
+    "mfa": "Some people are in more than one column: MFA not required includes everyone with no MFA at all, and an "
+    "admin with a gap is also in the column for that gap.",
+}
 
 
 # -- Every row of a detail report, across tenants ----------------------------------

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .asks import ASKS, GO_AHEAD
 from .branding import money
 
 SEVERITIES = ("critical", "high", "medium", "low")
@@ -203,21 +204,109 @@ def monthly(report) -> ExecSummary:
                 "isn't shown as zero."
             )
 
-    actions = [
-        Action(r.action, r.summary, r.severity or "info", f"check-{r.key}")
-        for r in failing
-        if r.severity in ("critical", "high")
-    ][:3]
-    return ExecSummary(verdict, paragraphs, actions, tally(report))
+    return ExecSummary(verdict, paragraphs, tally=tally(report))
 
 
-def next_steps(report, limit: int = 3, anchors: bool = True) -> list[Action]:
-    """The summary's top recommendations: the critical and high checks, else the worst failing ones. Without
-    ``anchors`` (no appendix to point to) they don't link to the check's detail."""
-    found = monthly(report).actions or [
-        Action(r.action, r.summary, r.severity or "info", f"check-{r.key}") for r in report.failing
-    ]
-    return [a if anchors else Action(a.title, a.why, a.severity) for a in found[:limit]]
+@dataclass
+class Decision:
+    """One thing the client is asked to decide, or one the MSP recommends, as every copy of the month words it."""
+
+    item: str  # check:<rule key> | action:<report_actions id>: what replies and "Leave out" are kept against
+    title: str
+    found: str = ""  # what was found, or the MSP's own words
+    matters: str = ""  # what could happen if nothing is done
+    request: str = ""  # the one thing asked of the client
+    severity: str = ""
+    status: str = ""  # the MSP's own recommendations only: planned | in_progress | waiting
+    status_label: str = ""
+    target: str = ""  # "January 2027"
+    anchor: str = ""  # id of the section of the review with the evidence
+    checked: str | None = None  # when that evidence was collected
+    added: str | None = None  # when the MSP added it, for one with no check behind it
+
+
+@dataclass
+class Decisions:
+    """What a month's review, its PDF and email, and the client's home page open with (``decisions``)."""
+
+    heading: str
+    intro: str = ""
+    lead: list[Decision] = field(default_factory=list)
+    rest: list[Decision] = field(default_factory=list)  # the MSP's other recommendations, not in ``lead``
+    from_msp: bool = False  # the MSP's own list, not what the checks found
+
+    @property
+    def keys(self) -> dict[str, int]:
+        """The section of the review each decision's evidence is in, and the decision's number."""
+        return {d.anchor: n for n, d in enumerate(self.lead, 1) if d.anchor}
+
+
+ASKED = "What needs a decision"
+RECOMMENDED = "What we recommend next"
+LEAD = 3  # decisions a review opens with: more than this and none of them is first
+
+
+def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True) -> Decisions:
+    """What the client has to decide this month, first things first.
+
+    The MSP's own recommendations (``actions``, from ``month_end.report_context``) come before what the checks
+    found: those waiting on the client are the decisions, and with none waiting their next steps lead instead,
+    saying so. Without any, the worst failing checks are, worded for the client (``asks``). ``report`` has already
+    lost what the reviewer left out (``monthly_review.leave_out``). Without ``anchors`` (no detail to point to)
+    nothing links to its evidence."""
+    failing = {r.key: r for r in report.failing}
+    open_actions = [a for a in actions if a["status"] != "done"]
+    if open_actions:
+        asked = [a for a in open_actions if a["status"] == "waiting"]
+        lead = (asked or open_actions)[:limit]
+        rest = [a for a in open_actions if a not in lead]
+        return Decisions(
+            ASKED if asked else RECOMMENDED,
+            "" if asked else "Nothing is waiting on a decision from you.",
+            [_planned(a, report, failing, anchors) for a in lead],
+            [_planned(a, report, failing, anchors) for a in rest],
+            from_msp=True,
+        )
+    if report.failing:
+        urgent = [r for r in report.failing if r.severity in ("critical", "high")]
+        return Decisions(ASKED, lead=[_asked(r, report, anchors) for r in (urgent or report.failing)[:limit]])
+    if not report.ran:
+        return Decisions(ASKED)
+    if report.unavailable:
+        return Decisions(
+            ASKED,
+            f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture.",
+        )
+    return Decisions(ASKED, "Nothing this month.")
+
+
+def _asked(r, report, anchors: bool) -> Decision:
+    ask = ASKS.get(r.key)
+    return Decision(
+        f"check:{r.key}",
+        ask.title if ask else r.action,
+        _sentence(r.summary),
+        ask.matters if ask else "",
+        ask.request if ask else GO_AHEAD,
+        severity=r.severity or "info",
+        anchor=f"check-{r.key}" if anchors else "",
+        checked=report.checked_on(r),
+    )
+
+
+def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:
+    behind = failing.get(a.get("rule_key") or "")
+    return Decision(
+        f"action:{a['id']}",
+        a["title"],
+        a.get("detail") or "",
+        status=a["status"],
+        status_label=a["status_label"],
+        target=a.get("target_label") or "",
+        anchor=f"check-{behind.key}" if behind and anchors else "",
+        checked=report.checked_on(behind) if behind else None,
+        added=a.get("created_at"),
+    )
 
 
 def evidence(pack) -> ExecSummary:

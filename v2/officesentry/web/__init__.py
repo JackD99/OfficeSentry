@@ -22,6 +22,7 @@ from .. import (
     capabilities,
     formatting,
     grades,
+    issued,
     logs,
     mailer,
     numerals,
@@ -377,7 +378,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return resp
 
     from .. import cert_lifecycle, clouds
-    from ..reports import library
+    from ..reports import library, views
 
     def _licence_gap(tenant, report: str):
         try:
@@ -408,6 +409,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The MSP's custom reports and the person's saved views, as the report menus list them.
         custom_reports=reports.custom_reports,
         my_views=reports.my_views,
+        view_href=saved_views.href,
+        view_words=lambda query: views.in_words(views.View.parse(query)),
+        filter_words=views.filter_words,
         # The person's favourite reports (favourites.py): first in the report menus, and the star on a report.
         favourite_reports=favourites.entries,
         is_favourite=favourites.is_favourite,
@@ -420,6 +424,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
+        # How a client's data collection stands and when it last finished, for the same header.
+        client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
+        period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,

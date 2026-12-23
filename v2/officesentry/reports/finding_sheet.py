@@ -25,7 +25,7 @@ from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..collectors import REGISTRY
 from ..findings import CLOSED, OPENED, judged_at, not_rechecked
 from ..formatting import day, when
-from ..snapshot import TenantSnapshot
+from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from . import rollups
 from .data_reports import Many, Section, link_pages, page_index, people_index, user_path
@@ -161,28 +161,6 @@ def steps(recommendation: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'(])", text) if s.strip()]
 
 
-class _Watching:
-    """A snapshot that notes which data sources a check reads, so the sheet can say where its evidence came
-    from. Everything else is the snapshot's own."""
-
-    def __init__(self, snap: TenantSnapshot):
-        self._snap = snap
-        self.read: list[str] = []
-
-    def objects(self, collector: str, kind: str):
-        if collector not in self.read:
-            self.read.append(collector)
-        return self._snap.objects(collector, kind)
-
-    def has(self, collector: str) -> bool:
-        if collector not in self.read:
-            self.read.append(collector)
-        return self._snap.has(collector)
-
-    def __getattr__(self, name):
-        return getattr(self._snap, name)
-
-
 def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
     p = profile.build(conn, tenant, user_id, now)
@@ -303,7 +281,7 @@ def build(
         sheet.status = "lapsed"
 
     snap = TenantSnapshot(conn, tenant)
-    watched = _Watching(snap)
+    watched = Watching(snap)
     if rule and snap.runs:
         result = evaluate(watched, judged_at(conn, tenant["id"], now), only={rule.key})
         if result:

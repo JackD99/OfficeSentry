@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -147,10 +148,10 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
         data={"name": "Leaving us", "query": "f=forwarding/outside-the-organisation:Yes", "tenant_id": alpha},
     )
     vid = db.execute("SELECT id FROM saved_views").fetchone()[0]
-    view_href = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
+    view_href = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes&view={vid}"
     picker = _picker(client.get(f"/tenants/{alpha}/data/inbox-rules").get_data(as_text=True))
     assert f'href="/tenants/{alpha}/designs/{did}" title="For the board"' in picker
-    assert f'href="{view_href}"' in picker and "Leaving us" in picker and "Your views" in picker
+    assert f'href="{view_href}"' in unescape(picker) and "Leaving us" in picker and "Your views" in picker
     assert ">All custom reports<" in picker and "New custom report</a>" in picker
     page = client.get(f"/tenants/{alpha}/designs/{did}").get_data(as_text=True)
     assert f'<option value="design:{did}" selected>Board pack</option>' not in page  # a report page, no picker
@@ -202,7 +203,8 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         assert hrefs[:3] == [f"/tenants/{alpha}/report", f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
         assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
-        assert f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes" in hrefs
+        view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
+        assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
         assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)

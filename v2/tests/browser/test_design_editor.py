@@ -79,7 +79,7 @@ def _order(stored):
 
 
 def _shown(page):
-    return "".join(c.get_attribute("data-id") for c in page.locator("#layout-list > li").all())
+    return "".join(c.get_attribute("data-id") for c in page.locator("#layout-list > li.layout-card").all())
 
 
 def _pick_up(page, block):
@@ -205,7 +205,7 @@ def test_dragging_in_a_blocks_settings_selects_text(editor):
 FOCUS = """() => { const a = document.activeElement, li = a.closest('.layout-card');
   return [li ? li.dataset.id : a.id, a.dataset.act || (a.className === 'layout-open' ? 'title' : '')]; }"""
 # How many cards say they're open when they aren't, or the other way round.
-EXPANDED = """() => [...document.querySelectorAll('#layout-list > li')].filter(li => {
+EXPANDED = """() => [...document.querySelectorAll('#layout-list > li.layout-card')].filter(li => {
   const says = li.querySelector('.layout-open').getAttribute('aria-expanded') === 'true';
   return says !== !!li.querySelector('.layout-settings'); }).length"""
 
@@ -295,6 +295,97 @@ def test_a_clients_custom_reports_fit_a_small_phone(editor, site):
     for width in (320, 360, 390):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate(ESCAPES) == [], f"at {width} px"
+
+
+def test_undo_sits_beside_what_just_happened(editor):
+    """Moving or removing a block says so with an Undo right there; anything else said takes it away again."""
+    opened, stored = editor
+    page = opened([_text(n) for n in "ABCD"])
+    status, undo = page.locator("#designer-status"), page.locator(".layout-just button")
+    expect(undo).to_have_count(0)
+    page.click('[data-id="a"] [data-act="down"]')
+    expect(page.locator('[data-id="a"] .layout-just')).to_have_text("Moved to 2 of 4. Undo")
+    expect(status).to_have_text("Saved. Moved to position 2 of 4.")
+    undo.click()
+    assert _shown(page) == "abcd"
+    assert page.evaluate(FOCUS)[0] == "a"
+    expect(undo).to_have_count(0)
+    _saved(page)
+    assert _order(stored) == "abcd"
+
+    page.click('[data-id="c"] [data-act="close"]')
+    expect(page.locator("#layout-list > li").nth(2)).to_have_text("Removed Text. Undo")  # where it was
+    expect(status).to_have_text("Saved. Removed Text.")
+    undo.click()
+    _saved(page)
+    assert _order(stored) == "abcd"
+    # Undoing the undo is Redo; two steps back are two presses.
+    page.click('[data-id="a"] [data-act="down"]')
+    page.click('[data-id="d"] [data-act="up"]')
+    assert _shown(page) == "badc"
+    page.click("#undo")
+    page.click("#undo")
+    assert _shown(page) == "abcd"
+
+
+@pytest.mark.parametrize("width", [390, 1366])
+def test_a_block_moves_straight_to_a_position(editor, width):
+    opened, stored = editor
+    twins = [{**_text(n), "settings": {"heading": "Same", "text": n}} for n in "BC"]
+    page = opened([_text("A"), *twins, _text("D"), _text("E")])
+    _phone(page, width)
+    page.click('[data-id="e"] .layout-open')
+    pick = page.get_by_label("Position")
+    # Two blocks with one name are told apart by number, in the words a drop uses.
+    assert pick.locator("option").all_inner_texts() == [
+        "1 of 5: before Text (A)",
+        "2 of 5: after Text (A)",
+        "3 of 5: after Text 2",
+        "4 of 5: after Text 3",
+        "5 of 5: after Text (D)",
+    ]
+    pick.focus()
+    pick.select_option("1")
+    expect(page.locator("#designer-status")).to_have_text("Saved. Moved to position 2 of 5.")
+    assert _order(stored) == "aebcd"
+    expect(page.get_by_label("Position")).to_be_focused()
+    expect(page.get_by_label("Position")).to_have_value("1")
+    assert page.evaluate(ESCAPES) == []
+
+
+def test_a_drop_outside_or_past_the_edge(editor):
+    """Letting go outside the layout changes nothing; past the last card, inside it, is the end."""
+    opened, stored = editor
+    page = opened([_text(n) for n in "ABCD"])
+    layout = page.locator(".designer-layout").bounding_box()
+    x = _pick_up(page, "a")
+    _hover(page, layout["x"] + layout["width"] + 60, layout["y"] + 60)
+    expect(page.locator(".layout-marker")).to_be_hidden()
+    page.mouse.up()
+    assert _shown(page) == "abcd" and page.locator("#undo").is_disabled()
+    assert page.locator(".layout-card.dragging").count() == 0
+
+    last = page.locator('[data-id="d"]').bounding_box()
+    x = _pick_up(page, "a")
+    _hover(page, x, last["y"] + last["height"] + 6)
+    expect(page.locator(".layout-marker")).to_have_text("After Text (D), position 4 of 4")
+    page.mouse.up()
+    expect(page.locator("#designer-status")).to_have_text("Saved. Moved to position 4 of 4.")
+    assert _shown(page) == _order(stored) == "bcda"
+
+
+def test_the_document_follows_the_saved_order(editor, site):
+    """The page the PDF is made from has the blocks in the order the editor saved."""
+    server, ids, _ = site
+    opened, stored = editor
+    page = opened([_text(n) for n in "ABCD"])
+    page.click('[data-id="d"] .layout-open')
+    page.get_by_label("Position").select_option("0")
+    expect(page.locator("#designer-status")).to_have_text("Saved. Moved to position 1 of 4.")
+    design = page.url.split("?")[0].rsplit("/", 1)[1]
+    page.goto(f"{server.url}/tenants/{ids[0]}/designs/{design}")
+    drawn = page.locator(".block[id]").evaluate_all("all => all.map(b => b.id.slice(1)).join('')")
+    assert drawn == _order(stored) == "dabc"
 
 
 # -- Phones and tablets ----------------------------------------------------------------------------------------
