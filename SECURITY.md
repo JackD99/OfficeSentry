@@ -263,6 +263,11 @@ place, but nobody can sign in with the old one.
 - The Update button's updater container is given the Docker socket, which is as good as root on the
   server. It's off unless you turn it on (`COMPOSE_PROFILES=updater`); leave it off, and update by hand,
   if your policy rules out a container with the socket (`v2/DEPLOY.md`, "The Update button").
+<!-- since 2.8.0 -->
+- The updater also installs a release's new `docker-compose.yml` and `Caddyfile`. It reads them from the
+  release's image, after checking the image's signature, never from the portal or a separate download, and
+  replaces only a copy that is exactly the one the running release came with.
+<!-- /since -->
 - Only use `OFFICESENTRY_INSECURE_COOKIES=1` for local development over HTTP.
   [Securing the portal](v2/docs/securing-the-portal.md) has the full list of
   what the portal does by itself, what the person running it has to do, and

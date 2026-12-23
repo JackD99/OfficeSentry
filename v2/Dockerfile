@@ -24,6 +24,8 @@ RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
 # volume and its backups never hold the key that decrypts them. A new volume takes /keys' owner from here.
 COPY pyproject.toml ./
 COPY officesentry ./officesentry
+# The files this release is installed with, so the image's signature covers them (updater.py reads them here).
+COPY docker-compose.yml Caddyfile ./release/
 # Built with the locked setuptools rather than whatever is newest; `pip check` fails the build if the
 # lock no longer satisfies pyproject.toml. pip itself then goes: nothing runs it once the image is built, and the
 # copy the base image ships is older than pip's own security fixes, which every image scan would list.

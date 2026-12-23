@@ -903,6 +903,24 @@ It won't install:
 - anything on a server that **builds Office Sentry from source** (`docker-compose.build.yml`) or runs
   another image, or that doesn't run Office Sentry in Docker.
 
+<!-- since 2.8.0 -->
+**Releases that change `docker-compose.yml` or `Caddyfile`.** An updater from 2.8.0 on installs the new
+file too, so the hand update above is only for files you've changed. The files come from inside the
+release's image, so the signature it checked covers them. A new file only replaces yours when yours is
+exactly the one your version came with (line endings and the version it names aside). The updater keeps the
+old one as `docker-compose.yml.before-update` or `Caddyfile.before-update`, downloads a new Caddy before
+the portal goes down, and recreates or restarts Caddy, if you run it. If the new version or Caddy doesn't
+start, the old files go back along with `.env`.
+
+If you edited a file that the release changes, or kept it from an earlier release, the page says which one
+and nothing is installed: update by hand once, and keep changes of your own in
+`docker-compose.override.yml`. A file the release doesn't change is left as it is, edited or not. The
+updater starts the portal, the worker, Caddy and itself; a release that adds another service says so under
+**Action required**.
+
+The update *to* 2.8.0 is still by hand, because the updater doing it is the older one.
+<!-- /since -->
+
 **What it needs to reach.** The portal's daily check asks `api.github.com`. The updater asks
 `api.github.com` and `ghcr.io` (and Docker downloads from `ghcr.io` and
 `pkg-containers.githubusercontent.com`, as for any update), cosign reads Sigstore's keys from
@@ -968,6 +986,11 @@ restore.
    and run `docker compose pull`. After the Update button, `.env.before-update` is `.env` as it was
    before, so `cp .env.before-update .env` does the first part. Building your own? `git checkout <commit>`
    and `docker compose build`.
+<!-- since 2.8.0 -->
+   If that update also replaced `docker-compose.yml` or `Caddyfile` (the Updates page's *Download it* step
+   says so), put those back the same way: `cp docker-compose.yml.before-update docker-compose.yml`. After
+   an update by hand, download the files attached to the release you're going back to.
+<!-- /since -->
 4. Restore the copy taken before the upgrade. Its name ends with the version
    that made it (`-from-2.0.0`), when it was made by 2.0.0 or later:
 
