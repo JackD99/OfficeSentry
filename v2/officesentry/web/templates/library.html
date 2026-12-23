@@ -51,7 +51,7 @@
 {% set makes = can_open('designs.index') %}
 <p class="muted no-match" hidden>Nothing matches that. Try a word like mailbox, admin, guest or licence.</p>
 <div class="library" id="library">
-  {% set recents = [] if use else (recent_reports(tenant) if tenant else recently_viewed()) %}
+  {% set recents = [] if use else (recent_reports(tenant.id, tenant.name) if tenant else recently_viewed()) %}
   {% if recents %}
   {#- What the person opened last (web/recent.py): on the client chosen, or wherever each was opened. -#}
   <section class="report-group lib-area lib-views">

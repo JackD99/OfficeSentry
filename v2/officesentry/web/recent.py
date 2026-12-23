@@ -184,7 +184,7 @@ def everywhere(limit: int = SHOWN, current: tuple[int | None, str] | None = None
     return out
 
 
-def on_client(tenant, current: str = "", limit: int = SHOWN) -> list[Recent]:
+def on_client(tenant_id: int, client: str, current: str = "", limit: int = SHOWN) -> list[Recent]:
     """The reports opened last on any client, as they open on this one: someone going round the clients with the same
     few reports finds them first. Those a client's Reports menu lists, less the one being looked at."""
     opens, out, seen = _Opens(), [], {current}
@@ -192,7 +192,7 @@ def on_client(tenant, current: str = "", limit: int = SHOWN) -> list[Recent]:
         if key in seen or key in ("changes", "findings"):  # tabs of their own
             continue
         seen.add(key)
-        found = opens.at(tenant["id"], tenant["name"], key)
+        found = opens.at(tenant_id, client, key)
         if found is not None:
             out.append(found)
             if len(out) == limit:

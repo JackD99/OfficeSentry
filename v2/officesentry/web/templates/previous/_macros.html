@@ -257,7 +257,7 @@
 {% set custom = custom_reports(tenant.id) if staff else [] %}
 {% set mine = my_views(tenant.id) %}
 {% set favs = favourite_reports(tenant.id) %}
-{% set recents = recent_reports(tenant, current) %}
+{% set recents = recent_reports(tenant.id, tenant.name, current) %}
 {% if current == 'designs' or current.startswith('design:') %}{% set here.area = 'Custom reports' %}{% endif %}
 <nav class="report-menu" aria-label="Reports">
   <a class="skip-picker" href="#report">Skip to the report</a>
@@ -346,7 +346,7 @@
 {% set custom = custom_reports(tenant.id) if staff else [] %}
 {% set mine = my_views(tenant.id) %}
 {% set favs = favourite_reports(tenant.id) %}
-{% set recents = recent_reports(tenant) %}
+{% set recents = recent_reports(tenant.id, tenant.name) %}
 {% set projects = can('projects.view', tenant.id) %}
 {% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
 <p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
