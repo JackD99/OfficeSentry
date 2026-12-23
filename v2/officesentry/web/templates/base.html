@@ -207,11 +207,16 @@
 </div>
 {% endif %}
 <script nonce="{{ csp_nonce }}">
-  /* Tab bars scroll sideways on phones: show the open tab. */
-  document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
-    var bar = a.parentNode;
-    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
-  });
+  /* Tab bars scroll sideways on phones: show the open tab, and again once the fonts are in, since they set
+     the tabs a little wider or narrower than the fallback font the page first draws in. */
+  function showOpenTab() {
+    document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+      var bar = a.parentNode;
+      if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+    });
+  }
+  showOpenTab();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(showOpenTab);
 </script>
 <script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
