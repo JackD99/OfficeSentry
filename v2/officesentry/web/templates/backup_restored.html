@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_restore.html" import people %}
+{% block title %}Look things over · Office Sentry{% endblock %}
+{% set worked = outcome.state == 'done' %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">{% if not worked %}The restore didn't work{% elif undone %}The restore is undone{% else %}Restored to {{ outcome.made_at|when('%d %B, %H:%M') }}{% endif %}</h2>
+  <div class="sub">{% if worked %}Finished {{ ts(outcome.finished_at) }}.{% if safety %} The data from before is kept as a safety copy until {{ safety.until|when('%d %B') }}.{% endif %}{% else %}Tried {{ ts(outcome.finished_at) }}.{% endif %}</div></div>
+  {% if worked and safety and not undone %}<a class="btn" href="{{ url_for('restore.choose', name=safety.name) }}">Undo this restore</a>{% else %}<a class="btn" href="{{ url_for('backups.index') }}">Backups</a>{% endif %}</div>
+
+{% if not worked %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>Today's data is as it was.</strong> <span class="fix">{{ outcome.error }}</span></span></div>
+{% else %}
+{% if holding %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Emails, alerts and tickets are paused.</strong> Nothing goes to clients, and nothing is deleted for being old, until you finish the list below. Clients are collected as usual.</span></div>
+{% else %}<div class="callout ok" role="status">{{ icon('check') }}<span><strong>This was looked over.</strong> Emails, alerts and tickets are on.</span></div>{% endif %}
+<form method="post" action="{{ url_for('restore.finish') }}" class="card wizard">{{ csrf() }}<h2>{{ 'Before you carry on' if holding else 'What there was to look over' }}</h2>
+<ol class="setup-steps flush-steps">
+  {% set tried = sign_ins.tried is defined %}
+  <li class="{{ 'done' if tried and not sign_ins.failed else 'current' }}"><div class="step-title">Sign-in to Microsoft 365</div><div class="step-body">
+    {% if sign_ins.pending %}<span role="status" data-until-done="{{ url_for('restore.restored_progress') }}">Trying each client{% if sign_ins.progress %}: {{ sign_ins.progress }}{% endif %}.</span>
+    {% elif tried and not sign_ins.tried %}No client is being collected.
+    {% elif tried %}{{ sign_ins.tried - sign_ins.failed|length }} of {{ sign_ins.tried|plural('client') }} answered.{% if sign_ins.failed %}
+      <ul class="plain">{% for f in sign_ins.failed[:8] %}<li><a href="{{ url_for('tenant_admin.manage', tenant_id=f.id) }}">{{ f.name }}</a>: {{ f.problem }}</li>{% endfor %}{% if sign_ins.failed|length > 8 %}<li>and {{ sign_ins.failed|length - 8 }} more</li>{% endif %}</ul>{% endif %}
+    {% else %}Couldn't be tried.{% if sign_ins.error %} {{ sign_ins.error }}{% endif %} Each client's page has <em>Check connection now</em>.{% endif %}</div></li>
+  <li class="{{ 'current' if holding else 'done' }}"><div class="step-title">Who has access</div><div class="step-body">
+    {% if reset %}<p>Every password and two-step sign-in was reset. Set a password for each person on the Users page.</p>{% endif %}
+    {% if came_back %}<p>{{ came_back|length|plural('account') }} came back that {{ 'the restore had removed' if undone and reset else 'you had deleted' }}, disabled until you decide:
+      {% for u in came_back %}<a href="{{ url_for('admin.edit_user', user_id=u.id) }}">{{ u.username }}</a>{% if not u.disabled %} (enabled since){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+    {% if said.regained %}<p>{{ said.regained|length|plural('person can', 'people can') }} now see or do more than before the restore:</p>
+      {{ people(said.regained) }}{% endif %}
+    {% if not came_back and not said.regained %}<p>Nobody can see or do more than before the restore.</p>{% endif %}
+    <div class="form-actions"><a class="btn sm" href="{{ url_for('admin.users') }}">Review accounts</a></div>
+    {% if holding %}<label class="check"><input type="checkbox" name="access" value="1" required><span>I've looked over who has access{% if reset %}, and where emails, backups and alerts go{% endif %}</span></label>{% endif %}</div></li>
+  {% if said.kept_longer or said.was_shorter %}<li class="done"><div class="step-title">How long data is kept</div><div class="step-body">
+    {% for lead, lines in [("Longer today than in the copy, so today's was kept:", said.kept_longer), ('Shorter just before the restore, now as in the copy:', said.was_shorter)] if lines %}
+    <p>{{ lead }}</p><ul class="plain">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}
+    <p>To delete sooner, change it under <a href="{{ url_for('retention.settings') }}">Data retention</a>, or for one client in its Settings tab.</p></div></li>{% endif %}
+  {% if holding %}
+  <li class="{{ 'current' if due or said.emailed else 'done' }}"><div class="step-title">Emails that were due</div><div class="step-body">
+    {% if said.emailed %}<p>{{ said.emailed|length|plural('person gets', 'people get') }} reports or alerts that they didn't just before the restore. Take off anyone who shouldn't on <a href="{{ url_for('email.overview') }}">Emails</a> before you turn them back on:</p>
+      <ul class="plain">{% for p in said.emailed[:8] %}<li>{{ p.email }} ({{ p.client or 'your team' }})</li>{% endfor %}{% if said.emailed|length > 8 %}<li>and {{ said.emailed|length - 8 }} more</li>{% endif %}</ul>{% endif %}
+    {% if due %}<p>{{ due|length|plural('scheduled report') }} came due and {{ 'hasn\'t' if due|length == 1 else 'haven\'t' }} gone out. Only those you tick are sent.</p>
+      <div class="check-list">{% for s in due %}<label class="check"><input type="checkbox" name="send" value="{{ s.id }}"><span>{{ s.client or 'Your team' }}: {{ s.what }}</span></label>{% endfor %}</div>
+    {% else %}Nothing is waiting to go out.{% endif %}</div></li>
+  <li><div class="step-title">Turn emails, alerts and tickets back on</div><div class="step-body"><div class="form-actions"><button class="primary">Turn them back on</button></div></div></li>
+  {% endif %}
+</ol></form>
+{% endif %}
+{% endblock %}

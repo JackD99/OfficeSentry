@@ -591,8 +591,11 @@ def rollup_pdf(key: str):
 # -- Month-over-month changes ----------------------------------------------------------
 
 
+CHANGES_WAIT = 3  # seconds to spend building rows the worker hasn't yet; the rest say they're on their way
+
+
 def _across_changes(days: int):
-    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on)
+    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on, wait=CHANGES_WAIT)
     scored = [
         s.figures["secure_score.pct"].delta
         for s in summaries
@@ -605,6 +608,7 @@ def _across_changes(days: int):
         "fixed": sum(s.fixed for s in summaries),
         "score": round(sum(scored) / len(scored), 1) if scored else None,
         "no_baseline": sum(1 for s in summaries if not s.has_baseline),
+        "pending": sum(1 for s in summaries if s.pending),
     }
     return summaries, totals
 
@@ -641,7 +645,8 @@ def changes_pdf():
 @group_aware
 def changes_download(ext: str):
     days = _days()
-    table = month_changes.across_table(month_changes.across(g.db, scoped_tenants(), days, opens=opens_on), days)
+    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on, wait=CHANGES_WAIT)
+    table = month_changes.across_table(summaries, days)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.{ext}")
     body = (
         tables.to_csv(table)
@@ -664,7 +669,7 @@ def _tenant_changes(t) -> dict:
     period = as_of.period(g.db, t["id"], request.args.get("from"), request.args.get("to"))
     if period is None:
         days = _days()
-        report = month_changes.build(g.db, t, days)
+        report = month_changes.report_for(g.db, t, days)
         query, slug, title = {"days": days}, f"{days}-days", f"What changed in the last {days} days"
     else:
         days = None

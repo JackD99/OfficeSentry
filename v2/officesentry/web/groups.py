@@ -24,6 +24,7 @@ from ..db import audit, transaction
 from ..text import plural
 from . import portal_changes
 from .access import is_staff, manages_groups, needs, refused, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("groups", __name__)
 
@@ -188,8 +189,19 @@ def create():
     return redirect(url_for("groups.edit", group_id=group_id))
 
 
+def _ticked(name: str) -> set[int]:
+    return {int(x) for x in request.form.getlist(name) if x.isdigit()}
+
+
+def _shares_more() -> bool:
+    """Whether saving adds a client to a group that someone gets clients through."""
+    group_id = request.view_args["group_id"]
+    return bool(_ticked("tenants") - tenant_groups.members(g.db, group_id)) and tenant_groups.shared(g.db, [group_id])
+
+
 @bp.route("/admin/groups/<int:group_id>", methods=["GET", "POST"])
 @needs("clients.manage")
+@confirm_first("add clients to a group people are given", when=_shares_more)
 def edit(group_id: int):
     group = _group_or_404(group_id)
     tenants = _all_tenants()
@@ -202,7 +214,7 @@ def edit(group_id: int):
             flash(problem, "error")
             return redirect(url_for("groups.edit", group_id=group_id))
         valid = {t["id"] for t in tenants}
-        chosen = {int(x) for x in f.getlist("tenants") if x.isdigit()} & valid
+        chosen = _ticked("tenants") & valid
 
         def change():
             tenant_groups.update(g.db, group_id, values)
@@ -242,8 +254,13 @@ def edit(group_id: int):
     )
 
 
+def _has_digest() -> bool:
+    return tenant_groups.usage(g.db, request.view_args["group_id"])["digests"] > 0
+
+
 @bp.post("/admin/groups/<int:group_id>/delete")
 @needs("clients.manage")
+@confirm_first("delete a group, so its emails cover every client", when=_has_digest)
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)

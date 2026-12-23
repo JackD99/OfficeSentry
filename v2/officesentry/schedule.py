@@ -111,8 +111,11 @@ def periodic(name: str):
     return decorator
 
 
-def run_periodic(ctx: TickContext) -> None:
+def run_periodic(ctx: TickContext, only: tuple[str, ...] | None = None) -> None:
+    """Run every job, or just those named in ``only``."""
     for name, fn in PERIODIC.items():
+        if only is not None and name not in only:
+            continue
         try:
             fn(ctx)
         except Exception:

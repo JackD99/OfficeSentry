@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import permissions, roles
 from ..db import transaction
 from .access import current, needs, out_of_reach
+from .confirm import confirm_first
 
 bp = Blueprint("roles", __name__, url_prefix="/admin/roles")
 
@@ -128,6 +129,7 @@ def index():
 
 @bp.post("")
 @needs("users.manage")
+@confirm_first("make a role")
 def create():
     f = request.form
     kind = permissions.CLIENT if f.get("copy") == "client" else permissions.STAFF
@@ -159,6 +161,7 @@ def create():
 
 @bp.route("/<int:role_id>", methods=["GET", "POST"])
 @needs("users.manage")
+@confirm_first("change what a role can do")
 def edit(role_id: int):
     role = _role_or_404(role_id)
     if request.method == "POST":
@@ -214,6 +217,7 @@ def edit(role_id: int):
 
 @bp.post("/<int:role_id>/reset")
 @needs("users.manage")
+@confirm_first("change what a role can do")
 def reset(role_id: int):
     role = _role_or_404(role_id)
     t = role.template

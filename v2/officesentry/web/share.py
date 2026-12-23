@@ -25,6 +25,7 @@ from ..reports import branding, export, scheme_export, schemes, tables
 from ..reports.docx_writer import MIMETYPE as DOCX
 from . import bearer
 from .access import can_see_tenant, needs, tenant_or_404
+from .confirm import confirm_first
 from .evidence import scheme_or_404
 from .printing import MIMETYPES, pdf_response
 
@@ -144,6 +145,7 @@ def manage(tenant_id: int, scheme: str):
 
 @bp.post("/tenants/<int:tenant_id>/evidence/<scheme>/share")
 @needs(*NEEDS, kind="staff")
+@confirm_first("make a link that opens without signing in")
 def create(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     found = scheme_or_404(scheme)
@@ -214,6 +216,7 @@ def settings():
 
 @bp.post("/admin/auditor-links")
 @needs("settings.manage", kind="admin")
+@confirm_first("turn links for auditors on", when=lambda: request.form.get("enabled") == "on")
 def switch():
     if g.public_demo:
         abort(404)

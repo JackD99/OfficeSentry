@@ -132,6 +132,21 @@ def _holdings(users: list[dict]) -> dict[str, Held]:
     return out
 
 
+def _held_at(snap: TenantSnapshot, run_id: int) -> dict[str, Held]:
+    """Who held what in one Users run, read once for all the snapshots that share ``snap.memo``. Most accounts
+    hold what they did in the run before, so those share one ``Held``: 40 runs of 6,000 accounts add up."""
+    runs, last = snap.memo.setdefault("licence_changes.runs", {}), snap.memo.setdefault("licence_changes.last", {})
+    if run_id not in runs:
+        held = _holdings(_objects(snap, "users", "user", run_id))
+        for uid, h in held.items():
+            if last.get(uid) == h:
+                held[uid] = last[uid]
+            else:
+                last[uid] = h
+        runs[run_id] = held
+    return runs[run_id]
+
+
 def _how(held: Held | None, sku: str, groups: dict[str, str]) -> str:
     """'Directly', 'By group: Sales' or 'Directly and by group: Sales'; blank when it isn't known."""
     a = (held.paths or {}).get(sku) if held else None
@@ -300,7 +315,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for g in snap.objects("groups", "group") or []
         if isinstance(g.get("_id"), str)
     }
-    history = [(when, _holdings(_objects(snap, "users", "user", rid))) for when, rid in _runs(snap, "users")]
+    history = [(when, _held_at(snap, rid)) for when, rid in _runs(snap, "users")]
     moves = _moves(history, groups, paid)
     end = history[-1][0] if history else None
     audits = None

@@ -615,8 +615,8 @@ def test_a_delete_while_erasing_is_erased_too(app, db, cfg, two_tenants):
     # Bravo is deleted while Alpha's erase runs: that try mustn't count for Bravo.
     real = lifecycle.erase
 
-    def erase_then_delete(conn, progress):
-        note = real(conn, progress)
+    def erase_then_delete(conn, progress, *more):
+        note = real(conn, progress, *more)
         lifecycle.delete_tenant(db, store.get_tenant(db, bravo), "admin")
         return note
 

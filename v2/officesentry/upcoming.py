@@ -34,7 +34,7 @@ from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, store
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
-from .reports import auth_methods, views
+from .reports import auth_methods, precomputed, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
@@ -43,6 +43,7 @@ from .text import day, plural, verb
 log = logging.getLogger(__name__)
 
 KEY = "upcoming"
+KIND = "upcoming"  # the summary_cache kind
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
@@ -357,9 +358,10 @@ def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
 
-def _baseline(conn, tenant_id: int, now: datetime) -> tuple[dict[str, int], datetime] | None:
-    """Mailbox sizes from a collection two to eight weeks old (the oldest such), for the growth forecast."""
-    newest, oldest = ((now - timedelta(days=d)).strftime(_ISO) for d in BASELINE_DAYS)
+def _baseline(conn, tenant_id: int, latest: datetime) -> tuple[dict[str, int], datetime] | None:
+    """Mailbox sizes from a collection two to eight weeks before the ``latest`` one (the oldest such), for the
+    growth forecast."""
+    newest, oldest = ((latest - timedelta(days=d)).strftime(_ISO) for d in BASELINE_DAYS)
     run = conn.execute(
         "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = 'mailbox_usage'"
         " AND status IN ('succeeded', 'partial') AND finished_at BETWEEN ? AND ?"
@@ -377,11 +379,12 @@ def _baseline(conn, tenant_id: int, now: datetime) -> tuple[dict[str, int], date
     return (sizes, when) if sizes else None
 
 
-def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list[Item]:
+def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     rows = snap.objects("mailbox_usage", "mailbox_size") or []
     if not rows:
         return []
-    base = _baseline(snap.conn, tenant["id"], now)
+    latest = parse_ts(snap.runs["mailbox_usage"]["finished_at"])
+    base = _baseline(snap.conn, tenant["id"], latest) if latest else None
     href = f"/tenants/{tenant['id']}/data/mailbox-size"
     out = []
     for m in rows:
@@ -410,7 +413,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
         rate = None
         if base:
             before, then = base
-            elapsed = (now - then).total_seconds() / 86400
+            elapsed = (latest - then).total_seconds() / 86400
             grown = used - before.get(m["_id"], used)
             if grown > 0 and elapsed >= 1:
                 rate = grown / elapsed
@@ -552,24 +555,54 @@ def _our_certificates(conn, now: datetime, today: date) -> list[Item]:
     return out
 
 
-PARTS = (
+# What each client's collections say, for the day it is: kept with the other precomputed rows, since the people
+# with only a text or voice code are found by reading every account.
+COLLECTED = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
     (APPLE_PART, lambda snap, t, now, today: _apple(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
-    ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, now, today)),
+    ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, today)),
+)
+# What also reads the findings, which people accept and the worker syncs at any time.
+LIVE = (
     ("DMARC", lambda snap, t, now, today: _dmarc(snap, t, now)),
     ("Accepted risks", lambda snap, t, now, today: _accepted_risks(snap.conn, t, now, today)),
 )
 
 
-def collect(conn, tenants, now: datetime | None = None, *, ours: bool = False) -> Upcoming:
+def _stored(items: list[Item]) -> list[list]:
+    """``items`` as ``summary_cache`` keeps them: without the client, whose row it is."""
+    return [[i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href] for i in items]
+
+
+def _restored(tenant: dict, rows: list[list]) -> list[Item]:
+    return [
+        Item(tenant, kind, title, detail, due and date.fromisoformat(due), days, severity, at_once, href)
+        for kind, title, detail, due, days, severity, at_once, href in rows
+    ]
+
+
+def collect(
+    conn,
+    tenants,
+    now: datetime | None = None,
+    *,
+    ours: bool = False,
+    rebuild: bool = False,
+    snap: TenantSnapshot | None = None,
+) -> Upcoming:
     """Everything coming up for ``tenants`` (paused and archived ones are left out), soonest first.
 
     ``ours`` adds Office Sentry's own certificates (admins and the MSP team only). A part that fails on one
     tenant's data is left out for that tenant and named in ``without``, so one bad snapshot never hides the rest.
+
+    Without ``now`` (the pages), what a client's collections say (``COLLECTED``) comes from its stored row
+    (``precomputed``) while that's current, and is built and stored when it isn't (always, with ``rebuild``).
+    ``snap`` is the one client's snapshot, when the caller has read it.
     """
+    stored = precomputed.stored_rows(conn, KIND, tenants, now, rebuild)
     now = now or datetime.now(UTC)
     today = now.date()
     items: list[Item] = []
@@ -578,17 +611,34 @@ def collect(conn, tenants, now: datetime | None = None, *, ours: bool = False) -
     active = [t for t in tenants if t["enabled"] and not t["archived_at"]]
     for t in active:
         tenant = dict(t)
-        snap = TenantSnapshot(conn, t)
-        for title, part in PARTS:
-            try:
-                items += part(snap, tenant, now, today)
-            except Exception:
-                log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
-                without.append((tenant, title))
-        apple = (enrolment.apple_status(snap) or {}).values()
+        data = snap or TenantSnapshot(conn, t)
+
+        def build(parts, data=data, tenant=tenant) -> tuple[list[Item], bool]:
+            found, whole = [], True
+            for title, part in parts:
+                try:
+                    found += part(data, tenant, now, today)
+                except Exception:
+                    log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
+                    without.append((tenant, title))
+                    whole = False
+            return found, whole
+
+        fingerprint = stored.fingerprint(t) if stored else ""
+        kept = stored.get(t, fingerprint) if stored else None
+        if kept is not None:
+            items += _restored(tenant, kept["items"])
+            apple = kept["apple"]
+        else:
+            found, whole = build(COLLECTED)
+            items += found
+            apple = sorted(set((enrolment.apple_status(data) or {}).values()))
+            if stored and whole:
+                stored.save(t, fingerprint, {"items": _stored(found), "apple": apple})
         waiting += "waiting" in apple
         if "failed" in apple:
             without.append((tenant, APPLE_PART))
+        items += build(LIVE)[0]
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
