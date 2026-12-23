@@ -353,7 +353,7 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
             add(
                 ReclaimItem(
                     "Device",
-                    f"{dev.get('deviceName') or 'A device'} ({devices.os_label(dev)})",
+                    f"{dev.get('deviceName') or 'A device'}, {devices.os_label(dev)}",
                     "Collect it, then wipe or retire it in Intune."
                     if devices.is_computer(dev)
                     else "Collect it if it's a company device, or retire it in Intune to remove company data.",

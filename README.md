@@ -215,6 +215,10 @@ New in 2.9: **Laptop replacement plan** shows which laptops to replace now and o
 budget, from their age and whether they can run Windows 11. **Laptop protection** shows whether Microsoft Defender
 Antivirus is on, up to date and scanning on every Windows computer, and which threats still need someone.
 
+**People to look at first** shows whose account would worry you most if it were stolen, with the reasons in words, and
+**Leavers, fully closed** lists everyone who has left with what's still open on their account: licences, forwarding,
+phones, shared files, devices and groups.
+
 **Microsoft deadlines** takes the changes Microsoft has given a date for, such as the end of text and voice
 codes, Exchange Web Services and email sent with just a password, and shows which ones affect this client, who and what
 is affected, and what to do before the day. Each links to the Microsoft page the date comes from.

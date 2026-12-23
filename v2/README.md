@@ -647,6 +647,28 @@ Each report is listed under its area in the report menu, in menu order.
   first), guest invitations still unaccepted after 30 days, and disabled
   accounts still holding licences or admin roles. Sign-in dates need Entra ID
   P1.
+<!-- since 2.9.0 -->
+- *People to look at first*: whose account would worry you most if it were
+  stolen, for a review call. Each person has their reasons in words, never a
+  score: an account Microsoft says is at risk, mail sent outside, a dangerous
+  link they went on to, a threat on their computer, an admin role, other
+  people's mailboxes, a missing or weak second factor, failed phishing tests
+  and a device that isn't secure. Somebody is listed when something already
+  looks wrong, or when their account could do a lot of damage and is easy to
+  steal. Then what to do about each reason, and what was looked at: anything
+  that isn't licensed or couldn't be read says so.
+- *Leavers, fully closed*: every blocked account with what's still open on it
+  (licences and what they cost, forwarding, phones and tablets, access to other
+  mailboxes, shared files, devices, admin roles, and groups and lists nobody
+  else owns), what to do about each, and the leavers with nothing left. It's
+  the checklist on a person's own page for everybody who has left. Shared
+  mailboxes, rooms and new starters' accounts aren't counted as leavers. App
+  registrations, Power Automate flows and phone numbers aren't collected.
+
+  Both draw on other reports, and follow each person's access to them: what
+  comes from a report you can't open is left out, and the page says so.
+  Emailing one, or opening a copy that was emailed, needs access to all of them.
+<!-- /since -->
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing

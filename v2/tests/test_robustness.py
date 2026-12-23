@@ -292,6 +292,7 @@ def run_rule(s: Seeded, r: Rule):
 def run_report(s: Seeded, key: str):
     title, description, _collectors, builder = data_reports.REPORTS[key]
     report = data_reports.DataReport(key, title, description, dict(s.tenant), s.now)
+    report.usable = data_reports.usable(key, data_reports.everything)
     builder(TenantSnapshot(s.conn, s.tenant), s.now, report)
     return check_report(report)
 
@@ -640,7 +641,7 @@ def test_findings_sync_survives_a_wrecked_tenant(db, wrecked):
 @pytest.mark.parametrize("key", list(data_reports.REPORTS))
 def test_report_survives_a_wrecked_tenant(wrecked_once, key):
     db, wrecked = wrecked_once
-    report = data_reports.build(db, wrecked, key)
+    report = data_reports.build(db, wrecked, key, opens=data_reports.everything)
     assert not check_report(report)
     if key == "devices":
         assert report.unavailable is None and report.sections

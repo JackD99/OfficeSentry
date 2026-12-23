@@ -399,7 +399,7 @@ class _Reader:
                 self.add(
                     uid,
                     "no_mfa",
-                    "Hasn't set up the second factor they're asked for, so whoever has the password can."
+                    "Hasn't set up the second factor they're asked for, so whoever has the password can set it up."
                     if required
                     else "No second factor, so the password alone gets in."
                     if required is False
