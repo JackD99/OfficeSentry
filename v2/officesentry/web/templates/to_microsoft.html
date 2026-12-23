@@ -1,0 +1,12 @@
+{#- The answer to a form that signs in to Microsoft (web/sso._begin). It moves on by itself at once; the link is
+    for a browser that doesn't. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import microsoft_logo %}
+{% block title %}Going to Microsoft · Office Sentry{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Taking you to Microsoft</h1>
+  <p>Sign in there and you'll come back here.</p>
+  <p class="m0"><a class="btn" href="{{ url }}">{{ microsoft_logo() }} Continue to Microsoft</a></p>
+</div>
+{% endblock %}

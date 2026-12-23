@@ -26,6 +26,7 @@ from responses import matchers
 from officesentry import permissions, sso, store
 from officesentry import roles as office_roles
 from tests.conftest import PASSWORD, PASSWORD_HASH, login, make_user
+from tests.test_staff_sign_in import sent_on
 
 LOGIN = "https://login.microsoftonline.com"
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -838,10 +839,8 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
 
     def confirm(person):
         resp = other.post(f"/account/microsoft/confirm?next=/admin/users/{amy}")
-        assert resp.status_code == 302
-        url = urlsplit(resp.headers["Location"])
-        sent = {k: v[0] for k, v in parse_qs(url.query).items()}
-        assert url.path == f"/{MSP}/oauth2/v2.0/authorize"
+        sent = sent_on(resp)
+        assert f"{LOGIN}/{MSP}/oauth2/v2.0/authorize?" in resp.headers["Refresh"]
         assert sent["prompt"] == "login" and sent["login_hint"] == "jack@msp.example"
         return come_back(other, sent, id_token(person, sent["nonce"], roles=["Admin"]), MSP)[0]
 
@@ -874,7 +873,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
 def test_confirming_only_returns_to_this_site(client, db, world):
     assert sign_in(client, JACK, roles=["Admin"]).status_code == 302
     resp = client.post("/account/microsoft/confirm?next=https://evil.example/")
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     resp, _ = come_back(client, sent, id_token(JACK, sent["nonce"], roles=["Admin"]), MSP)
     assert resp.status_code == 302 and resp.headers["Location"] == "/account"
 
