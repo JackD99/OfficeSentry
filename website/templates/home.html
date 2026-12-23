@@ -102,13 +102,7 @@
   </div>
 </section>
 
-{% macro example_list(items) %}
-<ul class="exports">
-  {% for file, question in items if file in examples %}
-  <li><a href="{{ examples[file].href }}"><span class="question">{{ question }}</span><span class="file">{{ examples[file].title }} <b>{{ examples[file].kind }}</b></span></a></li>
-  {% endfor %}
-</ul>
-{% endmacro %}
+{% from "_example_list.html" import example_list %}
 <section class="examples" id="examples">
   <div class="wrap">
     <header class="section-head">
@@ -118,21 +112,11 @@
     <div class="pair">
       <div>
         <h3>For the client</h3>
-        {{ example_list([
-          ('monthly-security-licensing-review.pdf', 'What needs doing this month?'),
-          ('quarterly-review.pdf', 'What changed over the last three months?'),
-          ('insurance-evidence-pack.pdf', 'What can we tell our cyber insurer?'),
-          ('recommended-projects.pdf', 'What should we plan and budget for?'),
-        ]) }}
+        {{ example_list(examples.client[:4]) }}
       </div>
       <div>
         <h3>For your engineers</h3>
-        {{ example_list([
-          ('mfa-coverage.pdf', 'Who can sign in without MFA?'),
-          ('conditional-access-coverage.pdf', 'Who does each access policy cover?'),
-          ('mailbox-permissions.pdf', 'Who can open someone else’s mailbox?'),
-          ('licence-right-sizing.pdf', 'Who could move to a cheaper licence?'),
-        ]) }}
+        {{ example_list(examples.engineer[:4]) }}
       </div>
     </div>
     <a class="more" href="/docs/examples/">All example reports</a>

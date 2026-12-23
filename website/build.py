@@ -36,6 +36,7 @@ from urllib.parse import urlsplit
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 from mdit_py_plugins.anchors import anchors_plugin
 from pygments import highlight as pygments_highlight
 from pygments.formatters import HtmlFormatter
@@ -60,6 +61,9 @@ class Doc:
     title: str = ""  # default: the file's first heading
     section: str = ""  # only this "## " section of the file (for the root README's Quick start)
     blurb: str = ""  # one line for the docs home page
+    lead: str = ""  # a template shown above the page's own words, for what only the site's readers need
+    own_words: bool = False  # `lead` replaces the file's words instead of going above them
+    fold: bool = False  # fold the long sections, on a page too long to scroll (fold_sections)
     text: str = ""  # the Markdown the site shows: the file without what's not released yet
     html: str = ""
     toc: list = field(default_factory=list)
@@ -254,6 +258,8 @@ SECTIONS = [
                 "examples",
                 "Example reports",
                 blurb="Real PDF and spreadsheet exports, made from fictional demo data.",
+                lead="_examples.html",
+                own_words=True,
             ),
         ],
     ),
@@ -341,6 +347,8 @@ SECTIONS = [
                 "security",
                 "Security",
                 blurb="The security model, and how to report a vulnerability privately.",
+                lead="_security_lead.html",
+                fold=True,
             ),
             Doc("CHANGELOG.md", "changelog", "What's new", blurb="What changed in each release."),
             Doc("ROADMAP.md", "roadmap", "Roadmap", blurb="What's planned next, and what's out of scope."),
@@ -438,6 +446,74 @@ WHATS_NEW = [
         ],
     },
 ]
+
+# The docs home page's way in: the four jobs in order, each with the pages for it as (slug, anchor, words). A page
+# that isn't released yet is left out.
+START = [
+    (
+        "Install",
+        "Put Office Sentry on a server of your own.",
+        [
+            ("quick-start", "", "Quick start"),
+            ("install", "what-you-need", "What you need"),
+            ("deploy", "", "Choose a platform"),
+        ],
+    ),
+    (
+        "Connect",
+        "Add a client and get their approval.",
+        [
+            ("onboarding", "", "Add a client"),
+            ("onboarding/many", "", "Add many clients"),
+            ("what-it-reads", "", "What clients approve"),
+        ],
+    ),
+    (
+        "Verify",
+        "Check that the data is complete.",
+        [
+            ("client-connection", "", "Connection health"),
+            ("install", "is-it-working", "Is it working?"),
+            ("troubleshooting", "", "Troubleshooting"),
+        ],
+    ),
+    (
+        "Maintain",
+        "Keep it safe and up to date.",
+        [
+            ("install", "backups", "Backups"),
+            ("install", "updating", "Updates"),
+            ("securing", "", "Secure the portal"),
+            ("if-someone-gets-in", "", "If someone gets in"),
+        ],
+    ),
+]
+
+# Every example report, by who it's for and the question it answers, in the order the site lists them. The front
+# page shows the first four of each. The build stops when an example in examples/README.md isn't here.
+CLIENT_EXAMPLES = {
+    "monthly-security-licensing-review.pdf": "What needs doing this month?",
+    "quarterly-review.pdf": "What changed over the last three months?",
+    "insurance-evidence-pack.pdf": "What can we tell our cyber insurer?",
+    "recommended-projects.pdf": "What should we plan and budget for?",
+    "monthly-review-summary.pdf": "What are the two pages a director will read?",
+    "cyber-essentials-evidence.pdf": "Are we ready for Cyber Essentials?",
+}
+ENGINEER_EXAMPLES = {
+    "mfa-coverage.pdf": "Who can sign in without MFA?",
+    "conditional-access-coverage.pdf": "Who does each access policy cover?",
+    "mailbox-permissions.pdf": "Who can open someone else’s mailbox?",
+    "licence-right-sizing.pdf": "Who could move to a cheaper licence?",
+    "mail-forwarding.pdf": "Where is mail being forwarded?",
+    "sign-in-activity.pdf": "Is anyone guessing passwords?",
+    "passwords-and-sign-in-methods.pdf": "Which admins could be phished?",
+    "licences-and-subscriptions.pdf": "Which paid licences is nobody using?",
+    "sharepoint-storage.pdf": "When will SharePoint run out of space?",
+    "account-page.pdf": "What do we know about this account?",
+    "what-changed-all-clients.pdf": "What changed this month, for every client?",
+    "all-clients-monthly-review.pdf": "Which client needs attention first?",
+    "monthly-security-licensing-review.xlsx": "Can I have every finding in a spreadsheet?",
+}
 
 # Copied into the site as they are, so the product page and docs can show and link them.
 COPIED = {"docs/screenshots": "screenshots", "examples": "examples"}
@@ -597,11 +673,69 @@ def render(md: MarkdownIt, doc: Doc, links: Links) -> None:
             tok.content = _HTML_URL.sub(lambda m: f'{m[1]}="{links.resolve(doc.path, m[2])}"', tok.content)
         elif tok.type == "heading_open" and tok.tag in ("h2", "h3"):
             doc.toc.append({"level": int(tok.tag[1]), "id": tok.attrGet("id"), "text": _plain(tokens[i + 1])})
+    if doc.path.startswith(("website/pages/compare/", "website/pages/how-to/")):
+        name_cells(tokens)
+    if doc.fold:
+        tokens = fold_sections(tokens)
     body = md.renderer.render(tokens, md.options, {})
     # Wide tables scroll inside the page rather than widening it on a phone.
-    body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
+    body = re.sub(r"<table\b", r'<div class="table-wrap">\g<0>', body).replace("</table>", "</table></div>")
     doc.html = body
     doc.search = search_entries(doc, tokens)
+
+
+def name_cells(tokens) -> None:
+    """Gives each cell of a table its column's name, so on a phone a row can be a block that repeats the names
+    (site.css, ``.by-name``). The roles keep it a table to a screen reader when the styles stop drawing it as one."""
+    roles = {"table": "table", "thead": "rowgroup", "tbody": "rowgroup", "tr": "row", "th": "columnheader"}
+    columns, at = [], 0
+    for i, tok in enumerate(tokens):
+        if tok.nesting != 1:
+            continue
+        if tok.type == "table_open":
+            tok.attrSet("class", "by-name")
+            columns = []
+        elif tok.type == "tr_open":
+            at = 0
+        elif tok.type == "th_open":
+            columns.append(_plain(tokens[i + 1]))
+        elif tok.type == "td_open":
+            tok.attrSet("role", "cell" if at else "rowheader")
+            if at:
+                tok.attrSet("data-label", columns[at])
+            at += 1
+        if tok.tag in roles:
+            tok.attrSet("role", roles[tok.tag])
+
+
+FOLD_OVER = 700  # characters: a section with more words than this folds
+
+
+def fold_sections(tokens) -> list:
+    """Folds each long section after the page's first: the heading stays in view and opens the rest. A section is a
+    heading and what follows it up to the next one, of either level. site.js opens the one a link points into."""
+    starts = [i for i, t in enumerate(tokens) if t.type == "heading_open" and t.level == 0 and t.tag in ("h2", "h3")]
+    out = tokens[: starts[1]] if len(starts) > 1 else list(tokens)
+    for start, end in zip(starts[1:], [*starts[2:], len(tokens)], strict=True):
+        heading, rest = tokens[start : start + 3], tokens[start + 3 : end]
+        words = sum(len(t.content) for t in rest if t.type in ("inline", "fence"))
+        if words <= FOLD_OVER:
+            out += [*heading, *rest]
+            continue
+        # A link inside a summary can't be told apart from the summary by keyboard, so the "#" link goes.
+        heading[1].children = heading[1].children[: _anchor_at(heading[1].children)]
+        out += [_html('<details class="fold"><summary>'), *heading, _html('</summary><div class="folded">'), *rest]
+        out.append(_html("</div></details>"))
+    return out
+
+
+def _anchor_at(children) -> int:
+    links = (i for i, c in enumerate(children) if "header-anchor" in (c.attrGet("class") or ""))
+    return next(links, len(children))
+
+
+def _html(content: str) -> Token:
+    return Token("html_block", "", 0, content=content + "\n")
 
 
 def _plain(inline) -> str:
@@ -680,6 +814,37 @@ def example_title(name: str) -> str:
     for word, fixed in _WORDS.items():
         title = re.sub(rf"\b{word}\b", fixed, title)
     return title[0].upper() + title[1:]
+
+
+def example_questions(found: list[dict]) -> dict[str, list[dict]]:
+    """The example exports by who they're for, each with the question it answers."""
+    by_file = {e["file"]: e for e in found}
+    missing = by_file.keys() - CLIENT_EXAMPLES.keys() - ENGINEER_EXAMPLES.keys()
+    if missing:
+        sys.exit(f"Give {', '.join(sorted(missing))} a question in CLIENT_EXAMPLES or ENGINEER_EXAMPLES")
+    return {
+        side: [{**by_file[f], "question": question} for f, question in listed.items() if f in by_file]
+        for side, listed in (("client", CLIENT_EXAMPLES), ("engineer", ENGINEER_EXAMPLES))
+    }
+
+
+def start_here(docs: list[Doc]) -> list[dict]:
+    """``START`` with only the pages this site has."""
+    pages = {d.slug: d for d in docs}
+    listed = {d.slug for _, ds in SECTIONS for d in ds}
+    steps = []
+    for name, text, wanted in START:
+        links = []
+        for slug, anchor, words in wanted:
+            if slug not in listed:
+                sys.exit(f"START links to {slug}, which isn't in SECTIONS")
+            if slug not in pages:
+                continue  # not released yet
+            if anchor and anchor not in {h["id"] for h in pages[slug].toc}:
+                sys.exit(f"START links to #{anchor} on {pages[slug].path}, which has no such heading")
+            links.append({"href": pages[slug].url + (f"#{anchor}" if anchor else ""), "words": words})
+        steps.append({"name": name, "text": text, "links": links})
+    return steps
 
 
 def example() -> dict:
@@ -828,7 +993,15 @@ def build() -> Path:
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    env.globals.update(cfg, sections=sections, shots=shots, assets=assets, version=releases.newest())
+    env.globals.update(
+        cfg,
+        sections=sections,
+        shots=shots,
+        assets=assets,
+        version=releases.newest(),
+        example=example(),
+        examples=example_questions(examples()),
+    )
 
     def page(template: str, path: str, **ctx) -> None:
         target = OUT / path
@@ -840,17 +1013,17 @@ def build() -> Path:
     page(
         "home.html",
         "index.html",
-        examples={e["file"]: e for e in examples()},
-        example=example(),
         whats_new=whats_new(releases),
         structured_data=home_data(cfg, releases.newest()),
     )
-    page("docs_index.html", "docs/index.html", title="Documentation")
+    page("docs_index.html", "docs/index.html", title="Documentation", start=start_here(docs))
+    section_names = {d.slug: name for name, ds in sections for d in ds}
     for doc in docs:
         page(
             "doc.html",
             f"docs/{doc.slug}/index.html",
             doc=doc,
+            section=section_names[doc.slug],
             title=doc.title,
             edit=f"{GITHUB}/edit/{BRANCH}/{doc.path}",
             structured_data=breadcrumbs(cfg, doc),

@@ -60,6 +60,10 @@ def _website_example_matches(db, tenants) -> None:
     saved = json.loads((Path(__file__).resolve().parents[2] / "website" / "example.json").read_text("utf-8"))
     assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
     assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
+    # The MFA guide follows the same client, so it names the same accounts.
+    guide = (Path(__file__).resolve().parents[2] / "website/pages/how-to/mfa-report.md").read_text("utf-8")
+    named = [finding["account"], *(account.removesuffix(" (guest)") for account, _ in finding["unknown"])]
+    assert all(account in guide for account in named), named
 
 
 def _identity_adds_up(db, tenant) -> None:

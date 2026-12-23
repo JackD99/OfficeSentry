@@ -1,0 +1,13 @@
+{# Above SECURITY.md, which opens with how to report a vulnerability: the way to each reader's part, and the questions
+   an MSP asks first. Keep the answers in step with SECURITY.md and "What Office Sentry reads". #}
+<ul class="routes">
+  <li><h2>Thinking of using it?</h2><p>Read the four answers below, then <a href="/docs/what-it-reads/">every permission it asks for</a> and <a href="#how-security-is-checked">how security is checked</a>.</p></li>
+  <li><h2>Running it already?</h2><p><a href="/docs/securing/">Secure the portal</a>, check your <a href="#deployment">deployment</a>, and know what to do <a href="#if-a-certificate-or-key-leaks">if a key leaks</a>.</p></li>
+  <li><h2>Found a vulnerability?</h2><p>Don’t open a public issue. <a href="#reporting-a-vulnerability">Report it privately</a>. We aim to reply within 48 hours.</p></li>
+</ul>
+<dl class="answers">
+  <div><dt>Can it change a client’s Microsoft 365?</dt><dd>No. It asks for read permissions only, and never changes a setting. If a client approves the optional audit log add-on, Office Sentry can also start and stop the feed it reads those entries from. <a href="#access-to-microsoft-365">Access to Microsoft 365</a></dd></div>
+  <div><dt>Where does the data live?</dt><dd>On your own server. Nobody at Office Sentry can see it. Collected data isn’t encrypted by Office Sentry, so encrypt the server’s disk if your policy asks for it. <a href="#how-data-flows">How data flows</a></dd></div>
+  <div><dt>What leaves the server?</dt><dd>Requests to Microsoft to read each client, and what you turn on, such as report emails, alerts, tickets, AI assistant answers and off-site backups. There’s no telemetry. It checks GitHub once a day for new releases, which you can turn off.</dd></div>
+  <div><dt>Who can see a client?</dt><dd>Only the people you give that client to, and anyone whose role covers every client. <a href="#the-portal">Access rules in the portal</a></dd></div>
+</dl>

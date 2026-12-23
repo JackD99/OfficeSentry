@@ -5,17 +5,17 @@ admin centres, PowerShell scripts, management platforms that also report (such a
 reporting tools (such as AdminDroid and Office Sentry). Each is good at something different, and plenty of
 MSPs use two of them together. This page sets out which is good at what.
 
-Checked in October 2026 from each product's own site and documentation. Products change, so check the
-details that matter to you with the vendor.
+Checked on 23 December 2026 from each product's own site and documentation, linked below. Where a vendor
+doesn't say, this page says so. Products change, so check the details that matter to you with them.
 
 ## At a glance
 
 | | Main job | Cost | Changes tenants | History |
 |---|---|---|---|---|
-| **Microsoft admin centres** | Running one tenant | Included | Yes | 30 days of logs |
+| **Microsoft admin centres** | Running one tenant | Included | Yes | Sign-ins and admin changes for 30 days, or 7 without Entra ID P1 |
 | **PowerShell scripts** | Whatever you write | Free, plus your time | If you write it to | What you keep |
-| **CIPP** | Managing many tenants | Free to self-host (about €25 a month of Azure), or €99 a month hosted | Yes | Not its focus |
-| **AdminDroid** | Reporting and auditing | Free edition; paid editions priced on request | Yes | Audit records for years |
+| **CIPP** | Managing many tenants | Free to self-host (about €25 a month of Azure), or €99 a month hosted | Yes | Secure Score over time. Its documentation doesn't mention other reports |
+| **AdminDroid** | Reporting and auditing | Free edition; paid editions priced by licensed users | Yes | Audit records for as long as you choose |
 | **Office Sentry** | Reporting for MSPs | Free, on a small server of your own | Never | Each day for 30 days, then each month for a year, by default |
 
 ### Microsoft admin centres
@@ -23,6 +23,10 @@ details that matter to you with the vendor.
 Included with every tenant and the place to change anything. They show one tenant at a time; Microsoft 365
 Lighthouse adds some views across clients for partners. Sign-in and audit logs go back 30 days (7 without
 Entra ID P1 or P2) and usage reports up to 180 days, and there's nothing ready to hand to a client.
+
+Sources: [how long Entra keeps logs](https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-reports-data-retention),
+[usage reports](https://learn.microsoft.com/en-us/microsoft-365/admin/activity-reports/activity-reports),
+[Microsoft 365 Lighthouse](https://learn.microsoft.com/en-us/microsoft-365/lighthouse/m365-lighthouse-overview).
 
 ### PowerShell scripts
 
@@ -34,16 +38,26 @@ working as Microsoft's modules change.
 
 Open source (AGPL-3.0) and built for managing many tenants: users, mailboxes, licences, standard settings and
 alerts. It runs in your own Azure subscription or on CyberDrain's hosting and reaches clients through GDAP in
-Partner Center. It has some reports, but keeping history isn't its job.
+Partner Center. It has a report builder for branded, scheduled reports and shows Secure Score over time. Its
+documentation doesn't mention comparing other reports with last month.
 [Office Sentry and CIPP compared](cipp.md).
+
+Sources: [pricing](https://cyberdrain.com/pricing/),
+[FAQ](https://docs.cipp.app/troubleshooting/frequently-asked-questions),
+[report builder](https://docs.cipp.app/user-documentation/tools/report-builder/builder),
+[Secure Score](https://docs.cipp.app/user-documentation/tenant/administration/securescore).
 
 ### AdminDroid
 
 A commercial reporting and auditing tool on a Windows server you run. The paid editions have thousands of
-reports, keep the unified audit log (file, sharing and mailbox activity) for years and can make changes from
-the same screen. It reaches clients through an app in each tenant or GDAP, switches between tenants or groups
-them, and exports reports or emails them on a schedule.
+reports, keep the unified audit log (file, sharing and mailbox activity) for as long as you choose and can
+make changes from the same screen. It reaches clients through GDAP, switches between tenants, runs one report
+across a group of them, and emails branded reports on a schedule.
 [Office Sentry vs AdminDroid](admindroid.md).
+
+Sources: [for MSPs](https://admindroid.com/microsoft-365-management-tool-for-msp),
+[licensing FAQ (PDF)](https://admindroid.com/resources/pdf/product/microsoft365-management/licensing-faq.pdf),
+[general FAQ (PDF)](https://downloads.admindroid.com/resources/pdf/product/microsoft365-management/general-faq.pdf).
 
 ### Office Sentry
 
@@ -61,7 +75,7 @@ they go.
 - **A couple of clients and the odd question:** the admin centres and a few scripts are enough.
 - **Changing settings across many tenants** (new users, standard settings, alerts): CIPP is built for that.
 - **The biggest catalogue of reports and a long audit trail** of file, mailbox and sharing activity, with
-  alerts as it happens: AdminDroid.
+  alerts on it: AdminDroid.
 - **Monthly reporting to clients**, with history, evidence for Cyber Essentials and insurers, and every client
   side by side, from something that can't change a tenant: Office Sentry.
 

@@ -1,4 +1,4 @@
-/* Office Sentry website: docs search, the docs menu on phones and the "On this page" highlight. No dependencies. */
+/* Office Sentry website: docs search, menus on phones, folded sections and the "On this page" highlight. No dependencies. */
 (function () {
   'use strict';
 
@@ -78,6 +78,65 @@
       });
     });
     selectClient(sampleButtons[0] ? sampleButtons[0].getAttribute('aria-controls') : 'example-1', false);
+  }
+
+  // The front page's menu marks the part being read, as the other pages' menus mark the page.
+  var parts = document.querySelectorAll('.home #features, .home #examples');
+  if (parts.length && 'IntersectionObserver' in window) {
+    var partObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        document.querySelectorAll('.site-nav a[href="/#' + entry.target.id + '"]').forEach(function (link) {
+          if (entry.isIntersecting) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        });
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    parts.forEach(function (part) { partObserver.observe(part); });
+  }
+
+  // A long page's sections are folded. A link into one opens it, and printing opens them all.
+  var folds = Array.prototype.slice.call(document.querySelectorAll('.fold'));
+  if (folds.length) {
+    function openTarget() {
+      var id = '';
+      try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+      var target = id && document.getElementById(id);
+      var fold = target && target.closest('.fold');
+      if (!fold) return;
+      fold.open = true;
+      target.scrollIntoView();
+    }
+    window.addEventListener('hashchange', openTarget);
+    document.addEventListener('click', function (event) {
+      var link = event.target.closest('a[href^="#"]');
+      // The same link again doesn't change the address, but its section may have been closed since.
+      if (link && link.hash === location.hash) openTarget();
+    });
+    openTarget();
+
+    var allFolds = document.createElement('button');
+    allFolds.type = 'button';
+    allFolds.className = 'btn fold-all';
+    function nameFoldButton() {
+      allFolds.textContent = folds.every(function (fold) { return fold.open; }) ? 'Close every section' : 'Open every section';
+    }
+    allFolds.addEventListener('click', function () {
+      var open = !folds.every(function (fold) { return fold.open; });
+      folds.forEach(function (fold) { fold.open = open; });
+    });
+    folds.forEach(function (fold) { fold.addEventListener('toggle', nameFoldButton); });
+    nameFoldButton();
+    folds[0].parentNode.insertBefore(allFolds, folds[0]);
+
+    var closedForPrint = [];
+    window.addEventListener('beforeprint', function () {
+      closedForPrint = folds.filter(function (fold) { return !fold.open; });
+      closedForPrint.forEach(function (fold) { fold.open = true; });
+    });
+    window.addEventListener('afterprint', function () {
+      closedForPrint.forEach(function (fold) { fold.open = false; });
+      closedForPrint = [];
+    });
   }
 
   // Only scrollable examples and tables need an extra stop in the tab order.

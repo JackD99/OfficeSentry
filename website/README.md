@@ -30,6 +30,11 @@ in `v2/docs/deploy/README.md` (`v2/tests/test_deploy_platforms.py` fails until b
 - Links between these files become links between pages, and headings keep GitHub's anchors, so a link
   that works on GitHub works on the site. A link to any other file in the repository goes to GitHub.
 - Images in `docs/screenshots/` and the files in `examples/` are copied into the site.
+- In `SECTIONS`, `lead` names a template shown above the page's own words, and `own_words` shows it instead of them.
+  The security page's is `templates/_security_lead.html`: keep its answers in step with `SECURITY.md`.
+- `fold` closes a page's long sections until someone opens them. A link into one opens it, and printing opens them all.
+- On a phone, each row of a table in Compare and How-to becomes a block that names the columns again, so start each row
+  with what it's about.
 - To add a page somewhere other than Guides, or to rename one, add it to `SECTIONS`. The build stops with
   an error if a listed file is missing.
 
@@ -73,8 +78,14 @@ figures aren't typed in the templates: they're `example.json`, which `v2/scripts
 example reports (`v2/scripts/website_example.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
-stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`. Release
-gating (`<!-- since x.y.z -->` and the What's new band) is unchanged.
+stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.
+
+The other lists `build.py` keeps, each checked by the build:
+
+- `START` is the four steps at the top of the docs page: install, connect, verify and maintain. A link to a page or
+  heading that doesn't exist stops the build, and one to a page that isn't released is left out.
+- `CLIENT_EXAMPLES` and `ENGINEER_EXAMPLES` give each file in `examples/` the question it answers. The front page shows
+  the first four of each, and the examples page all of them. A new example needs a question.
 
 ### What's new
 

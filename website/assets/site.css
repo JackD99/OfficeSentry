@@ -219,7 +219,7 @@ html:has(#zoom[open]) { overflow: hidden; }
 .sample th, .sample td { border-top: 1px solid var(--border); padding: 8px; font-weight: 600; }
 .sample th:first-child { text-align: left; padding-left: var(--panel); }
 .sample tr > :last-child { padding-right: 44px; }
-.sample thead { background: var(--surface-2); font-size: .9375rem; color: var(--muted); }
+.sample thead { overflow-wrap: normal; background: var(--surface-2); font-size: .9375rem; color: var(--muted); }
 .sample tbody tr { position: relative; }
 .sample tbody tr:last-child th { border-bottom-left-radius: var(--radius); }
 .sample tbody tr:last-child td:last-child { border-bottom-right-radius: var(--radius); }
@@ -343,19 +343,47 @@ section.whats-new { background: var(--surface); border-top: 1px solid var(--bord
 .search-results .none { padding: 8px 10px; color: var(--muted); font-size: .875rem; }
 .crumbs { font-size: .875rem; margin-bottom: 8px; }
 .crumbs a { display: inline-flex; align-items: center; min-height: var(--control); }
-.doc { min-width: 0; max-width: 80ch; }
+.doc { min-width: 0; max-width: 60rem; }
 .doc h1 { font-size: clamp(1.75rem, 2.6vw, 2.25rem); line-height: 1.14; letter-spacing: -.02em; margin-bottom: 22px; }
 .doc-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); font-size: .9375rem; }
 .doc-foot a { display: inline-flex; align-items: center; min-height: var(--control); }
 .doc-group { margin-top: 36px; }
 .doc-group h2 { font-size: var(--section); padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
-.doc-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.doc-cards a { display: block; height: 100%; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); background: var(--surface); }
-.doc-cards a:hover { text-decoration: none; border-color: var(--accent); background: var(--surface-2); }
-.doc-cards span { display: block; color: var(--muted); font-size: .875rem; margin-top: 4px; }
+.doc-list { list-style: none; padding: 0; margin: 0; columns: 2; column-gap: 40px; }
+.doc-list li { break-inside: avoid; padding: 8px 0; }
+.doc-list a { font-weight: 600; }
+.doc-list span { display: block; color: var(--muted); font-size: .9375rem; line-height: 1.4; }
+.start-here { list-style: none; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.start-here > li { padding: 18px 20px 12px; }
+.start-here > li + li { border-left: 1px solid var(--border); }
+.start-here h2 { font-size: 1.125rem; margin-bottom: 4px; }
+.start-here p { color: var(--muted); font-size: .9375rem; line-height: 1.4; margin-bottom: 8px; }
+.start-here ul { list-style: none; padding: 0; margin: 0; }
+.start-here a { display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; }
+
+/* The examples page */
+.example-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin: 24px 0 8px; }
+.example-sides figure { margin: 0; }
+.example-sides .window { aspect-ratio: 4 / 3; cursor: pointer; }
+.example-sides img { height: 100%; object-fit: cover; object-position: left top; }
+.example-sides figcaption { margin-top: 10px; color: var(--muted); font-size: .9375rem; }
+.example-sides strong { color: var(--text); }
+.pair h2 { font-size: var(--section); padding-bottom: 8px; margin: 0; border-bottom: 1px solid var(--rule); }
+
+/* The security page: the way to each reader's part, then the first questions */
+.routes { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; }
+.routes h2 { font-size: 1.125rem; margin-bottom: 4px; }
+.routes p { color: var(--text-2); margin: 0; }
+.answers { margin: 28px 0 32px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 20px; }
+.answers div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: 4px 24px; padding: 14px 0; }
+.answers div + div { border-top: 1px solid var(--border); }
+.answers dt { font-weight: 600; }
+.answers dd { margin: 0; color: var(--text-2); }
+.answers a { text-decoration: underline; }
 .compare-note { margin: 0 0 24px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 
-/* Docs: the Markdown */
+/* Docs: the Markdown. Words keep to a readable width; tables, code and pictures use the whole column. */
+.prose > :is(p, ul, ol, blockquote), .folded > :is(p, ul, ol, blockquote), .doc > .lead { max-width: 72ch; }
 .prose { font-size: 1.08rem; line-height: 1.62; color: var(--text-2); overflow-wrap: break-word; }
 .prose h2 { font-size: var(--section); color: var(--text); margin-top: 1.6em; padding-top: .6em; border-top: 1px solid var(--border); }
 .prose h3 { font-size: 1.125rem; color: var(--text); margin-top: 1.8em; }
@@ -378,6 +406,23 @@ section.whats-new { background: var(--surface); border-top: 1px solid var(--bord
 .prose th { background: var(--surface-2); color: var(--text); font-size: 1rem; font-weight: 600; white-space: nowrap; border-bottom-color: var(--rule); }
 .prose tr:last-child td { border-bottom: 0; }
 
+/* Long sections that fold. Printing shows them whole, with or without the script. */
+.fold { border-top: 1px solid var(--border); }
+.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: "+"; color: var(--accent); font-size: 1.5rem; line-height: 1; }
+.fold[open] > summary::after { content: "−"; }
+.fold > summary :is(h2, h3) { margin: 0; padding: 0; border: 0; }
+.fold > summary:hover :is(h2, h3) { color: var(--accent); }
+.folded { padding-bottom: 16px; }
+.fold + :is(h2, h3) { margin-top: 0; }
+.fold-all { cursor: pointer; font: 600 1rem/1.25 var(--font); margin: 8px 0 20px; }
+@media print {
+  .fold::details-content { content-visibility: visible; block-size: auto; }
+  .site-header, .docs-nav, .toc, .toc-inline, .fold-all, .site-footer { display: none; }
+  .docs-layout { display: block; }
+}
+
 .not-found { padding: 96px 24px 120px; text-align: center; }
 .not-found h1 { font-size: var(--title); }
 .not-found .actions { justify-content: center; margin-top: 24px; }
@@ -395,6 +440,12 @@ section.whats-new { background: var(--surface); border-top: 1px solid var(--bord
 
 @media (max-width: 1060px) {
   .tasks { grid-template-columns: repeat(2,1fr); }
+}
+@media (max-width: 1060px) {
+  .start-here { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .start-here > li:nth-child(3) { border-left: 0; }
+  .start-here > li:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .routes { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 }
 @media (max-width: 960px) {
   .compare-clients-inner, .split, .whats-new-inner, .steps, .pair { grid-template-columns: minmax(0,1fr); gap: 20px; }
@@ -416,9 +467,14 @@ section.whats-new { background: var(--surface); border-top: 1px solid var(--bord
 }
 @media (max-width: 800px) {
   .docs-layout, .docs-layout.no-toc { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 20px; }
-  .docs-nav { position: static; max-height: none; overflow: visible; }
-  .docs-menu { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 14px; margin-top: 8px; background: var(--surface); }
-  .docs-menu > summary { display: list-item; padding-block: 10px; cursor: pointer; min-height: var(--control); font-weight: 600; }
+  /* One contents list to a page: "On this page" is the box, and the way to other pages is a link by the search. */
+  .docs-nav { position: static; max-height: none; overflow: visible; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  .docs-nav .search { flex: 1 1 0; }
+  .docs-menu > summary { display: flex; align-items: center; cursor: pointer; min-height: var(--control); font-weight: 600; color: var(--accent); list-style: none; }
+  .docs-menu > summary::-webkit-details-marker { display: none; }
+  .docs-menu > summary::after { content: "▾"; margin-left: 6px; }
+  .docs-menu[open] > summary::after { content: "▴"; }
+  .docs-menu[open] { flex: 1 0 100%; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
   .docs-menu:not([open]) > :not(summary) { display: none; }
   .sample.js .sample-jump { display: inline-flex; }
 }
@@ -427,6 +483,27 @@ section.whats-new { background: var(--surface); border-top: 1px solid var(--bord
   .lead { font-size: 1.0625rem; }
   .tasks, .new-grid { grid-template-columns: 1fr; gap: 16px; }
   .actions .btn { flex: 1 1 auto; }
+  .start-here, .example-sides { grid-template-columns: minmax(0, 1fr); }
+  .start-here > li { padding: 14px 16px 6px; }
+  .start-here > li + li { border-left: 0; border-top: 1px solid var(--border); }
+  .start-here ul { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .start-here a { min-height: 44px; }
+  .doc-list { columns: 1; }
+  .doc-list li { padding: 0; border-bottom: 1px solid var(--border); }
+  .doc-list a { display: flex; align-items: center; min-height: 44px; }
+  .doc-list span { display: none; }
+  .answers div { grid-template-columns: minmax(0, 1fr); }
+  .answers { padding-inline: 16px; }
+  /* A comparison's row becomes a block that names each product again (name_cells in build.py) */
+  .table-wrap:has(> .by-name) { border: 0; background: none; border-radius: 0; overflow: visible; }
+  .by-name :is(tbody, tr, td) { display: block; }
+  .by-name thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .by-name tr { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; }
+  .by-name tr + tr { margin-top: 12px; }
+  .prose .by-name { font-size: 1rem; }
+  .prose .by-name td { border: 0; padding: 4px 0; }
+  .prose .by-name td:first-child { font-size: 1.0625rem; }
+  .by-name td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: .875rem; font-weight: 600; }
   .footer-inner { grid-template-columns: 1fr; }
   .toc-inline ul { columns: 1; }
 }
