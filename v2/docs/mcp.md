@@ -69,6 +69,7 @@ If a client objects to AI reading their data, untick it in **Settings → API**,
 - What an assistant read before you left the client out stays with the company that provides it. Ask that company to delete it if your client needs that.
 - **Clients you add later** are left out or allowed, whichever you chose in **Settings → API**. Changing that choice doesn't change clients you already have.
 - Reports, emails, the pages and what your staff can open stay the same.
+- The choice is kept in the database, so restoring an older backup brings back the older choice. Check it in **Settings → API** after a restore.
 
 This covers assistants that connect at `/mcp`. A script or tool that uses the [read-only API](api.md) reads every client its token's owner sees, and it could pass that data to an AI too. For those, make the token from an account that doesn't have the client. The same goes for a report someone downloads and gives to an assistant.
 
