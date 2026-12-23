@@ -33,7 +33,7 @@ from .access import by_report, can, need_also, needs, opens_on, require, tenant_
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reports import exists, hidden_reports, report_capability
-from .saved_views import MAX_VIEWS
+from .saved_views import MAX_VIEWS, saved_note
 from .saved_views import store as store_view
 
 bp = Blueprint("across", __name__)
@@ -300,8 +300,9 @@ def save_rows_view(key: str, table: str):
     if count >= MAX_VIEWS:
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
-    store_view(g.db, g.user["id"], key, name, query)
-    flash(f"Saved “{name}”. It's under Views on this report, here and for every client.", "success")
+    view_id = store_view(g.db, g.user["id"], key, name, query)
+    text = f"Saved “{name}”. It's under Views on this report, here and for every client."
+    flash(saved_note(text, "email.new_views", "Email it to your team", view=view_id), "success")
     return redirect(f"{page}?{query}")
 
 

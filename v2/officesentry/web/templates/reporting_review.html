@@ -163,7 +163,7 @@
         {{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}</div>
       {% if mine %}<ul class="note-list">{% for n in mine %}<li><span class="pill {{ 'warn' if n.visibility == 'staff' else 'info' }}">{{ visibility[n.visibility] }}</span>
         <span class="grow">{% if n.subject %}<strong>{{ n.subject }}:</strong> {% endif %}{{ n.body }} <span class="muted small">· {{ n.created_by }}</span></span>
-        <form method="post" action="{{ url_for('reporting.delete_note', note_id=n.id) }}">{{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><button class="sm ghost" aria-label="Remove note">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+        <form method="post" action="{{ url_for('reporting.delete_note', note_id=n.id) }}">{{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><button class="sm ghost" aria-label="Remove note: {{ n.body|truncate(60) }}">Remove</button></form></li>{% endfor %}</ul>{% endif %}
       <details><summary>Add a note</summary>
         <form method="post" action="{{ url_for('reporting.add_note', tenant_id=tenant.id) }}">
           {{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ r.key }}">

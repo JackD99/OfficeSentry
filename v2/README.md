@@ -238,6 +238,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - **Saved views** too: a report with your filters, columns and sort, as a PDF,
     XLSX or CSV, for one client, or with every client's rows (or one group's)
     for your team.
+    <!-- since 2.8.0 -->
+    The message after saving a view leads to its email, with the view chosen. The
+    email follows the view: save it again under the same name and the next email
+    sends it as it is then.
+    <!-- /since -->
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
