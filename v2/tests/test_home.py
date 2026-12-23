@@ -438,6 +438,8 @@ def test_hand_a_finding_line_to_a_colleague(client, db, two_tenants):
     assert [r[0] for r in db.execute("SELECT handed_to FROM findings ORDER BY id")] == [ana, ana, None]
     assert _audits(db, "finding_handed") == ["finding:mfa_registration (2 findings) to ana"]
     assert "Handed to ana" in client.get("/today").get_data(as_text=True)
+    client.post(f"/tenants/{alpha}/today/hand", data=form)  # sent without its list: it isn't handed back to nobody
+    assert [r[0] for r in db.execute("SELECT handed_to FROM findings ORDER BY id")] == [ana, ana, None]
     client.post("/logout")
     login(client, "ana")
     assert "Handed to you" in client.get("/today").get_data(as_text=True)
