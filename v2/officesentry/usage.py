@@ -18,7 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from .licences import FREE_SKUS, SKU_NAMES
+from .licences import FREE_SKUS, SKU_NAMES, base_plan, same_edition
 from .snapshot import TenantSnapshot
 from .text import plural
 
@@ -82,6 +82,7 @@ CONCEALED_NOTICE = (
 
 COPILOT = "Microsoft_365_Copilot"
 EXCHANGE_P1, EXCHANGE_P2 = "EXCHANGESTANDARD", "EXCHANGEENTERPRISE"
+# The sets below name plans by their ordinary edition; ``base_plan`` finds it for one sold without Teams.
 # Plans that include the desktop Office apps, and what the same plan costs without them.
 # None: there's no like-for-like plan without desktop apps (the security features would go too).
 # "": an apps-only plan, so the cheaper option is no plan at all.
@@ -117,7 +118,9 @@ TARGETS = ("O365_BUSINESS_ESSENTIALS", "STANDARDPACK", EXCHANGE_P1, EXCHANGE_P2)
 # Exchange Online Plan 1 holds 50 GB with no archive; leave headroom before suggesting it.
 PLAN1_MAX_BYTES = 45 * 1024**3
 
-_BY_PRODUCT = {name.upper(): part for part, name in SKU_NAMES.items()}
+_BY_PRODUCT: dict[str, str] = {}
+for _part, _name in SKU_NAMES.items():
+    _BY_PRODUCT.setdefault(_name.upper(), _part)  # the first where Microsoft has used several
 
 
 def part_for_product(name: str | None) -> str | None:
@@ -182,7 +185,19 @@ def blocked(snap: TenantSnapshot) -> set[str]:
 def desktop_licensed(row: dict) -> bool:
     """Holds a plan that includes the desktop Office apps (Business Standard, E3), not a web-only one (Business
     Basic, E1, F3)."""
-    return any(part_for_product(p) in WITHOUT_DESKTOP for p in row.get("products") or [])
+    return any(base_plan(part_for_product(p)) in WITHOUT_DESKTOP for p in row.get("products") or [])
+
+
+def office_licensed(row: dict) -> bool:
+    """Holds a plan that includes the Office apps: on the web, or on the desktop too."""
+    bases = {base_plan(part_for_product(p)) for p in row.get("products") or []}
+    return bool(bases & (MAIL_SUITES | set(WITHOUT_DESKTOP)))
+
+
+def targets(parts) -> set[str]:
+    """The plans right-sizing could suggest where these licences are held, so their prices can be asked for."""
+    cheaper = {same_edition(p, target) for p in parts if (target := WITHOUT_DESKTOP.get(base_plan(p)))}
+    return set(TARGETS) | cheaper
 
 
 def licensed(row: dict) -> bool:
@@ -341,25 +356,27 @@ def rightsize(
             or mailbox.get("litigationHold")
         )
     )
-    suites = [p for p in held if p in MAIL_SUITES or p in WITHOUT_DESKTOP]
-    for part in suites:
-        if part in SECURITY_SUITES and relies_on_security:
+    for part in held:
+        base = base_plan(part)
+        if base in SECURITY_SUITES and relies_on_security:
             continue
-        if part in MAIL_SUITES and email_only(row):
-            if big and part == "O365_BUSINESS_ESSENTIALS":
+        if base in MAIL_SUITES and email_only(row):
+            if big and base == "O365_BUSINESS_ESSENTIALS":
                 continue  # Exchange Online Plan 2, the plan that could keep it, costs more than Business Basic
             target = EXCHANGE_P2 if big else EXCHANGE_P1
             caution = (
                 "It also includes Intune, Entra ID P1 and Defender, which an Exchange Online plan doesn't. "
                 "Check the account doesn't rely on them."
-                if part in SECURITY_SUITES
+                if base in SECURITY_SUITES
                 else ""
             )
             out.append(Suggestion(part, target, f"Only used email in the last {ACTIVE_DAYS} days", caution))
-        elif part in WITHOUT_DESKTOP and desktop_use(row) is False:
-            target = WITHOUT_DESKTOP[part]
+        elif base in WITHOUT_DESKTOP and desktop_use(row) is False:
+            target = WITHOUT_DESKTOP[base]
             if big and target in SMALL_MAILBOX:
                 continue  # its 50 GB mailbox has no room for this one, or no hold or archive
+            if target:
+                target = same_edition(part, target)
             caution = (
                 "No plan matches it without desktop apps; compare the web-only plans with the security "
                 "features they need."

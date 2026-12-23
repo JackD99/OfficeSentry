@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 import pytest
 import responses
 
-from officesentry import coverage, store
+from officesentry import coverage, projects, store
 from officesentry.exchange import EXCHANGE_ROOT, ExchangeAccessDenied, ExchangeClient, ExchangeError
 from officesentry.mailflow import inbox_rule_risk, is_external, smtp_address
+from officesentry.reports import month_changes
 from officesentry.reports.data_reports import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
@@ -626,3 +627,23 @@ def test_shared_mailbox_over_50_gb_is_not_waste(db, two_tenants):
     result = {r.key: r for r in evaluate(TenantSnapshot(db, store.get_tenant(db, alpha)))}["licensed_disabled"]
     assert "info@x.com" not in [f.subject for f in result.findings]
     assert "(not counting 1 shared mailbox that needs one)" in result.summary
+
+
+def test_third_party_apps_is_one_number_everywhere(db, two_tenants):
+    """What changed and the project's size count the apps the Apps report lists: not Office Sentry's own app, nor
+    one that holds no permissions."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    ours = db.execute("SELECT client_id FROM app_connections").fetchone()["client_id"]
+    run = store.latest_run(db, alpha, "app_consents")
+    own = {"appId": ours, "displayName": "Office Sentry", "type": "Application", "microsoft": False}
+    store.add_objects(db, run["id"], "service_principal", [("sp-ours", own), ("sp-idle", {**own, "appId": "idle"})])
+    report = build(db, tenant, "apps")
+    count = next(t.value for t in report.tiles if t.label == "Third-party apps")
+    assert count == len(report.sections[0].rows) > 0
+    changed = month_changes.build(db, tenant, 30)
+    assert next(f.after for f in changed.figures if f.key == "apps.third_party") == count
+    snap = TenantSnapshot(db, tenant)
+    project = next(p for p in projects.CATALOG if p.size and p.size[0] == "apps.third_party")
+    assert projects._size(project, snap).startswith(f"{count} third-party app")

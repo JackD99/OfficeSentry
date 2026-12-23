@@ -47,10 +47,11 @@ def test_names_are_matched_through_the_wording_resellers_add(db):
         "Copilot for Microsoft 365": "Microsoft_365_Copilot",
         "Exchange Online (Plan 2)": "EXCHANGEENTERPRISE",
         "Microsoft 365 Business Premium (no Teams)": "Microsoft_365_ Business_ Premium_(no Teams)",
+        "Microsoft 365 E3 EEA (no Teams)": "O365_w/o Teams Bundle_M3",
     }
     for text, part in rows.items():
         assert price_list.part_for(text) == (part, "name"), text
-    assert price_list.part_for("Microsoft 365 E3 EEA (no Teams)") == (None, "")  # not a licence we name
+    assert price_list.part_for("Microsoft 365 E5 Compliance") == (None, "")  # not a licence we name
     assert price_list.part_for("spb") == ("SPB", "part number")  # a part number however it's written
     assert price_list.part_for("Seats") == (None, "")
 

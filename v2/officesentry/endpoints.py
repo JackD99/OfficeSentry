@@ -616,6 +616,14 @@ GRAPH: tuple[Endpoint, ...] = (
         cost=SP_MANY,
         fallback="Read without a delta token, so each page costs 2 units instead of 1",
     ),
+    Endpoint(
+        "/drives/{drive}/root/permissions",
+        V1,
+        "Sites.Read.All",
+        ("sharepoint",),
+        cost=SP_PERMISSIONS,
+        fallback="Only what Microsoft marks as inherited is left out of an item's own permissions",
+    ),
     Endpoint("/drives/{drive}/items/{item}/permissions", V1, "Sites.Read.All", ("sharepoint",), cost=SP_PERMISSIONS),
 )
 

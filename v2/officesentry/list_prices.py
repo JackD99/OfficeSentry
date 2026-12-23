@@ -26,7 +26,9 @@ PRICES: dict[str, float] = {
     "O365_BUSINESS_ESSENTIALS": 7.00,  # Microsoft 365 Business Basic
     "O365_BUSINESS_PREMIUM": 14.00,  # Microsoft 365 Business Standard
     "SPB": 22.00,  # Microsoft 365 Business Premium
+    "Microsoft_365_Business_Basic_(no Teams)": 5.40,  # Business Basic (no Teams)
     "O365_BUSINESS_PREMIUM_NOTEAMS": 10.79,  # Business Standard (no Teams)
+    "MICROSOFT_365_BUSINESS_STANDARD_NO_TEAMS": 10.79,  # The same licence, under its other part number
     "Microsoft_365_ Business_ Premium_(no Teams)": 18.79,  # Business Premium (no Teams)
     "SMB_BUSINESS": 10.00,  # Microsoft 365 Apps for business
     "OFFICESUBSCRIPTION": 14.00,  # Microsoft 365 Apps for enterprise

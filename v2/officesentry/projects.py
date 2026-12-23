@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 
 from . import devices, hybrid
 from .checks import SEVERITY_RANK, Finding, RuleResult
+from .checks.apps import app_risks
 from .db import utcnow
 from .findings import finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
@@ -650,7 +651,10 @@ def _reasons(project: Project, results: dict[str, RuleResult], life: dict, snap:
 def _size(project: Project, snap: TenantSnapshot) -> str:
     if project.size is None:
         return ""
-    value = snap.metric(project.size[0])
+    if project.size[0] == "apps.third_party":
+        value = len(app_risks(snap) or [])  # as the Apps report counts them
+    else:
+        value = snap.metric(project.size[0])
     return plural(int(value), project.size[1]) if value else ""
 
 

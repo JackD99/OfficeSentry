@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -43,13 +44,32 @@ SKU_NAMES = {
     "MCOPSTN1": "Domestic Calling Plan",
     "Microsoft_365_Copilot": "Microsoft 365 Copilot",
     "FLOW_FREE": "Power Automate Free",
-    # The editions sold without Teams. Microsoft's part numbers for them are irregular, spaces included.
-    "Microsoft_365_ Business_ Premium_(no Teams)": "Microsoft 365 Business Premium (no Teams)",
+    # The editions sold without Teams, as Microsoft's licensing reference names them. Their part numbers are
+    # irregular, spaces included, and some editions have had more than one.
+    "Microsoft_365_Business_Basic_(no Teams)": "Microsoft 365 Business Basic (no Teams)",
     "O365_BUSINESS_PREMIUM_NOTEAMS": "Microsoft 365 Business Standard (no Teams)",
-    "Microsoft_365_Business_Standard_EEA_(no_Teams)": "Microsoft 365 Business Standard EEA (no Teams)",
-    "Microsoft_365_Business_Premium_EEA_(no_Teams)": "Microsoft 365 Business Premium EEA (no Teams)",
+    "MICROSOFT_365_BUSINESS_STANDARD_NO_TEAMS": "Microsoft 365 Business Standard (no Teams)",
+    "Microsoft_365_ Business_ Premium_(no Teams)": "Microsoft 365 Business Premium (no Teams)",
     "Microsoft_365_Business_Basic_EEA_(no_Teams)": "Microsoft 365 Business Basic EEA (no Teams)",
+    "Microsoft_365_Business_Standard_EEA_(no_Teams)": "Microsoft 365 Business Standard EEA (no Teams)",
+    "Office_365_w/o_Teams_Bundle_Business_Standard": "Microsoft 365 Business Standard EEA (no Teams)",
+    "Microsoft_365_Business_Premium_EEA_(no_Teams)": "Microsoft 365 Business Premium EEA (no Teams)",
+    "Office_365_w/o_Teams_Bundle_Business_Premium": "Microsoft 365 Business Premium EEA (no Teams)",
+    "Office_365_E1_(no_Teams)": "Office 365 E1 (no Teams)",
+    "Office_365_E3_(no_Teams)": "Office 365 E3 (no Teams)",
+    "Microsoft_365_E3_(no_Teams)": "Microsoft 365 E3 (no Teams)",
+    "Microsoft_365_E5_(no_Teams)": "Microsoft 365 E5 (no Teams)",
+    "Office_365_w/o_Teams_Bundle_E1": "Office 365 E1 EEA (no Teams)",
+    "O365_w/o_Teams_Bundle_E3": "Office 365 E3 EEA (no Teams)",
+    "Office_365_w/o_Teams_Bundle_E5": "Office 365 E5 EEA (no Teams)",
+    "O365_w/o Teams Bundle_M3": "Microsoft 365 E3 EEA (no Teams)",
+    "O365_w/o_Teams_Bundle_M5": "Microsoft 365 E5 EEA (no Teams)",
+    "Microsoft_365_F1_EEA_(no_Teams)": "Microsoft 365 F1 EEA (no Teams)",
+    "Microsoft_365_F3_EEA_(no_Teams)": "Microsoft 365 F3 EEA (no Teams)",
+    "Office_365_F3_EEA_(no_Teams)": "Office 365 F3 EEA (no Teams)",
 }
+# An edition's name says which it is: "Office 365 E3 EEA (no Teams)" is Office 365 E3 without Teams.
+_NO_TEAMS = re.compile(r"( EEA)? \(no Teams\)$")
 
 # Free or trial SKUs that are never "waste", however many units are unassigned.
 FREE_SKUS = {
@@ -73,9 +93,36 @@ FREE_UNIT_THRESHOLD = 10000
 STALE_DAYS = 90
 
 
+def _plain(part_number: str | None) -> str:
+    """A part number with ordinary spaces: Microsoft's has non-breaking ones in "O365_w/o Teams Bundle_M3"."""
+    return (part_number or "").replace("\N{NO-BREAK SPACE}", " ")
+
+
 def sku_name(part_number: str | None) -> str:
-    part = part_number or ""
+    part = _plain(part_number)
     return SKU_NAMES.get(part) or cloud_pcs.licence_name(part) or part or "Unknown licence"
+
+
+def base_plan(part_number: str | None) -> str:
+    """The plan an edition without Teams is an edition of, which includes the same apps, mailbox and security
+    features: its part number, or the one given for any other licence."""
+    part = _plain(part_number)
+    name = SKU_NAMES.get(part, "")
+    base = _NO_TEAMS.sub("", name)
+    return _PARTS.get(base, part) if base != name else part
+
+
+def same_edition(part_number: str, base: str) -> str:
+    """The plan ``base`` in the edition ``part_number`` is ("(no Teams)", "EEA (no Teams)"), or ``base`` when
+    Microsoft doesn't sell one."""
+    edition = _NO_TEAMS.search(SKU_NAMES.get(_plain(part_number), ""))
+    return _PARTS.get(f"{SKU_NAMES.get(base, base)}{edition.group(0)}", base) if edition else base
+
+
+# Each name's part number: the first where Microsoft has used several.
+_PARTS: dict[str, str] = {}
+for _part, _name in SKU_NAMES.items():
+    _PARTS.setdefault(_name, _part)
 
 
 # -- Prices -------------------------------------------------------------------------------------------
@@ -285,6 +332,8 @@ class SkuLine:
     monthly_price: float | None = None
     free: bool = False
     trial: int = 0  # of the purchased licences, how many are an active trial's (free until it ends)
+    grace: int = 0  # beside the purchased ones, those of a subscription in its grace period, which still work
+    paid: int = 0  # what the monthly cost counts (``paid_units``)
 
     @property
     def wasted_units(self) -> int:
@@ -342,14 +391,27 @@ def trials_readable(snap) -> bool:
     return bool(status and status[0].get("available"))
 
 
-def trial_seats(subscriptions: list[dict] | None) -> dict[str, int]:
-    """Licences of active trial subscriptions, by SKU ID: included in a SKU's purchased count, but free."""
+def trial_seats(subscriptions: list[dict] | None, status: str = "Enabled") -> dict[str, int]:
+    """Licences of active trial subscriptions, by SKU ID: included in a SKU's purchased count, but free. With
+    ``status`` "Warning", those of trials in the grace period after they ended."""
     out: dict[str, int] = {}
     for s in subscriptions or []:
         total, sid = s.get("totalLicenses"), s.get("skuId")
-        if s.get("isTrial") is True and s.get("status") == "Enabled" and isinstance(sid, str):
+        if s.get("isTrial") is True and s.get("status") == status and isinstance(sid, str):
             if isinstance(total, int) and not isinstance(total, bool) and total > 0:
                 out[sid] = out.get(sid, 0) + total
+    return out
+
+
+def paid_units(sku: dict, subscriptions: list[dict] | None) -> int:
+    """The licences of a SKU the client pays for, which every monthly cost counts: those bought, and those of a
+    subscription in its grace period (Microsoft moves them from enabled to warning, and they go on working until
+    it's renewed or suspended), less a trial's."""
+    units = sku.get("prepaidUnits") if isinstance(sku.get("prepaidUnits"), dict) else {}
+    out = 0
+    for key, status in (("enabled", "Enabled"), ("warning", "Warning")):
+        held = units.get(key) if isinstance(units.get(key), int) else 0
+        out += max(held - trial_seats(subscriptions, status).get(sku.get("skuId"), 0), 0)
     return out
 
 
@@ -396,6 +458,8 @@ def licence_summary(
             monthly_price=prices.get(part),
             free=part in FREE_SKUS or purchased >= FREE_UNIT_THRESHOLD,
             trial=trial,
+            grace=(s.get("prepaidUnits") or {}).get("warning") or 0,
+            paid=paid_units(s, subscriptions if trials_known else None),
         )
         by_id[line.sku_id] = line
     for u in users or []:
