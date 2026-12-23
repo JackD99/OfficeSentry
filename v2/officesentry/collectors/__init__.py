@@ -20,7 +20,9 @@ from . import domains  # noqa: F401
 from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
 from . import detected_apps, intune_roles  # noqa: F401
+from . import device_health  # noqa: F401  (its reports join the devices snapshot)
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
+from . import apple_tokens  # noqa: F401
 from . import directory_sync  # noqa: F401
 from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant profile snapshots)
 from . import sharepoint_storage  # noqa: F401
@@ -30,6 +32,7 @@ from . import usage  # noqa: F401
 from . import teams  # noqa: F401
 from . import mail_flow, quarantine  # noqa: F401
 from . import mail_protection  # noqa: F401  (its report tells outside addresses by the mailbox snapshot's domains)
+from . import email_threats  # noqa: F401  (its report joins Mail rules and protection)
 from . import app_sign_ins, group_nesting, user_details  # noqa: F401  (their reports join Apps, Groups and Users)
 from . import admin_units  # noqa: F401  (its report joins Admin roles, Users and Groups)
 from . import access_reviews  # noqa: F401  (its report joins Admin roles and Users)

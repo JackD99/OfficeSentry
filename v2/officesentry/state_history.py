@@ -62,7 +62,9 @@ VOLATILE: dict[str, tuple[str, ...]] = {
     # Entra ID sign-in activity and device check-ins.
     "user": ("lastSignInDateTime", "lastNonInteractiveSignInDateTime", "lastSuccessfulSignInDateTime"),
     "entra_device": ("approximateLastSignInDateTime",),
-    "managed_device": ("lastSyncDateTime",),
+    "managed_device": ("lastSyncDateTime", "freeStorageSpaceInBytes"),
+    "antivirus_state": ("lastQuickScan", "lastFullScan", "lastReported"),
+    "device_performance": ("bootMs", "loginMs", "restarts", "blueScreens"),
     "autopilot_device": ("lastContact",),
     "cloud_pc": ("lastLogin", "lastLogoff"),
     # Usage reports: a new report date every day, and the activity and sizes that move with it.

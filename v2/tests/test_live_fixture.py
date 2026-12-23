@@ -29,7 +29,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import replay
+from tests import laptopdata, replay
 from tests.conftest import login, make_user
 
 FIXTURE = replay.load()
@@ -146,8 +146,9 @@ STAND_INS: dict[str, dict] = {
             }
         ]
     },
+    **laptopdata.LIVE_STAND_INS,
 }
-NEW_FIELDS: frozenset[str] = frozenset()
+NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices"})
 
 
 # Replaying every collector takes a few seconds, and the tests below only read what it stored, so the

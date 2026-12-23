@@ -161,6 +161,15 @@ GRAPH: tuple[Endpoint, ...] = (
         fallback="Per-user MFA shows as unknown if it fails",
         beta="Per-user MFA state is only in beta",
     ),
+    Endpoint(
+        "/groups",
+        BETA,
+        "Directory.Read.All",
+        ("directory",),
+        fallback="Asked only when a group's rule uses memberOf; without it the report says to check the group",
+        select="dynamicMembershipPriority",
+        beta="Only for dynamicMembershipPriority (whether a memberOf group moved to its replacement), which v1.0 lacks",
+    ),
     Endpoint("/groups", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/groups/{id}", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/groups/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
@@ -205,6 +214,13 @@ GRAPH: tuple[Endpoint, ...] = (
         "RoleManagement.Read.Directory",
         ("directory",),
         fallback="Needs Entra ID P2; skipped without it",
+    ),
+    Endpoint(
+        "/policies/roleManagementPolicyAssignments",
+        V1,
+        "RoleManagement.Read.Directory",
+        ("directory",),
+        fallback="What activating each admin role asks for (PIM); needs Entra ID P2, skipped without it",
     ),
     Endpoint(
         "/identityGovernance/privilegedAccess/group/eligibilitySchedules",
@@ -450,6 +466,29 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Needs Intune; shown as unavailable without it",
     ),
+    # Antivirus on each computer, what it found, and Endpoint analytics.
+    *(
+        Endpoint(path, V1, "DeviceManagementManagedDevices.Read.All", ("intune",), fallback=f"Needs Intune{fallback}")
+        for path, fallback in (
+            (
+                "/deviceManagement/managedDevices/{id}/windowsProtectionState",
+                "; a computer it can't be read for is shown as not known",
+            ),
+            ("/deviceManagement/windowsMalwareInformation", "; the report says what was found couldn't be read"),
+            (
+                "/deviceManagement/windowsMalwareInformation/{id}/deviceMalwareStates",
+                "; the report says what was found couldn't be read",
+            ),
+            *(
+                (path, " with Endpoint analytics collecting; shown as not known without it")
+                for path in (
+                    "/deviceManagement/userExperienceAnalyticsDevicePerformance",
+                    "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics",
+                    "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
+                )
+            ),
+        )
+    ),
     # Intune policies (permissions added in 2.2; skipped while the client hasn't approved them).
     *(
         Endpoint(
@@ -498,6 +537,22 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Needs Intune; read from v1.0 if beta fails, and the report says which restrictions it couldn't read",
         beta="v1.0 has no Android work profile restriction and leaves the settings out of a policy for one platform",
+    ),
+    # Intune's links to Apple, for when each runs out. Never the certificate or the token itself.
+    *(
+        Endpoint(
+            path,
+            versions,
+            "DeviceManagementServiceConfig.Read.All",
+            ("intune",),
+            fallback="Needs Intune; left out of Coming up until the client approves the permission (2.8)",
+            beta=beta,
+        )
+        for path, versions, beta in (
+            ("/deviceManagement/applePushNotificationCertificate", V1, ""),
+            ("/deviceAppManagement/vppTokens", V1, ""),
+            ("/deviceManagement/depOnboardingSettings", BETA, "Apple's enrolment tokens are only in beta"),
+        )
     ),
     # Windows 365 (permission added in 2.8; skipped while the client hasn't approved it).
     Endpoint(
@@ -667,6 +722,41 @@ EXCHANGE += tuple(
         ),
     )
     for cmdlet in cmdlets
+)
+# What email protection stopped: each part is read on its own, and one that fails is shown as unread, never as zero.
+EXCHANGE += tuple(
+    Endpoint(
+        cmdlet,
+        ("beta",),
+        "Exchange.ManageAsApp and Global Reader",
+        ("exchange",),
+        api="exchange",
+        fallback=fallback,
+    )
+    for cmdlet, fallback in (
+        (
+            "Get-MailTrafficATPReport",
+            "Goes back 90 days, 5,000 rows a page; days already read are kept, and without it the report says "
+            "threats couldn't be read",
+        ),
+        (
+            "Get-SafeLinksAggregateReport",
+            "Needs Defender for Office 365; not asked without it. Goes back 90 days, up to yesterday",
+        ),
+        (
+            "Get-SafeLinksDetailReport",
+            "Needs Defender for Office 365; not asked without it. Goes back 7 days, up to yesterday, so each "
+            "night's clicks are kept to build 90 days",
+        ),
+        (
+            "Get-ConfigAnalyzerPolicyRecommendation",
+            "Asked once for Standard and once for Strict; without it the report says settings couldn't be compared",
+        ),
+        (
+            "Get-TenantAllowBlockListItems",
+            "Asked once for each kind of entry; a kind that fails is named in the report",
+        ),
+    )
 )
 
 # SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and

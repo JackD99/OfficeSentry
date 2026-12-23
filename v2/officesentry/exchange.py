@@ -75,6 +75,11 @@ READ_ONLY_CMDLETS = frozenset(
         "Get-SafeAttachmentRule",
         "Get-EOPProtectionPolicyRule",
         "Get-ATPProtectionPolicyRule",
+        "Get-MailTrafficATPReport",
+        "Get-SafeLinksAggregateReport",
+        "Get-SafeLinksDetailReport",
+        "Get-ConfigAnalyzerPolicyRecommendation",
+        "Get-TenantAllowBlockListItems",
     }
 )
 

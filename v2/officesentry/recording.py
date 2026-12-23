@@ -72,6 +72,7 @@ REDACTED_KEYS = {
     "recoverypassword",
     "deviceimei",
     "deviceimeinumber",
+    "serialnumber",
 }
 # Fictional numbers (555-0100 to 555-0199 are reserved for fiction); the leak check accepts only these.
 FAKE_PHONE = "+1 555 01{:02d}"
