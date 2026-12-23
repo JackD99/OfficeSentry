@@ -11,7 +11,7 @@ import pytest
 
 from officesentry import store
 from officesentry.collectors import email_threats as collector
-from officesentry.reports import data_reports, rollups, views
+from officesentry.reports import data_reports, month_changes, rollups, views
 from tests import emailthreatsdata as etd
 from tests import graphdata as gd
 from tests import mailprotectiondata as mpd
@@ -360,3 +360,26 @@ def test_unavailable_when_nothing_could_be_read(db, two_tenants):
     no_exchange = [{**SKUS[0], "servicePlans": [{"servicePlanName": "AAD_PREMIUM", "provisioningStatus": "Success"}]}]
     seed_tenant(db, alpha, skus=no_exchange)
     assert "no Exchange Online" in _report(db, alpha).unavailable
+
+
+def test_what_changed_ignores_headcount_and_use(db, two_tenants):
+    """Somebody joining, or an allowed sender writing again, isn't a change to the client's email protection."""
+    alpha, _ = two_tenants
+
+    def tables(applied, used, now="MoveToJmf"):
+        gap = {**etd.WEAK, "AppliedTo": applied, "CurrentConfiguration": now}
+        allowed = etd.entry("invoices@supplier.example", expires=12, LastUsedDate=etd.ago(used) + "Z")
+        answers = {
+            "ConfigAnalyzerPolicyRecommendation": etd.settings([gap], [gap]),
+            "TenantAllowBlockListItems": etd.lists(Sender=[allowed]),
+        }
+        _seed(db, alpha, **answers)
+        report = _report(db, alpha)
+        return [_section(report, t) for t in ("Weaker than Microsoft recommends", "Allowed past the filter")]
+
+    before, after, weaker = tables("12", 9), tables("13", 2), tables("13", 2, now="AddXHeader")
+    for old, new in zip(before, after, strict=True):
+        assert old.rows != new.rows
+        found = month_changes.compare_sections(old, new)
+        assert not found or not found.changes
+    assert [c.kind for c in month_changes.compare_sections(after[0], weaker[0]).changes] == ["changed"]
