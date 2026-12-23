@@ -110,6 +110,9 @@ def test_report(db, two_tenants):
     # Days left, by date: an expired link has none to show; the other ends in 10 days' time at midnight.
     assert [r[5] for r in ending.rows] == ["", 10]
 
+    each = _section(report, "Files and folders")
+    assert len(each.rows) == 5 and tiles["Files and folders with their own permissions"].rows.table == each.title
+
     who = _section(report, "Who can access what")
     assert who.group == "Location"
     rows = {(str(r[0]), r[2]): r for r in who.rows}

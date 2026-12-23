@@ -98,6 +98,12 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             'Shared files collection records every file and folder with its own permissions; refresh "Shared '
             'files" on the client page to see them now.'
         )
+    elif outdated := status.get("outdated") or 0:
+        report.notice = (
+            f"{outdated:,} {nouns(outdated, 'library or OneDrive', 'libraries and OneDrives')} still "
+            f"{'shows' if outdated == 1 else 'show'} what an earlier version read, which can list files that only "
+            "inherit their site's permissions. The next Shared files collections read them again."
+        )
     outside_people = {
         g["who"]
         for i in items
@@ -125,7 +131,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "Files and folders with their own permissions",
             len(items),
             "Shared, or given access beyond their site",
-            rows=Rows("Who can access what"),
+            rows=Rows("Files and folders"),
             trend=metric_trend(snap, "sharing.unique_items", now),
         ),
         Tile(
@@ -139,7 +145,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         Tile(
             f"Newly shared in {NEW_DAYS} days",
             len(new),
-            "By Microsoft's sharing date",
+            "By Microsoft's sharing date, or first seen",
             rows=Rows("Newly shared"),
         ),
         Tile(
@@ -168,7 +174,8 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             if incremental
             else ""
         )
-        + ". A shared folder is listed once; the files inside it are shared the same way. "
+        + ". A shared folder is listed once: what's inside is shared the same way, and is listed too only when it has "
+        "sharing of its own. "
         "Files and folders that only inherit their site's permissions aren't listed; the Site access report "
         "covers those."
     )
@@ -177,7 +184,8 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "Newly shared",
         ["File or folder", "Location", "Shared with", "Shared by", "Shared on"],
         intro=f"Shared in the last {NEW_DAYS} days, newest first, by Microsoft's sharing date (or when Office "
-        "Sentry first saw the item shared). Check each one was meant.",
+        "Sentry first saw the item shared). Where Microsoft gives no date, what was already shared when a library "
+        "was first read has none, and isn't counted here. Check each one was meant.",
         empty=f"Nothing new was shared in the last {NEW_DAYS} days.",
         compare=False,
     )
@@ -209,6 +217,16 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             ],
             "low" if gone else None,
         )
+
+    each = Section(
+        "Files and folders",
+        ["File or folder", "Location", "Shared with", "Shared by", "Shared on"],
+        intro="Every file and folder with permissions of its own, one row each.",
+        empty="No file or folder has permissions of its own.",
+        group="Location",
+    )
+    for i in sorted(items, key=lambda i: (_location(i), i.get("path") or "")):
+        each.add([_item_cell(i), _location(i), _shared_with(i), i.get("sharedBy") or "", _date(shared_on(i))])
 
     who = Section(
         "Who can access what",
@@ -274,4 +292,4 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             [p["who"], KINDS.get(p["kind"], "Member"), len(p["items"]), len(p["edit"]), sorted(p["places"])],
             "medium" if p["kind"] == "guest" and p["edit"] else ("low" if p["kind"] == "guest" else None),
         )
-    report.sections = [fresh, ending, who, people]
+    report.sections = [fresh, ending, each, who, people]
