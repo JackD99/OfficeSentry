@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 54 data sources (collectors) and 73 detail reports.
+77 checks, 55 data sources (collectors) and 75 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -181,6 +181,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
+| `data_protection` | Data protection rules | The data loss, sensitivity label and retention rules set up in Microsoft Purview: what they cover, and whether they're on. Never the files or messages themselves (needs Global Reader). | `Purview Exchange.ManageAsApp` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
 | `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each. | `DeviceManagementManagedDevices.Read.All` |
 | `device_health` | Laptop health | Whether Microsoft Defender Antivirus is on, up to date and scanning on each Windows PC, the threats it found, and Endpoint analytics: Windows 11 readiness, start-up time, restarts and crashes. | `DeviceManagementManagedDevices.Read.All` |
@@ -243,6 +244,8 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
 | `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
+| `copilot-ready` | Ready for Copilot | If you switch Copilot on, what people could suddenly find: sites and files open to everyone, sites nobody looks after, and what keeps sensitive files out of its answers. | `data_protection`, `groups`, `m365_usage`, `shared_files`, `sharepoint_usage`, `site_access`, `tenant_profile`, `users` |
+| `data-protection` | Data protection | Whether anything stops sensitive data from leaving by email, files, Teams or computers, who can use which sensitivity label, and how long things are kept. | `data_protection`, `security_alerts`, `tenant_profile` |
 | `deleted-items` | Deleted users and groups | Users, teams and Microsoft 365 groups in the recycle bin, with the licences they held and the days left to restore each before Microsoft deletes it for good after 30 days. | `deleted_items`, `tenant_profile` |
 | `devices` | Devices | Intune compliance, encryption and Windows support, BitLocker recovery keys saved in Entra ID, and every Entra ID device record. | `devices` |
 | `distribution-lists` | Distribution lists | Every distribution list with its members and owners, who can mail it, and empty, ownerless or unused lists. | `distribution_lists`, `mailboxes`, `users` |
@@ -333,7 +336,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `per_user_mfa`, `tenant_policies` |
 | `PrivilegedAssignmentSchedule.Read.AzureADGroup` | Microsoft Graph | Whether membership of a privileged group is permanent or time-limited (PIM) | `admin_roles` |
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Microsoft Graph | Who can activate membership of a privileged group (PIM) | `admin_roles` |
-| `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | not used by a collector yet |
+| `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |
 | `ReportSettings.Read.All` | Microsoft Graph | Whether usage reports hide people's names | `m365_usage` |
 | `Reports.Read.All` | Microsoft Graph | Usage and MFA registration reports | `m365_usage`, `sharepoint_usage`, `teams` |
 | `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection` |

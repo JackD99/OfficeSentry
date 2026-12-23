@@ -60,6 +60,7 @@ from tests import (  # noqa: E402
     licencedata,
     mailflowdata,
     phishingdata,
+    purviewdata,
     quarantinedata,
     securitydata,
     sharepoint_data,
@@ -533,6 +534,11 @@ def skus(
     assigned_defender: int = 0,
 ) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
+    purview_plans = ("BPOS_S_DlpAddOn", "MIP_S_CLP1")  # data loss rules and labels, which Business Premium includes
+    bp["servicePlans"] = [
+        *bp["servicePlans"],
+        *({"servicePlanName": p, "provisioningStatus": "Success"} for p in purview_plans),
+    ]
     basic = {
         "skuId": "sku-basic",
         "skuPartNumber": "O365_BUSINESS_ESSENTIALS",
@@ -1299,6 +1305,51 @@ def mail_protection(t: dict, now: datetime) -> dict:
         ],
         "Get-MalwareFilterRule": [],
         "Get-EOPProtectionPolicyRule": presets,
+    }
+
+
+def purview(t: dict) -> dict:
+    """Get-* results for the Data protection report. Contoso, a law firm, stops client data leaving and keeps it;
+    Northwind has started, with its data loss policy still only testing; Fabrikam Dental has set nothing up."""
+    data = purviewdata
+    if t["base"] == "fabrikam":
+        return {command: [] for command in data.ANSWERS} | {"Get-ProtectionAlert": data.ALERT_RULES[:1]}
+    legal = t["base"] == "contoso"
+    who = {"DisplayName": "Finance", "Name": f"finance@{t['base']}.{t['tld']}"}
+    policies = [
+        data.dlp_policy(
+            data.CARDS,
+            "Client and bank details" if legal else "Card and passport numbers",
+            "Enable" if legal else "TestWithNotifications",
+            ExchangeLocation=data.ALL,
+            SharePointLocation=data.ALL,
+            OneDriveLocation=data.ALL,
+        )
+    ]
+    rules = [{**data.DLP_RULES[0], "ParentPolicyName": policies[0]["Name"]}]
+    label_policies = [
+        {**data.LABEL_POLICIES[0], "Settings": data.LABEL_POLICIES[0]["Settings"] if legal else []},
+        {**data.LABEL_POLICIES[1], "ExchangeLocation": [who]},
+    ]
+    kept = [{**data.RETENTION_POLICIES[0], "Name": "Keep email for 7 years", "RestrictiveRetention": legal}]
+    keep_rules = data.RETENTION_RULES[:1]
+    if legal:
+        everywhere = {"SharePointLocation": data.ALL, "OneDriveLocation": data.ALL}
+        kept.append({**data.RETENTION_POLICIES[1], "Name": "Keep client files", **everywhere})
+        keep_rules = data.RETENTION_RULES
+    return {
+        "Get-DlpCompliancePolicy": policies,
+        "Get-DlpComplianceRule": rules,
+        "Get-Label": data.LABELS if legal else data.LABELS[:3],
+        "Get-LabelPolicy": label_policies if legal else label_policies[:1],
+        "Get-AutoSensitivityLabelPolicy": [],
+        "Get-RetentionCompliancePolicy": kept,
+        "Get-RetentionComplianceRule": keep_rules,
+        "Get-ComplianceTag": data.RETENTION_LABELS if legal else [],
+        "Get-ProtectionAlert": [
+            data.ALERT_RULES[0],
+            {**data.ALERT_RULES[1], "Disabled": not legal, "NotifyUser": [_upn(t, "ann")]},
+        ],
     }
 
 
@@ -2086,7 +2137,9 @@ def sharepoint(
 # ("direct", role, [people], expiry). Anything shared in the last ``RECENT_DAYS`` days is new since the first
 # collection: the first walk doesn't see it, and the second asks for changes and finds it.
 RECENT_DAYS = 35
+EVERYONE_HERE = "Everyone except external users"  # given to the whole organisation, not by a link
 OFFICE_SHARING = [
+    ("finance", "Payroll/Payroll summary.xlsx", False, "ann", 75, [("direct", "read", [EVERYONE_HERE], None)]),
     (
         "clients",
         "Client files/Hartley & Co",
@@ -2159,6 +2212,8 @@ def sharing(t: dict, now: datetime, first: bool, host: str) -> dict:
     """Delta pages, change pages and permissions for the tenant's shared files and folders."""
 
     def person(who):
+        if who == EVERYONE_HERE:
+            return {"siteUser": {"loginName": EVERYONE_BUT_GUESTS, "displayName": who}}
         if isinstance(who, tuple):  # a guest account
             address, name = who
             login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{t['base']}.onmicrosoft.com"
@@ -2589,6 +2644,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                     "Get-InboxRule": folders(rules),
                     **mail_extras(t, everyone, now, random.Random(t["name"] + "mail")),  # noqa: S311
                     **mail_protection(t, now),
+                    **purview(t),
                 },
                 "ROLE_DEFINITIONS": role_definitions(),
             },

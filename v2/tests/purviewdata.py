@@ -339,6 +339,3 @@ COPILOT_RULE = dlp_rule(
     ),
     RestrictAccess=[{"setting": "ExcludeContentProcessing", "value": "Block"}],
 )
-
-# For the live tenant's recording, made before Purview was read: only the alerts Microsoft sets up itself.
-LIVE_STAND_INS = {command: {"value": [r for r in rows if r.get("IsSystemRule")]} for command, rows in ANSWERS.items()}

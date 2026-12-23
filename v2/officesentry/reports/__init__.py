@@ -12,6 +12,8 @@ from . import (  # noqa: F401
     ca_sessions,
     cloud_pcs,
     copilot,
+    copilot_ready,
+    data_protection,
     data_reports,
     deleted_items,
     distribution_lists,

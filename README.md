@@ -239,6 +239,13 @@ New in 2.9: **What email protection stopped** shows the phishing, malware and sp
 dangerous links people clicked, and the email settings weaker than Microsoft recommends.
 <!-- /since -->
 
+<!-- since 2.10.0 -->
+New in 2.10: **Data protection** shows whether anything stops sensitive data from leaving by email, files or Teams, who
+can use which sensitivity label, and how long things are kept. **Ready for Copilot** shows what people could suddenly
+find if Copilot were switched on: sites and files open to everyone, sites nobody looks after, and what keeps sensitive
+files out of its answers.
+<!-- /since -->
+
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
 [read-only connection](v2/docs/mcp.md) that sees only what they see, off until an administrator turns it on, with a
 choice of which clients it may read. Figures are written the way you choose, such as 1,234.56 or 1.234,56, with the

@@ -28,6 +28,7 @@ from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant
 from . import sharepoint_storage  # noqa: F401
 from . import site_permissions  # noqa: F401  (reuses the site list)
 from . import site_access  # noqa: F401  (reuses the site list and the groups, users and site permissions snapshots)
+from . import data_protection  # noqa: F401  (Purview; Ready for Copilot joins it to the two above)
 from . import usage  # noqa: F401
 from . import teams  # noqa: F401
 from . import mail_flow, quarantine  # noqa: F401

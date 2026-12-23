@@ -813,6 +813,17 @@ Each report is listed under its area in the report menu, in menu order.
   the report doesn't show people given access to a site one by one or a
   group whose level was changed, and it says so. A group that hides its
   members shows as hidden, never as empty.
+<!-- since 2.10.0 -->
+- *Ready for Copilot*: what people could suddenly find if Copilot were
+  switched on. Sites everyone can open (shared with everyone, or a public
+  team), files and folders shared with everyone and whether Copilot finds
+  them straight away or only for people who opened the link, sites with no
+  owner, whether labels and data loss rules keep anything out, and who
+  already has a Copilot licence. *Check first* is a guess from names
+  ("payroll", "contract"): what's inside a file is never read. Needs no
+  Copilot licence and no new permission; the labels and data loss rules come
+  from *Data protection*, and say *Not known* without it.
+<!-- /since -->
 - *SharePoint storage*: for a client whose SharePoint is filling up. How
   full the tenant is (its quota estimated from licences: 1 TB + 10 GB per
   licence + extra storage) and when it will be full at the current rate;
@@ -943,6 +954,16 @@ Each report is listed under its area in the report menu, in menu order.
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
   <!-- /since -->
+<!-- since 2.10.0 -->
+- *Data protection*: whether anything stops sensitive data from leaving by
+  email, SharePoint, OneDrive, Teams or computers, and how long things are
+  kept there. Data loss policies, with the ones that are only testing
+  flagged, what each rule looks for and does, the sensitivity labels and who
+  can use each, retention policies and labels, and the alerts that are set
+  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
+  rules, never the files, and can't say how many files carry a label. A part
+  that couldn't be read says *Not known*, never none.
+<!-- /since -->
 <!-- since 2.9.0 -->
 - *Microsoft deadlines*: the changes Microsoft has given a date for, and which
   ones affect this client: text and voice codes, security questions, email sent

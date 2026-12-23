@@ -118,6 +118,21 @@ Office Sentry is built so that it can't change anything in your tenant.
   blocked ones.
   <!-- /since -->
 
+  <!-- since 2.10.0 -->
+  Nine commands ask Microsoft Purview, Microsoft's data protection service, for
+  the *Data protection* and *Ready for Copilot* reports. `Get-DlpCompliancePolicy`
+  and `Get-DlpComplianceRule` return the data loss rules: where they apply, what
+  they look for (such as card numbers) and what they do. `Get-Label`,
+  `Get-LabelPolicy` and `Get-AutoSensitivityLabelPolicy` return the sensitivity
+  labels and who is given them. `Get-RetentionCompliancePolicy`,
+  `Get-RetentionComplianceRule` and `Get-ComplianceTag` return how long things are
+  kept. `Get-ProtectionAlert` returns the alerts that are set up and who they
+  email. They return the rules, never the files, emails or messages the rules
+  protect, and never which file or person broke one. Office Sentry keeps the
+  names of the policies, rules and labels, their settings, and the people, groups
+  and sites each one names, at most 50 of each.
+  <!-- /since -->
+
 The only things Office Sentry ever creates or changes are its own apps, all
 registered in your **MSP's** tenant:
 

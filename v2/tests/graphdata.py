@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from tests import emailthreatsdata, exchangedata, mailflowdata, mailprotectiondata, quarantinedata
+from tests import emailthreatsdata, exchangedata, mailflowdata, mailprotectiondata, purviewdata, quarantinedata
 
 GA = "role-ga"
 EXCH = "role-exch"
@@ -699,6 +699,7 @@ EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
 EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.TRACE)
 EXCHANGE["Get-MailTrafficSummaryReport"] = mailflowdata.traffic_summary(mailflowdata.TOP)
+EXCHANGE.update(purviewdata.ANSWERS)
 EXCHANGE["Get-QuarantineMessage"] = quarantinedata.quarantine(quarantinedata.MESSAGES)
 EXCHANGE.update(emailthreatsdata.EXCHANGE)  # threats caught, link clicks, settings and the allow list
 # Sign-ins happen in the last few days, whenever the tests run: the activity history keeps the

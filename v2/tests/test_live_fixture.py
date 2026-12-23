@@ -334,7 +334,7 @@ def test_detail_reports_and_exports(db, live, key):
         assert "Defender for Office 365 Plan 2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key in ("agents", "autopilot", "cloud-pcs", "intune-admins"):  # nor the 2.6 and 2.8 batches'
+    elif key in ("agents", "autopilot", "cloud-pcs", "data-protection", "intune-admins"):  # nor the later batches'
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
