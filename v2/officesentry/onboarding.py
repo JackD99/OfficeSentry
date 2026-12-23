@@ -716,6 +716,23 @@ CLIENT_WORDS: dict[str, str] = {
     "AgentIdentity.Read.All": "The AI agents that have their own identity in Entra ID (Entra Agent ID): their "
     "names, whether they're switched on, which app made them and when. Never what they do or what anyone asks "
     "them.",
+    # Added in 2.8
+    "IdentityRiskEvent.Read.All": "Each risk Entra ID Protection detected on a sign-in or an account: what kind "
+    "(such as an unfamiliar place or a leaked password), how risky, when, the account and where it came from. "
+    "Never passwords.",
+    "AccessReview.Read.All": "Your access reviews: what each one reviews, who reviews it, how often, and the "
+    "decisions reviewers made.",
+    "PrivilegedAssignmentSchedule.Read.AzureADGroup": "Whether membership of a group that grants admin rights is "
+    "permanent or time-limited (Privileged Identity Management), and when it ends.",
+    "DeviceManagementRBAC.Read.All": "Intune's own admin roles, what each allows, and which groups hold them over "
+    "which devices.",
+    "AttackSimulation.Read.All": "Your phishing simulations and training in Microsoft Defender: when they ran and "
+    "who clicked, reported or finished the training. Never anyone's email.",
+    "DeviceManagementServiceConfig.Read.All": "Computers registered for Windows Autopilot (serial number, model "
+    "and whether they've been set up) and Intune's enrolment settings, such as whether personal devices may "
+    "enrol.",
+    "CloudPC.Read.All": "Your Windows 365 Cloud PCs: who each belongs to, its plan, its status and "
+    "when it was last signed in to. Never what's on it.",
 }
 NEVER_READS = (
     "Email, attachments, calendars or contacts.",
