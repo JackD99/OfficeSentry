@@ -19,11 +19,21 @@
 {% if admin_page %}
 <section class="card">
   <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
-  <p>Turning it off immediately stops access for everyone. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
+  <p>Turning it off immediately stops access for everyone, AI assistants included. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
     {{ confirm_identity() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }}</button>
   </form>
+</section>
+<section class="card">
+  <h2>AI assistants are {{ 'on' if assistants else 'off' }}</h2>
+  <p>Let staff connect assistants such as Claude or Microsoft Copilot with their API tokens. They can only read. What an assistant reads, including people's names and sign-ins, goes to the company that provides it, so check that suits your clients first.</p>
+  {% if enabled %}
+  <form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
+    {{ confirm_identity() }}
+    <button name="enabled" value="{{ 'off' if assistants else 'on' }}">Turn AI assistants {{ 'off' if assistants else 'on' }}</button>
+  </form>
+  {% else %}<p>Turn the API on first.</p>{% endif %}
 </section>
 {% elif not enabled %}
 <p class="callout">The API is off. An administrator can turn it on in Settings → API.</p>
@@ -58,5 +68,6 @@
   <h2>Connect a tool</h2>
   <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> over HTTPS. Never put a token in the URL.</p>
   <p>Try <code>GET /api/v1/me</code>, then <code>GET /api/v1/clients</code>. Your tool can read the OpenAPI document at <code>/api/v1/openapi.json</code> with the same header.</p>
+  {% if assistants %}<p>To connect an AI assistant, add <code>{{ mcp_url }}</code> to it as an MCP server, with the same header. It can only read.</p>{% endif %}
 </section>
 {% endblock %}

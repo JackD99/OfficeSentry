@@ -904,6 +904,10 @@ spend, and what's coming up in the next 90 days) or a blank page.
 <!-- since 2.8.0 -->
 The *Compared with other clients* block sets the client beside the usual range of your other clients, without
 naming any of them. It's in none of the starting designs, so a client only gets it when you add it.
+
+On a tablet or a half-width window the layout and the preview take turns, with a bar at the foot of the window
+to switch between them. A phone opens on the layout: press **+** between two blocks, or *Add block* at the end,
+to pick a block for that place from a searchable list.
 <!-- /since -->
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
@@ -977,6 +981,7 @@ work without it.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
+- [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server. <!-- since 2.8.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 
 ## Sign-in security

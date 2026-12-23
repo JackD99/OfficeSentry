@@ -1,33 +1,58 @@
 """Signing in with an API token instead of a browser's session.
 
-Requests to ``PATHS`` (the read-only API, ``web/api.py``) never read or set the session cookie and aren't
-checked for a CSRF token: the only way in is a personal access token (``api/tokens.py``) in an
-``Authorization: Bearer <token>`` header (``secret_tokens.bearer``), never in the address, since addresses end
-up in logs. ``access.load_user`` calls ``sign_in`` for them instead of reading the session or signing in the
-public demo's visitor, so ``g.user`` is the token's owner or nobody, and ``@needs``, ``can()`` and
+Requests to the read-only API (``web/api.py``) and the MCP server for AI assistants (``web/mcp.py``) never read or
+set the session cookie and aren't checked for a CSRF token: the only way in is a personal access token
+(``api/tokens.py``) in an ``Authorization: Bearer <token>`` header (``secret_tokens.bearer``), never in the address,
+since addresses end up in logs. ``access.load_user`` calls ``sign_in`` for them instead of reading the session or
+signing in the public demo's visitor, so ``g.user`` is the token's owner or nobody, and ``@needs``, ``can()`` and
 ``tenant_or_404`` answer exactly as they would on that person's own pages.
 
-When nobody is signed in, ``g.api_refusal`` says why: ``off`` (an admin hasn't turned the API on, or this is
-the public demo, where it never is), ``throttled`` (this address sent too many tokens that didn't work;
-``g.api_retry_after`` seconds) or ``token`` (missing, wrong, expired, revoked, or its account is disabled, gone
-or a client's: one answer for all, so a guess learns nothing). A token that didn't work is counted per address
-(``tokens.note_refusal``) and in the activity log per address and hour (``api_token_refused``); the token itself
-is never stored or logged. Each request that works is counted per token, address and hour (``api_used``).
+When nobody is signed in, ``g.api_refusal`` says why: ``off`` (an admin hasn't turned the API on, or AI assistants
+for the MCP server, or this is the public demo, where neither ever is), ``origin`` (another website's page sent it
+to the MCP server), ``throttled`` (this address sent too many tokens that didn't work; ``g.api_retry_after``
+seconds) or ``token`` (missing, wrong, expired, revoked, or its account is disabled, gone or a client's: one answer
+for all, so a guess learns nothing).
+A token that didn't work is counted per address (``tokens.note_refusal``) and in the activity log per address and
+hour (``api_token_refused``); the token itself is never stored or logged. Each request that works is counted per
+token, address and hour (``api_used``).
 """
 
 from __future__ import annotations
 
-from flask import g, request
+from urllib.parse import urlsplit
+
+from flask import current_app, g, request
 
 from .. import secret_tokens
 from ..api import tokens
 from ..db import audit_counted
 
 PATHS = ("/api/",)
+MCP_PATH = "/mcp"
+_PORTS = {"http": 80, "https": 443}
 
 
 def is_token_path(path: str) -> bool:
-    return path.startswith(PATHS)
+    return path == MCP_PATH or path.startswith(PATHS)
+
+
+def _origin(url: str) -> tuple | None:
+    """The scheme, host and port of an address, or None when it isn't one."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port or _PORTS.get(parts.scheme)
+    except ValueError:
+        return None
+    return (parts.scheme, parts.hostname, port) if parts.scheme in _PORTS and parts.hostname else None
+
+
+def foreign_origin() -> bool:
+    """Whether a page of another website sent this request. Browsers name the page's site in ``Origin``; tools
+    send none. A site that points its own name at this server (DNS rebinding) still names itself there, so the
+    header is compared with the portal's own address, never with the request's ``Host``."""
+    sent = request.headers.get("Origin")
+    own = _origin(current_app.extensions["officesentry.config"].base_url)
+    return sent is not None and (own is None or _origin(sent) != own)
 
 
 def address() -> str:
@@ -37,8 +62,12 @@ def address() -> str:
 def sign_in() -> None:
     """Who this request's token belongs to (``g.user``, ``g.api_token``), or why nobody (``g.api_refusal``)."""
     g.session_row = g.user = g.api_token = g.api_refusal = None
-    if g.get("public_demo") or not tokens.enabled(g.db):
+    on = tokens.assistants_enabled if request.path == MCP_PATH else tokens.enabled
+    if g.get("public_demo") or not on(g.db):
         g.api_refusal = "off"
+        return
+    if request.path == MCP_PATH and foreign_origin():
+        g.api_refusal = "origin"  # before its token is looked at, so a page can't use up this address's tries
         return
     ip = address()
     if (wait := tokens.refused_for(g.db, ip)) is not None:

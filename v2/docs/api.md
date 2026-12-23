@@ -52,4 +52,6 @@ Revoke individual tokens in Account or Settings. Turning off the API pauses acce
 An administrator also revokes all of someone's tokens when they reset that person's password or two-step sign-in, sign them out everywhere, or disable the account. The tokens stay revoked if the account is enabled again, so the person makes new ones. Someone changing their own password keeps their tokens; **Revoke all my tokens** on the token page ends them.
 
 Disable the account in Office Sentry when someone leaves, even if they sign in with Microsoft. Blocking them in Microsoft Entra stops them signing in, but Office Sentry doesn't hear about it and their tokens work until they expire.
+
+The same tokens let an AI assistant read reports through the MCP server at `/mcp`, once an administrator turns that on separately. See [Connect an AI assistant](mcp.md).
 <!-- /since -->
