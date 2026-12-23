@@ -45,7 +45,12 @@ class TenantSnapshot:
 
     @cached_property
     def capabilities(self) -> dict:
-        return store.tenant_capabilities(self.tenant)
+        """What the client's licences cover. For a past day, from the licences it held then, when they're still
+        kept, so a check that a licence bought since lets run isn't judged as if it could have run."""
+        from . import capabilities  # it reads licences, which read snapshots
+
+        skus = self.objects("tenant_profile", "subscribed_sku") if self.as_of else None
+        return capabilities.from_skus(skus) if skus else store.tenant_capabilities(self.tenant)
 
     @cached_property
     def own_app_ids(self) -> set[str]:

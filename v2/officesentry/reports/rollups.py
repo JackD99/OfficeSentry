@@ -29,7 +29,7 @@ from ..text import plural
 from . import data_reports, evidence, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
-from .monthly_review import rollup_row, setting
+from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
 from .precomputed import Rows, stored_rows
 from .tables import Table
 
@@ -59,6 +59,7 @@ class RollupRow:
     # "findings" or "changes"; suffix is the view query and anchor that pick out the rows.
     links: dict = field(default_factory=dict)
     attention: int = 0  # what the default sort uses: higher first
+    partly: str = ""  # why its figures may be missing something, when they still show
     # a detail report's worst rows, for the panel beside the comparison (``worst_rows``)
     first: list = field(default_factory=list)
 
@@ -142,13 +143,13 @@ class Rollup:
             for c in self.columns:
                 value = r.values.get(c.key)
                 if c.kind == "sev":
-                    line += [(value or {}).get(s, 0) if value is not None else "" for s in SEVERITIES]
+                    line += [(value or {}).get(s, "") for s in SEVERITIES]
                     continue
                 line.append("" if value is None else _whole(value))
                 if c.better:
                     delta = r.deltas.get(c.key)
                     line.append("" if delta is None else _whole(delta))
-            line.append(r.note)
+            line.append(r.note or r.partly)
             rows.append(line)
         return Table(self.title, header, rows)
 
@@ -183,16 +184,18 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
             logging.getLogger(__name__).exception("Review rollup failed for tenant %s", t["id"])
             rows.append(RollupRow(dict(t), note=f"Couldn't be built: {type(exc).__name__}"))
             continue
-        # With no check able to run, zero findings would read as a clean client: the cells stay empty. What was
-        # fixed earlier is still true, so it shows when there is any. (Rows stored before 2.8.0 don't say.)
+        # With no check able to run, or few, zero findings would read as a clean client: the cells stay empty.
+        # What was fixed earlier is still true, so it shows when there is any. (Rows stored before 2.8.0 don't say.)
         checked = data.get("checked", 1)
+        unsure = not checked or mostly_unchecked(data)
         row = RollupRow(
             data["tenant"],
             values={
-                "open": data["counts"] if checked else None,
-                "new": data["new"] if checked else None,
+                "open": open_counts(data),
+                "new": data["new"] if not unsure or (checked and data["new"]) else None,
                 "resolved": data["resolved"] if checked or data["resolved"] else None,
             },
+            partly=checks_note(data) if checked else "",
         )
         for key, kpi in data["kpis"].items():
             row.values[key] = kpi.value

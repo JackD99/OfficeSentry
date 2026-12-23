@@ -382,7 +382,7 @@ def clients():
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),
-        sentence=data.sentence(lambda v: money(v, currency)),
+        sentence=data.sentence(lambda v: money(v, currency, 2)),
         states=month_end.STATES,
         get_started=get_started(),
     )

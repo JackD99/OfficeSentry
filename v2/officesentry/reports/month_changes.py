@@ -514,6 +514,7 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
     )
 
 
+NOT_COMPARED = "Not compared"  # what the downloads say of a report with nothing to compare, with the reason
 RULE_TITLES = {r.key: r.title for r in RULES}
 
 
@@ -565,7 +566,8 @@ def to_tables(tc: TenantChanges) -> list[Table]:
                 for r in tc.reports
                 for s in r.sections
                 for c in s.changes
-            ],
+            ]
+            + [[r.title, "", NOT_COMPARED, "", r.note] for r in tc.reports if r.note],
         ),
     ]
     if not tc.findings_shown:
@@ -595,6 +597,7 @@ def all_changes_table(tc: TenantChanges) -> Table:
         for s in r.sections
         for c in s.changes
     ]
+    rows += [[r.title, "", NOT_COMPARED, "", r.note] for r in tc.reports if r.note]
     return Table("Changes", ["Area or report", "Table", "Change", "Subject", "Detail"], rows)
 
 

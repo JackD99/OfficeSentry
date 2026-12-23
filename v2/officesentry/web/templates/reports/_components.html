@@ -102,6 +102,11 @@
 {%- if missing %} Not collected yet: {{ missing|join(', ') }}.{% endif %}
 {%- endmacro %}
 
+{# Data sources that were read with part of them missing, in a sentence. #}
+{% macro partly_read(partial) -%}
+{% if partial %}<p><span class="stale">Partial:</span> {% if partial|length > 3 %}{{ partial|length|plural('data source') }} were{% else %}{{ partial|map(attribute='title')|join(', ') }} {{ 'was' if partial|length == 1 else 'were' }}{% endif %} only partly collected, so figures that rely on {{ 'it' if partial|length == 1 else 'them' }} may be missing something.</p>{% endif %}
+{%- endmacro %}
+
 {# Data sources that are out of date (``monthly_review.Freshness`` with ``stale``), in a sentence. #}
 {% macro out_of_date(stale) -%}
 {% if stale|length > 3 %}

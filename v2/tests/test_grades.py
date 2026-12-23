@@ -142,7 +142,7 @@ def test_no_grade_without_data():
     assert g.letter is None and g.reason == "no data has been collected yet"
     assert g.sentence("Alpha") == "Alpha isn't graded yet: no data has been collected yet."
     g = grades.grade([_result(k, "unavailable") for k in ADMINS + MAIL])
-    assert g.letter is None and g.reason == "no data has been collected yet"  # nothing could run
+    assert g.letter is None and g.reason == "too few checks could run"  # there is data, and nothing could run
     g = grades.grade([_result(p.checks[0]) for p in grades.PARTS])  # one check a part: too few for a grade
     assert g.letter is None and g.reason == "too few checks could run" and g.ran == 5
     missing = {k: _result(k, "unavailable") for k in ADMINS + MAIL + grades.BY_KEY["sharing"].checks}

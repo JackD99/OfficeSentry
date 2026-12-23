@@ -1,10 +1,13 @@
 """A client nothing could be checked for never reads as a clean one, and a figure that is missing part of its
 data never reads as the whole figure."""
 
-from datetime import UTC, datetime
+import io
+from datetime import UTC, datetime, timedelta
+
+from openpyxl import load_workbook
 
 from officesentry import grades, store
-from officesentry.reports import monthly_review, rollups
+from officesentry.reports import export, monthly_review, rollups
 from tests.conftest import login, make_user
 from tests.seed import SKUS, seed_tenant
 from tests.test_api import BASE, issue
@@ -105,3 +108,101 @@ def test_licence_waste_has_no_figure_until_the_users_are_collected(db, two_tenan
     assert report.licences.monthly_waste is None and report.licences.lines
     row = rollups.review_rollup(db, [store.get_tenant(db, alpha)], NOW).rows[0]
     assert row.values["waste"] == "Users not collected yet"
+
+
+def _only_tenant_profile(db, tenant_id):
+    """Only the licences collected: a couple of checks can run, and most can't."""
+    db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector != 'tenant_profile'", (tenant_id,))
+    db.execute("DELETE FROM findings WHERE tenant_id = ?", (tenant_id,))
+
+
+def test_a_client_few_checks_ran_for_shows_no_zero_findings(client, db, two_tenants, full_client_portal):
+    """What the few checks found is true; a severity they found nothing at isn't known to be clean."""
+    alpha, bravo = two_tenants
+    for t in (alpha, bravo):
+        seed_tenant(db, t)
+    _only_tenant_profile(db, alpha)
+    data = monthly_review.rollup_row(db, store.get_tenant(db, alpha))
+    ran, total = data["checked"], data["checked"] + data["unavailable"]
+    assert 0 < ran < total / 2
+    found = {s: n for s, n in data["counts"].items() if n}
+    assert "critical" not in found and "high" not in found
+    note = f"Only {ran} of {total} checks could run"
+
+    review = rollups.review_rollup(db, [store.get_tenant(db, t) for t in (alpha, bravo)], NOW)
+    row, whole = review.rows
+    assert row.partly == note and not row.note and (row.values["open"] or {}) == found
+    assert not whole.partly and set(whole.values["open"]) >= {"critical", "high", "medium", "low"}
+    table = review.to_table()
+    assert table.rows[0][table.columns.index("Open findings: critical")] == "" and table.rows[0][-1] == note
+    assert review.total_row().values["open"]["critical"] == whole.values["open"]["critical"]
+
+    # Nor does it count as better than its peers.
+    stored = {"kpis": [], "counts": data["counts"], "checked": ran, "unavailable": total - ran}
+    assert grades._peer_row(None, stored).severe is None
+
+    _, header = issue(db, make_user(db, "owner"))
+    findings = client.get(f"{BASE}/clients/{alpha}", headers=header).json["data"]["findings"]
+    assert findings["note"] == note and (findings["open"] or {"critical": None})["critical"] is None
+    assert client.get(f"{BASE}/clients/{alpha}/findings", headers=header).json["note"] == note
+
+    make_user(db, "admin")
+    login(client, "admin")
+    assert note in client.get("/").get_data(as_text=True)
+    assert "too few checks could run" in client.get(f"/tenants/{alpha}/grade").get_data(as_text=True)
+    client.post("/logout")
+    make_user(db, "reader", role="client", tenants=[alpha])
+    login(client, "reader")
+    home = client.get("/").get_data(as_text=True)
+    assert "none critical or high" not in home
+
+
+def test_a_figure_with_no_value_has_not_stayed_the_same(client, db, two_tenants):
+    kpi = monthly_review.Kpi("mfa.registered_pct", "Users with MFA", None, "%", previous=80)
+    assert not kpi.unchanged
+    assert monthly_review.Kpi("x", "X", 80, previous=80).unchanged and not monthly_review.Kpi("x", "X", 80).unchanged
+
+
+def test_licence_waste_says_why_it_has_no_figure_once(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    for sku in SKUS:
+        price(db, sku["skuPartNumber"], 10)
+    make_user(db, "admin")
+    login(client, "admin")
+    report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
+    waste = next(k for k in report.kpis if k.key == "waste").value
+    # The same amount, to the penny, on the overview, the clients table and the review.
+    for page in (f"/tenants/{alpha}", "/", "/clients", f"/tenants/{alpha}/report"):
+        assert f"£{waste:,.2f}" in client.get(page).get_data(as_text=True), page
+    db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'users'", (alpha,))
+    page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    tile = page[page.index("Licence waste / month") :]
+    assert tile[: tile.index("</a>")].count("Users not collected yet") == 1
+    report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
+    book = load_workbook(io.BytesIO(export.to_xlsx(report)))
+    (line,) = [r for r in book["Summary"].iter_rows(values_only=True) if "Licence waste / month (GBP)" in r]
+    assert line.count("Users not collected yet") == 1
+
+
+def test_old_and_partial_data_is_said_on_the_review_and_in_the_workbook(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    db.execute("UPDATE runs SET status = 'succeeded' WHERE tenant_id = ?", (alpha,))
+    page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
+    assert "Out of date:" not in page and "Partial:" not in page
+    db.execute("UPDATE runs SET status = 'partial' WHERE tenant_id = ? AND collector = 'mailboxes'", (alpha,))
+    old = (NOW - timedelta(days=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE runs SET finished_at = ? WHERE tenant_id = ? AND collector = 'users'", (old, alpha))
+    page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
+    assert page.count("Out of date:") == 1 and page.index("Out of date:") < page.index("At a glance</h2>")
+    assert "Mailboxes was only partly collected" in page
+    book = load_workbook(io.BytesIO(export.to_xlsx(monthly_review.build(db, store.get_tenant(db, alpha), NOW))))
+    status = {r[0]: r[2] for r in book["Data freshness"].iter_rows(values_only=True) if len(r) > 2}
+    assert (
+        status["Mailboxes"] == "Partial"
+        and status["Users"] == "Out of date"
+        and status["Groups and Teams"] == "Up to date"
+    )

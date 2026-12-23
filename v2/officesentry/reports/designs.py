@@ -216,7 +216,8 @@ def _report_options() -> tuple:
 
 
 def b_verdict(ctx: Context, s: dict) -> dict:
-    return {"verdict": ctx.summary.verdict}
+    # Data that has stopped coming in is said with the verdict, not only at the end (``b_about``).
+    return {"verdict": ctx.summary.verdict, "stale": [f for f in ctx.review.freshness if f.stale and f.finished_at]}
 
 
 def b_summary_text(ctx: Context, s: dict) -> dict:
@@ -571,7 +572,8 @@ def b_contact(ctx: Context, s: dict) -> dict:
 def b_about(ctx: Context, s: dict) -> dict:
     fresh = [(f.title, f.finished_at) for f in ctx.review.freshness if not f.stale]
     stale = [f for f in ctx.review.freshness if f.stale]
-    return {"fresh": fresh, "stale": stale, "quarter_since": ctx.since if ctx.by_quarter else ""}
+    partial = [f for f in ctx.review.freshness if f.partial]
+    return {"fresh": fresh, "stale": stale, "partial": partial, "quarter_since": ctx.since if ctx.by_quarter else ""}
 
 
 WIDGETS: dict[str, Widget] = {

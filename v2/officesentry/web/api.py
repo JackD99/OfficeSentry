@@ -62,7 +62,7 @@ from ..collectors import REGISTRY
 from ..collectors.base import core
 from ..reports import data_reports, defaults, findings_report, month_changes, rollups, schemes, views
 from ..reports.identity_reports import Money
-from ..reports.monthly_review import rollup_row
+from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
 from . import across, as_of, bearer
 from .access import (
@@ -416,6 +416,8 @@ def _status(t) -> dict:
 
 
 def _figure(column: rollups.Column, value, currency: str):
+    if column.kind == "sev" and value is not None:
+        return {s: value.get(s) for s in SEVERITY_RANK}  # null: not found, and most checks couldn't run
     if column.kind == "money" and value is not None:
         if isinstance(value, (int, float)):
             return {"amount": round(float(value), 2), "currency": currency}
@@ -456,7 +458,7 @@ def clients():
             "status": _status(t),
             "figures": figures,
             "changes_4_weeks": changes,
-            "note": row.note or None,
+            "note": row.note or row.partly or None,
             "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         }
         if t["id"] in letters:
@@ -565,13 +567,13 @@ def client(tenant_id: int):
             if summary.trend
             else None,
         }
-        # Null, with the reason, when no check could run: 0 would say the client is clean.
-        checked = row.get("checked", 1)
+        # Null, with the reason, when no check could run or most couldn't: 0 would say the client is clean.
+        checked, found = row.get("checked", 1), open_counts(row)
         data["findings"] = {
-            "open": row["counts"] if checked else None,
-            "new_4_weeks": row["new"] if checked else None,
+            "open": found and {s: found.get(s) for s in row["counts"]},
+            "new_4_weeks": row["new"] if checked and (row["new"] or not mostly_unchecked(row)) else None,
             "fixed_4_weeks": row["resolved"] if checked or row["resolved"] else None,
-            "note": None if checked else "No check could run yet",
+            "note": checks_note(row) or None,
         }
         data["needs_attention"] = _attention(t)
         data["links"]["findings"] = url_for("api.findings", tenant_id=t["id"])
@@ -655,10 +657,8 @@ def findings(tenant_id: int):
             for r in g.db.execute(f"SELECT id, username FROM users WHERE id IN ({marks})", tuple(held))
         }
     # An empty list from a client no check could run for isn't a clean client: say so, as the summary does.
-    checked = rollup_row(g.db, t, cached=True).get("checked", 1)
-    return _page(
-        rows, lambda f: _finding(f, now, names), client=_client(t), note=None if checked else "No check could run yet"
-    )
+    note = checks_note(rollup_row(g.db, t, cached=True)) or None
+    return _page(rows, lambda f: _finding(f, now, names), client=_client(t), note=note)
 
 
 # -- Detail reports -------------------------------------------------------------------------------------------

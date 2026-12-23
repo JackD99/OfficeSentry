@@ -12,6 +12,7 @@ from officesentry.reports import schemes_iasme as iasme
 from officesentry.reports import schemes_iso27001 as iso
 from officesentry.reports import schemes_uk_gdpr as gdpr
 from officesentry.reports.schemes import FAIL, MANUAL, PARTLY, PASS, UNKNOWN
+from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -127,6 +128,37 @@ def test_ce_plus_shares_the_controls_and_predicts_each_test(db, two_tenants):
     assert [c.control.key for c in r.controls] == [c.key for c in ce.CYBER_ESSENTIALS.controls]
     for a in ce.CE_PLUS_TESTS:
         assert all(k in r.by_key for k in a.controls)
+
+
+def test_an_earlier_day_is_judged_with_that_days_accepted_risks_and_licences(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    now = datetime.now(UTC)
+    day = now - timedelta(days=60)
+    iso = lambda when: when.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    db.execute("UPDATE runs SET finished_at = ?, started_at = ?", (iso(now - timedelta(days=90)),) * 2)
+    t = store.get_tenant(db, alpha)
+    rule = next(k for k, r in schemes.context(db, t, day, as_of=day).results.items() if r.status == "fail")
+
+    def status(accepted_at, until=None, resolved_at=None):
+        db.execute(
+            "UPDATE findings SET accepted_by = 'jo', accepted_at = ?, accepted_until = ?, resolved_at = ?"
+            " WHERE tenant_id = ? AND rule_key = ?",
+            (iso(accepted_at), until and iso(until), resolved_at and iso(resolved_at), alpha, rule),
+        )
+        return schemes.context(db, t, day, as_of=day).results[rule].status
+
+    assert status(now - timedelta(days=10)) == "fail"  # accepted since: a gap on that day
+    assert status(now - timedelta(days=70)) == "accepted"
+    assert status(now - timedelta(days=70), until=now - timedelta(days=65)) == "fail"  # its review date had passed
+    assert status(now - timedelta(days=70), until=now - timedelta(days=30)) == "accepted"  # and has passed since
+    assert status(now - timedelta(days=70), resolved_at=now - timedelta(days=5)) == "accepted"  # fixed since
+
+    # A licence bought or lost since doesn't change what could be checked then.
+    then = TenantSnapshot(db, t, day).capabilities
+    store.set_capabilities(db, alpha, {k: not v for k, v in then.items()})
+    t = store.get_tenant(db, alpha)
+    assert TenantSnapshot(db, t, day).capabilities == then != TenantSnapshot(db, t).capabilities
 
 
 def test_compare_shows_what_changed_since_an_earlier_day(db, two_tenants):
