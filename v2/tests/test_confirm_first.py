@@ -91,6 +91,8 @@ NOT_CONFIRMED = {
     "groups.create": STAFF_WORK,
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,
+    "home.seen_all": OWN_SCREEN,
+    "home.seen_line": OWN_SCREEN,
     "home.snooze_line": STAFF_WORK,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,

@@ -8,6 +8,9 @@ Someone who may annotate a client's findings (``findings.manage``) hands any of 
 colleague who sees that line there, or snoozes it out of the list for a while: a finding line through
 ``findings.hand`` and ``findings.snooze`` on each finding behind it, any other line through ``item_state``.
 Nothing is written to a tenant, and the public demo's visitor never changes anything.
+
+Each line on Today is new to its reader until they open it (today.js) or mark it as seen, one or all at once
+(``seen_line``, ``seen_all``, ``today_seen``). It's theirs alone, so everyone who sees the line may.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, month_end, upcoming
+from .. import findings, first_run, formatting, home, month_end, today_seen, upcoming
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
@@ -169,6 +172,30 @@ def _finding_headline(entry: home.Entry) -> str:
     return " · ".join(observations) + (f" and {more} more" if more else "")
 
 
+def _today(tenants, seen_at: datetime | None) -> home.Today:
+    """Today for the signed-in person, over ``tenants``: with their own marks at ``seen_at``, or without any (the
+    public demo), where new means the last day."""
+    a = current()
+    seen = today_seen.load(g.db, g.user["id"], home.base_for(g.user, seen_at)) if seen_at else None
+    return home.today(
+        g.db,
+        tenants,
+        shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
+        since_label="" if seen else "yesterday",
+        include_replies=True,
+        seen=seen,
+    )
+
+
+def _due_soon(data: home.Today) -> str:
+    """Coming up on what Due this week counts, for these clients when the page is narrowed to a group."""
+    filters: dict = {upcoming.WHEN: [upcoming.NOW, upcoming.DAYS_7]}
+    if g.group_scope.group:
+        filters["Client"] = sorted({e.tenant["name"] for e in data.entries if e.kind == "due"})
+    empty = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
+    return views.rows_link(empty, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
+
+
 def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
     """Fold matching deadline messages at their first position, only within one section of the visible ledger."""
     groups = []
@@ -189,22 +216,24 @@ def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
 @needs("clients.compare", kind="staff")
 @group_aware
 def today():
-    a = current()
     now = datetime.now(UTC)
     demo = public_demo.active(g.db)  # every visitor is one account: the line stays the last day for all
-    since, label, keep = home.since_for({} if demo else g.user, now)
-    data = home.today(
-        g.db,
-        scoped_tenants(),
-        shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
-        since=since,
-        since_label=label,
-        include_replies=True,
-    )
+    last, _, keep = home.since_for({} if demo else g.user, now)
+    data = _today(scoped_tenants(), None if demo else now)
     if not demo:
-        try_write(g.db, "UPDATE users SET today_opened_at = ?, today_since = ? WHERE id = ?", (*keep, g.user["id"]))
+        try_write(
+            g.db,
+            "UPDATE users SET today_opened_at = ?, today_since = ?, today_from = IFNULL(today_from, ?) WHERE id = ?",
+            (*keep, data.since.strftime(findings.ISO), g.user["id"]),
+        )
         for tenant_id, key in data.cleared:
             try_write(g.db, "DELETE FROM item_state WHERE tenant_id = ? AND item_key = ?", (tenant_id, key))
+        for tenant_id, key in data.past:
+            try_write(
+                g.db,
+                "DELETE FROM today_seen WHERE user_id = ? AND tenant_id = ? AND item_key = ?",
+                (g.user["id"], tenant_id, key),
+            )
     zone = _zone()
     for entry in data.entries + data.snoozed:
         entry.href = line_href(entry)
@@ -218,7 +247,13 @@ def today():
     return render_template(
         "home_today.html",
         data=data,
-        since=stamp(data.since, now, zone)[1],
+        first_visit=not demo and g.user["today_opened_at"] is None,
+        # Findings that came in since the last visit, when some new ones are older than that.
+        arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),
+        last_visit=stamp(last, now, zone)[1],
+        marks_seen=not demo,
+        made_at=now.strftime(findings.ISO),
+        due_href=_due_soon(data) if data.due else "",
         homes=_homes(),
         mine=home.home_of(g.user),
         get_started=get_started(),
@@ -354,6 +389,61 @@ def snooze_line(tenant_id: int):
     return _back()
 
 
+def _read_at() -> datetime:
+    """When the page the form was on was made: what came in since then hasn't been seen."""
+    now = datetime.now(UTC)
+    at = parse(request.form.get("at", ""))
+    return min(at, now) if at else now
+
+
+def _marked(marked: int):
+    """The answer to a script (opening a line marks it on the way), or back to the list."""
+    if request.headers.get("Accept") == "application/json":
+        return {"seen": marked}
+    return _back()
+
+
+def _no_marks_on_the_demo() -> None:
+    if public_demo.active(g.db):
+        abort(403)
+
+
+@bp.post("/tenants/<int:tenant_id>/today/seen")
+@needs("clients.compare", kind="staff")
+def seen_line(tenant_id: int):
+    """Mark one line as seen by the person signed in, or as new to them again. Nobody else's page changes."""
+    tenant = tenant_or_404(tenant_id)
+    _no_marks_on_the_demo()
+    key = request.form.get("line", "")[:KEY_LENGTH]
+    kind = key.partition(":")[0]
+    if kind not in LINE_NEEDS:
+        abort(400)
+    require(LINE_NEEDS[kind], tenant_id=tenant_id)
+    if request.form.get("new"):
+        today_seen.forget(g.db, g.user["id"], tenant_id, key)
+        return _marked(0)
+    at = _read_at()
+    lines = [e for e in _today([tenant], at).entries if e.seen_key == key and e.when <= at]
+    with transaction(g.db):
+        return _marked(today_seen.mark(g.db, g.user["id"], lines[:1], at))
+
+
+@bp.post("/today/seen")
+@needs("clients.compare", kind="staff")
+@group_aware
+def seen_all():
+    """Mark every line on the page as seen by the person signed in: the clients they were looking at, and nothing
+    that came in after they opened it."""
+    _no_marks_on_the_demo()
+    at = _read_at()
+    lines = [e for e in _today(scoped_tenants(), at).new if e.when <= at]
+    with transaction(g.db):
+        marked = today_seen.mark(g.db, g.user["id"], lines, at)
+    if marked:
+        flash(f"{plural(marked, 'line')} marked as seen, for you only. What's still open stays below.", "success")
+    return _marked(marked)
+
+
 @bp.get("/clients")
 @needs("clients.compare", "reports.tenant", kind="staff")
 @group_aware
@@ -368,16 +458,16 @@ def clients():
     # The tiles open Coming up on the subscriptions they count: this window, and these clients when it's a group.
     coming = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
 
-    def due(window: str, counted) -> str:
-        filters = {upcoming.WHEN: window, "Type": list(home.RENEWAL_TYPES)}
+    def due(windows: tuple[str, ...], counted) -> str:
+        filters = {upcoming.WHEN: list(windows), "Type": list(home.RENEWAL_TYPES)}
         if g.group_scope.group:
             filters["Client"] = [r.tenant["name"] for r in data.rows if counted(r)]
         return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
 
     return render_template(
         "home_clients.html",
-        renewals_href=due(upcoming.DAYS_30, lambda r: r.renewals),
-        lapsing_href=due(upcoming.NOW, lambda r: r.lapsings),
+        renewals_href=due((upcoming.DAYS_7, upcoming.DAYS_30), lambda r: r.renewals),
+        lapsing_href=due((upcoming.NOW,), lambda r: r.lapsings),
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),

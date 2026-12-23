@@ -138,3 +138,77 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
   .copy-row { flex-direction: column; }
   .copy-row > button { min-height: 44px; justify-content: center; }
 }
+
+/* -- Today (home_today.html) --------------------------------------------------------------------------------- */
+/* The answer, with what can be done about all of it beside it. */
+.lead-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-5); }
+.lead-row > .callout.lead-answer { margin: 0; flex: 1 1 auto; min-width: 0; }
+.lead-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); flex: none; }
+.lead-actions form { margin: 0; }
+/* One line per thing: when it happened, then its key (the severity or status, or when it's due), the client and what
+   happened, with a quieter second line, then what to do about it. Lines already seen are in the faint ink. */
+.ledger { list-style: none; margin: 0; padding: 0; }
+.card.flush.ledger-card > .card-head { margin-bottom: 0; padding-block: var(--space-3); }
+.ledger-card .meta > a { margin-left: var(--space-3); }
+:is(.ledger-rest, .ledger-seen) > summary { margin: 0; }
+.card.flush.ledger-card { overflow: visible; }  /* a line's menu may reach past the last line */
+.ledger-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--space-0-5) var(--space-3); padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); align-items: baseline; }
+.ledger-line.plain { grid-template-columns: minmax(0, 1fr) auto; }
+.ledger .when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger .when.same { visibility: hidden; } /* the same time as the line above: shown once, like a timeline */
+.ledger .what { display: grid; gap: 3px; min-width: 0; }
+.ledger .line { display: flex; gap: var(--space-1) var(--space-2-5); align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.ledger .line .sevtext { flex: none; min-width: 72px; justify-content: center; }
+.ledger .line .client { font-weight: 600; color: var(--text); }
+.ledger .line .client:hover { color: var(--accent); }
+.ledger .line .said { min-width: 0; }
+.ledger .detail { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ledger-line.seen :is(.when, .line, .line .client, .detail) { color: var(--muted); }
+.ledger-line.seen .line .client { font-weight: 500; }
+.ledger .held { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-2); }
+.ledger .held .icon { color: var(--decor); }
+.line-do { display: flex; align-items: center; gap: var(--space-1); align-self: start; }
+.line-menu { display: grid; gap: var(--space-3); }
+.line-menu form { display: grid; gap: var(--space-1-5); }
+.line-menu-what { display: none; margin: 0; color: var(--muted); }
+.line-menu form + form { padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.line-menu label { display: grid; gap: var(--space-1); margin: 0; color: var(--muted); }
+.line-menu button { justify-self: start; }
+details.ledger-card[open] > summary.card-head { margin-bottom: 0; }
+details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
+/* The same deadline on several clients, the lines past the first few, and those already seen: folded. */
+.deadline-group { border-top: 1px solid var(--border); }
+.deadline-group summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-2-5); align-items: center; padding: var(--space-2-5) var(--space-5); cursor: pointer; }
+.deadline-group summary > span:last-child { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--fs-sm); }
+:is(.ledger-rest, .ledger-seen) > summary { padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.ledger-rest > summary { color: var(--accent); }
+:is(.ledger-rest, .ledger-seen) > summary::before { content: "\25B8"; margin-right: var(--space-2); color: var(--muted); }
+:is(.ledger-rest, .ledger-seen)[open] > summary::before { content: "\25BE"; }
+@media (max-width: 640px) {
+  .lead-row { flex-direction: column; }
+  .page-head .home-switch { display: none; }  /* the menu has both */
+  .lead-actions { justify-content: flex-start; }
+  .lead-actions .btn { min-height: 44px; }
+  .ledger-line, .ledger-line.plain { grid-template-columns: minmax(0, 1fr); gap: var(--space-1-5); padding: var(--space-3) var(--space-4); }
+  .ledger .when { display: none; }
+  .line-do .btn { min-height: 44px; }
+  .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
+  .deadline-group summary, :is(.ledger-rest, .ledger-seen) > summary { padding-inline: var(--space-4); }
+}
+/* Projects: the statuses beside the kind of project, and a line over each status's rows. */
+.projects-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
+.projects-bar > * { margin: 0; }
+.projects-bar select { max-width: 100%; }
+.projects-list .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
+.projects-list tbody:not(:has(tr[data-name]:not([hidden]))) { display: none; }  /* a search left none of its rows */
+.projects-list .sub .sevtext { margin-right: var(--space-1); }
+@media (max-width: 640px) {
+  .projects-list .status-row { padding: 0; }
+  .projects-list .status-row th { display: block; }
+}
+/* The periods and kinds on Coming up: a label, then each with its count. */
+.jump-counts { align-items: baseline; }
+.jump-counts .lead { flex: 0 0 3rem; color: var(--muted); font-size: var(--fs-sm); }
+.jump-counts + .jump-counts { margin-top: calc(-1 * var(--space-2)); }
+.jump-counts strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }

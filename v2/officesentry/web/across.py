@@ -610,6 +610,10 @@ def _across_changes(days: int):
         "score": round(sum(scored) / len(scored), 1) if scored else None,
         "no_baseline": sum(1 for s in summaries if not s.has_baseline),
         "pending": sum(1 for s in summaries if s.pending),
+        "scored": len(scored),
+        "compared": sum(1 for s in summaries if not s.gap),
+        "gaps": [(s.tenant["name"], s.gap) for s in summaries if s.gap],
+        "since": min((s.since for s in summaries), default=""),
     }
     return summaries, totals
 

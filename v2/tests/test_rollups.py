@@ -382,7 +382,7 @@ def test_change_report_compares_every_report_with_the_start_of_the_period(client
     page = client.get(f"/tenants/{alpha}/changes?days=30").get_data(as_text=True)
     assert "v@y.com" in page and "Guests and sharing" in page
     across = client.get("/changes?days=30").get_data(as_text=True)
-    assert "Alpha Ltd" in across and "No data from 30 days ago yet" in across  # Bravo has no history
+    assert "Alpha Ltd" in across and "Not compared: has no data yet" in across  # Bravo has no history
     rows = _csv(client.get(f"/tenants/{alpha}/changes.csv?days=30").data)
     assert any(r[3] == "v@y.com" for r in rows[1:])
     wb = load_workbook(io.BytesIO(client.get(f"/tenants/{alpha}/changes.xlsx").data))

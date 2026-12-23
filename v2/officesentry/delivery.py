@@ -1060,7 +1060,7 @@ EMAIL_ROWS = 5  # items listed per window in the Coming up email; the page has t
 
 def upcoming_subject(counts: dict[str, int]) -> str:
     """The answer first: what needs attention now and what's due within a month."""
-    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_30]
+    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_7] + counts[upcoming.DAYS_30]
     if not now and not soon:
         later = counts[upcoming.DAYS_60] + counts[upcoming.DAYS_90]
         return (

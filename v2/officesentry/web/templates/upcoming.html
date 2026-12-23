@@ -27,7 +27,7 @@
 {% set first = up.soonest %}
 {% set now_n = counts[w.NOW] %}
 {% if first %}
-<div class="callout lead-answer {{ 'bad' if first.window == w.NOW else ('warn' if first.window == w.DAYS_30 else '') }}">{{ icon('calendar') }}
+<div class="callout lead-answer {{ 'bad' if first.window == w.NOW else ('warn' if first.window in (w.DAYS_7, w.DAYS_30) else '') }}">{{ icon('calendar') }}
   <div>
     <strong>{% if now_n %}{{ now_n|plural('item') }} {{ 'needs' if now_n == 1 else 'need' }} attention now.{% else %}Next up {{ first.when }}, on {{ first.due.isoformat()|day }}.{% endif %}</strong>
     {% if first.href and can_open(first.href) %}<a href="{{ first.href }}">{{ first.tenant_name }}: {{ first.title }}</a>{% else %}{{ first.tenant_name }}: {{ first.title }}{% endif %}{% if now_n and first.due %} ({{ first.when }}){% endif %}.
@@ -39,19 +39,15 @@
   {% if counts[w.NO_DATE] %}{{ counts[w.NO_DATE]|plural('domain') }} still {{ 'has' if counts[w.NO_DATE] == 1 else 'have' }} DMARC at p=none, listed below.{% else %}No renewals, expiring credentials, full mailboxes or accepted risks to review.{% endif %}</div></div>
 {% endif %}
 
-<div class="tiles">
-  {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show these items"{% endif %}>
-    <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="value">{{ t.value }}</div>
-    <div class="foot">{% if t.foot %}{{ t.foot }}{% else %}&nbsp;{% endif %}</div>
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
-</div>
-
-{% if types %}
-<nav class="type-counts" aria-label="Show one kind of item">
-  {% for label, n, href in types %}<a class="pill" href="{{ href }}" data-view>{{ label }} <span class="faint">{{ n }}</span></a>{% endfor %}
+{#- The periods with something in them, soonest first, then the kinds of item. Each shows its rows below. -#}
+<nav class="jump jump-counts" aria-label="Show one period">
+  <span class="lead">When</span>
+  {% for t in report.tiles if t.value %}<a href="{{ links.tiles[report.tiles.index(t)] }}" data-view>{% if t.tone == 'bad' %}<span class="dot bad"></span>{% endif %}{{ t.label }} <strong>{{ t.value }}</strong></a>{% endfor %}
+</nav>
+{% if types|length > 1 %}
+<nav class="jump jump-counts" aria-label="Show one kind of item">
+  <span class="lead">What</span>
+  {% for label, n, href in types %}<a href="{{ href }}" data-view>{{ label }} <strong>{{ n }}</strong></a>{% endfor %}
 </nav>
 {% endif %}
 

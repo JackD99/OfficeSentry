@@ -22,7 +22,7 @@
 <p class="lede">Changes in every client over the last {{ days }} days, most important first.</p>
 {% if totals.pending %}<div class="callout warn"><strong>{{ totals.pending|plural('client') }} still being worked out.</strong> Their changes aren't counted in this PDF. Download it again in a few minutes.</div>{% endif %}
 {% call ui.figures(4) %}
-  {{ ui.figure('Clients with changes', totals.changed, 'of ' ~ (cut or summaries|length)) }}
+  {{ ui.figure('Clients with changes', totals.changed, 'of ' ~ totals.compared ~ ' compared') }}
   {{ ui.figure('New critical or high findings', totals.new_severe, totals.new ~ ' new findings in all', 'bad' if totals.new_severe else none) }}
   {{ ui.figure('Findings fixed', totals.fixed, 'across all clients', 'ok' if totals.fixed else none) }}
   {{ ui.figure('Average Secure Score change', ('%+g'|format(totals.score) ~ ' pts') if totals.score else ('No change' if totals.score is not none else '–'),
@@ -39,13 +39,13 @@
     <tbody>
     {% for s in summaries %}{% set score = s.figures.get('secure_score.pct') %}{% set mfa = s.figures.get('mfa.registered_pct') %}
     <tr><td><strong>{{ s.tenant.name }}</strong>
-        {% if s.error %}<span class="sub">Couldn't be worked out ({{ s.error }})</span>{% elif s.pending %}<span class="sub">Changes still being worked out</span>{% elif not s.has_baseline %}<span class="sub">No data from {{ days }} days ago yet</span>{% endif %}</td>
+        {% if s.collected %}<span class="sub">Data from {{ s.collected|day }}</span>{% endif %}</td>
       <td class="num">{{ s.changes or '–' }}</td>
       <td class="num">{% if s.new_findings %}{{ s.new_findings }}{% if s.new_severe %} <span class="pill bad">{{ s.new_severe }} critical or high</span>{% endif %}{% else %}–{% endif %}</td>
       <td class="num">{% if s.fixed %}<span class="pill ok">{{ s.fixed }}</span>{% else %}–{% endif %}</td>
       <td class="num">{{ delta(score) }}</td>
       <td class="num">{{ delta(mfa) }}</td>
-      <td>{% if s.areas %}{{ s.areas|join(', ') }}{% else %}<span class="muted">{{ 'Not ready yet' if s.pending else 'Nothing' }}</span>{% endif %}</td></tr>
+      <td>{% if s.areas %}{{ s.areas|join(', ') }}{% else %}<span class="muted">{{ 'Not compared: ' ~ s.gap if s.gap else 'No net change' }}</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
@@ -54,6 +54,7 @@
 
 <footer class="about keep">
   <p>Changes compare each client's data from {{ days }} days ago with its latest collection. Figures in green or red show the change in points.
+  Something that changed and was put back in between doesn't show.
   Prepared by {{ brand.display_name }}. Collected from Microsoft 365 with read-only access; nothing was changed.</p>
 </footer>
 {% endblock %}

@@ -122,8 +122,9 @@ def test_today_shows_a_first_line_role_no_figures_it_cannot_see(client, db, two_
     login(client, "fl")
     page = client.get("/today").get_data(as_text=True)
     assert "no new critical or high findings" not in page.lower()
-    assert "New critical and high" not in page and "Due this week" not in page and "Collections failing" not in page
+    assert "Needs review" not in page and "Due this week" not in page and "Waiting for data" not in page
     assert "Nothing to show" in page and "New since" not in page
+    assert "Up-to-date data" not in page and "Mark all as seen" not in page
 
 
 def test_today_is_a_ledger_of_severe_findings_new_above_the_line(db, two_tenants):
@@ -191,7 +192,7 @@ def test_today_page_shows_only_granted_tenants(client, db, two_tenants):
     assert "1 new high finding needs attention." in page
     assert "Bravo Inc" in page and "Alpha Ltd" not in page
     assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page
-    assert page.count('data-kind="finding"') == 1 and "Seen before" not in page
+    assert page.count('data-kind="finding"') == 1 and "already seen" not in page
 
 
 def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants):
@@ -201,10 +202,11 @@ def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants)
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    assert "Seen before" in page and "still open" in page
-    assert page.index('data-kind="finding"') < page.index("Seen before") < page.index("ledger-line seen")
+    assert (
+        page.index('data-kind="finding"') < page.index("1 item already seen or older") < page.index("ledger-line seen")
+    )
     assert '<time class="when"' in page and 'class="sevtext critical">Critical</span>' in page
-    assert "data-compare" in page and "Open evidence" in page
+    assert "Needs review" in page and ">Review<" in page  # the part, and what the line's button does
 
 
 def test_waiting_for_consent_is_on_today(db, two_tenants):
@@ -247,15 +249,17 @@ def test_clients_sentence():
     ]
     data = home.Clients(rows, "GBP", "2026-10", "October 2026", 2)
     assert data.sentence(lambda v: f"£{v:,.0f}") == (
-        "£1,240 a month of licence waste across 1 client; 2 renewals in"
-        " the next 30 days; 1 report to approve for October 2026."
+        "2 renewals in the next 30 days; 1 report to approve for October 2026; £1,240 a month of licence waste"
+        " across 1 client."
     )
     unpriced = home.Clients(
         [home.ClientRow({"name": "A"}, None, None, 0, None, False, 0, 0, None)], "GBP", "2026-10", "October 2026", 0
     )
     assert unpriced.sentence(str) == (
-        "Licence waste isn't counted until licence prices are set; no renewals in the next 30 days."
+        "No renewals in the next 30 days; licence waste isn't counted until licence prices are set."
     )
+    rows[1].lapsings = 1
+    assert data.sentence(str).startswith("1 subscription has lapsed and needs a decision; 2 renewals in")
 
 
 def _subscriptions(*rows):
@@ -291,13 +295,13 @@ def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, 
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/clients").get_data(as_text=True)
-    assert ("Lapsing now" in page) == bool(lapsing)
-    for label, count in (("Lapsing now", lapsing), ("Renewals in 30 days", renewals)):
+    assert ("Lapsed, decide now" in page) == bool(lapsing)
+    for link, count in ((r"Open in Coming up", lapsing), (r'\s*<div class="label">Renewals in 30 days', renewals)):
         if not count:
             continue
-        href = unescape(re.search(rf'href="(/upcoming[^"]*)">\s*<div class="label">{label}', page)[1])
+        href = unescape(re.search(rf'href="(/upcoming[^"]*)">{link}', page)[1])
         listed = client.get(href.split("#")[0]).get_data(as_text=True)
-        assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), label
+        assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), link
 
 
 @pytest.mark.parametrize("path", ["/today", "/clients"])
@@ -397,9 +401,10 @@ def test_today_page_remembers_the_last_visit(client, db, two_tenants):
     )
     _finding(db, alpha, "mfa_registration", "high", age=timedelta(hours=6))  # before the last visit
     _finding(db, alpha, "external_forwarding", "critical", age=timedelta(hours=1))
+    # Opening the page marked nothing: both are still new, and the page says what came in since then.
     page = client.get("/today").get_data(as_text=True)
-    assert "New since you last looked" in page and "Since you last looked" in page
-    assert page.index('class="sevtext critical"') < page.index("Seen before") < page.index("ledger-line seen")
+    assert "2 new critical or high findings need attention." in page and "ledger-line seen" not in page
+    assert "1 finding came in since you last looked" in page and "New since yesterday" not in page
 
 
 def test_hand_a_finding_line_to_a_colleague(client, db, two_tenants):
@@ -453,7 +458,7 @@ def test_lines_handed_to_you_are_kept_together_at_the_top(client, db, two_tenant
     client.post("/logout")
     login(client, "ana")
     page = client.get("/today").get_data(as_text=True)
-    handed, ledger = page.split('id="handed"')[1].split('id="ledger"')
+    handed, ledger = page.split('id="handed"')[1].split('id="review"')
     assert handed.count('class="ledger-line') == 2 and handed.count("Handed to you by admin") == 2
     assert ledger.count('class="ledger-line') == 1 and 'data-kind="finding"' in ledger and "Handed" not in ledger
     # Everything handed to them: no ledger below, only the group.
@@ -466,7 +471,7 @@ def test_lines_handed_to_you_are_kept_together_at_the_top(client, db, two_tenant
         },
     )
     page = client.get("/today").get_data(as_text=True)
-    assert 'id="handed"' in page and 'id="ledger"' not in page
+    assert 'id="handed"' in page and 'id="review"' not in page and 'id="waiting"' not in page
     # Taking a line yourself doesn't say you handed it to yourself.
     assert "Handed to you by ana" not in page
 
@@ -521,7 +526,8 @@ def test_hand_and_snooze_need_findings_manage(client, db, two_tenants):
     role_user(db, "aud", "auditor", tenants=[alpha])
     login(client, "aud")
     page = client.get("/today").get_data(as_text=True)
-    assert 'data-kind="finding"' in page and "line-actions" not in page
+    assert 'data-kind="finding"' in page and "Hand to" not in page and ">Snooze" not in page
+    assert "Mark as seen" in page  # which changes only their own page
     finding_id = db.execute("SELECT id FROM findings").fetchone()["id"]
     form = {"key": "finding:mfa_registration", "finding": str(finding_id), "to": "", "until": "week"}
     assert client.post(f"/tenants/{alpha}/today/hand", data=form).status_code == 403

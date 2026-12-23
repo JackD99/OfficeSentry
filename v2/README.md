@@ -91,6 +91,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Access, forwarding, app, device and group changes, and a row-by-row
   comparison of every detail report. Each person sees the changes in the
   report areas they open on that client, and findings only with findings.
+  <!-- since 2.9.0 -->
+  Across every client it opens with one sentence, names the clients that
+  couldn't be compared and why, and says "No net change" where nothing differs
+  between the two dates: a setting changed and put back in between shows in
+  *Activity history*, not here. A client's own page names both dates.
+  <!-- /since -->
 - **Downloads**: the reports above have CSV and XLSX. Values from clients can
   never become spreadsheet formulas.
 - **Copy**: a report table's *Copy* button puts the rows shown (after its
@@ -115,7 +121,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   12 or 24 months or everything kept, and download it as PDF, XLSX or CSV.
   Each person sees only the parts whose report they open on that client.
 - **Coming up** (`/upcoming`): what falls due in the next 90 days across your
-  clients, sorted into now, 30, 60 and 90 days and no date: subscription
+  clients, sorted into now, this week, 8 to 30 days, 31 to 60, 61 to 90 and no
+  date, with a line of the periods that hold something: subscription
   renewals and trials (lapsing ones need attention now), client app secrets and
   certificates (and those expired in the last 30 days), teams and groups about
   to expire, mailboxes at 90% of their send limit or forecast to fill, DMARC
@@ -150,28 +157,32 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   down and up the rows of a table, Enter or `o` opens the row (a finding's
   sheet on Findings), and `g` then a letter opens an entry of the menu (`g c`
   Clients, `g r` Reports).
-- **Home pages** (staff): **Today** (`/today`, for technicians) is a ledger of
-  what happened across your clients, one line per thing, worst first, each with
-  the time it happened: critical and high findings first seen or back,
-  collections that failed or are out of date, access not granted yet, Coming up
-  items due within a week, and the critical and high findings a collection no
-  longer saw. What's new since you last looked (yesterday, on your first visit)
-  sits above a line; what you'd seen before and is still open sits below it.
+- **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
+  sentence saying what needs someone, and which clients' data it knows about.
+  Below it are up to six parts, each with its count: *Needs review* (critical
+  and high findings first seen or back), *Due this week* (Coming up items that
+  are due now or within a week), *Waiting for data* (collections that failed or
+  are out of date, and access not granted yet), and, folded, what was *Fixed*
+  and *Snoozed*.
   Anyone who can annotate a client's findings hands any line to a colleague who
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
-  on a failed collection or a renewal goes once that line clears. **Accounts** (`/clients`, for
-  account managers) shows each client's licence waste, renewals in the next 30
-  days, this month's month-end reports to approve and projects to propose. Each
-  opens with one sentence saying what needs attention. Pick yours on the
+  on a failed collection or a renewal goes once that line clears.
+  **Renewals and costs** (`/clients`, for account managers) opens with
+  subscriptions that have lapsed and need a decision, then shows each client's
+  licence waste, renewals in the next 30 days, this month's reports to approve
+  (when a client has a report plan) and projects to propose. Pick yours on the
   *My account* page or with *Make this my home page*: the menu marks it *Home*,
-  the logo opens it, and signing in lands there. *Today* and *Accounts* are the
-  first items in the top menu. Until the first collection has run,
-  admins see the **Get started** checklist there instead.
-  Today's sentence counts what needs someone now (new findings, failed
-  collections, items that have expired or are nearly full) and says apart what
-  is only due this week, what is being tried again and what was fixed. On
-  Accounts, *Renewals in 30 days* opens Coming up on those renewals.
+  the logo opens it, and signing in lands there. Until the first collection has
+  run, admins see the **Get started** checklist there instead. *Renewals in 30
+  days* opens Coming up on those renewals.
+  <!-- since 2.9.0 -->
+- **New to you**: a line on Today is marked *New* until you open it, press *Mark
+  as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
+  page doesn't use anything up, so you can leave and come back. What you've seen
+  is yours alone: it changes nothing for your colleagues and never changes the
+  finding. A line you've seen is new again if the finding is fixed and comes back.
+  <!-- /since -->
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
   sentence. A client's Findings tab has a *Handed to me* view of the open

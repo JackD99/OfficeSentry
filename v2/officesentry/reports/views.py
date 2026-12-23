@@ -87,6 +87,8 @@ _SIZES = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 Key = tuple[str, str]  # (table slug, column slug)
 # Column titles that were renamed: views saved (and links bookmarked) under the old slug keep working.
 RENAMED = {"tenant": "client"}
+# Values that were renamed or split, by table, column and old value: the same for links and views kept from before.
+RENAMED_VALUES = {("coming-up", "when", "Next 30 days"): ("This week", "8 to 30 days")}
 
 
 def slug(text: str) -> str:
@@ -159,11 +161,12 @@ class View:
             key = (table, column)
             if name in ("f", "x"):
                 mine, other = (view.filters, view.excluded) if name == "f" else (view.excluded, view.filters)
-                if value[:200] in other.get(key, []):
-                    continue  # shown only or left out, never both: the first one named holds
-                values = mine.setdefault(key, [])
-                if value[:200] not in values:
-                    values.append(value[:200])
+                for wanted in RENAMED_VALUES.get((*key, value), (value[:200],)):
+                    if wanted in other.get(key, []):
+                        continue  # shown only or left out, never both: the first one named holds
+                    values = mine.setdefault(key, [])
+                    if wanted not in values:
+                        values.append(wanted)
             elif name == "age" and value in AGES:
                 view.ages[key] = value
             elif name == "hide" and key not in view.hidden:
