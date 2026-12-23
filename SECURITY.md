@@ -31,7 +31,8 @@ by anyone: it's made up, and meant to be seen.
 ## Supported versions
 
 Security fixes go into the latest release only. Run the newest `2.x`
-release (the version is at the foot of the portal's menu and in `/health`);
+release (the version is in the portal's account menu, or at the foot of the
+menu in the Compact layout, and in `/health`);
 older releases and the removed v1 portal get no fixes.
 
 ## Security model
@@ -290,6 +291,12 @@ in `v2/tests/`):
   and fails if anything of the other client shows. `test_access.py` checks every page needs a sign-in,
   and `test_report_areas_everywhere.py` that a report someone can't open stays closed inside every
   other page that shows it.
+<!-- since 2.8.0 -->
+- **API and client portal.** `test_api.py` and `test_api_attacks.py` try bad, expired and revoked tokens,
+  tokens of people who lost access, and another client's IDs, and check each endpoint needs what its page
+  does. `test_client_portal.py` opens pages, reports and evidence a client's portal leaves out, and checks
+  the preview is read-only and never shows more than the staff member may see.
+<!-- /since -->
 - **Sign-in.** `test_login_security.py` covers two-step codes, sign-in limits, sessions and cookies;
   `test_client_sign_in_attacks.py` tries to reach another client, a staff account or a new account
   through client sign-in with Microsoft, with tokens a client's own administrator could make.
