@@ -13,7 +13,7 @@
   /* Masthead and demo band in both themes */
   --ink: #10293c; --ink-hover: #2e4b60; --ink-muted: #c4d4e1; --ink-strong: #fff; --ink-line: #6d8ba1;
   --ink-accent: #66e2ca; --ink-accent-hover: #93eddb; --ink-accent-text: #0e1821;
-  --logo: #087872; /* the mark's tile; its shield is white */
+  --logo: #006963; --logo-shield: #fff; /* the mark, as in the app's menu */
   --ok: #006963;
   --rule: #12283b;
   --shadow-menu: 0 10px 28px rgba(28, 30, 32, .16); /* only what drops over the page */
@@ -32,6 +32,7 @@
     --accent: var(--ink-accent); --accent-hover: var(--ink-accent-hover);
     --critical-text: #ff9b92;
     --accent-soft: #193c40; --accent-text: var(--ink-accent-text);
+    --logo: #66e2ca; --logo-shield: #08201f;
     --ink: #091722;
     --ok: #66e2ca;
     --rule: #f1f6fa;
@@ -75,13 +76,13 @@ main:focus { outline: none; }
 .site-header :focus-visible, .demo-band :focus-visible { outline-color: var(--ink-accent); }
 .site-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--ink-hover); }
 .header-inner { display: flex; gap: 32px; align-items: center; justify-content: space-between; min-height: var(--masthead); }
-.brand { display: inline-flex; align-items: center; gap: 8px; font: 700 1.31rem/1.1 var(--font); letter-spacing: -.025em; white-space: nowrap; color: var(--text); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font: 600 1.31rem/1.1 var(--font); letter-spacing: -.02em; white-space: nowrap; color: var(--text); }
 .site-header .brand { color: white; }
 .brand:hover { text-decoration: none; }
 /* The mark: a white shield with its tick cut out, on a teal tile (the favicon's drawing). */
-.logo-mark { flex: none; width: 32px; height: 32px; }
+.logo-mark { flex: none; width: 30px; height: 30px; }
 .logo-mark rect { fill: var(--logo); }
-.logo-mark path { fill: var(--ink-strong); }
+.logo-mark path { fill: var(--logo-shield); }
 .menu { display: none; }
 .menu > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; min-height: var(--control); font-weight: 600; }
 .menu > summary::-webkit-details-marker { display: none; }
