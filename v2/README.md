@@ -1285,6 +1285,20 @@ work without it.
   `python -m officesentry lockdown --off` lifts it from the server
   ([docs/if-someone-gets-in.md](docs/if-someone-gets-in.md)).
 <!-- /since -->
+<!-- since 2.10.0 -->
+- **Watching its own app.** The `own_app` collector reads, in each client, what
+  can sign in as Office Sentry's app and which sign-ins there were;
+  `own_app.py` decides what isn't ours. The worker notes the ID of each token
+  it gets (`token_ids.py`, the ID only), and Microsoft puts the same ID in the
+  sign-in log, so our own sign-ins and address are known without asking anyone.
+- **Download limits.** `web/download_limits.py` counts every file a signed-in
+  person downloads before it's made, asks them to confirm past 25 clients in an
+  hour and stops them past 300 files. `tests/test_download_limits.py` opens
+  every route, so a new download is counted, or named there with a reason.
+- **Replace every key.** `key_checklist.py` lists everything secret and how to
+  tell the old one is gone. `tests/test_key_checklist.py` fails when a new
+  encrypted column, token or key file has no step.
+<!-- /since -->
 - **Cookies** are `Secure`, `HttpOnly`, `SameSite=Lax` and use the `__Host-`
   prefix. Behind a reverse proxy, set `OFFICESENTRY_TRUSTED_PROXIES=1` so the
   real client IP and scheme are used.
