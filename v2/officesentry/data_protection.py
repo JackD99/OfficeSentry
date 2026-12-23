@@ -2,8 +2,9 @@
 kept from them, and what those rows mean.
 
 Microsoft documents the commands (Security & Compliance PowerShell, ``Get-DlpCompliancePolicy`` and the rest) but not
-what they answer with, and nothing here has been tried on a real client yet. So everything that knows Microsoft's
-field names is in the first half of this module (``dlp_policy`` to ``alert_rule``, one function per command), each
+what they answer with. A real tenant's alert rules have been read (December 2026), but that tenant had no data loss,
+labelling or retention rules, so those are still from the documentation. So everything that knows Microsoft's field
+names is in the first half of this module (``dlp_policy`` to ``alert_rule``, one function per command), each
 tolerating a value that is missing, a string instead of a list, or a name spelled in another case. When a live answer
 differs, that half is the only place to change. The second half reads the stored rows for the two reports that use
 them (Data protection, Ready for Copilot); ``collectors/data_protection.py`` does the asking.
@@ -25,6 +26,7 @@ from .snapshot import TenantSnapshot
 
 COLLECTOR = "data_protection"
 READ, WAITING, UNAVAILABLE, DENIED, FAILED = "read", "waiting", "unavailable", "denied", "failed"
+NOT_OFFERED = "not_offered"  # one part refused though the others were read: not a missing approval or role
 
 # Places, in the order the reports list them.
 EMAIL, SHAREPOINT, ONEDRIVE, TEAMS, DEVICES, COPILOT = "email", "sharepoint", "onedrive", "teams", "devices", "copilot"

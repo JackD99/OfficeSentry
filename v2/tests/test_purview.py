@@ -85,6 +85,15 @@ def test_a_command_is_sent_with_its_parameters_and_every_page_is_read():
 
 
 @responses.activate
+def test_a_next_page_at_the_regions_other_address_is_asked_for_at_its_own():
+    region = "https://gbr01b.ps.compliance.protection.outlook.com" + PATH
+    more = "https://gbr01b.admin.protection.outlook.com:446" + PATH + "?$skiptoken=2"
+    responses.post(URL, json={"value": [{"Name": "A"}], "@odata.nextLink": more})
+    responses.post(region + "?$skiptoken=2", json={"value": [{"Name": "B"}]})
+    assert client().invoke("Get-Label") == [{"Name": "A"}, {"Name": "B"}]
+
+
+@responses.activate
 def test_a_long_answer_is_cut_and_noted():
     for n in (1, 2, 3):
         responses.post(
@@ -117,7 +126,25 @@ def test_a_redirect_to_the_tenants_region_is_followed_with_the_token_and_remembe
     assert responses.calls[3].request.url == REGION + PATH
 
 
+@responses.activate
+def test_a_region_named_by_its_other_host_is_asked_at_its_own():
+    """What a real tenant answers. The host it names refuses an app, so the token never goes there."""
+    named = "https://gbr01b.admin.protection.outlook.com:446" + PATH
+    region = "https://gbr01b.ps.compliance.protection.outlook.com" + PATH
+    responses.post(URL, status=302, headers={"Location": named})
+    responses.post(region, json={"value": [{"Name": "A"}]})
+    c = client()
+    assert c.invoke("Get-Label") == c.invoke("Get-Label") == [{"Name": "A"}]
+    assert [call.request.url for call in responses.calls] == [URL, region, region]
+
+
 ELSEWHERE = [
+    "http://gbr01b.admin.protection.outlook.com" + PATH,
+    "https://admin.protection.outlook.com" + PATH,
+    "https://a.b.admin.protection.outlook.com" + PATH,
+    "https://gbr01b.admin.protection.outlook.com.evil.example" + PATH,
+    "https://evil.example/.admin.protection.outlook.com" + PATH,
+    "https://gbr01b.mail.protection.outlook.com" + PATH,
     "https://evil.example" + PATH,
     "http://ps.compliance.protection.outlook.com" + PATH,
     "https://ps.compliance.protection.outlook.com.evil.example" + PATH,
@@ -145,7 +172,7 @@ def test_a_redirect_anywhere_else_is_refused(location):
 @responses.activate
 def test_a_next_page_anywhere_else_is_refused(link):
     responses.post(URL, json={"value": [], "@odata.nextLink": link})
-    with pytest.raises((ValueError, PurviewError)):
+    with pytest.raises(PurviewError, match="address that isn't its own"):  # which fails this command, not the run
         client().invoke("Get-Label")
     assert len(responses.calls) == 1
 
@@ -220,6 +247,7 @@ def _collect(db, tenant_id, monkeypatch, graph, collect):
     """One run of a collector that only does ``collect``, in the connection check's place."""
     from officesentry.collectors import REGISTRY
 
+    responses.get("https://graph.microsoft.com/v1.0/organization", json={"value": []})
     key = "connection"
     monkeypatch.setitem(REGISTRY, key, type("Trial", (Collector,), {"key": key, "title": "Trial", "collect": collect}))
     store.enqueue_run(db, tenant_id, key)
@@ -260,3 +288,13 @@ def test_the_command_names_the_tenants_first_domain(db, two_tenants, monkeypatch
     responses.post(URL, json={"value": []})
     _collect(db, two_tenants[0], monkeypatch, _graph(), lambda self, ctx: ctx.purview.invoke("Get-Label"))
     assert responses.calls[0].request.headers["X-AnchorMailbox"] == "UPN:OAuthUser@alpha.onmicrosoft.com"
+
+
+@responses.activate
+def test_a_new_clients_first_domain_is_asked_for(db, two_tenants, monkeypatch):
+    """Its profile may not have been collected yet, and without the domain Purview answers every command with 500."""
+    domains = [{"name": "alpha.co.uk", "isInitial": False}, {"name": "alpha.onmicrosoft.com", "isInitial": True}]
+    responses.get("https://graph.microsoft.com/v1.0/organization", json={"value": [{"verifiedDomains": domains}]})
+    responses.post(URL, json={"value": []})
+    _collect(db, two_tenants[0], monkeypatch, _graph(), lambda self, ctx: ctx.purview.invoke("Get-Label"))
+    assert responses.calls[-1].request.headers["X-AnchorMailbox"] == "UPN:OAuthUser@alpha.onmicrosoft.com"

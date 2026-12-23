@@ -65,6 +65,7 @@ sys.exit(0)
 def server(cfg, monkeypatch, tmp_path):
     """An app folder with off-site backups set up, and the stand-in docker first on PATH."""
     monkeypatch.setenv("OFFICESENTRY_DATA_DIR", str(cfg.data_dir))
+    monkeypatch.setenv("PYTHONPATH", str(V2))  # the script runs elsewhere, where a package not installed isn't found
     app = tmp_path / "app" / "v2"
     app.mkdir(parents=True)
     (app / ".env.backup").write_text("RESTIC_REPOSITORY='s3:https://storage.example/officesentry'\n", encoding="utf-8")

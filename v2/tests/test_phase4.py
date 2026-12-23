@@ -90,7 +90,7 @@ def test_a_cut_exchange_answer_makes_the_run_partial_and_says_so(db, two_tenants
 @responses.activate
 def test_exchange_refuses_next_link_to_another_host():
     responses.post(URL, json={"value": [], "@odata.nextLink": "https://evil.example/adminapi/x"})
-    with pytest.raises(ValueError):
+    with pytest.raises(ExchangeError):
         client().invoke("Get-Mailbox")
 
 

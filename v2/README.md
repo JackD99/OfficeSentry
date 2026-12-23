@@ -822,8 +822,8 @@ Each report is listed under its area in the report menu, in menu order.
   switched on. Sites everyone can open (shared with everyone, or a public
   team), files and folders shared with everyone and whether Copilot finds
   them straight away or only for people who opened the link, sites with no
-  owner, whether labels and data loss rules keep anything out, and who
-  already has a Copilot licence. *Check first* is a guess from names
+  owner, whether labels and data loss rules keep anything out, and how many
+  people already have a Copilot licence. *Check first* is a guess from names
   ("payroll", "contract"): what's inside a file is never read. Needs no
   Copilot licence and no new permission; the labels and data loss rules come
   from *Data protection*, and say *Not known* without it.

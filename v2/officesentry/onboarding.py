@@ -750,8 +750,8 @@ CLIENT_WORDS: dict[str, str] = {
     "what a rule found.",
     "TeamsTelephoneNumber.Read.All": "Your Teams phone numbers, what kind each one is and who has it.",
     "CallRecord-PstnCalls.Read.All": "The log of Teams calls to and from outside phone numbers: who called, when, for "
-    "how long and what it cost. Added up by month as it's read, then thrown away. Never what was said, and never "
-    "calls or meetings inside Teams.",
+    "how long and what it cost. Added up by month as it's read, then thrown away. Totals for each person are kept, "
+    "for three months unless your provider changes it. Never what was said, and never calls or meetings inside Teams.",
 }
 NEVER_READS = (
     "Email, attachments, calendars or contacts.",

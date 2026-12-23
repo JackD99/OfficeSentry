@@ -164,7 +164,8 @@ def test_who_has_copilot_matches_the_copilot_report(db, two_tenants):
     seed_copilot(db, alpha)
     ready = _report(db, alpha)
     assert _tiles(ready)["Copilot licences"] == _tiles(_report(db, alpha, "copilot"))["Copilot licences"] > 0
-    assert len(_table(ready, "People with Copilot")) == _tiles(ready)["Copilot licences"]
+    # Who they are is another report's to show: not everyone who opens this one may open that.
+    assert not any("Copilot" in s.title or "Licence" in s.columns for s in ready.sections)
 
 
 @pytest.mark.parametrize(

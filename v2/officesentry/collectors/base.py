@@ -105,9 +105,12 @@ class RunContext:
         return self._purview
 
     def _first_domain(self) -> str:
-        """The domain the client's tenant was made with (contoso.onmicrosoft.com), from its last profile, or ""."""
+        """The domain the client's tenant was made with (contoso.onmicrosoft.com): from its last profile, or asked for
+        when there's none yet (a new client's first collection). Without it Purview answers 500 to every command."""
         run = store.latest_run(self.conn, self.tenant["id"], "tenant_profile")
-        for org in store.run_objects(self.conn, run["id"], "organization") if run else []:
+        orgs = store.run_objects(self.conn, run["id"], "organization") if run else []
+        orgs = orgs or self.graph.get("/organization", params={"$select": "verifiedDomains"}).get("value", [])
+        for org in orgs:
             for domain in org.get("verifiedDomains") or []:
                 if domain.get("isInitial") and isinstance(domain.get("name"), str):
                     return domain["name"]
