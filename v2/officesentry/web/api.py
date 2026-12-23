@@ -150,16 +150,15 @@ def problem(status: int, code: str, message: str, headers: dict | None = None) -
 
 def error_for(status: int, headers: dict | None = None) -> Response:
     """``problem`` for a status the app's own error handlers met on an API path."""
-    if status == 403 and _lacks_downloads():
+    view = current_app.view_functions.get(request.endpoint)
+    if status == 403 and lacks_downloads(view, (request.view_args or {}).get("tenant_id")):
         return problem(403, "no_download_access", NO_DOWNLOADS, headers)
     code, message = ERRORS.get(status, ("error", "That request couldn't be answered."))
     return problem(status, code, message, headers)
 
 
-def _lacks_downloads() -> bool:
-    """Whether this endpoint returns report data and the token's owner may not download files (here)."""
-    view = current_app.view_functions.get(request.endpoint)
-    tenant_id = (request.view_args or {}).get("tenant_id")
+def lacks_downloads(view, tenant_id: int | None = None) -> bool:
+    """Whether an endpoint returns report data and the token's owner may not download files (on this client)."""
     return "export" in getattr(view, "needs", ()) and not can("export", tenant_id)
 
 
