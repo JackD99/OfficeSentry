@@ -11,34 +11,36 @@ keys that decrypt its stored certificates and passwords in a second one
 - A Linux server or VM with [Docker](https://docs.docker.com/engine/install/)
   installed, with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
   number of clients and users (see [How much disk](#how-much-disk)); page
-  times hardly do ([How fast](#how-fast)).
+  times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
 - A domain name for the portal, such as `sentry.yourmsp.com`, with its DNS
   pointing at the server, if you want the built-in HTTPS.
 
 ### How much disk
 
-Measured with `scripts/scale_data.py`: 200 clients of about 110
-accounts each, after two years of nightly collection with the default *Data
-retention* settings.
+Measured on fictional data after a year of nightly collection, with the default
+*Data retention* settings:
 
-| Clients | Database | One nightly backup | Disk to plan for |
-|---|---|---|---|
-| 50 | about 1 GB | about 0.3 GB | 20 GB |
-| 200 | 4.0 GB | 1.2 GB (under 2 minutes) | 40 GB |
-| 500 | about 10 GB | about 3 GB | 80 GB |
+| Clients | Accounts in all | Database | Sign-in history | One nightly backup | Disk to plan for |
+|---|---|---|---|---|---|
+| 25 | 2,800 | 0.5 GB | about 0.3 GB | 0.2 GB | 20 GB |
+| 100 | 19,000 | 3.9 GB | 1.6 GB | about 2 GB | 60 GB |
+| 250 | 84,000 | 12 GB | 7.5 GB | 6.5 GB (6 minutes) | 150 GB |
 
-The 50 and 500 rows are scaled from the 200-client measurement. A client with
-twice the accounts takes about twice the room. "Disk to plan for" covers the
-operating system and Docker, the database, 14 nightly backups (what the
-[nightly backup](#backups) keeps) and the room a backup needs while it's being
-made (about the database's size again). Of the
-4.0 GB, collected data is 0.8 GB (stored compressed); the rest is run history
-and trend figures, which grow by about 0.7 MB per client a month.
+The number of accounts matters more than the number of clients: use the row
+nearest your total. The figures with "about" are worked out from the other
+rows. "Disk to plan for" covers the operating system and Docker, the database,
+the sign-in history and its own compressed copy, the 7 nightly backups the
+[worker keeps](#backups), the room a backup needs while it's being made (about
+one and a half times the database's size), and some room to grow. If you keep
+more backups, add one backup's size for each.
 
-Before collected data was compressed the same database was 13.8 GB, and each
-backup about 14 GB. An existing install compresses its older data a few
-seconds a minute in the background after updating; the file then stops
-growing for a long while but doesn't shrink by itself. To get the space back
+Run history and trend figures are kept for good and grow by about 1.5 MB per
+client a month, and the sign-in history grows with the number of sign-ins.
+
+Early versions stored collected data uncompressed. An install that began on
+one compresses its older data a few seconds a minute in the background after
+updating; the file then stops growing for a long while but doesn't shrink by
+itself. To get the space back
 at once, run this at a quiet time (it pauses collections while it runs; on a
 large database expect several minutes):
 
@@ -50,42 +52,50 @@ docker compose start worker
 
 ### How fast
 
-Measured with `scripts/timings.py` on the same 200-client database (90 nights of history, 1.5 GB,
-every client with open findings and on a month-end plan), on 4 cores with nothing else running.
-"Normal" is what people get on an ordinary day, after the worker's nightly work; "first" is a page
-nobody has opened since an upgrade or a restore, when the portal builds what the worker hasn't yet.
+Measured on the same installs, on 4 cores with nothing else running. "Normal" is what people get on
+an ordinary day, after the worker's nightly work; "first" is a page nobody has opened since an
+upgrade or a restore, when the portal builds what the worker hasn't yet.
 
-| Page, at 200 clients | Normal | First |
-|---|---|---|
-| Dashboard | 0.6 s | 3.9 s |
-| Today | 0.5 s | 0.4 s |
-| Accounts | 0.5 s | 6 s |
-| Clients: monthly review | 0.1 s | 0.1 s |
-| Clients: checks | 0.3 s | 2 s |
-| Clients: insurance evidence | 0.05 s | 4 s |
-| Clients: another report | 0.05 s | 0.6 to 1 s |
-| Clients: every row of a report | 0.9 s | 0.7 s |
-| What changed, every client | 0.2 s | 25 s |
-| Projects | 0.1 s | 0.2 s |
-| Coming up | 0.3 s | 0.5 s |
-| Month-end queue | 0.05 s | 0.1 s |
-| Search for a name | 0.15 s | 0.9 s |
-| Search for an IP address | 0.35 s | 0.8 s |
-| A client's own pages (overview, findings, changes, reports, a person) | 0.01 to 0.2 s | 0.03 to 0.3 s |
-| PDF downloads (a client's review, every client's changes, a rollup) | 1.7 to 4.6 s | |
-| XLSX and CSV downloads | 0.05 to 0.9 s | |
+| Page | 25 clients, normal | 25, first | 100 clients, normal | 100, first | 250 clients, normal |
+|---|---|---|---|---|---|
+| Dashboard | 0.2 s | 1.4 s | 0.7 s | 7 s | 1.9 s |
+| Today | 0.3 s | 0.3 s | 0.9 s | 0.8 s | 2.2 s |
+| Accounts | 0.1 s | 2.5 s | 0.5 s | 11 s | 2.2 s |
+| Clients: checks | 0.05 s | 0.6 s | 0.2 s | 4 s | 0.5 s |
+| Clients: insurance evidence | 0.05 s | 1.4 s | 0.2 s | 7 s | 0.4 s |
+| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.3 s | 0.3 s |
+| Clients: every row of a report | 0.3 s | 0.3 s | 1.2 s | 1.5 s | 5 s |
+| What changed, every client | 0.5 s | 11 s | 4 s | 90 s | 10 s |
+| Projects | 0.05 s | 0.05 s | 0.1 s | 0.2 s | 0.3 s |
+| Coming up | 0.2 s | 0.2 s | 0.8 s | 0.8 s | 2.3 s |
+| Month-end queue | 0.1 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s |
+| Search for a name or an IP address | 0.1 to 0.2 s | 0.2 s | 0.9 s | 1 s | 0.6 s |
 
-| Worker job, at 200 clients | Time |
+After an upgrade at 250 clients, give the worker about 20 minutes before opening What changed: until
+it has rebuilt every client, the page can take more than 5 minutes.
+
+A client's own pages depend on that client's size, not on how many clients there are:
+
+| One client | About 100 accounts | 2,000 accounts | 6,000 accounts |
+|---|---|---|---|
+| Overview | 0.1 s | 0.7 s | 2.7 s |
+| Findings | 0.1 s | 1.6 s | 5 s |
+| What changed | 0.8 s | 8 s | 27 s |
+| What changed PDF | 5 s | 33 s | 54 s |
+| Findings PDF | 6 s | 6 s | 9 s |
+| Monthly review PDF | 2.4 s | 6 s | 6 s |
+
+A PDF's time and memory are in the rendering, which is why PDFs keep 500 rows of a table
+and say how many there are. The spreadsheet has every row.
+
+| Worker job, at 250 clients | Time |
 |---|---|
-| Rebuild of every precomputed row (after each night's collection, and once a day) | 91 s in all, about half a second a client |
-| Findings sync, every client | 3 s |
-| Retention pass | 2 s |
-| Compressed backup (1.5 GB database, 0.77 GB on disk) | 47 s |
+| Rebuild of every precomputed row (after each night's collection, and once a day) | 18 minutes in all: 1 to 2 s for most clients, 65 s for one with 6,000 accounts |
+| Retention pass | 8 s |
+| Compressed backup | 6 minutes |
 
-Pages that show every client read rows the worker keeps up to date, so their time hardly grows with
-the number of clients; a PDF's time is the rendering, which is why PDFs keep the first 2,000 rows of
-a table. How long the night's collection takes depends on Microsoft's rate limits and each tenant's
-size, not on the server: see `OFFICESENTRY_WORKER_CONCURRENCY` below.
+How long the night's collection takes depends on Microsoft's rate limits and each client's size, not
+on the server: see `OFFICESENTRY_WORKER_CONCURRENCY` below.
 
 **The night's collection** is set by how fast Microsoft answers, its limits and the size of each
 client. In a simulated night for 200 small clients (`scripts/month_end_dry_run.py`, with Microsoft's
@@ -447,7 +457,7 @@ docker compose exec web python -m officesentry backup
 
 That writes to `/data/backups` inside the volume and keeps the last 7
 (`--keep 14` keeps more). Each copy is checked, then compressed
-(`officesentry-<time>.db.gz`, about a third of the database's size). While
+(`officesentry-<time>.db.gz`, a third to a half of the database's size). While
 it's being made, the uncompressed copy needs room next to it: the backup
 stops with a plain message if the disk is short of about one and a half
 times the database's size.
@@ -541,8 +551,9 @@ one a month for a year. Only the backups folder goes: never the live
 database, and never `secrets.json`, which lives in its own volume.
 
 Costs are small: each night sends only what's new, the night's compressed
-copy (see [How much disk](#how-much-disk)). With 200 clients the copies kept
-come to about 40 GB, well under a dollar a month at B2's published price.
+copy (see [How much disk](#how-much-disk)). With 100 clients and
+19,000 accounts the copies kept come to about 70 GB, or about 50 cents a month
+at B2's published price in December 2026.
 
 To set it up:
 
