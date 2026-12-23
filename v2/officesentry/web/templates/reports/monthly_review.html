@@ -41,11 +41,20 @@
 {% block toolbar %}
   <a class="back" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}">&larr; {{ report.tenant.name }}</a>
   <span class="spacer"></span>
-  {% if review_href is defined and review_href %}<a class="button" href="{{ review_href }}" title="Commentary, recommendations and notes for this month">Review and annotate</a>{% endif %}
-  <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}"><span class="wide">Download </span>PDF</a>
-  <a class="button" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id, appendix=0) }}" title="The two summary pages without the appendix">Summary<span class="wide"> PDF</span></a>
-  <a class="button" href="{{ url_for('reports.tenant_report_xlsx', tenant_id=report.tenant.id) }}"><span class="wide">Download </span>XLSX</a>
-  <a class="button" href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}" title="Every finding, one row per affected account"><span class="wide">Findings </span>CSV</a>
+  <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}">Download PDF</a>
+  <details class="more-formats">
+    <summary class="button">More formats</summary>
+    <div class="formats">
+      <a href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id, appendix=0) }}"><strong>Summary PDF</strong> The two summary pages, without the detail</a>
+      <a href="{{ url_for('reports.tenant_report_xlsx', tenant_id=report.tenant.id) }}"><strong>XLSX</strong> The whole review as a workbook</a>
+      <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>Findings CSV</strong> Every finding, one row per affected account</a>
+    </div>
+  </details>
+{% endblock %}
+{#- For whoever writes this month's commentary (reporting.py gives the address to them alone), apart from what the
+    client gets too. -#}
+{% block staff_bar %}
+{% if review_href is defined and review_href %}<div class="staff-bar"><span class="who">Staff only</span><a href="{{ review_href }}">Review and annotate</a><span class="what">Commentary, recommendations and notes for this month</span></div>{% endif %}
 {% endblock %}
 {% block cover_meta %}
   {{ ui.meta('Prepared by', brand.display_name) }}
