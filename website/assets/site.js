@@ -10,22 +10,6 @@
     fitDocsMenu();
     narrow.addEventListener('change', fitDocsMenu);
   }
-  // The extract and the original PDF work without JavaScript.
-  var preview = document.querySelector('.paper-nav');
-  if (preview) {
-    var choices = preview.querySelectorAll('button');
-    preview.hidden = false;
-    choices.forEach(function (choice) {
-      choice.addEventListener('click', function () {
-        choices.forEach(function (button) {
-          var active = choice === button;
-          button.setAttribute('aria-pressed', String(active));
-          document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
-        });
-      });
-    });
-  }
-
   // Use the same responsive picture in the viewer. A normal link still
   // supports opening the original screenshot in a new tab.
   var product = document.querySelector('.product a');

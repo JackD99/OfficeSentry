@@ -682,6 +682,27 @@ def example_title(name: str) -> str:
     return title[0].upper() + title[1:]
 
 
+def example() -> dict:
+    """The finding and figures the front page shows, which v2/scripts/website_example.py writes from the demo's
+    data whenever the example reports are made, so the page, the PDFs and the public demo agree."""
+    text = (HERE / "example.json").read_text(encoding="utf-8")
+    shown = json.loads(text.replace("'", "’").replace("Microsoft 365", "Microsoft\u00a0365"))
+    finding = shown["finding"]
+    return {
+        **shown,
+        "date": long_date(shown["date"]),
+        "finding": {**finding, "since": long_date(finding["since"])},
+        # The clients with the most severe findings first, as the page asks who needs attention first
+        "clients": sorted(shown["clients"], key=lambda c: c["open"], reverse=True),
+    }
+
+
+def long_date(day: str) -> str:
+    """ "2026-12-23" as "23 December 2026"."""
+    year, month, date = day.split("-")
+    return f"{int(date)} {_MONTHS[int(month) - 1]} {year}"
+
+
 _MONTHS = "January February March April May June July August September October November December".split()
 
 
@@ -698,12 +719,12 @@ def whats_new(releases: Releases) -> dict | None:
         if not release["items"] or not releases.shown(wanted):
             continue
         when = releases.dates[wanted]
-        dated = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", when)
+        dated = re.fullmatch(r"\d{4}-\d{2}-\d{2}", when)
         return {
             **release,
             "short": wanted.removesuffix(".0"),  # "2.3" reads better than "2.3.0" in a heading
             "released": bool(dated),
-            "date": f"{int(dated[3])} {_MONTHS[int(dated[2]) - 1]} {dated[1]}" if dated else "",
+            "date": long_date(when) if dated else "",
             # The version's heading on the changelog page, with GitHub's anchor as render() gives it
             "href": f"/docs/changelog/#{github_slug(f'{wanted} - {when}')}",
         }
@@ -819,7 +840,8 @@ def build() -> Path:
     page(
         "home.html",
         "index.html",
-        examples=examples(),
+        examples={e["file"]: e for e in examples()},
+        example=example(),
         whats_new=whats_new(releases),
         structured_data=home_data(cfg, releases.newest()),
     )
