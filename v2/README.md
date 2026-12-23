@@ -1226,7 +1226,7 @@ the insurance questionnaire answers, this month's commentary, headings, your own
 page break), set it up in its panel (which severities, how many rows, the heading), put two blocks side
 by side, and watch the preview on a real client update as you go. The preview is drawn at the printed
 page's width, so it lays out as the PDF does; click a block in it to change that block, and Undo (Ctrl+Z)
-takes back any change. Moving or removing a block also shows an *Undo* right beside the message, and an open
+takes back any change. Moving or removing a block also says so where it happened, with *Undo* beside it, and an open
 block's *Position* moves it straight to a place in a long report without dragging. The cover is a page of its own, or a band on page one for a short report. Start
 from an executive summary, a full security review, a licensing review, a quarterly review (three months
 of Secure Score and findings, what was fixed, the projects on the table and where each stands, licence

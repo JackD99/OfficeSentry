@@ -79,7 +79,7 @@ def _order(stored):
 
 
 def _shown(page):
-    return "".join(c.get_attribute("data-id") for c in page.locator("#layout-list > li").all())
+    return "".join(c.get_attribute("data-id") for c in page.locator("#layout-list > li.layout-card").all())
 
 
 def _pick_up(page, block):
@@ -205,7 +205,7 @@ def test_dragging_in_a_blocks_settings_selects_text(editor):
 FOCUS = """() => { const a = document.activeElement, li = a.closest('.layout-card');
   return [li ? li.dataset.id : a.id, a.dataset.act || (a.className === 'layout-open' ? 'title' : '')]; }"""
 # How many cards say they're open when they aren't, or the other way round.
-EXPANDED = """() => [...document.querySelectorAll('#layout-list > li')].filter(li => {
+EXPANDED = """() => [...document.querySelectorAll('#layout-list > li.layout-card')].filter(li => {
   const says = li.querySelector('.layout-open').getAttribute('aria-expanded') === 'true';
   return says !== !!li.querySelector('.layout-settings'); }).length"""
 
@@ -301,18 +301,20 @@ def test_undo_sits_beside_what_just_happened(editor):
     """Moving or removing a block says so with an Undo right there; anything else said takes it away again."""
     opened, stored = editor
     page = opened([_text(n) for n in "ABCD"])
-    status, undo = page.locator("#designer-status"), page.locator("#undo-this")
-    expect(undo).to_be_hidden()
+    status, undo = page.locator("#designer-status"), page.locator(".layout-just button")
+    expect(undo).to_have_count(0)
     page.click('[data-id="a"] [data-act="down"]')
+    expect(page.locator('[data-id="a"] .layout-just')).to_have_text("Moved to 2 of 4. Undo")
     expect(status).to_have_text("Saved. Moved to position 2 of 4.")
     undo.click()
     assert _shown(page) == "abcd"
     assert page.evaluate(FOCUS)[0] == "a"
-    expect(undo).to_be_hidden()
+    expect(undo).to_have_count(0)
     _saved(page)
     assert _order(stored) == "abcd"
 
     page.click('[data-id="c"] [data-act="close"]')
+    expect(page.locator("#layout-list > li").nth(2)).to_have_text("Removed Text. Undo")  # where it was
     expect(status).to_have_text("Saved. Removed Text.")
     undo.click()
     _saved(page)

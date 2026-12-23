@@ -286,3 +286,13 @@ details.lib-area { scroll-margin-top: 4.5rem; }
 .kv-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
 .kv-lines dt { color: var(--muted); }
 .kv-lines dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The report editor: what just happened to a block, where it happened, with its Undo. */
+.layout-just { margin: 0; padding: 0 var(--space-3) var(--space-2) 38px; font-size: var(--fs-sm); color: var(--muted); }
+li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-style: none; }
+.layout-just button.link { min-height: 24px; }
+@media (max-width: 760px) {
+  p.layout-just { padding-left: var(--space-3); }
+  .designer-foot .designer-save { flex: 1 1 auto; max-width: 100%; } /* a sentence takes a line of its own */
+  .layout-just button.link { min-height: 36px; padding: 0 var(--space-2); }
+}
