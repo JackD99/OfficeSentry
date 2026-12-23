@@ -33,6 +33,7 @@ from . import (  # noqa: F401
     message_revisions,
     mobile_devices,
     pim_activations,
+    quarantine,
     risky_users,
     security_alerts,
     service_health,

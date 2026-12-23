@@ -519,6 +519,15 @@ EXCHANGE: tuple[Endpoint, ...] = tuple(
         fallback="Undocumented InvokeCommand endpoint; the top spam and phishing recipients are left out without it",
     ),
     Endpoint(
+        "Get-QuarantineMessage",
+        ("beta",),
+        "Exchange.ManageAsApp and Global Reader",
+        ("exchange",),
+        api="exchange",
+        fallback="Lists at most 30 days, 1,000 messages a page; without it the Quarantine report says why and "
+        "Mail flow by domain still counts quarantined mail",
+    ),
+    Endpoint(
         "Get-AdminAuditLogConfig",
         ("beta",),
         "Exchange.ManageAsApp and Global Reader",

@@ -581,6 +581,13 @@ Each report is listed under its area in the report menu, in menu order.
   addresses). Domains where more than 5% of mail fails are flagged. Also
   Microsoft's top 20 spam and phishing recipients for the last 30 days
   (`Get-MailTrafficSummaryReport`).
+<!-- since 2.8.0 -->
+- *Quarantine and threats*: mail Microsoft quarantined in the last 30 days by
+  kind (phishing, malware, spam, bulk, mail flow rules), the people sent the
+  most phishing and malware, messages people asked to have released that
+  nobody has answered, and phishing or malware that was released
+  (`Get-QuarantineMessage`; subjects are never kept).
+<!-- /since -->
 - *Mailbox holds and archiving*: which mailboxes are on litigation hold or
   have an online archive, leavers' mailboxes (blocked or converted) that
   aren't on hold, and large mailboxes without an archive that are close to

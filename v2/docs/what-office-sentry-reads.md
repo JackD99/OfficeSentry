@@ -89,6 +89,16 @@ Office Sentry is built so that it can't change anything in your tenant.
   whether your Microsoft 365 audit log is recording; Office Sentry keeps only
   that yes or no.
 
+<!-- since 2.8.0 -->
+  `Get-QuarantineMessage` is on the list too. It returns the mail Microsoft held
+  back in the last 30 days. Office Sentry keeps counts from it: how many messages
+  of each kind (phishing, malware, spam and so on) each person was sent per day.
+  For a message someone asked to have released, and for phishing or malware that
+  was released, it also keeps who sent it, who it was to, the policy that held
+  it, when it arrived and when it's deleted. It never keeps a subject, and it
+  can't open, release or delete a quarantined message.
+<!-- /since -->
+
 The only things Office Sentry ever creates or changes are its own apps, all
 registered in your **MSP's** tenant:
 
