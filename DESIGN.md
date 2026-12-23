@@ -58,7 +58,7 @@ Rules:
   dots and chart segments.
 - Every text colour meets 4.5:1 on `--bg`, `--surface`, `--surface-2` and `--sunken` in both themes
   (`v2/tests/test_ux_fixes.py` measures them). A new text colour gets measured the same way.
-- Dark mode follows the device unless the person chose Light or Dark on their Account page
+- Dark mode follows the device unless the person chose Light or Dark on their My account page
   (`data-theme` on `<html>`). PDFs and print pages always set `<html data-theme="light">`.
 - `reports/charts.py` writes the light chart and severity colours into the SVG for PDFs; change both
   together (`test_styleguide.py` checks they match).
@@ -74,7 +74,7 @@ reports have their own type sizes and layout in `report.css`, which uses only `-
 
 ### Colour themes
 
-Staff can pick a colour for their own screen on the Account page: Harbour (the default), Ink, bottle green, navy,
+Staff can pick a colour for their own screen on the My account page: Harbour (the default), Ink, bottle green, navy,
 claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff choose Compact
 (sidebar and full table) or Modern (top navigation and client comparison) on the same Appearance card.
 The saved layout follows the person across devices. Until they save, an existing browser choice still works.
