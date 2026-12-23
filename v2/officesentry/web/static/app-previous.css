@@ -29,7 +29,7 @@ td.num { white-space: nowrap; }
 /* Compact uses a side menu and a denser type scale. */
 :root {
   --sidebar-w: 232px; --sidebar-w-folded: 64px;
-  --fs-sm: .8125rem; --fs-base: .875rem; --fs-md: .9375rem;
+  --fs-sm: .8125rem; --fs-base: .875rem; --fs-table: .875rem; --fs-md: .9375rem;
   --fs-xl: 1.25rem; --fs-2xl: 1.5rem; --fs-figure: 1.5rem;
 }
 /* The menu is --sidebar-w wide; folded (.menu-folded on <html>, app.js) it keeps only its icons. */
@@ -123,7 +123,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 /* Headline figures (DESIGN.md): one panel of equal boxes, a label, the figure, then the change or a short
    note. Each tile draws its left and top border a pixel outside itself, and the panel clips them at its edge,
    so only the lines between tiles show however many fit a row. */
-.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+/* Headline figures sit on the page itself, split by thin lines: they're read, not worked in, so they get no box. The
+   first lines up with the page's edge. */
+.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 0 0 var(--space-4) calc(-1 * var(--space-3-5)); overflow: hidden; }
 .tile { display: block; min-width: 0; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; }
@@ -136,9 +138,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 .delta.better { color: var(--ok); } .delta.worse { color: var(--bad); } .delta.flat { color: var(--muted); }
 
 /* -- Tables ---------------------------------------------------------------- */
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 7px var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
-th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-table); }
+th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); background: var(--surface); white-space: nowrap; }
 /* Column headings: small, plain and grey on a light band, with a firmer line under them. */
 thead th { border-bottom-color: var(--border-strong); line-height: 1.35; vertical-align: bottom; }
 td { font-variant-numeric: tabular-nums; }
@@ -459,7 +461,7 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 label .hint { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-sm); margin-top: 5px; }
 a.strong { font-weight: 600; color: var(--text); }
 a.strong:hover { color: var(--accent); }
-.card.flush > .toolbar { padding: var(--space-2-5) var(--space-5); margin: 0; border-bottom: 1px solid var(--border); }
+.card.flush > .toolbar { padding: var(--space-2-5) var(--space-5); margin: 0; }
 .card-head h2 { display: flex; align-items: baseline; gap: var(--space-2); }
 .card-head h2 > :is(.icon, svg) { align-self: center; }
 .card.setup { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -481,7 +483,7 @@ a.strong:hover { color: var(--accent); }
 .chg-resolved { background: var(--ok-soft); color: var(--ok); }
 .chg-changed { background: var(--accent-soft); color: var(--accent); }
 .report-link .title .icon { color: var(--decor); transition: transform .15s; }
-.report-link:hover .title .icon { color: var(--accent); transform: translateX(2px); }
+.report-link:hover .title .icon { color: var(--accent); }
 .data-line { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 span.strong, .strong { font-weight: 600; }
 td > .sub, td > span.sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
@@ -628,7 +630,7 @@ ul.ticks li { margin: 3px 0; }
 .paste-text { flex: 1; min-width: 0; margin: 0; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .paste .copy { flex: none; }
 .paste .copy.copied, .copy-bar button.copied { color: var(--ok); }
-mark.blank { background: var(--warn-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
+mark.blank { background: var(--warn-soft); color: var(--text); border-radius: var(--radius-xs); padding: 0 2px; }
 .qa.needs-input .paste { border-style: dashed; }
 .answer-main .still { display: flex; gap: var(--space-1-5); align-items: baseline; color: var(--text-2); }
 .answer-main .still .icon { width: 14px; height: 14px; flex: none; color: var(--warn); align-self: center; }
@@ -732,8 +734,8 @@ svg.brand-preview { display: block; width: 100%; height: auto; margin: var(--spa
 .auth-card .brand .logo-chip { padding: var(--space-2) var(--space-3); box-shadow: 0 0 0 1px var(--border); }
 .auth-card .brand .logo-chip img { max-height: 48px; max-width: 260px; }
 .mobile-bar .brand .logo-chip img { max-height: 24px; max-width: 150px; }
-/* Harbour's menu is navy in light mode too, so the MSP logo stays on a white plate. */
-:root:not([data-accent]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: #fff; padding: 4px 8px; }
+/* Harbour's menu is white in light mode, so a logo needs no plate; in the dark it keeps one. */
+:root:not([data-accent]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: none; padding: 0; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-accent]):not([data-theme="light"]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: #fff; padding: 5px 8px; }
 }
@@ -872,7 +874,7 @@ svg.chart .limit { stroke: var(--muted); }
 .toolbar-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 /* The sort mark follows the heading's last word, so a heading on two lines keeps it at its end. */
 th button.sort { all: unset; cursor: pointer; }
-th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 th button.sort::after { content: "↕"; margin-left: var(--space-1); color: var(--faint); font-size: .7rem; visibility: hidden; }
 th:hover button.sort::after, th button.sort:focus-visible::after { visibility: visible; }
 th[aria-sort="ascending"] button.sort::after { content: "↑"; color: var(--text); visibility: visible; }
@@ -1042,7 +1044,7 @@ a.tile.link:hover { background: var(--surface-2); }
 a.tile.link:focus-visible { outline-offset: -3px; }
 a.tile.link .label { display: flex; align-items: center; gap: var(--space-1-5); }
 a.tile.link .go { margin-left: auto; flex: none; width: 14px; height: 14px; color: var(--decor); opacity: 0; transition: opacity .15s, transform .15s; }
-a.tile.link:hover .go { opacity: 1; color: var(--accent); transform: translateX(2px); }
+a.tile.link:hover .go { opacity: 1; color: var(--accent); }
 /* An empty table is one line, not a whole card */
 .card.empty-section { display: flex; align-items: baseline; gap: var(--space-1-5) var(--space-4); flex-wrap: wrap; padding: var(--space-3) var(--space-5); }
 .card.empty-section h2 { margin: 0; font-size: var(--fs-md); color: var(--text-2); }
@@ -1194,7 +1196,6 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
   .table-scroll td:first-child, .table-scroll :is(thead, tfoot) th:first-child, .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
   .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { left: 5.5rem; }
   .table-scroll thead th:first-child, .table-scroll thead .flagcol + th { z-index: 3; }
-  .table-scroll :is(thead, tfoot) th:first-child, .table-scroll thead .flagcol + th { background: var(--surface-2); }
   .table-scroll tbody tr:hover td:first-child, .table-scroll tbody tr:hover .flagcol + td { background: var(--surface-2); }
   .table-scroll tbody tr.row-cursor td:first-child, .table-scroll tbody tr.row-cursor .flagcol + td { background: var(--accent-soft); }
   .table-scroll.scrolled :is(td, th):first-child:not(.flagcol)::after, .table-scroll.scrolled .flagcol + :is(td, th)::after {
@@ -1261,7 +1262,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .lib-main:hover { text-decoration: none; }
 .lib-main .title { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 600; }
 .lib-main .go { width: 15px; height: 15px; color: var(--decor); transition: transform .15s, color .15s; }
-.lib-card:hover .lib-main .go { color: var(--accent); transform: translateX(2px); }
+.lib-card:hover .lib-main .go { color: var(--accent); }
 .lib-main .desc { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .lib-across { display: inline-flex; align-items: center; gap: var(--space-1-5); margin: 0 var(--space-3-5) var(--space-2-5); align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 .lib-across:hover { color: var(--accent); text-decoration: none; }
@@ -1467,7 +1468,7 @@ tfoot .total-row th, tfoot .total-row td { border-top: 2px solid var(--border-st
 tfoot .total-row th { text-align: left; }
 /* Positioned so the square's hidden label (.sr-only) stays inside it: otherwise the label sits where the
    table put it, past the matrix's scroll box, and the whole page scrolls sideways. */
-.chk { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--border-strong); vertical-align: -1px; flex: none; }
+.chk { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-xs); background: var(--sunken); border: 1px solid var(--border-strong); vertical-align: -1px; flex: none; }
 .chk.pass { background: var(--ok); border-color: var(--ok); }
 .chk.fail { background: var(--bad); border-color: var(--bad); }
 .chk.fail.critical { background: var(--sev-critical); border-color: var(--sev-critical); }
@@ -1494,10 +1495,10 @@ a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-off
 }
 /* -- Tenant tabs, their second row, and accessibility -----------------------
    Seven tenant tabs; Reports and Settings list their pages in .tab-pages. */
-.tab-pages { display: flex; gap: var(--space-1); flex-wrap: wrap; margin: -6px 0 var(--space-4); }
-.tab-pages a { padding: 2px 10px; border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; border: 1px solid var(--border); background: var(--surface); }
-.tab-pages a:hover { text-decoration: none; color: var(--text); border-color: var(--border-strong); }
-.tab-pages a.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.tab-pages { display: flex; gap: var(--space-1); flex-wrap: wrap; margin: -6px 0 var(--space-4) calc(-1 * var(--space-2-5)); }
+.tab-pages a { padding: 2px 10px; border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; }
+.tab-pages a:hover { text-decoration: none; color: var(--text); background: var(--sunken); }
+.tab-pages a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 @media (max-width: 640px) {
   /* Tab bars wrap onto a second line instead of scrolling sideways. */
   .tabs { flex-wrap: wrap; overflow: visible; padding-right: 0; -webkit-mask-image: none; mask-image: none; }
@@ -2156,10 +2157,10 @@ tbody tr:hover + tr.row-note > td, tbody tr.row-note:hover > td { background: va
 }
 /* A table's own introduction reads as a caption, and the links to a report's tables look like what they do. */
 .card.flush.table-card > .intro { font-size: var(--fs-sm); max-width: 120ch; }
-.report-main > .jump { gap: var(--space-2); }
-.report-main > .jump a { padding: var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2); }
-.report-main > .jump a:hover { border-color: var(--border-strong); color: var(--text); text-decoration: none; }
-.report-main > .jump a.active { border-color: var(--accent); color: var(--accent); }
+.report-main > .jump { gap: var(--space-1); margin-left: calc(-1 * var(--space-2-5)); }
+.report-main > .jump a { padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-sm); font-size: var(--fs-sm); font-weight: 500; color: var(--accent); }
+.report-main > .jump a:hover { background: var(--sunken); text-decoration: none; }
+.report-main > .jump a.active { background: var(--accent-soft); font-weight: 600; }
 /* Settings → Updates: an update's steps (Get started's list, with failed and skipped steps), the release notes
    and the button under them. */
 .setup-steps > li.failed::before { content: "!"; background: var(--bad-soft); color: var(--bad); }
