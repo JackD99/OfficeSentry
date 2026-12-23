@@ -565,6 +565,10 @@ def _nothing_twice(conn) -> None:
             (said, utcnow()),
         )
     conn.execute("UPDATE main.runs SET retry_at = NULL")
+    # What followed the copy's last collections was done, and its alerts sent, after the copy was made.
+    conn.execute("UPDATE main.runs SET follow_up = 0, lease_until = NULL WHERE follow_up > 0")
+    conn.execute("DELETE FROM main.finding_alerts")
+    conn.execute("DELETE FROM main.once")
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
     # A report that went out since the copy was made isn't due again.
@@ -670,8 +674,8 @@ def _no_id_twice(conn) -> None:
 
 def regained(copy, live) -> list[dict]:
     """Accounts that will see a client, may do something on one, or see more of their own organisation's portal, that
-    they can't today. Asks the code that decides it on both databases. Clients that only the copy has aren't counted:
-    nobody could see them today."""
+    they can't today. Asks the code that decides it on both databases. Clients that only the copy has aren't counted
+    (``came_back`` has those): nobody could see them today."""
     from . import permissions, roles
     from .web.access import tenant_ids
 
@@ -708,6 +712,23 @@ def regained(copy, live) -> list[dict]:
                 }
             )
     return found
+
+
+def came_back(copy, live) -> list[dict]:
+    """The clients only the copy has, each with the accounts that see it there without seeing every client."""
+    from .web.access import tenant_ids
+
+    today = {r["id"] for r in live.execute("SELECT id FROM tenants")}
+    back = {
+        r["id"]: {"client": r["name"], "people": []}
+        for r in copy.execute("SELECT id, name FROM tenants ORDER BY name COLLATE NOCASE")
+        if r["id"] not in today
+    }
+    if back:
+        for user in copy.execute("SELECT * FROM users WHERE disabled = 0 ORDER BY username COLLATE NOCASE").fetchall():
+            for t in back.keys() & (tenant_ids(copy, user) or set()):
+                back[t]["people"].append(user["username"])
+    return list(back.values())
 
 
 def _may_more(now, before, clients: set[int]) -> tuple[set[str], set[int]]:

@@ -22,7 +22,7 @@ from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .identity_reports import Money, _day
 from .monthly_review import setting
 from .registry import report
-from .usage_reports import _load, _office_licensed, _product, _share
+from .usage_reports import _load, _product, _share
 
 NEW_DAYS = 14  # a Copilot licence given this recently isn't called unused yet
 NEXT_PEOPLE = 25  # how many people "Who could use Copilot next" lists
@@ -367,7 +367,7 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
         user = users.get(upn)
         if id(r) in held or upn in blocked or (user and user.get("userType") == "Guest"):
             continue
-        if not usage.any_activity(r) or not _office_licensed(r):
+        if not usage.any_activity(r) or not usage.office_licensed(r):
             continue
         teams = r.get("teamsCounts") if isinstance(r.get("teamsCounts"), dict) else {}
         email = r.get("email") if isinstance(r.get("email"), dict) else {}

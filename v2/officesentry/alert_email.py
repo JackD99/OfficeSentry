@@ -56,22 +56,9 @@ def send(conn, alerting: alerts.Alerting, message: alerts.Message, s: dict) -> b
         inline=inline,
         text="\n".join([message.title, "", message.text, "", *lines, "", message.link]),
     )
-    try:
-        used, error = mailer.send(conn, alerting.vault, email), None
-    except mailer.MailError as exc:
-        used, error = None, str(exc)
-    delivery.record(
-        conn,
-        kind="alert",
-        email=email,
-        subject=title,
-        error=error,
-        transport=used,
-        trigger="schedule",
-        user=None,
-        tenant_id=message.tenant["id"] if message.tenant and message.tenant.get("id") else None,
-    )
-    if error:
+    tenant_id = message.tenant["id"] if message.tenant and message.tenant.get("id") else None
+    key = message.step(f"{NAME}:sent")  # apart from the destination's own, which deliver settles afterwards
+    if error := delivery.send_team(conn, alerting.vault, email, key, tenant_id):
         raise alerts.AlertError(f"The email wasn't sent: {error}"[:300])
     return True
 

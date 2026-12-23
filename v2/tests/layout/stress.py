@@ -318,12 +318,13 @@ def restore(db, cfg) -> None:
     said = {
         "disabled": [STAFF_USER, CLIENT_USER],
         "regained": regained,
+        "came_back": [{"client": NAME, "people": [STAFF_USER, CLIENT_USER]}, {"client": others[1], "people": []}],
         "kept_longer": [f"{NAME}: findings and changes, 7 years instead of 13 months"],
         "was_shorter": ["Activity log: 2 years instead of 1 year"],
     }
     when = {"asked_at": utcnow(), "started_at": utcnow(), "finished_at": utcnow(), "made_at": copy_made["made_at"]}
     done = {"id": "layout", "state": restoring.DONE, "why": carry_over.LOST, "by": "demo", "name": name}
-    (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}))
+    (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}), encoding="utf-8")
 
 
 def _domain() -> str:

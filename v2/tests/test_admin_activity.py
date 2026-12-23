@@ -1,5 +1,6 @@
 """Admin activity: directory audit collector, federation check and the Admin activity report."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from urllib.parse import parse_qs, urlparse
@@ -269,6 +270,8 @@ def test_admin_activity_report(db, two_tenants):
     assert got[0] == ("Set domain authentication", "high")
     assert sorted(got[1:]) == sorted(
         [
+            ("Consent to application", "medium"),
+            ("Add app role assignment to service principal", "medium"),
             ("Add service principal credentials", "medium"),
             ("Update application – Certificates and secrets management", "medium"),
             ("Add member to role", "medium"),
@@ -325,3 +328,66 @@ def test_admin_activity_page_and_xlsx(client, db, two_tenants, monkeypatch):
     wb = load_workbook(BytesIO(resp.data))
     assert wb.sheetnames == ["Summary", "Changes to review", "All admin changes", "Who made changes"]
     assert wb["Changes to review"]["A2"].value == "High"  # the flag column first, as on the page
+
+
+# -- Powerful permissions approved for an app ----------------------------------------------
+
+
+def _consent(scopes, everyone="True", app="0f0f0f0f-0000-4000-8000-00000000abcd"):
+    return ad.event(
+        "consent-x",
+        "ApplicationManagement",
+        "Consent to application",
+        ad.ago(1),
+        ad.by_user(ad.ADMIN),
+        [
+            ad.target(
+                "ServicePrincipal",
+                "Reporting tool",
+                props=[
+                    ad.prop("ConsentContext.IsAdminConsent", "True"),
+                    ad.prop("ConsentContext.OnBehalfOfAll", everyone),
+                    ad.prop(
+                        "ConsentAction.Permissions",
+                        f"[] => [[Id: x, ClientId: y, Scope: {scopes}, CreatedDateTime: ]]; ",
+                    ),
+                    ad.prop("TargetId.ServicePrincipalNames", app),
+                ],
+            )
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    ("scopes", "everyone", "severity"),
+    [
+        ("User.Read openid profile", "True", None),
+        ("Mail.ReadWrite User.Read", "True", "medium"),
+        ("Directory.ReadWrite.All Mail.Read", "True", "high"),
+        ("Mail.ReadWrite", "False", None),  # one person's own mail
+    ],
+)
+def test_powerful_permissions_for_the_whole_organisation_are_reviewed(scopes, everyone, severity):
+    flag = adminactivity.review(adminactivity.normalise(_consent(scopes, everyone)))
+    assert (flag and flag[0]) == severity
+
+
+def test_an_app_role_is_reviewed_by_what_it_allows():
+    assert adminactivity.review(adminactivity.normalise(ad.APP_ROLE))[0] == "medium"  # Mail.ReadWrite
+    event = json.loads(json.dumps(ad.APP_ROLE).replace("Mail.ReadWrite", "RoleManagement.ReadWrite.Directory"))
+    assert adminactivity.review(adminactivity.normalise(event))[0] == "high"
+
+
+def test_office_sentrys_own_approval_is_not_a_change_to_review():
+    ours = adminactivity.normalise(_consent("Mail.Read Directory.Read.All", app="AAAA0000-0000-4000-8000-000000000001"))
+    assert ours["app_ids"] == ["aaaa0000-0000-4000-8000-000000000001"]
+    assert adminactivity.review(ours)
+    adminactivity.mark_own([ours], {"aaaa0000-0000-4000-8000-000000000001"})
+    assert adminactivity.review(ours) is None
+
+
+def test_a_long_list_of_permissions_names_the_powerful_ones_and_is_never_cut_mid_word():
+    plain = [f"DeviceManagementServiceConfig{n}.ReadWrite.Everything" for n in range(9)]
+    detail = adminactivity.normalise(_consent(" ".join([*plain, "Sites.ReadWrite.All", "Mail.ReadWrite"])))["detail"]
+    assert detail.startswith("Admin consent for everyone: Mail.ReadWrite Sites.ReadWrite.All DeviceManagement")
+    assert detail.endswith("Everything and 5 more") and len(detail) <= 300

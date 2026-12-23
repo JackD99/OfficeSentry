@@ -73,13 +73,8 @@ def _share(part: int, whole: int) -> str:
     return f"{round(100 * part / whole)}%" if whole else "No one licensed"
 
 
-def _office_licensed(row: dict) -> bool:
-    parts = {usage.part_for_product(p) for p in row.get("products") or []}
-    return bool(parts & (usage.MAIL_SUITES | set(usage.WITHOUT_DESKTOP)))
-
-
 def _licensed(row: dict, key: str) -> bool:
-    return _office_licensed(row) if key == "office" else bool((row.get("licensed") or {}).get(key))
+    return usage.office_licensed(row) if key == "office" else bool((row.get("licensed") or {}).get(key))
 
 
 def _platforms(row: dict, read: bool) -> str:

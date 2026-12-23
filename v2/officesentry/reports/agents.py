@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from ..checks.apps import HIGH_RISK_PERMISSIONS, SENSITIVE_DELEGATED
+from ..app_access import HIGH_RISK_PERMISSIONS, SENSITIVE_DELEGATED
 from ..devices import parse_ts
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot

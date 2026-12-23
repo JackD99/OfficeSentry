@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from officesentry import changes, store
 from officesentry.graph import GraphClient
-from officesentry.reports import data_reports, library
+from officesentry.reports import data_reports, library, licence_changes
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
 from tests import groupdata as grp
@@ -248,3 +248,30 @@ def test_page_xlsx_and_billing_job(client, db, two_tenants):
     assert any("Assigned and removed" in name for name in sheets)
     billing = next(u for u in library.USES if u.key == "billing")
     assert KEY in billing.reports
+
+
+def test_a_month_in_its_grace_period_costs_what_the_headline_says(db, two_tenants):
+    """Bought counts a lapsed subscription's licences while they still work, so the cost does too, here and on
+    Licences and subscriptions."""
+    alpha, _ = two_tenants
+    _price(db, "SPB", 18.10)
+    _price(db, "VISIOCLIENT", 11.00)
+    seed_tenant(db, alpha, users=ld.USERS, skus=ld.SKUS, subscriptions=ld.TENANT_SUBSCRIPTIONS, groups=GROUPS)
+    report, s = _report(db, alpha)
+    month = {r[1]: r for r in _rows(s["Licences by month"])}
+    assert month["Visio Plan 2"][2] == "3" and month["Visio Plan 2"][6] == "£33.00"
+    figures = {h.label: str(h.value) for h in report.highlights}
+    assert figures["Monthly cost"] == "£214.00"
+    subscriptions = data_reports.build(db, store.get_tenant(db, alpha), "subscriptions")
+    assert {h.label: str(h.value) for h in subscriptions.highlights}["Monthly cost"] == "£214.00"
+    visio = next(r for r in subscriptions.sections[0].rows if r[0] == "Visio Plan 2")
+    assert str(visio[8]) == "£33.00"
+
+
+def test_a_lapsed_trial_costs_nothing():
+    sku = {"skuId": "s", "skuPartNumber": "SPB", "prepaidUnits": {"enabled": 0, "warning": 25}, "consumedUnits": 1}
+    trial = {"skuId": "s", "isTrial": True, "status": "Warning", "totalLicenses": 25}
+    [count] = licence_changes._counts([sku], [trial]).values()
+    assert (count.bought, count.paid, count.trial, count.paid_bought) == (25, 0, True, 0)
+    [count] = licence_changes._counts([sku], [{**trial, "isTrial": False}]).values()
+    assert (count.paid, count.trial) == (25, False)

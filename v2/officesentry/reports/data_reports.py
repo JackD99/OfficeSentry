@@ -31,7 +31,7 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import workbook
-from .registry import GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
+from .registry import DECLARED, GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
 from .tables import Table
 
 
@@ -355,6 +355,19 @@ class DataReport:
     # For a report read in parts, what each part held: "read", "waiting" (for the client to approve a new
     # permission) or "failed". What changed only compares two days that read the same parts.
     parts: dict[str, str] = field(default_factory=dict)
+    # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
+    usable: frozenset[str] = frozenset()
+
+    def may_use(self, key: str) -> bool:
+        """Whether what the report ``key`` shows may be used here, for a report declared with ``draws_on``."""
+        if key not in _draws_on(self.key):
+            raise ValueError(f"Report {self.key!r} uses {key!r}, which its draws_on doesn't name")
+        return key in self.usable
+
+    @property
+    def sees_all(self) -> bool:
+        """Whether nothing was left out for the person reading."""
+        return self.usable == set(_draws_on(self.key))
 
 
 def _cell(value):
@@ -721,12 +734,14 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 "tenant's audit log"
             )
     events = sorted(events, key=lambda e: e.get("time") or "", reverse=True)
+    adminactivity.mark_own(events, snap.own_app_ids)
 
     review = Section(
         "Changes to review",
         ["When (UTC)", "Change", "By", "Target", "Detail", "Why it matters"],
         compare=False,
-        intro="Domain sign-in (federation) changes, new app secrets and certificates, admin roles granted, and "
+        intro="Domain sign-in (federation) changes, new app secrets and certificates, powerful permissions approved "
+        "for an app across the whole organisation, admin roles granted, and "
         f"Conditional Access policies deleted or switched off, in {covered}. Each is worth confirming with the "
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",
@@ -1544,17 +1559,21 @@ HYBRID_NO_RECOVERY_KEY = "Encrypted, no BitLocker recovery key in Entra ID (chec
 def _device_issues(
     d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
 ) -> tuple[list[str], str | None]:
-    """A managed device's problems, worst first by flag. ``keys`` (``devices.recovery_keys``) is given when the
+    """A managed device's problems and the worst one's flag (``_device_problems``)."""
+    found = _device_problems(d, now, keys, joins)
+    return [text for text, _ in found], min((s for _, s in found), key=("high", "medium", "low").index, default=None)
+
+
+def _device_problems(
+    d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """What's wrong with a managed device, each with its flag. ``keys`` (``devices.recovery_keys``) is given when the
     recovery key list was read, with ``joins``: each Entra device's join type by lower-cased ``deviceId``, since
     only joined computers can save a recovery key there."""
-    issues, flag = [], None
-    rank = {"high": 0, "medium": 1, "low": 2}
+    found: list[tuple[str, str]] = []
 
     def add(text: str, severity: str) -> None:
-        nonlocal flag
-        issues.append(text)
-        if flag is None or rank[severity] < rank[flag]:
-            flag = severity
+        found.append((text, severity))
 
     if str(d.get("jailBroken")).lower() == "true":
         add("Jailbroken or rooted", "high")
@@ -1583,7 +1602,7 @@ def _device_issues(
     days = devices.days_since(d.get("lastSyncDateTime"), now)
     if days is not None and days > devices.NO_SYNC_DAYS:
         add(f"No check-in for {days} days", "low")
-    return issues, flag
+    return found
 
 
 def _support_advice(support: devices.OsSupport) -> str:
@@ -1623,22 +1642,12 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     key_state = devices.bitlocker_state(snap)
     keys = devices.recovery_keys(snap) if key_state == "read" else None
 
-    # Operating systems: Intune's view when there is one, otherwise devices active in Entra.
-    if managed:
-        population, version_key = managed, "osVersion"
-    else:
-        population = [
-            d
-            for d in entra
-            if d.get("accountEnabled")
-            and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-        ]
-        version_key = "operatingSystemVersion"
+    population = devices.in_use(snap, now) or []
     counts: dict[tuple[str, str], int] = {}
     advice: dict[tuple[str, str], str] = {}
     for d in population:
         if devices.is_windows(d):
-            support = devices.windows_support(d.get(version_key), now.date())
+            support = devices.windows_support(devices.version(d), now.date())
             key = (support.release, support.status)
             advice[key] = _support_advice(support)
         else:
@@ -1648,7 +1657,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         "Operating systems",
         ["Operating system", "Devices", "Security updates", "What it means"],
         intro=(
-            "Devices enrolled in Intune."
+            f"Devices enrolled in Intune, and others that signed in to Entra ID in the last {devices.STALE_DAYS} days."
             if managed
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
@@ -2118,6 +2127,32 @@ def _sync_tile(status: dict, now: datetime, enabled: bool) -> Tile:
 # -- Registry ----------------------------------------------------------------------------
 
 Builder = Callable[[TenantSnapshot, datetime, DataReport], None]
+Opens = Callable[[str], bool]  # whether the person reading may open a report on this client, by its key
+
+NONE_OPEN = "This report is put together from other reports, and you can't open any of them."
+
+
+def everything(key: str) -> bool:
+    """The ``opens`` of a report nobody's access narrows: an email someone who opens all of it set up, or a stored
+    row that is checked again before anyone sees it."""
+    return True
+
+
+def _draws_on(key: str) -> tuple[str, ...]:
+    return DECLARED[key].draws_on if key in DECLARED else ()
+
+
+def usable(key: str, opens: Opens | None) -> frozenset[str]:
+    """The reports ``key`` draws on that ``opens`` allows. Without one, only those in its own area, which whoever
+    opens the report can open: a caller that doesn't say who is reading never shows more than that."""
+    if opens is None:
+        return frozenset(k for k in _draws_on(key) if DECLARED[k].group == DECLARED[key].group)
+    return frozenset(k for k in _draws_on(key) if opens(k))
+
+
+def whole(key: str, opens: Opens | None) -> bool:
+    """Whether someone with this access sees the whole report, not one with parts left out."""
+    return usable(key, opens) == set(_draws_on(key))
 
 
 def build(
@@ -2127,8 +2162,10 @@ def build(
     now: datetime | None = None,
     as_of: datetime | None = None,
     snap: TenantSnapshot | None = None,
+    opens: Opens | None = None,
 ) -> DataReport:
-    """Build one detail report from the latest data, or from the data held at ``as_of``."""
+    """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
+    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
@@ -2136,8 +2173,18 @@ def build(
     report.sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
     ]
+    draws_on = _draws_on(key)
+    report.usable = usable(key, opens)
     try:
-        builder(snap, now, report)
+        if draws_on and not report.usable:
+            report.unavailable = NONE_OPEN
+        else:
+            builder(snap, now, report)
+            if closed := [DECLARED[k].title for k in draws_on if k not in report.usable]:
+                report.notes.append(
+                    f"What {verb(len(closed), 'this report shows', 'these reports show')} is left out, because you "
+                    f"can't open {verb(len(closed), 'it', 'them')}: {', '.join(closed)}."
+                )
     except Exception as exc:  # show the page with a reason rather than an error
         logging.getLogger(__name__).exception("Report %s failed", key)
         report.sections = []

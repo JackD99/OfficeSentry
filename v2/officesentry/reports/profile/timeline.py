@@ -9,8 +9,8 @@ from urllib.parse import unquote, urlsplit
 
 from ... import clouds, signins, store
 from ... import events as events_store
+from ...app_access import SENSITIVE_DELEGATED
 from ...auditlog import addon, operations
-from ...checks.apps import SENSITIVE_DELEGATED
 from ...formatting import day
 from ...formatting import when as at_time
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains

@@ -62,8 +62,10 @@
 </div>
 
 {% if review and review.error and not approving %}
-<div class="callout bad">{{ icon('alert') }}<div class="grow"><strong>Approved, but the email didn't send.</strong><div class="small">{{ review.error }}</div></div>
-  {% if admin %}<form method="post" action="{{ url_for('reporting.send_again', period=period, tenant_id=tenant.id) }}" data-busy="Sending…">{{ csrf() }}<button class="sm">{{ icon('refresh') }} Send again</button></form>{% endif %}</div>
+{% set unsure = not_confirmed(review.error) %}
+<div class="callout {{ 'warn' if unsure else 'bad' }}">{{ icon('alert') }}<div class="grow"><strong>{% if unsure %}Approved, but the email may not have arrived.{% else %}Approved, but the email didn't send.{% endif %}</strong><div class="small">{{ review.error }}</div></div>
+  {% if admin %}{% if unsure %}<form method="post" action="{{ url_for('reporting.arrived', period=period, tenant_id=tenant.id) }}">{{ csrf() }}<button class="sm">{{ icon('check') }} It arrived</button></form>
+  {% endif %}<form method="post" action="{{ url_for('reporting.send_again', period=period, tenant_id=tenant.id) }}" data-busy="Sending…">{{ csrf() }}<button class="sm">{{ icon('refresh') }} Send again</button></form>{% endif %}</div>
 {% endif %}
 {% if flags and editable %}
 <div class="callout warn">{{ icon('alert') }}<div><strong>Needs your eyes:</strong> {{ flags|join(', ') }}.</div></div>

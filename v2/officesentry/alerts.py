@@ -51,7 +51,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import client_settings, gate, issued, numerals, outbound
+from . import client_settings, gate, issued, numerals, once, outbound
 from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
@@ -167,6 +167,12 @@ class Message:
     key: str = ""
     left_out: int = 0  # things found beyond the items, which only have room for some
     resolves: bool = False  # the problem with the same key is over: a collection working again, a system problem fixed
+    # Names the event, so a message half-way round its destinations when the worker stopped only goes to the rest
+    # (once.py). Empty for one that isn't picked up again.
+    once: str = ""
+
+    def step(self, destination: str) -> str | None:
+        return f"{self.once}:{self.event}:{destination}" if self.once else None
 
     @property
     def total(self) -> int:
@@ -398,6 +404,12 @@ def deliver(
 def _deliver_to(conn, alerting: Alerting, s: dict, message: Message, d: Destination, run_id: int | None) -> bool | None:
     """Send to one destination and record the outcome. Never raises."""
     tenant_id = message.tenant["id"] if message.tenant else None
+    step = message.step(d.name)
+    try:
+        if once.state(conn, step) == once.DONE:  # before a worker stopped, half-way round
+            return True
+    except Exception:
+        log.exception("Checking whether an alert had gone to %s failed", d.name)
     via = s.get("alerts.format") if d is WEBHOOK else d.name
     what = f"{message.event} via {via}"
     try:
@@ -413,6 +425,8 @@ def _deliver_to(conn, alerting: Alerting, s: dict, message: Message, d: Destinat
         found = f", {plural(message.total, message.noun)}" if message.items else ""
         outcome, ok = ("alert_sent", what + found), True
     try:
+        if ok:
+            once.done(conn, step, tenant_id)
         audit(conn, None, outcome[0], tenant_id, outcome[1][:500])
         if run_id is not None:
             sent = "Alert sent" if d is WEBHOOK else f"Alert sent via {d.name}"
@@ -491,26 +505,31 @@ def alerted_tenant(conn, tenant_id: int):
     return tenant if tenant is not None and tenant["enabled"] and not tenant["archived_at"] else None
 
 
-def after_sync(conn, alerting: Alerting | None, tenant, stats: dict, run_id: int | None = None) -> bool | None:
+def after_sync(
+    conn, alerting: Alerting | None, tenant, stats: dict, run_id: int | None = None, once_key: str = ""
+) -> bool | None:
     """Alert on findings opened by one ``findings.sync``: the webhook, then any alert emails
-    (``delivery.after_sync``). Returns whether a webhook message was sent, None if not needed."""
+    (``delivery.after_sync``). Returns whether a webhook message was sent, None if not needed. ``once_key`` names
+    the sync, so what a worker had sent about it before it stopped isn't sent again."""
     if alerting is None or tenant is None:
         return None
     tenant = alerted_tenant(conn, tenant["id"])  # the row the run started with may be out of date
     if tenant is None:
         return None
-    sent = _post_after_sync(conn, alerting, tenant, stats, run_id)
+    sent = _post_after_sync(conn, alerting, tenant, stats, run_id, once_key)
     if alerting.app is not None and stats.get("opened"):
         try:
             from . import delivery  # imports this module
 
-            delivery.after_sync(alerting.app, conn, alerting.vault, tenant, stats["opened"], run_id)
+            delivery.after_sync(alerting.app, conn, alerting.vault, tenant, stats["opened"], run_id, once_key)
         except Exception:
             log.exception("Sending alert emails failed")
     return sent
 
 
-def _post_after_sync(conn, alerting: Alerting, tenant, stats: dict, run_id: int | None) -> bool | None:
+def _post_after_sync(
+    conn, alerting: Alerting, tenant, stats: dict, run_id: int | None, once_key: str = ""
+) -> bool | None:
     try:
         s = settings(conn, tenant["id"])
         if not wanted(conn, s):
@@ -519,9 +538,9 @@ def _post_after_sync(conn, alerting: Alerting, tenant, stats: dict, run_id: int 
         items = opened_items(conn, tenant["id"], stats.get("opened") or (), SEVERITIES[-1])
         if not items:
             return None
-        return deliver(
-            conn, alerting, findings_message(tenant_link(alerting.base_url, tenant), tenant, items), run_id, s
-        )
+        message = findings_message(tenant_link(alerting.base_url, tenant), tenant, items)
+        message.once = once_key
+        return deliver(conn, alerting, message, run_id, s)
     except Exception:
         log.exception("Preparing a findings alert failed")
         return False
@@ -547,7 +566,16 @@ def at_least(message: Message, min_severity: str | None) -> Message | None:
         return message
     limit = SEVERITY_RANK.get(min_severity, SEVERITY_RANK["high"])
     kept = [i for i in message.items if SEVERITY_RANK.get(i.severity, len(SEVERITIES)) <= limit]
-    return findings_message(message.link, message.tenant, kept, min_severity) if kept else None
+    if not kept:
+        return None
+    narrowed = findings_message(message.link, message.tenant, kept, min_severity)
+    narrowed.once = message.once
+    return narrowed
+
+
+def run_once(run_id: int) -> str:
+    """Names what one run alerts about (``Message.once``)."""
+    return f"run:{run_id}"
 
 
 def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool | None:
@@ -605,6 +633,7 @@ def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool
                 key=key,
                 resolves=True,
             )
+        message.once = run_once(run_id)
         return deliver(conn, alerting, message, run_id, s)
     except Exception:
         log.exception("Preparing a collection alert failed")
@@ -687,6 +716,7 @@ def report_ready(
     *,
     emailed: bool = True,
     figures: Callable[[], Figures | None] | None = None,
+    once_key: str = "",
 ) -> bool | None:
     """Post that a client's report went out (or was published to the portal), when that's turned on, with the key
     figures ``figures`` works out (only asked when there's a post to make).
@@ -700,6 +730,7 @@ def report_ready(
         message = report_ready_message(
             alerting.base_url, tenant, period, titles, emailed=emailed, figures=figures() if figures else None
         )
+        message.once = once_key
         return deliver(conn, alerting, message, s=s)
     except Exception:
         log.exception("Preparing a report-ready alert failed")

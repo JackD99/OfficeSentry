@@ -16,7 +16,16 @@ from ..codeversion import code_version as _code_version
 from ..collectors import REGISTRY, core
 from ..db import try_write, utcnow
 from ..devices import parse_day
-from ..findings import finding_key, lifecycle_map, resolved_since, standing
+from ..findings import (
+    CLOSED,
+    IS_FIXED,
+    OPEN_FROM,
+    OPENED,
+    finding_key,
+    lifecycle_map,
+    resolved_since,
+    standing,
+)
 from ..licences import (
     LicenceSummary,
     licence_summary,
@@ -266,18 +275,18 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     starts = _month_starts(now, months)
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        "SELECT first_seen, reopened_at, resolved_at FROM findings WHERE tenant_id = ?"
+        "SELECT first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
         " AND (first_seen >= ? OR reopened_at >= ? OR resolved_at >= ?)",
         (tenant_id, since, since, since),
     ).fetchall()
     found: dict[str, int] = {}
     fixed: dict[str, int] = {}
     for r in rows:
-        if r["first_seen"] > baseline_end:
+        if r["first_seen"] > baseline_end and r["check_update"] != OPENED:
             found[r["first_seen"][:7]] = found.get(r["first_seen"][:7], 0) + 1
         if r["reopened_at"]:
             found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
-        if r["resolved_at"]:
+        if r["resolved_at"] and r["check_update"] != CLOSED:
             fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
     began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - BASELINE).strftime("%Y-%m")
     out = []
@@ -582,8 +591,8 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     marks = ",".join("?" * len(ids))
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
-        f"SELECT first_seen, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
-        " AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?)",
+        f"SELECT {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
+        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
 

@@ -42,6 +42,9 @@
 <div class="callout warn">{{ icon('alert') }}<div><strong>Only the first {{ '{:,}'.format(max_rows) }} of {{ '{:,}'.format(truncated) }} rows are here.</strong>
   Filters and sorting cover every matching row; this page and its downloads keep the first {{ '{:,}'.format(max_rows) }}. Open each client's own report for the rest.</div></div>
 {% endif %}
+{% if data.left_out %}
+<div class="callout">{{ icon('alert') }}<div><strong>Not the whole report</strong><p class="m0">{{ data.left_out }}</p></div></div>
+{% endif %}
 {% if data.without %}
 <div class="callout">{{ icon('alert') }}<div><strong>{{ data.without|length|plural('client') }} without data for this report</strong>
   {% for t, reason in data.without %}<p class="m0"><a href="{{ url_for('reports.data_report', tenant_id=t.id, key=key) }}">{{ t.name }}</a>: {{ reason }}</p>{% endfor %}</div></div>

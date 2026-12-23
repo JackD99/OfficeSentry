@@ -576,8 +576,10 @@ def _attempt(conn, client: Client, row, now: datetime) -> str:
 
 def _record(conn, message: alerts.Message, ticket: dict, now: datetime) -> int:
     return conn.execute(
-        "INSERT INTO autotask_tickets (tenant_id, event, alert_key, title, company_id, payload, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        # Waiting for a retry from the start, so a worker that stops before Autotask answers leaves a ticket that's
+        # tried again (``retry_due``) and that the same alert finds open.
+        "INSERT INTO autotask_tickets (tenant_id, event, alert_key, title, company_id, payload, created_at, retry_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (
             message.tenant["id"] if message.tenant else None,
             message.event,
@@ -586,6 +588,7 @@ def _record(conn, message: alerts.Message, ticket: dict, now: datetime) -> int:
             ticket["companyID"],
             json.dumps(ticket, separators=(",", ":")),
             _iso(now),
+            _iso(now + RETRY_AFTER[0]),
         ),
     ).lastrowid
 

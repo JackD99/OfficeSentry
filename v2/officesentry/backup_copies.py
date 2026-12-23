@@ -418,6 +418,19 @@ def update(conn, cfg, change) -> dict:
         return found
 
 
+def distrust(conn, cfg) -> None:
+    """After ``backup_signing.rotate`` with ``distrust_old``: take every copy off the list, since one may have got there
+    by the old key's signature alone (``_take_back``). They're tidied up like the ones from before copies were signed.
+    What the worker itself stored in the cloud, and the safety copies restores made, it knows without that key."""
+
+    def change(found: dict) -> None:
+        found["old"] = list(dict.fromkeys([*found["old"], *(c["name"] for c in found["copies"])]))
+        found["copies"] = []
+
+    if record(cfg) is not None:
+        update(conn, cfg, change)
+
+
 def due(conn, cfg, now: datetime, found: dict | None) -> str | None:
     """The time of the backup that's due, by the schedule and the worker's record alone, or None."""
     expr = cron(conn, cfg)

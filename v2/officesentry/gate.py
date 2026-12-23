@@ -92,8 +92,18 @@ def hold(data_dir: Path, by: str, restore: str) -> None:
     close(data_dir, HOLD, by, restore=restore)
 
 
-def let_go(data_dir: Path) -> bool:
+def let_go(data_dir: Path, restore: str | None = None) -> bool:
+    """End the hold, or with ``restore`` only the one that restore put there."""
+    if restore is not None and _held_by(data_dir) != restore:
+        return False
     return lift(data_dir, HOLD)
+
+
+def _held_by(data_dir: Path) -> str | None:
+    try:
+        return json.loads(_path(data_dir, HOLD).read_text(encoding="utf-8"))["restore"]
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
 
 
 def holding(data_dir: Path) -> bool:

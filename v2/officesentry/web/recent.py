@@ -1,0 +1,200 @@
+"""Recently viewed: the reports a member of staff opened last, however they got there. The jump box shows them while
+it's empty (``jump.recently``), the Reports page above everything else, and the report menus and a client's Reports
+tab in a line beside the favourites (``_macros.report_picker``, ``_macros.report_directory``).
+
+A page that is a report (``PAGES``) notes itself once it has answered, as a report key and a client
+(``recent_reports``, migration 0067): never when, nor what was filtered or read. The list is worked out again on
+every view from what the person may open now, with today's names: a report is left out as soon as its client is
+archived, deleted or no longer theirs, their role loses its area, or it's switched off (``_opens``). Kept for staff
+only: not for client accounts, nor while staff look at a client's portal, nor on the public demo, where every
+visitor is the same account.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import sqlite3
+from collections.abc import Callable
+from dataclasses import dataclass
+from urllib.parse import unquote, urlsplit
+
+from flask import Flask, current_app, g, request
+from werkzeug.exceptions import HTTPException
+from werkzeug.routing import RequestRedirect
+
+from ..db import try_write
+from ..reports import designs, library
+from .access import can, can_open, is_staff, visible_tenants
+from .reports import _library_href, custom_reports, entry_capability, hidden_reports
+
+KEPT = 30  # per person: more than any list shows, since some may no longer open
+SHOWN = 5  # in each place: a line of them on a laptop
+
+# The pages that are reports, each with the report's key in the library from the URL's values. Every row across
+# clients is the same report as its comparison, and a scheme's page is part of the evidence.
+PAGES: dict[str, Callable[[dict], str]] = {
+    "reports.data_report": lambda v: v["key"],
+    "reports.tenant_report": lambda v: "review",
+    "reports.evidence_pack": lambda v: "evidence",
+    "evidence.scheme_page": lambda v: "evidence",
+    "reports.tenant_findings": lambda v: "findings",
+    "across.tenant_changes": lambda v: "changes",
+    "designs.tenant_design": lambda v: designs.key_of(v["design_id"]),
+    "across.rollup": lambda v: v["key"],
+    "across.rows": lambda v: v["key"],
+    "across.changes": lambda v: "changes",
+    "across.checks": lambda v: "findings",
+}
+
+
+@dataclass(frozen=True)
+class Recent:
+    """A report opened lately, where it opens."""
+
+    key: str
+    kind: str  # library.Entry's, or "design" for one of the MSP's custom reports
+    title: str
+    description: str
+    area: str
+    client: str  # empty across every client
+    href: str
+    search: str  # library.search_text
+
+    @property
+    def where(self) -> str:
+        return self.client or "All clients"
+
+
+def keeps() -> bool:
+    """Whether what the signed-in person opens is kept."""
+    return g.get("user") is not None and not g.get("public_demo") and not g.get("preview_tenant") and is_staff()
+
+
+def install(app: Flask) -> None:
+    app.after_request(_note)
+
+
+def _note(resp):
+    """``after_request``: remember the report this page showed."""
+    key_of = PAGES.get(request.endpoint or "")
+    if key_of is None or request.method != "GET" or resp.status_code != 200 or resp.mimetype != "text/html":
+        return resp
+    if g.get("db") is not None and keeps():
+        values = request.view_args or {}
+        with contextlib.suppress(sqlite3.IntegrityError):  # the client was deleted meanwhile
+            remember(g.db, g.user["id"], key_of(values), values.get("tenant_id"))
+    return resp
+
+
+def remember(conn, user_id: int, key: str, tenant_id: int | None) -> None:
+    """Put a report first in the person's list. Skipped while something else holds the database."""
+    newest = conn.execute(
+        "SELECT tenant_id, report_key FROM recent_reports WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,)
+    ).fetchone()
+    if newest and (newest["tenant_id"], newest["report_key"]) == (tenant_id, key):
+        return  # the same report again: sorted, filtered or refreshed
+    # Replacing gives it a new id, the highest, which is the order.
+    if try_write(
+        conn,
+        "INSERT OR REPLACE INTO recent_reports (user_id, tenant_id, report_key) VALUES (?, ?, ?)",
+        (user_id, tenant_id, key),
+    ):
+        try_write(
+            conn,
+            "DELETE FROM recent_reports WHERE user_id = ? AND id NOT IN"
+            " (SELECT id FROM recent_reports WHERE user_id = ? ORDER BY id DESC LIMIT ?)",
+            (user_id, user_id, KEPT),
+        )
+
+
+def _rows() -> list[tuple[int | None, str]]:
+    """(client or None, report key), newest first (read once per request)."""
+    if g.get("db") is None or not keeps():
+        return []
+    if "recent_rows" not in g:
+        g.recent_rows = [
+            (r["tenant_id"], r["report_key"])
+            for r in g.db.execute(
+                "SELECT tenant_id, report_key FROM recent_reports WHERE user_id = ? ORDER BY id DESC", (g.user["id"],)
+            )
+        ]
+    return g.recent_rows
+
+
+class _Opens:
+    """What of the list opens for this person now, looking each client's reports up once."""
+
+    def __init__(self) -> None:
+        self.entries = {e.key: e for area in library.catalogue() for e in area.entries}
+        self.hidden: dict[int | None, frozenset[str]] = {}
+        self.designs: dict[int, dict[str, dict]] = {}
+
+    def at(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
+        """The report on a client the person sees (None: across them all), or None when it doesn't open there."""
+        if designs.id_of(key) is not None:
+            return self._design(tenant_id, client, key)
+        e = self.entries.get(key)
+        if e is None:
+            return None
+        if tenant_id not in self.hidden:
+            self.hidden[tenant_id] = hidden_reports(tenant_id)
+        if key in self.hidden[tenant_id] or not can(entry_capability(e), tenant_id):
+            return None
+        href = _library_href(e, tenant_id)
+        if not can_open(href):
+            return None
+        return Recent(key, e.kind, e.title, e.description, e.area, client, href, e.search)
+
+    def _design(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
+        if tenant_id is None:  # a custom report is always for one client
+            return None
+        if tenant_id not in self.designs:
+            self.designs[tenant_id] = {c["key"]: c for c in custom_reports(tenant_id)}
+        c = self.designs[tenant_id].get(key)
+        if c is None or not can_open(c["href"]):
+            return None
+        return Recent(key, "design", c["name"], c["description"], "Custom report", client, c["href"], c["search"])
+
+
+def page_of(path: str) -> tuple[int | None, str] | None:
+    """The report a path in the portal is the page of, as (client or None, key)."""
+    try:
+        endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(path).path), method="GET")
+    except (HTTPException, RequestRedirect):
+        return None
+    return (values.get("tenant_id"), PAGES[endpoint](values)) if endpoint in PAGES else None
+
+
+def everywhere(limit: int = SHOWN, current: tuple[int | None, str] | None = None) -> list[Recent]:
+    """The reports opened last, each on the client it was opened for or across them all, less the one being
+    looked at (``current``)."""
+    rows = _rows()
+    if not rows:
+        return []
+    clients = {t["id"]: t["name"] for t in visible_tenants(g.db, g.user)}
+    opens, out = _Opens(), []
+    for tenant_id, key in rows:
+        if (tenant_id, key) == current or (tenant_id is not None and tenant_id not in clients):
+            continue
+        found = opens.at(tenant_id, clients.get(tenant_id, ""), key)
+        if found is not None:
+            out.append(found)
+            if len(out) == limit:
+                break
+    return out
+
+
+def on_client(tenant_id: int, client: str, current: str = "", limit: int = SHOWN) -> list[Recent]:
+    """The reports opened last on any client, as they open on this one: someone going round the clients with the same
+    few reports finds them first. Those a client's Reports menu lists, less the one being looked at."""
+    opens, out, seen = _Opens(), [], {current}
+    for _, key in _rows():
+        if key in seen or key in ("changes", "findings"):  # tabs of their own
+            continue
+        seen.add(key)
+        found = opens.at(tenant_id, client, key)
+        if found is not None:
+            out.append(found)
+            if len(out) == limit:
+                break
+    return out

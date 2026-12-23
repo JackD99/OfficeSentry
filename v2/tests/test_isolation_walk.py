@@ -231,6 +231,7 @@ BUTTONS = {
     "email.send_now",
     "email.toggle_schedule",
     "onboarding.check",
+    "reporting.arrived",
     "reporting.delete_note",
     "reporting.send_again",
     "reports.unaccept_finding",

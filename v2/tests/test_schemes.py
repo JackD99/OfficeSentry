@@ -1,10 +1,11 @@
 """Evidence packs by scheme: certifications, frameworks and forms judged control by control from Microsoft 365 data."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import store
+from officesentry import checks, store
 from officesentry.reports import evidence_answers, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
@@ -243,7 +244,7 @@ def test_new_schemes_judge_what_microsoft_365_shows_and_ask_for_the_rest(db, two
     assert _assess(db, alpha, "uk-gdpr").by_key["d1_breaches"].text.count("72 hours") == 1
     assert _assess(db, alpha, "uk-gdpr").by_key["dpia"].verdict == MANUAL
     cis = _assess(db, alpha, "cis-m365")
-    assert all(c.control.rules for c in cis.controls)  # a benchmark of settings: all judged from the data
+    assert all(c.verdict != MANUAL for c in cis.controls)  # a benchmark of settings: all judged from the data
     e8 = _assess(db, alpha, "essential-eight")
     assert e8.scheme.strict and [c.control.ref for c in e8.controls] == [str(n) for n in range(1, 9)]
 
@@ -281,3 +282,32 @@ def test_hipaa_says_which_safeguards_are_required_and_judges_the_technical_ones(
     assert all(c.verdict in (PASS, FAIL, PARTLY, UNKNOWN) for c in technical)
     assert r.by_key["authentication"].figures  # MFA figures to quote
     assert r.by_key["training"].verdict == MANUAL
+
+
+# -- What wasn't checked ---------------------------------------------------------------------------------------
+
+
+def _ruled(key, status="pass", summary="Fine", absent=""):
+    return checks.RuleResult(key, key.replace("_", " ").capitalize(), "Email", status, summary, "", [], [], absent)
+
+
+def _judge(scheme, *results, strict=False):
+    control = schemes.Control("c", "1", "Title", "What it asks", rules=tuple(r.key for r in results))
+    ctx = schemes.Context({}, None, datetime.now(UTC), {r.key: r for r in results}, {}, None)
+    return schemes.judge(control, replace(schemes.SCHEMES[scheme], strict=strict), ctx)
+
+
+def test_a_control_isnt_met_while_a_check_it_rests_on_couldnt_run():
+    ran = _ruled("mfa_enforced")
+    missing = _ruled("smtp_auth", "unavailable", "Exchange data hasn't been collected yet")
+    partly = _judge("nist-csf", ran, missing)
+    assert partly.verdict == PARTLY and partly.gaps == [
+        "Not checked: smtp auth (Exchange data hasn't been collected yet)."
+    ]
+    assert partly.fix == "Check by hand: smtp auth" and "couldn't check everything" in partly.fix_detail
+    # A certification says pass or fail, so it's Not collected there.
+    assert _judge("cyber-essentials", ran, missing, strict=True).verdict == UNKNOWN
+    # Nothing to check isn't something left unchecked.
+    none = _ruled("smtp_auth", "unavailable", "The tenant has no Exchange Online licence", "kept")
+    assert _judge("nist-csf", ran, none).verdict == PASS
+    assert _judge("cyber-essentials", ran, none, strict=True).verdict == PASS

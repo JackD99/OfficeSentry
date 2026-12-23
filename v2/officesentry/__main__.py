@@ -336,8 +336,13 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> 
         if new and not cfg.tenant_keys:
             changed = tenant_keys.rotate(conn, vault, cfg)
             with transaction(conn):
-                backup_signing.rotate(cfg, distrust_old=distrust)
+                signs_anew = backup_signing.rotate(cfg, distrust_old=distrust)
                 cloud_backups.rotate_opener(cfg)
+            if distrust and signs_anew:
+                from . import backup_copies
+
+                backup_copies.distrust(conn, cfg)
+                print("The backups on this server don't count as the worker's any more. Make a new one now.")
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:

@@ -32,6 +32,10 @@ KEPT_DOWNLOADS = (
     "support.package",
     "trouble.sheet",
 )
+# Files drawn for someone who manages clients rather than for the "export" permission: refused before they're made
+# and written down as downloaded.
+OTHER_DOWNLOADS = ("audit_addon.pack", "onboarding.export", "onboarding.pack", "onboarding.whats_new_pack")
+TURNED_AWAY = "turned away: locked down"
 
 
 def check():
@@ -50,7 +54,8 @@ def check():
     if g.get("user") is not None:
         if gate.may_enter(g.db, found, g.user):
             view = current_app.view_functions.get(request.endpoint)
-            return _no_downloads() if "export" in getattr(view, "needs", ()) else None
+            file = "export" in getattr(view, "needs", ()) or request.endpoint in OTHER_DOWNLOADS
+            return _no_downloads() if file else None
         sessions.end()
         g.user = g.session_row = None
     elif gate.RESTORE not in found and request.endpoint in SIGN_IN:
@@ -67,6 +72,12 @@ def hold_downloads(resp):
     ):
         return _no_downloads()
     return resp
+
+
+def sign_in_detail(user, method: str = "") -> str | None:
+    """What the activity log says beside a sign-in: how, and that a lockdown turned them away all the same."""
+    let_in = gate.may_enter(g.db, g.get("closed") or {}, user)
+    return ", ".join(x for x in (method, "" if let_in else TURNED_AWAY) if x) or None
 
 
 def paused() -> bool:

@@ -15,7 +15,7 @@
   <div class="tile"><div class="label">Last read</div>
     {% set at_night = (last_run.finished_at or last_run.created_at) if last_run else '' %}{% set last_read = [at_night, (row.read_at if row else none) or '']|max %}
     <div class="value small-value">{% if last_read %}{{ ts(last_read) }}{% else %}Not yet{% endif %}</div>
-    <div class="foot">{% if last_run and last_run.status == 'failed' %}The night's collection failed: {{ last_run.error }}{% elif by_day and row.read_failures %}Trying again {{ ts(row.next_read_at) }}: {{ row.read_error }}{% elif by_day %}Read every 30 minutes for {% if can('settings.manage') %}<a href="{{ url_for('alerts.settings') }}">alerts</a>{% else %}alerts{% endif %}, and every night with the rest of {{ tenant.name|possessive }} data.{% elif last_run %}Read every night with the rest of {{ tenant.name|possessive }} data.{% else %}Once the feed is on, every night.{% endif %}</div></div>
+    <div class="foot">{% if last_run and last_run.status == 'failed' %}The night's collection failed: {{ last_run.error }}{% elif by_day and row.read_failures %}Trying again by itself: {{ row.read_error }}{% elif by_day %}Read every 30 minutes for {% if can('settings.manage') %}<a href="{{ url_for('alerts.settings') }}">alerts</a>{% else %}alerts{% endif %}, and every night with the rest of {{ tenant.name|possessive }} data.{% elif last_run %}Read every night with the rest of {{ tenant.name|possessive }} data.{% else %}Once the feed is on, every night.{% endif %}</div></div>
   <div class="tile"><div class="label">Events kept</div>
     <div class="value">{{ '{:,}'.format(stored) }}</div>
     <div class="foot">Kept {{ retention }}.</div></div>

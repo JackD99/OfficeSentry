@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 
 from .. import adminactivity
 from ..devices import parse_ts
-from ..licences import Assignment, assignments, is_free, load_prices, sku_name, trial_seats
+from ..licences import Assignment, assignments, is_free, load_prices, paid_units, sku_name
 from ..snapshot import TenantSnapshot
 from .charts import line_chart
 from .data_reports import DataReport, Highlight, Rows, Section
@@ -227,18 +227,17 @@ class Count:
     name: str
     bought: int
     assigned: int
-    paid: int  # bought, less active trials' licences, which cost nothing yet
-    trial: bool = False  # every licence bought is an active trial's
-    trial_seats: int = 0  # of those bought, how many are an active trial's
+    paid: int  # bought, less trials' licences, which cost nothing yet
+    trial: bool = False  # every licence bought is a trial's
+    trial_seats: int = 0  # of those bought, how many are a trial's
 
     @property
     def paid_bought(self) -> int:
-        """Licences bought, not counting an active trial's (which may never be bought)."""
+        """Licences bought, not counting a trial's (which may never be bought)."""
         return self.bought - self.trial_seats
 
 
 def _counts(skus: list[dict], subs: list[dict] | None) -> dict[str, Count]:
-    trials = trial_seats(subs) if subs else {}
     out = {}
     for s in skus:
         sid = s.get("skuId") if isinstance(s, dict) else None
@@ -246,14 +245,14 @@ def _counts(skus: list[dict], subs: list[dict] | None) -> dict[str, Count]:
             continue
         bought, used = _units(s, "enabled") + _units(s, "warning"), _consumed(s)
         if bought or used:
-            paid = max(_units(s, "enabled") - trials.get(sid, 0), 0)
+            paid = paid_units(s, subs)
             out[sid] = Count(
                 sku_name(s.get("skuPartNumber")),
                 bought,
                 used,
                 paid,
-                bool(trials.get(sid)) and not paid,
-                _units(s, "enabled") - paid,
+                bought > 0 and not paid,
+                bought - paid,
             )
     return out
 
@@ -396,8 +395,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     ]
     report.footnote = (
         "Bought, assigned and cost come from Microsoft's licence counts at each month's last collection; costs use "
-        "the monthly prices on the Licence prices page, and active trials cost nothing until they're bought. Free "
-        "licences are left out."
+        "the monthly prices on the Licence prices page. A subscription in its grace period still works, so it "
+        "counts as bought at its normal cost, and trials cost nothing until they're bought. Free licences are "
+        "left out."
     )
 
 
