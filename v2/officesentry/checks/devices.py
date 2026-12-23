@@ -45,14 +45,20 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
     accounts, required, reason = coverage.device_requirements(snap)
     if reason:
         return _unavailable(reason)
-    gaps = [
-        Finding("medium", c.label, "No enforced policy requires a compliant or hybrid-joined device for all apps", c.id)
-        for c in accounts
-        if not required[c.id]
-    ]
-    if gaps:
-        return "fail", f"No device requirement across all apps for {plural(len(gaps), 'account')}", gaps
-    return "pass", "All enabled accounts require a compliant or hybrid-joined device", []
+    staff = coverage.needs_device(snap, accounts)
+    if not staff:
+        return _unavailable("No enabled accounts to assess, leaving out guests and break-glass accounts")
+    detail = "No enforced policy requires a compliant or hybrid-joined device for all apps"
+    missing = [c for c in staff if not required[c.id]]
+    if len(missing) == len(staff):  # one policy to roll out, not a problem with each account
+        return "fail", detail, [Finding("medium", "Tenant", detail)]
+    if missing:
+        return (
+            "fail",
+            f"No device requirement across all apps for {len(missing)} of {plural(len(staff), 'account')}",
+            [Finding("medium", c.label, detail, c.id) for c in missing],
+        )
+    return "pass", "Every account that should sign in from a compliant or hybrid-joined device has to", []
 
 
 @rule(

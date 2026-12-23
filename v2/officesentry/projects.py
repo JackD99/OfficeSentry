@@ -350,6 +350,10 @@ CATALOG: list[Project] = [
                 "device_compliance",
                 "intune_compliance_coverage",
             ),
+            _cover(
+                "Conditional Access that asks for a managed device, tried in report-only mode first",
+                "ca_device_required",
+            ),
             _cover("BitLocker with recovery keys stored in Entra ID", "device_encryption", "bitlocker_keys"),
             _cover("Windows LAPS, so each computer has its own local admin password", "laps_backups"),
             _cover("Clean-up of old devices and ones that stopped checking in", "device_checkin", "stale_devices"),
@@ -357,6 +361,8 @@ CATALOG: list[Project] = [
         checks={
             "intune_enrolled": Effort(each=0.5, most=20),
             "device_compliance": Effort(each=0.25, most=12),
+            # No policy: design it and roll it out. Otherwise an account the policy misses.
+            "ca_device_required": Effort(whole=6, each=0.25, most=12),
             "device_encryption": Effort(fixed=0.5, each=0.25, most=12),
             # A low finding is a computer outside Intune: enrolling it (intune_enrolled) is the work.
             "bitlocker_keys": Effort(each=0.25, minor=0, most=8),

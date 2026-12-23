@@ -68,7 +68,8 @@ def test_seeded_tenant_gets_projects_and_quick_fixes(db, seeded):
     recs = found.projects
     keys = [r.project.key for r in recs]
     # Both are high; email security has more failing checks (the seed's mail flow rules and anti-spam policy).
-    assert keys == ["email_security", "identity"]
+    # Devices come last: no policy asks for a managed device, which is medium but a full rollout.
+    assert keys == ["email_security", "identity", "device_management"]
     assert all(r.hours >= projects.MIN_HOURS for r in recs)
     ranks = [r.weight for r in recs]
     assert ranks == sorted(ranks)
@@ -80,9 +81,9 @@ def test_seeded_tenant_gets_projects_and_quick_fixes(db, seeded):
     assert "admin_mfa" not in {r.check for r in identity.reasons}
     assert quick["admin_mfa"].severity == "critical" and quick["admin_mfa"].project == "identity"
     assert found.quick_fixes[0].key == "admin_mfa"
-    # Too little device work for a project: each failing device check is a quick fix, with its action.
-    assert {"device_encryption", "device_compliance", "supported_windows"} <= set(quick)
-    assert quick["device_encryption"].action and quick["device_encryption"].hours < projects.MIN_HOURS
+    # Too little Windows work for a project: the failing check is a quick fix, with its action.
+    assert quick["supported_windows"].action and quick["supported_windows"].hours < projects.MIN_HOURS
+    assert {r.check for r in recs[2].reasons} >= {"ca_device_required", "device_encryption", "device_compliance"}
     # Defender for Office 365 isn't licensed in the seed: on its own an add-on, not a licence upgrade project.
     assert quick["signal:missing_defender_o365_p1"].title == "No Defender for Office 365"
     # A failing check no project covers still has a home.

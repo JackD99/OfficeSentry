@@ -904,13 +904,20 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         "Device requirements",
         ["Account", "Type", "Required by"],
         intro="An enforced policy must require a compliant or hybrid-joined device across all apps for browser "
-        "and desktop or mobile sign-ins. Report-only policies and optional device grants do not count.",
-        empty=f"Unavailable. {reason}" if reason else "No enabled accounts.",
+        "and desktop or mobile sign-ins. Report-only policies and optional device grants do not count. Guests and "
+        "break-glass accounts are listed, but not flagged.",
+        empty=f"Unavailable. {reason}"
+        if reason
+        else "No enforced policy requires a compliant or hybrid-joined device, so no account has to use one.",
     )
-    if not reason:
+    if any(required.values()):  # with no policy, a row for every account would only repeat that
+        staff = {c.id for c in coverage.needs_device(snap, cov)}
         for account in cov:
             names = required[account.id]
-            device_table.add([account.label, account.user_type, names or "Not required"], None if names else "medium")
+            device_table.add(
+                [account.label, account.user_type, names or "Not required"],
+                None if names or account.id not in staff else "medium",
+            )
     report.sections.append(device_table)
 
     admins = accounts.flags.count("high")

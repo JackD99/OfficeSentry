@@ -1,9 +1,13 @@
+from contextlib import closing
+
 import pytest
 
-from officesentry import grades, store
+from officesentry import db as database
+from officesentry import grades, projects, store
 from officesentry.checks import evaluate
 from officesentry.reports import data_reports
 from officesentry.snapshot import TenantSnapshot
+from tests.conftest import make_user
 
 
 def collect(db, tenant, objects, source="conditional_access"):
@@ -24,7 +28,7 @@ KEY = "conditional-access"
 CHECK = "ca_device_required"
 
 
-def setup(db, tenant, controls, operator="OR", state="enabled", excluded=(), intune=True, p1=True):
+def setup(db, tenant, controls, operator="OR", state="enabled", excluded=(), intune=True, p1=True, people=()):
     store.set_capabilities(db, tenant, {"intune": intune, "entra_p1": p1})
     collect(
         db,
@@ -34,6 +38,7 @@ def setup(db, tenant, controls, operator="OR", state="enabled", excluded=(), int
                 ("one", {"accountEnabled": True}),
                 ("two", {"accountEnabled": True}),
                 ("inactive", {"accountEnabled": False}),
+                *people,
             ]
         },
         "users",
@@ -71,7 +76,11 @@ def setup(db, tenant, controls, operator="OR", state="enabled", excluded=(), int
 def test_enforced_device_grants(db, two_tenants, controls, operator, state, status):
     result, table = setup(db, two_tenants[0], controls, operator, state)
     assert result.status == status
-    assert len(table.rows) == 2 and table.flagged == (2 if status == "fail" else 0)
+    if status == "fail":  # one policy to roll out: one finding, and no row per account
+        assert [(f.subject, f.object_id) for f in result.findings] == [("Tenant", "")]
+        assert not table.rows and "No enforced policy" in table.empty
+    else:
+        assert len(table.rows) == 2 and not table.flagged
     assert CHECK in next(p for p in grades.PARTS if p.key == "devices").checks
 
 
@@ -79,6 +88,67 @@ def test_account_exclusion(db, two_tenants):
     result, table = setup(db, two_tenants[0], ["compliantDevice"], excluded=["one"])
     assert [f.object_id for f in result.findings] == ["one"]
     assert table.flagged == 1
+
+
+OUTSIDERS = [
+    ("guest", {"accountEnabled": True, "userType": "Guest"}),
+    ("glass", {"accountEnabled": True, "displayName": "Break glass 1"}),
+]
+
+
+def test_guests_and_break_glass_accounts_are_listed_but_not_flagged(db, two_tenants):
+    result, table = setup(db, two_tenants[0], ["compliantDevice"], excluded=["guest", "glass"], people=OUTSIDERS)
+    assert result.status == "pass" and not result.findings
+    assert len(table.rows) == 4 and not table.flagged
+    result, table = setup(db, two_tenants[0], ["compliantDevice"], excluded=["one", "glass"], people=OUTSIDERS)
+    assert [f.object_id for f in result.findings] == ["one"] and "1 of 2 accounts" in result.summary
+    assert table.flagged == 1
+
+
+def test_a_policy_only_guests_meet_is_no_policy_for_staff(db, two_tenants):
+    result, _ = setup(db, two_tenants[0], ["compliantDevice"], excluded=["one", "two"], people=OUTSIDERS)
+    assert [f.subject for f in result.findings] == ["Tenant"]
+
+
+def test_a_missing_device_policy_is_a_project_not_a_quick_fix(db, two_tenants):
+    tenant = two_tenants[0]
+    setup(db, tenant, ["mfa"])
+    found = {r.project.key: r for r in projects.recommend(db, store.get_tenant(db, tenant))}
+    assert CHECK in {reason.check for reason in found["device_management"].reasons}
+
+
+def test_the_upgrade_drops_the_old_findings_nobody_touched(tmp_path, monkeypatch):
+    old = tmp_path / "before"
+    old.mkdir()
+    for script in database.MIGRATIONS_DIR.glob("*.sql"):
+        if int(script.name[:4]) < 60:
+            (old / script.name).write_bytes(script.read_bytes())
+    when = "2026-12-21T06:00:00Z"
+    touched = {
+        "accepted": {"accepted_at": when},
+        "noted": {"note": "Ask the client"},
+        "snoozed": {"snoozed_until": when},
+        "handed": {"handed_to": 1},
+        "resolved": {"resolved_at": when},
+        "untouched": {},
+        "other": {"rule_key": "device_compliance"},
+    }
+    with closing(database.connect(tmp_path / "upgrade.db")) as conn:
+        with monkeypatch.context() as patch:
+            patch.setattr(database, "MIGRATIONS_DIR", old)
+            database.migrate(conn)
+        make_user(conn, "ann")
+        tenant = store.create_tenant(conn, "Contoso", "contoso.onmicrosoft.com", None)
+        for key, extra in touched.items():
+            row = {"tenant_id": tenant, "rule_key": CHECK, "object_id": key, "severity": "medium", "subject": key}
+            row |= {"detail": "", "first_seen": when, "last_seen": when} | extra
+            conn.execute(
+                f"INSERT INTO findings ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values())
+            )
+        conn.commit()
+        database.migrate(conn)
+        left = {r["object_id"] for r in conn.execute("SELECT object_id FROM findings")}
+        assert left == touched.keys() - {"untouched"}
 
 
 @pytest.mark.parametrize("missing", ["intune", "p1"])
