@@ -33,6 +33,14 @@ MAX_CHANGED = 0.0005  # of the pixels: a few stray anti-aliased edges, not a mov
 # Differs on every run or every release, so painted over.
 ALWAYS_MASK = (".powered-by:visible",)
 MASK_COLOUR = "#0f172a"  # the sidebar's, where the version sits
+# Chromium draws a dropdown's text a pixel up or down from one run to the next when the field starts part-way
+# through a pixel. In a layer of its own it always lands on the same one. Set from script, as the portal's
+# content security policy refuses an added <style>.
+STEADY = """() => {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync("select { will-change: transform; }");
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}"""
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
 
 
@@ -72,6 +80,7 @@ def _check_width(page) -> str | None:
 
 
 def _check_screenshot(page, name: str, viewport: str, spec, config) -> str | None:
+    page.evaluate(STEADY)
     height = page.evaluate("document.documentElement.scrollHeight")
     width = VIEWPORTS[viewport]["width"]
     png = page.screenshot(
