@@ -38,8 +38,9 @@ page. It's off until you tick it. No other client is named, and a figure needs a
 portal.
 
 <!-- since 2.9.0 -->
-A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, and the
-downloads of both, for that month, so they agree with their home page and review. Your team's own pages still list it.
+A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, of
+their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
+they agree with their home page and review. Your team's own pages still list it.
 <!-- /since -->
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
