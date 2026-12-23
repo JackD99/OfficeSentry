@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import OPENED
+from ..findings import OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
 from .summary import NOT_CHECKED
@@ -173,11 +173,16 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     open_rows = [f for f in rows if not is_accepted(f, now)]
     accepted = [f for f in rows if is_accepted(f, now)]
     category = {r.key: r.category for r in RULES}
+    judged = judged_at(conn, tenant["id"], now)
+
+    def detail(f) -> str:
+        return with_note(f["detail"], not_rechecked(f["last_seen"], judged))
+
     findings = b.section(
         OPEN,
         ["Account or item", CHECK, "Detail", "Category", FIRST_SEEN],
         open_rows,
-        lambda f, check: [f["subject"], check, f["detail"], category.get(f["rule_key"], ""), _day(f["first_seen"])],
+        lambda f, check: [f["subject"], check, detail(f), category.get(f["rule_key"], ""), _day(f["first_seen"])],
         "",
         "No open findings. Either everything passed or no data has been collected yet.",
     )
@@ -188,7 +193,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
         lambda f, check: [
             f["subject"],
             check,
-            f["detail"],
+            detail(f),
             f["accepted_by"],
             f["accepted_note"],
             _day(f["accepted_until"]),

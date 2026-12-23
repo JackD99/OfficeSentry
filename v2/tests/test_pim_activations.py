@@ -91,3 +91,14 @@ def test_history_deduplicates_snapshot_and_marks_missing_ranges(db, two_tenants,
     report = build(db, tenant)
     assert len(report.sections[0].rows) == 1
     assert "gaps" in report.notes[-1]
+
+
+def test_no_activations_without_p2_says_why(db, two_tenants):
+    tenant, _ = two_tenants
+    collect(db, tenant, {"audit_window": [("window", {"available": True, "days": 30})]})
+    store.set_capabilities(db, tenant, {"entra_p2": False})
+    report = build(db, tenant)
+    assert (report.highlights[0].value, report.highlights[0].foot) == ("Not available", "Needs Entra ID P2")
+    assert "needs Entra ID P2" in report.sections[0].empty
+    store.set_capabilities(db, tenant, {"entra_p2": True})
+    assert build(db, tenant).highlights[0].value == 0

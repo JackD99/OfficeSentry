@@ -23,7 +23,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judged_at
+from ..findings import CLOSED, OPENED, judged_at, not_rechecked
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -339,7 +339,9 @@ def build(
         why = ", when an update to Office Sentry changed this check" if f["check_update"] == CLOSED else ""
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
-        sheet.history.append(("Last seen", when(f["last_seen"])))
+        late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))
+        why = ". It couldn't be checked again since, so it may have changed" if late else ""
+        sheet.history.append(("Last seen", when(f["last_seen"]) + why))
     if f["accepted_at"]:
         until = f" until {day(f['accepted_until'])}" if f["accepted_until"] else ""
         text = f"by {f['accepted_by']} on {day(f['accepted_at'])}{until}"

@@ -97,6 +97,7 @@ def mfa_enforced(snap: TenantSnapshot, now: datetime):
             detail += f" {plural(n, 'MFA policy')} {verb(n, 'is', 'are')} in report-only mode."
         return ("fail", "MFA is not enforced", [Finding("high", "Tenant", detail)])
     names = _names(snap)
+    people = {u["_id"]: u for u in snap.objects("users", "user") or []}
     # One finding per excluded account, group, role or guests, naming every policy it's excluded from.
     excluded: dict[str, tuple[str, str, list[str]]] = {}
     for p in covering:
@@ -112,7 +113,12 @@ def mfa_enforced(snap: TenantSnapshot, now: datetime):
         for gid in spec.get("excludeGroups") or []:
             excluded.setdefault(gid, (names.get(gid, f"Group {gid}"), "Group excluded from", []))[2].append(name)
     findings = [
-        Finding("medium", label, f"{what} " + ", ".join(f'"{n}"' for n in pols), oid)
+        Finding(
+            "medium",
+            label,
+            f"{what} " + ", ".join(f'"{n}"' for n in pols) + coverage.care(people.get(oid) or {}, "excluded"),
+            oid,
+        )
         for oid, (label, what, pols) in excluded.items()
     ]
     findings += [
@@ -464,7 +470,12 @@ def users_mfa_registered(snap: TenantSnapshot, now: datetime):
         if mfa_set_up(r):
             continue
         findings.append(
-            Finding("high" if r.get("isAdmin") else "medium", _label(r), "No MFA method registered", r["_id"])
+            Finding(
+                "high" if r.get("isAdmin") else "medium",
+                _label(r),
+                "No MFA method registered" + coverage.care({**r, **(user or {})}, "mfa"),
+                r["_id"],
+            )
         )
     if not checked:  # an empty registration report proves nothing
         return _unavailable("Microsoft returned no MFA registration data for any enabled member yet")
@@ -502,7 +513,7 @@ def stale_users(snap: TenantSnapshot, now: datetime):
         )
         kind = "Guest" if u.get("userType") == "Guest" else ("Licensed member" if u.get("licensed") else "Member")
         severity = "medium" if u.get("licensed") else "low"
-        findings.append(Finding(severity, _label(u), f"{kind}, {when}", u["_id"]))
+        findings.append(Finding(severity, _label(u), f"{kind}, {when}" + coverage.care(u, "inactive"), u["_id"]))
     return (
         ("fail", f"{plural(len(findings), 'account')} inactive for 90+ days or never used", findings)
         if findings

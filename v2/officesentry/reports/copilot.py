@@ -148,7 +148,7 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     report.sections = [
         _by_app(holders, ref),
         _people(holders, unused, ref, known, week),
-        _unused(unused, prices, currency, trials),
+        _unused(holders, unused, prices, currency, trials),
         _licences(skus, holders, unused, prices, currency, trials),
         _next(snap, rows, holders),
     ]
@@ -246,13 +246,17 @@ def _cost(h: Holder, prices: dict[str, float], currency: str, trials: dict[str, 
     return Money(price, currency) if price is not None else "Not priced"
 
 
-def _unused(unused: list[Holder], prices: dict[str, float], currency: str, trials: dict[str, int]) -> Section:
+def _unused(
+    holders: list[Holder], unused: list[Holder], prices: dict[str, float], currency: str, trials: dict[str, int]
+) -> Section:
     section = Section(
         UNUSED,
         ["Person", "Last used Copilot", "Last signed in", "Why", "Cost / month"],
         intro=f'Copilot licences nobody used in the last {ACTIVE_DAYS} days. Give them to someone under "Who could '
         f"use Copilot next\", or drop them at renewal. Licences given in the last {NEW_DAYS} days aren't listed.",
-        empty=f"Everyone with Copilot used it in the last {ACTIVE_DAYS} days.",
+        empty=f"Nobody given Copilot more than {NEW_DAYS} days ago has gone {ACTIVE_DAYS} days without using it."
+        if holders
+        else "Nobody here has Microsoft 365 Copilot.",
     )
     for h in unused:
         last = h.last_used
@@ -352,7 +356,7 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
         ["Person", "Meetings", "Teams messages", "Emails sent", "Office apps used", "Licence"],
         intro=f"The {NEXT_PEOPLE} busiest people without Copilot in the last {ACTIVE_DAYS} days, by Teams meetings, "
         "then messages and emails sent, then Office apps used: who would get most from an unused licence or a trial.",
-        empty="Nobody without Copilot used Microsoft 365 in the last 30 days.",
+        empty=f"Nobody without Copilot, on a plan that can have it, used Microsoft 365 in the last {ACTIVE_DAYS} days.",
         compare=False,
     )
     held = {id(h.row) for h in holders if h.row is not None}
@@ -453,7 +457,7 @@ def _tiles(
             "Unused licences",
             len(unused) + unassigned,
             f"Not used in {ACTIVE_DAYS} days, or not assigned",
-            "warn" if unused or unassigned else "ok",
+            "warn" if unused or unassigned else ("ok" if holders else None),
             Rows(UNUSED),
         ),
     ]

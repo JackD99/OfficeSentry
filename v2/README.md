@@ -230,6 +230,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   opens or closes the first time it runs say so in their history. They aren't
   alerted, emailed or made into tickets, and no page or report counts them as
   new or fixed, because nothing changed at the client.
+  A finding that later collections couldn't check (a site whose owners
+  Microsoft won't show, say) stays open, says *Not re-checked since* its last
+  date, and ranks below the ones that were. For an account that looks like an
+  emergency, directory sync or service account, the finding says what to do
+  instead when the usual advice would lock someone out or stop something.
   <!-- /since -->
 - **A finding's sheet** (`/tenants/<id>/findings/<finding id>`, or Open on any
   row of the Findings tab, in place beside the table): the evidence behind the
@@ -650,7 +655,7 @@ Each report is listed under its area in the report menu, in menu order.
   between consecutive collections over the last 90 days, with before and after
   values. Same-day reversals stay separate.
 - *Conditional Access session controls*: how often people must sign in, persistent
-  browser, app-enforced restrictions, Cloud App Security and resilience defaults,
+  browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,
   per policy, with the policy state shown separately.
 - *PIM role activations*: who activated an admin role through Privileged Identity
   Management, which role and when. Only successful, completed activations count.
