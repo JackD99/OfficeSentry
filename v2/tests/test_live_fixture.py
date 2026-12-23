@@ -300,11 +300,11 @@ def test_first_collection_is_a_baseline(db, live):
 @pytest.mark.parametrize("key", list(data_reports.REPORTS))
 def test_detail_reports_and_exports(db, live, key):
     report = data_reports.build(db, live, key, RECORDED)
-    if key == "risky-users":  # the test tenant has no Entra ID P2
+    if key in ("risky-users", "risk-detections"):  # the test tenant has no Entra ID P2
         assert "Entra ID P2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key == "agents":  # nor the 2.6 batch's
+    elif key in ("agents", "intune-admins"):  # nor the 2.6 and 2.8 batches'
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
