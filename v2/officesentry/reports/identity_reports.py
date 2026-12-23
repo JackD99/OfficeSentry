@@ -9,7 +9,6 @@ can't provide is listed in ``report.notes`` rather than shown as a pass.
 
 from __future__ import annotations
 
-import re
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
@@ -493,7 +492,6 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 # -- Admins and privileged roles ------------------------------------------------------------
 
 PIM_GROUPS = "PrivilegedEligibilitySchedule.Read.AzureADGroup"
-BREAK_GLASS_NAME = re.compile(r"break.?glass|emergency|\bbg[-_.]?admin|\beaa\b", re.IGNORECASE)
 
 
 @report(
@@ -699,14 +697,14 @@ def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registrati
             uid not in candidates
             and u.get("accountEnabled")
             and u.get("userType") != "Guest"
-            and BREAK_GLASS_NAME.search(f"{_label(u)} {u.get('displayName') or ''}")
+            and coverage.BREAK_GLASS_NAME.search(f"{_label(u)} {u.get('displayName') or ''}")
         ):
             candidates[uid] = {"id": uid, "label": _label(u), "userType": "Member", "global_admin": False}
     for p in sorted(candidates.values(), key=lambda p: p["label"].lower()):
         cov = enf.coverage(p["id"], p["label"], p["userType"])
         excluded = cov.excluded_from if cov else []
         why = []
-        if BREAK_GLASS_NAME.search(f"{p['label']} {(users.get(p['id']) or {}).get('displayName') or ''}"):
+        if coverage.BREAK_GLASS_NAME.search(f"{p['label']} {(users.get(p['id']) or {}).get('displayName') or ''}"):
             why.append("Named like one")
         if excluded and not cov.policies:  # an admin excluded from one policy but covered by another isn't one
             why.append("Excluded from Conditional Access")
