@@ -187,6 +187,20 @@ class Report:
         return len(self.results) - len(self.unavailable)
 
     @property
+    def known_counts(self) -> dict:
+        """``counts`` without the severities at 0 when most checks couldn't run (``open_counts``)."""
+        return open_counts(self._checked_row) or {}
+
+    @property
+    def checks_note(self) -> str:
+        """Why the counts may be missing some findings (``checks_note``), or ""."""
+        return checks_note(self._checked_row)
+
+    @property
+    def _checked_row(self) -> dict:
+        return {"counts": self.counts, "checked": self.ran, "unavailable": len(self.unavailable)}
+
+    @property
     def open_count(self) -> int:
         """Every open finding, accepted risks aside: the rows of the Findings page's first table."""
         return sum(self.counts.values())

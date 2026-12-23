@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
+from .monthly_review import checks_note, rollup_row
 from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
@@ -224,22 +225,33 @@ def build(
         findings.empty = "No findings yet. No check has been able to run on this client's data."
         report.tiles = [Tile(OPEN, "–", NOT_CHECKED), Tile("Critical or high", "–", NOT_CHECKED)]
         return report
+    # With most checks unable to run, what was found is true, and a 0 isn't known to be one.
+    partly = checks_note(rollup_row(conn, tenant, cached=True))
+    if partly and not open_rows:
+        findings.empty = f"Nothing found yet. {partly}, so there may be more to find."
+
+    def known(n: int):
+        return n if n or not partly else "–"
+
     report.tiles = [
         Tile(
             OPEN,
-            len(open_rows),
-            f"from {checks} check{'s' if checks != 1 else ''}" if open_rows else "",
-            "warn" if open_rows else "ok",
+            known(len(open_rows)),
+            partly or (f"from {checks} check{'s' if checks != 1 else ''}" if open_rows else ""),
+            "warn" if open_rows else None if partly else "ok",
         ),
         Tile(
             "Critical or high",
-            severe,
-            "fix these first" if severe else "",
-            "bad" if severe else "ok",
-            rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}),
+            known(severe),
+            "fix these first" if severe else NOT_CHECKED if partly else "",
+            "bad" if severe else None if partly else "ok",
+            rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}) if severe or not partly else None,
         ),
         Tile(
-            "New in 30 days", new, f"first seen since {since.day} {since:%b}", rows=Rows(OPEN, age=(FIRST_SEEN, "lt30"))
+            "New in 30 days",
+            known(new),
+            f"first seen since {since.day} {since:%b}",
+            rows=Rows(OPEN, age=(FIRST_SEEN, "lt30")) if new or not partly else None,
         ),
         Tile("Open over 90 days", old, "", "warn" if old else None, rows=Rows(OPEN, age=(FIRST_SEEN, "gt90"))),
         Tile(ACCEPTED, len(accepted), "left out of the totals"),

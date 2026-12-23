@@ -879,6 +879,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
             " FROM findings WHERE tenant_id = :tid",
             {"since": since, "tid": t["id"], "now": now.strftime(ISO)},
         ).fetchone()
+        row["open"] = monthly_review.open_counts(row) or {}  # a severity with no figure isn't known to be 0
         row["new_severe"] = counts["new_severe"] or 0
         row["fixed"] = counts["fixed"] or 0
         rows.append(row)
@@ -934,10 +935,10 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         rows.append(
             [
                 r["tenant"]["name"],
-                r["counts"]["critical"],
-                r["counts"]["high"],
-                r["counts"]["medium"],
-                r["counts"]["low"],
+                r["open"].get("critical"),
+                r["open"].get("high"),
+                r["open"].get("medium"),
+                r["open"].get("low"),
                 r["new_severe"],
                 r["fixed"],
                 None if score.value is None else f"{score.value:g}%",
@@ -1001,7 +1002,8 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     lines += ["", "Clients needing attention:"]
     for r in data["rows"]:
         if r["counts"]["critical"] or r["counts"]["high"]:
-            lines.append(f"  {r['tenant']['name']}: {r['counts']['critical']} critical, {r['counts']['high']} high")
+            found = [f"{r['open'][s]} {s}" for s in ("critical", "high") if s in r["open"]]
+            lines.append(f"  {r['tenant']['name']}: {', '.join(found)}")
     to, bcc = split_recipients(contacts)
     attachments = (
         [(filename, XLSX, digest_xlsx(data, branding.load(conn), now))] if attach and schedule["include_xlsx"] else []
