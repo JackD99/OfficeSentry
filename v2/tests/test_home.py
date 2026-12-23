@@ -95,6 +95,22 @@ def test_today_keeps_what_is_due_apart_from_what_needs_someone_now():
     assert both.needing == [mixed] and both.overdue == 1
 
 
+def test_a_deadline_still_to_come_is_never_called_due_now():
+    """A suspended subscription needs someone now, and ends in 20 days: "Act now", not "Due now"."""
+    now = datetime.now(UTC)
+
+    def words(*items):
+        due = [
+            upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
+            for n, (days, urgent) in enumerate(items)
+        ]
+        return [e.word for e in home._due({"id": 1, "name": "A"}, due, now)]
+
+    assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
+    assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
+    assert words((3, False)) == ["Due in 3 days"] and words((3, False), (5, False)) == ["This week"]
+
+
 def test_a_quiet_today_claims_only_what_the_person_sees():
     since = datetime.now(UTC) - timedelta(days=1)
     no_collect = home.Today([], 2, since, sees=frozenset({"finding", "fixed", "due"}))
