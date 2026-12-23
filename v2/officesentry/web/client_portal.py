@@ -61,6 +61,7 @@ def _editor(tenant=None, group=None):
         groups=tenant_groups.all_groups(g.db) if not tid else [],
         effective=effective,
         choice=own or effective.choice,
+        unreadable=own is portal.NOTHING,
         updated=portal.updated(g.db, tid, gid),
         pages=portal.PAGES,
         areas=library.catalogue(),

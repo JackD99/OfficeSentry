@@ -218,3 +218,35 @@ def test_replies_drop_characters_nobody_sees():
     family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
     assert portal.plain(family) == family
     assert portal.plain("\u200b\u2066 \u2069") == ""
+
+
+def test_a_choice_that_cannot_be_read_never_shows_more(client, app, db, two_tenants):
+    """At any level it counts as an empty choice, not as none, which would let a wider one apply."""
+    alpha, bravo = two_tenants
+    group = tenant_groups.create(db, {"name": "Gold", "category": "Tier", "description": ""}, "admin")
+    tenant_groups.set_tenant_groups(db, alpha, [group])
+    narrow = portal.Choice(frozenset({"findings"}), frozenset(), frozenset())
+    portal.save(db, portal.EVERYTHING, "admin")
+    portal.save(db, portal.EVERYTHING, "admin", group_id=group)
+    portal.save(db, narrow, "admin", alpha)
+    make_user(db, "jo", role="client", tenants=[alpha])
+    login(client, "jo")
+    findings = f"/tenants/{alpha}/findings"
+    assert client.get(findings).status_code == 200
+    for damaged in ("", "{", "[]", "null"):
+        db.execute("UPDATE client_portal SET shows = ? WHERE tenant_id = ?", (damaged, alpha))
+        assert portal.for_tenant(db, alpha) == portal.Portal(portal.NOTHING, portal.OWN), damaged
+        assert client.get(findings).status_code in (403, 404)
+        assert client.get(f"/tenants/{alpha}").status_code == 200  # the home page always opens
+    portal.clear(db, alpha)
+    db.execute("UPDATE client_portal SET shows = '{' WHERE group_id = ?", (group,))
+    assert portal.for_tenant(db, alpha) == portal.Portal(portal.NOTHING, portal.GROUPS, ("Gold",))
+    db.execute("UPDATE client_portal SET shows = '{' WHERE tenant_id IS NULL AND group_id IS NULL")
+    assert portal.for_tenant(db, bravo).choice == portal.NOTHING
+    # The team is told, and saving again puts it right.
+    make_user(db, "admin")
+    staff = app.test_client()
+    login(staff, "admin")
+    assert "be read, so the clients it applies to see only the home page" in staff.get("/admin/client-portal").text
+    portal.save(db, narrow, "admin")
+    assert "be read, so" not in staff.get("/admin/client-portal").text

@@ -104,8 +104,8 @@ class Choice:
 
     @classmethod
     def from_json(cls, text: str | None) -> Choice | None:
-        """A stored choice, or None when it can't be read (then the next level down applies). Pages that aren't
-        known any more are dropped."""
+        """A stored choice, or None when it can't be read (``_read`` then shows nothing). Pages that aren't known
+        any more are dropped."""
         try:
             data = json.loads(text or "")
         except ValueError:
@@ -138,6 +138,9 @@ class Choice:
 
 SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history"}), frozenset(SUGGESTED_REPORTS))
 EVERYTHING = Choice(frozenset(PAGE_KEYS))
+# What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
+# more than the choice did.
+NOTHING = Choice(frozenset(), frozenset(), frozenset())
 # Where a client's set comes from.
 OWN, GROUPS, EVERY_CLIENT, SUGGESTION = "client", "groups", "default", "suggested"
 
@@ -218,11 +221,16 @@ def _scope(tenant_id: int | None, group_id: int | None) -> tuple[str, tuple]:
     return "tenant_id IS NULL AND group_id IS NULL", ()
 
 
+def _read(text: str | None) -> Choice:
+    return Choice.from_json(text) or NOTHING
+
+
 def stored(conn, tenant_id: int | None = None, group_id: int | None = None) -> Choice | None:
-    """The choice made for one client, one group, or (with neither) every client; None when there's none."""
+    """The choice made for one client, one group, or (with neither) every client; None when there's none, and
+    ``NOTHING`` when there's one that can't be read."""
     where, args = _scope(tenant_id, group_id)
     row = conn.execute(f"SELECT shows FROM client_portal WHERE {where}", args).fetchone()
-    return Choice.from_json(row["shows"]) if row else None
+    return _read(row["shows"]) if row else None
 
 
 def save(conn, choice: Choice, user: str, tenant_id: int | None = None, group_id: int | None = None) -> None:
@@ -278,7 +286,7 @@ def for_tenant(conn, tenant_id: int) -> Portal:
         " JOIN tenant_groups g ON g.id = p.group_id WHERE m.tenant_id = ? ORDER BY g.name COLLATE NOCASE",
         (tenant_id,),
     ).fetchall()
-    found = [(r["name"], c) for r in rows if (c := Choice.from_json(r["shows"])) is not None]
+    found = [(r["name"], _read(r["shows"])) for r in rows]
     if found:
         merged = found[0][1]
         for _, c in found[1:]:

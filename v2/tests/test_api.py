@@ -79,7 +79,7 @@ def test_openapi_lists_every_view_parameter_and_the_copy_in_docs_matches():
     for path in ("/clients/{tenant_id}/reports/{key}", "/upcoming"):
         listed = {p["name"] for p in now["paths"][path]["get"]["parameters"]}
         assert set(views.PARAMS) <= listed
-    copy = json.loads((Path(__file__).parents[1] / "docs" / "openapi.json").read_text())
+    copy = json.loads((Path(__file__).parents[1] / "docs" / "openapi.json").read_text(encoding="utf-8"))
     assert (copy["paths"], copy["components"]) == (now["paths"], now["components"])
 
 

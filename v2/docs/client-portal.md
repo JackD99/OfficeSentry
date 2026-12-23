@@ -4,6 +4,8 @@ Open **Settings → Clients → Client portal** to choose the default pages, det
 
 A client's own choice takes precedence. Otherwise, if several groups have choices, the client sees only the items they share. Clients in no configured group get the default. An account still needs access to that client and the relevant report area. These settings never grant a role or add a client to an account.
 
+A saved choice that can't be read, after a damaged restore for example, shows only the home page until you save it again. <!-- since 2.8.0 -->
+
 ## What you can choose
 
 | Page | What the client sees |

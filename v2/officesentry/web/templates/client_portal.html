@@ -44,6 +44,7 @@
   {{ csrf() }}{% else %}<section class="card">{% endif %}
   <h2>What {{ tenant.name if tenant else group.name if group else 'clients' }} can see</h2>
   <p>These choices can only narrow account permissions. The home page stays available. Report history includes the files sent to the client, even if the corresponding live page is hidden.</p>
+  {% if unreadable %}<div class="callout warn"><div class="grow">The choice saved here can't be read, so {{ 'this client sees' if tenant else 'the clients it applies to see' }} only the home page. Pick what to show and save it again.</div></div>{% endif %}
   {% if updated %}<p class="small muted">Last set by {{ updated.updated_by }} &middot; {{ ts(updated.updated_at) }}</p>
   {% elif not tenant %}<p class="small muted">Currently using {{ effective.where }}.</p>{% endif %}
   <fieldset class="choices"{% if not editable %} disabled{% endif %}>
