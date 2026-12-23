@@ -317,7 +317,12 @@
     var d = e.target;
     if ((d.id === 'report-switch' || d.id === 'client-switch') && d.open) { var f = d.querySelector('input[type=search]'); if (f) f.focus(); }
   }, true);
-  /* Menus (<details class="menu">) close on Escape or a click outside. */
+  /* Menus (<details class="menu">) close on Escape, on a click outside and when another one opens. */
+  document.addEventListener('toggle', function (e) {
+    var opened = e.target;
+    if (!opened.matches || !opened.matches('details.menu') || !opened.open) return;
+    document.querySelectorAll('details.menu[open]').forEach(function (d) { if (d !== opened && !d.contains(opened) && !opened.contains(d)) d.open = false; });
+  }, true);
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details.menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
   });

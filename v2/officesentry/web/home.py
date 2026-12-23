@@ -64,7 +64,7 @@ def open_to(user) -> list[str]:
 
 
 def home_key(user) -> str | None:
-    """This person's home page: their chosen Today or Accounts, or the other one when their choice is closed to
+    """This person's home page: their chosen Today or Renewals and costs, or the other one when their choice is closed to
     them. None when neither is open."""
     pages = open_to(user)
     chosen = home.home_of(user) if pages else None

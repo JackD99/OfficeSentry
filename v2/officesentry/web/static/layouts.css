@@ -53,19 +53,16 @@
   .look-preview[data-layout="previous"] .lp-menu { flex-direction: row; }
 }
 
-/* Compact keeps a persistent rail and tight rows without reducing touch targets. */
-[data-design="previous"] .sidebar .nav a.active { box-shadow: inset 3px 0 var(--sidebar-marker); }
-[data-design="previous"] .nav a.active svg { opacity: 1; }
+/* Compact keeps tight rows without reducing touch targets. */
 [data-design="previous"] .card { box-shadow: none; border-radius: var(--radius); }
 [data-design="previous"] .page-head h1 { letter-spacing: -.02em; }
 @media (min-width: 960px) and (pointer: fine) {
-  [data-design="previous"] .nav a { padding-block: 6px; }
   [data-design="previous"] #rollup-table td { padding-block: 9px; }
 }
 .compare-table tbody tr.is-selected:hover td.tenant-col, .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .nav a, .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
-  .menu[open] > .menu-panel, .mobile-bar[open] > .compact-panel { animation: reveal-panel .16s ease-out; }
+  .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
+  .menu[open] > .menu-panel { animation: reveal-panel .16s ease-out; }
   [data-panel]:not([hidden]) { animation: reveal-panel .12s ease-out; }
   .compare-table .pick .icon { transition: transform .12s ease; }
   @keyframes reveal-panel { from { translate: 0 -4px; } }

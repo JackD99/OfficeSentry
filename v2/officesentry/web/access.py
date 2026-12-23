@@ -490,6 +490,8 @@ def tenant_or_404(tenant_id: int):
     if status is not None:
         refused(why)
         abort(status)
+    if (request.view_args or {}).get("tenant_id") == tenant_id:
+        g.open_client = tenant  # the client this page is about: the menu names it
     return tenant
 
 
