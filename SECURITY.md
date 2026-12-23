@@ -340,8 +340,9 @@ in `v2/tests/`):
   vulnerabilities on every pull request and every Monday. Dependabot proposes updates weekly, and
   security fixes as soon as GitHub publishes them. GitHub Actions are pinned to commit hashes and base
   images by digest.
-- **Releases.** A release is built from a commit on `main` that passed the full CI run, scanned for
-  known vulnerabilities, and signed (below). The Update button installs only a release whose signature
+- **Releases.** A release is built from a commit on `main` that passed the full CI run (its pull request's
+  tests count only when they ran in this repository on exactly the same files), scanned for known
+  vulnerabilities, and signed (below). The Update button installs only a release whose signature
   checks out.
 - **The public demo.** `test_public_demo.py` opens every page as the demo's visitor, who can't change
   anything: the demo refuses every request but GET, HEAD and OPTIONS.
