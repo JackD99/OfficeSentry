@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import __version__, permissions, roles, tenant_groups
-from officesentry.api import tokens
+from officesentry import __version__, lifecycle, permissions, roles, store, tenant_groups
+from officesentry.api import assistants, tokens
 from officesentry.mcp import content, protocol, tools
 from officesentry.reports import defaults, views
 from officesentry.web import mcp
@@ -67,8 +67,9 @@ def data(client, header, name, **arguments):
 
 
 def issue(db, uid):
-    """A token (``test_api.issue``) with AI assistants let in."""
+    """A token (``test_api.issue``) with AI assistants let in, to every client without a choice of its own."""
     made = issue_token(db, uid)
+    assistants._save(db, assistants.SETTING, assistants.ALLOWED)
     tokens.switch_assistants(db, True, "owner")
     return made
 
@@ -222,11 +223,11 @@ def test_assistants_have_their_own_switch(client, db):
         return {200: True, 404: False}[legacy(client, header, "ping").status_code]
 
     def turn(path, choice, password=PASSWORD):
-        return client.post(path, data={"password": password, "enabled": choice}).status_code
+        return client.post(path, data={"password": password, "enabled": choice, "new": "left_out"}).status_code
 
     assert not opens()
     assert URL + "</code>" not in client.get("/account/api").text
-    assert turn("/admin/api/assistants", "on", "wrong") == 302 and not opens()
+    assert turn("/admin/api/assistants", "on", "wrong") == 200 and not opens()
     assert turn("/admin/api/assistants", "maybe") == 400
     assert turn("/admin/api/assistants", "on") == 302 and opens()
     assert "http://localhost:8000/mcp</code>" in client.get("/account/api").text
@@ -492,6 +493,128 @@ def test_another_clients_data_is_never_in_an_answer(client, db, two_tenants, unh
     for name, arguments in (("list_clients", {}), ("compare_clients", {"report": "mfa"}), ("list_upcoming", {})):
         assert run(client, header, name, group=theirs, **arguments) == run(client, header, name, group=999, **arguments)
     assert MARK in json.dumps(run(client, everyone, "search", query=MARK))
+
+
+def left_out(db, tenant_id, out=True):
+    assistants.set_client(db, store.get_tenant(db, tenant_id), not out, "owner")
+
+
+@pytest.mark.parametrize("why", ["left out", "never chosen", "unreadable"])
+def test_a_client_left_out_of_assistants_does_not_exist_for_them(client, db, two_tenants, unhurried, why):
+    """Every tool, asked by someone who sees every client about one an admin keeps from assistants, answers as it
+    does once that client is deleted. An answer about every client says some are missing, and never which."""
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha)
+    seed_tenant(db, bravo, mark=MARK)
+    both = tenant_groups.create(db, {"name": "Everyone", "category": "", "description": ""}, "owner")
+    theirs = tenant_groups.create(db, {"name": "Only theirs", "category": "", "description": ""}, "owner")
+    tenant_groups.set_members(db, both, [alpha, bravo])
+    tenant_groups.set_members(db, theirs, [bravo])
+    header = issue(db, make_user(db, "manager"))[1]
+    asked = [
+        *calls(alpha),
+        *calls(bravo),
+        *((name, {**a, "group": group}) for name, a in calls(alpha) if name in GROUPED for group in (both, theirs)),
+        *(("search", {"query": q}) for q in (MARK, "bravo", "bravo.example")),
+        ("list_reports", {}),
+    ]
+    assert {name for name, _ in asked} == set(tools.BY_NAME) == set(mcp.RUN)  # a new tool belongs in calls()
+
+    def answers():
+        return [run(client, header, name, **arguments) for name, arguments in asked]
+
+    assert MARK in json.dumps(answers()) and "clients_left_out" not in json.dumps(answers())
+    if why == "never chosen":
+        left_out(db, alpha, False)
+        db.execute("DELETE FROM settings WHERE key = ?", (assistants.SETTING,))
+    else:
+        left_out(db, bravo)  # on the next request, with the same token
+    if why == "unreadable":
+        db.execute("UPDATE settings SET value = 'x' WHERE key = ?", (f"{assistants.SETTING}.{bravo}",))
+    now = answers()
+    text = json.dumps(now)
+    assert not any(word in text for word in (MARK, "Bravo", "bravo", "Only theirs"))
+    noted = {
+        name for (name, _), a in zip(asked, now, strict=True) if isinstance(a, dict) and a.pop("clients_left_out", 0)
+    }
+    assert noted == GROUPED | {"list_client_groups", "search"}
+    for (name, arguments), answer in zip(asked, now, strict=True):
+        if arguments.get("client_id") == bravo:
+            assert answer == run(client, header, name, **{**arguments, "client_id": 999}), name
+
+    lifecycle.delete_tenant(db, store.get_tenant(db, bravo), "owner")
+    for (name, arguments), before, after in zip(asked, now, answers(), strict=True):
+        before, after = (re.sub(r"T\d\d:\d\d:\d\dZ", "", json.dumps(x)) for x in (before, after))
+        assert before == after, (name, arguments)
+    assert not db.execute("SELECT 1 FROM settings WHERE key = ?", (f"{assistants.SETTING}.{bravo}",)).fetchone()
+
+
+GROUPED = {"list_clients", "compare_clients", "list_upcoming"}
+
+
+def test_leaving_a_client_out_changes_nothing_else(client, db, two_tenants):
+    """The read-only API and the pages still show it, and someone who doesn't see it isn't told any is missing."""
+    alpha, bravo = two_tenants
+    left_out(db, bravo)
+    header = issue(db, make_user(db, "manager"))[1]
+    engineer = issue(db, role_user(db, "engineer", "second_line", tenants=[alpha]))[1]
+    assert [c["id"] for c in client.get("/api/v1/clients", headers=header).json["data"]] == [alpha, bravo]
+    assert client.get(f"/api/v1/clients/{bravo}", headers=header).status_code == 200
+    assert [c["id"] for c in data(client, header, "list_clients")] == [alpha]
+    assert "clients_left_out" not in run(client, engineer, "list_clients")
+    login(client, "manager")
+    assert "Bravo" in client.get("/").text
+
+
+def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    make_user(db, "manager")
+    header = issue_token(db, 1)[1]
+    login(client, "manager")
+    assert 'id="assistants"' not in client.get(f"/tenants/{bravo}/manage").text  # not until they've been on
+    page = client.get("/admin/api").text
+    assert page.index("Which clients may assistants read?") < page.index("Turn AI assistants on")
+    assert f'name="tenants" value="{alpha}">' in page and " checked>" not in page  # nothing is chosen for them
+
+    def send(password=PASSWORD, **form):
+        shown = {"shown": [alpha, bravo], "tenants": [alpha], "new": "left_out", "enabled": "on"}
+        return client.post("/admin/api/assistants", data={**shown, **form, "password": password})
+
+    assert send(new="").status_code == send(new="some").status_code == 400
+    wrong = send("wrong")
+    assert f'value="{alpha}" checked>' in wrong.text and f'value="{bravo}">' in wrong.text  # what was ticked stays
+    assert not tokens.assistants_enabled(db) and assistants.choice(db) == assistants.Choice(None, {})
+
+    assert send().status_code == 302
+    assert [c["id"] for c in data(client, header, "list_clients")] == [alpha]
+    charlie = store.create_tenant(db, "Charlie", "charlie.example", None)
+    assert [c["id"] for c in data(client, header, "list_clients")] == [alpha]
+
+    # From now on new clients may be read. Charlie wasn't on that page, so it stays as it was.
+    assert send(new="allowed").status_code == 302
+    delta = store.create_tenant(db, "Delta", "delta.example", None)
+    assert [c["id"] for c in data(client, header, "list_clients")] == [alpha, delta]
+    assert not assistants.choice(db).reads(charlie)
+
+    # And one client at a time, on its own page.
+    manage = f"/tenants/{bravo}/assistants"
+    assert "Left out." in client.get(f"/tenants/{bravo}/manage").text
+    assert client.post(manage, data={"choice": "maybe", "password": PASSWORD}).status_code == 400
+    client.post(manage, data={"choice": "allowed", "password": "wrong"})
+    assert not assistants.choice(db).reads(bravo)
+    client.post(manage, data={"choice": "allowed", "password": PASSWORD})
+    assert assistants.choice(db).reads(bravo)
+    client.post(manage, data={"choice": "left_out"})  # leaving one out is quick
+    assert not assistants.choice(db).reads(bravo)
+
+    log = db.execute("SELECT action, tenant_id FROM audit_log WHERE action LIKE 'assistants_%' ORDER BY id")
+    assert [tuple(r) for r in log] == [
+        ("assistants_client_allowed", alpha),
+        ("assistants_new_clients_left_out", None),
+        ("assistants_new_clients_allowed", None),
+        ("assistants_client_allowed", bravo),
+        ("assistants_client_left_out", bravo),
+    ]
 
 
 def test_an_area_taken_away_is_closed_to_the_tools(client, db, two_tenants, unhurried):

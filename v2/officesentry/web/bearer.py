@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from flask import current_app, g, request
+from flask import current_app, g, has_request_context, request
 
 from .. import secret_tokens
 from ..api import tokens
@@ -34,6 +34,12 @@ _PORTS = {"http": 80, "https": 443}
 
 def is_token_path(path: str) -> bool:
     return path == MCP_PATH or path.startswith(PATHS)
+
+
+def for_assistant() -> bool:
+    """Whether an AI assistant sent this request, so ``access.py`` leaves out the clients an admin keeps from
+    them (``api/assistants.py``)."""
+    return has_request_context() and request.path == MCP_PATH
 
 
 def _origin(url: str) -> tuple | None:

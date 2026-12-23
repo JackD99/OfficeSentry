@@ -53,5 +53,7 @@ An administrator also revokes all of someone's tokens when they reset that perso
 
 Disable the account in Office Sentry when someone leaves, even if they sign in with Microsoft. Blocking them in Microsoft Entra stops them signing in, but Office Sentry doesn't hear about it and their tokens work until they expire.
 
-The same tokens let an AI assistant read reports through the MCP server at `/mcp`, once an administrator turns that on separately. See [Connect an AI assistant](mcp.md).
+The same tokens let an AI assistant read reports through the MCP server at `/mcp`, once an administrator turns that on separately and chooses which clients assistants may read. See [Connect an AI assistant](mcp.md).
+
+That choice doesn't apply to the API. A tool you build on it, or one you give a token to, can pass what it reads to an AI as well. If a client objects to that, make the token from an account that doesn't have the client.
 <!-- /since -->

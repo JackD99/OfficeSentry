@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_macros.html" import icon, ts, csrf, confirm_identity, tenant_header with context %}
 {% from "_tenant_health.html" import check_list, checklist, check_button, status_pill with context %}
 {% from "_groups.html" import group_chips with context %}
 {% block title %}Manage · {{ tenant.name }}{% endblock %}
@@ -102,6 +102,21 @@
       {% elif in_groups %}{{ group_chips(in_groups) }}
       {% else %}<p class="small muted m0">Not in any group.</p>{% endif %}
     </section>
+
+    {% if assistants %}
+    <section class="card" id="assistants">
+      <div class="card-head"><h2>AI assistants</h2>{% if can_open('api_pages.settings') %}<a class="small" href="{{ url_for('api_pages.settings') }}">All clients</a>{% endif %}</div>
+      <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
+        {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
+        {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>
+      {% if can_open('api_pages.settings') %}
+      <form method="post" action="{{ url_for('api_pages.set_client', tenant_id=tenant.id) }}">{{ csrf() }}
+        {% if not assistants.reads %}{{ confirm_identity() }}{% endif %}
+        <button name="choice" value="{{ 'left_out' if assistants.reads else 'allowed' }}">{{ 'Leave out of AI assistants' if assistants.reads else 'Let AI assistants read it' }}</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
 
     {% if admin %}
     <section class="card">

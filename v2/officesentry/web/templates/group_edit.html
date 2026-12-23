@@ -59,27 +59,5 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script nonce="{{ csp_nonce }}">
-(function () {
-  var grid = document.getElementById('members');
-  if (!grid) return;
-  var count = document.getElementById('member-count');
-  var boxes = grid.querySelectorAll('input[type=checkbox]');
-  function recount() {
-    var n = 0; boxes.forEach(function (b) { if (b.checked) n++; });
-    count.textContent = n + ' of ' + boxes.length + ' ticked';
-  }
-  grid.addEventListener('change', recount);
-  document.getElementById('member-filter').addEventListener('input', function (e) {
-    var q = e.target.value.trim().toLowerCase();
-    grid.querySelectorAll('label.check').forEach(function (l) { l.hidden = q && l.dataset.name.indexOf(q) === -1; });
-  });
-  document.querySelectorAll('[data-tick]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      grid.querySelectorAll('label.check:not([hidden]) input').forEach(function (i) { i.checked = b.dataset.tick === '1'; });
-      recount();
-    });
-  });
-})();
-</script>
+{% include "_tick_clients.html" %}
 {% endblock %}

@@ -10,7 +10,9 @@ it offers (``mcp/tools.py``).
 
 Each tool calls the API endpoint it stands for as a function (``_call``), so the endpoint's own ``@needs`` and
 ``tenant_or_404`` decide what its owner may read, as they are at that moment. ``find``, which has no endpoint, asks
-the same questions as the search page and, like the API's report data, for Download files. The answer then loses
+the same questions as the search page and, like the API's report data, for Download files. A client an admin keeps
+from assistants (``api/assistants.py``) isn't there for any of them: ``access.py`` leaves it out of every request to
+this address, and an answer about every client says that some are missing, never which. The answer then loses
 what only an API client uses, is cleaned, shortened to ``content.MAX_BYTES`` and marked as data
 (``mcp/content.py``). A refusal or a wrong argument is an answer the assistant can read (``isError``), in the API's
 words, which never repeat what was sent.
@@ -108,7 +110,10 @@ def _tool(message: protocol.Message) -> dict:
         about = f" client {arguments['client_id']}" if "client_id" in arguments else ""
         what = f"POST {bearer.MCP_PATH} {tool.name}{about}"
         tokens.count_use(g.db, g.api_token, g.user["username"], bearer.address(), what, more=0)
-        body = content.dumps(_shaped(tool, RUN[tool.name](arguments)))
+        answer = RUN[tool.name](arguments)
+        # Only of an answer about every client: about one, it would hint at which.
+        left_out = "client_id" not in arguments and bool(g.get("clients_left_out"))
+        body = content.dumps(_shaped(tool, answer, left_out))
     except ToolError as exc:
         return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
     return {"content": [{"type": "text", "text": body}], "isError": False}
@@ -117,7 +122,7 @@ def _tool(message: protocol.Message) -> dict:
 # -- Shaping an answer --------------------------------------------------------------------------------------
 
 
-def _shaped(tool: Tool, answer: dict) -> dict:
+def _shaped(tool: Tool, answer: dict, left_out: bool = False) -> dict:
     """An endpoint's answer as the tool gives it: without the API's own addresses, cleaned, short enough, with
     ``next_cursor`` where a list or a table goes on, and marked as data."""
     data = answer["data"]
@@ -135,7 +140,7 @@ def _shaped(tool: Tool, answer: dict) -> dict:
     if isinstance(answer["data"], dict):
         for table in answer["data"].get("tables", ()):
             _turn(table, table["rows"], table["rows_total"])
-    return content.wrap(answer, tool.untrusted, cut)
+    return content.wrap(answer, tool.untrusted, cut, left_out)
 
 
 def _turn(holder: dict, shown: list, total: int) -> None:

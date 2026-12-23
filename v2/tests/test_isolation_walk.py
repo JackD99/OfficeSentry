@@ -157,6 +157,7 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "api_pages.set_client": lambda ids: {"choice": "left_out"},
     "client_portal.save_client": lambda ids: {"action": "inherit"},
     "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
     "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
