@@ -74,7 +74,12 @@ def _described(only: bool, collect: bool) -> str:
 def lift():
     if gate.lift(_cfg().data_dir, gate.LOCKDOWN):
         audit(g.db, g.user["username"], "lockdown_lifted")
-        flash("The lockdown is lifted. People can sign in again, and emails that came due go out now.", "success")
+        emails = (
+            "Emails stay paused until the restore has been looked over."
+            if gate.holding(_cfg().data_dir)
+            else "Emails that came due go out now."
+        )
+        flash(f"The lockdown is lifted. People can sign in again. {emails}", "success")
     return redirect(url_for("trouble.index"))
 
 

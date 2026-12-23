@@ -446,7 +446,9 @@ def _save_retention(tenant, key: str, clear: bool):
             f"Delete older history for {tenant['name']}?",
             token=token,
             button="Save and delete older history",
-            back=url_for("client_overrides.page", tenant_id=tid, _anchor=anchor(key)),
+            # This page answers a POST to the same address, and a link that only adds an anchor to the address it's
+            # on doesn't load anything, so Cancel's differs.
+            back=url_for("client_overrides.page", tenant_id=tid, cancelled=1, _anchor=anchor(key)),
             tenant=tenant,
             active="overrides",
             danger=True,

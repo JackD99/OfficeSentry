@@ -292,6 +292,10 @@ def test_the_report_shows_only_where_the_addon_is(client, db, vault, two_tenants
     assert 'Audit log add-on <span class="pill ok">On</span></a>' in page
     page = client.get(f"/tenants/{bravo}/collection").get_data(as_text=True)
     assert 'Audit log add-on <span class="pill info">Not asked</span></a>' in page
+    db.execute("UPDATE tenants SET archived_at = '2026-01-01T00:00:00Z' WHERE id = ?", (alpha,))
+    page = client.get(f"/tenants/{alpha}/collection").get_data(as_text=True)
+    assert ">Audit log add-on</a>" in page  # nothing is read from an archived client, so it doesn't say On
+    db.execute("UPDATE tenants SET archived_at = NULL WHERE id = ?", (alpha,))
     page = client.get("/admin/connections").get_data(as_text=True)
     assert "On for 1 client." in page and "Manage the add-on" in page
     resp = client.post("/admin/audit-addon/switch", data={"on": "0"})
