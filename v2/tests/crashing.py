@@ -38,7 +38,7 @@ def run(data_dir: Path, kill: str = "", now: str = "") -> int:
 
 def sent(data_dir: Path, kind: str | None = None) -> list[dict]:
     path = data_dir / SENT
-    rows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
     return [r for r in rows if kind in (None, r["kind"])]
 
 
