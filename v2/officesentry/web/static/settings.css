@@ -97,3 +97,56 @@
   .portal-pages legend { margin-bottom: var(--space-1); }
 }
 [hidden].choice { display: none; }
+
+/* -- Previews and tests: a preview changes nothing, a test reaches somebody ---------------------------------- */
+.sends { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--warn-soft); font-size: var(--fs-sm); }
+.sends .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--warn); }
+.brand-card .card-head { padding: 0; border: 0; }
+.brand-preview text { font-family: var(--font-ui); }
+.brand-preview[hidden] { display: none; }
+@media (min-width: 60.01em) { .brand-card { position: sticky; top: calc(var(--bar-h) + var(--space-4)); } }
+.mini { width: 100%; }
+table.mini > caption { padding: 0 0 var(--space-1); }
+.mini + .muted, .grid-2 + .muted { margin-top: var(--space-3); }
+.mini :is(th, td) { padding-block: var(--space-1-5); }
+.sample + .sample { border-top: 1px solid var(--border); }
+.sample summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; font-weight: 600; }
+.sample-post { margin-bottom: var(--space-3); padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.sample-post p { margin: var(--space-1) 0; }
+.sample-post ul { margin: var(--space-2) 0 0; padding-left: var(--space-4); }
+.sample-post .kv { margin: var(--space-2) 0 0; }
+.test-email { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+form > .form-actions + .card, form > .card + .form-actions { margin-block: var(--space-4); }
+.settings-body .check input { flex: none; }
+
+/* -- Pages that need the width: one column until there's room beside the settings list ------------------------ */
+@media (max-width: 78em) { .settings .grid-main.roomy { grid-template-columns: minmax(0, 1fr); } }
+.grid-main > .across { grid-column: 1 / -1; margin: 0; }
+.kv.stacked { display: block; }
+.kv.stacked dt { margin-top: var(--space-2); }
+.kv.stacked dd { margin: 0; }
+.kv[hidden] { display: none; }
+.versions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0 0 var(--space-4); }
+.versions dt { color: var(--text-2); font-size: var(--fs-sm); }
+.versions dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.problems { margin: 0; padding: 0; list-style: none; }
+.problems li + li { border-top: 1px solid var(--border); }
+.problems a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-3); min-height: 48px; padding: var(--space-2) var(--space-5); color: var(--text); text-decoration: none; }
+.problems a:hover { background: var(--surface-2); }
+.problems a:hover strong { color: var(--accent); }
+.problems a:focus-visible { outline-offset: -2px; }
+.problems a > span { grid-column: 1; color: var(--text-2); font-size: var(--fs-sm); }
+.problems .icon { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); }
+@media (min-width: 60.01em) { .problems { columns: 2; column-gap: 0; } .problems li { break-inside: avoid; } }
+.leaving { display: grid; gap: var(--space-4) var(--space-6); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.leaving li { display: flex; flex-direction: column; align-items: flex-start; }
+.leaving h3 { margin: 0 0 var(--space-1); }
+.leaving p { margin: 0 0 var(--space-3); max-width: 60ch; }
+.leaving li > :last-child { margin-top: auto; }
+@media (max-width: 60em) { .leaving li + li { padding-top: var(--space-4); border-top: 1px solid var(--border); } }
+@media (min-width: 60.01em) { .leaving { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.needs li { align-items: flex-start; }
+.needs .sub { display: block; }
+.step-action + .kv { margin-top: var(--space-4); }
+.settings-body form + .card { margin-top: var(--space-4); }
+.inside { margin-bottom: var(--space-3); }

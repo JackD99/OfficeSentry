@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Backups · Office Sentry{% endblock %}
 {% set worker_ok = worker.status == 'ok' %}
 {% set shown = 10 %}
@@ -26,6 +27,7 @@
   <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
   <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form></div>
 
+{{ scope_here() }}
 {% if waiting and worker_ok %}
 <div class="callout" role="status" data-until-done="{{ url_for('backups.progress') }}">{{ icon('clock') }}<span><strong>A backup is being made now.</strong> It usually takes under a minute, and longer on a large install. You can leave this page.</span></div>
 {% elif cloud_busy and worker_ok %}

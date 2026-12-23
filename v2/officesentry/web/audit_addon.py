@@ -138,6 +138,7 @@ def settings():
         sign_in=sign_in,
         seconds_left=app_setup.seconds_left(sign_in) if sign_in else 0,
         clients=clients,
+        back=tenants.get(request.args.get("client", type=int)),  # opened from one client's page, if they may see it
         counts=counts,
         states=addon.STATES,
         permission=entra.AUDIT_PERMISSIONS,
@@ -150,7 +151,7 @@ def settings():
 
 
 def _to_settings(anchor: str = ""):
-    return redirect(url_for("audit_addon.settings") + anchor)
+    return redirect(url_for("audit_addon.settings", client=request.args.get("client", type=int)) + anchor)
 
 
 @bp.post("/admin/audit-addon/switch")
@@ -304,8 +305,39 @@ def _context(t) -> dict:
         "never": addon.NEVER_READS,
         "retention": _retention(t["id"]),
         "last_run": last,
+        "needed": _needed(t, row, connection),
         "pending": tasks.pending(g.db, f"audit_stop:{t['id']}"),
     }
+
+
+def _needed(t, row, connection) -> list[tuple[bool, str, str]]:
+    """What has to be in place before this client's audit log is read: whether it is, what, and how it stands."""
+    cloud = clouds.of(t)
+    approved = row is not None and bool(row["consented_at"])
+    reading = bool(t["enabled"]) and not t["archived_at"]
+    return [
+        (
+            connection is not None,
+            "The add-on's app",
+            f"{connection['name']}, set up once by your team."
+            if connection is not None
+            else f"Your team hasn't created one for {cloud.label} yet.",
+        ),
+        (
+            approved,
+            f"{t['name']}'s approval",
+            "Its administrator approved the one read-only permission."
+            if approved
+            else "Its administrator approves one read-only permission, from the link below.",
+        ),
+        (
+            reading,
+            "Nightly collection",
+            "Running, so the audit log is read with everything else."
+            if reading
+            else ("Archived" if t["archived_at"] else "Paused") + ", so nothing is read until you change it on Manage.",
+        ),
+    ]
 
 
 def _retention(tenant_id: int) -> str:

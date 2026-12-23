@@ -4,12 +4,12 @@
 {% set STATE = {'active': ('ok', 'Works'), 'expired': ('', 'Expired'), 'revoked': ('', 'Revoked')} %}
 {% macro share_list(links, clients=none) -%}
 <table class="stack-sm">
-  <thead><tr><th>For</th>{% if clients %}<th>Client</th>{% endif %}<th>Pack</th><th>State</th><th>Opened</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <thead><tr>{% if clients %}<th>Client</th>{% endif %}<th>For</th><th>Pack</th><th>State</th><th>Opened</th><th><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>
   {% for item in links %}{% set link = item.link %}
   <tr>
-    <td class="wrap"><span class="strong">{{ link.name }}</span><span class="sub">Ends …{{ link.hint }} · made by {{ link.created_by }} {{ ts(link.created_at) }}</span></td>
-    {% if clients %}<td data-label="Client" class="wrap">{{ clients.get(link.tenant_id, '') }}</td>{% endif %}
+    {% if clients %}<td class="wrap strong">{{ clients.get(link.tenant_id, '') }}</td>{% endif %}
+    <td class="wrap"{% if clients %} data-label="For"{% endif %}><span class="strong">{{ link.name }}</span><span class="sub">Ends …{{ link.hint }} · made by {{ link.created_by }} {{ ts(link.created_at) }}</span></td>
     <td data-label="Pack" class="wrap">{{ link.title }}</td>
     <td data-label="State">{% if item.stopped %}<span class="pill warn">Stopped</span><span class="sub">{{ link.created_by }} can no longer open this client's evidence</span>
       {% else %}<span class="pill {{ STATE[item.state][0] }}">{{ STATE[item.state][1] }}</span><span class="sub">{% if item.state == 'revoked' %}by {{ link.revoked_by }} {{ ts(link.revoked_at) }}{% else %}{{ 'until' if item.state == 'active' else 'on' }} {{ link.expires_at|day }}{% endif %}</span>{% endif %}</td>

@@ -785,6 +785,11 @@ def _kind(i: Item) -> str:
     return i.label or i.severity.capitalize()
 
 
+def described(message: Message) -> list[tuple[str, str]]:
+    """A message's items as Teams and Slack list them, (kind, what happened), for the settings page's previews."""
+    return [(_kind(i), _line(i)) for i in message.items[:MAX_ITEMS]]
+
+
 def build_payload(fmt: str, message: Message) -> dict:
     return {"teams": teams_payload, "slack": slack_payload}.get(fmt, generic_payload)(message)
 

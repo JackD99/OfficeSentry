@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, csrf %}
+{% from "_macros.html" import icon, csrf, ts %}
+{% from "_scope.html" import scope_here, sends with context %}
 {% block title %}Email delivery · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Email delivery</h2><div class="sub">How Office Sentry sends scheduled reports, digests and alerts.</div></div>
+<div class="page-head"><div><h2 class="page-title">Email delivery</h2><div class="sub">The mailbox or server Office Sentry sends from. Who gets which report, and when, is on <a href="{{ url_for('email.overview') }}">Email reports</a>.</div></div>
   {% if ready %}<span class="pill ok">Set up</span>{% else %}<span class="pill warn">Not set up</span>{% endif %}</div>
 
 {% set app_id = s.graph_client_id or '<client ID>' %}{% set mailbox = s.graph_sender or 'reports@msp.com' %}
@@ -14,9 +15,10 @@
 <div class="callout {{ certificate.tone }}" role="status">{{ icon('alert') }}<div class="grow"><strong>The mail app's certificate {{ certificate.when }}.</strong> {{ certificate.consequence }} Make a new one below and upload it to the mail app.</div></div>
 {% endif %}
 
+{{ scope_here() }}
 <form method="post" id="mail-cert-form">{{ csrf() }}<input type="hidden" name="action" value="mail_certificate"></form>
 <div class="grid-main">
-<form method="post" class="card" id="mail-form">
+<form method="post" class="card" id="mail-form" data-changes>
   {{ csrf() }}
   <h2>Send with</h2>
   <fieldset class="choices">
@@ -98,7 +100,9 @@
     {{ csrf() }}
     <input type="hidden" name="action" value="test">
     <h2>Send a test</h2>
-    <p class="muted small">Save first, then check it works.</p>
+    {{ sends('Sends one real email', 'to the address you type here, and to nobody else.') }}
+    <p class="small">{% if ready %}It goes from <strong>{{ s.graph_sender if transport == 'graph' else s.smtp_from }}</strong>, using the settings as they're saved, not edits you haven't saved.{% else %}Save the settings first.{% endif %}</p>
+    <p class="muted small">{% if last_sent %}Last email that went out: {{ kinds[last_sent.kind] }}, {{ ts(last_sent.created_at) }}.{% else %}No email has gone out yet.{% endif %}{% if last_failed %} Since then one failed, {{ ts(last_failed.created_at) }}: {{ last_failed.error }}{% endif %}</p>
     <label>Send to <input name="test_to" type="email" required placeholder="you@msp.com"></label>
     <div class="form-actions"><button {% if not ready %}disabled{% endif %}>{{ icon('send') }} Send test email</button></div>
   </form>
@@ -125,6 +129,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   function update() {

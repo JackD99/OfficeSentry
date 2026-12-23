@@ -4,6 +4,7 @@
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
 {% from "_groups.html" import group_chips with context %}
+{% from "_scope.html" import scope with context %}
 {% block title %}Manage · {{ tenant.name }}{% endblock %}
 {% block content %}
 {% set admin = can('clients.manage') %}
@@ -11,6 +12,7 @@
 {% call tenant_header(tenant, 'manage') %}
 {% if can_check %}{{ check_button(tenant, 'manage', 'Check connection now', '') }}{% endif %}
 {% endcall %}
+{{ scope(tenant.name ~ ' only.', 'Nothing here changes your other clients.' ~ (' Each part saves on its own.' if admin else '')) }}
 
 {% if tenant.archived_at %}
 <div class="callout">{{ icon('alert') }}<span class="grow"><strong>Archived {{ ts(tenant.archived_at) }}.</strong>
@@ -29,19 +31,70 @@
 {% endif %}
 
 <div class="grid-main manage-grid">
-  <section class="card flush">
-    <div class="card-head toolbar">
-      <div><h2>Connection health</h2>
-        <span class="meta">{% if r.checked_at %}Permissions and roles checked {{ ts(r.checked_at) }}{% else %}Checked with every collection{% endif %}</span></div>
-      {{ status_pill(health) }}
-    </div>
-    {{ check_list(health, tenant, consent_link, can_check) }}
-    {% if check_problem and not tenant.archived_at and tenant.enabled %}<p class="footnote pad">{{ check_problem }}</p>{% endif %}
-  </section>
+  <div>
+    <section class="card flush">
+      <div class="card-head toolbar">
+        <div><h2>Connection health</h2>
+          <span class="meta">{% if r.checked_at %}Permissions and roles checked {{ ts(r.checked_at) }}{% else %}Checked with every collection{% endif %}</span></div>
+        {{ status_pill(health) }}
+      </div>
+      {{ check_list(health, tenant, consent_link, can_check) }}
+      {% if check_problem and not tenant.archived_at and tenant.enabled %}<p class="footnote pad">{{ check_problem }}</p>{% endif %}
+    </section>
+
+    {% if admin %}
+    <section class="card" id="collection">
+      <div class="card-head"><h2>Collection {% if tenant.archived_at %}<span class="pill">Archived</span>{% elif tenant.enabled %}<span class="pill ok">Every night</span>{% else %}<span class="pill warn">Paused</span>{% endif %}</h2><a class="small" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">Data collection</a></div>
+      {% if tenant.archived_at %}
+      <p class="small muted">Archived clients aren't collected. Restore it, then resume it.</p>
+      <form method="post" action="{{ url_for('tenant_admin.restore', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button>Restore</button></form>
+      {% elif tenant.enabled %}
+      <p class="small muted">Pause stops collection, emailed reports and alert emails, for example while a client's contract is on hold. Its data and reports stay, and you can resume at any time.</p>
+      <form method="post" action="{{ url_for('tenant_admin.pause', tenant_id=tenant.id) }}" class="inline" data-confirm="Pause {{ tenant.name }}? Nothing is collected or emailed until you resume it.">{{ csrf() }}<button>{{ icon('clock') }} Pause collection</button></form>
+      {% else %}
+      <p class="small muted">Paused. Resume to collect again at the next nightly run.</p>
+      <form method="post" action="{{ url_for('tenant_admin.resume', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button class="primary">Resume collection</button></form>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      {#- Only someone who manages clients and sees every one changes groups (access.manages_groups). -#}
+      {% set groups_admin = manages_groups() %}
+      <div class="card-head"><h2>Groups</h2>{% if groups_admin %}<a class="small" href="{{ url_for('groups.index') }}">Manage groups</a>{% endif %}</div>
+      {% if groups_admin and groups %}
+      {% set mine = in_groups|map(attribute='id')|list %}
+      <form method="post" action="{{ url_for('tenant_admin.set_groups', tenant_id=tenant.id) }}">
+        {{ csrf() }}
+        <div class="check-grid">
+        {% for gr in groups %}<label class="check"><input type="checkbox" name="groups" value="{{ gr.id }}"{% if gr.id in mine %} checked{% endif %}> {{ gr.name }}{% if gr.category %} <span class="faint small">{{ gr.category }}</span>{% endif %}</label>{% endfor %}
+        </div>
+        <div class="form-actions"><button class="sm">Save groups</button></div>
+      </form>
+      {% elif groups_admin %}
+      <p class="small muted m0">No groups yet. <a href="{{ url_for('groups.index') }}">Create groups</a> to sort clients by tier, region or service level.</p>
+      {% elif in_groups %}{{ group_chips(in_groups) }}
+      {% else %}<p class="small muted m0">Not in any group.</p>{% endif %}
+    </section>
+
+    {% if assistants %}
+    <section class="card" id="assistants">
+      <div class="card-head"><h2>AI assistants {% if not assistants.on %}<span class="pill">Off for every client</span>{% elif assistants.reads %}<span class="pill ok">May read it</span>{% else %}<span class="pill warn">Left out</span>{% endif %}</h2>{% if can_open('assistant_pages.settings') %}<a class="small" href="{{ url_for('assistant_pages.settings') }}#clients">Every client's choice</a>{% endif %}</div>
+      <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
+        {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
+        {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>
+      {% if can_open('api_pages.settings') %}
+      <form method="post" action="{{ url_for('api_pages.set_client', tenant_id=tenant.id) }}">{{ csrf() }}
+        <button name="choice" value="{{ 'left_out' if assistants.reads else 'allowed' }}">{{ 'Leave out of AI assistants' if assistants.reads else 'Let AI assistants read it' }}</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
 
   <div>
-    <section class="card">
-      <h2>Settings</h2>
+    <section class="card" id="details">
+      <h2>{{ 'Name and connection' if admin else 'Details' }}</h2>
       {% if admin %}
       <form method="post" action="{{ url_for('tenant_admin.edit', tenant_id=tenant.id) }}" class="manage-form">
         {{ csrf() }}
@@ -61,7 +114,7 @@
           <span class="hint">GCC tenants use Commercial. GCC High, DoD and China tenants need an app connection registered in that same cloud: an app from another cloud can't sign in to them.</span></label>
         <label>Notes <span class="faint">(only staff see these)</span>
           <textarea name="notes" rows="3" maxlength="{{ notes_max }}" placeholder="Contacts, contract, anything the team should know">{{ tenant.notes }}</textarea></label>
-        <div class="form-actions"><button class="primary">Save</button>
+        <div class="form-actions"><button class="primary">Save details</button>
           {% if connection and connection.client_id %}<button class="ghost" formaction="{{ url_for('tenants.test_connection', tenant_id=tenant.id) }}" title="Signs in right now and reads the organisation name. Doesn't check permissions or roles.">Test sign-in</button>{% endif %}</div>
       </form>
       {% else %}
@@ -87,69 +140,35 @@
       </details>
       {% endif %}
     </section>
-
-    <section class="card">
-      {#- Only someone who manages clients and sees every one changes groups (access.manages_groups). -#}
-      {% set groups_admin = manages_groups() %}
-      <div class="card-head"><h2>Groups</h2>{% if groups_admin %}<a class="small" href="{{ url_for('groups.index') }}">Manage groups</a>{% endif %}</div>
-      {% if groups_admin and groups %}
-      {% set mine = in_groups|map(attribute='id')|list %}
-      <form method="post" action="{{ url_for('tenant_admin.set_groups', tenant_id=tenant.id) }}">
-        {{ csrf() }}
-        <div class="check-grid">
-        {% for gr in groups %}<label class="check"><input type="checkbox" name="groups" value="{{ gr.id }}"{% if gr.id in mine %} checked{% endif %}> {{ gr.name }}{% if gr.category %} <span class="faint small">{{ gr.category }}</span>{% endif %}</label>{% endfor %}
-        </div>
-        <div class="form-actions"><button class="sm">Save groups</button></div>
-      </form>
-      {% elif groups_admin %}
-      <p class="small muted m0">No groups yet. <a href="{{ url_for('groups.index') }}">Create groups</a> to sort clients by tier, region or service level.</p>
-      {% elif in_groups %}{{ group_chips(in_groups) }}
-      {% else %}<p class="small muted m0">Not in any group.</p>{% endif %}
-    </section>
-
-    {% if assistants %}
-    <section class="card" id="assistants">
-      <div class="card-head"><h2>AI assistants</h2>{% if can_open('assistant_pages.settings') %}<a class="small" href="{{ url_for('assistant_pages.settings') }}#clients">All clients</a>{% endif %}</div>
-      <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
-        {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
-        {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>
-      {% if can_open('api_pages.settings') %}
-      <form method="post" action="{{ url_for('api_pages.set_client', tenant_id=tenant.id) }}">{{ csrf() }}
-        <button name="choice" value="{{ 'left_out' if assistants.reads else 'allowed' }}">{{ 'Leave out of AI assistants' if assistants.reads else 'Let AI assistants read it' }}</button>
-      </form>
-      {% endif %}
-    </section>
-    {% endif %}
-
-    {% if admin %}
-    <section class="card">
-      <h2>Collection</h2>
-      {% if tenant.archived_at %}
-      <p class="small muted">Archived clients aren't collected. Restore it, then resume it.</p>
-      <form method="post" action="{{ url_for('tenant_admin.restore', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button>Restore</button></form>
-      {% elif tenant.enabled %}
-      <p class="small muted">Pause stops collection, emailed reports and alert emails, for example while a client's contract is on hold. Its data and reports stay, and you can resume at any time.</p>
-      <form method="post" action="{{ url_for('tenant_admin.pause', tenant_id=tenant.id) }}" class="inline" data-confirm="Pause {{ tenant.name }}? Nothing is collected or emailed until you resume it.">{{ csrf() }}<button>{{ icon('clock') }} Pause collection</button></form>
-      {% else %}
-      <p class="small muted">Paused. Resume to collect again at the next nightly run.</p>
-      <form method="post" action="{{ url_for('tenant_admin.resume', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button class="primary">Resume collection</button></form>
-      {% endif %}
-    </section>
-
-    <section class="card danger-zone" id="cut-off">
-      <h2>Cut off, archive or offboard</h2>
-      <p class="small muted">If {{ tenant.name }} or our app in its Microsoft 365 may be compromised, cut it off: collection, emails and its people's access stop, and you get the steps for its administrator. Nothing is deleted.</p>
-      {% if tenant.archived_at %}<a class="btn" href="{{ url_for('tenant_admin.cut_off_steps', tenant_id=tenant.id) }}">Steps for its administrator</a>
-      {% else %}<form method="post" action="{{ url_for('tenant_admin.cut_off', tenant_id=tenant.id) }}" class="inline" data-confirm="Cut {{ tenant.name }} off? Collection, emails and its people's access stop now. You can undo it." data-danger>{{ csrf() }}<button class="danger">Cut off now</button></form>{% endif %}
-      {% if not tenant.archived_at %}
-      <p class="small muted manage-gap">Archive a client you've stopped working with but may come back: it's hidden from lists, dashboards and its client users, and can be restored with its data.</p>
-      <form method="post" action="{{ url_for('tenant_admin.archive', tenant_id=tenant.id) }}" class="inline" data-confirm="Archive {{ tenant.name }}? It's hidden from lists and its client users until restored. Nothing is deleted.">{{ csrf() }}<button>Archive</button></form>
-      {% endif %}
-      <p class="small muted manage-gap">Offboarding deletes the client and everything Office Sentry stored for it, after a final export.</p>
-      <a class="btn danger" href="{{ url_for('tenant_admin.offboard', tenant_id=tenant.id) }}">Offboard…</a>
-    </section>
-    {% endif %}
   </div>
 </div>
+
+{% if admin %}
+<section class="card danger-zone" id="cut-off">
+  <h2>Stop working with {{ tenant.name }}</h2>
+  <p class="muted">Three different things, from the quickest to undo to the one that can't be undone.</p>
+  <ol class="leaving">
+    <li>
+      <h3>Cut off</h3>
+      <p>For when {{ tenant.name }} or our app in its Microsoft 365 may be compromised. Collection, emails and its people's access stop, and you get the steps for its administrator. Nothing is deleted.</p>
+      {% if tenant.archived_at %}<a class="btn" href="{{ url_for('tenant_admin.cut_off_steps', tenant_id=tenant.id) }}">Steps for its administrator</a>
+      {% else %}<form method="post" action="{{ url_for('tenant_admin.cut_off', tenant_id=tenant.id) }}" class="inline" data-confirm="Cut {{ tenant.name }} off? Collection, emails and its people's access stop now. You can undo it." data-danger>{{ csrf() }}<button class="danger">Cut off now</button></form>{% endif %}
+    </li>
+    <li>
+      <h3>Archive</h3>
+      {% if tenant.archived_at %}<p>Archived {{ ts(tenant.archived_at) }}. Restore it from the top of this page.</p>
+      {% else %}
+      <p>For a client you've stopped working with who may come back. It's hidden from lists, dashboards and its client users, and can be restored with its data.</p>
+      <form method="post" action="{{ url_for('tenant_admin.archive', tenant_id=tenant.id) }}" class="inline" data-confirm="Archive {{ tenant.name }}? It's hidden from lists and its client users until restored. Nothing is deleted.">{{ csrf() }}<button>Archive</button></form>
+      {% endif %}
+    </li>
+    <li>
+      <h3>Offboard</h3>
+      <p>For good. After a final export, it deletes the client and everything Office Sentry stored for it.</p>
+      <a class="btn danger" href="{{ url_for('tenant_admin.offboard', tenant_id=tenant.id) }}">Offboard…</a>
+    </li>
+  </ol>
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}{% if (check and check.pending) or (health.collecting and not health.onboarded) %}{{ progress_script() }}{% endif %}{% endblock %}

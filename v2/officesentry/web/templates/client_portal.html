@@ -19,6 +19,7 @@
     <p><strong>{{ label }}</strong> {{ titles|join(', ') if titles|length <= 12 else titles[:12]|join(', ') ~ ' and ' ~ (titles|length - 12) ~ ' more' if titles else 'None' }}</p>
     {% endfor %}
     {% if s.missing %}<p class="seen-back">{{ icon('hide') }} <span><strong>Ticked below, but their role or account keeps it back:</strong> {{ s.missing|join(', ') }}</span></p>{% endif %}
+    {% if s.turned_off %}<p class="seen-back">{{ icon('hide') }} <span><strong>Ticked below, but the audit log add-on it comes from is off:</strong> {{ s.turned_off|join(', ') }}</span></p>{% endif %}
   </div>
   {% else %}
   <p class="muted">Nobody at {{ tenant.name }} can sign in yet.{% if names_people %} <a href="{{ url_for('admin.users') }}">Add someone under Users</a>, with a client role.{% endif %}</p>

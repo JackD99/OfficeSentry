@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
 {% from "_overrides.html" import differing as differing_list with context %}
+{% from "_scope.html" import scope_here, sends with context %}
 {% block title %}Autotask PSA · Office Sentry{% endblock %}
 {% macro field_select(name, field, label, optional=true, hint='') -%}
   {% set options = choices.get(field, []) %}
@@ -13,8 +14,17 @@
 {% set connected = s['autotask.zone_api'] and s['autotask.secret_enc'] %}
 <div class="page-head"><div><h2 class="page-title">Autotask PSA</h2><div class="sub">Create a ticket in your Autotask for the alerts you choose: new findings, risky changes in a client's tenant, a collection that starts failing and problems with Office Sentry itself. Each goes to the client's company, with a link back here.</div></div>
   {% if s['autotask.enabled'] == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
+{{ scope_here() }}
+<section class="card" id="now">
+  <h2>Now</h2>
+  <dl class="kv">
+    <dt>Connection</dt><dd>{% if connected %}Connected to <span class="mono">{{ s['autotask.zone_web'] }}</span>, checked <time title="{{ s['autotask.checked_at']|when }}">{{ s['autotask.checked_at']|ago }}</time>{% elif s['autotask.username'] and s['autotask.secret_enc'] %}Saved but not checked yet{% else %}Not set up{% endif %}</dd>
+    <dt>Tickets for</dt><dd>{% if s['autotask.enabled'] != '1' %}Nothing: tickets are off{% elif not chosen %}Nothing chosen{% else %}{% for key, label in events.items() if key in chosen %}{{ label if loop.first else label[0]|lower ~ label[1:] }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</dd>
+    <dt>Clients</dt><dd>{{ tenants|length - unmapped }} of {{ tenants|length }} matched to an Autotask company{% if unmapped %}; the rest {{ 'get no tickets' if s['autotask.unmapped'] == 'skip' else 'file tickets in your own company' }}{% endif %}</dd>
+  </dl>
+</section>
 <div class="grid-main">
-<form method="post" action="{{ url_for('autotask.save') }}" class="card">
+<form method="post" action="{{ url_for('autotask.save') }}" class="card" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>Connection</h2>
   <p class="muted small">In Autotask, add an API user (<em>Admin › Account Settings &amp; Users › Resources/Users › New API User</em>) with the API User (system) security level, and choose <em>Custom (Internal Integration)</em> for its tracking identifier. Office Sentry only reads companies and the ticket fields' choices, and creates tickets and notes.</p>
@@ -22,11 +32,6 @@
   <label>Secret <input type="password" name="secret" autocomplete="new-password" maxlength="500" placeholder="{{ 'Saved, leave blank to keep' if s['autotask.secret_enc'] else '' }}"></label>
   <label>Tracking identifier <input type="password" name="code" autocomplete="new-password" maxlength="500" placeholder="{{ 'Saved, leave blank to keep' if s['autotask.code_enc'] else '' }}">
     <span class="hint">The secret and tracking identifier are stored encrypted and never shown again.</span></label>
-  {% if connected %}
-  <p class="small">{{ icon('check') }} Connected to <span class="mono">{{ s['autotask.zone_web'] }}</span>, checked <time title="{{ s['autotask.checked_at']|when }}">{{ s['autotask.checked_at']|ago }}</time>.</p>
-  {% elif s['autotask.username'] and s['autotask.secret_enc'] %}
-  <p class="small">Not checked yet: press <em>Check connection</em>.</p>
-  {% endif %}
   {% if s['autotask.username'] or s['autotask.secret_enc'] %}<label class="check"><input type="checkbox" name="disconnect" value="1"> Remove the connection</label>{% endif %}
 
   <h2>Which alerts make a ticket</h2>
@@ -65,12 +70,23 @@
 </form>
 <div class="stack">
 <section class="card">
-  <h2>Check and test</h2>
-  <p class="muted small">Checking reads your active companies and the ticket fields' choices again. A test creates a ticket in your own company.</p>
-  <div class="form-actions wrap">
-    <form method="post" action="{{ url_for('autotask.check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if not s['autotask.secret_enc'] %}disabled{% endif %}>Check connection</button></form>
-    <form method="post" action="{{ url_for('autotask.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if missing %}disabled{% endif %}>Create a test ticket</button></form>
-  </div>
+  <h2>Check the connection</h2>
+  <p class="muted small">Reads your active companies and the ticket fields' choices again. It creates nothing.</p>
+  <form method="post" action="{{ url_for('autotask.check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions"><button {% if not s['autotask.secret_enc'] %}disabled{% endif %}>{{ icon('refresh') }} Check connection</button></div></form>
+</section>
+<section class="card" id="test">
+  <h2>Create a test ticket</h2>
+  {{ sends('Creates one real ticket', 'in your own company in Autotask, not a client\'s. Close it when you\'ve seen it.') }}
+  {% if missing %}<p class="small">First choose {{ missing|join(' and ') }}, and save.</p>
+  {% else %}
+  {% set picked = namespace(status='', queue='Autotask decides') %}
+  {%- for v, text, _ in choices.get('status', []) if v|string == s['autotask.status'] %}{% set picked.status = text %}{% endfor %}
+  {%- for v, text, _ in choices.get('queueID', []) if v|string == s['autotask.queue'] %}{% set picked.queue = text %}{% endfor %}
+  <dl class="kv"><dt>Title</dt><dd>Office Sentry test ticket</dd><dt>Status</dt><dd>{{ picked.status }}</dd><dt>Queue</dt><dd>{{ picked.queue }}</dd></dl>
+  {% endif %}
+  <form method="post" action="{{ url_for('autotask.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions"><button {% if missing %}disabled{% endif %}>{{ icon('send') }} Create test ticket</button></div></form>
 </section>
 {{ differing_list(differing, 'ticket severity') }}
 <section class="card flush" id="tickets">
@@ -125,3 +141,4 @@
   {% endif %}
 </form>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

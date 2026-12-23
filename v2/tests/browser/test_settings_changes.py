@@ -81,3 +81,34 @@ def test_the_portal_marks_what_differs(site, contexts):
     assert page.locator("#portal-form label.choice:visible:has(input[data-usual])").count() == 1
     assert not _axe(page)
     page.close()
+
+
+def test_a_role_is_compared_as_it_is_ticked(site, contexts):
+    server, _, _ = site
+    page = contexts("demo", "laptop", "light").new_page()
+    page.goto(server.url + "/admin/roles")
+    page.get_by_role("link", name="Second line").first.click()
+    page.locator("#compare-same").wait_for()
+    assert not page.locator("#compare-lists").is_visible()
+    files = page.get_by_label("Download files")
+    files.uncheck()
+    assert "Download files" in page.locator("#compare-less").inner_text()
+    assert page.locator("#compare-more").inner_text() == "Nothing more"
+    page.locator("#compare-with").select_option(label="First line")
+    assert page.locator("#compare-more").inner_text() != "Nothing more"
+    assert not _axe(page)
+    page.close()
+
+
+def test_the_branding_preview_follows_the_form(site, contexts):
+    server, _, _ = site
+    page = contexts("demo", "laptop", "light").new_page()
+    page.goto(server.url + "/admin/branding")
+    page.locator('#brand-form [name="name"]').fill("Larch Support")
+    assert "Larch Support" in page.locator('[data-preview="report"]').text_content()
+    assert not page.locator('[data-preview="email"]').is_visible()
+    page.locator('#preview-pick input[value="email"]').check(force=True)
+    assert page.locator('[data-preview="email"]').is_visible()
+    assert "Larch Support" in page.locator('[data-preview="email"]').text_content()
+    assert not _axe(page)
+    page.close()

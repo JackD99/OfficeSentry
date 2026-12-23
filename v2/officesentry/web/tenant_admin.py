@@ -141,8 +141,9 @@ def set_groups(tenant_id: int):
     # A group can carry its own choice of what clients see in their portal (portal_changes).
     asked = portal_changes.saved(
         change,
-        title=f"Change {t['name']}'s groups?",
+        title=(title := f"Change {t['name']}'s groups?"),
         button="Save and show it",
+        less=(title, "Save"),
         back=url_for("tenant_admin.manage", tenant_id=t["id"]),
         tenant=t,
         active="manage",
