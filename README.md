@@ -162,6 +162,11 @@ look first at the top. It keeps two years by default, where Microsoft's own sear
 in a file or an email. Every client, with the add-on or not, is also checked for an audit log that's switched off.
 [Setting up the add-on](v2/docs/audit-log-addon.md)
 
+<!-- since 2.10.0 -->
+What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
+usually hear within about two hours in Teams, Slack, email or Autotask.
+<!-- /since -->
+
 ### Detail reports you can filter, save and export
 
 69 detail reports across identity, email, files and Teams, devices and licences. Every table can be filtered by its

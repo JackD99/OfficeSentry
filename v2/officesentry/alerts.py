@@ -75,6 +75,10 @@ ACTIVITY_ALERTS = {
 # What the audit log add-on reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
 # add-on is switched on.
 AUDIT_ALERTS = watch.KINDS
+AUDIT_WHEN = {
+    "day": "Through the day: every 30 minutes, for what can't wait",
+    "night": "Once a night, with the rest of the client's data",
+}
 # Signs that someone has got into Office Sentry itself (portal_alerts.py), as the settings page offers them.
 PORTAL_ALERTS = {
     "new_address": "Someone on your team signs in from a new address",
@@ -103,6 +107,8 @@ DEFAULTS = {
     "alerts.activity": ",".join(ACTIVITY_ALERTS),
     # Comma-separated AUDIT_ALERTS keys; empty sends none.
     "alerts.audit": ",".join(k for k in AUDIT_ALERTS if k not in watch.OFF_BY_DEFAULT),
+    # When the urgent ones among them are looked for (AUDIT_WHEN).
+    "alerts.audit_when": "day",
     # "1": the EMAILED alerts also go to the team contacts by email (alert_email.py).
     "alerts.email": "0",
     # Problems with Office Sentry itself (system_alerts.py), by email to the team contacts and here.
@@ -160,6 +166,7 @@ class Message:
     # The same each time it's about the same problem ("collection:12:users"); left empty, the event, the tenant
     # and the items' keys (or the title, with no items).
     key: str = ""
+    left_out: int = 0  # things found beyond the items, which only have room for some
     resolves: bool = False  # the problem with the same key is over: a collection working again, a system problem fixed
     # Names the event, so a message half-way round its destinations when the worker stopped only goes to the rest
     # (once.py). Empty for one that isn't picked up again.
@@ -167,6 +174,10 @@ class Message:
 
     def step(self, destination: str) -> str | None:
         return f"{self.once}:{self.event}:{destination}" if self.once else None
+
+    @property
+    def total(self) -> int:
+        return len(self.items) + self.left_out
 
     def __post_init__(self):
         if not self.severity:
@@ -412,7 +423,7 @@ def _deliver_to(conn, alerting: Alerting, s: dict, message: Message, d: Destinat
         log.exception("Sending an alert to %s failed", d.name)
         outcome, ok = ("alert_failed", f"{what}: {type(exc).__name__}"), False
     else:
-        found = f", {plural(len(message.items), message.noun)}" if message.items else ""
+        found = f", {plural(message.total, message.noun)}" if message.items else ""
         outcome, ok = ("alert_sent", what + found), True
     try:
         if ok:
@@ -767,7 +778,7 @@ def _slack_text(value, limit: int = 300) -> str:
 
 
 def _more(message: Message, shown: int) -> str | None:
-    extra = len(message.items) - shown
+    extra = message.total - shown
     return f"and {extra} more" if extra > 0 else None
 
 
@@ -845,7 +856,7 @@ def slack_payload(message: Message) -> dict:
             ],
         }
     )
-    fallback = _slack_text(message.title) + (f": {plural(len(message.items), message.noun)}" if message.items else "")
+    fallback = _slack_text(message.title) + (f": {plural(message.total, message.noun)}" if message.items else "")
     return {"text": fallback, "blocks": blocks}
 
 
@@ -880,8 +891,8 @@ def generic_payload(message: Message) -> dict:
             else None
         ),
         key: rows,
-        f"{key}_total": len(message.items),
-        f"{key}_more": max(0, len(message.items) - len(shown)),
+        f"{key}_total": message.total,
+        f"{key}_more": max(0, message.total - len(shown)),
     }
     out.update(message.extra)
     return out

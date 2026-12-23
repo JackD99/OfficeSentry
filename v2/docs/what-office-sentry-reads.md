@@ -318,6 +318,11 @@ this page changes.
   channel messages. The audit log says *that* something happened and who did
   it, not what was in it, and Office Sentry doesn't keep the email subjects
   some audit records carry.
+<!-- since 2.10.0 -->
+- **How often**: every night, and usually every 30 minutes through the day too, so your MSP hears soon after
+  something that needs a look, such as mail being forwarded outside your organisation. It reads the same
+  records either way.
+<!-- /since -->
 - **Two requests that aren't reads.** Microsoft's audit log feed needs one to
   start and one to stop: Office Sentry sends *start* once you've approved the
   add-on, and *stop* when your MSP switches it off, or when part of the feed is

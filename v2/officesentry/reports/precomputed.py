@@ -31,7 +31,8 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
   start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
-  of them are accepted risks now; ``projects`` also what the account manager set on each project.
+  of them are accepted risks now; ``projects`` also what the account manager set on each project;
+* ``rollup:files-and-mailboxes``: the last read by day that found something new.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
 sees a figure built from older data than the live page would use. What changed stops building after a
@@ -84,6 +85,16 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
         (now.strftime(ISO), tenant_id),
     ).fetchone()
     return list(row)
+
+
+# Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
+DAY_KINDS = ("rollup:files-and-mailboxes",)
+
+
+def _last_found(conn, tenant_id: int) -> str | None:
+    """The last read by day that stored something new."""
+    row = conn.execute("SELECT found_at FROM audit_feeds WHERE tenant_id = ?", (tenant_id,)).fetchone()
+    return row["found_at"] if row else None
 
 
 # Kinds whose rows depend on the tenant's open findings and accepted risks.
@@ -143,6 +154,8 @@ class Rows:
         parts.append(licences.own_margin(tenant))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
+        if self.kind in DAY_KINDS:
+            parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
             parts.append(_open_findings(self.conn, tenant["id"], self.now))
         if self.kind == "projects":

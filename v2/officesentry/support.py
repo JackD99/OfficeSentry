@@ -616,6 +616,7 @@ def _audit_feed(row, redact: Redactor) -> dict:
         "content_types": row["content_types"],
         **{f: row[f] for f in ("sent_at", "wanted_at", "approved_at", "consented_at", "checked_at")},
         **{f: row[f] for f in ("started_at", "stopped_at", "created_at")},
+        **{f: row[f] for f in ("read_at", "next_read_at", "read_failures", "refused_since", "reading_since")},
     }
 
 

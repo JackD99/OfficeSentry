@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeSerializer
 
-from .. import app_setup, clouds, entra, events, store, tasks
+from .. import alerts, app_setup, audit_alerts, clouds, entra, events, store, tasks
 from ..auditlog import addon, feed
 from ..certs import generate_certificate
 from ..db import audit, audit_counted
@@ -304,6 +304,7 @@ def _context(t) -> dict:
         "never": addon.NEVER_READS,
         "retention": _retention(t["id"]),
         "last_run": last,
+        "by_day": addon.is_on(row) and audit_alerts.by_day(g.db, alerts.settings(g.db, t["id"])),
         "pending": tasks.pending(g.db, f"audit_stop:{t['id']}"),
     }
 

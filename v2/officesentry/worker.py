@@ -5,7 +5,8 @@ One process, no broker. Run it with ``python -m officesentry worker``. Inside
 it, ``cfg.worker_concurrency`` collector threads each claim and execute runs
 (one tenant per thread at a time, see ``store.claim_next_run``) and
 ``TASK_THREADS`` task threads run ``tasks.py`` work (month-end approvals,
-due report emails and each tenant's precomputed cross-tenant rows), while the main thread does the once-a-minute
+due report emails and each tenant's precomputed cross-tenant rows), two more read
+the audit log add-on's clients through the day (``auditlog/day.py``), while the main thread does the once-a-minute
 housekeeping, so a long collection or a month-end of PDFs doesn't hold up the
 schedule. Every thread has its own SQLite connection. Claimed runs and tasks
 carry a lease the heartbeat thread renews; one whose worker died is failed
@@ -57,7 +58,7 @@ from . import (
     throttle,
     token_ids,
 )
-from .auditlog import addon
+from .auditlog import addon, day
 from .auditlog.feed import FeedClient, FeedError
 from .collectors import REGISTRY, RunContext
 from .collectors.base import NothingToRead
@@ -164,11 +165,13 @@ def default_exchange_factory(vault: Vault):
     return factory
 
 
-def default_feed_factory(vault: Vault):
+def default_feed_factory(vault: Vault, **options):
     """The audit log add-on's feed client for a tenant, signed in as the add-on's own app in its cloud."""
 
     def factory(conn, tenant: dict) -> FeedClient:
-        return addon.client_for(conn, vault, tenant, session=_session(), shared=True, limiter=ratelimit.LIMITER)
+        return addon.client_for(
+            conn, vault, tenant, session=_session(), shared=True, limiter=ratelimit.LIMITER, **options
+        )
 
     return factory
 
@@ -967,6 +970,7 @@ def _run_worker(
         return AGAIN
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
+    day_feeds = feed_factory or default_feed_factory(vault, max_retries=1)  # it's read again in half an hour anyway
     feed_factory = feed_factory or default_feed_factory(vault)
     defender_factory = defender_factory or default_defender_factory(vault)
     from .web import create_app
@@ -1012,6 +1016,7 @@ def _run_worker(
         for n in range(cfg.worker_concurrency)
     ]
     collectors += [_task_thread(app, vault, cfg, n + 1, stop, liveness) for n in range(TASK_THREADS)]
+    collectors += day.start(cfg, stop, alerting, day_feeds, liveness)
 
     last_day = daily = None
     again = False
