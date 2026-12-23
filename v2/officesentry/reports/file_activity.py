@@ -133,7 +133,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     if feed is None:
         report.unavailable = (
             "Office Sentry hasn't read this client's audit log yet. Microsoft can take up to 12 hours after the "
-            "feed is started to make the first records available; it's read every night."
+            "feed is started to make the first records available."
         )
         return
     if row["stopped_at"]:  # why is on the add-on's page: the reason names the team, and clients read this
@@ -161,7 +161,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
         ["When (UTC)", "What", "Who", "Mailbox or person", "Item", "Why it matters"],
         compare=False,
         intro=f"What in {covered} is worth confirming with the client: mailboxes opened by an admin, forwarding, "
-        "rules that forward or delete mail, anyone links, auditing turned off, mailbox exports, malware and mass "
+        "rules that forward, delete or hide mail, anyone links, auditing turned off, mailbox exports, malware and mass "
         "deletes.",
         empty="Nothing in the window needs a second look.",
     )
@@ -249,8 +249,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     ]
     report.sections = [attention, *tables.values(), who, sync]
     report.footnote = (
-        "From the client's Microsoft 365 audit log, read every night through the audit log add-on. Email subjects "
-        "are never stored."
+        "From the client's Microsoft 365 audit log, read through the audit log add-on. Email subjects are never stored."
     )
 
 

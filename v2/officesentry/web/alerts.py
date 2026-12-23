@@ -15,7 +15,7 @@ from .. import (
     mailer,
     portal_alerts,
 )
-from ..auditlog import addon
+from ..auditlog import addon, watch
 from ..db import audit, transaction
 from . import client_overrides
 from .access import needs
@@ -39,7 +39,7 @@ def settings():
     s = alerts.settings(g.db)
     recent = g.db.execute(
         "SELECT a.*, t.name AS tenant_name FROM audit_log a LEFT JOIN tenants t ON t.id = a.tenant_id"
-        " WHERE a.action IN ('alert_sent', 'alert_failed') ORDER BY a.id DESC LIMIT 10"
+        " WHERE a.action IN ('alert_sent', 'alert_failed', 'alert_dropped') ORDER BY a.id DESC LIMIT 10"
     ).fetchall()
     email_alerts = g.db.execute("SELECT COUNT(*) FROM email_alerts WHERE enabled = 1").fetchone()[0]
     return render_template(
@@ -55,6 +55,8 @@ def settings():
         administrators=[(u["username"], portal_alerts.address_of(u)) for u in portal_alerts.administrators(g.db)],
         audit=alerts.AUDIT_ALERTS,
         audit_chosen=alerts.audit_kinds(s),
+        audit_urgent=watch.URGENT,
+        audit_when=alerts.AUDIT_WHEN,
         addon_on=addon.enabled(g.db),
         team=len(delivery.team_contacts(g.db)),
         mail_ready=mailer.is_configured(mailer.mail_settings(g.db)),
@@ -87,8 +89,11 @@ def save():
         "alerts.email": "1" if request.form.get("email") == "1" else "0",
         "alerts.portal": ",".join(k for k in alerts.PORTAL_ALERTS if k in request.form.getlist("portal")),
     }
-    if addon.enabled(g.db):  # offered only while the add-on is on; otherwise the choice is kept as it is
+    if addon.enabled(g.db):  # both offered only while the add-on is on; otherwise the choice is kept as it is
         values["alerts.audit"] = ",".join(k for k in alerts.AUDIT_ALERTS if k in request.form.getlist("audit"))
+        values["alerts.audit_when"] = request.form.get("audit_when", current["alerts.audit_when"])
+        if values["alerts.audit_when"] not in alerts.AUDIT_WHEN:
+            abort(400)
     url = request.form.get("url", "").strip()
     url_change = "kept"
     if url:
@@ -132,7 +137,9 @@ def save():
             f"failures={values['alerts.on_failures']} recovery={values['alerts.on_recovery']} "
             f"reports={values['alerts.on_reports']} system={values['alerts.system']} "
             f"activity={values['alerts.activity'] or 'none'} "
-            f"audit={values.get('alerts.audit', current['alerts.audit']) or 'none'} email={values['alerts.email']} "
+            f"audit={values.get('alerts.audit', current['alerts.audit']) or 'none'} "
+            f"audit_when={values.get('alerts.audit_when', current['alerts.audit_when'])} "
+            f"email={values['alerts.email']} "
             f"security={values['alerts.portal'] or 'none'} "
             f"url={url_change} secret={signing_state}",
         )

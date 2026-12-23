@@ -16,7 +16,7 @@ import pytest
 import responses
 
 from officesentry import activity_alerts, alert_email, alerts, audit_alerts, autotask, delivery, lifecycle, store
-from officesentry.auditlog import watch
+from officesentry.auditlog import ledger, watch
 from tests.auditdata import SITE, _ex, _params, _sp, addon_on, collect, iso, sample
 from tests.conftest import login, make_user
 from tests.test_email import SENT, _smtp_ready, fake_smtp, sends  # noqa: F401 - fake_smtp is used by name
@@ -255,13 +255,16 @@ def test_an_admin_in_the_same_mailbox_alerts_again_only_after_a_day_away(db, vau
     assert kinds(read([opened(4, later.replace(tzinfo=None))], later, now)) == ["mailbox_opened"]
 
 
-def test_the_run_keeps_its_alerts_for_the_record(db, vault, two_tenants, now):
+def test_what_a_run_found_waits_until_its_sent(db, vault, alerting, two_tenants, now):
     alpha, _ = two_tenants
     addon_on(db, vault, [alpha], started_at=iso(now - timedelta(hours=3)))
+    webhook(db, vault)
     collect(db, alpha, sample(now), now)
-    kept = store.run_objects(db, latest_run(db, alpha), "audit_alert")
-    assert {a["kind"] for a in kept} == {"forwarding", "mailbox_opened", "anyone_link"}
-    assert all(set(a) >= {"_id", "kind", "severity", "text", "actor", "time"} for a in kept)
+    assert {r["kind"] for r in ledger.waiting(db, alpha)} == {"forwarding", "mailbox_opened", "anyone_link"}
+    posted(db, alerting, alpha)
+    left = db.execute("SELECT kind, state FROM audit_alerts").fetchall()
+    # What was sent is remembered, so it's never sent twice; what nobody asked to hear about isn't kept.
+    assert {tuple(r) for r in left} == {("forwarding", "sent"), ("mailbox_opened", "sent")}
 
 
 def test_every_kind_has_a_label_and_reason():
@@ -346,17 +349,22 @@ def test_the_settings_page_offers_the_addons_alerts_only_while_its_on(client, db
     page = unescape(client.get("/admin/alerts").get_data(as_text=True))
     assert "Files and mailboxes" in page and "Someone deletes 100 or more files within an hour" in page
     assert "Email these changes and alerts to the team contacts too" in page
+    assert '<option value="day" selected>' in page and "usually hear within about two hours" in page
     form = {"format": "generic", "min_severity": "high", "audit": ["mass_delete"], "email": "1"}
+    assert client.post("/admin/alerts", data={**form, "audit_when": "never"}).status_code == 400
+    form["audit_when"] = "night"
     assert client.post("/admin/alerts", data=form).status_code == 302
     s = alerts.settings(db)
-    assert (s["alerts.audit"], s["alerts.email"]) == ("mass_delete", "1")
+    assert (s["alerts.audit"], s["alerts.audit_when"], s["alerts.email"]) == ("mass_delete", "night", "1")
     # Switched off, the page doesn't offer them, and saving keeps the choice for when it's on again.
     db.execute("UPDATE settings SET value = '0' WHERE key = 'audit_addon'")
     client.post("/admin/alerts", data={"format": "generic", "min_severity": "high"})
-    assert alerts.settings(db)["alerts.audit"] == "mass_delete"
+    s = alerts.settings(db)
+    assert (s["alerts.audit"], s["alerts.audit_when"]) == ("mass_delete", "night")
     detail = db.execute(
         "SELECT detail FROM audit_log WHERE action = 'alert_settings_updated' ORDER BY id DESC"
     ).fetchone()
+    assert "audit_when=night" in detail[0]  # checking less often is on the record
     assert "audit=mass_delete" in detail[0] and "email=0" in detail[0]
 
 

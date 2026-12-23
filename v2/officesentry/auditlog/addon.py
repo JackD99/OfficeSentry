@@ -46,7 +46,7 @@ from ..db import audit, transaction, utcnow
 from ..devices import parse_ts
 from ..discovery import tenant_id_for_domain
 from ..text import plural
-from . import feed
+from . import feed, ledger, reading
 
 SETTING = "audit_addon"
 COLLECTOR = "audit_activity"  # the collector that reads the feed (collectors/audit_activity.py)
@@ -256,7 +256,7 @@ def state(row) -> State:
     if row["stopped_at"]:
         return _state("off", row["stop_reason"] or "Switched off.")
     if row["started_at"]:
-        return _state("on", "Office Sentry reads the client's audit log every night.")
+        return _state("on", "Office Sentry is reading the client's audit log.")
     error = (
         row["check_error"] if row["checked_at"] and (row["checked_at"] or "") >= (row["approved_at"] or "") else None
     )
@@ -508,6 +508,19 @@ def _feed_problem(exc: feed.FeedError) -> str:
     return f"Microsoft's audit log feed refused: {exc.message[:300] or exc.code}"
 
 
+def problem_reading(exc: Exception) -> str:
+    """Why a client's feed couldn't be read by day, when it's on as far as anyone knows."""
+    if isinstance(exc, AddonError):
+        return str(exc)
+    if not isinstance(exc, feed.FeedError):
+        return "Office Sentry had a problem of its own reading it. It tries again."
+    if isinstance(exc, feed.FeedNotStarted):
+        return "Microsoft says the client's feed is off."
+    if removed(exc):
+        return "The add-on seems to have been removed or disabled in the client's tenant."
+    return _feed_problem(exc)
+
+
 def client_for(conn, vault, tenant, connection=None, session=None, **kwargs) -> feed.FeedClient:
     """A feed client for this tenant, signing in as its cloud's add-on app. Raises ``AddonError`` when there's
     no app or no tenant ID to sign in with."""
@@ -581,6 +594,7 @@ def _start(conn, client: feed.FeedClient, tenant, row, subscriptions: dict[str, 
             " checked_at = ? WHERE tenant_id = ?",
             (utcnow(), who, json.dumps(statuses), utcnow(), tenant["id"]),
         )
+        reading.forget_state(conn, tenant["id"])
         audit(
             conn,
             who,
@@ -648,6 +662,7 @@ def _mark_off(conn, tenant_id: int, reason: str) -> bool:
     ).rowcount
     if changed:
         audit(conn, ACTOR, "audit_feed_off", tenant_id, reason[:300])
+        ledger.stopped(conn, tenant_id, reason[:300])  # nobody here did it, and nothing in the audit log can say so now
     return bool(changed)
 
 
@@ -666,8 +681,6 @@ def _stop_task(ctx: tasks.TaskContext) -> dict:
     asked, delete what was collected. A client that removed the add-on can't be signed in to, and its feed can't
     be read anyway. A stop refused at the MSP's end (the add-on app's certificate, an outage) is sent again
     (``stops_due``)."""
-    from .. import events
-
     p = ctx.payload
     tenant_id = p.get("tenant_id")
     tenant = store.get_tenant(ctx.conn, tenant_id) if tenant_id else None
@@ -694,7 +707,7 @@ def _stop_task(ctx: tasks.TaskContext) -> dict:
                     problems.append(_feed_problem(exc))
     deleted = 0
     if p.get("delete") and tenant is not None:
-        deleted = events.delete_activity(ctx.conn, tenant["id"])
+        deleted = reading.delete_all(ctx.conn, tenant["id"])
     with transaction(ctx.conn):
         if tenant is not None:
             said = _statuses(row_for(ctx.conn, tenant["id"]))  # one that couldn't be stopped still shows as on

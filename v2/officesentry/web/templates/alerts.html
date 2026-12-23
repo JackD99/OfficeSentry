@@ -36,9 +36,16 @@
   {% endfor %}<p class="footnote">Admin roles are Global Administrator and the others that can change a client's security (Privileged Role, Security, Conditional Access, Exchange, SharePoint, User, Intune Administrator and more), given or made eligible; activating an eligible role isn't alerted. A sign-in method removed from an admin counts whether an admin or the person removed it. A client's first collection doesn't alert on what happened before it.</p>
   {% if addon_on %}
   <h2>Files and mailboxes</h2>
-  <p class="muted small">“Contoso: Mail forwarding changed on finance@contoso.com”. From the audit log add-on, for the clients it's on for, read each time it's collected. Each one is posted once, with who did it and when.</p>
-  {% for key, label in audit.items() %}<label class="check"><input type="checkbox" name="audit" value="{{ key }}" {% if key in audit_chosen %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}<p class="footnote">Forwarding counts mail forwarding set on a mailbox and inbox or mail flow rules that forward, redirect, copy or delete mail. Files deleted are counted as the Files and mailbox access report counts them, in clock hours. A mailbox opened by an admin is posted once, and again only after a day in which that admin didn't open it. Records more than 7 days old when Office Sentry first reads them are listed in the report but not posted.</p>
+  <p class="muted small">“Contoso: Mail forwarding changed on finance@contoso.com”. From the audit log add-on, for the clients it's on for. Each one is posted once, with who did it and when.</p>
+  <label>Check for them <select name="audit_when">
+    {% for v, label in audit_when.items() %}<option value="{{ v }}" {% if s['alerts.audit_when'] == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+    <span class="hint">Through the day, you usually hear within about two hours. Microsoft itself takes 60 to 90 minutes to list most activity, and sometimes longer.</span></label>
+  <p class="small"><strong>Can't wait</strong></p>
+  {% for key, label in audit.items() if key in audit_urgent %}<label class="check"><input type="checkbox" name="audit" value="{{ key }}" {% if key in audit_chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}<p class="small"><strong>In the night's message</strong></p>
+  {% for key, label in audit.items() if key not in audit_urgent %}<label class="check"><input type="checkbox" name="audit" value="{{ key }}" {% if key in audit_chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}<p class="footnote">Forwarding to one of the client's own mailboxes waits for the night, and so does a rule that only deletes mail. One that looks like a hacked mailbox doesn't: it looks for words like “invoice”, has a name that's hardly there, marks mail as read, or moves it to a folder nobody opens. After a mass delete you hear again if that person deletes more files than the alert said. A mailbox opened by an admin is posted once, and again only after a day in which that admin didn't open it. If a client's audit log can't be read any more, you're told that too. Records more than 7 days old when Office Sentry first reads them are listed in the report but not posted.</p>
   {% endif %}
   <label class="check"><input type="checkbox" name="email" value="1" {% if s['alerts.email'] == '1' %}checked{% endif %}> Email these changes{{ ' and alerts' if addon_on }} to the team contacts too</label>
   <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} get one email per client each time there's something new, with or without a webhook.{% endif %}</p>
@@ -86,7 +93,7 @@
     {% for a in recent %}
     <tr><td class="nowrap"><time title="{{ a.ts|when }}">{{ a.ts|ago }}</time></td>
       <td data-label="Client">{{ a.tenant_name or '–' }}</td>
-      <td data-label="Result">{% if a.action == 'alert_sent' %}<span class="pill ok">Sent</span>{% else %}<span class="pill warn">Failed</span>{% endif %} <span class="muted small">{{ a.detail }}</span></td></tr>
+      <td data-label="Result">{% if a.action == 'alert_sent' %}<span class="pill ok">Sent</span>{% elif a.action == 'alert_dropped' %}<span class="pill bad">Given up</span>{% else %}<span class="pill warn">Failed</span>{% endif %} <span class="muted small">{{ a.detail }}</span></td></tr>
     {% endfor %}
     </tbody>
   </table>

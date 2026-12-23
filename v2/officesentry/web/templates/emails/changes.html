@@ -14,6 +14,7 @@
       <div style="font-size:13px;color:#5a5f64;word-break:break-word;">{{ i.label }} · {{ i.detail }}</div>
     </td></tr>
   {% endfor %}
+  {% if message.left_out %}<tr><td colspan="2" style="padding:9px 0;border-top:1px solid #e0e1df;color:#5a5f64;">And {{ '{:,}'.format(message.left_out) }} more, listed in Office Sentry.</td></tr>{% endif %}
 </table>
 <div style="margin-top:18px;">{{ button(message.link, message.button) }}</div>
 {% endblock %}
