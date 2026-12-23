@@ -454,7 +454,9 @@ def test_secure_score_trend_and_control_changes(db, p1_tenant):
     ]
     assert [r[0] for r in s["Month by month"].rows] == ["October 2026 (so far)", "September 2026", "August 2026"]
     f = figures(report)
-    assert f["Secure Score"] == "42%" and f["Change in 30 days"] == "+7 points" and f["Points available"] == "4"
+    assert (
+        f["Secure Score"] == "42%" and f["Change in 30 days"] == "+7 percentage points" and f["Points available"] == "4"
+    )
     assert "<svg" in report.chart
 
 

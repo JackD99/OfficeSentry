@@ -16,17 +16,39 @@ from datetime import datetime
 
 from .. import capabilities
 from ..checks.base import RULES
+from ..collectors.batch_reads import UNLICENSED
 from ..licences import sku_name, working_units
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from . import batch_states
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import DECLARED, report
 
 FEATURES = "What your licences cover"
 INSIDE = "What each licence includes"
 BLOCKED = "What your licences leave out"
+# Reports whose data another licence than the one Office Sentry knows of can give too, so their collector asks
+# Microsoft before it says so: (report key, collector, its status, the feature, why there's nothing to show).
+ASKED_FIRST = (
+    (
+        "access-reviews",
+        "access_reviews",
+        "access_review_status",
+        "entra_p2",
+        "Its data needs Entra ID P2 or Microsoft Entra ID Governance.",
+    ),
+)
 COVERED = "Covered"
 NOT_COVERED = "Not covered"
+
+
+def _asked_and_missing(snap: TenantSnapshot) -> dict[str, tuple[str, str]]:
+    """Report key -> (feature, why), for those Microsoft was asked for and this client's licences leave out."""
+    return {
+        key: (flag, why)
+        for key, collector, kind, flag, why in ASKED_FIRST
+        if (batch_states.status(snap, collector, kind) or {}).get("state") == UNLICENSED
+    }
 
 
 def _titles(keys, declared) -> list[str]:
@@ -70,10 +92,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report_titles = {k: d.title for k, d in DECLARED.items()}
     check_titles = {r.key: r.title for r in RULES}
     features = _features(caps, provided, people, users is not None, report_titles, check_titles)
-    report.sections = [features, _inside(skus, users, by_sku), _blocked(caps, report_titles, check_titles)]
+    asked = _asked_and_missing(snap)
+    report.sections = [features, _inside(skus, users, by_sku), _blocked(caps, asked, report_titles, check_titles)]
 
     covered = sum(1 for flag in capabilities.FLAGS if caps.get(flag))
-    reports_off = {k for k in DECLARED if capabilities.missing(caps, capabilities.report_needs(k)[0])}
+    reports_off = {k for k in DECLARED if capabilities.missing(caps, capabilities.report_needs(k)[0])} | set(asked)
     checks_off = {r.key for r in RULES if capabilities.missing(caps, r.needs)}
     report.highlights = [
         Highlight(
@@ -177,7 +200,7 @@ def _inside(skus, users, by_sku) -> Section:
     return section
 
 
-def _blocked(caps, report_titles, check_titles) -> Section:
+def _blocked(caps, asked, report_titles, check_titles) -> Section:
     """The reports and checks this client's licences stop, so nobody hunts for data that can't exist."""
     section = Section(
         BLOCKED,
@@ -189,6 +212,9 @@ def _blocked(caps, report_titles, check_titles) -> Section:
     for key, title in report_titles.items():
         for flag in capabilities.missing(caps, capabilities.report_needs(key)[0]):
             section.add([title, "Report", capabilities.label(flag), f"Its data needs {capabilities.label(flag)}."])
+        if key in asked:
+            flag, why = asked[key]
+            section.add([title, "Report", capabilities.label(flag), why])
     for rule in RULES:
         for flag in capabilities.missing(caps, rule.needs):
             section.add(

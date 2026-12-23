@@ -1,7 +1,7 @@
 """Exchange, inbox rules, apps, sharing: client, collectors, checks and coverage."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import responses
@@ -647,3 +647,33 @@ def test_third_party_apps_is_one_number_everywhere(db, two_tenants):
     snap = TenantSnapshot(db, tenant)
     project = next(p for p in projects.CATALOG if p.size and p.size[0] == "apps.third_party")
     assert projects._size(project, snap).startswith(f"{count} third-party app")
+
+
+def test_an_app_with_one_credential_expiring_and_another_that_lasts(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    now = datetime.now(UTC)
+
+    def secret(days):
+        return {"type": "secret", "endDateTime": (now + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    run = store.latest_run(db, alpha, "app_consents")["id"]
+    db.execute("DELETE FROM objects WHERE run_id = ? AND kind = 'application'", (run,))
+    apps = {"Both": (10, 300), "Renewed": (200,), "Only one": (10,)}
+    store.add_objects(
+        db,
+        run,
+        "application",
+        [(name, {"displayName": name, "credentials": [secret(d) for d in days]}) for name, days in apps.items()],
+    )
+    report = build(db, store.get_tenant(db, alpha), "apps", now)
+    regs = next(s for s in report.sections if s.title.startswith("App registrations"))
+    rows = {str(r[0]): dict(zip(regs.columns, r, strict=True)) for r in regs.rows}
+    assert {name: row["Status"] for name, row in rows.items()} == {
+        "Both": "One expiring soon",
+        "Renewed": "OK",
+        "Only one": "Expiring soon",
+    }
+    assert rows["Both"]["Another lasts until"] and not rows["Only one"]["Another lasts until"]
+    tile = next(t for t in report.tiles if t.label == "Credentials expiring")
+    assert (tile.value, tile.foot) == (2, "Apps, within 30 days; 1 has another that lasts")

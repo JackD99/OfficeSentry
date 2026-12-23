@@ -203,6 +203,8 @@ METHOD_NAMES = {
     "passkeydevicebound": "Passkey",
     "passkeydeviceboundauthenticator": "Passkey",
     "passkey": "Passkey",
+    "passkeydeviceboundwindowshello": "Windows Hello",
+    "passkeysynced": "Synced passkey",
     "windowshelloforbusiness": "Windows Hello",
     "email": "Email",
     "securityquestion": "Security questions",
@@ -1391,7 +1393,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             return Highlight(label, "Not enough history", f"Ready from {_day(ready)}" if ready else "")
         return Highlight(
             label,
-            f"{delta:+g} points",
+            f"{delta:+g} percentage points",
             f"Since {_day(datetime.combine(since, datetime.min.time()))}",
             None if not delta else ("ok" if delta > 0 else "bad"),
             Rows(months.title),
