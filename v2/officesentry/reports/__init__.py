@@ -34,6 +34,7 @@ from . import (  # noqa: F401
     mailbox_trend,
     message_revisions,
     mobile_devices,
+    phishing_training,
     pim_activations,
     risky_users,
     security_alerts,

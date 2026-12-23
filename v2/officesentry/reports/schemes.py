@@ -80,6 +80,19 @@ class Control:
     figures: Callable | None = None  # (Context) -> [(label, value)], the exact numbers to quote
 
 
+# Staff training, as every scheme asks about it. Even a strict scheme doesn't fail it on a gap in the simulations:
+# the client may well train people elsewhere too.
+TRAINING = {
+    "topic": "training",
+    "report": "phishing-training",
+    "strict": False,
+    "scope": "Judged only where the client runs phishing simulations and training in Microsoft Defender. Otherwise, "
+    "answer from the training provider's records.",
+    "fix": "Run a phishing simulation for everyone at least every quarter, and follow up training people haven't "
+    "finished.",
+}
+
+
 @dataclass(frozen=True)
 class Theme:
     key: str

@@ -24,6 +24,7 @@ from tests import groupdata as grp
 from tests import hybriddata as hd
 from tests import intunedata as idata
 from tests import licencedata as ld
+from tests import phishingdata as phd
 from tests import securitydata as sec
 from tests import tenantsettingsdata as tsd
 from tests import trustdata as trust
@@ -231,6 +232,7 @@ def mock_tenant(
     agents_kw=None,
     autopilot_kw=None,
     cloud_pcs_kw=None,
+    phishing_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -351,6 +353,7 @@ def mock_tenant(
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
+    mock_phishing(rsps, **(phishing_kw or {}))
 
 
 def mock_security(rsps, *, alerts=None, incidents=None, health=None, issues=None, messages=None, status=None) -> None:
@@ -403,6 +406,24 @@ def mock_cloud_pcs(rsps, *, cloud_pcs=None, status=None, v1_status=None) -> None
     for url, items, answer in ((cpd.URL, pcs, status), (cpd.V1_URL, short, v1_status)):
         if answer:
             rsps.get(url, status=answer[0], json=answer[1])
+        else:
+            paged(rsps, url, items)
+
+
+def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=None) -> None:
+    """Attack simulation training (``phishingdata``): the simulations, each one's results (its ``RESULTS``), the
+    repeat offenders and everyone's training. ``status`` maps a list's URL to an (HTTP status, body) answer."""
+    status = status or {}
+    simulations = phd.SIMULATIONS if simulations is None else simulations
+    lists = [
+        (phd.SIMULATIONS_URL, simulations),
+        (phd.REPEAT_URL, phd.REPEAT if repeat is None else repeat),
+        (phd.TRAINING_URL, phd.TRAINING if training is None else training),
+        *((phd.results_url(s["id"]), phd.RESULTS.get(s["id"], [])) for s in simulations),
+    ]
+    for url, items in lists:
+        if url in status:
+            rsps.get(url, status=status[url][0], json=status[url][1])
         else:
             paged(rsps, url, items)
 

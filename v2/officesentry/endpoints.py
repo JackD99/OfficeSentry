@@ -386,6 +386,22 @@ GRAPH: tuple[Endpoint, ...] = (
         "actions aren't known without it",
         beta="Microsoft offers it in beta only (a preview)",
     ),
+    # Attack simulation training (permission added in 2.8; skipped while the client hasn't approved it).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "AttackSimulation.Read.All",
+            fallback="Shown as waiting until the client approves the permission (2.8); needs Defender for Office 365 "
+            "Plan 2, and offered in the commercial cloud only",
+        )
+        for path in (
+            "/security/attackSimulation/simulations",
+            "/security/attackSimulation/simulations/{id}/report/simulationUsers",
+            "/reports/security/getAttackSimulationRepeatOffenders",
+            "/reports/security/getAttackSimulationTrainingUserCoverage",
+        )
+    ),
     # Security and devices.
     Endpoint("/security/secureScores", V1, "SecurityEvents.Read.All", ("secure_score",)),
     Endpoint("/security/secureScoreControlProfiles", V1, "SecurityEvents.Read.All", ("secure_score",)),

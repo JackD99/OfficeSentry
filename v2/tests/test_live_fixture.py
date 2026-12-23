@@ -210,6 +210,7 @@ def test_every_check_runs_on_real_data(db, live):
     nothing_to_check = {
         "personal_enrolment",
         "cloud_pcs_unused",
+        "phishing_training",
         "laps_backups",
         "defender_alerts",
         "site_guest_full_control",
@@ -304,6 +305,8 @@ def test_detail_reports_and_exports(db, live, key):
     report = data_reports.build(db, live, key, RECORDED)
     if key == "risky-users":  # the test tenant has no Entra ID P2
         assert "Entra ID P2" in report.unavailable and not report.sections
+    elif key == "phishing-training":  # nor Defender for Office 365 Plan 2
+        assert "Defender for Office 365 Plan 2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
     elif key in ("agents", "autopilot", "cloud-pcs"):  # nor the 2.6 and 2.8 batches'

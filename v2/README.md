@@ -636,6 +636,19 @@ Each report is listed under its area in the report menu, in menu order.
   `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
   Rules that skip spam filtering or send mail outside, sender domains allowed
   past the spam filter and protection turned off come first.
+<!-- since 2.8.0 -->
+- *Phishing simulations and training*: every phishing simulation run from
+  Microsoft Defender in the last 12 months, with how many people clicked,
+  fell for it and reported it; who keeps falling for them; the training
+  people were given and haven't finished; and everyone tested. Its check
+  names people who fell for one and still have training to do. Where it
+  shows two or more simulations a year reaching most of the staff, it also
+  answers the staff training question on insurance and compliance forms;
+  otherwise that stays yours to write. The results of the newest 24
+  simulations are read. Needs Defender for Office 365 Plan 2 and
+  `AttackSimulation.Read.All`, added in 2.8; until a client approves it the
+  report says it's waiting. Commercial cloud only.
+<!-- /since -->
 
 #### Files and Teams
 

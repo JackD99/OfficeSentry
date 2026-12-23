@@ -10,7 +10,17 @@ speaks. Criteria identifiers are the AICPA's; the criteria are paraphrased.
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Audit, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import (
+    TRAINING,
+    Audit,
+    Control,
+    Scheme,
+    Theme,
+    figures_admins,
+    figures_devices,
+    figures_mfa_users,
+    register,
+)
 
 OUTSIDE = "All of this. Answer from the organisation's own records."
 
@@ -40,8 +50,7 @@ ENVIRONMENT = Theme(
             "CC2.2",
             "Security responsibilities communicated",
             "Security responsibilities are communicated to staff, including through training.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "cc3_2",

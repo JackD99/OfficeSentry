@@ -14,7 +14,7 @@ Not ``strict``: HIPAA isn't a certification, and an addressable specification ca
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "All of this. Answer from the organisation's own policies and records."
 REQUIRED = " Required."
@@ -83,8 +83,7 @@ ADMINISTRATIVE = Theme(
             "164.308(a)(5)(i)",
             "Security awareness and training",
             "Everyone who works with ePHI, managers included, has security awareness training." + REQUIRED,
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "malicious_software",

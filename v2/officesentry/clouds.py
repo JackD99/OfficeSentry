@@ -109,6 +109,7 @@ CLOUDS: dict[str, Cloud] = {
         missing={
             "usage.apps": "Microsoft doesn't offer the Microsoft 365 Apps usage report in GCC High.",
             "usage.copilot": "Microsoft doesn't offer the Copilot usage report in GCC High.",
+            "phishing_training": "Microsoft doesn't offer Attack simulation training through Graph in GCC High.",
         },
         no_permissions=(AGENT_ID, ATTACK_SIMULATION),
     ),
@@ -125,6 +126,7 @@ CLOUDS: dict[str, Cloud] = {
             "usage.apps": f"Microsoft doesn't offer the Microsoft 365 Apps usage report in {_DOD}.",
             "usage.copilot": f"Microsoft doesn't offer the Copilot usage report in {_DOD}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 through Graph in {_DOD}.",
+            "phishing_training": f"Microsoft doesn't offer Attack simulation training through Graph in {_DOD}.",
         },
         no_permissions=(AGENT_ID, ATTACK_SIMULATION, CLOUD_PC),
     ),
@@ -145,6 +147,7 @@ CLOUDS: dict[str, Cloud] = {
             "add-on isn't available there.",
             "security_alerts": f"Microsoft doesn't offer Defender alerts and incidents through Graph in {_CHINA}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 in {_CHINA}.",
+            "phishing_training": f"Microsoft doesn't offer Attack simulation training in {_CHINA}.",
         },
         no_permissions=(
             "SecurityAlert.Read.All",

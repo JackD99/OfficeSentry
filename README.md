@@ -213,7 +213,9 @@ of them by name or by the job you're doing ("Offboarding check", "Insurance rene
 <!-- since 2.8.0 -->
 New in 2.8: **Autopilot and enrolment** lists the computers registered with Windows Autopilot, which of them were never
 set up, and whether Intune lets people enrol their own devices. **Windows 365 Cloud PCs** shows who has a Cloud PC,
-when each was last used, and what the ones nobody uses cost a month.
+when each was last used, and what the ones nobody uses cost a month. **Phishing simulations and training** shows what
+each of Microsoft Defender's simulated phishing emails caught, who keeps falling for them and who still has training to
+finish, and answers the insurance and compliance questions about staff training where it shows enough.
 <!-- /since -->
 
 New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with

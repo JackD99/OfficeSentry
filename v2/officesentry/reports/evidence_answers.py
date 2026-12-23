@@ -38,6 +38,7 @@ from .evidence_base import (
     _mfa_admins,
     _mfa_everyone,
     _separate_admins,
+    _training,
     gap,
     lead,
 )
@@ -244,13 +245,23 @@ CORE = (
         "accounts. Restores were last tested on [date].",
         "Add servers and any data held outside Microsoft 365.",
     ),
-    gap(
+    Question(
         "training",
         "Do staff receive regular security awareness and phishing training?",
-        "Training isn't visible in Microsoft 365 data. Answer from the training provider's records.",
+        _training,
+        Source("Phishing simulations and training", "phishing-training", "Simulations"),
+        lead(
+            "Staff are sent simulated phishing emails through the year, and people who need it are given security "
+            "awareness training, using Microsoft Defender's Attack simulation training.",
+            "Staff are sent simulated phishing emails and given security awareness training using Microsoft "
+            "Defender's Attack simulation training, with gaps.",
+        ),
+        "Covers simulations and training run in Microsoft Defender. Add any other training staff take, such as when "
+        "they join.",
         "All staff complete security awareness training [when they join and every year], through [training "
         "provider or platform]. Simulated phishing exercises run [monthly or quarterly] and the results are "
         "reviewed by [role].",
+        collectors=("phishing_training", "users"),
     ),
 )
 

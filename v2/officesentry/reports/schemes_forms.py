@@ -9,7 +9,7 @@ and from the engineer's saved answer where it can't, with the form's own wording
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "Not something Microsoft 365 shows; answer from the client's own records."
 M365_ONLY = "Judged for Microsoft 365 sign-ins only. Add VPNs, remote desktop and other systems."
@@ -292,8 +292,7 @@ NETWORK = Theme(
             "",
             "Security awareness training",
             "Staff receive regular security awareness and phishing training.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
     ),
 )
@@ -687,8 +686,7 @@ THIRD_PARTIES = Theme(
             "",
             "Security awareness training",
             "Staff receive security awareness training.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "staff_vetting",

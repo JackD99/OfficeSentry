@@ -53,6 +53,7 @@ from tests import (  # noqa: E402
     hybriddata,
     licencedata,
     mailflowdata,
+    phishingdata,
     securitydata,
     sharepoint_data,
     tenantsettingsdata,
@@ -222,6 +223,7 @@ PRICES = {
     "ENTERPRISEPACK": 18.10,
     "AAD_PREMIUM_P2": 7.40,
     CLOUD_PC: 32.90,
+    "THREAT_INTELLIGENCE": 4.10,
 }
 
 TENANTS = [
@@ -288,6 +290,7 @@ TENANTS = [
         storage=(0.27, 0.28),
         forwards=0,
         cities=("London", "Birmingham"),
+        phishing=True,  # Defender for Office 365 Plan 2, and a simulation every quarter
         p2=True,  # an Entra ID P2 add-on, so Identity Protection (Risky users) has something to show
         people={
             "ann": "Annabel Fraser",
@@ -513,7 +516,14 @@ def mail_apps(active: list[dict]) -> list[dict]:
     return out
 
 
-def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0, assigned_cpc: int = 0) -> list[dict]:
+def skus(
+    t: dict,
+    assigned_bp: int,
+    assigned_basic: int,
+    assigned_p2: int = 0,
+    assigned_cpc: int = 0,
+    assigned_defender: int = 0,
+) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
     basic = {
         "skuId": "sku-basic",
@@ -542,7 +552,16 @@ def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0, a
         "consumedUnits": assigned_cpc,
         "servicePlans": [],
     }
-    return [bp, basic, fixture_users.SKUS[1]] + ([p2] if t.get("p2") else []) + ([cpc] if assigned_cpc else [])
+    defender = {
+        "skuId": "sku-mdo2",
+        "skuPartNumber": "THREAT_INTELLIGENCE",
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": assigned_defender},
+        "consumedUnits": assigned_defender,
+        "servicePlans": [{"servicePlanName": "THREAT_INTELLIGENCE", "provisioningStatus": "Success"}],
+    }
+    return [bp, basic, fixture_users.SKUS[1], *(sku for sku in (p2, cpc, defender) if sku["consumedUnits"])]
 
 
 def fixture_people(t: dict, now: datetime) -> list[dict]:
@@ -2196,6 +2215,57 @@ def mfa_registration(t: dict, everyone: list[dict], staff_rows: list[dict]) -> l
     return rows + staff_rows
 
 
+def phishing(t: dict, everyone: list[dict], first: bool) -> dict:
+    """A phishing simulation every quarter for a client with Defender for Office 365 Plan 2: fewer people fall for
+    each and more report it, a couple keep falling for them, and some of the training is still to do."""
+    if not t.get("phishing"):
+        return {"SIMULATIONS": [], "RESULTS": {}, "REPEAT": [], "TRAINING": []}
+    rng = random.Random(t["name"] + "phishing")  # noqa: S311 (demo data, not security)
+    staff = [
+        u
+        for u in everyone
+        if u["userType"] == "Member" and u.get("accountEnabled") is not False and u.get("assignedLicenses")
+    ]
+    people = {u["id"]: phishingdata.who(u["id"], u["userPrincipalName"], u["displayName"]) for u in staff}
+    careless = [u["id"] for u in staff[2::7]][:2]
+    planned = [  # id, name, technique, days ago, share who fall for it and who report it, the training given after
+        ("sim-1", "Missed parcel delivery", "credentialHarvesting", 296, 0.3, 0.15, "Spotting phishing emails"),
+        ("sim-2", "Invoice attached", "attachmentMalware", 204, 0.2, 0.25, "Unsafe attachments"),
+        ("sim-3", "Shared document from HR", "linkInAttachment", 113, 0.14, 0.4, "Links in documents"),
+        ("sim-4", "Your password expires today", "credentialHarvesting", 24, 0.06, 0.55, "Fake sign-in pages"),
+    ][: 3 if first else 4]
+    results, given, caught = {}, {uid: [] for uid in people}, dict.fromkeys(people, 0)
+    for id_, _name, _technique, ago, falls, reports, course in planned:
+        results[id_] = []
+        for uid, person in people.items():
+            fell = uid in careless or rng.random() < falls
+            clicked = fell or rng.random() < falls / 2
+            told = not fell and rng.random() < reports
+            results[id_].append(
+                phishingdata.result(
+                    person,
+                    clicked=clicked,
+                    fell=ago - 1 if fell else None,
+                    reported=ago if told else None,
+                    assigned=int(fell),
+                )
+            )
+            if fell:
+                caught[uid] += 1
+                status = "assigned" if ago < 30 else "overdue" if uid == careless[0] and ago < 200 else "completed"
+                given[uid].append((course, status, ago - 1, ago - 9 if status == "completed" else None))
+    return {
+        "SIMULATIONS": [
+            phishingdata.simulation(id_, name, ago, technique=technique) for id_, name, technique, ago, *_ in planned
+        ],
+        "RESULTS": results,
+        "REPEAT": [
+            {"repeatOffenceCount": n, "attackSimulationUser": people[uid]} for uid, n in caught.items() if n > 1
+        ],
+        "TRAINING": [phishingdata.training(people[uid], *rows) for uid, rows in given.items() if rows],
+    }
+
+
 def with_licence(u: dict, sku: str, now: datetime) -> dict:
     """The account with another licence assigned directly, beside its others."""
     u = dict(u, assignedLicenses=list(u.get("assignedLicenses") or []) + [{"skuId": sku}])
@@ -2268,18 +2338,20 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         rng = random.Random(t["name"])  # noqa: S311 (demo data, not security)
         users, registration, active, apps = staff(t, rng, now, t["mfa"][0 if first else 1], joined_recently=not first)
         everyone = fixture_people(t, now) + [breakglass(t, now)] + users
-        if t.get("p2"):  # the P2 add-on on every licensed member
-            everyone = [
-                with_licence(u, "sku-p2", now) if u["userType"] == "Member" and u.get("assignedLicenses") else u
-                for u in everyone
-            ]
+        for sku, held in (("sku-p2", t.get("p2")), ("sku-mdo2", t.get("phishing"))):  # on every licensed member
+            if held:
+                everyone = [
+                    with_licence(u, sku, now) if u["userType"] == "Member" and u.get("assignedLicenses") else u
+                    for u in everyone
+                ]
         remote = cloud_pc_users(t, everyone)
         cpc_ids = {u["id"] for u in remote}
         everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
         bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
         basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
         p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
-        tenant_skus = skus(t, bp, basic, p2, len(remote))
+        defender = sum(1 for u in everyone if {"skuId": "sku-mdo2"} in u.get("assignedLicenses", []))
+        tenant_skus = skus(t, bp, basic, p2, len(remote), defender)
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
         keys = recovery_keys(managed)
@@ -2304,6 +2376,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             },
             autopilotdata: autopilot(t, managed),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
+            phishingdata: phishing(t, everyone, first),
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],
