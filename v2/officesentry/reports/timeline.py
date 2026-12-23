@@ -28,7 +28,7 @@ from ..collectors import REGISTRY
 from ..formatting import parse
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
-from . import charts, designs, findings_report
+from . import charts, data_reports, designs, findings_report
 from .month_changes import FIGURE_REPORTS, FINDINGS, SEV_RANK
 from .tables import Table
 
@@ -395,15 +395,20 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
 
 def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     """Whether someone who opens ``opens(<report key>)`` may see an issued file of this kind: a detail report or
-    a saved view needs its report, the reviews, evidence and Findings need findings, and a design those and
-    the detail reports it shows (as ``web/email._needs`` decides for the Report history page)."""
+    a saved view needs its report and those it draws on, the reviews, evidence and Findings need findings, and a
+    design those and the same for each detail report it shows (as ``web/email._needs`` decides for the Report
+    history page)."""
     report = kind.removeprefix("view:").removeprefix("data:")
+
+    def whole(key: str) -> bool:
+        return opens(key) and data_reports.whole(key, opens)
+
     if report != kind and report not in findings_report.TITLES:
-        return opens(report)
+        return whole(report)
     if not opens(FINDINGS):
         return False
     if (design_id := designs.id_of(kind)) is not None and (row := designs.get(conn, design_id)) is not None:
-        return all(opens(k) for k in designs.detail_reports(row))
+        return all(whole(k) for k in designs.detail_reports(row))
     return True
 
 

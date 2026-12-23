@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 import pytest
 
 from officesentry import client_portal, delivery, roles, store
-from officesentry.reports import data_reports, designs, month_changes, precomputed, rollups
+from officesentry.reports import data_reports, designs, month_changes, precomputed, rollups, timeline
 from officesentry.reports.registry import DECLARED
 from tests import emailthreatsdata as etd
 from tests import graphdata as gd
@@ -512,6 +512,15 @@ def test_only_someone_who_opens_every_part_can_send_it(client, db, alpha, key):
         assert (f'value="data:{key}"' in form) is offered, who
         assert 'value="data:all-users"' in form
         client.post("/logout")
+
+
+@pytest.mark.parametrize("key", ["people-first", "leavers"])
+def test_the_timeline_lists_an_emailed_copy_as_report_history_does(db, key):
+    part = DECLARED[key].draws_on[0]
+    for kind in (f"data:{key}", f"view:{key}"):
+        assert timeline._file_opens(db, kind, data_reports.everything)
+        assert not timeline._file_opens(db, kind, lambda k: k != part)
+        assert not timeline._file_opens(db, kind, lambda k: k != key)
 
 
 def test_a_clients_own_people_see_only_their_portals_reports(client, db, alpha):
