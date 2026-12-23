@@ -36,8 +36,10 @@ it couldn't be read.
 Microsoft Purview's commands (``purview.py``) answer on a host of their own too (``purview``, also the token
 resource): ``ps.compliance.protection.outlook.com``, ``ps.compliance.protection.office365.us`` (GCC High),
 ``compliance.dod.microsoft.com`` (DoD) and ``ps.compliance.protection.partner.outlook.cn`` (China), from Microsoft's
-Connect-IPPSSession documentation. It may send a client to its region's host, one name in front of that one
-(``eur02b.ps.compliance...``), which ``is_purview`` allows.
+Connect-IPPSSession documentation. Each client is in a region, whose host is one name in front of that one
+(``eur02b.ps.compliance...``), which ``is_purview`` allows. The commercial cloud names the region by its other host
+(``purview_regions``: ``gbr01b.admin.protection.outlook.com``), which refuses an app, so ``purview_region`` turns that
+into the first kind. The other clouds may have one too, but Microsoft doesn't say.
 
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
 ``*.sharepoint-mil.us``, ``*.sharepoint.cn``). Office Sentry never builds SharePoint
@@ -69,6 +71,9 @@ class Cloud:
     admin_centre: str  # where the MSP registers this cloud's app
     management: str = ""  # Office 365 Management Activity feed root (also the token resource), "" where none
     purview: str = ""  # Microsoft Purview's (Security & Compliance) command API root, also the token resource
+    purview_regions: str = (
+        ""  # what follows a region's name in Purview's redirects, where that isn't ``purview``'s host
+    )
     defender: str = ""  # Defender for Endpoint API root, "" where none
     defender_resource: str = ""  # what its tokens are asked for: Microsoft's older name for the same API
     # Collectors or parts of one that Microsoft doesn't offer in this cloud -> the reason, for ctx.warn
@@ -89,6 +94,14 @@ class Cloud:
             return False
         name = re.escape(self.purview.removeprefix("https://"))
         return re.fullmatch(rf"https://([a-z0-9-]+\.)?{name}", host or "") is not None
+
+    def purview_region(self, host: str) -> str:
+        """Purview's host for the region a redirect names (``gbr01b.admin.protection.outlook.com``), or "" when it
+        names none of this cloud's. A token goes to the host this gives, never to the one in the redirect."""
+        if self.is_purview(f"https://{host}"):
+            return f"https://{host}"
+        named = self.purview_regions and re.fullmatch(rf"([a-z0-9-]+)\.{re.escape(self.purview_regions)}", host or "")
+        return f"https://{named[1]}.{self.purview.removeprefix('https://')}" if named else ""
 
     def is_sharepoint(self, host: str) -> bool:
         """True for a tenant's SharePoint host in this cloud (``https://contoso.sharepoint.com``), only."""
@@ -123,6 +136,7 @@ CLOUDS: dict[str, Cloud] = {
         admin_centre="https://entra.microsoft.com",
         management="https://manage.office.com",
         purview="https://ps.compliance.protection.outlook.com",
+        purview_regions="admin.protection.outlook.com",
         defender="https://api.security.microsoft.com",
         defender_resource="https://api.securitycenter.microsoft.com",
     ),

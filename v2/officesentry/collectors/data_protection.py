@@ -5,7 +5,8 @@ leaves the others readable and is shown as not read, never as none. It reads the
 no file, message or match is asked for, and Microsoft doesn't offer an app like ours a count of labelled files.
 
 What each answer looks like is in ``officesentry/data_protection.py``, the only place that knows Microsoft's field
-names. None of this has been tried on a real client yet.
+names. A real tenant with Business Premium answered every command but the automatic labelling one, which it refused
+on its own (December 2026): that's ``NOT_OFFERED``, said in the report without a warning every night.
 """
 
 from __future__ import annotations
@@ -80,9 +81,11 @@ class DataProtection(Collector):
             except ExchangeError as exc:
                 parts[part] = dp.DENIED if isinstance(exc, ExchangeAccessDenied) else dp.FAILED
                 reasons[part] = exc.message[:300]
-                ctx.log(f"Couldn't read {words} ({command}): {exc.message}", "warning")
-        unread = [words for part, *_, words in PARTS if parts[part] != dp.READ]
-        if len(unread) == len(PARTS):
+                ctx.log(f"Couldn't read {words} ({command}): {exc.message}")
+        if dp.READ in parts.values():
+            parts = {part: dp.NOT_OFFERED if state == dp.DENIED else state for part, state in parts.items()}
+        unread = [words for part, *_, words in PARTS if parts[part] not in (dp.READ, dp.NOT_OFFERED)]
+        if dp.READ not in parts.values():
             state = dp.DENIED if set(parts.values()) == {dp.DENIED} else dp.FAILED
             ctx.warn(f"Microsoft Purview couldn't be read: {next(iter(reasons.values()))}")
         else:

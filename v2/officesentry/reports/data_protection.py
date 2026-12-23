@@ -37,6 +37,7 @@ DENIED = (
 )
 FAILED = "Office Sentry couldn't read this client's data protection rules; see that collection's log."
 NOT_READ = "Couldn't be read; see the Data protection rules collection's log."
+NOT_OFFERED = "Microsoft doesn't let Office Sentry read this here, though it could read the rest."
 
 # The places the headline counts, with the service plans that include data loss rules there (any one will do) and what
 # to buy without them. From Microsoft's licensing guidance for Purview, read on 23 December 2026.
@@ -74,6 +75,17 @@ def why_not(snap: TenantSnapshot) -> str | None:
     if state == dp.WAITING:
         return waiting_text(snap.tenant["name"], [PERMISSION])
     return DENIED if state == dp.DENIED else FAILED
+
+
+def _not_offered(found: dict, part: str) -> bool:
+    return isinstance(found.get("parts"), dict) and found["parts"].get(part) == dp.NOT_OFFERED
+
+
+def _empty(found: dict, part: str, none: str) -> str:
+    """What an empty table says: that there are none only when they were read."""
+    if dp.was_read(found, part):
+        return none
+    return NOT_OFFERED if _not_offered(found, part) else NOT_READ
 
 
 def licensed(snap: TenantSnapshot, plans: tuple[str, ...]) -> bool | None:
@@ -192,7 +204,7 @@ def _policies(snap: TenantSnapshot, found: dict) -> Section:
         ["Policy", "State", "Covers", "Rules", "Strongest action"],
         intro="Each data loss policy. Testing only means Microsoft records what it would have done and stops nothing: "
         "switch it on once the results look right.",
-        empty="This client has no data loss policies." if dp.was_read(found, "dlp_policies") else NOT_READ,
+        empty=_empty(found, "dlp_policies", "This client has no data loss policies."),
         filter_columns=("State",),
     )
     rules, rules_read = dp.rows(snap, "dlp_rule"), dp.was_read(found, "dlp_rules")
@@ -218,7 +230,7 @@ def _rules(snap: TenantSnapshot, found: dict, names: dict[str, str]) -> Section:
         RULES,
         ["Rule", "Policy", "Looks for", "When", "What it does", "On", "Severity"],
         intro="What each rule looks for and what happens when it finds it.",
-        empty="No data loss rules." if dp.was_read(found, "dlp_rules") else NOT_READ,
+        empty=_empty(found, "dlp_rules", "No data loss rules."),
         optional=("Severity",),
         optional_across=("When",),
     )
@@ -255,7 +267,7 @@ def _labels(snap: TenantSnapshot, found: dict, names: dict[str, str]) -> Section
         ["Label", "Who can use it", "For", "Encrypts", "Marks the page"],
         intro="The labels people can put on files, emails and sites, and who is offered each. A label nobody is given "
         "can't be used.",
-        empty="This client has no sensitivity labels." if dp.was_read(found, "labels") else NOT_READ,
+        empty=_empty(found, "labels", "This client has no sensitivity labels."),
     )
     given, given_known = dp.published(snap), dp.was_read(found, "label_policies")
     labels = dp.rows(snap, "sensitivity_label")
@@ -302,7 +314,7 @@ def _label_policies(snap: TenantSnapshot, found: dict, names: dict[str, str]) ->
         ["Policy", "State", "Given to", "Labels", "Must choose one", "Must say why to lower it", "Starts as"],
         intro="Which people are offered which labels, whether they have to choose one, and the label new files and "
         "emails start with.",
-        empty="Nobody is given any labels." if dp.was_read(found, "label_policies") else NOT_READ,
+        empty=_empty(found, "label_policies", "Nobody is given any labels."),
         optional_across=("Must say why to lower it",),
     )
     for p in sorted(dp.rows(snap, "label_policy"), key=lambda p: p["name"].lower()):
@@ -326,7 +338,12 @@ def _auto(snap: TenantSnapshot, found: dict, names: dict[str, str]) -> Section:
         AUTO_LABELS,
         ["Policy", "State", "Label", "Covers"],
         intro="Policies that put a label on what they find, without anyone having to remember.",
-        empty="No policy labels anything automatically." if dp.was_read(found, "auto_labels") else NOT_READ,
+        empty=_empty(found, "auto_labels", "No policy labels anything automatically.")
+        + (
+            f" The client's plan may not include it: automatic labelling {_E5_BUY[0].lower()}{_E5_BUY[1:]}."
+            if _not_offered(found, "auto_labels")
+            else ""
+        ),
     )
     for p in sorted(dp.rows(snap, "auto_label_policy"), key=lambda p: p["name"].lower()):
         named = p.get("labelName") if isinstance(p.get("labelName"), str) else ""
@@ -341,7 +358,7 @@ def _retention(snap: TenantSnapshot, found: dict) -> Section:
         ["Policy", "State", "Covers", "What happens", "Counted from", "Locked"],
         intro="How long things are kept, and what happens then. A locked policy can't be shortened or switched off, "
         "even by an admin.",
-        empty="This client has no retention policies." if dp.was_read(found, "retention_policies") else NOT_READ,
+        empty=_empty(found, "retention_policies", "This client has no retention policies."),
     )
     rules, rules_read = dp.rows(snap, "retention_rule"), dp.was_read(found, "retention_rules")
     since = {"created": "Created", "changed": "Last changed"}
@@ -382,7 +399,7 @@ def _retention_labels(snap: TenantSnapshot, found: dict) -> Section:
         RETENTION_LABELS,
         ["Label", "What happens", "Counted from", "Makes it a record"],
         intro="Labels that keep one file or email for its own length of time.",
-        empty="This client has no retention labels." if dp.was_read(found, "retention_labels") else NOT_READ,
+        empty=_empty(found, "retention_labels", "This client has no retention labels."),
     )
     since = {"created": "Created", "changed": "Last changed", "labelled": "Labelled", "event": "An event"}
     for r in sorted(dp.rows(snap, "retention_label"), key=lambda r: r["name"].lower()):
@@ -403,7 +420,7 @@ def _alerts(snap: TenantSnapshot, found: dict) -> Section:
         ["Alert", "About", "Severity", "On", "Emails", "Set up by"],
         intro="What Microsoft 365 raises an alert about, and who it emails. Flagged: high severity alerts that are "
         "switched off.",
-        empty="No alert rules." if dp.was_read(found, "alert_rules") else NOT_READ,
+        empty=_empty(found, "alert_rules", "No alert rules."),
         optional=("Set up by",),
         filter_columns=("About", "On"),
     )
@@ -602,10 +619,15 @@ def data_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         _alerts(snap, found),
     ]
     out.tiles = _tiles(snap, now, found, coverage, labels)
-    if any(v != dp.READ for v in out.parts.values()):
+    if any(v not in (dp.READ, dp.NOT_OFFERED) for v in out.parts.values()):
         out.notice = (
             "Some of Microsoft Purview's rules couldn't be read last time, so parts of this report say Not known. See "
             "the Data protection rules collection's log."
+        )
+    elif any(v == dp.NOT_OFFERED for part, v in out.parts.items() if part != "auto_labels"):  # said in its own table
+        out.notice = (
+            "Microsoft let Office Sentry read some of this client's Purview rules and not others, so parts of this "
+            "report say Not known. The client's plan may not include them."
         )
     out.footnote = (
         "From Microsoft Purview. Office Sentry reads the rules, never the files or messages they protect. Microsoft "

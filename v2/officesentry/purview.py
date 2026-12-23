@@ -16,11 +16,14 @@ Online's of the same name) and the Global Reader role the app already has. "Not 
 Exchange, so a refused token never fails the whole run.
 
 Purview keeps each tenant in a region. It's told which tenant is asking by its first domain (``X-AnchorMailbox``) and
-may answer with a redirect to the region's own host. Redirects are followed here, not by ``requests``: the token only
-goes to a host ``clouds.Cloud.is_purview`` allows, over https and on the usual port.
+answers with a redirect that names the region. Redirects are followed here, not by ``requests``: the token only goes to
+a host ``clouds.Cloud.is_purview`` allows, over https and on the usual port. The host in the redirect
+(``gbr01b.admin.protection.outlook.com``) answers an app with 500 ("couldn't be found with the identity"), so the same
+region's ``gbr01b.ps.compliance.protection.outlook.com`` is asked instead.
 
-Microsoft documents this through its PowerShell module only. **None of it has been tried on a real tenant yet**
-(``permission_batch.PROVISIONAL``).
+Microsoft documents this through its PowerShell module only. It was tried on a real commercial tenant with
+Business Premium on 23 December 2026, with ``Exchange.ManageAsApp`` and Global Reader. Every command here answered but
+``Get-AutoSensitivityLabelPolicy``, which was refused on its own ("not present in the role definition").
 """
 
 from __future__ import annotations
@@ -83,6 +86,9 @@ class PurviewClient(ExchangeClient):
         parts = urlsplit(url)
         return self.cloud.is_purview(f"{parts.scheme}://{parts.netloc}") and parts.path.startswith("/adminapi/beta/")
 
+    def address(self, url: str) -> str:
+        return self._region(url)  # a next page can name the region's host the way a redirect does
+
     def endpoint(self, cmdlet: str) -> Endpoint | None:
         return catalogue(cmdlet)
 
@@ -105,11 +111,13 @@ class PurviewClient(ExchangeClient):
         raise PurviewError(400, "too_many_redirects", "Purview kept sending the request to another address")
 
     def _region(self, location: str) -> str:
-        """Where Purview sends a tenant: the same request at its region's host. Its back end can name a port of its own
-        (``:446``), which isn't reachable from outside, so the usual one is used."""
+        """Where Purview sends a tenant: the same request at its region's host (``Cloud.purview_region``). The
+        redirect names a port of its own (``:446``), and the usual one is used."""
         try:
             parts = urlsplit(location)
-            url = f"{parts.scheme}://{parts.hostname}{parts.path}" + (f"?{parts.query}" if parts.query else "")
+            _ = parts.port  # raises when it isn't one
+            host = self.cloud.purview_region(parts.hostname or "") if parts.scheme == "https" else ""
+            url = f"{host}{parts.path}" + (f"?{parts.query}" if parts.query else "")
         except ValueError:
             url = ""
         if parts_have_login(location) or not self.accepts(url):

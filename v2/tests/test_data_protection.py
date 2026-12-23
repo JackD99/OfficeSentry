@@ -170,6 +170,24 @@ def test_a_part_that_fails_is_not_shown_as_none(db, two_tenants, part):
         assert section.rows or section.empty == "Couldn't be read; see the Data protection rules collection's log."
 
 
+@pytest.mark.parametrize("part", list(COMMANDS))
+def test_a_part_refused_on_its_own_is_not_a_failure_every_night(db, two_tenants, part):
+    """What Business Premium answers for automatic labelling: the approval and the role are fine."""
+    alpha, _ = two_tenants
+    _seed(db, alpha, {COMMANDS[part]: DENIED})
+    assert _run(db, alpha)["status"] == "succeeded"
+    report = _report(db, alpha)
+    assert report.unavailable is None and report.parts[part] == "not_offered"
+    empty = [s.empty for s in report.sections if not s.rows]
+    if part == "auto_labels":
+        assert not report.notice
+        assert _table(report, "What's protected where")["Email"]["Labelled automatically"] == "Not known"
+        assert any("doesn't let Office Sentry read this" in e and "needs E5" in e for e in empty)
+    else:
+        assert "may not include them" in report.notice
+    assert not any(e.startswith(("This client has no", "No ", "Nobody")) for e in empty)
+
+
 def test_nothing_set_up_is_said_plainly(db, two_tenants):
     alpha, _ = two_tenants
     _seed(db, alpha, dict.fromkeys(COMMANDS.values(), []))

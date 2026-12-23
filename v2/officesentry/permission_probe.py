@@ -1,4 +1,4 @@
-"""``live-test --permissions``: does each new permission in ``permission_batch.PROVISIONAL`` answer in a real tenant?
+"""``live-test --permissions``: does each permission added in 2.10 answer in a real tenant?
 
 For development only, like the rest of ``live-test``: it signs in to the test tenant with the test app's secret, makes
 each new call once and prints what Microsoft said. Every call only reads. What's printed is safe to pass on: whether it

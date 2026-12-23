@@ -194,6 +194,12 @@ class ExchangeClient:
         """Whether this client's token may be sent to ``url`` (a next page's address comes from an answer)."""
         return url.startswith(f"{self.root}/adminapi/")
 
+    def address(self, url: str) -> str:
+        """Where to send a request for ``url``. An answer that names somewhere else fails that command, not the run."""
+        if not self.accepts(url):
+            raise self.error(400, "unexpected_address", f"{self.service} gave an address for more that isn't its own")
+        return url
+
     def endpoint(self, cmdlet: str) -> endpoints.Endpoint | None:
         return endpoints.exchange(cmdlet)
 
@@ -264,8 +270,7 @@ class ExchangeClient:
         items: list[dict] = []
         pages = 0
         while url:
-            if not self.accepts(url):
-                raise ValueError(f"refusing to send a token for {self.service} to {url.split('/')[2]}")
+            url = self.address(url)
             if pages >= max_pages:
                 log.warning("Stopped paging %s after %s pages", cmdlet, max_pages)
                 self.truncated[cmdlet] = max_pages
