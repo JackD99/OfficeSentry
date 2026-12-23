@@ -201,22 +201,28 @@ def laps_state(snap) -> str | None:
 
 
 def laps_backups(snap) -> dict[str, dict]:
-    """Local admin passwords backed up in Entra ID by Windows LAPS, by lower-cased Entra device ID: when the
+    """Local admin passwords backed up in Entra ID by Windows LAPS, by lower-cased Entra device ID, and by name
+    for ``laps_backup``: when the
     password was last backed up (``lastBackupDateTime``) and when it's next changed (``refreshDateTime``).
     Never the password: the list doesn't carry it."""
     out = {}
     for r in snap.objects("devices", "laps_backup") or []:
         if isinstance(r, dict) and isinstance(r.get("_id"), str):
             out[r["_id"].lower()] = r
+    for r in list(out.values()):
+        if isinstance(r.get("deviceName"), str) and r["deviceName"]:
+            out.setdefault(_BY_NAME + r["deviceName"].lower(), r)
     return out
+
+
+_BY_NAME = "name:"  # an ID never starts with it
 
 
 def laps_backup(device: dict, backups: dict[str, dict]) -> dict | None:
     """An Entra device's Windows LAPS backup, by its Entra device ID, else by name (Microsoft lists both)."""
     found = backups.get((device.get("deviceId") or "").lower())
     if found is None and device.get("displayName"):
-        name = device["displayName"].lower()
-        found = next((b for b in backups.values() if (b.get("deviceName") or "").lower() == name), None)
+        found = backups.get(_BY_NAME + device["displayName"].lower())
     return found
 
 

@@ -63,18 +63,6 @@
 {# A security change asks again who's making it: the signed-in person's password, or for someone with no
    password (they sign in with Microsoft) a fresh Microsoft sign-in, which counts for a few minutes (sso.confirm).
    Goes inside the change's form; the button signs in to Microsoft and comes back to this page. #}
-{% macro confirm_identity(field='password', label='Your password', hint='', optional=false, why="Confirm it's you first") -%}
-{% if not no_password %}
-<label>{{ label }}{% if optional %} <span class="faint">({{ optional }})</span>{% endif %}<input type="password" name="{{ field }}" autocomplete="current-password"{% if not optional %} required{% endif %}>
-  {% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
-{% elif confirmed_with_microsoft %}
-<p class="confirm-identity small"><span class="pill ok">Confirmed</span> You confirmed it's you with Microsoft a moment ago.</p>
-{% else %}
-<div class="confirm-identity"><p class="small m0">{{ why }}. You have no password here, so sign in to Microsoft again.</p>
-  <button class="sm" formaction="{{ url_for('sso.confirm', next=request.full_path if request.query_string else request.path) }}" formnovalidate>{{ microsoft_logo() }} Confirm with Microsoft</button></div>
-{% endif %}
-{%- endmacro %}
-
 {% macro ts(value, empty='never') -%}
 {% if value %}<time datetime="{{ value }}" title="{{ value|when }}">{{ value|ago }}</time>{% else %}<span class="muted">{{ empty }}</span>{% endif %}
 {%- endmacro %}

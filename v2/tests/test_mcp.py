@@ -211,7 +211,7 @@ def test_only_a_working_token_opens_it(client, db, app, two_tenants):
     assert browser.post(URL, json=message, headers=header).status_code == 401
 
 
-def test_assistants_have_their_own_switch(client, db):
+def test_assistants_have_their_own_switch(client, db, confirming):
     """The API being on, as after an update, lets no assistant in: an admin does that separately, and turning the
     API off takes it back for good."""
     make_user(db, "manager")
@@ -223,16 +223,17 @@ def test_assistants_have_their_own_switch(client, db):
         return {200: True, 404: False}[legacy(client, header, "ping").status_code]
 
     def turn(path, choice, password=PASSWORD):
-        return client.post(path, data={"password": password, "enabled": choice, "new": "left_out"}).status_code
+        return client.post(path, data={"confirm_password": password, "enabled": choice, "new": "left_out"}).status_code
 
     assert not opens()
     assert URL + "</code>" not in client.get("/account/api").text
-    assert turn("/admin/api/assistants", "on", "wrong") == 200 and not opens()
+    assert turn("/admin/api/assistants", "on", "wrong") == 200 and not opens()  # asked again
     assert turn("/admin/api/assistants", "maybe") == 400
     assert turn("/admin/api/assistants", "on") == 302 and opens()
     assert "http://localhost:8000/mcp</code>" in client.get("/account/api").text
     assert "Turn AI assistants off" in client.get("/admin/api").text
-    assert turn("/admin/api", "off") == 302 and not opens()
+    db.execute("UPDATE sessions SET confirmed_at = NULL")
+    assert turn("/admin/api", "off", None) == 302 and not opens()  # turning it off never asks
     assert turn("/admin/api/assistants", "on") == 302 and not opens()  # not without the API
     assert "Turn the API on first." in client.get("/admin/api").text
     assert turn("/admin/api", "on") == 302 and not opens()
@@ -566,7 +567,29 @@ def test_leaving_a_client_out_changes_nothing_else(client, db, two_tenants):
     assert "Bravo" in client.get("/").text
 
 
-def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two_tenants):
+def ask_again(db):
+    db.execute("UPDATE sessions SET confirmed_at = NULL")
+
+
+def test_only_letting_assistants_read_more_asks(client, db, two_tenants, confirming):
+    alpha, bravo = two_tenants
+    issue(db, make_user(db, "manager"))
+    left_out(db, bravo)
+    left_out(db, alpha, False)
+    login(client, "manager")
+
+    def save(new, *ticked):
+        form = {"enabled": "on", "new": new, "shown": [alpha, bravo], "tenants": list(ticked)}
+        ask_again(db)
+        return client.post("/admin/api/assistants", data=form).status_code
+
+    assert save("allowed", alpha) == 302  # as it is
+    assert save("allowed", alpha, bravo) == 200 and not assistants.choice(db).reads(bravo)
+    assert save("left_out") == 302 and not assistants.choice(db).reads(alpha)
+    assert save("allowed") == 200 and assistants.choice(db).new == "left_out"
+
+
+def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two_tenants, confirming):
     alpha, bravo = two_tenants
     make_user(db, "manager")
     header = issue_token(db, 1)[1]
@@ -578,11 +601,12 @@ def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two
 
     def send(password=PASSWORD, **form):
         shown = {"shown": [alpha, bravo], "tenants": [alpha], "new": "left_out", "enabled": "on"}
-        return client.post("/admin/api/assistants", data={**shown, **form, "password": password})
+        return client.post("/admin/api/assistants", data={**shown, **form, "confirm_password": password})
 
     assert send(new="").status_code == send(new="some").status_code == 400
-    wrong = send("wrong")
-    assert f'value="{alpha}" checked>' in wrong.text and f'value="{bravo}">' in wrong.text  # what was ticked stays
+    ask_again(db)
+    wrong = send("wrong")  # asked again, with what was ticked carried on the page that asks
+    assert f'name="tenants" value="{alpha}">' in wrong.text and f'name="tenants" value="{bravo}">' not in wrong.text
     assert not tokens.assistants_enabled(db) and assistants.choice(db) == assistants.Choice(None, {})
 
     assert send().status_code == 302
@@ -599,12 +623,14 @@ def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two
     # And one client at a time, on its own page.
     manage = f"/tenants/{bravo}/assistants"
     assert "Left out." in client.get(f"/tenants/{bravo}/manage").text
-    assert client.post(manage, data={"choice": "maybe", "password": PASSWORD}).status_code == 400
-    client.post(manage, data={"choice": "allowed", "password": "wrong"})
+    assert client.post(manage, data={"choice": "maybe", "confirm_password": PASSWORD}).status_code == 400
+    ask_again(db)
+    client.post(manage, data={"choice": "allowed", "confirm_password": "wrong"})
     assert not assistants.choice(db).reads(bravo)
-    client.post(manage, data={"choice": "allowed", "password": PASSWORD})
+    client.post(manage, data={"choice": "allowed", "confirm_password": PASSWORD})
     assert assistants.choice(db).reads(bravo)
-    client.post(manage, data={"choice": "left_out"})  # leaving one out is quick
+    ask_again(db)
+    client.post(manage, data={"choice": "left_out"})  # leaving one out never asks
     assert not assistants.choice(db).reads(bravo)
 
     log = db.execute("SELECT action, tenant_id FROM audit_log WHERE action LIKE 'assistants_%' ORDER BY id")
@@ -689,7 +715,7 @@ def test_securing_an_account_ends_its_assistants(client, db, action):
     header = issue(db, uid)[1]
     assert legacy(client, header, "ping").status_code == 200
     login(client, "owner")
-    client.post(f"/admin/users/{uid}/{action}", data={"admin_password": PASSWORD})
+    client.post(f"/admin/users/{uid}/{action}")
     assert legacy(client, header, "ping").status_code == 401
 
 

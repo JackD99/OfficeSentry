@@ -16,7 +16,7 @@ for these problems found by ``system_health``:
   been collected for longer than the schedule allows while the worker runs;
 * **erase**: what a deleted tenant left on disk couldn't be erased (``lifecycle.erase``).
 
-The worker checks the last four once a minute (the ``system_alerts`` periodic job).
+The worker checks all but the first once a minute (the ``system_alerts`` periodic job).
 Certificate expiry has its own warnings at 60, 30 and 7 days (``cert_lifecycle``).
 
 Each problem alerts once when it starts, again every ``REMIND`` while it lasts, and once
@@ -193,7 +193,7 @@ def _decide(conn, key: str, health, now: datetime) -> tuple[str, Problem | None,
             if state is None:
                 return None
             conn.execute("DELETE FROM settings WHERE key = ?", (STATE_PREFIX + key,))
-            return ("resolved", None, state) if state.get("sent_at") else None
+            return ("resolved", None, state) if state.get("sent_at") and key in RESOLVED else None
         if state is None:
             state = {"since": (problem.since or now).strftime(ISO), "sent_at": None}
         state["title"] = problem.title
@@ -218,7 +218,8 @@ def _decide(conn, key: str, health, now: datetime) -> tuple[str, Problem | None,
 def update(app, conn, vault, cfg, keys, now: datetime | None = None) -> list[tuple[str, str]]:
     """Check ``keys`` and send what's due. Returns [(key, action)] for each alert decided on."""
     now = now or datetime.now(UTC)
-    health = system_health.assess(conn, cfg, now, only=tuple(keys) + (("worker",) if "collection" in keys else ()))
+    also = ["worker"] if "collection" in keys else []
+    health = system_health.assess(conn, cfg, now, only=(*keys, *also))
     done = []
     for key in keys:
         try:
@@ -298,7 +299,12 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
         **look,
     )
     email = mailer.Email(
-        to=team, subject=subject, html=html, inline=inline, text=f"{message.title}\n\n{message.text}\n\n{message.link}"
+        to=team,
+        subject=subject,
+        html=html,
+        inline=inline,
+        text=f"{message.title}\n\n{message.text}\n\n{message.link}",
+        urgent=True,
     )
     try:
         used, error = mailer.send(conn, vault, email), None

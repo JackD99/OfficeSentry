@@ -23,8 +23,9 @@ from ..db import audit, transaction
 from ..mailer import valid_email
 from ..reports import branding
 from ..text import one_line
-from . import confirm
+from . import confirm_change
 from .access import can, needs, tenant_or_404, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("client_overrides", __name__)
 
@@ -328,8 +329,14 @@ def page(tenant_id: int):
 # -- Saving ---------------------------------------------------------------------------------------------
 
 
+def _asks_for_all_clients() -> bool:
+    """Whether the same change for all clients asks people to confirm it's them."""
+    return request.form.get("key") in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+
+
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
+@confirm_first("change a client's alerts or how long its data is kept", when=_asks_for_all_clients)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
@@ -434,8 +441,8 @@ def _save_retention(tenant, key: str, clear: bool):
     after = replace(before, **{name: value})
     lost = retention.losses(g.db, _cfg(), old, replace(old, own={**old.own, tid: after}), tid)
     token = retention.change_token(before, after)
-    if lost and not confirm.agreed(token):
-        return confirm.ask(
+    if lost and not confirm_change.agreed(token):
+        return confirm_change.ask(
             f"Delete older history for {tenant['name']}?",
             token=token,
             button="Save and delete older history",
@@ -457,6 +464,8 @@ def _save_retention(tenant, key: str, clear: bool):
             None if clear else retention.stored_value(name, value),
             f"{retention.describe(name, getattr(before, name))} → {retention.describe(name, value)}",
         )
+        if less := retention.shortened(before, after):
+            audit(g.db, g.user["username"], "retention_shortened", tid, f"{tenant['name']}, {'; '.join(less)}")
     return _done(tenant, key, clear, TAKES_EFFECT if before != after else "")
 
 

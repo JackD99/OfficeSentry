@@ -6,6 +6,7 @@ import logging
 import secrets
 import sqlite3
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from flask import Flask, g, has_request_context, render_template, request
 from flask.sessions import SecureCookieSessionInterface
@@ -59,6 +60,7 @@ from . import (
     favourites,
     filters,
     finding,
+    gate,
     grade,
     group_pages,
     groups,
@@ -75,9 +77,9 @@ from . import (
     recent,
     reporting,
     reports,
+    restore_pages,
     saved_views,
     search,
-    sessions,
     share,
     site_pages,
     styleguide,
@@ -87,6 +89,7 @@ from . import (
     tenant_admin,
     tenants,
     timeline,
+    trouble,
     upcoming,
     updates,
 )
@@ -154,6 +157,12 @@ class _DesignCache(dict):
         return self._key(key) in self._inner
 
 
+def _all_rows_href() -> str:
+    """This page with every row of its long tables, not only the first (_report_table.html)."""
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k != "rows"]
+    return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
+
+
 def _use_previous_templates(app: Flask) -> None:
     """Jinja caches by name, so Compact asks for previous/<name> rather than swapping base.html in place."""
     get_or_select = app.jinja_env.get_or_select_template
@@ -218,6 +227,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         SESSION_COOKIE_SECURE=cfg.secure_cookies,
         # The server-side session (web/sessions.py) enforces the real limits.
         PERMANENT_SESSION_LIFETIME=timedelta(hours=cfg.session_hours),
+        # The cookie is only sent when it changes. Sent with every answer, a slow page would put back the token this
+        # browser had before sessions.renew. The session itself ends SESSION_HOURS after sign-in either way.
+        SESSION_REFRESH_EACH_REQUEST=False,
         WTF_CSRF_TIME_LIMIT=None,
         TESTING=cfg.testing,
         WTF_CSRF_ENABLED=not cfg.extra.get("disable_csrf", False),
@@ -283,6 +295,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Times on the page, and in the PDFs and emails it makes, in the install's zone and style (formatting.py).
         g.display_token = formatting.set_display(formatting.display_for(g.db, cfg.timezone))
 
+    # Locked down, or closed for a restore: before anything else decides what this request gets.
+    app.before_request(gate.check)
+    app.after_request(gate.hold_downloads)
     # On the public demo site, nothing but reading (after load_user, which sets g.public_demo).
     api.install(app, csrf)
     csrf.exempt(mcp.bp)  # signed in by token only, as the API is (bearer.py)
@@ -358,6 +373,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     # National clouds (clouds.py): the choices for tenant and app connection forms, and a label for any key;
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
+        all_rows_href=_all_rows_href,
         cloud_choices=clouds.CHOICES,
         cloud_label=lambda key: clouds.get(key).label,
         cloud_of=clouds.of,
@@ -415,6 +431,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return {
             "current_user": user,
             "current_role": a.role if a else None,
+            "locked_down": bool(g.get("closed")),
+            "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
             "csp_nonce": g.get("csp_nonce", ""),
@@ -426,15 +444,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "public_demo": bool(g.get("public_demo")),
             "layouts": appearance.DESIGNS,
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
-            # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for, whether staff may still use
-            # passwords, and whether someone without a password has just confirmed a change with Microsoft.
+            # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for and whether staff may
+            # still use passwords.
             "microsoft_sign_in": staff_sign_in.shown(sign_in),
             "microsoft_staff": staff_sign_in.enabled(sign_in),
             "microsoft_clients": staff_sign_in.clients_enabled(sign_in),
             "staff_passwords_off": staff_sign_in.enabled(sign_in) and sign_in.get("sso_passwords") == "off",
-            "no_password": bool(user) and not staff_sign_in.has_password(user),
-            "confirmed_with_microsoft": bool(user)
-            and sessions.recently_confirmed(g.get("session_row"), staff_sign_in.CONFIRM_MINUTES),
         }
 
     def _error(code: int, message: str, detail: str = ""):
@@ -553,6 +568,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(trouble.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(board.bp)
@@ -588,6 +604,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)
+    app.register_blueprint(restore_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)

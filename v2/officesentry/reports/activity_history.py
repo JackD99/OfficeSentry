@@ -172,9 +172,7 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     by_day = {t.period: t for t in day_list}
     recent_first = today - timedelta(days=RECENT_DAYS - 1)
     recent = [t for t in day_list if t.period >= recent_first.isoformat()]
-    people = {
-        r.user.lower() for r in events.daily_between(conn, tenant_id, recent_first.isoformat(), today.isoformat())
-    }
+    people = events.people_between(conn, tenant_id, recent_first.isoformat(), today.isoformat())
     covered = _covered_days(signins_src, today - timedelta(days=CHART_DAYS - 1), today)
     chart, chart_label = _chart(by_day, covered, today) if signins_src.since else ("", "")
     raw_months = set(events.months_with_signins(conn, tenant_id))

@@ -249,6 +249,9 @@ PAGES: tuple[Page, ...] = (
     Page("system.status", "System status", "health worker database disk", "System"),
     Page("backups.index", "Backups", "backup restore copies schedule", "System"),
     Page("retention.settings", "Data retention", "prune keep days history delete", "System"),
+    Page(
+        "trouble.index", "Something's wrong", "security hacked compromised breach lock down lockdown recovery", "System"
+    ),
     Page("updates.index", "Updates", "upgrade release version new", "System"),
     Page("support.index", "Support", "package diagnostics zip bug help", "System"),
 )

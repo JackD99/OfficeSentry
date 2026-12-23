@@ -37,6 +37,7 @@ PUBLISHED = "backup.copies"  # the record as the portal sees it (JSON)
 CRON = "backup.cron"  # Settings > Backups: when, as cron (EVERY_DAY). Unset: OFFICESENTRY_BACKUP_CRON
 KEEP = "backup.keep"  # ...and how many copies. Unset: OFFICESENTRY_BACKUP_KEEP
 KEEP_CHOICES = (3, 7, 14, 30)
+LEFT_OUT = "backup.left_out"  # activity history that a restore on the command line left (JSON, ``left_out``)
 KEEP_ASKED = 3  # copies made with the button, beside those: they never take a nightly one's place
 # The schedules the page sets: at least once a day. The portal can write the setting, so nothing else in it counts:
 # otherwise "once a year" would stop the backups, and the alert about old ones too.
@@ -45,6 +46,7 @@ OLD_MINE = ("backup.mine", "backup.made")  # the copies the worker made before i
 MOST_REMOVED = 2  # a copy a night comes in, so two out catches up slowly, and a changed setting can't empty the folder
 SMALL = 0.5  # a copy under this much of the one before it is unusually small
 SHOWN = 100  # files not made by the worker, listed at most
+SAFETY_SHOWN = ("name", "made_at", "bytes", "release", "clients", "until", "restored", "db_version")
 OK, CHANGED, MISSING = "ok", "changed", "missing"
 
 _making = threading.Lock()  # one copy at a time in this process: a nightly one and "Back up now", say
@@ -136,6 +138,10 @@ def record(cfg, keys=None) -> dict | None:
             log.warning("%s wasn't written by this worker, so it's ignored", path)
     if not isinstance(found, dict) or not isinstance(found.get("copies"), list):
         return None
+    # The databases that restores replaced (restoring.py), which are never counted as backups.
+    found["safety"] = [
+        c for c in found.get("safety") or [] if isinstance(c, dict) and _is_safety(c.get("name")) and c.get("until")
+    ]
     for part in ("signature", "key"):  # of the last save, not part of what it says
         found.pop(part, None)
     found["copies"] = [c for c in found["copies"] if isinstance(c, dict) and _is_name(c.get("name"))]
@@ -161,6 +167,41 @@ def _is_name(name) -> bool:
     return isinstance(name, str) and backup_signing.NAME.fullmatch(name) is not None
 
 
+def _is_safety(name) -> bool:
+    return isinstance(name, str) and re.fullmatch(r"pre-restore-[0-9]{8}-[0-9]{6}\.db\.gz", name) is not None
+
+
+def kept_history(conn, cfg) -> set[int]:
+    """The activity history keys (``events.tenant_key``) of clients that a restore left out, while its safety copy can
+    still bring them back. No copy holds those files, so they aren't deleted before then."""
+    now = schedule.iso(datetime.now(UTC))
+    safety = (record(cfg) or {}).get("safety") or []
+    kept = {k for c in safety if c["until"] >= now for k in c.get("history") or [] if type(k) is int}
+    return kept | {k for k, until in left_out(conn).items() if until >= now}
+
+
+def left_out(conn) -> dict[int, str]:
+    """The same for a restore on the server's command line (``restore_command.py``), which can't always see the
+    worker's record: each key, and until when."""
+    try:
+        found = json.loads(_setting(conn, LEFT_OUT) or "{}")
+        return {int(k): str(until) for k, until in found.items()}
+    except (AttributeError, TypeError, ValueError):
+        return {}
+
+
+def _drop_old_safety(cfg, found: dict) -> None:
+    """Safety copies go when their time is up. One that's gone from the folder goes from the list too."""
+    now, kept = schedule.iso(datetime.now(UTC)), []
+    for c in found.get("safety") or []:
+        path = folder(cfg) / c["name"]
+        if c["until"] < now:
+            path.unlink(missing_ok=True)
+        elif path.exists():
+            kept.append(c)
+    found["safety"] = kept
+
+
 def _empty(conn) -> dict:
     """The first record, which takes over the copies made before they were signed, for tidying up only."""
     try:
@@ -182,21 +223,51 @@ def _save(cfg, found: dict, keys) -> None:
     plainfile.replace(path, text)
 
 
-def _publish(conn, cfg, found: dict, signed: bool) -> None:
+def _publish(conn, cfg, found: dict, keys) -> None:
     """Tell the portal. Only what a person looking at the page needs."""
     shown = ("name", "made_at", "bytes", "db_version", "release", "clients", "why", "state", "small")
     text = json.dumps(
         {
-            "signed": signed,
+            "signed": keys is not None,
+            "signer": keys.public if keys else None,
             "last": found.get("last") or {},
             "lost": found.get("lost"),
             "copies": [{k: c.get(k) for k in shown} for c in found["copies"]],
             "others": _others(cfg, found),
+            "safety": [{k: c.get(k) for k in SAFETY_SHOWN} for c in found.get("safety") or []],
+            "cloud": _shown_cloud(found.get("cloud") or {}),
         },
         sort_keys=True,
     )
     if _setting(conn, PUBLISHED) != text:
         store_setting(conn, PUBLISHED, text)
+
+
+def _shown_cloud(cloud: dict) -> dict:
+    """The cloud part for the portal: not where each file is, which only the worker uses."""
+    if not cloud:
+        return {}
+    shown = ("name", "made_at", "release", "clients", "db_version")
+    copies = [
+        {k: c.get(k) for k in shown}
+        | {"bytes": c["file"]["bytes"], "until": c["file"]["until"], "keys": bool(c["keys"])}
+        for c in cloud.get("copies") or []
+    ]
+    shown = (
+        "for",
+        "since",
+        "wait_from",
+        "changed",
+        "ready",
+        "reader",
+        "recovery",
+        "check",
+        "last",
+        "test",
+        "stuck",
+        "strangers",
+    )
+    return {k: cloud.get(k) for k in shown} | {"copies": copies}
 
 
 def current(conn, cfg) -> dict | None:
@@ -219,7 +290,25 @@ def published(conn) -> dict | None:
         told = json.loads(_setting(conn, PUBLISHED) or "null")
     except ValueError:
         return None
-    return told if isinstance(told, dict) and isinstance(told.get("copies"), list) else None
+    if not isinstance(told, dict) or not isinstance(told.get("copies"), list):
+        return None
+    if not _is_cloud(told.get("cloud")):
+        told["cloud"] = {}
+    return told
+
+
+def _is_cloud(cloud) -> bool:
+    """Whether the cloud part is shaped as ``_shown_cloud`` writes it: the portal can write this setting too."""
+    try:
+        return (
+            all(isinstance(cloud.get(k) or {}, dict) for k in ("check", "last", "test"))
+            and all(isinstance(c["name"] + c["made_at"], str) and c["bytes"] >= 0 for c in cloud["copies"])
+            and all(datetime.fromisoformat(cloud[k]).tzinfo for k in ("since", "wait_from"))
+            and {"ready", "reader", "recovery"} <= cloud.keys()
+            and type(cloud.get("strangers") or 0) is int
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def good(found: dict | None) -> list[dict]:
@@ -275,7 +364,7 @@ def _take_back(cfg, found: dict, keys) -> None:
 def _others(cfg, found: dict) -> list[dict]:
     """Files in the backups folder the worker didn't make: a server's own job, copies from before they were
     signed, the ones made before an update or a restore, or something nobody should have put there."""
-    known = {c["name"] for c in found["copies"]}
+    known = {c["name"] for c in [*found["copies"], *(found.get("safety") or [])]}
     listed = []
     for prefix in (backups.BACKUP_PREFIX, backups.PRE_UPGRADE_PREFIX, backups.PRE_RESTORE_PREFIX):
         for path in backups.backup_files(folder(cfg), prefix):
@@ -291,7 +380,7 @@ def look(conn, cfg) -> dict:
     try:
         keys = backup_signing.signer(cfg)
     except backup_signing.SigningKeyError as exc:
-        _publish(conn, cfg, _no_key(exc), signed=False)
+        _publish(conn, cfg, _no_key(exc), keys=None)
         raise
     found = record(cfg, keys)
     missing, found = found is None, found or _empty(conn)
@@ -305,16 +394,28 @@ def look(conn, cfg) -> dict:
         if c["state"] != was and c["state"] != OK:
             log.warning("The backup %s %s", c["name"], "is gone" if c["state"] == MISSING else "was changed")
     _take_back(cfg, found, keys)
+    _drop_old_safety(cfg, found)
     if json.dumps(found, sort_keys=True) != before:
         with transaction(conn):  # every change to the record is in one: the backup command makes them too
             if json.dumps(record(cfg, keys) or _empty(conn), sort_keys=True) != before:
                 return found  # a backup finished meanwhile, so this is already old: the next minute looks again
             _save(cfg, found, keys)
-    _publish(conn, cfg, found, signed=keys is not None)
+    _publish(conn, cfg, found, keys)
     return found
 
 
 # -- Making one ----------------------------------------------------------------------------------------
+
+
+def update(conn, cfg, change) -> dict:
+    """Change the record in one step: ``change`` is given it as it is now. Returns it."""
+    with transaction(conn):
+        keys = backup_signing.signer(cfg)
+        found = record(cfg, keys) or _empty(conn)
+        change(found)
+        _save(cfg, found, keys)
+        _publish(conn, cfg, found, keys)
+        return found
 
 
 def due(conn, cfg, now: datetime, found: dict | None) -> str | None:
@@ -372,7 +473,8 @@ def make(conn, cfg, why: str, limit: int | None = None) -> tuple[Path, list[Path
             _check(cfg, c, thorough=True)
         if (last := next(iter(good(found)), None)) and facts["db_bytes"] < SMALL * (last.get("db_bytes") or 0):
             facts["small"] = last["db_bytes"]
-        found["copies"].append({**facts, "state": OK})
+        same = [c for c in found["copies"] if c["name"] == facts["name"]]  # made in the same second, so replaced
+        found["copies"] = [c for c in found["copies"] if c not in same] + [{**facts, "state": OK}]
         _check(cfg, found["copies"][-1], thorough=True)  # against what was written, not what's there now
         found["last"] = {"ok": not incomplete, "at": schedule.iso(now), "error": str(incomplete or "")[:500]}
         # An unusually small copy may be of a database that lost something: the ones before it stay.
@@ -393,16 +495,15 @@ def sign(conn, copy: Path, made: dict, keys) -> None:
 
 def _finish(conn, cfg, found: dict, keys) -> None:
     with transaction(conn):
-        # The backup command may have made one meanwhile, in its own process.
+        # The backup command may have made one meanwhile, in its own process, or one gone to the cloud.
+        now = record(cfg, keys) or {"copies": []}
+        if "cloud" in now:
+            found["cloud"] = now["cloud"]
         known = {c["name"] for c in found["copies"]}
-        found["copies"] += [
-            c
-            for c in (record(cfg, keys) or {"copies": []})["copies"]
-            if c["name"] not in known and (folder(cfg) / c["name"]).exists()
-        ]
+        found["copies"] += [c for c in now["copies"] if c["name"] not in known and (folder(cfg) / c["name"]).exists()]
         found["copies"].sort(key=lambda c: c["made_at"])
         _save(cfg, found, keys)
-        _publish(conn, cfg, found, signed=keys is not None)
+        _publish(conn, cfg, found, keys)
 
 
 def _facts(conn, dest: Path, now: datetime, made: dict) -> dict:

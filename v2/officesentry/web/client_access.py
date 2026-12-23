@@ -18,6 +18,7 @@ from ..db import audit, transaction, utcnow
 from .access import needs, out_of_reach, tenant_or_404
 from .admin import SIGN_IN_ADDRESS_RE as EMAIL_RE
 from .admin import _givable
+from .confirm import confirm_first
 from .sso import approval_link
 
 bp = Blueprint("client_access", __name__)
@@ -92,6 +93,7 @@ def _connectable(user, t, tid: str) -> bool:
 
 @bp.post("/tenants/<int:tenant_id>/sign-in/people")
 @needs("users.manage", kind="staff")
+@confirm_first("let someone at a client sign in")
 def add(tenant_id: int):
     """Add someone at this client who signs in with their own work Microsoft account: found in the client's
     directory by address, then matched only on their object ID there (``sso.directory_person``)."""

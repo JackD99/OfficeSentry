@@ -9,7 +9,9 @@
  *   <button data-groups="table-id"> folds or opens every group in the table.
  * Views: <a data-view> links (filters, columns, sort on detail reports) load the next page in place,
  *   keeping the scroll position, open menus, anything typed in a row search and the control in use (by its
- *   data-focus name). Plain links without JS. */
+ *   data-focus name). Plain links without JS.
+ * Very long tables: <table data-rest data-total="n"> holds only its first rows; searching them, or a link
+ *   to a group that isn't there yet, loads this page with every row (?rows=all) in place. */
 (function () {
   /* Every page loads this file (base.html); a page that also loads it gets one copy.
    * Long tables: a stacked table (table.stack-sm) shows its first rows, with "Show next 20" on a phone and
@@ -17,6 +19,13 @@
   if (window.officeSentryTables) return;
   window.officeSentryTables = true;
   var CAP = 20, FEW = 5, STEP = 20;
+  var loadRows;  // opens a very long table's other rows (set with the in-place views, at the end)
+  function everyRow() {  // this page, with every row of its long tables
+    var url = new URL(window.location.href);
+    url.searchParams.set('rows', 'all');
+    url.hash = '';
+    return url.href;
+  }
   var phone = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false };
   /* What changed, for a screen reader: one live region for the page, which an in-place view doesn't replace. */
   var live = null, saying = null;
@@ -92,6 +101,7 @@
       var badge = head && head.querySelector('h2 .count-badge');
       var total = dataRows(table).length;
       var said = badge ? badge.textContent : '';
+      var loading = false;
       if (badge && Number((said.match(/^\d+/) || [''])[0]) !== total) badge = null;
       var none = document.createElement('p');
       none.className = 'no-rows';
@@ -128,6 +138,13 @@
       input.addEventListener('input', function () {
         // Use the same words in any order for both the summary and the full table.
         var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (words.length && table.hasAttribute('data-rest')) {  // only the first rows are here: load them all, then search again (restore)
+          if (!loading) {
+            loading = true;
+            loadRows(input.closest('.table-card[id]')).then(function () { loading = false; });
+          }
+          return;
+        }
         var shown = tables.map(function (target) { return filterRows(target, words); })[0];
         // A search starts from the first matches again; cleared, the table is as it was before it.
         tables.forEach(function (target) { if (target.cap) { target.cap.found = target.cap.first; showCap(target); } });
@@ -366,7 +383,8 @@
     return {
       text: [heads].concat(lines).map(function (line) { return line.join('\t'); }).join('\n'),
       html: grid.outerHTML,
-      rows: lines.length
+      rows: lines.length,
+      total: Number(table.getAttribute('data-total')) || lines.length  // more than rows while only the first are here
     };
   };
 
@@ -393,7 +411,10 @@
     if (cap.box) cap.box.classList.toggle('tall', left <= 0 && n > 12);
     cap.next.hidden = !phone.matches || left <= STEP;
     cap.all.hidden = left <= 0;
-    cap.all.textContent = 'Show all ' + counted(n, searching(table) ? 'match' : 'row');
+    cap.all.textContent = cap.rest
+      ? 'Show ' + n.toLocaleString('en-GB') + ' of ' + counted(Number(table.getAttribute('data-total')), 'row')
+      : 'Show all ' + counted(n, searching(table) ? 'match' : 'row');
+    if (cap.rest) cap.rest.hidden = left > 0;
   }
   function showMore(table, more) {
     var cap = table.cap, which = searching(table) ? 'found' : 'shown', from = cap[which];
@@ -429,8 +450,10 @@
         return b;
       }
       var after = table.closest('.table-scroll, .scroll-x') || table;
+      // A very long table has only its first rows here, and its own link to the others, which waits its turn.
+      var rest = table.hasAttribute('data-rest') && after.parentNode.querySelector('a.show-all');
       var all = button('Show all', 0);
-      table.cap = { first: first, shown: first, found: first, box: table.closest('.table-scroll.tall'), all: all, next: button('Show next ' + STEP, STEP) };
+      table.cap = { first: first, shown: first, found: first, box: table.closest('.table-scroll.tall'), all: all, rest: rest, next: button('Show next ' + STEP, STEP) };
       table.classList.add('capped');
       showCap(table);
     });
@@ -439,6 +462,7 @@
 
   /* In-place views: fetch the linked page and swap <main>, keeping where the person was. */
   var main = document.querySelector('main');
+  loadRows = function () { window.location.href = everyRow(); return Promise.resolve(); };
   if (!main || !window.fetch || !window.DOMParser || !history.pushState) return;
   /* The control in use, so it can be found again in the page that replaces this one: by its data-focus name, or
    * its words, inside the menu, table or card it's in. */
@@ -609,13 +633,13 @@
     var url = new URL(a.href, window.location.href);
     if (url.origin !== window.location.origin) return;
     e.preventDefault();
-    // A headline figure jumps to its table; everything else stays where it is.
-    var jump = a.classList.contains('tile') && url.hash;
+    // A headline figure jumps to its table and a group's "more" to that group; everything else stays where it is.
+    var jump = (a.classList.contains('tile') || a.closest('tr.row-note')) && url.hash;
     load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
       var target = loaded && jump && document.getElementById(url.hash.slice(1));
       if (!target) return;
       target.scrollIntoView();
-      var h = heading(target);
+      var h = target.matches('tbody') ? target.querySelector('.group-toggle') : heading(target);
       if (h) h.focus({ preventScroll: true });
     });
   });
@@ -626,4 +650,13 @@
     popped = used;
     load(window.location.href, false, true).then(function () { popped = null; });
   });
+  loadRows = function (card) { return load(everyRow(), false, true, card, 'Search every row'); };
+  // A link to a row group further down than the first rows: load them all, then go to it.
+  var wanted = window.location.hash.slice(1), cut = main.querySelector('table[data-rest]');
+  if (wanted && cut && !document.getElementById(wanted)) {
+    load(everyRow(), false, false).then(function () {
+      var el = document.getElementById(wanted);
+      if (el) el.scrollIntoView();
+    });
+  }
 })();

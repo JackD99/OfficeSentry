@@ -6,8 +6,9 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 
 from .. import client_settings, retention
 from ..db import audit, transaction
-from . import client_overrides, confirm
+from . import client_overrides, confirm_change
 from .access import needs
+from .confirm import confirm_first
 
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
@@ -36,6 +37,7 @@ def settings():
 
 @bp.post("/retention")
 @needs("settings.manage")
+@confirm_first("change how long data is kept")
 def save():
     policy, problem = retention.validate(request.form)
     if problem:
@@ -46,8 +48,8 @@ def save():
     changed = retention.changes(old, policy)
     lost = retention.losses(g.db, _cfg(), before, retention.plan(g.db, _cfg(), policy))
     token = retention.change_token(old, policy)
-    if lost and not confirm.agreed(token):
-        return confirm.ask(
+    if lost and not confirm_change.agreed(token):
+        return confirm_change.ask(
             "Delete older history for all clients?",
             token=token,
             button="Save and delete older history",
@@ -64,6 +66,8 @@ def save():
         retention.save(g.db, policy)
         if changed:
             audit(g.db, g.user["username"], "retention_updated", detail="; ".join(changed))
+        if less := retention.shortened(old, policy):
+            audit(g.db, g.user["username"], "retention_shortened", detail="; ".join(less))
     flash(
         "Retention saved. The worker applies it in its next daily pass." if changed else "Nothing changed.", "success"
     )

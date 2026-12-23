@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_restore_steps.html" import restore_steps with context %}
+{% block title %}Closed for now · Office Sentry{% endblock %}
+{% block auth %}
+{% if restoring %}
+<h1>A backup is being restored</h1>
+<p class="sub">{% if steps %}Started {{ steps.started_at|when('at %H:%M') }} by an administrator. {% endif %}It usually takes a few minutes, and this page moves on by itself.</p>
+{% if steps %}{{ restore_steps(steps) }}{% endif %}
+{% else %}
+<h1>Closed for now</h1>
+<p class="sub">{{ brand.display_name }} has closed Office Sentry while something is looked into. You'll be able to sign in again when it's done.</p>
+<p class="small muted">Administrators can still <a href="{{ url_for('auth.login') }}">sign in</a>.</p>
+{% endif %}
+{% endblock %}

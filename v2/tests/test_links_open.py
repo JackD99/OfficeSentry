@@ -105,7 +105,7 @@ def world(tmp_path_factory):
             testing=True,
             secure_cookies=False,
             require_mfa="off",
-            extra={"disable_csrf": True},
+            extra={"disable_csrf": True, "disable_confirm": True},
         )
     db = connect(cfg.db_path)
     migrate(db)

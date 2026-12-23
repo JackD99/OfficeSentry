@@ -367,7 +367,7 @@ def _end_by_password_change(main, other, db, uid):
 def _end_by_admin_sign_out(main, other, db, uid):
     make_user(db, "boss")
     login(other, "boss")
-    other.post(f"/admin/users/{uid}/sign-out", data={"admin_password": PASSWORD})
+    other.post(f"/admin/users/{uid}/sign-out")
 
 
 def _end_by_admin_disable(main, other, db, uid):
@@ -496,7 +496,7 @@ def test_the_half_signed_in_cookie_opens_nothing(app, db, two_step):
             "branding.brand_css",
             "branding.logo",
         ), rule.endpoint
-        if resp.status_code == 302:
+        if resp.status_code == 302 and rule.endpoint != "restore.restoring_now":  # it goes to a page that asks
             assert "/login" in resp.headers["Location"], rule.endpoint
         if rule.endpoint == "auth.login":
             login(client, "admin")
@@ -549,7 +549,7 @@ def test_codes_from_another_account_or_long_ago_are_refused(app, db, two_step, v
     assert _signed_in(client)
 
 
-def test_a_stolen_session_guessing_the_password_is_signed_out_and_cannot_lock_the_owner_out(app, db):
+def test_a_stolen_session_guessing_the_password_is_signed_out_and_cannot_lock_the_owner_out(app, db, confirming):
     """Every form that asks for the password again counts wrong answers on that browser's own session: five,
     on any mix of forms, sign that browser out. They never lock the account, so someone holding a stolen
     session can't keep its owner from signing in, or their other browsers from working, while they hold it."""
@@ -562,8 +562,8 @@ def test_a_stolen_session_guessing_the_password_is_signed_out_and_cannot_lock_th
     assert thief.get("/two-step/setup").status_code == 200  # an authenticator waiting to be added
     guesses = [
         ("/account/password", {"current": "guess 1", "password": new, "confirm": new}),
-        ("/account/two-step/turn-off", {"password": "guess 2"}),
-        (f"/admin/users/{ana}/sign-out", {"admin_password": "guess 3"}),
+        ("/account/two-step/turn-off", {"confirm_password": "guess 2"}),
+        (f"/admin/users/{ana}/sign-out", {"confirm_password": "guess 3"}),
         ("/account/password", {"current": "guess 4", "password": new, "confirm": new}),
     ]
     for path, data in guesses:
@@ -747,7 +747,6 @@ def test_a_capability_taken_away_on_one_client_is_not_one_to_hand_out(client, db
         data={
             "role": str(viewer_role.id),
             "password": "a-new-passphrase-1",
-            "admin_password": PASSWORD,
             "tenants": [str(alpha)],
         },
     )
@@ -799,7 +798,7 @@ def test_user_pages_never_show_a_client_account_of_a_client_out_of_scope(client,
         f"/admin/users/{theirs}/delete",
     ):
         method = "GET" if url.endswith(str(theirs)) else "POST"
-        resp = client.open(url, method=method, data={"admin_password": PASSWORD})
+        resp = client.open(url, method=method)
         assert resp.status_code == 404 and b"jane@bravo.example" not in resp.data, url
     # Whoever sees every client sees every account.
     client.post("/logout")
