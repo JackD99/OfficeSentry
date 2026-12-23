@@ -426,7 +426,7 @@ def cmd_backup(args, cfg):
     from pathlib import Path
 
     from . import backup_copies
-    from .backups import BackupFailed, backup_and_record
+    from .backups import BackupFailed, backup_and_record, one_at_a_time
 
     folder = Path(args.dir) if args.dir else backup_copies.folder(cfg)
     own = folder.resolve() == backup_copies.folder(cfg).resolve()
@@ -445,7 +445,8 @@ def cmd_backup(args, cfg):
                 workers = {c["name"] for c in (backup_copies.current(conn, cfg) or {"copies": []})["copies"]}
                 keep = 7 if args.keep is None else args.keep
                 made = {}
-                dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, keep, spare=workers, made=made)
+                with one_at_a_time(cfg.data_dir):
+                    dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, keep, spare=workers, made=made)
                 if keys := backup_signing.signer(cfg):
                     backup_copies.sign(conn, dest, made, keys)
     except BackupFailed as exc:

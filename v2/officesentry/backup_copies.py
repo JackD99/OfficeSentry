@@ -49,7 +49,7 @@ SHOWN = 100  # files not made by the worker, listed at most
 SAFETY_SHOWN = ("name", "made_at", "bytes", "release", "clients", "until", "restored", "db_version")
 OK, CHANGED, MISSING = "ok", "changed", "missing"
 
-_making = threading.Lock()  # one copy at a time in this process: a nightly one and "Back up now", say
+_making = threading.Lock()  # one copy at a time in this process. ``backups.one_at_a_time`` is for others
 
 
 def folder(cfg) -> Path:
@@ -453,7 +453,7 @@ def make(conn, cfg, why: str, limit: int | None = None) -> tuple[Path, list[Path
     the folder; 0 keeps all). ``why`` is "asked" for the button and "command" for the command; when the night's
     backup is due, this is it, and it's "scheduled". Returns the copy and what was removed. Raises
     ``backups.BackupFailed``."""
-    with _making:
+    with _making, backups.one_at_a_time(cfg.data_dir):
         try:
             with transaction(conn):
                 keys = backup_signing.ensure(cfg)
