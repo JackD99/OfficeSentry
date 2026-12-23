@@ -7,9 +7,9 @@ Sent by the worker when:
   * a collector run fails after its previous run succeeded (state changes only,
     so a tenant that keeps failing doesn't alert every night);
   * optionally, a collector that was failing works again;
-  * optionally, a client's report was sent or published (``report_ready``): a link to the tenant's
-    report history, never the files themselves, so only people signed in and granted the tenant can
-    open them;
+  * optionally, a client's report was sent or published (``report_ready``): the client's key figures and a
+    link to the tenant's report history, never the files themselves, so only people signed in and granted
+    the tenant can open them;
   * a risky change made in a client's tenant, such as someone made a Global Administrator, once each
     (``activity_alerts.py``, the kinds in ``ACTIVITY_ALERTS`` the admin ticked);
   * with the audit log add-on, mail forwarding set, a mass delete, a mailbox opened by an admin and the rest
@@ -41,14 +41,14 @@ import os
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
 
-from . import issued, outbound
+from . import issued, numerals, outbound
 from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
@@ -135,6 +135,7 @@ class Message:
     link: str
     tenant: dict | None = None
     items: list[Item] = field(default_factory=list)
+    facts: list[tuple[str, str]] = field(default_factory=list)  # key figures under the text: ("Grade", "B")
     extra: dict = field(default_factory=dict)
     button: str = "Open in Office Sentry"
     noun: str = "finding"  # what the items are: "finding", or "change" for activity alerts
@@ -579,10 +580,45 @@ def ready_title(tenant_name: str, label: str) -> str:
     return f"The {label} report for {tenant_name} is ready" if label else f"A report for {tenant_name} is ready"
 
 
+@dataclass(frozen=True)
+class Figures:
+    """A client's key figures as a report-ready post shows them. Anything not known is left out of the post."""
+
+    grade: str | None = None
+    grade_trend: str = ""  # "Up from C in October"
+    open_findings: dict[str, int] | None = None  # by severity, accepted risks left out; None before any check ran
+    new: int | None = None  # findings opened and fixed in the last four weeks; None in a client's first month
+    fixed: int | None = None
+    secure_score: float | None = None
+    secure_score_change: float | None = None
+
+    def facts(self) -> list[tuple[str, str]]:
+        out = []
+        if self.grade:
+            trend = f" ({self.grade_trend[:1].lower()}{self.grade_trend[1:]})" if self.grade_trend else ""
+            out.append(("Grade", self.grade + trend))
+        if self.open_findings is not None:
+            counts = [f"{n:,} {s}" for s in ALERT_SEVERITIES if (n := self.open_findings.get(s, 0))]
+            out.append(("Open findings", ", ".join(counts) or "None"))
+        if self.new is not None and self.fixed is not None:
+            out.append(("Last four weeks", f"{self.new:,} new, {self.fixed:,} fixed"))
+        if self.secure_score is not None:
+            change = f" ({self.secure_score_change:+g})" if self.secure_score_change else ""
+            out.append(("Secure Score", f"{self.secure_score:g}%{change}"))
+        return out
+
+
 def report_ready_message(
-    base_url: str, tenant, period: str | None, titles: list[str], *, emailed: bool = True
+    base_url: str,
+    tenant,
+    period: str | None,
+    titles: list[str],
+    *,
+    emailed: bool = True,
+    figures: Figures | None = None,
 ) -> Message:
-    """A link to the tenant's report history and what's in it. Never the files: they stay behind the sign-in."""
+    """The client's key figures, what's in the report and a link to the tenant's report history. Never the files:
+    they stay behind the sign-in."""
     label = issued.period_label(period)
     how = "Emailed to the client" if emailed else "Published to the client portal"
     text = f"{how}: {', '.join(titles)}." if titles else f"{how}."
@@ -592,16 +628,26 @@ def report_ready_message(
         text,
         report_history_link(base_url, tenant),
         dict(tenant),
-        extra={"period": period, "reports": list(titles), "emailed": emailed},
+        facts=[(name, numerals.text(value)) for name, value in figures.facts()] if figures else [],
+        extra={"period": period, "reports": list(titles), "emailed": emailed}
+        | ({"figures": asdict(figures)} if figures else {}),
         button="Open the report history",
         key=f"report.ready:{tenant['id']}:{period or '-'}",
     )
 
 
 def report_ready(
-    conn, alerting: Alerting | None, tenant, period: str | None, titles: list[str], *, emailed: bool = True
+    conn,
+    alerting: Alerting | None,
+    tenant,
+    period: str | None,
+    titles: list[str],
+    *,
+    emailed: bool = True,
+    figures: Callable[[], Figures | None] | None = None,
 ) -> bool | None:
-    """Post that a client's report went out (or was published to the portal), when that's turned on.
+    """Post that a client's report went out (or was published to the portal), when that's turned on, with the key
+    figures ``figures`` works out (only asked when there's a post to make).
     Returns whether it was posted, None if not wanted. Never raises."""
     try:
         if alerting is None or tenant is None:
@@ -609,9 +655,10 @@ def report_ready(
         s = settings(conn)
         if s["alerts.on_reports"] != "1" or not wanted(conn, s):
             return None
-        return deliver(
-            conn, alerting, report_ready_message(alerting.base_url, tenant, period, titles, emailed=emailed), s=s
+        message = report_ready_message(
+            alerting.base_url, tenant, period, titles, emailed=emailed, figures=figures() if figures else None
         )
+        return deliver(conn, alerting, message, s=s)
     except Exception:
         log.exception("Preparing a report-ready alert failed")
         return False
@@ -630,6 +677,7 @@ def sample_report_message(base_url: str) -> Message:
         {"id": 0, "name": "Contoso (example)", "tenant_ref": None},
         datetime.now(UTC).strftime("%Y-%m"),
         ["Monthly Security & Licensing Review", "Mail forwarding: Forwarding outside"],
+        figures=Figures("B", "Up from C in October", {"high": 2, "medium": 5, "low": 9}, 3, 7, 62, 4),
     )
     message.event, message.link = "test", base_url.rstrip("/")
     return message
@@ -684,6 +732,9 @@ def teams_payload(message: Message) -> dict:
         {"type": "TextBlock", "text": _teams_text(message.title), "weight": "Bolder", "size": "Medium", "wrap": True},
         {"type": "TextBlock", "text": _teams_text(message.text, 600), "wrap": True},
     ]
+    if message.facts:
+        facts = [{"title": _teams_text(name, 60), "value": _teams_text(value)} for name, value in message.facts]
+        body.append({"type": "FactSet", "facts": facts})
     shown = message.items[:MAX_ITEMS]
     if shown:
         body.append(
@@ -714,6 +765,9 @@ def slack_payload(message: Message) -> dict:
         {"type": "header", "text": {"type": "plain_text", "text": _clean(message.title, 150)}},
         {"type": "section", "text": {"type": "mrkdwn", "text": _slack_text(message.text, 600)}},
     ]
+    if message.facts:
+        fields = [f"*{_slack_text(name, 60)}*\n{_slack_text(value)}" for name, value in message.facts]
+        blocks.append({"type": "section", "fields": [{"type": "mrkdwn", "text": t} for t in fields[:10]]})
     shown = message.items[:MAX_ITEMS]
     if shown:
         lines = [f"• *{_slack_text(_kind(i), 60)}* {_slack_text(_line(i))}" for i in shown]

@@ -22,7 +22,7 @@ from ..reports import branding, designs, monthly_review, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..text import plural
-from .access import can, is_staff, needs, report_capability, tenant_or_404, visible_tenants
+from .access import can, is_staff, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .designs import PREVIEW_CSP
 from .groups import group_aware, scoped_tenants
 
@@ -567,6 +567,7 @@ def preview(period: str, tenant_id: int):
         preview=True,
         client_copy=True,
         opens=lambda report: can(report_capability(report), t["id"]),
+        sees=sees_behind(),
     )
     return render_template("reports/design.html", **page, **context)
 

@@ -1,12 +1,15 @@
 """Bearer requests exercise the real Flask gates, reports and grant checks."""
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from officesentry import roles, secret_tokens, support
-from officesentry.api import tokens
+from officesentry.api import spec, tokens
+from officesentry.reports import views
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
 from tests.test_roles import role_user, store_user
@@ -69,6 +72,15 @@ def test_openapi_matches_routes_and_every_endpoint_opens(app, client, db, two_te
     assert page["total"] == 2 and len(page["data"]) == 1
     other = client.get(page["next"], headers=header).json
     assert other["next"] is None and {other["data"][0]["id"], page["data"][0]["id"]} == {alpha, bravo}
+
+
+def test_openapi_lists_every_view_parameter_and_the_copy_in_docs_matches():
+    now = spec.document("x", "")
+    for path in ("/clients/{tenant_id}/reports/{key}", "/upcoming"):
+        listed = {p["name"] for p in now["paths"][path]["get"]["parameters"]}
+        assert set(views.PARAMS) <= listed
+    copy = json.loads((Path(__file__).parents[1] / "docs" / "openapi.json").read_text(encoding="utf-8"))
+    assert (copy["paths"], copy["components"]) == (now["paths"], now["components"])
 
 
 def test_current_role_client_grants_and_revocation(client, db, two_tenants):

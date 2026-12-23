@@ -61,6 +61,17 @@ services:
   worker:
     <<: *officesentry
     command: ["python", "-m", "officesentry", "worker"]
+    # The worker's own keys, which open the certificate keys that sign in to your clients: made in a volume of
+    # their own on first start, or OFFICESENTRY_TENANT_KEYS from your manager's secret store. Never give the
+    # portal this volume or these settings.
+    environment:
+      <<: *settings
+      OFFICESENTRY_TENANT_KEYS: ${OFFICESENTRY_TENANT_KEYS:-}
+      OFFICESENTRY_TENANT_KEYS_FILE: /tenant-keys/tenant-keys.json
+    volumes:
+      - ${OFFICESENTRY_DATA:-officesentry-data}:/data
+      - ${OFFICESENTRY_KEYS:-officesentry-keys}:/keys
+      - ${OFFICESENTRY_TENANT_KEYS_VOLUME:-officesentry-tenant-keys}:/tenant-keys
     stop_grace_period: 2m
     depends_on:
       web: {condition: service_healthy}
@@ -115,5 +126,6 @@ services:
 volumes:
   officesentry-data:
   officesentry-keys:
+  officesentry-tenant-keys:
   caddy-data:
   caddy-config:

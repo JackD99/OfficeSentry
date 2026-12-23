@@ -220,7 +220,8 @@ class Docker:
                 output += "\n(stopped: it took too long)"
             return Result(code, output.replace("\r\n", "\n"))
         finally:
-            self._quietly("DELETE", f"/containers/{cid}", {"force": "1"})
+            # With the unnamed volume an image's VOLUME line gave it (named ones are never removed this way).
+            self._quietly("DELETE", f"/containers/{cid}", {"force": "1", "v": "1"})
 
     def start(self, image: str, cmd: list[str], **options) -> str:
         """Start a helper container and leave it: Docker removes it when it ends. For the one step that

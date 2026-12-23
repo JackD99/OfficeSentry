@@ -1,7 +1,8 @@
 /* The report design editor (web/designs.py, design_editor.html). No dependencies.
  * The document lives in `doc`; every change redraws the layout list, saves after a short pause (JSON,
  * with the CSRF token) and reloads the preview on a real tenant. Blocks are dragged in from the palette
- * and reordered by drag, with buttons for the same (keyboards, phones). Every change can be undone
+ * and reordered by drag, with buttons for the same (keyboards, phones). A small screen shows the layout or the
+ * preview, and on a phone the palette opens as a list for the place a block should go. Every change can be undone
  * (the Undo and Redo buttons, Ctrl+Z and Ctrl+Shift+Z outside a text box). The preview is the report page
  * in an iframe (scaled to fit by app.js); clicking a block there opens its settings here. */
 (function () {
@@ -18,9 +19,12 @@
   var status = document.getElementById('designer-status'), preview = document.getElementById('preview');
   var countEl = document.getElementById('block-count');
   var undoBtn = document.getElementById('undo'), redoBtn = document.getElementById('redo');
-  var selected = null;
+  var selected = null, moved = null;  // the open block, and the one that was just moved (its card says so)
   var saveTimer = null, saving = false, dirty = false, seq = 0;
   var notice = '';  // said once the change is saved ("Removed Key figures. Undo brings it back.")
+
+  var phone = window.matchMedia('(max-width: 760px)');    // the palette is a list that opens on request
+  var narrow = window.matchMedia('(max-width: 1180px)');  // the layout and the preview take turns
 
   function uid() { seq += 1; return (Date.now().toString(36) + seq.toString(36)).slice(-10); }
   function el(tag, cls, text) {
@@ -55,16 +59,32 @@
     });
     return parts.join(' · ');
   }
+  // What a block is called where its card isn't in sight (its buttons' labels, where a drop will land). Blocks of
+  // one kind are told apart by what they're set to, or by number when that's the same too.
+  function blockName(b) {
+    var title = widgets[b.kind].title;
+    var alike = doc.blocks.filter(function (x) { return x.kind === b.kind; });
+    if (alike.length < 2) return title;
+    var sub = summary(b);
+    if (sub && alike.filter(function (x) { return summary(x) === sub; }).length === 1) return title + ' (' + sub + ')';
+    return title + ' ' + (alike.indexOf(b) + 1);
+  }
+  // A place in the order in words: which block it follows, then the position ("After Key figures", ", position 2 of 6").
+  function placeWords(before, after, at, total) {
+    return [before ? 'After ' + blockName(before) : after ? 'Before ' + blockName(after) : 'First block',
+            ', position ' + (at + 1) + ' of ' + total];
+  }
 
   // -- Undo and redo ---------------------------------------------------------------------------------
-  // A snapshot of the document is kept before each change. Typing in one box is one step, not a letter each.
+  // A snapshot of the document is kept before each change, with the block it changed. Typing in one box is one
+  // step, not a letter each.
   var past = [], future = [], lastKey = null, lastAt = 0, LIMIT = 100;
   function snapshot() { return JSON.stringify({ settings: doc.settings, blocks: doc.blocks }); }
-  function remember(key) {
+  function remember(id, key) {
     var now = Date.now();
     if (key && key === lastKey && now - lastAt < 1500) { lastAt = now; return; }
     lastKey = key || null; lastAt = now;
-    past.push(snapshot());
+    past.push({ doc: snapshot(), id: id || null });
     if (past.length > LIMIT) past.shift();
     future = [];
     historyButtons();
@@ -75,14 +95,19 @@
   }
   function travel(from, to) {
     if (!from.length) return;
-    to.push(snapshot());
-    var s = JSON.parse(from.pop());
+    var step = from.pop(), s = JSON.parse(step.doc), was = blockAt(step.id), pressed = document.activeElement;
+    to.push({ doc: snapshot(), id: step.id });
     doc.settings = s.settings; doc.blocks = s.blocks;
     lastKey = null;
     if (selected !== null && blockAt(selected) === -1) selected = null;
     syncCover();
-    changed(selected, true);
+    changed(true);
     historyButtons();
+    // The button pressed keeps the focus while it can be pressed again. From the keyboard, the block that came
+    // back or changed gets it (or the one now in its place).
+    if (pressed === undoBtn || pressed === redoBtn) {
+      if (pressed.disabled) (pressed === undoBtn ? redoBtn : undoBtn).focus();
+    } else if (step.id) focusBlock(step.id, null, was);
   }
   function undo() { travel(past, future); }
   function redo() { travel(future, past); }
@@ -108,7 +133,7 @@
     options.forEach(function (o) {
       var lab = el('label'), r = el('input');
       r.type = 'radio'; r.name = name; r.value = o[0]; r.id = name + '-' + o[0]; r.checked = String(o[0]) === String(value);
-      r.addEventListener('change', function () { if (r.checked) onChange(o[0], r.id); });
+      r.addEventListener('change', function () { if (r.checked) onChange(o[0]); });
       lab.appendChild(r); lab.appendChild(el('span', '', o[1])); seg.appendChild(lab);
     });
     wrap.appendChild(seg);
@@ -121,15 +146,15 @@
     if (f.type === 'checkbox') {
       wrap.className = 'check';
       var c = el('input'); c.type = 'checkbox'; c.id = id; c.checked = !!v;
-      c.addEventListener('change', function () { remember(); b.settings[f.key] = c.checked; changed(b.id, false); });
+      c.addEventListener('change', function () { remember(b.id); b.settings[f.key] = c.checked; changed(false); });
       wrap.appendChild(c); wrap.appendChild(document.createTextNode(' ' + f.label));
       return wrap;
     }
     if (f.type === 'number' && f.max - f.min <= 4) {
       var values = [];
       for (var n = f.min; n <= f.max; n++) values.push([n, String(n)]);
-      return segmented(id, f.label, values, v, function (value, focusId) {
-        remember(); b.settings[f.key] = value; changed(b.id, false);
+      return segmented(id, f.label, values, v, function (value) {
+        remember(b.id); b.settings[f.key] = value; changed(false);
       }, f.help);
     }
     wrap.appendChild(document.createTextNode(f.label));
@@ -143,7 +168,7 @@
         c.addEventListener('change', function () {
           var chosen = [];
           wrap.querySelectorAll('input:checked').forEach(function (x) { chosen.push(x.value); });
-          remember(); b.settings[f.key] = chosen; changed(b.id, false);
+          remember(b.id); b.settings[f.key] = chosen; changed(false);
         });
         lab.appendChild(c); lab.appendChild(document.createTextNode(' ' + o[1])); wrap.appendChild(lab);
       });
@@ -163,9 +188,9 @@
     if (input) {
       input.id = id;
       input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', function () {
-        remember(input.tagName === 'SELECT' ? null : id);
+        remember(b.id, input.tagName === 'SELECT' ? null : id);
         b.settings[f.key] = f.type === 'number' ? inRange(f, input.value) : input.value;
-        changed(b.id, false);
+        changed(false);
       });
       // Leaving a number box shows what was kept (a number past its range is saved as the nearest end).
       if (f.type === 'number') input.addEventListener('change', function () { input.value = b.settings[f.key]; });
@@ -177,21 +202,21 @@
 
   function iconButton(icon, title, label, fn, disabled) {
     var btn = el('button', 'sm ghost icon-btn'); btn.type = 'button'; btn.title = title; btn.setAttribute('aria-label', label);
+    btn.dataset.act = icon;
     btn.innerHTML = icons[icon] || '';
     if (disabled) btn.disabled = true;
     btn.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
     return btn;
   }
 
-  function setWidth(b, width, focusId) {
+  function setWidth(b, width) {
     if (b.width === width) return;
-    remember(); b.width = width; changed(b.id, true);
-    if (focusId) { var r = document.getElementById(focusId); if (r) r.focus(); }
+    remember(b.id); b.width = width; changed(true);
   }
 
   function card(b, i) {
     var w = widgets[b.kind], half = b.width === 'half';
-    var li = el('li', 'layout-card' + (b.id === selected ? ' selected' : '') + (half ? ' half' : ''));
+    var li = el('li', 'layout-card' + (b.id === selected ? ' selected' : '') + (b.id === moved ? ' moved' : '') + (half ? ' half' : ''));
     li.dataset.id = b.id; li.draggable = true;
     var head = el('div', 'layout-head');
     var grip = el('span', 'layout-grip'); grip.setAttribute('aria-hidden', 'true'); grip.innerHTML = gripSvg; head.appendChild(grip);
@@ -201,9 +226,9 @@
     if (half) open.appendChild(el('span', 'layout-width', 'Half width'));
     open.addEventListener('click', function () { select(b.id === selected ? null : b.id); });
     head.appendChild(open);
-    var actions = el('div', 'layout-actions'), name = ': ' + w.title;
-    actions.appendChild(iconButton('up', 'Move up', 'Move up' + name, function () { move(i, i - 1); }, i === 0));
-    actions.appendChild(iconButton('down', 'Move down', 'Move down' + name, function () { move(i, i + 1); }, i === doc.blocks.length - 1));
+    var actions = el('div', 'layout-actions'), name = ': ' + blockName(b);
+    actions.appendChild(iconButton('up', 'Move up', 'Move up' + name, function () { move(b.id, i - 1); }, i === 0));
+    actions.appendChild(iconButton('down', 'Move down', 'Move down' + name, function () { move(b.id, i + 1); }, i === doc.blocks.length - 1));
     if (w.halfable) {
       var widthBtn = iconButton('half', half ? 'Half width: press for full width' : 'Make it half width, beside the next block',
                                 'Half width' + name, function () { setWidth(b, half ? 'full' : 'half'); });
@@ -212,11 +237,12 @@
     }
     actions.appendChild(iconButton('copy', 'Duplicate', 'Duplicate' + name, function () {
       if (full()) return;
-      remember();
-      var copy = JSON.parse(JSON.stringify(b)); copy.id = uid(); doc.blocks.splice(i + 1, 0, copy); selected = copy.id; changed(copy.id, true);
+      var copy = JSON.parse(JSON.stringify(b)); copy.id = uid();
+      remember(copy.id); doc.blocks.splice(i + 1, 0, copy); selected = copy.id; changed(true);
+      focusBlock(copy.id);
     }));
     actions.appendChild(iconButton('close', 'Remove (Undo brings it back)', 'Remove' + name, function () {
-      remember(); doc.blocks.splice(i, 1); if (selected === b.id) selected = null; changed(null, true);
+      remember(b.id); doc.blocks.splice(i, 1); if (selected === b.id) selected = null; changed(true);
       notice = 'Removed ' + w.title + '. Undo brings it back.';
     }));
     head.appendChild(actions);
@@ -227,16 +253,50 @@
       w.fields.forEach(function (f) { settings.appendChild(field(b, f)); });
       if (w.halfable) {
         settings.appendChild(segmented('w-' + b.id, 'Width', [['full', 'Full width'], ['half', 'Half width']], b.width || 'full',
-          function (value, focusId) { setWidth(b, value, focusId); }, 'Two half-width blocks in a row sit side by side.'));
+          function (value) { setWidth(b, value); }, 'Two half-width blocks in a row sit side by side.'));
       }
       li.appendChild(settings);
     }
     return li;
   }
 
+  // On a phone: a button above each block to add one there. Add block, below the list, adds at the end.
+  function addHere(at) {
+    var li = el('li', 'layout-add'), btn = el('button', 'layout-add-btn'), before = doc.blocks[at - 1];
+    btn.type = 'button'; btn.innerHTML = icons.plus;
+    btn.setAttribute('aria-label', 'Add a block ' + (before ? 'after ' + blockName(before) : 'at the start'));
+    btn.addEventListener('click', function () { openChooser(at); });
+    li.appendChild(btn);
+    return li;
+  }
+
+  function cardOf(id) { return list.querySelector('.layout-card[data-id="' + id + '"]'); }
+  // Puts the focus on a block's button (`act`, an icon's name) while it can be pressed, else on its title. With the
+  // block gone, on the one now in its place, or on the empty layout's instructions.
+  function focusBlock(id, act, was) {
+    var li = cardOf(id), cards = list.querySelectorAll('.layout-card');
+    if (!li) { li = cards[Math.max(0, Math.min(was || 0, cards.length - 1))]; act = null; }
+    var target = !li ? empty : (act && li.querySelector('[data-act="' + act + '"]:not(:disabled)')) || li.querySelector('.layout-open');
+    target.focus({ preventScroll: true });
+    (li || empty).scrollIntoView({ block: 'nearest' });
+  }
+
+  // Redrawing replaces every card, so whatever had the focus inside one gets it back.
   function draw() {
+    var had = document.activeElement, from = had && list.contains(had) ? had.closest('.layout-card') : null;
+    var was = from ? Array.prototype.indexOf.call(list.querySelectorAll('.layout-card'), from) : -1;
+    redraw();
+    if (!from) return;
+    var field = had.id && document.getElementById(had.id);
+    if (field) field.focus({ preventScroll: true }); else focusBlock(from.dataset.id, had.dataset.act, was);
+  }
+  function redraw() {
     list.innerHTML = '';
-    doc.blocks.forEach(function (b, i) { if (widgets[b.kind]) list.appendChild(card(b, i)); });
+    doc.blocks.forEach(function (b, i) {
+      if (!widgets[b.kind]) return;
+      if (phone.matches) list.appendChild(addHere(i));
+      list.appendChild(card(b, i));
+    });
     empty.hidden = doc.blocks.length > 0;
     countEl.textContent = doc.blocks.length ? doc.blocks.length + (doc.blocks.length === 1 ? ' block' : ' blocks') +
       (doc.blocks.length >= MAX_BLOCKS ? ', the most a design holds' : '') : '';
@@ -245,10 +305,10 @@
   }
 
   function select(id, fromPreview) {
-    selected = id;
+    selected = id; moved = null;
     draw();
     if (id === null) return;
-    var card = list.querySelector('[data-id="' + id + '"]');
+    var card = cardOf(id);
     if (card) {
       card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       if (fromPreview) { var open = card.querySelector('.layout-open'); if (open) open.focus({ preventScroll: true }); }
@@ -256,12 +316,16 @@
     if (!fromPreview) scrollPreviewTo(id);
   }
 
-  function move(from, to) {
-    if (to < 0 || to >= doc.blocks.length) return;
-    remember();
+  // Moves a block to a place in the finished order, counted from 0.
+  function move(id, to) {
+    var from = blockAt(id);
+    if (from === -1 || to === from || to < 0 || to >= doc.blocks.length) return;
+    remember(id);
     var b = doc.blocks.splice(from, 1)[0];
     doc.blocks.splice(to, 0, b);
-    changed(b.id, true);
+    changed(true, id);
+    notice = 'Saved. Moved to position ' + (to + 1) + ' of ' + doc.blocks.length + '.';
+    cardOf(id).scrollIntoView({ block: 'nearest' });
   }
   // A design holds MAX_BLOCKS blocks (designs.MAX_BLOCKS): another is refused with a word, never dropped later.
   function full() {
@@ -271,31 +335,33 @@
   }
   function add(kind, at) {
     var w = widgets[kind]; if (!w || full()) return;
-    remember();
     var b = { id: uid(), kind: kind, width: 'full', settings: defaults(w) };
+    remember(b.id);
     if (at === undefined) { var s = blockAt(selected); at = s === -1 ? doc.blocks.length : s + 1; }
     doc.blocks.splice(at, 0, b);
     selected = b.id;
-    changed(b.id, true);
-    var li = list.querySelector('[data-id="' + b.id + '"] .layout-open'); if (li) li.focus();
+    changed(true);
+    focusBlock(b.id);
   }
 
   // -- Saving and the preview ----------------------------------------------------------------------
+  var saveAgain = document.getElementById('save-again');
   function say(text, cls) { status.textContent = text; status.className = 'designer-status' + (cls ? ' ' + cls : ''); }
   function coverSub() {
     var title = doc.settings.title || document.getElementById('design-name').value;
     document.getElementById('cover-sub').textContent = title + (doc.settings.cover === 'compact' ? ' · band on page one' : '');
   }
-  function changed(focusId, redraw) {
+  // `blocks`: the list of blocks changed too, not only a setting. `movedId`: the block that was just moved.
+  function changed(blocks, movedId) {
     dirty = true; notice = '';
-    if (redraw !== false) draw(); else coverSub();
-    if (redraw !== false && focusId) { var open = list.querySelector('[data-id="' + focusId + '"] .layout-open'); if (open) open.setAttribute('aria-expanded', 'true'); }
+    if (blocks) { moved = movedId || null; draw(); } else coverSub();
     say('Unsaved changes', 'pending');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 700);
   }
   function save() {
     if (saving) { dirty = true; return; }
+    clearTimeout(saveTimer);
     saving = true; dirty = false;
     say('Saving…', 'pending');
     var body = { settings: doc.settings, blocks: doc.blocks, name: document.getElementById('design-name').value,
@@ -311,18 +377,21 @@
         });
       })
       .then(function () {
-        saving = false;
+        saving = false; saveAgain.hidden = true;
         if (dirty) { save(); return; }
         say(notice || 'Saved');
         reloadPreview();
       })
       .catch(function (e) {
-        saving = false;
+        saving = false; dirty = true;  // not stored: leaving the page still asks first
+        saveAgain.hidden = false;
         if (e && e.refused) { say(e.refused, 'failed'); return; }
         say("Couldn't save. Trying again…", 'failed');
         saveTimer = setTimeout(save, 4000);
       });
   }
+
+  saveAgain.addEventListener('click', function () { status.tabIndex = -1; status.focus(); save(); });
 
   // The client picked to preview, as a number: it only ever goes into a URL as one.
   function tenantId() {
@@ -331,18 +400,35 @@
   }
 
   // The preview reloads into a second frame that replaces the first once it has loaded at the same
-  // scroll position, so the page doesn't flash white and jump back to the top on every change.
+  // scroll position, so the page doesn't flash white and jump back to the top on every change. If it can't be
+  // drawn, the last one stays with a note: the design is saved, only its picture is old.
+  var loading = null, slow = null, previewNote = document.getElementById('preview-note'), previewAgain = document.getElementById('preview-again');
+  function notePreview(text, failed) {
+    clearTimeout(slow);
+    if (!previewNote) return;
+    previewNote.textContent = text || previewNote.dataset.ready;
+    previewAgain.hidden = !failed;
+  }
   function reloadPreview() {
     if (!preview || !data.tenant) return;
+    if (loading) loading.remove();  // an older change's preview, still on its way
+    clearTimeout(slow);
+    slow = setTimeout(function () { notePreview('Updating…'); }, 400);
     var y = 0;
     try { y = preview.contentWindow.scrollY; } catch (e) { y = 0; }
     var next = preview.cloneNode(false);
     next.removeAttribute('id');
     next.classList.add('loading');
     next.src = root.dataset.preview + '?tenant=' + tenantId() + '&v=' + Date.now();
+    loading = next;
     next.addEventListener('load', function () {
+      if (loading !== next) return;
+      loading = null;
+      var drawn = false;
+      try { drawn = next.contentDocument.body.classList.contains('report'); } catch (e) {}  // not an error or sign-in page
+      if (!drawn) { next.remove(); notePreview("Saved, but the preview couldn't be refreshed: it's out of date.", true); return; }
+      notePreview('');
       try { next.contentWindow.scrollTo(0, y); } catch (e) {}
-      if (!next.parentNode) return;
       var old = preview;
       next.id = 'preview'; next.classList.remove('loading');
       preview = next;
@@ -351,6 +437,7 @@
     }, { once: true });
     preview.parentNode.appendChild(next);
   }
+  if (previewAgain) previewAgain.addEventListener('click', reloadPreview);
   function previewDoc() { try { return preview.contentDocument; } catch (e) { return null; } }
   function scrollPreviewTo(id) {
     var d = previewDoc(); if (!d || !id) return;
@@ -371,8 +458,8 @@
     d.addEventListener('click', function (e) {
       if (e.target.closest('a')) e.preventDefault();
       var hit = e.target.closest('.block[id], .block-note[id]');
-      if (hit && hit.id.charAt(0) === 'b' && blockAt(hit.id.slice(1)) !== -1) { select(hit.id.slice(1), true); return; }
-      if (e.target.closest('.cover')) openCover(true);
+      if (hit && hit.id.charAt(0) === 'b' && blockAt(hit.id.slice(1)) !== -1) { show('layout'); select(hit.id.slice(1), true); return; }
+      if (e.target.closest('.cover')) { show('layout'); openCover(true); }
     });
     markPreview();
   }
@@ -381,15 +468,91 @@
     if (previewDoc() && previewDoc().readyState === 'complete') wirePreview();
   }
 
+  // -- Small screens ---------------------------------------------------------------------------------
+  // The layout and the preview take turns (CSS reads data-view below 1180px); each comes back where it was left.
+  var views = root.querySelectorAll('[data-show]'), leftAt = {};
+  function show(view) {
+    var from = root.dataset.view;
+    if (view === from) return;
+    leftAt[from] = window.scrollY;
+    root.dataset.view = view;
+    views.forEach(function (v) { v.setAttribute('aria-pressed', v.dataset.show === view ? 'true' : 'false'); });
+    if (narrow.matches) window.scrollTo(0, leftAt[view] || 0);
+  }
+  views.forEach(function (v) { v.addEventListener('click', function () { show(v.dataset.show); }); });
+  // Undo and the save status go in the bar that stays in view.
+  var saveBox = document.getElementById('designer-save'), saveHome = saveBox.nextElementSibling;
+  function placeSaveBox() {
+    if (narrow.matches) document.getElementById('designer-foot').appendChild(saveBox);
+    else saveHome.parentNode.insertBefore(saveBox, saveHome);
+  }
+  narrow.addEventListener('change', placeSaveBox);
+  placeSaveBox();
+
+  // The palette, opened as a list for one place in the order. Cancel goes back to the button that opened it.
+  var chooser = document.getElementById('block-chooser'), palette = document.querySelector('.designer-palette'), chooserAt = 0;
+  function openChooser(at) {
+    if (full()) return;
+    chooserAt = at;
+    document.getElementById('chooser-place').textContent = placeWords(doc.blocks[at - 1], doc.blocks[at], at, doc.blocks.length + 1).join('');
+    search.value = ''; filterPalette();
+    chooser.appendChild(palette);
+    chooser.showModal();
+    palette.scrollTop = 0;
+  }
+  chooser.addEventListener('close', function () { root.querySelector('.designer-body').prepend(palette); });
+  document.getElementById('chooser-close').addEventListener('click', function () { chooser.close(); });
+  document.getElementById('add-end').addEventListener('click', function () { openChooser(doc.blocks.length); });
+  phone.addEventListener('change', function () { if (chooser.open) chooser.close(); draw(); });
+  palette.addEventListener('click', function (e) {
+    var item = e.target.closest('.palette-item');
+    if (chooser.open) {  // the whole row adds, not only its button
+      if (item) { chooser.close(); add(item.dataset.kind, chooserAt); }
+    } else if (item && e.target.closest('.palette-add')) add(item.dataset.kind);
+  });
+
   // -- Drag and drop ---------------------------------------------------------------------------------
-  var placeholder = el('li', 'layout-placeholder'), dragging = null;
-  function indexFromPointer(y) {
-    var cards = Array.prototype.slice.call(list.querySelectorAll('.layout-card'));
-    for (var i = 0; i < cards.length; i++) {
-      var r = cards[i].getBoundingClientRect();
-      if (y < r.top + r.height / 2) return i;
-    }
-    return cards.length;
+  // The cards stay where they are during a drag. The line that shows where the block will go lies over the gap
+  // between two of them and takes no room, so a pointer position means one place, whichever way it got there.
+  // `slot` is that place in the finished order: the line, its words and the drop all use it.
+  var layout = document.querySelector('.designer-layout');
+  var marker = el('div', 'layout-marker'), markerName = el('span', 'layout-marker-name'), markerPlace = el('span', 'layout-marker-place');
+  var markerText = el('span', 'layout-marker-text');
+  markerText.setAttribute('role', 'status');
+  markerText.appendChild(markerName); markerText.appendChild(markerPlace);
+  marker.appendChild(markerText); marker.hidden = true;
+  layout.appendChild(marker);
+  var dragging = null, slot = null;
+  // The cards a dragged block can go between: every one but itself.
+  function others() {
+    return Array.prototype.filter.call(list.querySelectorAll('.layout-card'), function (c) { return c.dataset.id !== dragging.id; });
+  }
+  function slotAt(y) {
+    return others().filter(function (c) { var r = c.getBoundingClientRect(); return y >= r.top + r.height / 2; }).length;
+  }
+  function showMarker(y) {
+    var next = slotAt(y), cards = others(), before = cards[next - 1], after = cards[next];
+    var stays = !!dragging.id && next === blockAt(dragging.id), top = layout.getBoundingClientRect().top + layout.clientTop;
+    var at;
+    if (stays) at = cardOf(dragging.id).getBoundingClientRect().top;
+    else if (before && after && before.nextElementSibling === after) at = (before.getBoundingClientRect().bottom + after.getBoundingClientRect().top) / 2;
+    else if (after) at = after.getBoundingClientRect().top - 4;
+    else if (before) at = before.getBoundingClientRect().bottom + 4;
+    else at = list.getBoundingClientRect().top;
+    marker.style.top = Math.round(at - top) + 'px';
+    marker.classList.toggle('stays', stays);
+    marker.hidden = false;
+    if (next === slot) return;
+    slot = next;
+    var words = placeWords(before && doc.blocks[blockAt(before.dataset.id)], after && doc.blocks[blockAt(after.dataset.id)], next, cards.length + 1);
+    markerName.textContent = stays ? 'Stays here' : words[0];
+    markerPlace.textContent = words[1];
+  }
+  function hideMarker() { marker.hidden = true; slot = null; }
+  // However a drag ends (dropped, cancelled with Escape, let go elsewhere), nothing of it stays behind.
+  function endDrag() {
+    dragging = null; hideMarker();
+    list.querySelectorAll('.dragging').forEach(function (c) { c.classList.remove('dragging'); });
   }
   document.querySelectorAll('.palette-item').forEach(function (item) {
     item.addEventListener('dragstart', function (e) {
@@ -397,10 +560,12 @@
       e.dataTransfer.setData('text/plain', 'new:' + item.dataset.kind);
       e.dataTransfer.effectAllowed = 'copy';
     });
-    item.addEventListener('dragend', function () { dragging = null; placeholder.remove(); });
+    item.addEventListener('dragend', endDrag);
   });
-  document.querySelectorAll('.palette-add').forEach(function (btn) {
-    btn.addEventListener('click', function () { add(btn.dataset.add); });
+  // A card is dragged by its head. In its settings, dragging selects text.
+  list.addEventListener('mousedown', function (e) {
+    var li = e.target.closest('.layout-card');
+    if (li) li.draggable = !e.target.closest('.layout-settings');
   });
   list.addEventListener('dragstart', function (e) {
     var li = e.target.closest && e.target.closest('.layout-card');
@@ -410,39 +575,27 @@
     e.dataTransfer.effectAllowed = 'move';
     li.classList.add('dragging');
   });
-  list.addEventListener('dragend', function (e) {
-    var li = e.target.closest && e.target.closest('.layout-card');
-    if (li) li.classList.remove('dragging');
-    dragging = null; placeholder.remove();
-  });
-  function over(e) {
+  list.addEventListener('dragend', endDrag);
+  layout.addEventListener('dragover', function (e) {
     if (!dragging) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = dragging.kind ? 'copy' : 'move';
-    var i = indexFromPointer(e.clientY), cards = list.querySelectorAll('.layout-card');
-    if (i >= cards.length) list.appendChild(placeholder); else list.insertBefore(placeholder, cards[i]);
-    empty.hidden = true;
-  }
-  function drop(e) {
+    showMarker(e.clientY);
+  });
+  layout.addEventListener('drop', function (e) {
     if (!dragging) return;
     e.preventDefault();
-    var i = indexFromPointer(e.clientY);
-    placeholder.remove();
-    if (dragging.kind) { add(dragging.kind, i); }
-    else {
-      var from = blockAt(dragging.id);
-      if (from !== -1) { if (i > from) i -= 1; if (i !== from) move(from, i); else draw(); }
-    }
-    dragging = null;
-  }
-  var layout = document.querySelector('.designer-layout');
-  layout.addEventListener('dragover', over);
-  layout.addEventListener('drop', drop);
-  layout.addEventListener('dragleave', function (e) { if (!layout.contains(e.relatedTarget)) { placeholder.remove(); empty.hidden = doc.blocks.length > 0; } });
+    showMarker(e.clientY);
+    var what = dragging, to = slot;
+    endDrag();  // first: the dragged card is redrawn, so its own dragend never gets here
+    if (what.kind) { add(what.kind, to); return; }
+    if (to !== blockAt(what.id)) { move(what.id, to); focusBlock(what.id); }
+  });
+  layout.addEventListener('dragleave', function (e) { if (!layout.contains(e.relatedTarget)) hideMarker(); });
 
   // -- Finding a block -------------------------------------------------------------------------------
   var search = document.getElementById('palette-search');
-  if (search) search.addEventListener('input', function () {
+  function filterPalette() {
     var words = search.value.toLowerCase().split(/\s+/).filter(Boolean), any = false;
     document.querySelectorAll('.palette-group').forEach(function (g) {
       var shown = 0;
@@ -454,7 +607,8 @@
       g.hidden = !shown; if (shown) any = true;
     });
     document.getElementById('palette-none').hidden = any;
-  });
+  }
+  search.addEventListener('input', filterPalette);
 
   // -- The cover, the options and the name ------------------------------------------------------------
   var coverToggle = document.getElementById('cover-toggle'), coverSettings = document.getElementById('cover-settings');
@@ -466,8 +620,8 @@
   var bound = [];
   function bindCover(id, key, isCheck) {
     var input = document.getElementById(id);
-    if (isCheck) input.addEventListener('change', function () { remember(); doc.settings[key] = input.checked; changed(null, false); });
-    else input.addEventListener('input', function () { remember('cover-' + key); doc.settings[key] = input.value; changed(null, false); });
+    if (isCheck) input.addEventListener('change', function () { remember(); doc.settings[key] = input.checked; changed(false); });
+    else input.addEventListener('input', function () { remember(null, 'cover-' + key); doc.settings[key] = input.value; changed(false); });
     bound.push(function () { if (isCheck) input.checked = !!doc.settings[key]; else input.value = doc.settings[key] || ''; });
   }
   bindCover('cover-title', 'title'); bindCover('cover-subtitle', 'subtitle');
@@ -477,7 +631,7 @@
   styles.forEach(function (r) {
     r.addEventListener('change', function () {
       if (!r.checked) return;
-      remember(); doc.settings.cover = r.value; syncCover(); changed(null, false);
+      remember(); doc.settings.cover = r.value; syncCover(); changed(false);
     });
   });
   function syncCover() {
@@ -488,8 +642,8 @@
     document.getElementById('cover-contents-label').hidden = style === 'compact';
   }
   syncCover();
-  document.getElementById('design-name').addEventListener('input', function () { changed(null, false); });
-  document.getElementById('design-description').addEventListener('input', function () { changed(null, false); });
+  document.getElementById('design-name').addEventListener('input', function () { changed(false); });
+  document.getElementById('design-description').addEventListener('input', function () { changed(false); });
   var tenantPick = document.getElementById('preview-tenant');
   if (tenantPick) tenantPick.addEventListener('change', function () {
     data.tenant = tenantId();

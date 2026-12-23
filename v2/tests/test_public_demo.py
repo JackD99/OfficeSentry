@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import tenant_groups
+from officesentry import share_links, tenant_groups
 from officesentry.config import load_config
 from officesentry.db import connect
 from officesentry.web import create_app, public_demo
@@ -81,6 +81,9 @@ def test_nothing_can_be_changed(demo_app, db):
             data={"username": "x", "password": "y", "name": "Changed"},
             headers={"Referer": "http://localhost/tenants/1"},
         )
+        if rule.endpoint == "mcp.endpoint":  # hidden there, as the API is
+            assert resp.status_code == 404 and resp.is_json
+            continue
         assert resp.status_code == 302, rule.endpoint
         assert resp.headers["Location"] == "/tenants/1", rule.endpoint
     assert _tables(db) == before
@@ -247,6 +250,28 @@ def test_api_stays_off_even_with_a_valid_staff_token(demo_app, db):
     client = demo_app.test_client()
     answer = client.get("/api/v1/me", headers={"Authorization": "Bearer " + raw})
     assert answer.status_code == 404 and answer.is_json
+    tokens.switch_assistants(db, True, "staff")
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    answer = client.post("/mcp", json=message, headers={"Authorization": "Bearer " + raw})
+    assert answer.status_code == 404 and answer.is_json
     assert not tokens.get(db, token.id).last_used_at
     assert client.get("/account/api").status_code in (403, 404)
     assert "API tokens" not in client.get("/account").text
+
+
+def test_links_for_auditors_stay_off(demo_app, db, two_tenants):
+    """Even with the setting on and a link in the database, the demo opens no link and offers none."""
+    alpha, _ = two_tenants
+    user = db.execute("SELECT * FROM users WHERE id = ?", (make_user(db, "staff"),)).fetchone()
+    share_links.switch(db, True, "staff")
+    _, ends = share_links.check(db, alpha, "Auditor", 7)
+    link, secret = share_links.create(
+        db, user, alpha, "insurance", "Cyber insurance", "Auditor", ends, "<p>Pack</p>", {}
+    )
+    client = demo_app.test_client()
+    assert client.get(f"/shared/{secret}/").status_code == 404
+    assert client.get(f"/tenants/{alpha}/evidence/insurance/share").status_code == 404
+    assert client.get("/admin/auditor-links").status_code in (403, 404)
+    page = client.get(f"/tenants/{alpha}/evidence/insurance")
+    assert page.status_code == 200 and "Share with an auditor" not in page.text
+    assert not share_links.get(db, alpha, link.id).opens

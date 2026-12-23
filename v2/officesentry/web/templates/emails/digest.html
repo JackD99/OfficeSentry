@@ -7,7 +7,7 @@
 <div style="color:#5a5f64;margin-bottom:18px;">{{ label[:1]|upper ~ label[1:] }} · since {{ d.since|day }}</div>
 
 {% if message %}
-<div style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
+<div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
 {% endif %}
 
 {{ tiles([

@@ -8,14 +8,14 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, clouds, delivery, issued, mailer, month_end, store, tenant_groups
+from .. import alerts, clouds, delivery, issued, mailer, month_end, share_links, store, tenant_groups
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
 from ..reports import designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
-from .access import can, is_staff, needs, require, tenant_or_404, visible_tenants
+from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
 from .filters import _strftime as datefmt
 from .reports import hidden_reports, report_capability
 
@@ -77,6 +77,15 @@ def _needs(key: str) -> set[str]:
 
 def _opens(key: str, tenant_id: int) -> bool:
     return all(can(cap, tenant_id) for cap in _needs(key))
+
+
+def opens_file(kind: str, tenant_id: int) -> bool:
+    """Whether the signed-in person sees an issued file in the report history. A pack shared with an auditor went to
+    them, not to the client, so the client's people only see it when their portal shows that scheme."""
+    if not is_staff() and kind.startswith(share_links.ISSUED_KIND):
+        scheme = kind.removeprefix(share_links.ISSUED_KIND)
+        return _opens(kind, tenant_id) and portal_of(tenant_id).shows_scheme(scheme)
+    return _opens(kind, tenant_id)
 
 
 def _sends_only_what_they_open(s) -> bool:
@@ -231,7 +240,7 @@ def report_history(tenant_id: int):
     t = tenant_or_404(tenant_id)
     sends = []
     for s in issued.history(g.db, t["id"]):
-        files = [f for f in s["files"] if _opens(f["kind"], t["id"])]
+        files = [f for f in s["files"] if opens_file(f["kind"], t["id"])]
         if files:
             sends.append({**s, "files": files, "titles": list(dict.fromkeys(f["title"] for f in files))})
     return render_template(
@@ -255,6 +264,8 @@ def issued_report(tenant_id: int, report_id: int):
     if r is None:
         abort(404)
     require(*_file_needs(t["id"], report_id), tenant_id=t["id"])
+    if not opens_file(r["kind"], t["id"]):
+        abort(404)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"issued:{r['filename']}")
     return Response(
         bytes(r["data"]),

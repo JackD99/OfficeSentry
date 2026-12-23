@@ -14,7 +14,7 @@ from .. import month_end
 from ..db import audit
 from ..reports import branding, data_reports, designs
 from ..reports.export import pdf_available
-from .access import can, needs, report_capability, tenant_or_404, visible_tenants
+from .access import can, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .printing import pdf_response
 
 bp = Blueprint("designs", __name__)
@@ -61,6 +61,7 @@ def _report_context(tenant, row, *, preview: bool = False, period: str | None = 
         preview=preview,
         client_copy=client_copy,
         opens=lambda key: can(report_capability(key), tenant["id"]),
+        sees=sees_behind(),
     )
 
 

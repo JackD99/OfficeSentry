@@ -30,7 +30,7 @@ def test_registered_schemes_name_real_checks_topics_and_questions():
             assert c.title and c.requirement and c.scope, c.key
             # a certification's control names the question it answers, unless the numbers change between versions
             assert c.ref or not (s.strict and s.numbered), c.key
-            assert set(c.rules + c.support) <= schemes.RULE_KEYS
+            assert set(c.rules + c.licensed + c.support) <= schemes.RULE_KEYS
             assert not c.topic or c.topic in evidence_answers.KEYS
     assert ce.CYBER_ESSENTIALS.strict and ce.CYBER_ESSENTIALS_PLUS.audit
     assert [k for k, _ in schemes.grouped()] == [

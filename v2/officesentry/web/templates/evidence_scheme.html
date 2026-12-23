@@ -25,6 +25,7 @@
     <p class="muted small m0">{{ scheme.intro }}</p>
   </div>
   <div class="toolbar-actions">
+  {% if sharing %}<a class="btn" href="{{ url_for('share.manage', **here) }}">Share with an auditor</a>{% endif %}
   {{ downloads([('PDF', url_for('evidence.scheme_pdf', **here), 'Evidence pack with the verdicts, fixes and answers'),
                 ('Word', url_for('evidence.scheme_docx', **here), 'To paste from or send on'),
                 ('Text', url_for('evidence.scheme_text', **here), 'Plain text to paste from'),

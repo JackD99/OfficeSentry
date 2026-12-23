@@ -1,27 +1,30 @@
-"""Site permissions: who holds which permission level on each SharePoint site, and through what.
+"""Site permissions: who is in each SharePoint site's groups, and what stopped following its permissions.
 
 Reads the snapshots written by ``collectors/site_permissions.py`` (SharePoint's own API) and expands every
-SharePoint group into its members, and Microsoft 365 and security groups into theirs where the Groups
-collection has them, so "who can get into the Finance site, and how" has one answer per person. Leads with
-what needs attention: guests with full control, people given access one by one instead of through a group,
-sites open to everyone, and lists and subsites that don't follow their site's permissions.
+SharePoint group into its members, and Microsoft 365 groups into theirs where the Groups collection has them,
+so "who can get into the Finance site, and through what" has one answer per person. Leads with what needs
+attention: guests in an owners group, sites open to everyone, groups that hide who is in them, and lists and
+subsites that don't follow their site's permissions. SharePoint doesn't tell a read-only app who holds which
+permission level, so the report says so and goes by the group's role on the site instead.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
+from .. import site_groups
+from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
 from .registry import report
 
 LISTED = 20  # sites named in a person's row before "and N more"
-FULL = "Full Control"
-# Most to least: what "highest level" means for a person who holds several.
-RANK = ["Full Control", "Design", "Edit", "Contribute", "Read", "View Only"]
 ROLE_TITLES = {"owners": "Owners", "members": "Members", "visitors": "Visitors"}
+OTHER = "Other group"
+RANK = [*ROLE_TITLES.values(), OTHER]  # most access to least, or unknown
+HIDDEN = "Hidden by the group"
+INSIDE = "People and groups in it"
 KIND_TITLES = {
     "person": "Person",
     "guest": "Guest",
@@ -30,11 +33,10 @@ KIND_TITLES = {
     "security_group": "Security group",
     "everyone": "Everyone",
     "everyone_but_guests": "Everyone",
-    "sp_group": "SharePoint group",
 }
 WAITING = (
-    "Waiting for the client to approve the SharePoint permission. Office Sentry reads SharePoint groups, "
-    "permission levels and lists with their own permissions through SharePoint's own API, which needs "
+    "Waiting for the client to approve the SharePoint permission. Office Sentry reads SharePoint groups and "
+    "lists with their own permissions through SharePoint's own API, which needs "
     "Sites.Read.All on Office 365 SharePoint Online. It comes with the next permission update: send the consent "
     "link from the client page to their Global Admin. Until then, Site access shows owners, admins and guests."
 )
@@ -42,7 +44,17 @@ UNREADABLE = (
     "No site's permissions could be read on the last collection: SharePoint answered every site with an error. "
     "The run log on the client page has Microsoft's messages; the next collection tries again."
 )
-DIRECT = "Given directly"
+DENIED = (
+    "SharePoint refused every site on the last collection, although this client has approved the permission Office "
+    "Sentry asks for, so sending the consent link again won't help. The run log under Data collection says what was "
+    "refused, with Microsoft's message. Site access still shows each site's owners, admins and guests."
+)
+LIMITS = (
+    "SharePoint doesn't show read-only apps who holds which permission level. People given access to a site one by "
+    "one aren't listed here, and a group whose level was changed looks like any other: owners normally have Full "
+    "Control, members Edit and visitors Read. Site access lists what each site's default library grants, people "
+    "included."
+)
 
 
 def _site_cell(row: dict):
@@ -51,13 +63,8 @@ def _site_cell(row: dict):
     return Link(name, url) if isinstance(url, str) and url else name
 
 
-def _rank(level: str) -> int:
-    return RANK.index(level) if level in RANK else len(RANK)
-
-
-def highest(levels) -> str:
-    named = [lv for lv in levels or [] if isinstance(lv, str)]
-    return min(named, key=_rank) if named else "Unknown"
+def _role(group: dict) -> str:
+    return ROLE_TITLES.get(group.get("role") or "", OTHER)
 
 
 class _Directory:
@@ -66,24 +73,24 @@ class _Directory:
     def __init__(self, snap: TenantSnapshot):
         self.users = {u["_id"]: u for u in snap.objects("users", "user") or [] if isinstance(u, dict) and u.get("_id")}
         self.groups = {
-            g["_id"]: g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")
+            g["_id"].lower(): g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")
         }
 
     def name(self, kind: str, gid) -> str | None:
-        g = self.groups.get(str(gid or "").lower()) or self.groups.get(str(gid or ""))
+        g = self.groups.get(str(gid or "").lower())
         return g.get("displayName") if g else None
 
     def people(self, kind: str, gid) -> tuple[list[tuple[str, bool]], bool]:
         """``([(address, is guest)], complete)`` for a Microsoft 365 group's members or owners, or a security
         group's members. Empty and incomplete when the group isn't known."""
-        g = self.groups.get(str(gid or "").lower()) or self.groups.get(str(gid or ""))
+        g = self.groups.get(str(gid or "").lower())
         if not g or not g.get("examined"):
             return [], False
         if kind == "group_owners":
             out = []
             for o in g.get("owners") or []:
-                if isinstance(o, dict) and o.get("upn"):
-                    out.append((o["upn"].lower(), "#ext#" in o["upn"].lower()))
+                if isinstance(o, dict) and isinstance(o.get("upn"), str) and "#ext#" not in o["upn"].lower():
+                    out.append((o["upn"].lower(), False))
             return out, True
         out = []
         for uid in g.get("memberIds") or []:
@@ -91,8 +98,8 @@ class _Directory:
             if not u:
                 continue
             address = (u.get("userPrincipalName") or u.get("mail") or "").lower()
-            if address:
-                out.append((address, u.get("userType") == "Guest" or "#ext#" in address))
+            if address and u.get("userType") != "Guest" and "#ext#" not in address:
+                out.append((address, False))
         return out, bool(g.get("memberIdsComplete"))
 
 
@@ -110,67 +117,26 @@ def _who(p: dict, directory: _Directory) -> str:
     return p.get("name") or p.get("id") or "?"
 
 
-def _expanded(row: dict, directory: _Directory):
-    """Every way into one site: ``(who, type, how, levels, outside, principal, group)`` per person or
-    principal, with SharePoint groups replaced by their members."""
-    groups = {g.get("id"): g for g in row.get("groups") or [] if isinstance(g, dict)}
-    for grant in row.get("grants") or []:
-        if not isinstance(grant, dict) or not isinstance(grant.get("principal"), dict):
-            continue
-        p, levels = grant["principal"], [lv for lv in grant.get("levels") or [] if isinstance(lv, str)]
-        if p.get("kind") == "sp_group":
-            g = groups.get(p.get("id")) or {"name": p.get("name"), "members": []}
-            members = [m for m in g.get("members") or [] if isinstance(m, dict)]
-            how = f"Through {g.get('name') or p.get('name') or 'a SharePoint group'}"
-            for m in members:  # an empty group lets nobody in: it shows under SharePoint groups only
-                yield (
-                    _who(m, directory),
-                    KIND_TITLES.get(m.get("kind"), "Other"),
-                    how,
-                    levels,
-                    bool(m.get("outside")),
-                    m,
-                    g,
-                )
-        else:
-            yield (
-                _who(p, directory),
-                KIND_TITLES.get(p.get("kind"), "Other"),
-                DIRECT,
-                levels,
-                bool(p.get("outside")),
-                p,
-                None,
-            )
-
-
 def _people_of(p: dict, directory: _Directory) -> list[tuple[str, bool]]:
+    """``(address, is guest)`` for everyone a SharePoint group's member stands for: one person, or a group's."""
     kind = p.get("kind")
     if kind in ("person", "guest"):
         return [(str(p.get("id") or p.get("name") or "?").lower(), kind == "guest")]
-    if kind in ("group_members", "group_owners", "security_group"):
-        return directory.people(kind, p.get("id"))[0]
+    if kind in site_groups.NESTED:
+        guests = [(address, True) for address in site_groups.nested_guests(p, directory.groups)]
+        return directory.people(kind, p.get("id"))[0] + guests
     return []
-
-
-def _grant_text(grants) -> list[str]:
-    out = []
-    for g in grants or []:
-        if isinstance(g, dict) and isinstance(g.get("principal"), dict):
-            who = g["principal"].get("name") or "?"
-            out.append(f"{who} ({', '.join(g.get('levels') or []) or 'Unknown'})")
-    return out
 
 
 @report(
     "site-permissions",
     "Site permissions",
-    "Who holds which permission level on each SharePoint site, through which SharePoint group, and the lists, "
-    "libraries and subsites with permissions of their own.",
+    "Who is in each SharePoint site's owners, members, visitors and other groups, and the lists, libraries and "
+    "subsites with permissions of their own.",
     ("site_permissions", "groups", "users"),
     group="files",
     order=17,
-    keywords="sharepoint groups permission levels full control edit read inheritance broken unique lists "
+    keywords="sharepoint groups permission levels full control inheritance broken unique lists "
     "libraries subsites who can access members visitors owners",
     uses=("sharing",),
 )
@@ -190,7 +156,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "consent": WAITING,
             "no_certificate": "Office Sentry reads SharePoint permissions with the app's certificate, and this "
             "connection has none. Add the certificate under App connection.",
-            "denied": DENIED_TEXT,
+            "denied": DENIED,
             "unreadable": UNREADABLE,
         }.get(
             reason,
@@ -210,65 +176,61 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
 
     access = Section(
         "Who has access to each site",
-        ["Site", "Who", "Type", "How", "Permission level", "Outside the organisation"],
-        intro="Every permission level on each site, with SharePoint groups opened up into their members. "
-        "Permissions on single files and folders are in File and folder permissions.",
-        empty="No site grants anything to anyone.",
+        ["Site", "Who", "Type", "SharePoint group", "Role on the site", "Outside the organisation"],
+        intro="Everyone in each site's SharePoint groups. Owners normally have Full Control, members can edit and "
+        "visitors can read; another group may only be used on a list or library, or nowhere. Permissions on single "
+        "files and folders are in File and folder permissions.",
+        empty="No site has anyone in its SharePoint groups.",
         group="Site",
-        filter_columns=("Type", "Permission level", "Outside the organisation"),
+        filter_columns=("Type", "Role on the site", "Outside the organisation"),
     )
-    people: dict[str, dict] = {}
-    direct_people: set[str] = set()
-    guests_full: set[str] = set()
-    everyone_sites: set[str] = set()
-    for r in rows:
-        site = r.get("name") or r.get("url") or "?"
-        for who, kind, how, levels, outside, p, _g in _expanded(r, directory):
-            level = highest(levels)
-            flag = None
-            if p.get("kind") == "guest" and level == FULL:
-                flag = "high"
-                guests_full.add(str(p.get("id")))
-            elif p.get("kind") == "everyone":
-                flag = "medium"
-            elif outside or p.get("kind") == "everyone_but_guests":
-                flag = "low"
-            if p.get("kind") in ("everyone", "everyone_but_guests"):
-                everyone_sites.add(site)
-            if how == DIRECT and p.get("kind") in ("person", "guest"):
-                direct_people.add(f"{site}|{p.get('id')}")
-            access.add([_site_cell(r), who, kind, how, levels or ["Unknown"], outside], flag)
-            for address, guest in _people_of(p, directory):
-                entry = people.setdefault(address, {"guest": guest, "sites": {}})
-                entry["guest"] = entry["guest"] or guest
-                held = entry["sites"].setdefault(site, set())
-                held.update(levels)
-
     groups = Section(
         "SharePoint groups",
-        ["Site", "Group", "Role on the site", "Permission level", "Members", "Guests", "Group owner"],
-        intro="Each site's SharePoint groups: its owners, members and visitors groups and any others, what each "
-        "grants on the site and who is in it. A guest in an owners group has full control of the site.",
+        ["Site", "Group", "Role on the site", INSIDE, "Guests", "Group owner"],
+        intro="Each site's owners, members and visitors groups and any others, and who can change them. A guest in "
+        "an owners group has full control of the site. A group can show its members only to its own members; one "
+        "that does says so here, which doesn't mean it's empty.",
         empty="No SharePoint groups.",
-        filter_columns=("Role on the site",),
+        filter_columns=("Role on the site", INSIDE),
     )
+    people: dict[str, dict] = {}
+    everyone_sites: set[str] = set()
+    hidden = 0
     for r in rows:
-        for g in r.get("groups") or []:
-            if not isinstance(g, dict):
-                continue
-            members = [m for m in g.get("members") or [] if isinstance(m, dict)]
-            guests = sorted(str(m.get("id") or m.get("name")) for m in members if m.get("kind") == "guest")
-            levels = [lv for lv in g.get("levels") or [] if isinstance(lv, str)]
-            role = ROLE_TITLES.get(g.get("role") or "", "Other")
-            flag = "high" if guests and (FULL in levels or g.get("role") == "owners") else ("low" if guests else None)
+        site = r.get("name") or r.get("url") or "?"
+        for g in site_groups.of(r):
+            role, name = _role(g), g.get("name") or "?"
+            guests: set[str] = set()
+            for m in site_groups.members(g):
+                kind = m.get("kind")
+                inside = _people_of(m, directory)
+                guests |= {address for address, guest in inside if guest}
+                everyone = kind in ("everyone", "everyone_but_guests")
+                if everyone and role != OTHER:
+                    everyone_sites.add(r["_id"])
+                flag = None
+                if role == ROLE_TITLES["owners"] and (everyone or any(guest for _, guest in inside)):
+                    flag = "high"
+                elif kind == "everyone":
+                    flag = "medium"
+                elif everyone or m.get("outside"):
+                    flag = "low"
+                who = _who(m, directory)
+                outside = bool(m.get("outside"))
+                access.add([_site_cell(r), who, KIND_TITLES.get(kind, "Other"), name, role, outside], flag)
+                for address, guest in inside:
+                    entry = people.setdefault(address, {"guest": guest, "sites": {}})
+                    entry["sites"].setdefault(r["_id"], (site, set()))[1].add(role)
+            unseen = site_groups.hidden(g)
+            hidden += unseen
+            flag = "high" if guests and g.get("role") == "owners" else ("low" if guests else None)
             groups.add(
                 [
                     _site_cell(r),
-                    g.get("name") or "?",
+                    name,
                     role,
-                    levels or ("Nothing on the site itself" if not g.get("used") else "Lists or subsites only"),
-                    g.get("memberCount", len(members)),
-                    guests or "None",
+                    HIDDEN if unseen else g.get("memberCount", len(g["members"])),
+                    "Unknown" if unseen else (sorted(guests) or "None"),
                     g.get("owner") or "Unknown",
                 ],
                 flag,
@@ -276,89 +238,78 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
 
     lists = Section(
         "Lists and libraries with their own permissions",
-        ["Site", "List or library", "Type", "Items", "Who can open it"],
-        intro="Lists and libraries that stopped inheriting their site's permissions, so the site's groups don't "
-        "say who can open them. Each is worth a look: the reason is often a one-off that was never undone.",
+        ["Site", "List or library", "Type", "Items"],
+        intro="Lists and libraries that stopped following their site's permissions, so the site's groups don't say "
+        "who can open them. Each is worth a look: the reason is often a one-off that was never undone. To see who "
+        "can open one, open it in SharePoint, then its settings, then Permissions for this list or library.",
         empty="Every list and library follows its site's permissions.",
         drifts=("Items",),
     )
-    for r in rows:
-        for x in r.get("lists") or []:
-            if not isinstance(x, dict):
-                continue
-            title = x.get("title") or "?"
-            cell = Link(title, x["url"]) if isinstance(x.get("url"), str) and x["url"] else title
-            who = _grant_text(x.get("grants")) if x.get("grants") is not None else "Not read this time"
-            outside = any(
-                isinstance(g, dict) and (g.get("principal") or {}).get("outside") for g in x.get("grants") or []
-            )
-            lists.add(
-                [_site_cell(r), cell, "Library" if x.get("library") else "List", x.get("items"), who or "Nobody"],
-                "low" if outside else None,
-            )
-
     subsites = Section(
         "Subsites with their own permissions",
-        ["Site", "Subsite", "Who can open it"],
-        intro="Subsites that don't inherit their parent site's permissions.",
+        ["Site", "Subsite"],
+        intro="Subsites that don't follow their parent site's permissions.",
         empty="Every subsite follows its parent site's permissions.",
     )
     for r in rows:
+        for x in r.get("lists") or []:
+            if isinstance(x, dict):
+                title = x.get("title") or "?"
+                cell = Link(title, x["url"]) if isinstance(x.get("url"), str) and x["url"] else title
+                lists.add([_site_cell(r), cell, "Library" if x.get("library") else "List", x.get("items")])
         for w in r.get("subsites") or []:
-            if not isinstance(w, dict) or not w.get("unique"):
-                continue
-            title = w.get("title") or w.get("url") or "?"
-            cell = Link(title, w["url"]) if isinstance(w.get("url"), str) else title
-            who = _grant_text(w.get("grants")) if w.get("grants") is not None else "Not read this time"
-            subsites.add([_site_cell(r), cell, who or "Nobody"])
+            if isinstance(w, dict) and w.get("unique"):
+                title = w.get("title") or w.get("url") or "?"
+                subsites.add([_site_cell(r), Link(title, w["url"]) if isinstance(w.get("url"), str) else title])
 
     by_person = Section(
         "Access by person",
-        ["Person", "Outside the organisation", "Sites", "Highest level", "Which sites"],
-        intro="Everyone who can get into at least one site, through any group or directly, with guests and "
-        "outside accounts first. Microsoft 365 and security groups are opened up where the Groups collection "
-        "has their members.",
-        empty="Nobody is recorded with access to a site.",
-        filter_columns=("Outside the organisation", "Highest level"),
+        ["Person", "Outside the organisation", "Sites", "Highest role", "Which sites"],
+        intro="Everyone in at least one site's SharePoint groups, with guests first. Microsoft 365 groups are opened "
+        "up into their people where the Groups collection has them; security groups aren't.",
+        empty="Nobody is recorded in a site's SharePoint groups.",
+        filter_columns=("Outside the organisation", "Highest role"),
     )
+    owning = 0  # guests in an owners group
     for address, entry in sorted(people.items(), key=lambda kv: (not kv[1]["guest"], -len(kv[1]["sites"]), kv[0])):
-        sites = sorted(entry["sites"])
-        level = highest({lv for levels in entry["sites"].values() for lv in levels})
-        flag = "high" if entry["guest"] and level == FULL else ("low" if entry["guest"] else None)
+        sites = sorted(name for name, _ in entry["sites"].values())
+        role = min((role for _, roles in entry["sites"].values() for role in roles), key=RANK.index)
+        owns = entry["guest"] and role == ROLE_TITLES["owners"]
+        owning += owns
         by_person.add(
             [
                 address,
                 entry["guest"],
                 len(sites),
-                level,
+                role,
                 sites[:LISTED] + ([f"and {len(sites) - LISTED} more"] if len(sites) > LISTED else []),
             ],
-            flag,
+            "high" if owns else ("low" if entry["guest"] else None),
         )
 
     unique_lists = sum(int(r.get("uniqueListCount") or 0) for r in rows)
+    guests_in = sum(1 for entry in people.values() if entry["guest"])
     report.tiles = [
         Tile(
-            "Guests with full control",
-            len(guests_full),
-            "Can change permissions and delete anything",
-            "bad" if guests_full else "ok",
-            Rows("Access by person", {"Outside the organisation": "Yes", "Highest level": FULL}),
+            "Guests in an owners group",
+            owning,
+            "Can change who has access and delete anything",
+            "bad" if owning else "ok",
+            Rows("Access by person", {"Outside the organisation": "Yes", "Highest role": ROLE_TITLES["owners"]}),
         ),
         Tile(
-            "People given access directly",
-            len(direct_people),
-            "Not through a group, so easy to forget",
-            "warn" if direct_people else None,
-            Rows("Who has access to each site", {"How": DIRECT, "Type": ["Person", "Guest"]}),
-            metric_trend(snap, "site_permissions.direct_grants", now),
+            "Guests in any group",
+            guests_in,
+            "Across every site's SharePoint groups",
+            "warn" if guests_in else None,
+            Rows("Access by person", {"Outside the organisation": "Yes"}),
         ),
         Tile(
-            "Open to everyone",
+            "Sites open to everyone",
             len(everyone_sites),
             "Everyone or Everyone except external users",
             "warn" if everyone_sites else None,
-            Rows("Who has access to each site", {"Type": "Everyone"}),
+            Rows("Who has access to each site", {"Type": "Everyone", "Role on the site": list(ROLE_TITLES.values())}),
         ),
         Tile(
             "Lists and libraries with their own permissions",
@@ -368,14 +319,26 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             Rows("Lists and libraries with their own permissions"),
             metric_trend(snap, "site_permissions.unique_lists", now),
         ),
-        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("Who has access to each site")),
+        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("SharePoint groups")),
     ]
+    if hidden:
+        report.tiles.insert(
+            3,
+            Tile(
+                "Groups hiding their members",
+                hidden,
+                "Only their own members can see who is in them",
+                "warn",
+                Rows("SharePoint groups", {INSIDE: HIDDEN}),
+            ),
+        )
     report.sections = [access, groups, lists, subsites, by_person]
+    report.notes.append(LIMITS)
+    unlisted = sum(1 for r in rows if "listCount" in r and (r["listCount"] is None or r.get("subsiteCount") is None))
+    if unlisted:
+        report.notes.append(f"The lists or subsites of {plural(unlisted, 'site')} couldn't be read.")
     if status.get("unreadable"):
         report.notes.append(f"The permissions of {plural(status['unreadable'], 'site')} couldn't be read.")
     if not status.get("complete", True):
         report.notes.append("The last collection stopped before every site was read; the rest follow next night.")
-    report.footnote = (
-        f"Read from SharePoint for {plural(len(rows), 'site')}. Hidden levels such as Limited Access, which "
-        "SharePoint adds when a single file is shared, are left out."
-    )
+    report.footnote = f"Read from SharePoint for {plural(len(rows), 'site')}."

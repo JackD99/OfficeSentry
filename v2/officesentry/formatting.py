@@ -61,10 +61,33 @@ TIMEZONE_KEY = "display.timezone"
 STYLE_KEY = "display.date_style"
 
 
+# Numbers and money (Settings, Branding: "Numbers and money"; settings rows ``display.numbers`` and
+# ``display.currency``). Everything is written as "1,234.56" and "£1,234.56"; ``numerals.py`` puts finished pages,
+# emails and PDFs in the chosen style.
+@dataclass(frozen=True)
+class NumberStyle:
+    label: str
+    group: str
+    decimal: str
+
+
+NUMBER_STYLES = {
+    "en": NumberStyle("Comma for thousands, point for decimals", ",", "."),
+    "eu": NumberStyle("Point for thousands, comma for decimals", ".", ","),
+    "space": NumberStyle("Space for thousands, comma for decimals", "\u00a0", ","),
+    "swiss": NumberStyle("Apostrophe for thousands, point for decimals", "\u2019", "."),
+}
+CURRENCY_PLACES = {"before": "Before the amount", "after": "After the amount"}
+NUMBERS_KEY = "display.numbers"
+CURRENCY_KEY = "display.currency"
+
+
 @dataclass(frozen=True)
 class Display:
     zone: str = "UTC"
     style: str = DEFAULT_STYLE
+    numbers: str = "en"
+    currency: str = "before"
 
     @property
     def tz(self) -> ZoneInfo:
@@ -89,12 +112,13 @@ def current() -> Display:
 def display_for(conn, default_zone: str = "UTC") -> Display:
     """This install's choice, from its settings rows; the server's time zone (``OFFICESENTRY_TIMEZONE``) until an
     admin picks one."""
-    rows = dict(
-        conn.execute("SELECT key, value FROM settings WHERE key IN (?, ?)", (TIMEZONE_KEY, STYLE_KEY)).fetchall()
-    )
+    keys = (TIMEZONE_KEY, STYLE_KEY, NUMBERS_KEY, CURRENCY_KEY)
+    rows = dict(conn.execute("SELECT key, value FROM settings WHERE key IN (?, ?, ?, ?)", keys).fetchall())
     zone = rows.get(TIMEZONE_KEY) or default_zone or "UTC"
     style = rows.get(STYLE_KEY) if rows.get(STYLE_KEY) in STYLES else DEFAULT_STYLE
-    return Display(zone if _zone(zone).key == zone else "UTC", style)
+    numbers = rows.get(NUMBERS_KEY) if rows.get(NUMBERS_KEY) in NUMBER_STYLES else "en"
+    currency = rows.get(CURRENCY_KEY) if rows.get(CURRENCY_KEY) in CURRENCY_PLACES else "before"
+    return Display(zone if _zone(zone).key == zone else "UTC", style, numbers, currency)
 
 
 def set_display(display: Display):

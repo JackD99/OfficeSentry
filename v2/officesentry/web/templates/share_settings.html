@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf with context %}
+{% from "_share_links.html" import share_list with context %}
+{% block title %}Auditor links · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Auditor links</h2>
+  <p class="sub">Give an auditor or insurer one client's evidence pack without an account.</p></div>
+  <a class="btn" href="{{ url_for('client_portal.settings') }}">Client portal</a></div>
+<section class="card">
+  <h2>Auditor links are {{ 'on' if enabled else 'off' }}</h2>
+  <p>Staff who can download a client's evidence can share a pack from its page. Each link opens that one pack as it was when shared, for {{ max_days }} days at most, and every open is in the activity log.</p>
+  <p>{% if enabled %}Turning them off stops every link at once. Links that haven't expired work again if you turn it back on, so revoke any you no longer trust.{% else %}Nobody can open or make a link until you turn them on.{% endif %}</p>
+  <form method="post" action="{{ url_for('share.switch') }}">{{ csrf() }}
+    <button name="enabled" value="{{ 'off' if enabled else 'on' }}"{% if not enabled %} class="primary"{% endif %}>Turn auditor links {{ 'off' if enabled else 'on' }}</button>
+  </form>
+</section>
+<section class="card{{ ' flush' if links }}">
+  <div class="card-head"><h2>Every client's links</h2></div>
+  {% if links %}{{ share_list(links, clients) }}{% else %}<p class="muted">No links yet. Open a client's evidence pack and choose Share with an auditor.</p>{% endif %}
+</section>
+{% endblock %}

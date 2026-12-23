@@ -14,8 +14,8 @@ COVERED = """() => { const f = document.activeElement, box = f.getBoundingClient
 @pytest.mark.parametrize("path", ["/tenants/{0}/schedules/new", "/reporting/plans/new"])
 def test_the_field_being_typed_in_is_not_behind_the_bar(browser, site, path):
     server, ids, passwords = site
-    # 390 by 420 is what a phone leaves with its keyboard open.
-    with browser.new_context(viewport={"width": 390, "height": 420}) as context:
+    # A short phone, still tall enough for the bar to stick.
+    with browser.new_context(viewport={"width": 390, "height": 560}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
         assert page.goto(f"{server.url}{path.format(ids[0])}").status == 200

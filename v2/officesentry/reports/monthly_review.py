@@ -11,12 +11,12 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from ..changes import Change, all_changes
-from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
+from ..checks import SEVERITY_RANK, Finding, RuleResult
 from ..codeversion import code_version as _code_version
 from ..collectors import REGISTRY, core
 from ..db import try_write, utcnow
 from ..devices import parse_day
-from ..findings import finding_key, lifecycle_map, resolved_since
+from ..findings import finding_key, lifecycle_map, resolved_since, standing
 from ..licences import (
     LicenceSummary,
     licence_summary,
@@ -166,6 +166,16 @@ class Report:
         return sorted(found, key=lambda rf: SEVERITY_RANK.get(rf[1].severity or "info", 9))
 
     @property
+    def open_count(self) -> int:
+        """Every open finding, accepted risks aside: the rows of the Findings page's first table."""
+        return sum(self.counts.values())
+
+    @property
+    def unchecked_count(self) -> int:
+        """Of ``open_count``, those left open under checks that couldn't run on the latest data."""
+        return sum(len(r.findings) for r in self.unavailable)
+
+    @property
     def passing(self) -> list[RuleResult]:
         return [r for r in self.results if r.status == "pass"]
 
@@ -287,7 +297,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
     compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
-    results = evaluate(snap, now)
+    results = standing(snap, now)
     by_key = {r.key: r for r in results}
     period_start = since or now - PERIOD
     since = period_start.strftime(ISO)

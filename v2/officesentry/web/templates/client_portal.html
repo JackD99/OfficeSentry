@@ -33,7 +33,8 @@
 </section>
 {% else %}
 <div class="page-head"><div><h2 class="page-title">Client portal</h2>
-  <p class="sub">Set a starting point for all clients or for one group. A client's own settings take priority. Where groups overlap, clients see only what all those groups share.</p></div></div>
+  <p class="sub">Set a starting point for all clients or for one group. A client's own settings take priority. Where groups overlap, clients see only what all those groups share.</p></div>
+  {% if can_open('share.settings') and not public_demo %}<a class="btn" href="{{ url_for('share.settings') }}">Auditor links</a>{% endif %}</div>
 {% if groups %}
 <nav class="tab-pages" aria-label="Portal settings for">
   <a href="{{ url_for('client_portal.settings') }}"{% if not group %} class="active" aria-current="page"{% endif %}>Every client</a>
@@ -48,6 +49,7 @@
   {% elif group %}{{ scope('Applies to the clients in ' ~ group.name ~ '.', 'A client with its own settings keeps them.') }}
   {% else %}{{ scope('Applies to every client.', 'Groups and clients with their own settings keep them.') }}{% endif %}
   <p>These choices can only narrow account permissions. The home page stays available. Report history includes the files sent to the client, even if the corresponding live page is hidden.</p>
+  {% if unreadable %}<div class="callout warn"><div class="grow">The choice saved here can't be read, so {{ 'this client sees' if tenant else 'the clients it applies to see' }} only the home page. Pick what to show and save it again.</div></div>{% endif %}
   {% if updated %}<p class="small muted">Last set by {{ updated.updated_by }} &middot; {{ ts(updated.updated_at) }}</p>
   {% elif not tenant %}<p class="small muted">Currently using {{ effective.where }}.</p>{% endif %}
   <fieldset class="choices"{% if not editable %} disabled{% endif %}>

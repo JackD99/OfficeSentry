@@ -37,7 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from . import alerts, home, issued, mailer, schedule, store, tasks, tenant_groups, upcoming
+from . import alerts, grades, home, issued, mailer, numerals, schedule, store, tasks, tenant_groups, upcoming
 from .checks import RULES
 from .db import utcnow
 from .formatting import money
@@ -596,7 +596,8 @@ def render(app, template: str, **context) -> str:
     # run teardown and close the request's database connection.
     ctx = nullcontext() if has_request_context() else app.test_request_context(base_url=base)
     with ctx:
-        return render_template(template, link=link, **context)
+        page = render_template(template, link=link, **context)
+    return numerals.document(page) if template.endswith(".html") else page
 
 
 def _pdf(app, template: str, **context) -> bytes:
@@ -772,7 +773,8 @@ def build_report_email(
     if message:
         lines += [message, ""]
     # The answer first, as the HTML has it.
-    lines += [f"{verdict.label}: {verdict.headline}"] + ([verdict.detail] if verdict.detail else []) + [""]
+    lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
+    lines += ([numerals.text(verdict.detail)] if verdict.detail else []) + [""]
     if commentary:
         lines += [f"From {msp}:"] + [f"{p}" for p in commentary] + [""]
     if stale:
@@ -785,7 +787,7 @@ def build_report_email(
             continue
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
         change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
-        lines.append(f"  {k.label}: {value}{change}")
+        lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     if planned:
         lines += ["", "What we recommend next:"]
         for a in planned[:6]:
@@ -1499,8 +1501,39 @@ def send_schedule(
 
 def report_ready(app, conn, vault, tenant, period: str | None, titles: list[str], *, emailed: bool = True) -> None:
     """Tell the webhook (Teams, Slack or your own) a client's report is in its report history, when the admin
-    turned that on. A link only: the files stay behind the portal's sign-in. Never raises."""
-    alerts.report_ready(conn, alerts.Alerting(_cfg(app).base_url, vault), tenant, period, titles, emailed=emailed)
+    turned that on, with the client's key figures and a link: the files stay behind the portal's sign-in. Never
+    raises."""
+    alerts.report_ready(
+        conn,
+        alerts.Alerting(_cfg(app).base_url, vault),
+        tenant,
+        period,
+        titles,
+        emailed=emailed,
+        figures=lambda: ready_figures(conn, tenant),
+    )
+
+
+def ready_figures(conn, tenant) -> alerts.Figures | None:
+    """The client's key figures now, for the team's post that a report is ready. None when nothing has been checked
+    or they can't be worked out: the post still goes, without them."""
+    try:
+        row = monthly_review.rollup_row(conn, tenant, cached=True)
+        grade = grades.rows(conn, [tenant])[tenant["id"]]
+    except Exception:
+        log.exception("Working out the figures for a report-ready post failed")
+        return None
+    checked = grade.ran > 0
+    score = row["kpis"].get("secure_score.pct")
+    return alerts.Figures(
+        grade=grade.letter,
+        grade_trend=grade.trend.text if grade.trend else "",
+        open_findings=row["counts"] if checked else None,
+        new=row["new"] if checked and not row["first_report"] else None,
+        fixed=row["resolved"] if checked and not row["first_report"] else None,
+        secure_score=score.value if score else None,
+        secure_score_change=score.delta if score else None,
+    )
 
 
 def _after_send(

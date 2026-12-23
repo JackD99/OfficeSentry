@@ -110,12 +110,34 @@ class Health:
 
 
 def latest_runs(conn, tenant_id: int) -> dict:
+    """Each source's latest run, as the client's health reads it: one refused everything counts as failed."""
     rows = conn.execute(
         "SELECT r.* FROM runs r JOIN (SELECT collector, MAX(id) AS id FROM runs WHERE tenant_id = ?"
         " GROUP BY collector) latest ON latest.id = r.id",
         (tenant_id,),
     ).fetchall()
-    return {r["collector"]: r for r in rows}
+    return {r["collector"]: dict(r, status="failed") if _refused(conn, r) else r for r in rows}
+
+
+# Sources that finish their run, and say why in a status record, when Microsoft refuses all of what they read.
+_STATUS_OF = {
+    "site_permissions": "permissions_status",
+    "shared_files": "scan_status",
+    "sharepoint_storage": "storage_status",
+}
+
+
+def _refused(conn, run) -> bool:
+    """Whether a run finished without reading anything because Microsoft refused all of it, though the client has
+    approved the permission. Its report has nothing to show, so the client's health counts it as failed. A
+    permission still to be approved, or a licence the client doesn't have, isn't a failure."""
+    kind = _STATUS_OF.get(run["collector"])
+    if kind is None or run["status"] != "partial":
+        return False
+    return any(
+        s.get("available") is False and s.get("reason") in ("denied", "unreadable")
+        for s in store.run_objects(conn, run["id"], kind)
+    )
 
 
 def connection_result(conn, tenant_id: int) -> dict | None:

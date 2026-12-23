@@ -71,6 +71,42 @@ def test_sort_and_hidden_columns():
     assert out.filtered == ["Other: 1 of 1 rows, 2 columns hidden."]
 
 
+def test_moved_columns_hold_on_the_page_in_downloads_and_as_the_report_changes():
+    report = sample()
+    out = views.apply(report, views.View.parse("order=people:last-sign-in.name&sort=people/size:desc"))
+    # Named columns first; the rest follow their usual neighbours. The rows and their sort move with them.
+    assert out.sections[0].columns == ["Last sign-in", "Size", "Name", "Roles"]
+    assert out.sections[0].rows[0][:3] == ["Never", "10.0 GB", "Cara"] and out.sections[0].flags[0] == "medium"
+    assert out.sections[1].columns == ["Setting", "Value"] and out.filtered == []
+    # An order naming a column the report no longer has, or saved before a new one, still opens.
+    old = views.View.parse("order=people:gone.size.name.roles&order=people2:x&order=../x:name")
+    assert views.apply(report, old).sections[0].columns == ["Size", "Name", "Roles", "Last sign-in"]
+    assert views.View.parse(old.query()).params() == old.params() and views.View.parse("order=people:name")
+
+    tv = views.table_view(report, 0, views.View.parse("order=people:name.size&hide=people/roles"), "/x")
+    # The menu lists every column in the table's order, and a move steps over the hidden one.
+    assert [c.name for c in tv.columns] == ["Name", "Roles", "Last sign-in", "Size"] and not tv.default_order_href
+    tv = views.table_view(report, 0, views.View.parse("hide=people/roles"), "/x")
+    seen = {c.name: c for c in tv.columns}
+    assert not seen["Name"].earlier_href and not seen["Size"].later_href and not seen["Roles"].later_href
+    moved = views.View.parse(seen["Last sign-in"].earlier_href.partition("?")[2].partition("#")[0])
+    after = views.table_view(report, 0, moved, "/x")
+    assert [c.name for c in after.visible] == ["Last sign-in", "Name", "Size"]
+    assert [cells[0] for cells, _ in after.rows][:2] == ["2026-09-30", "2026-01-02"]
+    assert after.default_order_href == "/x?hide=people%2Froles#t-people" and after.chosen
+    # Moving it back leaves no order behind, so the view is the one there was before.
+    back = {c.name: c for c in after.columns}["Last sign-in"].later_href
+    assert back == "/x?hide=people%2Froles#t-people"
+
+
+def test_showing_the_rows_to_review_keeps_the_rest_of_the_view():
+    report = sample()
+    view = views.View.parse("x=people/roles:&top=people:10&omit=other&order=people:size&sort=people/name:asc")
+    tv = views.table_view(report, 0, view, "")
+    kept = views.View.parse(tv.flagged_href.partition("?")[2].partition("#")[0])
+    assert kept.filters.pop(("people", "flag")) and kept.params() == view.params()
+
+
 def test_changes_sort_as_numbers_and_names_without_accents_or_case():
     report = DataReport("x", "Sample", "", {"name": "T"}, NOW)
     sites = Section("Sites", ["Site", "30-day change", "Share"])

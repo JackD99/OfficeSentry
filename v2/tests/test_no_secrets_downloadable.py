@@ -22,8 +22,21 @@ import pytest
 from cryptography import x509
 from flask import Response
 
-from officesentry import alerts, autotask, cert_lifecycle, logs, sso, store, system_health, totp
+from officesentry import (
+    alerts,
+    autotask,
+    cert_lifecycle,
+    logs,
+    secret_tokens,
+    share_links,
+    sso,
+    store,
+    system_health,
+    tenant_keys,
+    totp,
+)
 from officesentry.certs import generate_certificate
+from officesentry.crypto import Vault
 from officesentry.db import utcnow
 from tests.conftest import PASSWORD, PASSWORD_HASH, login, make_user
 from tests.test_isolation_walk import (  # noqa: F401  (fixtures)
@@ -67,7 +80,8 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
     secrets: dict[str, str | bytes] = {}
 
     connection = store.get_connection(db, ids["connection_id"])
-    secrets |= _key("app connection key", vault.decrypt(connection["key_enc"]))
+    ids["app_key"] = vault.decrypt(connection["key_enc"])
+    secrets |= _key("app connection key", ids["app_key"])
     secrets |= _key("app connection's next key", cert_lifecycle.start(db, vault, ids["connection_id"], "x").key_pem)
     # The audit log add-on's own app (the walk's world switches the add-on on).
     [addon_app] = db.execute("SELECT * FROM app_connections WHERE kind = ?", (store.AUDIT,)).fetchall()
@@ -176,6 +190,17 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         "the encryption key": cfg.encryption_keys[0],
     }
 
+    # A link for an auditor to A's evidence, made by someone else.
+    user = db.execute("SELECT * FROM users WHERE id = ?", (other,)).fetchone()
+    _, ends = share_links.check(db, alpha, "Planted auditor", 7)
+    _, link = share_links.create(db, user, alpha, "cyber-essentials", "CE", "Planted auditor", ends, "<p>Pack</p>", {})
+    secrets |= {"an auditor's link": link, "an auditor's link's hash": secret_tokens.digest(link)}
+
+    # The worker's own key, and the certificate keys sealed to it, as they are once the worker has started.
+    worker_keys = tenant_keys.TenantKeys([tenant_keys.new_key()])
+    assert tenant_keys.reseal(db, Vault(cfg.encryption_keys, worker_keys)) == 4
+    secrets["the worker's own key"] = worker_keys.stored()[0]
+
     # Every encrypted value as stored.
     for table, column in (
         ("app_connections", "key_enc"),
@@ -252,7 +277,7 @@ def test_the_crawl_sees_the_planted_settings(client, db, vault, planted):
     """The search finds a key wherever one is, and the pages that would show a secret open with the setting
     around it, so the crawl isn't vacuous."""
     _, _, ids, secrets = planted
-    pem = vault.decrypt(store.get_connection(db, ids["connection_id"])["key_enc"])
+    pem = ids["app_key"]
     der = base64.b64decode("".join(pem.strip().splitlines()[1:-1]))
     assert _found(Response(pem), secrets) == ["app connection key (PEM) in body"]
     assert _found(Response(der), secrets) == ["app connection key (DER) in body"]

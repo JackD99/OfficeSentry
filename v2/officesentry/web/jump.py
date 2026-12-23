@@ -217,6 +217,7 @@ PAGES: tuple[Page, ...] = (
     Page("tenant_admin.clients", "Client settings", "connection health onboarding paused add new client", "Clients"),
     Page("onboarding.index", "Onboarding", "consent pack tracker import csv approval", "Clients"),
     Page("client_portal.settings", "Client portal", "client pages reports replies", "Clients"),
+    Page("share.settings", "Auditor links", "share evidence pack insurer link expiry revoke", "Clients"),
     Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
     Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
     Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),

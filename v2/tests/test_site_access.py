@@ -250,7 +250,7 @@ def test_without_sharepoints_own_api_it_says_what_it_cant_count(db, two_tenants)
     tiles = {t.label: t for t in report.tiles}
     assert tiles["Sites with no owner"].value == 0 and tiles["Sites"].foot == "Owners unknown for 1 site"
     assert tiles["Open to everyone in the organisation"].value == 1
-    assert tiles["Open to everyone in the organisation"].foot == "Not known for 1 site yet"
+    assert tiles["Open to everyone in the organisation"].foot == "Not known for 1 site"
     every = {str(r[0]): list(map(str, r[2:8])) for r in _section(report, "Who can access each site").rows}
     assert every["Finance"][4] == "Unknown" and every["Old Projects"][4] == "Yes"
     assert every["Old Projects"][0] == "Bob (disabled)"

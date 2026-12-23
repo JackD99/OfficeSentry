@@ -70,6 +70,9 @@ class Control:
     requirement: str  # what the scheme asks for, paraphrased
     rules: tuple[str, ...] = ()  # checks whose results decide the verdict
     topic: str = ""  # evidence_answers topic: its text is what to paste, and it decides the verdict without rules
+    # Checks that decide the verdict too, but only for a client whose licences let them run. Without the licence
+    # they're left out, so a client isn't marked down (or "Not collected") for a feature it doesn't own.
+    licensed: tuple[str, ...] = ()
     support: tuple[str, ...] = ()  # checks shown as supporting evidence that don't decide the verdict
     scope: str = ""  # what Microsoft 365 can and can't show for this control
     report: str = ""  # detail report (data_reports key) with the rows behind the verdict
@@ -78,6 +81,19 @@ class Control:
     autofail: bool = False  # the scheme fails outright on this control
     strict: bool | None = None  # any gap is a Fail; None follows the scheme
     figures: Callable | None = None  # (Context) -> [(label, value)], the exact numbers to quote
+
+
+# Staff training, as every scheme asks about it. Even a strict scheme doesn't fail it on a gap in the simulations:
+# the client may well train people elsewhere too.
+TRAINING = {
+    "topic": "training",
+    "report": "phishing-training",
+    "strict": False,
+    "scope": "Judged only where the client runs phishing simulations and training in Microsoft Defender. Otherwise, "
+    "answer from the training provider's records.",
+    "fix": "Run a phishing simulation for everyone at least every quarter, and follow up training people haven't "
+    "finished.",
+}
 
 
 @dataclass(frozen=True)
@@ -148,7 +164,7 @@ def register(scheme: Scheme) -> Scheme:
     if len(keys) != len(set(keys)):
         raise ValueError(f"scheme {scheme.key!r} repeats a control key")
     for c in scheme.controls:
-        unknown = sorted(set(c.rules + c.support) - RULE_KEYS)
+        unknown = sorted(set(c.rules + c.licensed + c.support) - RULE_KEYS)
         if unknown:
             raise ValueError(f"scheme {scheme.key!r} control {c.key!r} names unknown checks: {', '.join(unknown)}")
         if c.topic and c.topic not in evidence_answers.KEYS:
@@ -349,6 +365,7 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
     answer = ctx.answers.get(c.topic) if c.topic else None
     out = ControlResult(c, MANUAL, answer=answer)
     results = [ctx.results[k] for k in c.rules if k in ctx.results]
+    results += [r for k in c.licensed if (r := ctx.results.get(k)) is not None and r.status != "unavailable"]
     ran = [r for r in results if r.status != "unavailable"]
     if c.rules:
         for r in results:

@@ -17,7 +17,7 @@ from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
 from ..usage import owner_label
-from .charts import line_chart
+from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 
@@ -151,24 +151,40 @@ def storage_points(snap: TenantSnapshot, area: str) -> list[tuple[date, float]]:
 def storage_chart(
     points: list[tuple[date, float]], label: str, now: datetime | None = None, quota: float | None = None
 ) -> str:
-    """Storage over time. With ``now``, the line carries on dashed at the last ``GROWTH_DAYS`` days' rate (to
-    when it reaches ``quota``, at most a year ahead, or three months without a quota), and the quota is a line."""
+    """Storage over time. With ``now``, there is a second view beside the history, where the line carries on dashed
+    at the last ``GROWTH_DAYS`` days' rate (to when it reaches ``quota``, at most a year ahead, or three months
+    without a quota). The history has the whole width to itself, or a year of forecast squeezes its days
+    together; it shows the quota once half of it is used, since a far-off limit flattens the line."""
     if len(points) < 2:
         return ""
     ahead = forecast(points, now, quota) if now else []
-    top = max([v for _, v in points] + [v for _, v in ahead] + ([quota] if quota else []))
+    near = quota if quota and points[-1][1] >= quota / 2 else None
+    if not ahead:
+        return _storage_line(points, label, quota=quota if now else None)
+    history = _storage_line(points, label, quota=near)
+    both = _storage_line(points, f"{label}, with a forecast", ahead, quota)
+    return chart_views([("history", "History", history), ("forecast", "With forecast", both)], label=label)
+
+
+def _storage_line(
+    points: list[tuple[date, float]],
+    label: str,
+    ahead: list[tuple[date, float]] | None = None,
+    quota: float | None = None,
+) -> str:
+    """One storage chart, its axis in the unit its largest value reads best in and each value in its own."""
+    top = max([v for _, v in [*points, *(ahead or [])]] + ([quota] if quota else []))
     unit, div = next(
         ((u, d) for u, d in ((" TB", 1024**4), (" GB", 1024**3), (" MB", 1024**2)) if top >= d), (" MB", 1024**2)
     )
-    digits = 2 if top / div < 10 else 1
-    scaled = [(d, round(v / div, digits)) for d, v in points]
     return line_chart(
-        scaled,
+        [(d, v / div) for d, v in points],
         label=label,
         unit=unit,
         y_max=nice_max(top / div),
-        forecast=[(d, round(v / div, digits)) for d, v in ahead],
-        limit=(round(quota / div, digits), "Storage limit") if quota else None,
+        forecast=[(d, v / div) for d, v in ahead or []],
+        limit=(quota / div, "Storage limit") if quota else None,
+        show=lambda v: size(v * div),
     )
 
 

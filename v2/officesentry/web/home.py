@@ -366,23 +366,25 @@ def clients():
     for r in data.rows:
         if not can("projects.view", r.tenant["id"]):
             r.projects, r.proposed, r.note = 0, 0, "You can't see this client's projects."
+    # The tiles open Coming up on the subscriptions they count: this window, and these clients when it's a group.
+    coming = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
+
+    def due(window: str, counted) -> str:
+        filters = {upcoming.WHEN: window, "Type": list(home.RENEWAL_TYPES)}
+        if g.group_scope.group:
+            filters["Client"] = [r.tenant["name"] for r in data.rows if counted(r)]
+        return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
+
     return render_template(
         "home_clients.html",
+        renewals_href=due(upcoming.DAYS_30, lambda r: r.renewals),
+        lapsing_href=due(upcoming.NOW, lambda r: r.lapsings),
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency)),
         states=month_end.STATES,
-        renewals_link=_renewals_link(),
         get_started=get_started(),
-    )
-
-
-def _renewals_link() -> str:
-    """Coming up, showing only what Accounts counts as a renewal in the next 30 days."""
-    rows = Rows(upcoming.TABLE, {upcoming.WHEN: [upcoming.NOW, upcoming.DAYS_30], "Type": list(home.RENEWAL_TYPES)})
-    return views.rows_link(
-        upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0)), rows, url_for("upcoming.index")
     )
 
 

@@ -9,25 +9,31 @@ So the most a compromised portal can do is ask for a newer, genuine, signed rele
 Installing release X.Y.Z, each step shown on the Updates page:
 
 1. **check**: X.Y.Z is a published GitHub release of this repository, newer than the one running, with the
-   same major version, its tag is on a commit in main's history, its ``docker-compose.yml`` and ``Caddyfile``
-   are the ones in the install's folder
-   (the button only changes the image), and there's room for the copy of the database an upgrade makes first.
+   same major version, its tag is on a commit in main's history, and there's room for the copy of the
+   database an upgrade makes first.
 2. **verify**: the image digest GHCR gives for the tag has build provenance signed by this repository's own
    release workflow, naming the commit the release tag points at (cosign, as a helper container pinned by
    digest, so the image gains no tools).
-3. **download**: pull that digest. Docker checks every layer against it.
+3. **download**: pull that digest. Docker checks every layer against it. The image carries the release's
+   ``docker-compose.yml`` and ``Caddyfile``: ones that changed are installed too, but only over a copy that
+   is exactly the one the running release came with (``server_files``). A file edited on the server, or kept
+   from an earlier release, is left to a hand update. With a new compose file, also pull the new pinned
+   image of any other service that runs here (Caddy), so nothing is downloaded once it's down.
 4. **switch**: the ``OFFICESENTRY_VERSION`` line in ``.env`` becomes ``X.Y.Z@<digest>`` (the file as it was
-   is kept as ``.env.before-update``), then ``docker compose up -d web worker`` in a pinned Docker CLI helper:
-   the manual update's own steps. The portal is down until the new one passes its health check; when the
-   database changes it first copies it to ``backups/pre-upgrade-*`` (``db.migrate``), as it always does.
-5. **health**: the portal and the worker report healthy on exactly the pulled image.
+   is kept as ``.env.before-update``), the new files replace the old (kept as ``<file>.before-update``), then
+   ``docker compose up -d web worker`` in a pinned Docker CLI helper, and Caddy is recreated or restarted when
+   its settings or its file changed: the manual update's own steps. The portal is down until the new one
+   passes its health check; when the database changes it first copies it to ``backups/pre-upgrade-*``
+   (``db.migrate``), as it always does.
+5. **health**: the portal and the worker report healthy on exactly the pulled image (and Caddy runs, when
+   its settings changed).
 6. **finish**: the updater restarts itself on the new version.
 
-When 4 or 5 fails it goes back by itself: stop both, put ``.env`` back, restore the pre-upgrade copy with
-the old version's ``restore`` command when the database was upgraded, start the old version and wait for
-it to be healthy. An update cut off part way (the server restarted) is finished or rolled back the same way
-when the updater starts again. Nothing here runs unless an admin asked, and a request older than ten
-minutes is refused rather than acted on late.
+When 4 or 5 fails it goes back by itself: stop both, put ``.env`` and the files back, restore the
+pre-upgrade copy with the old version's ``restore`` command when the database was upgraded, start the old
+version (and Caddy as it was) and wait for it to be healthy. An update cut off part way (the server
+restarted) is finished or rolled back the same way when the updater starts again. Nothing here runs
+unless an admin asked, and a request older than ten minutes is refused rather than acted on late.
 """
 
 from __future__ import annotations
@@ -42,7 +48,7 @@ import signal
 import socket
 import sqlite3
 import time
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -79,11 +85,18 @@ INDEX_TYPES = (
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.docker.distribution.manifest.list.v2+json",
 )
-# The files a release comes with besides the image (release.yml attaches them), where the repository keeps
-# them. The button only changes the image, so it only installs a release whose files are the ones here.
-RELEASE_FILES = {"docker-compose.yml": "v2/docker-compose.yml", "Caddyfile": "v2/Caddyfile"}
+COMPOSE_FILE = "docker-compose.yml"
+CADDYFILE = "Caddyfile"
+# The files a release comes with besides the image (release.yml attaches them). Its image carries them too
+# (the Dockerfile's RELEASE_DIR), so the signature on the image covers them. The updater installs a release's
+# new ones only over the copies the running release came with.
+RELEASE_FILES = (COMPOSE_FILE, CADDYFILE)
+RELEASE_DIR = Path("/app/release")
+MAX_FILE_BYTES = 256 * 1024
 # release.yml writes the release into the compose file's default version, so that alone isn't a change.
 DEFAULT_VERSION = re.compile(r"\$\{OFFICESENTRY_VERSION:-[^}]*\}")
+# An image a compose file pins by digest (Caddy's, restic's), on an ``image:`` line of its own.
+PINNED_IMAGE = re.compile(r"^\s*image:\s*[\"']?([^\s\"'$]+@sha256:[0-9a-f]{64})[\"']?\s*$", re.MULTILINE)
 PROXY_VARIABLES = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY")
 LABEL = "com.docker.compose."
 VERSION_LABEL = "org.opencontainers.image.version"
@@ -100,6 +113,7 @@ COMPOSE_TIMEOUT = 20 * 60  # the portal's health check allows 15 minutes for a d
 STOP_TIMEOUT = 5 * 60  # the worker gets 2 minutes to finish a collection
 VERIFY_TIMEOUT = 5 * 60
 PULL_TIMEOUT = 30 * 60
+FILES_TIMEOUT = 60
 HEALTHY_WITHIN = timedelta(minutes=6)  # once compose is done: the worker's first health check is a minute in
 SETTLE = timedelta(seconds=30)  # a container without a health check counts as healthy once up this long
 SELF_RESTART_WAIT = timedelta(minutes=2)
@@ -113,7 +127,7 @@ STEPS = (
     ("health", "Check it's working"),
     ("finish", "Restart the updater"),
 )
-NAMES = {"web": "portal", "worker": "worker"}
+NAMES = {"web": "the portal", "worker": "the worker", "caddy": "Caddy"}
 
 
 class Refused(Exception):
@@ -250,29 +264,54 @@ def rewrite(path: Path, data: bytes) -> None:
         os.fsync(f.fileno())
 
 
-def keep_copy(path: Path) -> Path:
-    """``.env.before-update``: the file as it was, with its owner and permissions. It replaces the last
-    update's copy in one step, so there's always a whole copy."""
-    copy = path.with_name(path.name + ENV_KEPT)
-    st = os.stat(path, follow_symlinks=False)
+def _write_like(path: Path, data: bytes, original: Path) -> None:
+    """Put ``data`` at ``path`` in one step (a temporary file beside it, then a rename), with ``original``'s
+    owner and permissions: there's always a whole file there, the old or the new."""
+    st = os.stat(original, follow_symlinks=False)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | updates.NOFOLLOW, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
-            f.write(path.read_bytes())
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         try:
             os.chown(tmp, st.st_uid, st.st_gid)
-        except OSError:  # not root (tests): the copy is ours, like the file
+        except OSError:  # not root (tests): the file is ours, like the original
             pass
         os.chmod(tmp, st.st_mode & 0o777)
-        os.replace(tmp, copy)
+        os.replace(tmp, path)
+        _sync_folder(path.parent)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _sync_folder(folder: Path) -> None:
+    """Put a rename in ``folder`` on the disk, so a power cut can't bring back an older update's kept copy."""
+    if os.name == "nt":  # tests only: Windows can't open a folder
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def keep_copy(path: Path) -> Path:
+    """``<file>.before-update``: the file as it was, with its owner and permissions. It replaces the last
+    update's copy in one step, so there's always a whole copy."""
+    copy = path.with_name(path.name + ENV_KEPT)
+    _write_like(copy, path.read_bytes(), path)
     return copy
+
+
+def install_file(path: Path, data: bytes) -> None:
+    """Replace a release file whole. Never through a link: only a plain file is replaced."""
+    if path.is_symlink() or not path.is_file():
+        raise OSError(f"{path.name} isn't a plain file")
+    _write_like(path, data, path)
 
 
 # -- The release ---------------------------------------------------------------------------------------------
@@ -348,17 +387,6 @@ class GitHub:
             raise Refused(f"GitHub answered {code} when asked whether {commit[:7]} is on main; try again later.")
         return data.get("status") in ("behind", "identical")  # main is the base: the commit is behind it
 
-    def file(self, path: str, commit: str) -> bytes | None:
-        """A file of the repository as it is at ``commit``, or None when there's none."""
-        response = self._get(
-            f"{GITHUB_API}/contents/{path}", {"Accept": "application/vnd.github.raw+json"}, params={"ref": commit}
-        )
-        if response.status_code == 404:
-            return None
-        if response.status_code != 200:
-            raise Refused(f"GitHub answered {response.status_code} when asked for {path}; try again later.")
-        return response.content
-
     def digest(self, version: Version) -> str:
         """The digest of the multi-platform image GHCR holds under the release's tag, worked out from the
         manifest itself rather than taken on trust."""
@@ -391,6 +419,65 @@ def comparable(data: bytes) -> str:
     """A compose file or Caddyfile as it's compared: line endings and the default version don't count."""
     text = data.decode("utf-8", "replace").replace("\r\n", "\n")
     return DEFAULT_VERSION.sub("${OFFICESENTRY_VERSION}", text).strip()
+
+
+def fingerprint(data: bytes) -> str:
+    """The hash a file is compared by (of ``comparable``), shortened for the record of the update."""
+    return hashlib.sha256(comparable(data).encode("utf-8")).hexdigest()[:12]
+
+
+def release_files(folder: Path = RELEASE_DIR) -> str:
+    """The files this release came with, as the one line of JSON ``read_release_files`` takes apart. The
+    ``release-files`` command prints it inside an image, for the updater."""
+    files = {n: b64encode((folder / n).read_bytes()).decode() for n in RELEASE_FILES if (folder / n).is_file()}
+    return json.dumps({"format": 1, "files": files})
+
+
+def read_release_files(output: str) -> dict[str, bytes]:
+    """What ``release-files`` printed in an image: file name to content, only the names expected here."""
+    for line in reversed(output.splitlines()):
+        if not line.strip().startswith("{"):
+            continue
+        try:
+            files = json.loads(line)["files"]
+            found = {n: b64decode(files[n], validate=True) for n in RELEASE_FILES if n in files}
+        except (ValueError, KeyError, TypeError):
+            continue
+        return {n: data for n, data in found.items() if 0 < len(data) <= MAX_FILE_BYTES}
+    return {}
+
+
+def release_copy(name: str, data: bytes, version: Version) -> bytes:
+    """A file as the release attaches it: release.yml writes the release into the compose file's default
+    version, so the server ends up with the same file as someone who downloaded it."""
+    if name != COMPOSE_FILE:
+        return data
+    text = data.decode("utf-8")
+    return DEFAULT_VERSION.sub(lambda _m: "${OFFICESENTRY_VERSION:-" + str(version) + "}", text).encode("utf-8")
+
+
+def pinned_images(text: str) -> list[str]:
+    """The images a compose file pins by digest (``caddy:2@sha256:...``)."""
+    return PINNED_IMAGE.findall(text)
+
+
+def repository(ref: str) -> str:
+    """An image reference without its tag and digest (``caddy:2@sha256:...`` is ``caddy``)."""
+    name = ref.split("@", 1)[0]
+    head, _, last = name.rpartition("/")
+    last = last.split(":", 1)[0]
+    name = f"{head}/{last}" if head else last
+    return name.removeprefix("docker.io/").removeprefix("library/")
+
+
+@dataclass
+class FileChange:
+    """A file the release brings that replaces the server's copy."""
+
+    name: str  # in the install's folder
+    data: bytes  # as the release attaches it
+    old: str  # fingerprints, for the record
+    new: str
 
 
 def provenance(output: str) -> list[dict]:
@@ -483,6 +570,10 @@ def sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?")) else f"{text}."
 
 
+def sentence_case(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def _stamp(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -517,6 +608,7 @@ class Updater:
         self.install: Install | None = None
         self.last_seen: datetime | None = None
         self.handled: set[str] = set()
+        self.changes: list[FileChange] = []  # the files the update under way installs
 
     # -- The status file -----------------------------------------------------------------------------------------
 
@@ -649,6 +741,7 @@ class Updater:
     # -- One update ----------------------------------------------------------------------------------------------
 
     def handle(self, request: updates.Request) -> None:
+        self.changes = []
         self.job = Job(
             id=request.id,
             target=request.version[:20],
@@ -706,7 +799,6 @@ class Updater:
                 f"The v{target} tag points at a commit that isn't on main, so it isn't a release made the usual way. "
                 "Nothing was installed."
             )
-        self.same_files(install, target, commit)
         self.room()
         self.end("check", f"Release {target}, published {str(release.get('published_at') or '')[:10]}")
 
@@ -730,31 +822,92 @@ class Updater:
             except DockerError:
                 pass
             self.docker.ensure(COMPOSE_IMAGE)  # to switch, and to go back
+            self.changes = self.server_files(install, current, target, image["Id"])
+            self.job.files = ",".join(c.name for c in self.changes)
+            for ref in self.service_images(install):
+                self.docker.ensure(ref, timeout=PULL_TIMEOUT)
         except DockerError as exc:
             raise Refused(f"Docker couldn't download {target}: {exc}") from exc
         self.job.image, self.job.previous_image = image["Id"], install.image_id
-        self.end("download", f"Downloaded {target}")
+        brings = f", with a new {' and '.join(self.files())}" if self.changes else ""
+        self.end("download", f"Downloaded {target}{brings}")
         return checked, install
 
-    def same_files(self, install: Install, target: Version, commit: str) -> None:
-        """Refuse a release whose docker-compose.yml or Caddyfile isn't the one in the install's folder: a new
-        start-up allowance, volume or Caddy setting only arrives with the file, which the button doesn't
-        install, and Caddy is only recreated when they change. The Caddyfile only counts where Caddy runs
-        (not behind a reverse proxy of the server's own)."""
-        changed = []
-        for name, path in RELEASE_FILES.items():
-            mine = self.project_dir / name
-            if name == "Caddyfile" and not service(self.docker, install.project, "caddy"):
-                continue
-            theirs = self.github.file(path, commit)
-            if theirs is None or not mine.is_file() or comparable(mine.read_bytes()) != comparable(theirs):
-                changed.append(name)
-        if changed:
+    def image_files(self, image_id: str) -> dict[str, bytes]:
+        """The release files inside an image, read by running its ``release-files`` command with no network,
+        no powers and nothing mounted. {} for an image from before it carried them."""
+        result = self.docker.run(
+            image_id,
+            ["python", "-m", "officesentry", "release-files"],
+            network="none",
+            read_only=True,
+            cap_drop=["ALL"],
+            labels={"officesentry.updater": "files"},
+            timeout=FILES_TIMEOUT,
+        )
+        return read_release_files(result.output) if result.code == 0 else {}
+
+    def server_files(self, install: Install, current: Version, target: Version, image_id: str) -> list[FileChange]:
+        """The release's docker-compose.yml and Caddyfile that differ from the install's, to install with it.
+        They're read from its verified image (``image_id``), and the ones to compare with from the running one.
+
+        A file the release changes only replaces the server's copy when that copy is exactly the one the
+        running release came with (compared as ``comparable`` text, so line endings and the default version
+        don't count): one edited on the server, or kept from an earlier release, is the admin's, so the
+        release is refused with the hand steps. A file the release doesn't change stays as it is, edited or
+        not. The Caddyfile only counts where Caddy runs (not behind a reverse proxy of the server's own):
+        elsewhere an edited one is left alone, and an unedited one is still kept in step."""
+        caddy = service(self.docker, install.project, "caddy") is not None
+        new = self.image_files(image_id)
+        if set(new) != set(RELEASE_FILES):
             raise Refused(
-                f"{target} comes with a {' and '.join(changed)} that {'aren' if len(changed) > 1 else 'isn'}'t the "
-                "same as yours, and the Update button only changes the image. Update by hand this time, with the "
-                'files attached to the release (DEPLOY.md, "Updating").'
+                f"The files {target} comes with couldn't be read from its image. Update by hand this time (DEPLOY.md, "
+                '"Updating").'
             )
+        mine = {name: self._read(name) for name in RELEASE_FILES}
+        differ = [n for n in RELEASE_FILES if mine[n] is None or comparable(mine[n]) != comparable(new[n])]
+        old = self.image_files(install.image_id) if differ else {}
+        changes, kept = [], []
+        for name in differ:
+            if name in old and comparable(new[name]) == comparable(old[name]):
+                continue  # the release doesn't change it: the server's copy, edits and all, is kept
+            if mine[name] is not None and name in old and comparable(mine[name]) == comparable(old[name]):
+                data = release_copy(name, new[name], target)
+                changes.append(FileChange(name, data, fingerprint(mine[name]), fingerprint(new[name])))
+            elif name != CADDYFILE or caddy:
+                kept.append(name)
+        if kept:
+            many = len(kept) > 1
+            raise Refused(
+                f"{target} changes {' and '.join(kept)}, and the {'ones' if many else 'one'} on this server "
+                f"{'aren' if many else 'isn'}'t the {'ones' if many else 'one'} {current} came with (changed here, "
+                f"or kept from an earlier release), so the Update button won't replace {'them' if many else 'it'}. "
+                'Update by hand this time, with the files attached to the release (DEPLOY.md, "Updating"), and '
+                "keep changes of your own in docker-compose.override.yml."
+            )
+        return changes
+
+    def _read(self, name: str) -> bytes | None:
+        """The install's copy of a file, or None when it isn't a plain file the updater may write in place."""
+        path = self.project_dir / name
+        if path.is_symlink() or not path.is_file():
+            return None
+        return path.read_bytes()
+
+    def service_images(self, install: Install) -> list[str]:
+        """The pinned images a new compose file names for the services that run here besides Office Sentry's
+        own (Caddy): it starts them with ``--pull never``, so any not here yet are downloaded before any downtime.
+        A service that doesn't run here (restic's, run by deploy/jobs.sh) gets its image when it's next run."""
+        compose = next((c for c in self.changes if c.name == COMPOSE_FILE), None)
+        if compose is None:
+            return []
+        used = set()
+        for found in self.docker.containers({f"{LABEL}project": install.project, f"{LABEL}oneoff": "False"}):
+            c = self.docker.container(found["Id"]) or {}
+            name = (c.get("Config", {}).get("Labels") or {}).get(f"{LABEL}service")
+            if name not in ("web", "worker", "updater"):
+                used.add(repository(str(c.get("Config", {}).get("Image") or "")))
+        return [ref for ref in pinned_images(compose.data.decode("utf-8")) if repository(ref) in used]
 
     def room(self) -> None:
         """Refuse, before any downtime, when there's no room for the copy of the database an upgrade makes first
@@ -828,20 +981,28 @@ class Updater:
 
     def switch(self, install: Install, checked: Checked) -> None:
         """Steps 4 to 6, going back by itself when 4 or 5 fails."""
+        self.unchanged()
         schema = database_version(self.data_dir / DATABASE)
         self.job.schema = "" if schema is None else str(schema)
-        # Before the step starts, so going back always finds this update's copy.
+        # Before the step starts, so going back always finds this update's copies.
         text = install.env_path.read_bytes().decode("utf-8")
         keep_copy(install.env_path)
+        files = self.files()
+        for name in files:
+            keep_copy(self.project_dir / name)
         self.begin("switch", "Restarting the portal and the worker. The portal is unavailable until it's back.")
         try:
             rewrite(install.env_path, set_version(text, checked.pin).encode("utf-8"))
+            for change in self.changes:
+                install_file(self.project_dir / change.name, change.data)
+                log.info("Installed %s %s (was %s)", change.name, change.new, change.old)
             result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
             if result.code != 0:
                 raise Broken(f"{checked.version} didn't start: {last_line(result.output)}")
-            self.end("switch", f"Started {checked.version}")
+            self.start_caddy(install, files)
+            self.end("switch", f"Started {checked.version}" + (f" with its new {' and '.join(files)}" if files else ""))
             self.begin("health", "Waiting for the portal and the worker to report healthy…")
-            self.wait_healthy(install, self.job.image)
+            self.wait_healthy(install, self.job.image, also=self.caddy(install, files))
             self.end("health", f"The portal and the worker are healthy on {checked.version}")
         except Exception as exc:
             reason = str(exc) if isinstance(exc, Broken) else f"Something unexpected went wrong: {exc}"
@@ -851,30 +1012,70 @@ class Updater:
         self.job.finished_at = _stamp(self.clock())
         self.restart_self(install)
 
-    def wait_healthy(self, install: Install, image_id: str) -> None:
+    def unchanged(self) -> None:
+        """The files the update replaces are still what was compared. The downloads since can take minutes, long
+        enough for someone to edit one, and an edited file is never replaced."""
+        edited = []
+        for change in self.changes:
+            mine = self._read(change.name)
+            if mine is None or fingerprint(mine) != change.old:
+                edited.append(change.name)
+        if edited:
+            names = " and ".join(edited)
+            raise Refused(
+                f"{names} on this server changed while the update was downloading, so nothing was installed. If you "
+                "meant to change it, update by hand this time, with the files attached to the release (DEPLOY.md, "
+                '"Updating"), and keep changes of your own in docker-compose.override.yml.'
+            )
+
+    def files(self) -> list[str]:
+        """The files the update under way installs (from the job, so also after a restart part way)."""
+        return [name for name in (self.job.files or "").split(",") if name in RELEASE_FILES]
+
+    def caddy(self, install: Install, files: list[str]) -> tuple[str, ...]:
+        """("caddy",) when Caddy runs here and the update changes what it runs, else ()."""
+        return ("caddy",) if files and service(self.docker, install.project, "caddy") else ()
+
+    def start_caddy(self, install: Install, files: list[str]) -> None:
+        """Caddy, when it runs here and the update changes what it runs: recreated when its settings in
+        docker-compose.yml changed (compose leaves it alone otherwise), and restarted to read a new Caddyfile,
+        which it only reads when it starts."""
+        if not self.caddy(install, files):
+            return
+        result = self.compose(install, ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "caddy"])
+        if result.code == 0 and CADDYFILE in files:
+            result = self.compose(install, ["restart", "caddy"])
+        if result.code != 0:
+            raise Broken(f"Caddy didn't start: {last_line(result.output)}")
+
+    def wait_healthy(self, install: Install, image_id: str, also: tuple[str, ...] = ()) -> None:
+        """The portal and the worker healthy on ``image_id``, and the services in ``also`` (Caddy) healthy on
+        whatever they run."""
         deadline = self.clock() + HEALTHY_WITHIN
         while True:
             states = {}
-            for name in ("web", "worker"):
+            for name in ("web", "worker", *also):
                 c = service(self.docker, install.project, name)
                 if not c:
-                    raise Broken(f"The {NAMES[name]}'s container is missing.")
-                if c.get("Image") != image_id:
-                    raise Broken(f"The {NAMES[name]} isn't running the image it should.")
+                    raise Broken(f"{sentence_case(NAMES[name])}'s container is missing.")
+                if name in ("web", "worker") and c.get("Image") != image_id:
+                    raise Broken(f"{sentence_case(NAMES[name])} isn't running the image it should.")
                 states[name] = health(c, self.clock())
             bad = [NAMES[n] for n, s in states.items() if s == "unhealthy"]
             if bad:
-                raise Broken(f"The {' and the '.join(bad)} reported unhealthy.")
+                raise Broken(f"{sentence_case(' and '.join(bad))} reported unhealthy.")
             if all(s == "healthy" for s in states.values()):
                 return
             if self.clock() >= deadline:
-                slow = " and the ".join(NAMES[n] for n, s in states.items() if s != "healthy")
-                raise Broken(f"The {slow} didn't report healthy within {HEALTHY_WITHIN.seconds // 60} minutes.")
+                slow = " and ".join(NAMES[n] for n, s in states.items() if s != "healthy")
+                raise Broken(
+                    f"{sentence_case(slow)} didn't report healthy within {HEALTHY_WITHIN.seconds // 60} minutes."
+                )
             self.sleep(5)
 
     def rollback(self, install: Install, reason: str) -> None:
-        """Back to the version before: stop both, put .env back, put the database back if it was upgraded,
-        start the old version and wait for it to be healthy."""
+        """Back to the version before: stop both, put .env and the files back, put the database back if it was
+        upgraded, start the old version (and Caddy as it was) and wait for it to be healthy."""
         before = self.job.current or "the version before"
         log.warning("The update to %s failed (%s); going back to %s", self.job.target, reason, before)
         for s in self.job.steps:
@@ -893,6 +1094,9 @@ class Updater:
                 raise Broken(f"the new version wouldn't stop ({last_line(stopped.output)})")
             kept = install.env_path.with_name(install.env_path.name + ENV_KEPT)
             rewrite(install.env_path, kept.read_bytes())
+            files = self.files()
+            for name in files:
+                install_file(self.project_dir / name, (self.project_dir / (name + ENV_KEPT)).read_bytes())
             schema = int(self.job.schema) if self.job.schema.isdigit() else None
             now_schema = database_version(self.data_dir / DATABASE)
             if schema is not None and now_schema is not None and now_schema != schema:
@@ -914,7 +1118,8 @@ class Updater:
             result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
             if result.code != 0:
                 raise Broken(f"{before} didn't start again ({last_line(result.output)})")
-            self.wait_healthy(install, self.job.previous_image)
+            self.start_caddy(install, files)
+            self.wait_healthy(install, self.job.previous_image, also=self.caddy(install, files))
         except Exception as exc:
             self.finish(
                 "failed",
@@ -984,6 +1189,15 @@ class Updater:
         if "rollback" not in states:
             try:
                 self.wait_healthy(self.install, job.image)
+                # It may have been cut off before Caddy took the new files, and the old Caddy looks healthy.
+                if files := self.files():
+                    try:
+                        self.start_caddy(self.install, files)
+                    except Broken:
+                        raise
+                    except Exception as exc:  # Docker itself failed: go back, as switch does
+                        raise Broken(f"Something unexpected went wrong starting Caddy: {exc}") from exc
+                    self.wait_healthy(self.install, job.image, also=self.caddy(self.install, files))
             except Broken as exc:
                 self.rollback(self.install, f"The update was cut off part way ({exc})")
                 return

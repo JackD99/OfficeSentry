@@ -31,7 +31,17 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, connection_check, lifecycle, permission_batch, store, tasks, tenant_groups, tenant_health
+from . import (
+    clouds,
+    connection_check,
+    lifecycle,
+    permission_batch,
+    store,
+    tasks,
+    tenant_groups,
+    tenant_health,
+    tenant_keys,
+)
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
 from .discovery import tenant_id_for_domain
@@ -586,7 +596,7 @@ def confirm(conn, vault, tenant, actor: str = "Onboarding", session=None) -> Out
     result = connection_check.check(
         tenant["tenant_ref"],
         connection["client_id"],
-        vault.decrypt(connection["key_enc"]),
+        tenant_keys.private_key(vault, connection),
         connection["thumbprint"],
         cloud.key,
     )
@@ -702,8 +712,8 @@ CLIENT_WORDS: dict[str, str] = {
     "DeviceManagementConfiguration.Read.All": "Intune configuration and compliance policies, such as firewall, "
     "screen lock and update settings.",
     "DeviceManagementApps.Read.All": "Intune app protection policies and which managed apps are deployed.",
-    "SharePoint Sites.Read.All": "Who has access to each SharePoint site and list, through SharePoint's own "
-    "permission lists. Never what's in the files.",
+    "SharePoint Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of "
+    "their own. Never what's in the files.",
     # Added in 2.4
     "DeviceLocalCredential.ReadBasic.All": "Whether each computer's local administrator password is backed up "
     "in Entra ID (Windows LAPS), and when. Never the password itself.",
@@ -716,6 +726,23 @@ CLIENT_WORDS: dict[str, str] = {
     "AgentIdentity.Read.All": "The AI agents that have their own identity in Entra ID (Entra Agent ID): their "
     "names, whether they're switched on, which app made them and when. Never what they do or what anyone asks "
     "them.",
+    # Added in 2.8
+    "IdentityRiskEvent.Read.All": "Each risk Entra ID Protection detected on a sign-in or an account: what kind "
+    "(such as an unfamiliar place or a leaked password), how risky, when, the account and where it came from. "
+    "Never passwords.",
+    "AccessReview.Read.All": "Your access reviews: what each one reviews, who reviews it, how often, and the "
+    "decisions reviewers made.",
+    "PrivilegedAssignmentSchedule.Read.AzureADGroup": "Whether membership of a group that grants admin rights is "
+    "permanent or time-limited (Privileged Identity Management), and when it ends.",
+    "DeviceManagementRBAC.Read.All": "Intune's own admin roles, what each allows, and which groups hold them over "
+    "which devices.",
+    "AttackSimulation.Read.All": "Your phishing simulations and training in Microsoft Defender: when they ran and "
+    "who clicked, reported or finished the training. Never anyone's email.",
+    "DeviceManagementServiceConfig.Read.All": "Computers registered for Windows Autopilot (serial number, model "
+    "and whether they've been set up) and Intune's enrolment settings, such as whether personal devices may "
+    "enrol.",
+    "CloudPC.Read.All": "Your Windows 365 Cloud PCs: who each belongs to, its plan, its status and "
+    "when it was last signed in to. Never what's on it.",
 }
 NEVER_READS = (
     "Email, attachments, calendars or contacts.",

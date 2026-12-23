@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs, urlsplit
+from html import unescape
 
 import pytest
 
-from officesentry import home, upcoming
+from officesentry import home, store, upcoming
+from tests import licencedata as ld
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
 
@@ -237,11 +238,6 @@ def test_clients_page_with_data(client, db, two_tenants):
     page = resp.get_data(as_text=True)
     assert 'aria-current="page">Accounts</a>' in page and "Alpha Ltd" in page and "Bravo Inc" in page
     assert "renewal" in page and 'id="client-table"' in page
-    # The renewals figure opens Coming up on what it counts, not on all 90 days.
-    link = re.search(r'href="(/upcoming\?[^"]+)"', page)[1].replace("&amp;", "&")
-    shown = parse_qs(urlsplit(link).query)["f"]
-    assert [f.split(":", 1)[1] for f in shown] == ["Now", "Next 30 days", "Subscription", "Trial"]
-    assert client.get(link).status_code == 200
 
 
 def test_clients_sentence():
@@ -260,6 +256,48 @@ def test_clients_sentence():
     assert unpriced.sentence(str) == (
         "Licence waste isn't counted until licence prices are set; no renewals in the next 30 days."
     )
+
+
+def _subscriptions(*rows):
+    return [ld.subscription(f"s{i}", f"sku{i}", part, status, **kw) for i, (part, status, kw) in enumerate(rows)]
+
+
+@pytest.mark.parametrize(
+    "rows, renewals, lapsing, following",
+    [
+        ([("VISIOCLIENT", "Suspended", {"ends_in": 88})], 0, 1, None),
+        (
+            [("VISIOCLIENT", "Suspended", {"ends_in": 88}), ("SPB", "Enabled", {"ends_in": 1})],
+            1,
+            1,
+            "tomorrow",
+        ),
+        ([("SPB", "Enabled", {"ends_in": 30}), ("SPE_E3", "Enabled", {"ends_in": 31})], 1, 0, "in 30 days"),
+        ([("SPB", "Enabled", {"ends_in": 9, "trial": True})], 1, 0, "in 9 days"),
+        ([("SPB", "Enabled", {"ends_in": -2}), ("SPE_E3", "Suspended", {"ends_in": None})], 0, 0, None),
+        ([("SPB", "Warning", {"ends_in": -2})], 0, 1, None),  # past its date and lapsing: now, not coming up
+    ],
+)
+def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, renewals, lapsing, following):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, subscriptions=_subscriptions(*rows))
+    data = home.clients(db, [store.get_tenant(db, alpha)], "2026-10", "October 2026", "GBP")
+    row = data.rows[0]
+    assert (data.renewals, data.lapsing) == (renewals, lapsing)
+    assert (row.renewal.when if row.renewal else None) == following
+    assert bool(row.lapsing) == bool(lapsing)
+
+    # Each tile opens Coming up on exactly the subscriptions it counts.
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/clients").get_data(as_text=True)
+    assert ("Lapsing now" in page) == bool(lapsing)
+    for label, count in (("Lapsing now", lapsing), ("Renewals in 30 days", renewals)):
+        if not count:
+            continue
+        href = unescape(re.search(rf'href="(/upcoming[^"]*)">\s*<div class="label">{label}', page)[1])
+        listed = client.get(href.split("#")[0]).get_data(as_text=True)
+        assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), label
 
 
 @pytest.mark.parametrize("path", ["/today", "/clients"])

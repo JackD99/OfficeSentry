@@ -24,10 +24,14 @@ class WindowsRelease:
     enterprise_end: date  # Enterprise, Education, IoT Enterprise (non-LTSC)
 
 
-# Newest first; a build belongs to the first release whose min_build it reaches. Builds between the last
+# From https://learn.microsoft.com/windows/release-health/windows11-release-information (checked 23 Dec 2026).
+# Highest build first; a build belongs to the first release whose min_build it reaches. Builds between the last
 # Windows 10 and the first Windows 11 (20348 is Windows Server 2022) are no PC release.
 LAST_WINDOWS_10 = 19045
 WINDOWS_RELEASES = (
+    # Only on new devices from early 2026: not an update for others, so 26H2 is the later one for them.
+    WindowsRelease("Windows 11 26H1", 28000, date(2028, 3, 14), date(2029, 3, 13)),
+    WindowsRelease("Windows 11 26H2", 26300, date(2028, 10, 10), date(2029, 10, 9)),
     WindowsRelease("Windows 11 25H2", 26200, date(2027, 10, 12), date(2028, 10, 10)),
     WindowsRelease("Windows 11 24H2", 26100, date(2026, 10, 13), date(2027, 10, 12)),
     WindowsRelease("Windows 11 23H2", 22631, date(2025, 11, 11), date(2026, 11, 10)),
@@ -35,6 +39,11 @@ WINDOWS_RELEASES = (
     WindowsRelease("Windows 11 21H2", 22000, date(2023, 10, 10), date(2024, 10, 8)),
     WindowsRelease("Windows 10", 10240, date(2025, 10, 14), date(2025, 10, 14)),
 )
+
+# A release keeps its build number, so one this far past a release from 26H2 on is a release this list doesn't have
+# yet: it's named by its build, rather than given the last known release's name and dates.
+NEXT_RELEASE = 100
+LISTED_TO = 26300
 
 SOON_DAYS = 90
 
@@ -60,6 +69,15 @@ def windows_build(version: str | None) -> int | None:
 
 def windows_support(version: str | None, today: date) -> OsSupport:
     release = _release(version)
+    build = windows_build(version)
+    if release and build >= max(LISTED_TO, release.min_build) + NEXT_RELEASE:
+        name = f"Windows 11 build {build}"
+        return OsSupport(
+            name,
+            "unknown",
+            None,
+            f"{name}: newer than the releases Office Sentry knows, so its end of support isn't shown.",
+        )
     if release is None:
         return OsSupport("Windows", "unknown", None, f"Unrecognised Windows version {version or '(none)'}")
     if release.enterprise_end < today:

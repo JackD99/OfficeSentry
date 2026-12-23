@@ -49,6 +49,9 @@ ROLE_GROUP_MEMBER_FIELDS = "id,displayName,userPrincipalName,accountEnabled,user
 # People who can activate membership of a group with PIM for groups (added in 2.2, ``permission_batch``).
 PIM_GROUPS = "PrivilegedEligibilitySchedule.Read.AzureADGroup"
 GROUP_ELIGIBILITY = "/identityGovernance/privilegedAccess/group/eligibilitySchedules"
+# Whether a member of such a group is one for good or until a date (added in 2.8, ``permission_batch``).
+PIM_GROUPS_ACTIVE = "PrivilegedAssignmentSchedule.Read.AzureADGroup"
+GROUP_ASSIGNMENTS = "/identityGovernance/privilegedAccess/group/assignmentScheduleInstances"
 
 
 def _principal_summary(principal: dict | None, principal_id: str) -> dict:
@@ -71,9 +74,9 @@ class AdminRoles(Collector):
     title = "Admin roles"
     description = (
         "Who holds each directory role, active and PIM-eligible, including through groups and people who can "
-        "activate membership of such a group (PIM for groups)."
+        "activate membership of such a group (PIM for groups), and when a time-limited membership ends."
     )
-    permissions = ("RoleManagement.Read.Directory", PIM_GROUPS)
+    permissions = ("RoleManagement.Read.Directory", PIM_GROUPS, PIM_GROUPS_ACTIVE)
     more_with = ("entra_p2",)
 
     def collect(self, ctx: RunContext) -> None:
@@ -134,10 +137,10 @@ class AdminRoles(Collector):
         except (LicenseRequired, PermissionMissing):
             ctx.log("PIM eligibility not available (needs Entra ID P2); active assignments only")
 
-        through, pim_state = _through_groups(ctx, rows)
+        through, pim_state, limits_state = _through_groups(ctx, rows)
         rows += through
         ctx.objects("role_assignment", rows)
-        ctx.objects("pim_groups_status", [("status", {"state": pim_state})])
+        ctx.objects("pim_groups_status", [("status", {"state": pim_state, "limits": limits_state})])
         data = [r for _, r in rows]
         # Groups aren't people: their members are counted through their own rows.
         priv_active = [
@@ -159,9 +162,10 @@ class AdminRoles(Collector):
         )
 
 
-def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list[tuple[str, dict]], str]:
-    """A row per member of every group that holds a role, active or eligible, marked with the group, and the
-    state of reading who can activate membership of those groups (``_eligible_members``).
+def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list[tuple[str, dict]], str, str]:
+    """A row per member of every group that holds a role, active or eligible, marked with the group, then the
+    state of reading who can activate membership of those groups (``_eligible_members``) and of reading when
+    members' time in them ends (``_limited_members``).
 
     A role-assignable group passes its roles to its members, so without these an admin who holds
     Global Administrator through a group is invisible to every admin check. Such groups can't
@@ -187,6 +191,7 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
     for _, r in rows:
         if r["principalType"] == "group" and r["principalId"] in members_read:
             r["membersRead"] = members_read[r["principalId"]]
+    limited, limits_state = _limited_members(ctx, [gid for gid, read in members_read.items() if read])
     out = []
     for row_id, r in rows:
         for m in members.get(r["principalId"], []) if r["principalType"] == "group" else []:
@@ -200,6 +205,7 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
                         **_principal_summary(m, m["id"]),
                         "viaGroupId": r["principalId"],
                         "viaGroup": r.get("displayName") or r["principalId"],
+                        **limited.get((r["principalId"], m["id"]), {}),
                     },
                 )
             )
@@ -220,7 +226,7 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
                     },
                 )
             )
-    return out, state
+    return out, state, limits_state
 
 
 def _eligible_members(ctx: RunContext, group_ids: list[str]) -> tuple[dict[str, list[dict]], str]:
@@ -253,6 +259,51 @@ def _eligible_members(ctx: RunContext, group_ids: list[str]) -> tuple[dict[str, 
             for s in schedules
             if s.get("accessId") == "member" and s.get("principalId")
         ]
+    return found, "read"
+
+
+def _limited_members(ctx: RunContext, group_ids: list[str]) -> tuple[dict[tuple[str, str], dict], str]:
+    """By (group, person): when the membership of a group that holds a role ends, and whether the person activated
+    it for a few hours or was given it until a date (PIM for groups). A member who isn't here is one for good.
+    The second value says how reading them went, in ``_eligible_members``' words."""
+    if not group_ids:
+        return {}, "none"
+    if ctx.capabilities.get("entra_p2") is False:
+        return {}, "unlicensed"
+    if awaiting(ctx, PIM_GROUPS_ACTIVE):
+        ctx.log(f"Waiting for the client to approve {PIM_GROUPS_ACTIVE}; when members' time ends is skipped")
+        return {}, "waiting"
+    found: dict[tuple[str, str], dict] = {}
+    for gid in group_ids:
+        try:
+            instances = ctx.paged(ctx.graph.get_all(GROUP_ASSIGNMENTS, params={"$filter": f"groupId eq '{gid}'"}))
+        except LicenseRequired:
+            return {}, "unlicensed"
+        except PermissionMissing as exc:  # a new permission, so a refusal means not approved yet
+            ctx.log(
+                f"When members' time in role groups ends is skipped: {PIM_GROUPS_ACTIVE} isn't approved yet "
+                f"({exc.message})"
+            )
+            return {}, "waiting"
+        except GraphError as exc:
+            ctx.warn(f"Couldn't read when membership of a group that holds an admin role ends: {exc.message}")
+            return found, "failed"
+        for_good = set()
+        for i in instances:
+            who, ends = i.get("principalId"), i.get("endDateTime")
+            if i.get("accessId") != "member" or not isinstance(who, str):
+                continue
+            if not isinstance(ends, str) or not ends:
+                for_good.add(who)
+                continue
+            now = found.get((gid, who))
+            if now is None or ends > now["membershipEnds"]:
+                found[gid, who] = {
+                    "membershipEnds": ends,
+                    "activated": str(i.get("assignmentType")).lower() == "activated",
+                }
+        for who in for_good:  # both ways in: the one without an end is the one that counts
+            found.pop((gid, who), None)
     return found, "read"
 
 

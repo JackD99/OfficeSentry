@@ -19,7 +19,7 @@
     {#- The same Views menu as a client's report: the views are per report, so one saved here opens there too. -#}
     {{ saved_views(saved, view_query, key, save_action=url_for('across.save_rows_view', key=key, table=table),
                    email=('email.new_views', {}) if can('settings.manage') else false, email_label='Email this view to your team',
-                   empty_note="None yet. Filter, sort or hide columns, then save the view here. It opens on this page and on each client's own report.") }}
+                   empty_note="None yet. Filter, sort, hide or move columns, then save the view here. It opens on this page and on each client's own report.") }}
     {% set q = ('?' ~ download_query) if download_query else '' %}
     {{ downloads([('PDF', url_for('across.rows_pdf', key=key, table=table) ~ q, 'The rows and columns shown, as a PDF'),
                   ('XLSX', url_for('across.rows_download', key=key, table=table, ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),

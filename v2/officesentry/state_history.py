@@ -63,6 +63,8 @@ VOLATILE: dict[str, tuple[str, ...]] = {
     "user": ("lastSignInDateTime", "lastNonInteractiveSignInDateTime", "lastSuccessfulSignInDateTime"),
     "entra_device": ("approximateLastSignInDateTime",),
     "managed_device": ("lastSyncDateTime",),
+    "autopilot_device": ("lastContact",),
+    "cloud_pc": ("lastLogin", "lastLogoff"),
     # Usage reports: a new report date every day, and the activity and sizes that move with it.
     "user_usage": ("reportDate", "lastActive", "active", "teamsCounts", "copilotActive", "copilotLastActive"),
     "onedrive": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles"),

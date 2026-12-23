@@ -132,15 +132,15 @@ See the full [example PDF](examples/sharepoint-storage.pdf) for a client at 88%.
 **Site access** shows who owns, administers and can reach each SharePoint site: sites with no enabled owner or
 only one, each site's owners, administrators, members and guests, what the default library grants and to whom,
 every guest with the sites they can reach, and who administers many sites. **Site permissions** goes a level
-deeper with SharePoint's own permissions: who is in each SharePoint group, the permission level each person and
-group holds, the lists, libraries and subsites with permissions of their own, and any guest with full control.
+deeper with SharePoint's own groups: who is in each site's owners, members, visitors and other groups, any guest in
+an owners group, and the lists, libraries and subsites with permissions of their own.
 **File and folder permissions** answers who can open what: every file and folder with permissions of its own, who
 shared it and when, links past or near their expiry, and people outside who can edit. **Teams channels, guests and
 apps** does the same for Teams: each team's private and shared channels with their members, the guests and people
 from other organisations in them, the apps added to each team (custom uploads flagged) and teams nobody has used in
 90 days.
 
-![Site permissions: guests with full control, access given directly, and who holds which permission level on each site](docs/screenshots/site-permissions.png)
+![Site permissions: guests in owners groups, sites open to everyone, and who is in each site's SharePoint groups](docs/screenshots/site-permissions.png)
 
 <table>
   <tr>
@@ -200,15 +200,29 @@ opened last.
   </tr>
 </table>
 
-There are 57 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
+There are 62 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
 devices, distribution lists, mail flow per domain, legacy sign-ins, passwords and sign-in methods, admins and roles,
 administrative units, apps and consents, guests and sharing, groups and Teams, Teams channels with their guests and
-apps, empty, nested and expiring groups, who can reach each SharePoint site and its permission levels, who can open
+apps, empty, nested and expiring groups, who can reach each SharePoint site and who is in its groups, who can open
 each shared file and folder, email domains with SPF, DKIM, DMARC and MTA-STS, hybrid identity, admin activity,
 licence changes month by month, tenant settings, Microsoft 365 usage, Secure Score and more. The
 [technical reference](v2/README.md#reports) describes them by area, and the
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
+
+<!-- since 2.8.0 -->
+New in 2.8: **Autopilot and enrolment** lists the computers registered with Windows Autopilot, which of them were never
+set up, and whether Intune lets people enrol their own devices. **Windows 365 Cloud PCs** shows who has a Cloud PC,
+when each was last used, and what the ones nobody uses cost a month. **Phishing simulations and training** shows what
+each of Microsoft Defender's simulated phishing emails caught, who keeps falling for them and who still has training to
+finish, and answers the insurance and compliance questions about staff training where it shows enough.
+<!-- /since -->
+
+New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with
+the values before and after, and **Conditional Access session controls** shows how often people must sign in and what
+happens to their sessions. **Message centre revision history** shows which of Microsoft's announcements changed, and
+which deadlines moved. **Mailbox auditing** compares each mailbox with the organisation's default, and **PIM role
+activations** shows who switched on an admin role and when. None of them needs a new permission.
 
 New in 2.6: **Microsoft 365 Copilot** shows who uses the Copilot licences you pay for and in which apps, the unused
 ones and what they cost a month, and the busiest people without Copilot to give one to. **AI agents** lists the
@@ -410,10 +424,29 @@ month-ends, and how the client compares with the others you look after of about 
 Secure Score, MFA coverage, open critical and high findings and licence waste per user), without naming any of
 them. Nothing about a client leaves your install. The rules are in [Client grades](v2/docs/client-grades.md).
 
+<!-- since 2.8.0 -->
+You can show a client how they compare, too: their grade and key figures beside the usual range of your other
+clients, as a block in a custom report or on their home page. It's off until you choose it, never names or counts
+another client, and leaves out any figure fewer than five others have.
+<!-- /since -->
+
+<!-- since 2.8.0 -->
+### Links for auditors
+
+Give an auditor or insurer one client's evidence pack without an account. The link opens a copy of that pack, with
+your branding and its downloads, for 30 days at most. You can revoke it at any time and see when it was opened. It's
+off until an administrator turns it on ([Auditor links](v2/docs/auditor-links.md)).
+<!-- /since -->
+
 ### A view for clients
 
 Client users can sign in too. They see only their own organisation's reports, key numbers and downloads, never
-collection internals, run logs or other clients. They can sign in with their own work Microsoft account, under
+collection internals, run logs or other clients. You choose which pages, detail reports and evidence schemes they see,
+for every client, a client group or one client, and *See as this client* shows you the result. Clients can mark a
+recommendation done on their side or ask you about it; their replies appear on your Today page, and you answer on the
+client's page. Nothing they do changes Microsoft 365 ([Client portal](v2/docs/client-portal.md)).
+
+They can sign in with their own work Microsoft account, under
 their organisation's own MFA, from their own tenant only: no guest accounts in yours and no passwords to hand
 out ([Client sign-in](v2/docs/client-sign-in.md)).
 
@@ -440,11 +473,18 @@ sign-in](v2/docs/staff-sign-in.md)).
   </tr>
 </table>
 
+### Use the data in your own tools
+
+A **read-only API** gives your own scripts and reporting tools the same clients, findings, reports, changes and evidence
+as the portal, as JSON. It's off until an administrator turns it on. Each person makes their own token, which expires and
+never sees more than that person can. Client accounts can't use it. [Read-only API](v2/docs/api.md) has the steps and
+every address.
+
 ### Managing clients
 
 Adding a client shows a setup checklist that ticks itself off: admin consent, Global Reader, the first collection
 and every permission granted. **Client settings** lists every client's connection health, worst first, and each
-client's **Manage** tab says in plain words what's wrong and where to click to fix it. When a release asks for new
+client's **Settings → Manage** page says in plain words what's wrong and where to click to fix it. When a release asks for new
 permissions, **Update the app** adds them to your app registration with one sign-in, and the Onboarding tracker
 lists the clients still to approve them, each with a **What's new** page: the email to send, the approval link and a
 PDF saying what each permission reads. Clients can be paused or archived, and **Offboard** walks through a final

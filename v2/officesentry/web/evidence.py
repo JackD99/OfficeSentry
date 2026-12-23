@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from flask import Blueprint, Response, abort, g, render_template, request
 
+from .. import share_links
 from ..db import audit
 from ..reports import (
     branding,
@@ -32,7 +33,7 @@ from ..reports import (
     tables,
 )
 from ..reports.docx_writer import MIMETYPE as DOCX
-from .access import can, needs, tenant_or_404
+from .access import can, can_open, needs, tenant_or_404
 from .printing import MIMETYPES, pdf_response
 
 bp = Blueprint("evidence", __name__)
@@ -40,7 +41,7 @@ bp = Blueprint("evidence", __name__)
 SINCE = {"1m": ("last month", 30), "3m": ("3 months ago", 91), "12m": ("a year ago", 365)}
 
 
-def _scheme_or_404(key: str) -> schemes.Scheme:
+def scheme_or_404(key: str) -> schemes.Scheme:
     if key not in schemes.SCHEMES:
         abort(404)
     return schemes.SCHEMES[key]
@@ -61,7 +62,7 @@ def since_day(raw: str | None, now: datetime | None = None) -> datetime | None:
 
 
 def _result(tenant, key: str) -> schemes.SchemeResult:
-    _scheme_or_404(key)
+    scheme_or_404(key)
     return schemes.assess(g.db, tenant, key, since=since_day(request.args.get("since")))
 
 
@@ -131,6 +132,9 @@ def scheme_page(tenant_id: int, scheme: str):
         copy_all=copy_all,
         answers=evidence_answers.ANSWERS,
         staff=can("findings.manage", t["id"]),
+        sharing=share_links.enabled(g.db)
+        and not g.public_demo
+        and can_open("share.manage", tenant_id=t["id"], scheme=scheme),
         max_note=evidence_answers.MAX_NOTE,
         V=schemes,
     )

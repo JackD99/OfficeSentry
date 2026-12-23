@@ -27,7 +27,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from . import delivery, issued, mailer, projects, store, tasks
@@ -45,7 +45,6 @@ ACTION_STATUSES = {"planned": "Planned", "in_progress": "In progress", "waiting"
 MODES = {"auto": "Send automatically", "approval": "Send on approval"}
 DELIVERIES = {"email": "Email the client's contacts", "portal": "Publish to the client portal only"}
 VISIBILITY = {"client": "Visible to client", "staff": "Staff only"}
-STALE_DATA = timedelta(hours=24)
 PERIOD_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 DEFAULT_SUBJECT = "{client} security report · {month}"
 
@@ -515,11 +514,11 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
     flags = []
     if counts["critical"]:
         flags.append(f"{plural(counts['critical'], 'new critical finding')}")
-    cutoff = (now - STALE_DATA).strftime(ISO)
+    cutoff = (now - monthly_review.STALE_AFTER).strftime(ISO)
     if facts.oldest is None:
         flags.append("No data collected yet")
     elif facts.oldest < cutoff:
-        flags.append("Data older than 24 hours")
+        flags.append("Data more than 36 hours old")
     if facts.oldest and facts.verdict.label == summary.NOT_CHECKED:
         # Sign-in failing (the client removed the app): a few sources that need no answer from Microsoft
         # still finish, but the report would only say nothing could be checked.

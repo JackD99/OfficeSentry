@@ -28,11 +28,13 @@ from .. import (
     permission_batch,
     permissions,
     roles,
+    signin_checks,
     sso,
     store,
     tenant_groups,
     throttle,
 )
+from ..api import tokens
 from ..auditlog import addon
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
@@ -230,6 +232,16 @@ _OTHER_ORGANISATION = (
 )
 
 
+def _end_tokens(user, why: str) -> int:
+    """Revoke someone else's API tokens with their sessions, since a token would outlive the reset. Returns how
+    many. Your own stay: Account → API tokens has "Revoke all my tokens"."""
+    return 0 if user["id"] == g.user["id"] else tokens.revoke_all(g.db, user["id"], g.user["username"], why)
+
+
+def _tokens_ended(count: int) -> str:
+    return f" Revoked {plural(count, 'API token')} too." if count else ""
+
+
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @needs("users.manage")
 def edit_user(user_id: int):
@@ -310,17 +322,23 @@ def edit_user(user_id: int):
                 f" disabled={disabled} tenants={sorted(grants)}"
                 + (f" groups={sorted(group_grants)}" if group_grants else ""),
             )
+            # Gone for good, so they don't work again if the account is enabled or made staff again later.
+            ended = _end_tokens(user, "account disabled") if disabled else 0
+            if role.kind == permissions.CLIENT:
+                ended += _end_tokens(user, "now a client account")
         if request.form.get("password"):
             if problem := password_problem(request.form["password"], username=user["username"]):
                 flash(problem, "error")
             else:
-                g.db.execute(
-                    "UPDATE users SET password_hash = ?, session_version = session_version + 1,"
-                    " failed_logins = 0, locked_until = NULL, must_change_password = 1 WHERE id = ?",
-                    (generate_password_hash(request.form["password"]), user_id),
-                )
-                audit(g.db, g.user["username"], "user_password_reset", detail=user["username"])
-        flash("Saved.", "success")
+                with transaction(g.db):
+                    g.db.execute(
+                        "UPDATE users SET password_hash = ?, session_version = session_version + 1,"
+                        " failed_logins = 0, locked_until = NULL, must_change_password = 1 WHERE id = ?",
+                        (generate_password_hash(request.form["password"]), user_id),
+                    )
+                    audit(g.db, g.user["username"], "user_password_reset", detail=user["username"])
+                    ended += _end_tokens(user, "password reset")
+        flash("Saved." + _tokens_ended(ended), "success")
         return redirect(url_for("admin.edit_user", user_id=user_id))
     granted = {r["tenant_id"] for r in g.db.execute("SELECT tenant_id FROM user_tenants WHERE user_id = ?", (user_id,))}
     all_roles = roles.all_roles(g.db)
@@ -424,9 +442,14 @@ def reset_two_step(user_id: int):
         g.db.execute("DELETE FROM user_recovery_codes WHERE user_id = ?", (user_id,))
         g.db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         audit(g.db, g.user["username"], "user_two_step_reset", detail=user["username"])
+        ended = _end_tokens(user, "two-step sign-in reset")
     if user_id == g.user["id"]:
         return redirect(url_for("auth.login"))
-    flash(f"Two-step sign-in reset for {user['username']}. They'll set it up again next time they sign in.", "success")
+    flash(
+        f"Two-step sign-in reset for {user['username']}. They'll set it up again next time they sign in."
+        + _tokens_ended(ended),
+        "success",
+    )
     return redirect(url_for("admin.edit_user", user_id=user_id))
 
 
@@ -439,9 +462,11 @@ def sign_out_user(user_id: int):
         return redirect(url_for("admin.edit_user", user_id=user_id))
     if not _admin_password_ok():
         return redirect(url_for("admin.edit_user", user_id=user_id))
-    ended = sessions.revoke_user(user_id, except_current=user_id == g.user["id"])
-    audit(g.db, g.user["username"], "user_signed_out", detail=f"{user['username']}: {plural(ended, 'session')}")
-    flash(f"Signed {user['username']} out of {ended} browser{'s' if ended != 1 else ''}.", "success")
+    with transaction(g.db):
+        ended = sessions.revoke_user(user_id, except_current=user_id == g.user["id"])
+        audit(g.db, g.user["username"], "user_signed_out", detail=f"{user['username']}: {plural(ended, 'session')}")
+        revoked = _end_tokens(user, "signed out everywhere")
+    flash(f"Signed {user['username']} out of {plural(ended, 'browser')}." + _tokens_ended(revoked), "success")
     return redirect(url_for("admin.edit_user", user_id=user_id))
 
 
@@ -535,6 +560,12 @@ def connections():
         updating=updating,
         redirect_uri=_redirect_uri(),
         expiry={c["id"]: cert_lifecycle.connection_expiry(c) for c in every},
+        checks={
+            c["id"]: signin_checks.view(
+                g.db, request.args.get("check", type=int), signin_checks.connection_scope(c["id"])
+            )
+            for c in every
+        },
         test_tenant={c["id"]: cert_lifecycle.test_tenant(g.db, c["id"]) for c in every if c["next_thumbprint"]},
         sign_in=sign_in,
         seconds_left=app_setup.seconds_left(sign_in) if sign_in else 0,
@@ -717,6 +748,7 @@ def set_client_id(conn_id: int):
         abort(404)
     client_id = request.form.get("client_id", "").strip().lower()
     home = request.form.get("home_tenant", "").strip().lower()
+    check = None
     if not GUID_RE.match(client_id):
         flash("The client ID is the app registration's Application (client) ID, a GUID.", "error")
     elif home and not GUID_RE.match(home):
@@ -745,21 +777,9 @@ def set_client_id(conn_id: int):
         if not home:
             flash("Client ID saved.", "success")
         else:
-            # Sign in to the tenant the app was created in, to prove the certificate is on the app. The add-on's
-            # app has no Graph permission, so for it a sign-in is the whole check.
-            from ..connection_check import check, sign_in_check
-
-            result = (sign_in_check if audit_app else check)(
-                home,
-                client_id,
-                current_app.extensions["officesentry.vault"].decrypt(connection["key_enc"]),
-                connection["thumbprint"],
-                clouds.of(connection).key,
-            )
-            if result.ok:
-                flash(f"Client ID saved and checked: {result.title} The certificate works.", "success")
-            else:
-                flash(f"Client ID saved, but the check failed. {result.title} {result.fix}", "error")
+            # Sign in to the tenant the app was created in, to prove the certificate is on the app.
+            check = signin_checks.queue_client_id(g.db, conn_id, client_id, home, g.user["username"])
+            flash("Client ID saved. Checking that the certificate works…", "success")
         if again and audit_app:
             flash(
                 f"The client ID changed, so {plural(again, 'client')} must approve the audit log add-on again. Send "
@@ -772,7 +792,7 @@ def set_client_id(conn_id: int):
                 "Office Sentry can read their data. Send each one its new consent link from Onboarding.",
                 "warning",
             )
-    return _to_connection(conn_id)
+    return _to_connection(conn_id, check)
 
 
 @bp.get("/connections/<int:conn_id>/certificate.cer")
@@ -799,8 +819,9 @@ def download_certificate(conn_id: int):
 # -- Replacing a connection's certificate (cert_lifecycle) -----------------------------------
 
 
-def _to_connection(conn_id: int):
-    return redirect(url_for("admin.connections") + f"#conn-{conn_id}")
+def _to_connection(conn_id: int, check: int | None = None):
+    """The connection's card, showing the sign-in check ``check`` (a task id) when one was queued for it."""
+    return redirect(url_for("admin.connections", check=check, _anchor=f"conn-{conn_id}"))
 
 
 def _rollover(conn_id: int, step) -> bool:
@@ -837,17 +858,22 @@ def test_rollover(conn_id: int):
             "Enter a tenant ID or domain to sign in to: your own tenant's, or a client's that has consented.", "error"
         )
         return _to_connection(conn_id)
-    vault = current_app.extensions["officesentry.vault"]
-    outcome = []
-    if _rollover(
-        conn_id, lambda: outcome.append(cert_lifecycle.test(g.db, vault, conn_id, tenant_ref, g.user["username"]))
-    ):
-        result = outcome[0]
-        if result.ok:
-            flash(f"The new certificate works: {result.title} You can switch to it now.", "success")
-        else:
-            flash(f"The new certificate didn't work yet. {result.title} {result.fix}", "error")
-    return _to_connection(conn_id)
+    queued = []
+    _rollover(
+        conn_id,
+        lambda: queued.append(signin_checks.queue_replacement(g.db, conn_id, tenant_ref, g.user["username"])),
+    )
+    return _to_connection(conn_id, *queued)
+
+
+@bp.get("/connections/<int:conn_id>/check/<int:check_id>")
+@needs("settings.manage")
+def signin_progress(conn_id: int, check_id: int):
+    """How a sign-in check the worker is doing for this connection is getting on, for its card."""
+    check = signin_checks.view(g.db, check_id, signin_checks.connection_scope(conn_id))
+    if check is None:
+        abort(404)
+    return jsonify(pending=int(check["pending"]), finished=not check["pending"], text=check["text"])
 
 
 @bp.post("/connections/<int:conn_id>/replace/switch")

@@ -470,12 +470,19 @@ document.addEventListener('submit', function (e) {
   try { localStorage.setItem(store, JSON.stringify(seen)); } catch (e) { /* not kept */ }
 })();
 
-/* Charts (reports/charts.py): a point or a day's bar carries data-day. In a card with a form[data-day-go] it sends
- * that form with the day as "on", from the form's data-day-min (Activity history: Sign-in activity for the week to
- * that day); on a report with "Show as it was on" it sends that form, showing the report as it was that day. Days
- * outside those dates stay as they are. The date picker is the keyboard way to the same place. */
+/* Charts (reports/charts.py): a day of a line or a day's bar carries data-day. In a card with a form[data-day-go] it
+ * sends that form with the day as "on", from the form's data-day-min (Activity history: Sign-in activity for the week
+ * to that day); on a report with "Show as it was on" it sends that form, showing the report as it was that day. Days
+ * outside those dates stay as they are.
+ * A line's days can sit closer together than a pointer can choose, so a row under it names the day picked and its
+ * value, steps to the day before or after, and opens it. A mouse opens the day the row names as it moves; a tap where
+ * the days are narrower than a finger only picks one. The date picker is the other way to the same place.
+ * Forms are looked up as they're needed: tables.js replaces the page's content in place, and calls
+ * officeSentryCharts again for the new charts. */
 (function () {
-  var pick = document.querySelector('form.date-pick input[type=date][name=on]');
+  var FINGER = 24;  // px: a tap on a narrower day picks it rather than opening it
+  var NS = 'http://www.w3.org/2000/svg';
+  var kept = { view: '' };  // the view chosen (History or With forecast), over an in-place change of the page
   function form(hit) {
     var card = hit.closest('.card');
     return card && card.querySelector('form[data-day-go]');
@@ -483,7 +490,7 @@ document.addEventListener('submit', function (e) {
   function target(hit) {
     var day = hit.getAttribute('data-day');
     var go = form(hit);
-    var input = go ? go.elements.namedItem('on') : pick;
+    var input = go ? go.elements.namedItem('on') : document.querySelector('form.date-pick input[type=date][name=on]');
     if (!input) return null;
     var min = go ? go.getAttribute('data-day-min') : input.min;
     var max = go ? '' : input.max;
@@ -493,20 +500,109 @@ document.addEventListener('submit', function (e) {
       if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
     };
   }
-  var any = false;
-  document.querySelectorAll('svg.chart [data-day]').forEach(function (hit) {
-    if (!target(hit)) return;
-    hit.classList.add('go');
-    any = true;
-    var tip = hit.querySelector('title');
-    var go = form(hit);
-    var hint = go ? go.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
-    if (tip) tip.textContent += '. ' + hint;
+  function shape(svg, name, set) {
+    var el = document.createElementNS(NS, name);
+    Object.keys(set).forEach(function (k) { el.setAttribute(k, set[k]); });
+    svg.appendChild(el);
+    return el;
+  }
+  function button(text, label, act) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sm';
+    b.textContent = text;
+    if (label) b.setAttribute('aria-label', label);
+    b.addEventListener('click', act);
+    return b;
+  }
+  /* The row under a line, for every view of it (charts.chart_views): one day is picked in all of them. */
+  function picker(box, svgs) {
+    var days = Array.prototype.slice.call(svgs[0].querySelectorAll('.go'));
+    var shown = document.querySelector('form.date-pick input[type=date][name=on]');
+    var at = days.length - 1;
+    if (shown) days.forEach(function (d, i) { if (d.getAttribute('data-day') <= shown.defaultValue) at = i; });
+    var row = document.createElement('div');
+    row.className = 'chart-day';
+    var said = document.createElement('output');
+    said.setAttribute('aria-live', 'polite');
+    var before = button('‹', 'Day before', function () { pick(at - 1); });
+    var after = button('›', 'Day after', function () { pick(at + 1); });
+    var open = button('Show this day', '', function () { var go = target(days[at]); if (go) go(); });
+    [before, said, after, open].forEach(function (el) { row.appendChild(el); });
+    var marks = svgs.map(function (svg) {
+      return { line: shape(svg, 'line', { 'class': 'picked-line' }), dot: shape(svg, 'circle', { 'class': 'picked', r: 4 }) };
+    });
+    function pick(i) {
+      if (i < 0 || i >= days.length) return;
+      at = i;
+      var day = days[i].getAttribute('data-day');
+      said.textContent = days[i].querySelector('title').textContent;
+      // The buttons stay focusable at either end, so stepping there doesn't lose the keyboard's place.
+      before.setAttribute('aria-disabled', i === 0 ? 'true' : 'false');
+      after.setAttribute('aria-disabled', i === days.length - 1 ? 'true' : 'false');
+      open.disabled = !!shown && shown.defaultValue === day;
+      svgs.forEach(function (svg, n) {
+        var hit = svg.querySelector('[data-day="' + day + '"]');
+        var xy = hit.getAttribute('data-at').split(',');
+        var top = Number(hit.getAttribute('y')), line = marks[n].line, dot = marks[n].dot;
+        line.setAttribute('x1', xy[0]); line.setAttribute('x2', xy[0]);
+        line.setAttribute('y1', top); line.setAttribute('y2', top + Number(hit.getAttribute('height')));
+        dot.setAttribute('cx', xy[0]); dot.setAttribute('cy', xy[1]);
+      });
+    }
+    function indexOf(hit) {
+      var day = hit.getAttribute('data-day');
+      return days.findIndex(function (d) { return d.getAttribute('data-day') === day; });
+    }
+    svgs.forEach(function (svg) {
+      svg.addEventListener('pointermove', function (e) {
+        var hit = e.pointerType === 'mouse' && e.target.closest('.go');
+        if (hit) pick(indexOf(hit));
+      });
+      svg.officeSentryPick = function (hit) { pick(indexOf(hit)); };
+    });
+    box.parentNode.insertBefore(row, box.nextSibling);
+    pick(at);
+  }
+  function setup(root) {
+    root.querySelectorAll('svg.chart').forEach(function (svg) {
+      if (svg.hasAttribute('data-ready')) return;
+      svg.setAttribute('data-ready', '');
+      svg.querySelectorAll('[data-day]').forEach(function (hit) {
+        if (!target(hit)) return;
+        hit.classList.add('go');
+        if (svg.classList.contains('line')) return;  // the row under it says what a click does
+        var tip = hit.querySelector('title');
+        var go = form(hit);
+        var hint = go ? go.getAttribute('data-day-hint') : 'Select to show the report as it was that day.';
+        if (tip) tip.textContent += '. ' + hint;
+      });
+    });
+    root.querySelectorAll('.chart-views').forEach(function (views) {
+      var again = kept.view && views.querySelector('input[value="' + kept.view + '"]');
+      if (again) again.checked = true;
+    });
+    var done = [];
+    root.querySelectorAll('svg.chart.line').forEach(function (svg) {
+      var box = svg.closest('.chart-views') || svg;
+      if (done.indexOf(box) !== -1 || !svg.querySelector('.go') || box.hasAttribute('data-picker')) return;
+      done.push(box);
+      box.setAttribute('data-picker', '');
+      picker(box, box === svg ? [svg] : Array.prototype.slice.call(box.querySelectorAll('svg.chart.line')));
+    });
+  }
+  setup(document);
+  window.officeSentryCharts = setup;
+  document.addEventListener('change', function (e) {
+    if (e.target.closest && e.target.closest('.chart-views')) kept.view = e.target.value;
   });
-  if (!any) return;
+  var touch = false;  // a click doesn't say what made it in every browser
+  document.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch'; }, true);
   document.addEventListener('click', function (e) {
     var hit = e.target.closest && e.target.closest('svg.chart .go[data-day]');
     if (!hit || e.button !== 0) return;
+    var svg = hit.ownerSVGElement;
+    if (touch && svg.officeSentryPick && hit.getBoundingClientRect().width < FINGER) { svg.officeSentryPick(hit); return; }
     var go = target(hit);
     if (go) go();
   });

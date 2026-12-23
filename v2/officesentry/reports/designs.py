@@ -22,8 +22,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .. import grades
 from ..db import utcnow
-from . import data_reports, evidence, monthly_review, quarterly, summary
+from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ class Context:
         month_end: dict | None = None,
         opens: Callable[[str], bool] | None = None,
         by_quarter: bool = False,
+        sees: benchmark.Sees | None = None,
     ):
         self.conn = conn
         self.tenant = tenant
@@ -134,10 +136,13 @@ class Context:
         self.hidden = set(self.month_end.get("hidden") or ())
         # Whether the person viewing may open a detail report on this tenant (None: anyone, as in an email).
         self.opens = opens or (lambda key: True)
+        # Which other clients they can open, for the peer comparison (None: a file made to be sent).
+        self.sees = sees
         self._review = None
         self._summary = None
         self._evidence = None
         self._quarter = None
+        self._benchmark: tuple | None = None  # (the comparison or None,) once built
         self._reports: dict[str, data_reports.DataReport] = {}
 
     @property
@@ -165,6 +170,12 @@ class Context:
         if self._quarter is None:
             self._quarter = quarterly.build(self.conn, self.tenant, self.review, self.now)
         return self._quarter
+
+    @property
+    def benchmark(self) -> benchmark.Benchmark | None:
+        if self._benchmark is None:
+            self._benchmark = (benchmark.build(self.conn, self.review, self.now, self.sees),)
+        return self._benchmark[0]
 
     def report(self, key: str) -> data_reports.DataReport:
         if key not in self._reports:
@@ -242,6 +253,21 @@ def b_breakdown(ctx: Context, s: dict) -> dict:
         "title": f"{len(failing)} of {ran} checks need attention" if failing else f"All {ran} checks passed",
         "bars": bars,
     }
+
+
+def b_peers(ctx: Context, s: dict) -> dict:
+    found = ctx.benchmark
+    if found is not None:
+        graded = grades.shown_to_clients(ctx.conn)
+        found = found.only(lambda m: (graded or m.key != "letter") and (not m.report or ctx.opens(m.report)))
+    if found is None or not found.compared:
+        return {
+            "empty": f"A figure needs {benchmark.MIN_OTHERS} other clients that have it, and the usual range is "
+            "worked out on the first day of each month. It also stays out of this page if you can open some of those "
+            "clients but not all, unless at least "
+            f"{benchmark.MIN_OTHERS} are ones you can't."
+        }
+    return {"benchmark": found, "currency": ctx.review.currency}
 
 
 def b_secure_score(ctx: Context, s: dict) -> dict:
@@ -596,6 +622,16 @@ WIDGETS: dict[str, Widget] = {
             "Summary",
             (_heading(""),),
             b_breakdown,
+        ),
+        Widget(
+            "peers",
+            "Compared with other clients",
+            "This client's grade and key figures beside the usual range of your other clients. No other client is "
+            f"named, and a figure needs {benchmark.MIN_OTHERS} other clients that have it.",
+            "Summary",
+            (_heading("How you compare"),),
+            b_peers,
+            halfable=False,
         ),
         Widget(
             "secure_score",
@@ -1262,14 +1298,16 @@ def context(
     preview: bool = False,
     client_copy: bool = False,
     opens: Callable[[str], bool] | None = None,
+    sees: benchmark.Sees | None = None,
 ) -> dict:
     """Template context for ``reports/design.html``. ``preview`` is the editor's pane (blocks with nothing to
     show are named); ``client_copy`` draws a page exactly as the client's PDF has it (the month-end review's
     preview), where the PDF itself always is one. ``opens`` leaves out tables of detail reports the person
-    viewing can't open (``Context.opens``)."""
+    viewing can't open (``Context.opens``), and ``sees`` a peer comparison that would give away a client they can't
+    open (``Context.sees``)."""
     doc = document(row)
     by_quarter = any(b["kind"] in QUARTER_BLOCKS for b in doc["blocks"])
-    ctx = Context(conn, tenant, now, brand=brand, month_end=month_end, opens=opens, by_quarter=by_quarter)
+    ctx = Context(conn, tenant, now, brand=brand, month_end=month_end, opens=opens, by_quarter=by_quarter, sees=sees)
     rows = render(ctx, doc, row["id"])
     settings = doc["settings"]
     return {
