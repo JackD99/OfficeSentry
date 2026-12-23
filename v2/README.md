@@ -354,7 +354,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
-  Selecting a point on a report's trend chart shows the report as it was that day.
+  Selecting a day on a report's trend chart shows the report as it was that day.
+  <!-- since 2.8.0 -->
+  The row under the chart names the day picked and its value, steps to the day
+  before or after, and opens it; a storage chart shows its history on its own or
+  with the forecast.
+  <!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last

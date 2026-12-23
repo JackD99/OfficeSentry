@@ -9,7 +9,7 @@ from html import unescape
 from types import SimpleNamespace
 
 from officesentry import store
-from officesentry.reports import charts, export, views
+from officesentry.reports import charts, export, sharepoint, views
 from officesentry.reports.data_reports import Chart, DataReport, Section, metric_trend
 from officesentry.reports.monthly_review import dashboard_trends
 from officesentry.reports.sharepoint import forecast
@@ -314,3 +314,52 @@ def test_month_columns_draws_two_columns_a_month_with_counts_and_no_data_tracks(
     assert svg.count('class="count"') == 4 and "September 2026: 3 found, 1 fixed" in svg
     assert ">Aug 2026<" in svg and ">Sep<" in svg and ">Oct<" in svg
     assert month_columns([], label="x") == ""
+
+
+# -- Line charts: a strip per day ----------------------------------------------------------------
+
+
+def _strips(svg):
+    """[(day, left, right)] of the strips that open a day, in order."""
+    found = re.findall(r'<rect class="hit" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"[^>]* data-day="([\d-]+)"', svg)
+    return [(day, float(x), float(x) + float(w)) for x, w, day in found]
+
+
+def test_the_days_of_a_line_never_overlap_however_close_they_are():
+    start = date(2026, 9, 20)
+    points = [(start + timedelta(days=n), 5.0) for n in range(90) if n not in (30, 31, 32)]
+    svg = charts.line_chart(points, label="x", unit=" TB", y_max=10, forecast=[(points[-1][0] + timedelta(365), 6.0)])
+    strips = _strips(svg)
+    assert [day for day, _, _ in strips] == [d.isoformat() for d, _ in points]  # and no strip for a forecast day
+    for (_, _, right), (_, left, _) in zip(strips, strips[1:], strict=False):
+        assert abs(left - right) < 0.02  # each ends where the next begins
+    edge = float(re.search(r'class="edge" x1="([\d.]+)"', svg)[1])
+    assert strips[-1][2] <= edge + 6.1  # a click out in the forecast opens nothing
+    # The day a strip names is the point it's drawn at.
+    at = [float(x) for x in re.findall(r'data-at="([\d.]+),', svg)]
+    assert all(left <= x <= right for (_, left, right), x in zip(strips, at, strict=True))
+
+
+def test_a_forecast_is_named_and_the_last_measurement_dated():
+    points = [(date(2026, 9, 1), 1.0), (date(2026, 9, 30), 2.0)]
+    svg = charts.line_chart(points, label="x", unit=" GB", y_max=10, forecast=[(date(2026, 12, 30), 5.0)])
+    assert ">Forecast</text>" in svg and ">2 GB on 30 Sep 2026</text>" in svg
+    assert "<title>Forecast for 30 Dec 2026: 5 GB</title>" in svg
+    assert ">Forecast</text>" not in charts.line_chart(points, label="x", unit=" GB", y_max=10)
+
+
+def test_storage_shows_its_history_on_its_own_and_small_sizes_are_not_rounded_to_nothing():
+    gb = 1024**3
+    now = datetime(2026, 10, 5, tzinfo=UTC)
+    points = [(date(2026, 8, 1) + timedelta(days=n), (3 + n / 100) * gb) for n in range(60)]
+    html = sharepoint.storage_chart(points, "Storage", now, 1200 * gb)
+    history, both = html.split('<div class="chart-view ')[1:]
+    assert history.startswith("view-history") and both.startswith("view-forecast")
+    # Alone, the history has its own scale, without a limit 400 times what's used flattening it.
+    assert "Storage limit" not in history and "Forecast" not in history and " TB<" not in history
+    assert "Storage limit" in both and ">Forecast</text>" in both
+    assert ">3.6 GB on 29 Sep 2026</text>" in both  # on an axis in TB, "0 TB" would read as empty
+    assert len(_strips(history)) == len(_strips(both)) == 60
+    # Not growing: one chart, no choice.
+    flat = sharepoint.storage_chart([(d, 5.0 * gb) for d, _ in points], "Storage", now, 1200 * gb)
+    assert flat.startswith("<svg") and "Storage limit" in flat

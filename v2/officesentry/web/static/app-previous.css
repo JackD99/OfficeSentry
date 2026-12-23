@@ -780,8 +780,23 @@ svg.chart .value { fill: var(--text); }
 svg.chart.bars .good { fill: var(--accent); }
 svg.chart.bars .bad { fill: var(--bad); }
 svg.chart.bars .nodata { fill: var(--border-strong); }
-svg.chart.bars .hit:hover { fill: var(--text); fill-opacity: .07; }
+svg.chart:is(.bars, .line) rect.hit:hover { fill: var(--text); fill-opacity: .07; }
 svg.chart .hit.go { cursor: pointer; }
+/* The day picked on a line (app.js), the row under it that names and opens it, and where a forecast starts. */
+svg.chart.line rect.hit.go:hover { fill-opacity: 0; }
+svg.chart .picked-line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+svg.chart .picked { fill: var(--surface); stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+svg.chart .ahead { fill: var(--text); fill-opacity: .04; }
+svg.chart .edge { stroke: var(--border-strong); }
+.chart-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--fs-sm); }
+.chart-day output { min-width: 11.5rem; text-align: center; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.chart-day button { margin: 0; }
+.chart-day button[aria-label] { min-width: 36px; font-size: var(--fs-base); }
+@media (max-width: 640px) { .chart-day output { flex: 1; min-width: 0; } }
+.chart-day button[aria-disabled=true] { opacity: .45; }
+.chart-view { display: none; }
+.chart-views:has(input[value=history]:checked) .view-history, .chart-views:has(input[value=forecast]:checked) .view-forecast { display: block; }
+.chart-views > .seg { margin-bottom: var(--space-2); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: .8125rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); display: inline-block; }
