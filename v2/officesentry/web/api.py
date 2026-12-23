@@ -6,7 +6,9 @@ is then that person: every endpoint declares what it needs with ``@needs`` and o
 ``tenant_or_404``, as the page it mirrors does, and builds its answer with the same code as that page (the
 Clients table's rows, a detail report and its view, What changed narrowed to the areas they open, a scheme's
 verdicts, a rollup across clients, Coming up). So a token never reads more than its owner could open, and a
-client or capability taken away from them stops applying to their tokens at once.
+client or capability taken away from them stops applying to their tokens at once. Endpoints that return report
+data (findings, a detail report, What changed, evidence, a rollup, Coming up) also need ``export`` (Download
+files), as the files with the same data do.
 
 ``gate`` runs before every request to ``bearer.PATHS``, whether or not it names an endpoint, and answers
 before any endpoint does:
@@ -127,6 +129,10 @@ ERRORS = {
     503: ("busy", "Office Sentry is busy right now. Wait a moment, then try again."),
 }
 
+NO_DOWNLOADS = (
+    "Report data over the API needs Download files, which your account doesn't have here. Ask an admin if you need it."
+)
+
 
 # -- Answers ------------------------------------------------------------------------------------------------
 
@@ -153,8 +159,16 @@ def problem(status: int, code: str, message: str, headers: dict | None = None) -
 
 def error_for(status: int, headers: dict | None = None) -> Response:
     """``problem`` for a status the app's own error handlers met on an API path."""
+    view = current_app.view_functions.get(request.endpoint)
+    if status == 403 and lacks_downloads(view, (request.view_args or {}).get("tenant_id")):
+        return problem(403, "no_download_access", NO_DOWNLOADS, headers)
     code, message = ERRORS.get(status, ("error", "That request couldn't be answered."))
     return problem(status, code, message, headers)
+
+
+def lacks_downloads(view, tenant_id: int | None = None) -> bool:
+    """Whether an endpoint returns report data and the token's owner may not download files (on this client)."""
+    return "export" in getattr(view, "needs", ()) and not can("export", tenant_id)
 
 
 def fail(status: int, code: str, message: str, headers: dict | None = None) -> NoReturn:
@@ -591,7 +605,8 @@ def _finding(f, now: datetime, names: dict[int, str]) -> dict:
         "last_seen": f["last_seen"],
         "reopened_at": f["reopened_at"],
         "resolved_at": f["resolved_at"],
-        "note": f["note"] or None,
+        # The team's own note, for whoever keeps them on this client, as on the finding's page.
+        "note": (f["note"] or None) if can("findings.manage", f["tenant_id"]) else None,
         "handed_to": names.get(f["handed_to"]) if f["handed_to"] else None,
         "portal_url": _portal("reports.finding", tenant_id=f["tenant_id"], finding_id=f["id"]),
     }
@@ -606,7 +621,7 @@ def _finding(f, now: datetime, names: dict[int, str]) -> dict:
 
 
 @bp.get("/clients/<int:tenant_id>/findings")
-@needs("api.tokens", "reports.security", kind="staff")
+@needs("api.tokens", "export", "reports.security", kind="staff")
 def findings(tenant_id: int):
     """A client's findings, worst first: open ones by default, or ``status=accepted|resolved``, and
     ``severity=`` to keep one."""
@@ -743,7 +758,7 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
 
 
 @bp.get("/clients/<int:tenant_id>/reports/<key>")
-@needs("api.tokens", kind="staff", also=by_report)
+@needs("api.tokens", "export", kind="staff", also=by_report)
 def report(tenant_id: int, key: str):
     """A detail report for one client, with the view the page would show: the query's own (the page's ``f=``,
     ``sort=``, ``hide=`` ... parts), else the team default unless ``default=off``. ``on=<yyyy-mm-dd>`` shows the
@@ -794,7 +809,7 @@ def _brief(f) -> dict:
 
 
 @bp.get("/clients/<int:tenant_id>/changes")
-@needs("api.tokens", "reports.changes", kind="staff")
+@needs("api.tokens", "export", "reports.changes", kind="staff")
 def changes(tenant_id: int):
     """What changed in a client's Microsoft 365: over ``days=7|30|90`` (30 by default), or ``from=`` to ``to=``
     (dates). Only what the person opens there: each report's changes need that report, findings need
@@ -872,7 +887,7 @@ def _headline(result: schemes.SchemeResult) -> dict:
 
 
 @bp.get("/clients/<int:tenant_id>/evidence")
-@needs("api.tokens", "reports.security", kind="staff")
+@needs("api.tokens", "export", "reports.security", kind="staff")
 def evidence(tenant_id: int):
     """Every scheme (Cyber Essentials, the insurance proposal, ISO 27001 ...) with its verdict for one client."""
     t = tenant_or_404(tenant_id)
@@ -905,7 +920,7 @@ def _control(c: schemes.ControlResult) -> dict:
 
 
 @bp.get("/clients/<int:tenant_id>/evidence/<scheme>")
-@needs("api.tokens", "reports.security", kind="staff")
+@needs("api.tokens", "export", "reports.security", kind="staff")
 def evidence_scheme(tenant_id: int, scheme: str):
     """One scheme's verdict for a client, control by control; ``since=1m|3m|12m`` or a date adds how the
     verdicts moved since then."""
@@ -968,7 +983,7 @@ def across_index():
 
 
 @bp.get("/across/<key>")
-@needs("api.tokens", "clients.compare", kind="staff", also=across._by_rollup)
+@needs("api.tokens", "export", "clients.compare", kind="staff", also=across._by_rollup)
 def across_rollup(key: str):
     """One report's figures for every client this person sees (``?group=`` for one group), worst first, as All
     clients shows them: a column's figures only for clients where the person opens its report."""
@@ -1010,7 +1025,7 @@ def across_rollup(key: str):
 
 
 @bp.get("/upcoming")
-@needs("api.tokens", "clients.compare", "reports.tenant", kind="staff")
+@needs("api.tokens", "export", "clients.compare", "reports.tenant", kind="staff")
 def coming_up():
     """Coming up: what falls due in the next 90 days across the clients this person sees, as the page's table
     (renewals, trials, app secrets and certificates, full mailboxes, accepted risks to review)."""

@@ -95,6 +95,7 @@ Paths are in `v2/`, except the website.
 | `officesentry/checks/` | the checks, one module per area; they read snapshots only, never Microsoft |
 | `officesentry/reports/` | report builders (`@report`), charts, PDF/XLSX/CSV export, cross-tenant rollups, and the pages for a person, mailbox, group or site |
 | `officesentry/web/` | the Flask app: routes, `templates/`, `static/` (`tokens.css` holds every colour and size); `access.py` is the single authorization gate |
+| `officesentry/api/` | the read-only API's tokens and its OpenAPI document; the routes are in `web/api.py` |
 | `officesentry/auditlog/` | the audit log add-on: each opted-in client's Microsoft 365 audit log, read through the Office 365 Management Activity feed |
 | `officesentry/migrations/` | numbered SQL files, applied in order, never edited once applied |
 | `officesentry/*.py` | everything else, one line each in [Every module](#every-module) below |
@@ -113,21 +114,30 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | Module | What it does |
 |---|---|
 | `__main__.py` | the command line: `python -m officesentry <command>` (`--help` lists the commands) |
+| `activity_alerts.py` | alerts on risky changes made in a client's tenant, posted once each |
 | `adminactivity.py` | which Entra ID directory audit events matter, and what they mean |
+| `alert_email.py` | the changes and audit log alerts by email, to the team contacts |
 | `alerts.py` | alerts to Microsoft Teams, Slack or any webhook |
 | `app_setup.py` | the setup wizard: creating Office Sentry's app from the portal, with a device-code sign-in |
+| `audit_alerts.py` | alerts on what the audit log add-on read, posted once each |
 | `authmethods.py` | how strong each person's sign-in methods are, and what the methods policy says |
+| `autotask.py` | tickets in the MSP's own Autotask PSA for the alerts they choose |
 | `backups.py` | the `backup` and `restore` commands, and the copy taken before a database upgrade |
+| `board.py` | the office board: every client on one screen for the office TV |
 | `canary.py` | the live canary: has Microsoft changed what it sends since the fixture was recorded? |
+| `capabilities.py` | what a client's licences cover, and what that unlocks here |
 | `cert_lifecycle.py` | certificate expiry warnings, and replacing a certificate without a gap |
 | `certs.py` | self-signed certificates for Entra app-only sign-in |
 | `changes.py` | what changed between two snapshots of a tenant |
+| `client_portal.py` | what a client's own people see when they sign in, and their replies |
 | `clouds.py` | the national clouds: every Microsoft host Office Sentry signs in to or reads from |
+| `codeversion.py` | a hash of Office Sentry's own code, so stored rows from another version are rebuilt |
 | `config.py` | configuration from the environment, with separate session and encryption keys |
 | `connection_check.py` | checking a tenant's app connection, and sign-in failures in plain words |
 | `coverage.py` | Conditional Access coverage: which enabled policies apply to which users |
 | `crypto.py` | encryption of stored credentials (Fernet, rotatable) |
 | `db.py` | SQLite access and schema migrations |
+| `defender.py` | Microsoft Defender alerts and incidents in plain words |
 | `delivery.py` | scheduled emails: what gets sent, to whom and when |
 | `devices.py` | device helpers for the device checks and the Devices report, and the shared timestamp parsers |
 | `discovery.py` | which tenant a domain belongs to, from Microsoft's public sign-in metadata |
@@ -140,14 +150,17 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `findings.py` | the findings lifecycle: each evaluation turned into lasting history |
 | `first_run.py` | the Get started checklist an admin sees until the first collection has run |
 | `formatting.py` | numbers, money, dates and labels as people read them, for pages, reports and emails |
+| `grades.py` | a grade from A to E for every client, the worst of five parts |
 | `graph.py` | the Microsoft Graph client: app-only, read-only, paging and throttling-aware |
 | `home.py` | the Today and Accounts home pages, each one sentence and then the detail |
 | `hybrid.py` | hybrid identity helpers for the directory sync checks and the Hybrid identity report |
 | `identity_protection.py` | Entra ID Protection's risky users: what the states and details mean |
+| `installed_apps.py` | apps Intune found on managed devices, remote access tools among them |
 | `intune.py` | Intune policies in plain words: the platform, what each requires and who it's assigned to |
 | `issued.py` | the report archive: a copy of every report file a client was sent |
 | `licences.py` | licence names, the prices the MSP enters, and licence-waste maths |
 | `lifecycle.py` | a client's lifecycle: first collection, pause, archive and delete |
+| `list_prices.py` | Microsoft's published list prices, for licences the MSP hasn't priced |
 | `livetest.py` | `live-test`: every collector against a real test tenant, signing in with a client secret |
 | `logs.py` | Office Sentry's own log: where it goes and what each line carries |
 | `mailer.py` | sending an email over SMTP, or with Graph `sendMail` from the MSP's own mailbox |
@@ -155,13 +168,17 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `mailprotection.py` | mail flow rules, connectors and protection policies in plain words |
 | `month_end.py` | month-end reporting: report plans, the review queue, commentary and approval |
 | `msauth.py` | app-only tokens from a connection's certificate, for Graph, Exchange and SharePoint |
+| `nightly_backup.py` | the worker's own nightly database backup |
 | `onboarding.py` | onboarding many clients: CSV import, where each one has got, and confirming consent |
 | `outbound.py` | connections to addresses people typed (webhooks, MTA-STS policy files, the SMTP server), never to an internal address |
 | `packing.py` | packing snapshot rows stored before compression into compressed packs, a little at a time |
+| `partner.py` | adding clients from Partner Center: the MSP's GDAP customers, read once |
 | `passwords.py` | passwords people may not choose: common ones, and ones built from their username |
 | `permission_batch.py` | new read-only permissions released together, so each client approves once |
 | `permissions.py` | the capabilities, and the built-in roles made of them |
+| `price_list.py` | reading a reseller's price list from a CSV |
 | `projects.py` | recommended projects: the work a client's tenant shows it needs |
+| `prospects.py` | the prospect check: a domain judged from public information only |
 | `ratelimit.py` | Microsoft's limits shared by every collector thread, and each run's request counts |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
@@ -169,6 +186,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `rules.py` | old imports only: the checks moved to `checks/` |
 | `schedule.py` | cron schedules in a timezone, collection freshness and periodic jobs |
 | `search_index.py` | the index the sidebar search reads, kept by the worker |
+| `secret_tokens.py` | random secrets that stand for a person: shown once, stored as a digest |
 | `serve.py` | the portal on a production web server, for running without Docker |
 | `sharepoint_api.py` | SharePoint's own REST API: app-only and read-only |
 | `signins.py` | the sign-in log summarised: what Microsoft's error codes mean |

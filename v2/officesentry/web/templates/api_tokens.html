@@ -38,6 +38,7 @@
 {% elif not enabled %}
 <p class="callout">The API is off. An administrator can turn it on in Settings → API.</p>
 {% elif not secret %}
+{% if not can('export') %}<p class="callout">Your account can't download files, so a token reads your clients and their headline figures, but no report data. Ask an administrator for Download files if you need it.</p>{% endif %}
 <section class="card">
   <h2>Create a token</h2>
   <form method="post" action="{{ url_for('api_pages.issue') }}">{{ csrf() }}

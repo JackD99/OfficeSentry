@@ -434,6 +434,20 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   status and target (else what needs attention), key numbers, the other
   reports and who to contact at the MSP; they don't see collection internals
   or run logs.
+- **Client portal** (*Settings → Client portal*, and a client's *Settings →
+  Client portal*; [docs/client-portal.md](docs/client-portal.md)): which pages,
+  detail reports and evidence schemes a client's people see, for every client, a
+  client group or one client. A client's own choice wins, then what all its
+  groups share, then the choice for every client. Clients can mark a
+  recommendation done on their side or ask about it; open replies are lines on
+  Today, answered on the client's page. *See as this client* is a read-only
+  preview. It only ever narrows what a client account's role allows.
+- **Read-only API** (`/api/v1`, *Settings → API*; [docs/api.md](docs/api.md)):
+  the clients, findings, reports, changes, evidence and comparisons on the
+  portal's pages, as JSON for scripts and reporting tools. Off until someone
+  who manages settings turns it on. Staff with *API tokens* make their own
+  tokens under *Account → API tokens*; each request uses that person's role and
+  client grants as they are at that moment.
 - **Branding** (`/admin/branding`): the MSP's name, logo and colour on report
   covers, the portal, the sign-in page and every browser tab's icon and title ("Powered by
   Office Sentry" stays small in the footer), the support contact clients see
@@ -1083,7 +1097,7 @@ and follows it through consent, Global Reader and its first collection.
 
 ## Managing clients
 
-- **Settings** in the menu opens *Client settings*. Every settings page opens with the Settings heading, its four areas as tabs and the open area's pages under them, then the page's own title: *Clients* (Client settings, Client groups, App connection), *Reports and email* (Branding, Licence prices, Email delivery, Alerts), *Team* (Users, Microsoft sign-in, Activity log) and *System* (System status, Data retention, Updates, Support). These docs name the page, as in *Settings → Email delivery*.
+- **Settings** in the menu opens *Client settings*. Every settings page opens with the Settings heading, its four areas as tabs and the open area's pages under them, then the page's own title: *Clients* (Client settings, Client groups, Client portal, App connection, Audit log add-on), *Reports and email* (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, API, Microsoft sign-in, Activity log) and *System* (System status, Data retention, Updates, Support). These docs name the page, as in *Settings → Email delivery*.
 - **Switch client**, beside a client's name (staff who see more than one client): opens the page you're on for another client you see, within the client group you picked, with a box to find one by name. From an account, mailbox, group or site it opens that client's list, and a report the other client doesn't have, or that you can't open there, opens its Reports tab.
 - **Recent clients**: *Switch client* lists the clients you opened last first, under *Recent*: the client
   you're on, then up to five more. They're kept in the browser for your account, so another computer starts
