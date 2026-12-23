@@ -41,6 +41,7 @@ from . import (  # noqa: F401
     microsoft_deadlines,
     mobile_devices,
     phishing_training,
+    phone_numbers,
     pim_activations,
     quarantine,
     risk_detections,

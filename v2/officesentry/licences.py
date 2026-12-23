@@ -41,6 +41,10 @@ SKU_NAMES = {
     "POWER_BI_PRO": "Power BI Pro",
     "MCOEV": "Teams Phone Standard",
     "MCOPSTN1": "Domestic Calling Plan",
+    "MCOPSTN2": "Domestic and International Calling Plan",
+    "MCOPSTN5": "Domestic Calling Plan (120 minutes)",
+    "MCOPSTN6": "Domestic Calling Plan (240 minutes)",
+    "MCOTEAMS_ESSENTIALS": "Teams Phone with Calling Plan",
     "Microsoft_365_Copilot": "Microsoft 365 Copilot",
     "FLOW_FREE": "Power Automate Free",
     # The editions sold without Teams. Microsoft's part numbers for them are irregular, spaces included.
@@ -86,7 +90,15 @@ def sku_name(part_number: str | None) -> str:
 # one is a discount. ``prices.list`` "off" leaves licences the MSP hasn't priced unpriced.
 
 # Reports that put money on licences, whose page says where the prices came from.
-PRICED_REPORTS = ("licences", "licence-rightsizing", "subscriptions", "licence-changes", "copilot", "cloud-pcs")
+PRICED_REPORTS = (
+    "licences",
+    "licence-rightsizing",
+    "subscriptions",
+    "licence-changes",
+    "copilot",
+    "cloud-pcs",
+    "phone-numbers",
+)
 MARGIN_KEY = "prices.margin"
 LIST_KEY = "prices.list"
 MARGIN_MIN, MARGIN_MAX = -90.0, 500.0
