@@ -36,7 +36,7 @@ In the [Azure portal](https://portal.azure.com): **Virtual machines â†’ Create â
 - **Public inbound ports:** None. You open exactly what's needed in step 3.
 
 **Disks:** OS disk type Standard SSD or Premium SSD, and in **OS disk size** pick at least the size in
-[How much disk](../../DEPLOY.md#how-much-disk) (64 GiB is enough for about 200 clients).
+[How much disk](../../DEPLOY.md#how-much-disk) (64 GiB is enough for about 100 clients).
 
 **Management:** turn **Auto-shutdown** off if it's on, and tick **Enable backup** (a daily policy in a new
 Recovery Services vault): Azure then keeps copies of the whole VM.
