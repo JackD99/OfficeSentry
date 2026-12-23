@@ -42,7 +42,7 @@ def test_overview_changes_are_in_points_and_neutral_when_neither_way_is_better(c
     assert '<span class="delta better">+7 pts</span> in 4 weeks' in page and "+7%" not in page
     assert '<span class="delta flat">+1</span> in 4 weeks' in page
     review = client.get("/").get_data(as_text=True)  # the Clients page: the same figures, a row each
-    assert '<span class="delta better tiny">+7</span>' in review and '<span class="delta flat tiny">+1</span>' in review
+    assert '<span class="delta better tiny">+7 pts</span>' in review and '<span class="delta flat tiny">+1</span>' in review
 
 
 def test_empty_tables_are_one_line(client, db, two_tenants):
@@ -123,12 +123,12 @@ def test_failing_checks_lead_with_the_problem(client, db, two_tenants):
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     attention = page.split("<h2>Needs attention</h2>")[1].split("</section>")[0]
-    assert '<div class="title">1 admin without MFA' in attention
+    assert '#check-admin_mfa">1 admin without MFA' in attention
     assert "Have every admin without MFA register a strong method." in attention
     assert "Every admin has MFA registered" not in attention
     review = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    steps = review.split('<ol class="actions">')[1].split("</ol>")[0]
-    assert "Have every admin without MFA register a strong method" in steps and "Every admin has" not in steps
+    asked = review.split("What needs a decision</h2>")[1].split("</section>")[0]
+    assert "Give every administrator a second sign-in step" in asked and "Every admin has" not in asked
 
 
 def test_tenants_page_explains_the_coloured_counts(client, db, two_tenants):

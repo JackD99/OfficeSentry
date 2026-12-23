@@ -86,6 +86,7 @@ NOT_CONFIRMED = {
     "email.retry": SENT_TO_KNOWN,
     "email.send_now": SENT_TO_KNOWN,
     "email.toggle_schedule": SENT_TO_KNOWN,
+    "favourites.clear_recent": OWN_SCREEN,
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
     "finding.note": STAFF_WORK,
@@ -161,6 +162,7 @@ NOT_CONFIRMED = {
     "updates.settings": STAFF_WORK,
     "views.delete": OWN_SCREEN,
     "views.remove_default": STAFF_WORK,
+    "views.rename": OWN_SCREEN,
     "views.save": OWN_SCREEN,
     "views.set_default": STAFF_WORK,
 }

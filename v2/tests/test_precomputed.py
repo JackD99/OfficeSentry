@@ -609,7 +609,7 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
     live = month_changes.across(db, _tenants(db), 30, now=datetime.now(UTC))
     monkeypatch.setattr(across, "CHANGES_WAIT", 0)
     page = client.get("/changes").get_data(as_text=True)
-    assert "2 clients still being worked out." in page and page.count("Not ready yet") == 2
+    assert "2 clients still being worked out." in page and page.count("Not compared: still being worked out") == 2
     csv = client.get("/changes.csv").get_data(as_text=True)
     assert csv.count(month_changes.PENDING) == 2
     assert "changes:30" not in {r["kind"] for r in db.execute("SELECT kind FROM summary_cache")}

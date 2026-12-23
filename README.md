@@ -174,8 +174,8 @@ New in 2.9:
   weaker than Microsoft recommends.
 <!-- /since -->
 
-The **Reports** page finds any report by name or by the job you're doing, such as "Offboarding check" or "Insurance
-renewal". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
+The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
+"What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
 [technical reference](v2/README.md#reports) describes them by area.
 
 <table>

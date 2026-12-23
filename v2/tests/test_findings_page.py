@@ -190,7 +190,7 @@ def test_saved_views_on_findings(client, db, two_tenants):
     login(client, "admin")
     query = "f=open-findings/flag:high"
     resp = client.post("/reports/findings/views", data={"name": "High only", "query": query, "tenant_id": alpha})
-    assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings?f=open-findings%2Fflag%3Ahigh")
+    assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings?f=open-findings%2Fflag%3Ahigh&view=1")
     saved = db.execute("SELECT report_key, query FROM saved_views").fetchone()
     assert tuple(saved) == ("findings", "f=open-findings%2Fflag%3Ahigh")
     page = client.get(f"/tenants/{bravo}/findings").get_data(as_text=True)
