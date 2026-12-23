@@ -210,6 +210,11 @@ licence changes month by month, tenant settings, Microsoft 365 usage, Secure Sco
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
 
+<!-- since 2.8.0 -->
+New in 2.8: **Autopilot and enrolment** lists the computers registered with Windows Autopilot, which of them were never
+set up, and whether Intune lets people enrol their own devices.
+<!-- /since -->
+
 New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with
 the values before and after, and **Conditional Access session controls** shows how often people must sign in and what
 happens to their sessions. **Message centre revision history** shows which of Microsoft's announcements changed, and

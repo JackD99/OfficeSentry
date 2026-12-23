@@ -465,6 +465,22 @@ GRAPH: tuple[Endpoint, ...] = (
             "/deviceManagement/roleAssignments",
         )
     ),
+    # Windows Autopilot and who may enrol (permission added in 2.8; skipped while the client hasn't approved it).
+    Endpoint(
+        "/deviceManagement/windowsAutopilotDeviceIdentities",
+        V1,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; shown as waiting until the client approves the permission (2.8)",
+    ),
+    Endpoint(
+        "/deviceManagement/deviceEnrollmentConfigurations",
+        BOTH,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; read from v1.0 if beta fails, and the report says which restrictions it couldn't read",
+        beta="v1.0 has no Android work profile restriction and leaves the settings out of a policy for one platform",
+    ),
     Endpoint(
         "/deviceManagement/configurationPolicies",
         BETA,

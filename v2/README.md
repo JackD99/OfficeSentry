@@ -713,6 +713,17 @@ Each report is listed under its area in the report menu, in menu order.
   every Entra ID device record by last activity. Tenants without Intune
   still get the Entra records and Windows versions.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
+<!-- since 2.8.0 -->
+- *Autopilot and enrolment*: every computer registered with Windows
+  Autopilot by serial number, and whether it's set up, never was (still in
+  its box, or set up another way), failed, or has left Intune since. Then
+  who may enrol a device, for each platform and policy: whether it's
+  allowed, whether people's own devices are, and which OS versions; and the
+  personal devices enrolled now. Its check fails while the default policy
+  lets personal devices in. Needs Intune and
+  `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
+  approves it the report says it's waiting.
+<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration

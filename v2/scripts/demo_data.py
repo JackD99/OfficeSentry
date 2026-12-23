@@ -45,6 +45,7 @@ from officesentry.reports import designs  # noqa: E402
 from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
+    autopilotdata,
     devicedata,
     graphdata,
     groupdata,
@@ -1256,6 +1257,43 @@ def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dic
     return entra, managed
 
 
+def autopilot(t: dict, managed: list[dict]) -> dict:
+    """The newer laptops registered with Autopilot, a few of them bought and never set up, and who may enrol.
+    The client that takes security most seriously keeps personal devices out."""
+    rng = random.Random(t["name"] + "autopilot")  # noqa: S311 (demo data, not security)
+
+    def serial() -> str:
+        return "".join(rng.choice("0123456789BCDFGHJKLMNPQRSTVWXYZ") for _ in range(7))
+
+    laptops = [d for d in managed if (d.get("deviceName") or "").startswith("LAPTOP-") and d.get("manufacturer")]
+    computers = [
+        autopilotdata.computer(
+            f"ap-{d['id']}",
+            serial(),
+            "enrolled",
+            managed=d["id"],
+            contact=0,
+            user=d["userPrincipalName"],
+            make=d["manufacturer"],
+            model=d["model"],
+        )
+        for d in laptops[::2]
+    ]
+    for n, (state, contact) in enumerate(
+        [("notContacted", None)] * (4 if t["staff"] > 40 else 2) + [("notContacted", 210), ("failed", 6)]
+    ):
+        computers.append(
+            autopilotdata.computer(
+                f"ap-spare-{n}", serial(), state, contact=contact, make="Dell", model="Latitude 7450"
+            )
+        )
+    default = autopilotdata.DEFAULT
+    if t.get("p2"):
+        closed = {k: {**v, "personalDeviceEnrollmentBlocked": True} for k, v in default.items() if isinstance(v, dict)}
+        default = {**default, **closed}
+    return {"COMPUTERS": computers, "POLICIES": [default, *autopilotdata.POLICIES[1:]]}
+
+
 def _list_item(
     t: dict,
     now: datetime,
@@ -2216,6 +2254,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
+            autopilotdata: autopilot(t, managed),
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],

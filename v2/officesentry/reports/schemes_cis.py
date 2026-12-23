@@ -353,6 +353,15 @@ DEVICES = Theme(
             report="devices",
             scope="Judged from the Windows versions Intune reports.",
         ),
+        Control(
+            "personal-enrolment",
+            "",
+            "Personal devices blocked from enrolling by default",
+            "Device enrolment for personally owned devices is blocked by default.",
+            rules=("personal_enrolment",),
+            report="autopilot",
+            scope="Judged from Intune's default enrolment restriction policy.",
+        ),
     ),
 )
 

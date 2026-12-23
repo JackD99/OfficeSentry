@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import coverage, devices, intune
+from .. import coverage, devices, enrolment, intune
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _all_are, _unavailable, rule
@@ -438,4 +438,38 @@ def intune_compliance_coverage(snap: TenantSnapshot, now: datetime):
         f"{every(len(enrolled), 'platform', start=True)} in use {verb(len(enrolled), 'has', 'have')} a "
         "compliance policy",
         [],
+    )
+
+
+@rule(
+    "personal_enrolment",
+    "Personal devices can't enrol by default",
+    "Devices",
+    "In Intune (Devices > Enrollment > Device platform restriction), set personally owned devices to Block in the "
+    "default policy for every platform. If some people should enrol their own phone, give their group a policy that "
+    "allows it, or protect company data on personal phones with app protection policies instead, which need no "
+    "enrolment.",
+    needs=("intune",),
+)
+def personal_enrolment(snap: TenantSnapshot, now: datetime):
+    status = enrolment.status(snap)
+    if status is None:
+        return _unavailable("Enrolment restrictions haven't been collected yet")
+    part = status.get(enrolment.RESTRICTIONS)
+    if part == "waiting":
+        return _unavailable(f"Waiting for {enrolment.PERMISSION} to be approved")
+    if part == "unavailable":
+        return _unavailable("The tenant has no Intune licence, or Intune isn't readable")
+    if part != "read":
+        return _unavailable("Enrolment restrictions couldn't be read")
+    default = enrolment.default_policy(snap)
+    if default is None:
+        return _unavailable("Microsoft didn't give the default enrolment restriction")
+    allowed = enrolment.personal_allowed(default["platforms"])
+    if not allowed:
+        return ("pass", "The default policy blocks personal devices", [])
+    return (
+        "fail",
+        f"Anyone can enrol a personal device on {plural(len(allowed), 'platform')}",
+        [Finding("low", "Tenant", f"The default policy allows personal devices on {', '.join(allowed)}")],
     )
