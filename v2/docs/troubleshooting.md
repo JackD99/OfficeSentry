@@ -46,15 +46,15 @@ connecting to the server on port 80. Until that works, the address doesn't load 
 the connection isn't private. `docker compose logs caddy` says why; the usual causes are:
 
 - **Caddy isn't running.** `docker compose ps` should list `caddy`. If it doesn't, `.env` has no
-  `COMPOSE_PROFILES=https` line (add it and run `docker compose up -d`).
+  `https` on its `COMPOSE_PROFILES` line (add it and run `docker compose up -d`).
 - **The domain doesn't point at the server yet.** `nslookup sentry.yourmsp.com` should give the
   server's public address. A new DNS record can take a while to reach everyone; Caddy keeps trying.
 - **Ports 80 and 443 are closed.** Open both to the internet in the cloud's firewall (Azure's network
   security group, an AWS security group) or the router in front of the server. Docker opens them on the
   server itself, past `ufw`.
 - **`OFFICESENTRY_DOMAIN` isn't the address people type.** It's the domain alone (`sentry.yourmsp.com`,
-  no `https://`), and `OFFICESENTRY_BASE_URL` is the same with `https://` in front. Change it, then run
-  `docker compose up -d`.
+  no `https://`). If `.env` has an `OFFICESENTRY_BASE_URL` line too, as installs from before 2.9.0 do, that's the same
+  with `https://` in front. Change it, then run `docker compose up -d`.
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.
 
@@ -66,11 +66,11 @@ server and says which one it is.
 ## The first-admin link doesn't work
 
 The link on the **No admin account yet** line in `docker compose logs web` is
-built from `OFFICESENTRY_BASE_URL` in `.env`. If that isn't the address you
-open Office Sentry on, the link points to the wrong place.
+built from `OFFICESENTRY_DOMAIN` in `.env`, or from `OFFICESENTRY_BASE_URL` if that's there. If that isn't the
+address you open Office Sentry on, the link points to the wrong place.
 
-1. Set `OFFICESENTRY_BASE_URL` in `.env` to the exact address, for example
-   `https://sentry.example.com` (https, no trailing slash).
+1. Set `OFFICESENTRY_DOMAIN` in `.env` to the exact name, for example `sentry.yourmsp.com`. If there's an
+   `OFFICESENTRY_BASE_URL` line, set it to match: `https://sentry.yourmsp.com`, with no trailing slash.
 2. Run `docker compose up -d` to restart with it.
 3. Print a fresh link: `docker compose exec web python -m officesentry setup-link`.
 
@@ -163,7 +163,7 @@ and Office Sentry asks which app connection to use, choose the one marked **Read
 ## AADSTS50011 on the consent page
 
 Microsoft says the reply address doesn't match. The consent link sends the
-browser back to `<OFFICESENTRY_BASE_URL>/consent/callback`, and that must be
+browser back to Office Sentry's address followed by `/consent/callback`, and that must be
 one of the app registration's redirect URIs, exactly.
 
 1. Open **Settings → App connection** and note the redirect URI it shows.
@@ -173,11 +173,11 @@ one of the app registration's redirect URIs, exactly.
    save.
 3. Open a fresh consent link (reload the client's page first).
 
-It usually means `OFFICESENTRY_BASE_URL` was different when the app was
+It usually means Office Sentry's address in `.env` was different when the app was
 created (*Sign in to Microsoft* and `create-app` use it for the redirect URI;
 the App connection page warns when you open it at a different address), or the app was created
-by hand with a different address. If `OFFICESENTRY_BASE_URL` itself is wrong,
-fix it in `.env`, run `docker compose up -d`, and then update the redirect URI.
+by hand with a different address. If the address in `.env` is wrong,
+fix it there (`OFFICESENTRY_DOMAIN`, and `OFFICESENTRY_BASE_URL` if it's there), run `docker compose up -d`, and then update the redirect URI.
 
 ## Consent was granted but Office Sentry didn't record it
 

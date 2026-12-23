@@ -41,7 +41,8 @@ No ports to open, no certificate to manage, and the portal still sees each visit
    password: anyone who has it can run your tunnel. Don't run the install command itself.
 3. **Add a public hostname:** subdomain `sentry`, your domain, service type **HTTP**, URL `web:8000`.
 4. **Run `cloudflared`,** in the way that matches your setup below.
-5. **Check two settings** in Office Sentry: `OFFICESENTRY_BASE_URL` is `https://` and the tunnel's hostname, and
+5. **Check two settings** in Office Sentry. Its address is the tunnel's hostname: `OFFICESENTRY_BASE_URL` in the one-file
+   stack and on Kubernetes (with `https://` in front), or `OFFICESENTRY_DOMAIN` in `.env` on your own server. And
    `OFFICESENTRY_TRUSTED_PROXIES` is 1.
 6. **Try it.** The tunnel's dashboard should say **Healthy**. Open the hostname, sign in, and check that *Settings →
    Activity log* shows your own address.

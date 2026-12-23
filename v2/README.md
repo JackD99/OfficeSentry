@@ -1373,8 +1373,8 @@ work without it.
   staff get an account at their first sign-in. Passwords
   stay as the break-glass route until an admin signed in with Microsoft turns
   them off (`python -m officesentry staff-sign-in --passwords on` turns them
-  back on from the server). An admin with no password confirms a security
-  change (setting a password, signing someone out, resetting two-step) by
+  back on from the server). An admin with no password confirms a change
+  an intruder would want on the *Confirm it's you* page, by
   signing in to Microsoft again (`prompt=login`), which counts for ten minutes.
   [docs/staff-sign-in.md](docs/staff-sign-in.md) has the steps.
 - **Client sign-in with Microsoft** (optional, off until an admin turns it on):
@@ -1404,8 +1404,9 @@ work without it.
   an admin set (new user or reset) has to be replaced at the next sign-in,
   before two-step setup (or right after the code, for accounts that have it). Each user gets ten
   one-time recovery codes. An admin can reset someone's two-step sign-in from
-  their user page if they lose their phone, giving their own password, as
-  for resetting a password or signing someone out.
+  their user page if they lose their phone. The *Confirm it's you* page asks for
+  the admin's own password and code first, as for every change an intruder
+  would want.
 - **Sign-in limits by address, not account lockout:** wrong passwords slow
   down the address they come from (5 per username or 20 in all per 15
   minutes), and a spread-out attack on one account slows new addresses only,
@@ -1467,8 +1468,7 @@ work without it.
 To try it from a copy of this repository, in `v2/`:
 
 ```bash
-cp .env.example .env          # set OFFICESENTRY_BASE_URL, OFFICESENTRY_DOMAIN and OFFICESENTRY_TIMEZONE
-echo COMPOSE_PROFILES=https >> .env    # Caddy, for HTTPS
+cp .env.example .env          # set OFFICESENTRY_DOMAIN and OFFICESENTRY_TIMEZONE, at the top
 docker compose up -d
 ```
 

@@ -35,8 +35,8 @@ From then on:
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
 - **Look at the activity log** now and then. *Settings → Activity log*, filtered by action, shows failed sign-ins, refused
-  pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry emails and posts its own
-  problems, but not failed sign-ins.
+  pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry tells you about signs of a
+  break-in and its own problems, but not about failed sign-ins ([If someone gets in](if-someone-gets-in.md)).
 <!-- since 2.9.0 -->
 - **Look at *Settings → Backups* after anything odd.** A copy marked *Changed* or *Gone*, or a file you don't recognise in
   the backups folder, can mean somebody got into the server.

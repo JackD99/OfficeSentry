@@ -29,7 +29,7 @@ You're asked to confirm it's you once, and that covers the whole setup for the n
 Tokens you made in 2.8 under **My account → API tokens** keep working for assistants, and show in the list of connections once an assistant has used them.
 <!-- /since -->
 
-1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on, confirming their identity each time.
+1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on. They're asked to confirm it's them, once for the next ten minutes.
 2. Open **My account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
 3. Add the server to the assistant with the address and the token, as below.
 4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page, without the clients you've left out.
