@@ -147,3 +147,8 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
 
 /* A figure that draws its own dot doesn't get a second one for its tone. */
 .tile > .label:has(> .dot)::before { content: none; }
+
+/* Words only a screen reader hears, in a table that scrolls, stay in its box rather than widening the page. */
+.scroll-x { position: relative; }
+/* A menu with no room to its right opens to the left (tables.js). */
+@media (min-width: 640.01px) { .menu-panel.menu-panel.to-left { left: auto; right: 0; } }

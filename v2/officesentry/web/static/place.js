@@ -67,7 +67,12 @@
     if (place.inspect !== undefined && window.officeSentryInspect) window.officeSentryInspect(place.inspect);
     if (switched) {
       ['inspect', 'sort', 'search'].forEach(function (name) { if (place[name] !== undefined) keep(name, place[name]); });
-      var chosen = document.querySelector('.demo-design [aria-current]');  // where the keyboard was
+      // Where the keyboard was: on a phone the choice is inside the folded notice, so that opens again.
+      var brief = document.querySelector('.demo-brief');
+      if (brief && brief.getClientRects().length) brief.open = true;
+      var chosen = Array.prototype.filter.call(document.querySelectorAll('.demo-design [aria-current]'), function (b) {
+        return b.getClientRects().length;
+      })[0];
       if (chosen) chosen.focus({ preventScroll: true });
     } else if (place.link && !location.hash) {
       var followed = Array.prototype.filter.call(main.querySelectorAll('a[href]'), function (a) {

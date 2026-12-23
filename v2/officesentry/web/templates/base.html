@@ -23,15 +23,15 @@
 {#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template
     settings_areas (the pages this person may open, in their groups) and setting_here (the one that's open). The
     menu's entry shows once there's a page beyond the client list. -#}
-{% set SHOW_SETTINGS = settings_areas|length > 0 %}
-{% macro setting_link(s) -%}
+{% set MENU_SETTINGS = settings_areas|length > 0 %}
+{% macro menu_setting_link(s) -%}
 <a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title }}</a>
 {%- endmacro %}
 {#- A menu entry is highlighted on its own page and on every page under the paths it owns ("/tenants" owns each
     client's pages, "/admin" every settings page), so a page added under one later is highlighted without being
     listed here. A path under one entry that belongs to another (custom reports, at /reporting/designs, are
     Reports, not Reviews) is named in the first entry's unless. -#}
-{% macro on_path(endpoint, under=(), unless=()) -%}
+{% macro menu_on_path(endpoint, under=(), unless=()) -%}
 {%- set here = namespace(on=request.endpoint == endpoint) -%}
 {%- for prefix in under if request.path == prefix or request.path.startswith(prefix ~ '/') %}{% set here.on = true %}{% endfor -%}
 {%- for prefix in unless if request.path == prefix or request.path.startswith(prefix ~ '/') %}{% set here.on = false %}{% endfor -%}
@@ -41,89 +41,89 @@
     narrow window), down the side (Compact on a laptop) and behind Menu on a phone. menu.css picks the one that shows.
     An entry is (endpoint, label, icon, the letter that opens it after "g" (static/keys.js), whether it's open now,
     what it's for, whether it's this person's home page). -#}
-{% set MAIN = [] %}
-{% set MORE = [] %}
-{% macro entry(place, endpoint, label, ico, go='', under=(), unless=(), about='', home=false) -%}
-{% set _ = place.append((endpoint, label, ico, go, on_path(endpoint, under, unless)|trim == 'on', about, home)) %}
+{% set MENU_MAIN = [] %}
+{% set MENU_MORE = [] %}
+{% macro menu_entry(place, endpoint, label, ico, go='', under=(), unless=(), about='', home=false) -%}
+{% set _ = place.append((endpoint, label, ico, go, menu_on_path(endpoint, under, unless)|trim == 'on', about, home)) %}
 {%- endmacro %}
-{% set staff = current_user and current_user.role != 'client' %}
-{% set across = staff and can('clients.compare') %}
-{% if current_user and not staff %}
-{% set _ = entry(MAIN, 'tenants.dashboard', 'Your reports', 'doc', under=('/tenants',)) %}
-{% set _ = entry(MAIN, 'reports.overview', 'All reports', 'library', under=('/reports',)) %}
-{% elif staff %}
+{% set menu_staff = current_user and current_user.role != 'client' %}
+{% set menu_across = menu_staff and can('clients.compare') %}
+{% if current_user and not menu_staff %}
+{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your reports', 'doc', under=('/tenants',)) %}
+{% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'All reports', 'library', under=('/reports',)) %}
+{% elif menu_staff %}
 {#- Staff: each entry needs the capability its page needs (web/access.py), so the menu only offers what opens. The
     start page someone chose comes first (the logo and "g h" open it too) and the other one is under More. -#}
-{% if across %}{% set mine = home_key() %}{% set both = can('reports.tenant') %}
-{% set _ = entry(MAIN if mine == 'today' else MORE, 'home.today', 'Today', 'home', go='h' if mine == 'today' else '', about='What needs attention now', home=both and mine == 'today') %}
-{% if both %}{% set _ = entry(MAIN if mine == 'clients' else MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if mine == 'clients' else '', about='Renewals due, licence waste and reviews to approve', home=mine == 'clients') %}{% endif %}
+{% if menu_across %}{% set menu_home = home_key() %}{% set menu_both = can('reports.tenant') %}
+{% set _ = menu_entry(MENU_MAIN if menu_home == 'today' else MENU_MORE, 'home.today', 'Today', 'home', go='h' if menu_home == 'today' else '', about='What needs attention now', home=menu_both and menu_home == 'today') %}
+{% if menu_both %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'clients' else MENU_MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if menu_home == 'clients' else '', about='Renewals due, licence waste and reviews to approve', home=menu_home == 'clients') %}{% endif %}
 {% endif %}
-{% set _ = entry(MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search')) %}
-{% set _ = entry(MAIN, 'reports.overview', 'Reports', 'library', go='r', under=('/reports', '/reporting/designs')) %}
-{% if can('month_end.review') %}{% set _ = entry(MAIN, 'reporting.index', 'Reviews', 'check', go='m', under=('/reporting',), unless=('/reporting/designs',)) %}{% endif %}
-{% if across and can('reports.changes') %}{% set _ = entry(MORE, 'across.changes', 'What changed', 'clock', go='w', under=('/changes',), about='Two dates compared, client by client') %}{% endif %}
-{% if across and can('reports.tenant') %}{% set _ = entry(MORE, 'upcoming.index', 'Coming up', 'calendar', go='u', under=('/upcoming',), about='Renewals, expiries and other dates ahead') %}{% endif %}
-{% if across and can('projects.view') %}{% set _ = entry(MORE, 'projects.index', 'Projects', 'projects', go='p', under=('/projects',), about='Work worth proposing, and why') %}{% endif %}
-{% if can('emails.view') %}{% set _ = entry(MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
+{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search')) %}
+{% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'Reports', 'library', go='r', under=('/reports', '/reporting/designs')) %}
+{% if can('month_end.review') %}{% set _ = menu_entry(MENU_MAIN, 'reporting.index', 'Reviews', 'check', go='m', under=('/reporting',), unless=('/reporting/designs',)) %}{% endif %}
+{% if menu_across and can('reports.changes') %}{% set _ = menu_entry(MENU_MORE, 'across.changes', 'What changed', 'clock', go='w', under=('/changes',), about='Two dates compared, client by client') %}{% endif %}
+{% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'upcoming.index', 'Coming up', 'calendar', go='u', under=('/upcoming',), about='Renewals, expiries and other dates ahead') %}{% endif %}
+{% if menu_across and can('projects.view') %}{% set _ = menu_entry(MENU_MORE, 'projects.index', 'Projects', 'projects', go='p', under=('/projects',), about='Work worth proposing, and why') %}{% endif %}
+{% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
-{% set settings_on = SHOW_SETTINGS and on_path('settings.index', ('/admin',))|trim == 'on' %}
-{% set more_on = MORE|selectattr(4)|list|length > 0 %}
-{% macro nav_link(e, about=false) -%}
+{% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}
+{% set menu_more_on = MENU_MORE|selectattr(4)|list|length > 0 %}
+{% macro menu_nav_link(e, about=false) -%}
 <a href="{{ url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{{ e[1] }}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
 {%- endmacro %}
-{% macro settings_link(cls='', about=false) -%}
-<a href="{{ url_for('settings.index') }}" data-go="s" class="{{ ('active ' if settings_on) ~ cls }}"{% if settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span>{% if about %} <span class="about">Clients, branding, team and system</span>{% endif %}</a>
+{% macro menu_settings_link(cls='', about=false) -%}
+<a href="{{ url_for('settings.index') }}" data-go="s" class="{{ ('active ' if menu_settings_on) ~ cls }}"{% if menu_settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span>{% if about %} <span class="about">Clients, branding, team and system</span>{% endif %}</a>
 {%- endmacro %}
 {#- The jump box (jump.js) opens from the button; "/", Ctrl+K and ⌘K open it too. Without script it's the search
     form (/search) instead, or a link to it where a box doesn't fit. -#}
-{% macro find(form=true, words='Search') -%}
-{% if across %}{% if form %}
+{% macro menu_find(form=true, words='Search') -%}
+{% if menu_across %}{% if form %}
 <form method="get" action="{{ url_for('search.index') }}" class="nav-search" role="search">
   <label>{{ icon('search') }}<span class="sr-only">Search all clients</span>
     <input type="search" name="q" placeholder="Search all clients" autocomplete="off" maxlength="200"{% if request.endpoint == 'search.index' %} value="{{ request.args.get('q', '') }}"{% endif %}></label>
 </form>{% endif %}
 <a class="nav-search-link{{ '' if form else ' always' }}" href="{{ url_for('search.index') }}">{{ icon('search') }}<span>Search all clients</span></a>
 {% endif %}
-{% if staff %}<button type="button" class="nav-search-btn" data-jump-open hidden aria-keyshortcuts="/ Control+K Meta+K">{{ icon('search') }}<span>{{ words }}</span><kbd aria-hidden="true">/</kbd></button>{% endif %}
+{% if menu_staff %}<button type="button" class="nav-search-btn" data-jump-open hidden aria-keyshortcuts="/ Control+K Meta+K">{{ icon('search') }}<span>{{ words }}</span><kbd aria-hidden="true">/</kbd></button>{% endif %}
 {%- endmacro %}
 {#- Every place in order, for the side menu and the phone's: nothing is folded away behind More. -#}
-{% macro places() -%}
-{% for e in MAIN %}
-{{ nav_link(e) }}
-{%- if open_client and staff and e[0] == 'tenants.dashboard' %}
+{% macro menu_places() -%}
+{% for e in MENU_MAIN %}
+{{ menu_nav_link(e) }}
+{%- if open_client and menu_staff and e[0] == 'tenants.dashboard' %}
 <a class="nav-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ icon('arrow') }}<span><span class="sr-only">Open now: </span>{{ open_client.name }}</span></a>
 {%- endif %}
 {% endfor %}
-{% if MORE %}<div class="nav-more" role="group" aria-label="More">
-{% for e in MORE %}{{ nav_link(e) }}
+{% if MENU_MORE %}<div class="nav-more" role="group" aria-label="More">
+{% for e in MENU_MORE %}{{ menu_nav_link(e) }}
 {% endfor %}</div>{% endif %}
-{% if SHOW_SETTINGS %}{{ settings_link() }}{% endif %}
+{% if MENU_SETTINGS %}{{ menu_settings_link() }}{% endif %}
 {%- endmacro %}
 {#- Who is signed in and what is theirs alone. Sign out sits apart, after a line. -#}
-{% macro account() -%}
+{% macro menu_account() -%}
 {% if g.preview_tenant %}<div class="account"><span class="name">Client viewer</span><span class="role">A preview of {{ g.preview_tenant.name }}</span></div>
 {% else %}
 <div class="account">
   <span class="name">{{ 'Demo visitor' if public_demo else current_user.username }}</span>
   <span class="role">{{ 'Second line · read-only' if public_demo else (current_role.name if current_role else current_user.role) }}</span>
   <div class="links">
-    {% set mine_on = on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %}
+    {% set mine_on = menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %}
     {% if not public_demo %}<a href="{{ url_for('auth.account') }}"{% if mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('person') }}<span>My account</span></a>{% endif %}
     <a href="{{ url_for('auth.account') }}#appearance"{% if public_demo and mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('half') }}<span>Appearance</span> <span class="about">{{ look_words }}</span></a>
-    {% if across and not public_demo and can('reports.tenant') %}<a href="{{ url_for('auth.account') }}#home-page">{{ icon('home') }}<span>Home page</span> <span class="about">{{ 'Today' if home_key() == 'today' else 'Renewals and costs' }}</span></a>{% endif %}
+    {% if menu_across and not public_demo and can('reports.tenant') %}<a href="{{ url_for('auth.account') }}#home-page">{{ icon('home') }}<span>Home page</span> <span class="about">{{ 'Today' if home_key() == 'today' else 'Renewals and costs' }}</span></a>{% endif %}
     {% if public_demo and public_demo_link %}<a class="apart" href="{{ public_demo_link }}">{{ icon('external') }}<span>Back to the website</span></a>{% endif %}
     {% if not public_demo %}<form method="post" action="{{ url_for('auth.logout') }}" class="apart">{{ csrf() }}<button class="link">{{ icon('sign-out') }}<span>Sign out</span></button></form>{% endif %}
   </div>
 </div>
 {% endif %}
 {%- endmacro %}
-{% macro account_menu() -%}
+{% macro menu_account_list() -%}
 <details class="menu account-menu">
-  <summary{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{{ icon('person') }}<span><span class="sr-only">Your account: </span>{{ 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username }}</span>{{ icon('chevron', 'turns') }}</summary>
-  <div class="menu-panel">{{ account() }}{{ powered_by(version=true) }}</div>
+  <summary{% if menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{{ icon('person') }}<span><span class="sr-only">Your account: </span>{{ 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username }}</span>{{ icon('chevron', 'turns') }}</summary>
+  <div class="menu-panel">{{ menu_account() }}{{ menu_powered_by(version=true) }}</div>
 </details>
 {%- endmacro %}
-{% macro flashes() -%}
+{% macro menu_flashes() -%}
 {% with messages = get_flashed_messages(with_categories=true) %}
 {#- An icon as well as the colour says which kind of message it is. -#}
 {% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ icon({'success': 'check', 'error': 'alert', 'warning': 'alert'}.get(category, 'info')) }}<span>{{ message }}</span></div>{% endfor %}
@@ -131,13 +131,13 @@
 {%- endmacro %}
 {#- The MSP's logo, or the shield and its name (Office Sentry until branding is set up). Where a logo or a name is too
     wide, the shield stands in for it, in the brand's colour. -#}
-{% macro brand_mark() -%}
+{% macro menu_brand_mark() -%}
 <a class="brand" href="{{ url_for('home.index') if current_user else url_for('auth.login') }}" aria-label="{{ brand.display_name }}{{ ', home page' if current_user }}">
 {%- if brand.logo %}<span class="logo-chip"><img src="{{ url_for('branding.logo', v=brand.version) }}" alt="{{ brand.display_name }}"></span><span class="logo small-logo" aria-hidden="true">{{ icon('logo') }}</span>
 {%- else %}<span class="logo">{{ icon('logo') }}</span><span class="brand-name">{{ brand.display_name }}</span>{% endif %}</a>
 {%- endmacro %}
 {#- Signed-in pages say which version is running, for support and after an update; the sign-in page doesn't. -#}
-{% macro powered_by(version=false) -%}
+{% macro menu_powered_by(version=false) -%}
 {% if version %}<p class="powered-by">{% if brand.name or brand.logo %}Powered by {% endif %}Office Sentry <span class="app-version">{{ app_version }}</span>
   {%- if update_available %}<a class="update-note" href="{{ url_for('updates.index') }}">{{ update_available.version }} is available</a>{% endif %}</p>
 {%- elif brand.name or brand.logo %}<p class="powered-by">Powered by Office Sentry</p>{% endif %}
@@ -146,44 +146,44 @@
 {% if current_user %}
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
-  <header class="topbar{{ ' has-client' if open_client and staff }}">
-    {{ brand_mark() }}
-    {% if open_client and staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ open_client.name }}</a>{% endif %}
+  <header class="topbar{{ ' has-client' if open_client and menu_staff }}">
+    {{ menu_brand_mark() }}
+    {% if open_client and menu_staff %}<a class="bar-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ open_client.name }}</a>{% endif %}
     <nav class="nav bar-nav" aria-label="Main">
-      {% for e in MAIN %}{{ nav_link(e) }}
+      {% for e in MENU_MAIN %}{{ menu_nav_link(e) }}
       {% endfor %}
-      {% if MORE or SHOW_SETTINGS %}
-      <details class="menu more-nav{{ ' only-narrow' if not MORE }}">
-        <summary class="{{ 'active' if more_on else 'holds-settings' if settings_on }}">More{% if more_on %}<span class="sr-only">, open now: {{ (MORE|selectattr(4)|first)[1] }}</span>{% endif %} {{ icon('chevron', 'turns') }}</summary>
+      {% if MENU_MORE or MENU_SETTINGS %}
+      <details class="menu more-nav{{ ' only-narrow' if not MENU_MORE }}">
+        <summary class="{{ 'active' if menu_more_on else 'holds-settings' if menu_settings_on }}">More{% if menu_more_on %}<span class="sr-only">, open now: {{ (MENU_MORE|selectattr(4)|first)[1] }}</span>{% endif %} {{ icon('chevron', 'turns') }}</summary>
         <div class="menu-panel">
-          {% for e in MORE %}{{ nav_link(e, about=true) }}
+          {% for e in MENU_MORE %}{{ menu_nav_link(e, about=true) }}
           {% endfor %}
-          {% if SHOW_SETTINGS %}{{ settings_link('narrow-only', about=true) }}{% endif %}
+          {% if MENU_SETTINGS %}{{ menu_settings_link('narrow-only', about=true) }}{% endif %}
         </div>
       </details>
       {% endif %}
       <div class="bar-end">
-        {{ find(form=false) }}
-        {% if SHOW_SETTINGS %}{{ settings_link('wide-only') }}{% endif %}
+        {{ menu_find(form=false) }}
+        {% if MENU_SETTINGS %}{{ menu_settings_link('wide-only') }}{% endif %}
       </div>
     </nav>
-    {{ account_menu() }}
+    {{ menu_account_list() }}
     <details class="mobile-bar">
       <summary><span class="when-shut">{{ icon('menu') }} Menu</span><span class="when-open">{{ icon('close') }} Close</span></summary>
       <div class="phone-panel">
-        <nav class="nav" aria-label="Main">{{ find(words='Search clients, reports and settings') }}{{ places() }}</nav>
-        {{ account() }}
-        {{ powered_by(version=true) }}
+        <nav class="nav" aria-label="Main">{{ menu_find(words='Search clients, reports and settings') }}{{ menu_places() }}</nav>
+        {{ menu_account() }}
+        {{ menu_powered_by(version=true) }}
       </div>
     </details>
   </header>
   {% if look.design == 'previous' %}
   <aside class="sidebar" aria-label="Menu and account">
-    {{ brand_mark() }}
-    <nav class="nav" aria-label="Main">{{ find() }}{{ places() }}</nav>
+    {{ menu_brand_mark() }}
+    <nav class="nav" aria-label="Main">{{ menu_find() }}{{ menu_places() }}</nav>
     <div class="rail-foot">
       <button type="button" class="menu-fold" data-fold>{{ icon('fold') }}<span>Fold the menu</span></button>
-      {{ account_menu() }}
+      {{ menu_account_list() }}
     </div>
   </aside>
   {% endif %}
@@ -216,7 +216,7 @@
         <details class="menu settings-group">
           <summary class="btn sm">{{ area.name }} {{ icon('chevron', 'chev') }}</summary>
           <nav class="menu-panel" aria-label="{{ area.name }} settings">
-            {% for s in area.pages %}{{ setting_link(s) }}{% endfor %}
+            {% for s in area.pages %}{{ menu_setting_link(s) }}{% endfor %}
           </nav>
         </details>
         {% endfor %}
@@ -226,13 +226,13 @@
         <p id="settings-{{ loop.index }}">{{ area.name }}</p>
         <ul aria-labelledby="settings-{{ loop.index }}">
           {#- A page under another is listed while either of them is open. -#}
-          {% for s in area.pages if not s.under or s.under in (setting_here.endpoint, setting_here.under) %}<li{% if s.under %} class="under"{% endif %}>{{ setting_link(s) }}</li>{% endfor %}
+          {% for s in area.pages if not s.under or s.under in (setting_here.endpoint, setting_here.under) %}<li{% if s.under %} class="under"{% endif %}>{{ menu_setting_link(s) }}</li>{% endfor %}
         </ul>
         {% endfor %}
       </nav>
       <div class="settings-body">
       {% endif %}
-      {{ flashes() }}
+      {{ menu_flashes() }}
       {% block content %}{% endblock %}
       {% if setting_here %}</div></div>{% endif %}
     </main>
@@ -241,10 +241,10 @@
 {% else %}
 <div class="auth-wrap">
   <div class="auth-card">
-    {{ brand_mark() }}
-    {{ flashes() }}
+    {{ menu_brand_mark() }}
+    {{ menu_flashes() }}
     <div class="card">{% block auth %}{% endblock %}</div>
-    {{ powered_by() }}
+    {{ menu_powered_by() }}
   </div>
 </div>
 {% endif %}

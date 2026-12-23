@@ -17,7 +17,7 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 <!-- since 2.9.0 -->
 ### From 2.9: one page that walks you through it
 
-AI assistants have their own page, **Settings → AI assistants**, and each person has **Account → AI assistants**. The steps on the page tick themselves as you go:
+AI assistants have their own page, **Settings → AI assistants**, and each person has **My account → AI assistants**. The steps on the page tick themselves as you go:
 
 1. **Turn AI assistants on and choose the clients they may read.** One form does both, and turns the read-only API on as well if it was off. Nothing is ticked for you, and the page warns you while no client is ticked, because an assistant would connect and find nothing.
 2. **Create a connection.** A connection is a token made for one assistant. Choose **For the team** or **Just for me** (see [A connection for the team, or your own](#a-connection-for-the-team-or-your-own)).
@@ -26,11 +26,11 @@ AI assistants have their own page, **Settings → AI assistants**, and each pers
 
 You're asked to confirm it's you once, and that covers the whole setup for the next few minutes. Nobody is given an address or a token while AI assistants are off: the page says to turn them on first.
 
-Tokens you made in 2.8 under **Account → API tokens** keep working for assistants, and show in the list of connections once an assistant has used them.
+Tokens you made in 2.8 under **My account → API tokens** keep working for assistants, and show in the list of connections once an assistant has used them.
 <!-- /since -->
 
 1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on, confirming their identity each time.
-2. Open **Account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
+2. Open **My account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
 3. Add the server to the assistant with the address and the token, as below.
 4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page, without the clients you've left out.
 
@@ -122,7 +122,7 @@ If no client may be read, every tool says so in its answer, so the assistant doe
 
 | | A connection of your own | A team connection |
 |---|---|---|
-| Made by | Anyone on your staff who may use API tokens, under **Account → AI assistants** | An Administrator, under **Settings → AI assistants** |
+| Made by | Anyone on your staff who may use API tokens, under **My account → AI assistants** | An Administrator, under **Settings → AI assistants** |
 | For | An assistant only you use | One that several people share, such as a connector an organisation's owner adds in Claude for every member, or a Copilot Studio agent |
 | It reads | What you can open, as your role and clients are at each request | Only the kinds of report and the clients ticked for it, and nothing else: no settings, no accounts |
 | It stops when | Your account is disabled or deleted, you turn it off, or it expires | Its token is turned off or expires, or the Administrator who made it is disabled, deleted or stops being an Administrator |
@@ -133,7 +133,7 @@ Use a team connection when more than one person's assistant uses the same token.
 - **The per-client choice always wins.** A client left out of AI assistants can't be read by any connection, and isn't offered when you make one.
 - **Letting it read more asks you to confirm it's you**, is recorded in the activity log and raises a security alert. Letting it read less doesn't ask.
 - **Replace its token** if the token may have leaked or the person who made it has left. The old token stops at once and the new one reads the same reports and clients.
-- **Its token only works for assistants.** It's refused by the [read-only API](api.md), as is a token made for an assistant under **Account → AI assistants**.
+- **Its token only works for assistants.** It's refused by the [read-only API](api.md), as is a token made for an assistant under **My account → AI assistants**.
 - **Restoring a backup turns every team connection off.** A backup may hold one that was turned off since, or that read more than it was later left with. Make it again after a restore.
 
 **Settings → AI assistants** lists every connection anyone has made, who made it, what it reads, and when and from where it was last used. An Administrator can turn any of them off there, and it stops at once.

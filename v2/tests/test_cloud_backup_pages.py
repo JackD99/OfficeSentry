@@ -180,7 +180,7 @@ def test_the_pages_open_in_both_layouts_for_someone_who_confirmed_long_ago(form,
     db.execute("UPDATE sessions SET confirmed_at = '2020-01-01T00:00:00Z'")
     for path in ("", "/cloud", "/recovery-key"):
         page = browser.get(f"/admin/backups{path}")
-        assert page.status_code == 200 and "<h1>Settings</h1>" in page.text, path
+        assert page.status_code == 200 and '<h1><a href="/admin/settings">' in page.text, path
         assert f'data-design="{design}"' in page.text
     assert 'name="confirm_password"' in browser.get("/admin/backups/cloud").text
 

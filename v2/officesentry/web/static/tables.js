@@ -322,6 +322,10 @@
     var opened = e.target;
     if (!opened.matches || !opened.matches('details.menu') || !opened.open) return;
     document.querySelectorAll('details.menu[open]').forEach(function (d) { if (d !== opened && !d.contains(opened) && !opened.contains(d)) d.open = false; });
+    var panel = opened.querySelector('.menu-panel');
+    if (!panel) return;
+    panel.classList.remove('to-left');
+    if (panel.getBoundingClientRect().right > document.documentElement.clientWidth) panel.classList.add('to-left');
   }, true);
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details.menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
