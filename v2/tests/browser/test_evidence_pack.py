@@ -65,3 +65,15 @@ def test_a_report_opened_from_a_question_leads_back_to_it(page, how):
     expect(bar).to_be_hidden()
     page.goto(start.split("/evidence/")[0] + "/data/mfa")
     expect(bar).to_be_hidden()
+
+
+def test_a_link_to_a_place_on_the_page_does_not_fetch_it_again(page):
+    """It would lose what's typed and what's open, and drop the keyboard."""
+    fetched = []
+    page.on("request", lambda r: fetched.append(r.url) if r.resource_type == "fetch" else None)
+    page.evaluate("document.querySelector('main').dataset.kept = document.querySelector('#theme-devices').kept = 'yes'")
+    page.locator('#sections a[href="#section-devices"]').click()
+    page.go_back()
+    page.go_forward()
+    page.wait_for_timeout(500)
+    assert fetched == [] and page.evaluate("document.querySelector('#theme-devices').kept") == "yes"

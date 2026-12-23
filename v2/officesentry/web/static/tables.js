@@ -418,6 +418,10 @@
     });
     window.scrollTo(0, s.scroll);
   }
+  // The address without its #place: a link to a place on this page fires popstate too, and must not fetch the page
+  // again, which would lose what's typed and what's open.
+  function page(href) { var url = new URL(href, window.location.href); return url.pathname + url.search; }
+  var shown = page(window.location.href);
   function load(href, push, keep) {
     var before = keep ? state() : null;
     main.setAttribute('aria-busy', 'true');
@@ -432,6 +436,7 @@
         if (!next) throw new Error('reload');
         main.innerHTML = next.innerHTML;
         document.title = doc.title;
+        shown = page(href);
         if (push) history.pushState({ view: true }, '', href);
         init(main);
         capRows(main);
@@ -454,5 +459,5 @@
       if (jump) { var target = document.getElementById(url.hash.slice(1)); if (target) target.scrollIntoView(); }
     });
   });
-  window.addEventListener('popstate', function () { load(window.location.href, false, false); });
+  window.addEventListener('popstate', function () { if (page(window.location.href) !== shown) load(window.location.href, false, false); });
 })();

@@ -323,7 +323,8 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
    Reading sizes for a browser: nothing under 12px, table headings 13px, table text 14px, and capitals only
    for a word or two. A PDF and the page a browser prints (body.pdf) keep their own sizes, set below. */
 @media screen {
-  body.report:not(.pdf) .eyebrow { font-size: .9rem; text-transform: none; letter-spacing: 0; opacity: .92; }
+  body.report:not(.pdf) .eyebrow { font-size: .9rem; text-transform: none; letter-spacing: 0; }
+  body.report:not(.pdf) .cover-titles .eyebrow { opacity: .92; }
   body.report:not(.pdf) .cover h1 { overflow-wrap: anywhere; text-wrap: balance; }
   body.report:not(.pdf) :is(.cover-meta dt, .col-title, table.kv tr.group td) { font-size: var(--fs-2xs); letter-spacing: .03em; }
   body.report:not(.pdf) :is(.sev, .answer, .status-pill, .pill, .category, .sevbar .n) { font-size: var(--fs-2xs); }
