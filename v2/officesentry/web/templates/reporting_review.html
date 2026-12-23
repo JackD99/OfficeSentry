@@ -77,7 +77,7 @@
   {% if admin %}<a class="btn sm" href="#approve">Issue a new version</a>{% endif %}</div>
 {% endif %}
 <div class="callout" id="left-out" {% if not left_out %}hidden{% endif %}>{{ icon('hide') }}
-  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name }}'s report this month. They stay on this page, greyed out; the client's PDF, email, portal home, Findings and What changed pages don't have them.</div>
+  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name }}'s report this month. They stay on this page, greyed out; the client's PDF, email, portal home, Findings and What changed pages don't have them, nor do its pages for people, mailboxes, groups and sites. The facts behind a check can still show in Needs attention lists, detail reports and evidence packs.</div>
   <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" data-leave-out>{{ csrf() }}<button class="sm" name="op" value="all">Put everything back</button></form>
 </div>
 

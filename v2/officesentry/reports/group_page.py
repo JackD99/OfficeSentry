@@ -16,6 +16,7 @@ which a later collector will add) so it slots in between the people and what the
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -23,6 +24,7 @@ from .. import store
 from ..checks.groups import group_owner_problem
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..devices import parse_ts
+from ..findings import open_findings
 from ..licences import sku_name
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
@@ -938,8 +940,9 @@ def _reports(m: Group) -> list[tuple[str, str]]:
     return links
 
 
-def build(conn, tenant, gid: str, now: datetime | None = None) -> ObjectPage | None:
-    """The page for one group, or None when the latest Groups and Teams snapshot doesn't have it."""
+def build(conn, tenant, gid: str, now: datetime | None = None, without: Collection[str] = ()) -> ObjectPage | None:
+    """The page for one group, or None when the latest Groups and Teams snapshot doesn't have it.
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     g = find_group(snap, gid)
@@ -964,7 +967,7 @@ def build(conn, tenant, gid: str, now: datetime | None = None) -> ObjectPage | N
     page.parts = build_parts(m)
     page.about = _about(m)
     page.attention = sort_attention(m.attention)
-    page.findings = findings_for(snap, {m.id}, {m.name.lower()})
+    page.findings = findings_for(snap, {m.id}, {m.name.lower()}, without)
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
@@ -1017,8 +1020,11 @@ class GroupRow:
     findings: int
 
 
-def directory(conn, tenant, now: datetime | None = None) -> tuple[list[GroupRow], list[Highlight]] | None:
-    """Every group with the few facts that tell you where to look. None before Groups and Teams is collected."""
+def directory(
+    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+) -> tuple[list[GroupRow], list[Highlight]] | None:
+    """Every group with the few facts that tell you where to look. None before Groups and Teams is collected.
+    ``without``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     rows = groups(snap)
@@ -1032,9 +1038,7 @@ def directory(conn, tenant, now: datetime | None = None) -> tuple[list[GroupRow]
     }
     names = {_lower(g.get("displayName")): g["_id"] for g in rows if _text(g.get("displayName"))}
     counts: dict[str, int] = {}
-    for r in conn.execute(
-        "SELECT object_id, subject FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant["id"],)
-    ):
+    for r in open_findings(conn, tenant["id"], without):
         key = r["object_id"] if r["object_id"] in names.values() else names.get(_lower(r["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1

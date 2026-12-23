@@ -19,12 +19,14 @@ permission reports; the page links to them under "In the reports" and keeps to t
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from .. import store
 from ..collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
 from ..devices import parse_day, parse_ts
+from ..findings import open_findings
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import hidden, usage_sites
@@ -584,8 +586,9 @@ def _reports(s: Site) -> list[tuple[str, str]]:
     return links
 
 
-def build(conn, tenant, key: str, now: datetime | None = None) -> ObjectPage | None:
-    """The page for one site, or None when the latest usage report doesn't have it."""
+def build(conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = ()) -> ObjectPage | None:
+    """The page for one site, or None when the latest usage report doesn't have it.
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     site = find_site(snap, key)
@@ -613,7 +616,7 @@ def build(conn, tenant, key: str, now: datetime | None = None) -> ObjectPage | N
     page.attention = sort_attention(s.attention)
     ids = {s.id, s.key, url_key(s.url), _text((s.storage or {}).get("_id"))}
     ids |= {i["_id"] for i in _shared_items(s) or []}
-    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()})
+    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()}, without)
     page.history, page.history_since = _history(s)
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
@@ -660,9 +663,12 @@ class SiteRow:
     findings: int
 
 
-def directory(conn, tenant, now: datetime | None = None) -> tuple[list[SiteRow], list[Highlight], str] | None:
+def directory(
+    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+) -> tuple[list[SiteRow], list[Highlight], str] | None:
     """Every site with the few facts that tell you where to look, the headline figures and a notice (names
-    concealed by Microsoft). None before SharePoint usage is collected."""
+    concealed by Microsoft). None before SharePoint usage is collected.
+    ``without``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     rows = sites(snap)
@@ -680,9 +686,7 @@ def directory(conn, tenant, now: datetime | None = None) -> tuple[list[SiteRow],
         if not i.get("personal") and (key := keys.get(url_key(i.get("siteUrl")))) and _text(i.get("_id")):
             keys[url_key(i["_id"])] = key
     counts: dict[str, int] = {}
-    for f in conn.execute(
-        "SELECT object_id, subject FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant["id"],)
-    ):
+    for f in open_findings(conn, tenant["id"], without):
         key = keys.get(url_key(f["object_id"])) or keys.get(url_key(f["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1
