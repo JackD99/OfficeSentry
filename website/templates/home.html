@@ -38,7 +38,7 @@
       <h2>Where that finding came from</h2>
     </header>
     <ol class="steps">
-      <li><h3>Read overnight</h3><p>Office Sentry collected {{ example.finding.sources|join(' and ')|replace('Admin roles', 'admin roles') }} from Microsoft. Its permissions are read-only, so it can’t fix, block or change the account.</p><a class="more" href="/docs/what-it-reads/">Every permission it asks for</a></li>
+      <li><h3>Read overnight</h3><p>Office Sentry collected {{ example.finding.sources|join(' and ')|replace('Admin roles', 'admin roles') }} from Microsoft. It only reads, so it can’t fix, block or change the account.</p><a class="more" href="/docs/what-it-reads/">Every permission it asks for</a></li>
       <li><h3>Kept on your server</h3><p>It was first seen on {{ example.finding.since }} and is still open {{ example.finding.days }} days later. The history stays with you and closes the finding once a collection shows it’s fixed.</p><a class="more" href="/docs/security/">How the data is protected</a></li>
       <li><h3>Sent under your name</h3><p>Your team can check the month’s review and add a note first. The client gets it by email or as a PDF, with your logo and colours.</p><a class="more" href="#examples">See example reports</a></li>
     </ol>

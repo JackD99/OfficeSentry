@@ -14,7 +14,7 @@ Checked on 23 December 2026 from CIPP's own documentation, linked under the tabl
 | | CIPP | Office Sentry |
 |---|---|---|
 | **Main job** | Managing many tenants: users, mailboxes, licences, standards, alerts | Reporting on many tenants: monthly reviews, evidence, detail reports, history |
-| **Changes tenants** | Yes, that's the point | Never: read-only permissions only |
+| **Changes tenants** | Yes, that's the point | Never: it only reads |
 | **Cost** | Free to self-host (CIPP's FAQ puts the Azure costs at about €25 a month); hosted by CyberDrain for €99 a month, however many tenants you have | Free; it runs on a server you already have, or a cloud server with 2 CPUs and 4 GB of memory |
 | **Licence** | Open source (AGPL-3.0) | Open source (AGPL-3.0) |
 | **Runs on** | Azure (a static web app, functions and a key vault) | Two Docker containers on any Linux server, with SQLite, or Windows without Docker |
@@ -34,13 +34,13 @@ Sources: [pricing](https://cyberdrain.com/pricing/),
 ## Why use both
 
 - **Different permissions for different jobs.** CIPP needs admin rights to make changes. Office Sentry only
-  ever asks for read permissions, so account managers, auditors and the clients themselves can use it without
+  ever reads, so account managers, auditors and the clients themselves can use it without
   any risk of changing a tenant.
 - **A record of what changed.** After CIPP applies a standard, Office Sentry's next collection shows the
   effect: findings fixed, MFA coverage up, and the before and after in the monthly review.
 - **Clients outside Partner Center.** Office Sentry doesn't need GDAP. A client you don't resell licences to
   can approve its read-only app themselves.
-- **They don't get in each other's way.** Office Sentry uses its own app with its own read-only permissions;
+- **They don't get in each other's way.** Office Sentry uses its own app with its own permissions, and only reads;
   nothing in CIPP needs to change.
 - **Alerts and reports at different speeds.** CIPP's alerts tell you as things happen; Office Sentry's nightly
   collection tells the client what changed over the month.
