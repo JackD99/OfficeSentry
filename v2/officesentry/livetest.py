@@ -29,7 +29,7 @@ from pathlib import Path
 
 import requests
 
-from . import clouds, dnscheck, recording, store
+from . import clouds, dnscheck, permission_probe, recording, store
 from .canary import compare
 from .checks import evaluate
 from .collectors import REGISTRY, core
@@ -104,6 +104,18 @@ def _wrap(provider, error_cls):
     return token
 
 
+def _resources(tenant_ref: str, client_id: str, secret: str, cloud: str):
+    """Sign-ins for Microsoft's other services, as ``GraphClient.resource_tokens``. None for a SharePoint host, which
+    only takes a certificate."""
+
+    def tokens(resource: str):
+        if clouds.get(cloud).is_sharepoint(resource):
+            return None
+        return _token_provider(tenant_ref, client_id, secret, resource, cloud)
+
+    return tokens
+
+
 def run(
     cfg: Config,
     only: list[str] | None = None,
@@ -112,6 +124,7 @@ def run(
     connection_id: int | None = None,
     dns_over_https: bool = False,
     canary: Path | None = None,
+    permissions: bool = False,
 ) -> int:
     federated = not os.environ.get(ENV[2]) and all(os.environ.get(k) for k in GITHUB_OIDC)
     missing = [k for k in ENV if not os.environ.get(k) and not (federated and k == ENV[2])]
@@ -124,6 +137,12 @@ def run(
         print(f"OFFICESENTRY_TEST_CLOUD must be one of {', '.join(clouds.CLOUDS)}")
         return 2
     cloud = clouds.get(cloud_key)
+    if permissions:
+        return (
+            1
+            if permission_probe.run(_resources(tenant_ref, client_id, secret, cloud.key), tenant_ref, cloud.key)
+            else 0
+        )
     if (record or canary) and not cloud.is_default:
         print("The recorded fixture replays commercial endpoints; record from a commercial test tenant.")
         return 2
@@ -154,6 +173,9 @@ def run(
             _wrap(_token_provider(tenant_ref, client_id, secret, cloud.graph, cloud.key), GraphError),
             session=session,
             cloud=cloud.key,
+            tenant=tenant_ref,
+            # The one test app holds Purview's and Defender's permissions too.
+            resource_tokens=_resources(tenant_ref, client_id, secret, cloud.key),
         )
         exo = ExchangeClient(
             tenant_ref,

@@ -884,6 +884,7 @@ def cmd_live_test(args, cfg):
             args.connection,
             args.dns_over_https,
             Path(args.canary) if args.canary else None,
+            args.permissions,
         )
     )
 
@@ -1106,6 +1107,12 @@ def main(argv=None):
         "--dns-over-https",
         action="store_true",
         help="look DNS records up over HTTPS, where this machine's DNS is blocked",
+    )
+    live.add_argument(
+        "--permissions",
+        action="store_true",
+        help="only try the permissions added in 2.10 (Teams phone, Purview, Defender for Endpoint) and print whether "
+        "each one answered: counts, field names and error codes, never anything from the tenant",
     )
     live.set_defaults(func=cmd_live_test)
 
