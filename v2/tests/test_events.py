@@ -301,6 +301,8 @@ def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tena
     assert sorted(_stored(db, alpha)) == sorted(r["id"] for r in a_rows)
     assert sorted(_stored(db, bravo)) == sorted(r["id"] for r in b_rows)
     assert {r.user for r in events.daily_between(db, bravo, "2026-08-01", "2026-12-31")} == {"zed@y.com"}
+    assert events.people_between(db, bravo, "2026-08-01", "2026-12-31") == {"zed@y.com"}
+    assert events.people_between(db, bravo, "2026-08-01", "2026-08-02") == set()
     assert events.daily_for(db, alpha, ["zed@y.com"], "2026-08-01", "2026-12-31") == []
     alpha_key = events.tenant_key(db, alpha)
 

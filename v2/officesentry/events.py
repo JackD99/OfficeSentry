@@ -850,6 +850,28 @@ def daily_between(conn, tenant_id: int, first_day: str, last_day: str) -> list[D
     return out
 
 
+def people_between(conn, tenant_id: int, first_day: str, last_day: str) -> set[str]:
+    """The sign-in names (lower case) with a daily summary from ``first_day`` to ``last_day``, without reading the
+    summaries themselves: a large client has hundreds of thousands."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return set()
+    base, key = where
+    out: set[str] = set()
+    start = int(datetime.fromisoformat(first_day).replace(tzinfo=UTC).timestamp())
+    end = int(datetime.fromisoformat(last_day).replace(tzinfo=UTC).timestamp())
+    for month in _months(start, end):
+        with _open(_path(base, "daily", month), "daily") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            for (user,) in db.execute(
+                "SELECT DISTINCT user FROM daily WHERE tenant = ? AND day BETWEEN ? AND ?", (key, first_day, last_day)
+            ):
+                out.add((names.get(user) or "Unknown").lower())
+    return out
+
+
 def daily_for(conn, tenant_id: int, names: Iterable[str], first_day: str, last_day: str) -> list[DayRow]:
     """``daily_between`` for one person: rows whose sign-in name or object ID is one of ``names``."""
     wanted = {n.lower() for n in names if isinstance(n, str) and n}
