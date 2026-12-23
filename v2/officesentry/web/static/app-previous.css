@@ -26,64 +26,17 @@ td.num { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* -- App shell ------------------------------------------------------------- */
-/* Compact uses a side menu and a denser type scale. */
+/* Compact uses a side menu (menu.css) and a denser type scale. */
 :root {
   --sidebar-w: 232px; --sidebar-w-folded: 64px;
-  --fs-sm: .8125rem; --fs-base: .875rem; --fs-md: .9375rem;
+  --fs-sm: .8125rem; --fs-base: .875rem; --fs-table: .875rem; --fs-md: .9375rem;
   --fs-xl: 1.25rem; --fs-2xl: 1.5rem; --fs-figure: 1.5rem;
 }
-/* The menu is --sidebar-w wide; folded (.menu-folded on <html>, app.js) it keeps only its icons. */
-.app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; min-height: 100vh; background: linear-gradient(to right, var(--sidebar) var(--sidebar-w), transparent var(--sidebar-w)); }
-.sidebar { background: var(--sidebar); color: var(--sidebar-text); padding: 14px 10px; display: flex; flex-direction: column; gap: var(--space-0-5); position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sidebar-active) transparent; border-right: 1px solid var(--sidebar-line); }
-.brand { display: flex; align-items: center; gap: var(--space-2-5); color: var(--sidebar-strong); font-weight: 600; font-size: var(--fs-md); padding: 2px 10px 14px; }
-.brand:hover { text-decoration: none; }
-.brand .logo { width: 28px; height: 28px; border-radius: var(--radius-sm); background: linear-gradient(135deg, var(--logo-from), var(--logo-to)); display: grid; place-items: center; }
-.brand .logo svg { width: 22px; height: 22px; }
-.brand .fold-logo { display: none; }
-.nav-label { font-size: var(--fs-2xs); font-weight: 600; color: var(--sidebar-muted); padding: var(--space-3) var(--space-2-5) var(--space-1); }
-.nav a { display: flex; align-items: center; gap: var(--space-2-5); color: var(--sidebar-text); padding: 5px 10px; border-radius: var(--radius-sm); font-weight: 500; }
-.nav a svg { width: 16px; height: 16px; flex: none; opacity: .75; }
-.nav a:hover { background: var(--sidebar-active); text-decoration: none; color: var(--sidebar-strong); }
-.nav a.active { background: var(--sidebar-active); color: var(--sidebar-strong); font-weight: 600; box-shadow: 0 0 0 1px var(--sidebar-line); }
-.nav a.active svg { opacity: 1; color: var(--sidebar-marker); }
-.sidebar .spacer { flex: 1; }
-.account { border-top: 1px solid var(--sidebar-line); padding: var(--space-3) var(--space-2-5) 0; display: grid; gap: var(--space-0-5); }
-.account .name { color: var(--sidebar-strong); font-weight: 600; }
-.account .role { font-size: var(--fs-xs); color: var(--sidebar-muted); }
-.account .links { display: flex; gap: var(--space-3); margin-top: var(--space-1-5); font-size: var(--fs-sm); }
-.account a, .account button.link { color: var(--sidebar-text); }
-.account .links a.active { color: var(--sidebar-strong); font-weight: 600; }
-.mobile-bar { display: none; }
-.content { min-width: 0; }
-.nav a.nav-search-link, .fold-icon { display: none; }
-.menu-fold { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2-5); width: 100%; margin: 0 0 var(--space-2); padding: 7px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--sidebar-muted); font-size: var(--fs-sm); font-weight: 500; text-align: left; cursor: pointer; }
-.menu-fold:hover { background: var(--sidebar-active); color: var(--sidebar-strong); }
-.menu-fold svg { width: 16px; height: 16px; flex: none; }
 @media (min-width: 961px) {
-  .menu-folded .app { grid-template-columns: var(--sidebar-w-folded) 1fr; background: linear-gradient(to right, var(--sidebar) var(--sidebar-w-folded), transparent var(--sidebar-w-folded)); }
   .menu-folded .menu-panel.report-panel { width: min(1040px, calc(100vw - var(--sidebar-w-folded) - var(--space-16))); }
-  .menu-folded .sidebar { padding: 18px 8px; }
-  .menu-folded .sidebar .brand { justify-content: center; padding: 4px 0 18px; font-size: 0; }
-  /* A logo is too wide for the folded menu, so the mark stands in for it, in the brand's colour. */
-  .menu-folded .sidebar .brand .logo-chip { display: none; }
-  .menu-folded .sidebar .brand .fold-logo { display: grid; }
-  .menu-folded .sidebar .nav-search { display: none; }
-  .menu-folded .sidebar .nav a.nav-search-link { display: flex; }
-  .menu-folded .sidebar .fold-icon { display: block; }
-  .menu-folded .sidebar :is(.nav a, .menu-fold, .account .links a, .account button.link) { justify-content: center; padding: 9px 0; }
-  .menu-folded .sidebar :is(.nav a, .menu-fold, .account .links a, .account button.link) > span,
-  .menu-folded .sidebar .account :is(.name, .role), .menu-folded .sidebar .powered-by { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .menu-folded .menu-fold svg { transform: scaleX(-1); }
-  .menu-folded .sidebar .account { padding: var(--space-2) 0 0; }
-  .menu-folded .sidebar .account .links { flex-direction: column; gap: var(--space-0-5); margin: 0; }
-  .menu-folded .sidebar .account .links form { display: block; }
-  .menu-folded .sidebar .account :is(.links a, button.link) { display: flex; width: 100%; border-radius: var(--radius-sm); }
-  .menu-folded .sidebar .account :is(.links a, button.link):hover { background: var(--sidebar-active); color: var(--sidebar-strong); }
-  .menu-folded .sidebar .account .links a.active { background: var(--sidebar-active); box-shadow: 0 0 0 1px var(--sidebar-line); }
-  .menu-folded .sidebar .fold-icon { width: 16px; height: 16px; }
 }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
-main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
+main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 
 /* -- Page header, breadcrumbs, tabs --------------------------------------- */
 .crumbs { font-size: var(--fs-sm); color: var(--muted); margin-bottom: var(--space-1); display: flex; gap: var(--space-1-5); flex-wrap: wrap; }
@@ -123,7 +76,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 /* Headline figures (DESIGN.md): one panel of equal boxes, a label, the figure, then the change or a short
    note. Each tile draws its left and top border a pixel outside itself, and the panel clips them at its edge,
    so only the lines between tiles show however many fit a row. */
-.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin-bottom: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+/* Headline figures sit on the page itself, split by thin lines: they're read, not worked in, so they get no box. The
+   first lines up with the page's edge. */
+.tiles { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 0 0 var(--space-4) calc(-1 * var(--space-3-5)); overflow: hidden; }
 .tile { display: block; min-width: 0; padding: var(--space-2-5) var(--space-3-5) var(--space-3); margin: -1px 0 0 -1px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; }
@@ -136,9 +91,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px 24px 48px; }
 .delta.better { color: var(--ok); } .delta.worse { color: var(--bad); } .delta.flat { color: var(--muted); }
 
 /* -- Tables ---------------------------------------------------------------- */
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 7px var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
-th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-table); }
+th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); background: var(--surface); white-space: nowrap; }
 /* Column headings: small, plain and grey on a light band, with a firmer line under them. */
 thead th { border-bottom-color: var(--border-strong); line-height: 1.35; vertical-align: bottom; }
 td { font-variant-numeric: tabular-nums; }
@@ -319,11 +274,7 @@ details.help > summary { font-size: var(--fs-base); }
 .client-tenant .tiles { margin-bottom: var(--space-3-5); }
 .footnote { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--space-2); max-width: 70ch; }
 
-/* -- Settings: one sidebar entry; every settings page opens with the "Settings" heading, its four areas
-   as tabs (.tabs) and the open area's pages in a second row (.tab-pages), the way a client's pages are
-   laid out, then the page's own title (h2.page-title) with its intro and actions. ---------------------- */
-.settings-head .page-head { margin-bottom: var(--space-3); }
-.settings-head .tabs { margin-top: 0; }
+/* -- A page's own title (h2.page-title) under Settings (settings.css) or a client's name -------------------- */
 .page-head h2.page-title { margin: 0; }
 h2.page-title .pill { vertical-align: middle; margin-left: var(--space-1-5); font-size: var(--fs-xs); }
 .package-form label.identifiers { align-items: flex-start; }
@@ -413,18 +364,6 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 
 /* -- Responsive -------------------------------------------------------------- */
 @media (max-width: 960px) {
-  .app { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
-  .mobile-bar { display: block; background: var(--sidebar); color: var(--sidebar-text); position: sticky; top: 0; z-index: 10; }
-  :root { --bar-h: 64px; }
-  .mobile-bar > summary { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2-5) var(--space-4); color: var(--sidebar-strong); }
-  .mobile-bar .brand { padding: 0; }
-  .mobile-bar > summary > span:not(.brand) { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-  .mobile-bar[open] > summary > span:nth-child(2), .mobile-bar:not([open]) > summary > span:last-child { display: none; }
-  .mobile-bar[open] { max-height: 100dvh; overflow-y: auto; }
-  .mobile-bar[open] > summary { margin: 0; border-bottom: 1px solid var(--sidebar-line); }
-  .mobile-bar .nav, .mobile-bar .account { padding: var(--space-1-5) var(--space-3) var(--space-3); }
-  main { padding: var(--space-5) var(--space-4) var(--space-12); }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
@@ -459,7 +398,7 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 label .hint { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-sm); margin-top: 5px; }
 a.strong { font-weight: 600; color: var(--text); }
 a.strong:hover { color: var(--accent); }
-.card.flush > .toolbar { padding: var(--space-2-5) var(--space-5); margin: 0; border-bottom: 1px solid var(--border); }
+.card.flush > .toolbar { padding: var(--space-2-5) var(--space-5); margin: 0; }
 .card-head h2 { display: flex; align-items: baseline; gap: var(--space-2); }
 .card-head h2 > :is(.icon, svg) { align-self: center; }
 .card.setup { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
@@ -481,7 +420,7 @@ a.strong:hover { color: var(--accent); }
 .chg-resolved { background: var(--ok-soft); color: var(--ok); }
 .chg-changed { background: var(--accent-soft); color: var(--accent); }
 .report-link .title .icon { color: var(--decor); transition: transform .15s; }
-.report-link:hover .title .icon { color: var(--accent); transform: translateX(2px); }
+.report-link:hover .title .icon { color: var(--accent); }
 .data-line { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 span.strong, .strong { font-weight: 600; }
 td > .sub, td > span.sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
@@ -628,7 +567,7 @@ ul.ticks li { margin: 3px 0; }
 .paste-text { flex: 1; min-width: 0; margin: 0; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .paste .copy { flex: none; }
 .paste .copy.copied, .copy-bar button.copied { color: var(--ok); }
-mark.blank { background: var(--warn-soft); color: var(--text); border-radius: 3px; padding: 0 2px; }
+mark.blank { background: var(--warn-soft); color: var(--text); border-radius: var(--radius-xs); padding: 0 2px; }
 .qa.needs-input .paste { border-style: dashed; }
 .answer-main .still { display: flex; gap: var(--space-1-5); align-items: baseline; color: var(--text-2); }
 .answer-main .still .icon { width: 14px; height: 14px; flex: none; color: var(--warn); align-self: center; }
@@ -731,13 +670,6 @@ svg.brand-preview { display: block; width: 100%; height: auto; margin: var(--spa
 .brand .logo-chip img { display: block; max-height: 30px; max-width: 180px; width: auto; height: auto; }
 .auth-card .brand .logo-chip { padding: var(--space-2) var(--space-3); box-shadow: 0 0 0 1px var(--border); }
 .auth-card .brand .logo-chip img { max-height: 48px; max-width: 260px; }
-.mobile-bar .brand .logo-chip img { max-height: 24px; max-width: 150px; }
-/* Harbour's menu is navy in light mode too, so the MSP logo stays on a white plate. */
-:root:not([data-accent]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: #fff; padding: 4px 8px; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-accent]):not([data-theme="light"]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: #fff; padding: 5px 8px; }
-}
-:root[data-theme="dark"]:not([data-accent]) :is(.sidebar, .mobile-bar) .brand .logo-chip { background: #fff; padding: 5px 8px; }
 body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 body.branded .auth-card .card { border-top: 3px solid var(--brand); }
 body.branded .auth-card button.primary, body.branded .auth-card button.primary:hover { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
@@ -745,10 +677,7 @@ body.branded .auth-card button.primary:hover { opacity: .9; }
 body.branded .auth-card a { color: var(--brand-ink); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body.branded .auth-card a { color: var(--brand-ink-dark); } }
 :root[data-theme="dark"] body.branded .auth-card a { color: var(--brand-ink-dark); }
-.powered-by { margin: var(--space-3) 0 0; font-size: var(--fs-2xs); color: var(--sidebar-muted); padding: 0 var(--space-2-5); }
-/* Always its own line, so a longer version (2.2.0.dev0) never moves the account links above it. */
-.powered-by .app-version { display: block; }
-.powered-by .update-note { display: block; color: var(--sidebar-text); text-decoration: underline; }
+.powered-by { margin: var(--space-3) 0 0; font-size: var(--fs-2xs); }
 .auth-card .powered-by { color: var(--muted); text-align: center; padding: 0; }
 
 /* Client home: latest report, open recommendations, who to contact */
@@ -872,7 +801,7 @@ svg.chart .limit { stroke: var(--muted); }
 .toolbar-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 /* The sort mark follows the heading's last word, so a heading on two lines keeps it at its end. */
 th button.sort { all: unset; cursor: pointer; }
-th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+th button.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-xs); }
 th button.sort::after { content: "↕"; margin-left: var(--space-1); color: var(--faint); font-size: .7rem; visibility: hidden; }
 th:hover button.sort::after, th button.sort:focus-visible::after { visibility: visible; }
 th[aria-sort="ascending"] button.sort::after { content: "↑"; color: var(--text); visibility: visible; }
@@ -997,8 +926,8 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .client-panel .no-match { margin: var(--space-2) var(--space-2) 0; color: var(--muted); font-size: var(--fs-sm); }
 .tenant-head .tabs { margin-bottom: var(--space-4); }
 .pin-name { display: none; }
-@media (min-width: 961px) {
-  .tenant-head.pinned { position: sticky; top: var(--head-top, 0); z-index: 20; margin: 0 -24px var(--space-4); padding: 0 24px; background: var(--bg); }
+@media (min-width: 641px) and (min-height: 600px) {
+  .tenant-head.pinned { position: sticky; top: var(--head-top, 0); z-index: 15; margin: 0 calc(-1 * var(--page-x)) var(--space-4); padding: 0 var(--page-x); background: var(--bg); }
   .tenant-head.pinned .tabs { margin-bottom: 0; }
   .tenant-head.stuck .tabs { border-bottom-color: var(--border-strong); }
   .tenant-head.stuck .pin-name { display: block; align-self: center; max-width: 260px; margin-right: var(--space-3); padding-right: var(--space-4); border-right: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
@@ -1042,7 +971,7 @@ a.tile.link:hover { background: var(--surface-2); }
 a.tile.link:focus-visible { outline-offset: -3px; }
 a.tile.link .label { display: flex; align-items: center; gap: var(--space-1-5); }
 a.tile.link .go { margin-left: auto; flex: none; width: 14px; height: 14px; color: var(--decor); opacity: 0; transition: opacity .15s, transform .15s; }
-a.tile.link:hover .go { opacity: 1; color: var(--accent); transform: translateX(2px); }
+a.tile.link:hover .go { opacity: 1; color: var(--accent); }
 /* An empty table is one line, not a whole card */
 .card.empty-section { display: flex; align-items: baseline; gap: var(--space-1-5) var(--space-4); flex-wrap: wrap; padding: var(--space-3) var(--space-5); }
 .card.empty-section h2 { margin: 0; font-size: var(--fs-md); color: var(--text-2); }
@@ -1194,7 +1123,6 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
   .table-scroll td:first-child, .table-scroll :is(thead, tfoot) th:first-child, .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
   .table-scroll .flagcol + td, .table-scroll thead .flagcol + th { left: 5.5rem; }
   .table-scroll thead th:first-child, .table-scroll thead .flagcol + th { z-index: 3; }
-  .table-scroll :is(thead, tfoot) th:first-child, .table-scroll thead .flagcol + th { background: var(--surface-2); }
   .table-scroll tbody tr:hover td:first-child, .table-scroll tbody tr:hover .flagcol + td { background: var(--surface-2); }
   .table-scroll tbody tr.row-cursor td:first-child, .table-scroll tbody tr.row-cursor .flagcol + td { background: var(--accent-soft); }
   .table-scroll.scrolled :is(td, th):first-child:not(.flagcol)::after, .table-scroll.scrolled .flagcol + :is(td, th)::after {
@@ -1248,7 +1176,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .uses-more[hidden], .uses a[hidden] { display: none; }
 @media (max-width: 640px) { .uses a, .uses-more { min-height: 44px; } }
 /* The search and the chosen client stay in view down the catalogue on a laptop. */
-@media (min-width: 961px) { .library-bar { position: sticky; top: 0; z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
+@media (min-width: 961px) { .library-bar { position: sticky; top: var(--bar-h, 0px); z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
 .use-intro { color: var(--muted); margin: var(--space-1) 0 0; max-width: 720px; }
 .library { margin-top: var(--space-4); }
 .lib-area { margin-bottom: var(--space-5); }
@@ -1261,7 +1189,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .lib-main:hover { text-decoration: none; }
 .lib-main .title { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 600; }
 .lib-main .go { width: 15px; height: 15px; color: var(--decor); transition: transform .15s, color .15s; }
-.lib-card:hover .lib-main .go { color: var(--accent); transform: translateX(2px); }
+.lib-card:hover .lib-main .go { color: var(--accent); }
 .lib-main .desc { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .lib-across { display: inline-flex; align-items: center; gap: var(--space-1-5); margin: 0 var(--space-3-5) var(--space-2-5); align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 .lib-across:hover { color: var(--accent); text-decoration: none; }
@@ -1338,49 +1266,17 @@ textarea.copy-text { font-size: var(--fs-sm); resize: vertical; margin: var(--sp
   .health-action { flex-basis: 100%; }
 }
 
-/* -- Search across tenants (sidebar box and /search) ------------------------ */
-.nav-search { margin: 0 0 var(--space-2-5); }
-.nav-search label { position: relative; display: block; margin: 0; }
-.nav-search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--sidebar-muted); }
-.nav-search input[type=search] { margin: 0; padding: 7px 10px 7px 32px; font-size: var(--fs-sm); background: var(--sidebar-active); border-color: var(--sidebar-active); color: var(--sidebar-strong); }
-.nav-search input[type=search]::placeholder { color: var(--sidebar-muted); }
-.nav-search input[type=search]:focus { border-color: var(--sidebar-marker); box-shadow: none; }
-/* "/" (or Ctrl+K, ⌘K) jumps to the box (app.js); the key shows in it where there's a keyboard (drawn by CSS,
-   so it isn't read out as part of the box's name). */
-@media (hover: hover) and (pointer: fine) {
-  .nav-search { position: relative; }
-  .nav-search::after { content: "/"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-width: 20px; padding: 0 var(--space-1);
-    border: 1px solid color-mix(in srgb, var(--sidebar-muted) 50%, transparent); border-radius: var(--radius-sm); color: var(--sidebar-muted);
-    font-size: var(--fs-xs); line-height: 18px; text-align: center; pointer-events: none; }
-  .nav-search:focus-within::after, .nav-search:has(input:not(:placeholder-shown))::after { display: none; }
-}
-.mobile-bar .nav-search { margin: var(--space-1-5) 0 var(--space-2-5); }
+/* -- Search across tenants (/search) -------------------------------------- */
 .search-group .card-head h2 a { color: var(--text); }
 .search-group .list > li { align-items: flex-start; }
 .search-group .list .pill { min-width: 120px; justify-content: center; margin-top: var(--space-0-5); }
 .search-more { margin: var(--space-2-5) 0 0; font-size: var(--fs-base); }
 
 /* -- The jump box (templates/_jump.html, static/jump.js) ------------------------------------------------
-   With script, the menu's search box is this button, which opens the box; folded, it's an icon like the
-   entries under it. The "/" key shows where there's a keyboard. */
-.nav-search-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; margin: 0 0 var(--space-2-5); padding: 7px 10px;
-  border: 1px solid var(--sidebar-active); border-radius: var(--radius-sm); background: var(--sidebar-active); color: var(--sidebar-muted);
-  font: inherit; font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; text-align: left; cursor: pointer; }
-.nav-search-btn:hover { background: var(--sidebar-active); color: var(--sidebar-strong); border-color: var(--sidebar-line); }
-.nav-search-btn:focus-visible { border-color: var(--sidebar-marker); outline: none; }
-.nav-search-btn .icon { width: 15px; height: 15px; flex: none; }
-.nav-search-btn > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-search-btn kbd, .jump-box kbd { display: none; min-width: 20px; padding: 0 var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+   The menu's search button opens it (menu.css), as "/" and Ctrl+K do. */
+.jump-box kbd { display: none; min-width: 20px; padding: 0 var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   color: var(--muted); font: inherit; font-size: var(--fs-xs); line-height: 18px; text-align: center; }
-.nav-search-btn kbd { border-color: color-mix(in srgb, var(--sidebar-muted) 50%, transparent); color: var(--sidebar-muted); }
-@media (hover: hover) and (pointer: fine) { .nav-search-btn kbd, .jump-box kbd { display: inline-block; } }
-.mobile-bar .nav-search-btn { margin: var(--space-1-5) 0 var(--space-2-5); }
-@media (min-width: 961px) {
-  .menu-folded .sidebar .nav-search-btn { justify-content: center; padding: 9px 0; border-color: transparent; background: none; color: var(--sidebar-text); }
-  .menu-folded .sidebar .nav-search-btn:hover { background: var(--sidebar-active); color: var(--sidebar-strong); }
-  .menu-folded .sidebar .nav-search-btn .icon { width: 16px; height: 16px; opacity: .75; }
-  .menu-folded .sidebar .nav-search-btn > span, .menu-folded .sidebar .nav-search-btn kbd { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
+@media (hover: hover) and (pointer: fine) { .jump-box kbd { display: inline-block; } }
 .jump-box { width: min(640px, calc(100vw - 2 * var(--space-4))); max-height: calc(100vh - 2 * var(--space-4)); margin: 12vh auto auto; padding: 0;
   border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-menu); overflow: hidden; }
 .jump-box::backdrop { background: var(--scrim); }
@@ -1467,7 +1363,7 @@ tfoot .total-row th, tfoot .total-row td { border-top: 2px solid var(--border-st
 tfoot .total-row th { text-align: left; }
 /* Positioned so the square's hidden label (.sr-only) stays inside it: otherwise the label sits where the
    table put it, past the matrix's scroll box, and the whole page scrolls sideways. */
-.chk { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--border-strong); vertical-align: -1px; flex: none; }
+.chk { position: relative; display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-xs); background: var(--sunken); border: 1px solid var(--border-strong); vertical-align: -1px; flex: none; }
 .chk.pass { background: var(--ok); border-color: var(--ok); }
 .chk.fail { background: var(--bad); border-color: var(--bad); }
 .chk.fail.critical { background: var(--sev-critical); border-color: var(--sev-critical); }
@@ -1494,10 +1390,10 @@ a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-off
 }
 /* -- Tenant tabs, their second row, and accessibility -----------------------
    Seven tenant tabs; Reports and Settings list their pages in .tab-pages. */
-.tab-pages { display: flex; gap: var(--space-1); flex-wrap: wrap; margin: -6px 0 var(--space-4); }
-.tab-pages a { padding: 2px 10px; border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; border: 1px solid var(--border); background: var(--surface); }
-.tab-pages a:hover { text-decoration: none; color: var(--text); border-color: var(--border-strong); }
-.tab-pages a.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.tab-pages { display: flex; gap: var(--space-1); flex-wrap: wrap; margin: -6px 0 var(--space-4) calc(-1 * var(--space-2-5)); }
+.tab-pages a { padding: 2px 10px; border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; }
+.tab-pages a:hover { text-decoration: none; color: var(--text); background: var(--sunken); }
+.tab-pages a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 @media (max-width: 640px) {
   /* Tab bars wrap onto a second line instead of scrolling sideways. */
   .tabs { flex-wrap: wrap; overflow: visible; padding-right: 0; -webkit-mask-image: none; mask-image: none; }
@@ -1674,9 +1570,6 @@ td .group-chips { margin-top: var(--space-1); }
 .callout.lead-answer.warn > .icon { color: var(--warn); }
 .callout.lead-answer strong { font-weight: 600; }
 .callout.lead-answer .small { margin-top: var(--space-1); color: var(--muted); }
-.type-counts { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--space-2); margin: -8px 0 16px; }
-.type-counts .pill { font-weight: 500; padding: 3px 10px; }
-.type-counts a.pill:hover { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
 /* -- Setup wizard (App connection: sign in to Microsoft and create the app) ------------------------- */
 .wizard .setup-steps { padding: 0; margin: 0; }
 .wizard .card-head { margin-bottom: var(--space-1); }
@@ -1741,52 +1634,10 @@ dd.sg-row { margin-bottom: 0; }
 .home-switch { margin: 0; }
 .make-home { align-self: center; }
 .make-home button.link { font-size: var(--fs-sm); }
-/* Today's ledger: one line per thing, the time it happened in a narrow column, then its key (the severity
-   or status square and word), the client and what happened, with a quieter second line. Lines seen before
-   sit under a ruled divider in the faint ink. */
-.ledger { list-style: none; margin: 0; padding: 0; }
-.ledger-line { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--space-0-5) var(--space-3); padding: var(--space-2) var(--space-5); border-top: 1px solid var(--border); align-items: baseline; }
-.ledger > .ledger-line:first-child { border-top: 0; }
-.ledger-card .card-head + .ledger > .ledger-line:first-child { border-top: 1px solid var(--border); }
-.ledger .when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ledger .when.same { visibility: hidden; } /* the same time as the line above: shown once, like a timeline */
-.ledger .what { display: grid; gap: 3px; min-width: 0; }
-.ledger .line { display: flex; gap: var(--space-2-5); align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
-.ledger .line .sevtext { flex: none; min-width: 72px; justify-content: center; }
-.ledger .line .client { font-weight: 600; color: var(--text); }
-.ledger .line .client:hover { color: var(--accent); }
-.ledger .line .what-link { font-weight: 500; }
-.ledger .detail { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.ledger-line.seen :is(.when, .line, .line a, .detail, .sevtext) { color: var(--faint); }
-.ledger-quiet { margin: 0; padding: var(--space-4) var(--space-5); color: var(--muted); }
-/* Who holds a line and how long it's snoozed, and the menu that hands it on or snoozes it (staff who manage
-   findings on that client). */
-.ledger-line:has(> .line-actions) { grid-template-columns: 48px minmax(0, 1fr) auto; }
-.ledger .held { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-2); }
-.ledger .held .icon { color: var(--decor); }
-.line-actions { align-self: start; }
-.line-menu { display: grid; gap: var(--space-3); }
-.line-menu form { display: grid; gap: var(--space-1-5); }
-.line-menu-what { display: none; margin: 0; color: var(--muted); }
-.line-menu form + form { padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.line-menu label { display: grid; gap: var(--space-1); margin: 0; color: var(--muted); }
-.line-menu button { justify-self: start; }
-details.ledger-card[open] > summary.card-head { margin-bottom: 0; }
-details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 /* Status words in the severity shape (Failed, Retrying, Due today, Fixed): the status colours, never a severity's. */
 .sevtext:is(.bad, .now) { color: var(--bad); background: var(--bad-soft); } .sevtext.warn { color: var(--warn); background: var(--warn-soft); }
 .sevtext.ok { color: var(--ok); background: var(--ok-soft); }
-.divider { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1-5) var(--space-5); color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; background: var(--surface-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px dashed var(--border-strong); }
-.divider > span { flex: none; max-width: 100%; text-align: center; }
-.divider-when { font-variant-caps: normal; letter-spacing: 0; font-weight: 400; }
 @media (max-width: 640px) {
-  .ledger-line { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: var(--space-3) var(--space-4); }
-  .ledger-line:has(> .line-actions) { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); }
-  .ledger-line > .line-actions { grid-column: 2; grid-row: 1 / span 2; }
-  .ledger .when.same { display: none; }
-  .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
-  .divider { padding-left: var(--space-4); padding-right: var(--space-4); }
   .page-head .actions .home-switch { order: -1; }
 }
 
@@ -2156,10 +2007,10 @@ tbody tr:hover + tr.row-note > td, tbody tr.row-note:hover > td { background: va
 }
 /* A table's own introduction reads as a caption, and the links to a report's tables look like what they do. */
 .card.flush.table-card > .intro { font-size: var(--fs-sm); max-width: 120ch; }
-.report-main > .jump { gap: var(--space-2); }
-.report-main > .jump a { padding: var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2); }
-.report-main > .jump a:hover { border-color: var(--border-strong); color: var(--text); text-decoration: none; }
-.report-main > .jump a.active { border-color: var(--accent); color: var(--accent); }
+.report-main > .jump { gap: var(--space-1); margin-left: calc(-1 * var(--space-2-5)); }
+.report-main > .jump a { padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-sm); font-size: var(--fs-sm); font-weight: 500; color: var(--accent); }
+.report-main > .jump a:hover { background: var(--sunken); text-decoration: none; }
+.report-main > .jump a.active { background: var(--accent-soft); font-weight: 600; }
 /* Settings → Updates: an update's steps (Get started's list, with failed and skipped steps), the release notes
    and the button under them. */
 .setup-steps > li.failed::before { content: "!"; background: var(--bad-soft); color: var(--bad); }
@@ -2353,6 +2204,7 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .backup-copies + .footnote.pad, .more-copies + .footnote.pad { max-width: none; }
 @media (min-width: 641px) {
   .backup-copies td:first-child { min-width: 11em; }
+  .backup-copies td[data-label=Where] .small { white-space: nowrap; }
   .backup-copies td.row-action { min-width: 0; text-align: right; }
 }
 @media (max-width: 1500px) { .grid-main.backups-grid { grid-template-columns: 1fr; } } /* the copies need the width, beside the menu */
@@ -2362,7 +2214,6 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .card > .kv + :is(p, .form-actions) { margin-top: var(--space-3); }
 [data-recovery] [hidden] { display: none; }
 [data-recovery] output, [data-recovery-test] output { font-weight: 600; color: var(--text); }
-@media (max-width: 640px) { .backup-copies td[data-label=Version], .backup-copies td[data-label=Clients] { display: none; } }
 
 /* Restoring a backup: its button in the lists, and the page that asks. */
 .row-action { text-align: right; white-space: nowrap; }

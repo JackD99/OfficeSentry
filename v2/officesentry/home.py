@@ -22,9 +22,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, store, tenant_health, upcoming
+from . import client_portal, findings, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports.monthly_review import STALE_AFTER
@@ -39,14 +39,15 @@ HOMES = {
         "that failed, anything due this week and what was fixed.",
     ),
     CLIENTS: (
-        "Accounts",
+        "Renewals and costs",
         "Licence waste, renewals in the next 30 days, reports waiting for approval and projects to propose.",
     ),
 }
 DEFAULT = TODAY
 NEW_SINCE = timedelta(days=1)  # what's new on Today the first time someone opens it
 REVISIT = timedelta(hours=2)  # opening Today again within this keeps the line where it was
-LOOKBACK = timedelta(days=7)  # critical and high findings this recent stay on Today, below the line once seen
+LOOKBACK = timedelta(days=7)  # critical and high findings this recent stay on Today once seen
+UNSEEN_FOR = timedelta(days=30)  # and until they're seen they stay this long
 DUE_WITHIN = 7  # days: Coming up items that make Today
 RENEWAL_WITHIN = 30  # days: renewals on Clients
 RENEWAL_TYPES = (upcoming.SUBSCRIPTION, upcoming.TRIAL)
@@ -68,6 +69,14 @@ _NOUNS = {
     upcoming.RISK: "accepted risk",
 }
 KINDS = ("finding", "collection", "access", "due", "fixed", "reply")  # what a line can be about
+# The page's parts, in order. A client that couldn't be read is a gap in what's known, not a new risk, so it has
+# a part of its own; what was fixed comes last.
+PARTS = {
+    "review": ("finding", "reply"),
+    "due": ("due",),
+    "waiting": ("collection", "access"),
+    "fixed": ("fixed",),
+}
 
 
 def home_of(user) -> str:
@@ -106,7 +115,10 @@ class Entry:
     key: str = (
         ""  # the item, for handing it to a colleague or snoozing it: finding:<check> | collection | access | due:...
     )
-    new: bool = True  # happened since the line, or seen before and still open
+    new: bool = True  # happened since the line (or not seen yet by the person looking), or seen and still open
+    marked: bool = False  # the person opened it or marked it as seen (today_seen.py)
+    about: tuple[str, ...] = ()  # the collectors a collection line is about
+    woke: str = ""  # when its last snooze ended (ISO, UTC)
     href: str = ""  # where to look or fix it (a portal path, set by the page)
     stamp: str = ""  # the time as the page shows it, in the MSP's timezone (set by the page)
     stamp_full: str = ""
@@ -128,6 +140,22 @@ class Entry:
         if self.deadlines:
             return sum(i.window == upcoming.NOW for i in self.deadlines)
         return self.count if self.level == "now" else 0
+
+    @property
+    def seen_key(self) -> str:
+        """The line in ``today_seen``: a check's critical findings are a line apart from its high ones."""
+        return f"{self.key}:{self.level}" if self.kind == "finding" else self.key or self.kind
+
+    @property
+    def parts(self) -> frozenset[str]:
+        """What the line is about, for a line whose time is only the last collection's: each deadline, and whether
+        it needs attention now; each data source that failed, and whether it's being tried again by itself. A line
+        someone has seen is new again when one is added, not when one goes."""
+        if self.kind == "due":
+            return today_seen.marks(f"{i.window == upcoming.NOW}|{i.title}" for i in self.deadlines)
+        if self.kind == "collection":
+            return today_seen.marks([*self.about, *([] if self.word == "Retrying" else [self.word])])
+        return frozenset()
 
     @property
     def acts(self) -> bool:
@@ -157,11 +185,14 @@ class Today:
     due: int = 0  # things due within DUE_WITHIN days, or needing attention now
     fixed: int = 0  # critical and high findings no longer seen since the line
     clients: int = 0  # clients with a line
-    since_label: str = "yesterday"  # how the sentence names the line
+    since_label: str = "yesterday"  # how the sentence names the line; empty when each line keeps its own
     without: list[tuple[dict, str]] = field(default_factory=list)  # Coming up parts that couldn't be read
     snoozed: list[Entry] = field(default_factory=list)  # lines out of the list for now, not counted
     cleared: list[tuple[int, str]] = field(default_factory=list)  # (tenant, key) of item_state rows whose line went
+    past: list[tuple[int, str]] = field(default_factory=list)  # (tenant, key) of the person's marks no longer needed
     sees: frozenset[str] = frozenset(KINDS)  # the kinds of line the person sees on at least one of the clients
+    current: int = 0  # clients whose latest collection worked and is recent, of those whose collection they see
+    unread: list[tuple[dict, str]] = field(default_factory=list)  # the others, each with why, snoozed or not
 
     @property
     def new(self) -> list[Entry]:
@@ -175,6 +206,26 @@ class Today:
     @property
     def seen(self) -> list[Entry]:
         return [e for e in self.entries if not e.new]
+
+    def part(self, name: str, but: int | None = None) -> list[Entry]:
+        """The lines of one part of the page (``PARTS``), without those handed to the person ``but``."""
+        return [e for e in self.entries if e.kind in PARTS[name] and (but is None or e.handed_to != but)]
+
+    @property
+    def coverage(self) -> str:
+        """How much of the estate the page knows about, so an empty list isn't read as all clear when some
+        clients couldn't be read. Empty for someone who doesn't see collections."""
+        known = self.current + len(self.unread)
+        if not known:
+            return ""
+        if not self.unread:
+            return "Up-to-date data from your client." if known == 1 else f"Up-to-date data from all {known} clients."
+        named = [f"{t['name']} {why}" for t, why in self.unread[:NAMED]]
+        if (more := len(self.unread) - NAMED) > 0:
+            named.append(f"{more} more {verb(more, 'needs', 'need')} a look")
+        if not self.current:
+            return f"No up-to-date data yet: {join(named)}."
+        return f"Up-to-date data from {self.current} of {plural(known, 'client')}. {join(named)}."
 
     @property
     def fine(self) -> int:
@@ -223,9 +274,10 @@ class Today:
         elif self.due_later or retrying:
             lead = "Nothing needs attention now."
         elif self.seen:
-            n = len(self.seen)
-            still = f"{plural(n, 'thing')} you'd seen {'is' if n == 1 else 'are'} still open."
-            lead = f"Nothing new since {self.since_label}. {still}"
+            n = sum(e.count for e in self.seen)
+            seen = "you'd seen" if self.since_label else "you've seen"
+            still = f"{plural(n, 'thing')} {seen} {'is' if n == 1 else 'are'} still open."
+            lead = f"Nothing new{f' since {self.since_label}' if self.since_label else ''}. {still}"
         else:
             lead = self.quiet()
         return " ".join([lead, *after])
@@ -313,11 +365,17 @@ def _named(subjects: list[str]) -> str:
     return text + (f" and {len(subjects) - NAMED} more" if len(subjects) > NAMED else "")
 
 
-def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datetime) -> list[Entry]:
+def _finding_entries(
+    conn, tenants: dict[int, dict], since: datetime, now: datetime, seen: today_seen.Seen | None = None
+) -> list[Entry]:
     """Critical and high findings first seen (or back) in the last LOOKBACK, open and not accepted: one line
-    per client, check and severity, split at the line so what's new since it isn't mixed with what was seen."""
+    per client, check and severity, split at the line so what's new since it isn't mixed with what was seen.
+    With ``seen`` each line has its own (what this person opened or marked), and one they haven't seen stays for
+    UNSEEN_FOR, so a week away hides nothing."""
     if not tenants:
         return []
+    reach = (now - (UNSEEN_FOR if seen else LOOKBACK)).strftime(_ISO)
+    recent = (now - LOOKBACK).strftime(_ISO)
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
         f"SELECT id, tenant_id, rule_key, severity, subject, detail, first_seen, reopened_at, handed_to,"
@@ -326,16 +384,21 @@ def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datet
         f" AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
         " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
         " ORDER BY rule_key, subject COLLATE NOCASE",
-        (*tenants, (now - LOOKBACK).strftime(_ISO), (now - LOOKBACK).strftime(_ISO), now.strftime(_ISO)),
+        (*tenants, reach, reach, now.strftime(_ISO)),
     ).fetchall()
-    cut = since.strftime(_ISO)
+    line = since.strftime(_ISO)
     groups: dict[tuple, list] = {}
     for r in rows:
         at = max(r["first_seen"], r["reopened_at"] or "")
-        key = (r["tenant_id"], r["rule_key"], r["severity"], at >= cut, findings.is_snoozed(r, now))
-        groups.setdefault(key, []).append((at, r))
+        snoozed, fresh = findings.is_snoozed(r, now), at >= line
+        if seen:
+            woke = "" if snoozed else r["snoozed_until"] or ""
+            fresh = seen.fresh(r["tenant_id"], f"finding:{r['rule_key']}:{r['severity']}", at, woke)
+            if not fresh and at < recent:
+                continue
+        groups.setdefault((r["tenant_id"], r["rule_key"], r["severity"], fresh, snoozed), []).append((at, r))
     out = []
-    for (tenant_id, rule_key, severity, _, snoozed), found in groups.items():
+    for (tenant_id, rule_key, severity, fresh, snoozed), found in groups.items():
         found.sort(key=lambda f: f[0], reverse=True)
         first = found[0][1]
         held = _holder([f[1] for f in found])
@@ -362,6 +425,7 @@ def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datet
                 handed_to=held["handed_to"] if held else None,
                 handed_by=(held["handed_by"] or "") if held else "",
                 snoozed_until=max(f[1]["snoozed_until"] for f in found) if snoozed else "",
+                new=fresh,
             )
         )
     return out
@@ -372,8 +436,11 @@ def _holder(found: list):
     return next((f for f in found if f["handed_to"]), None)
 
 
-def _fixed_entries(conn, tenants: dict[int, dict], since: datetime, now: datetime) -> list[Entry]:
-    """Critical and high findings a collection no longer saw since the line: one line per client."""
+def _fixed_entries(
+    conn, tenants: dict[int, dict], since: datetime, now: datetime, seen: today_seen.Seen | None = None
+) -> list[Entry]:
+    """Critical and high findings a collection no longer saw since the line, or that this person hasn't seen
+    fixed yet: one line per client."""
     if not tenants:
         return []
     marks = ",".join("?" * len(tenants))
@@ -385,7 +452,8 @@ def _fixed_entries(conn, tenants: dict[int, dict], since: datetime, now: datetim
     ).fetchall()
     by_tenant: dict[int, list] = {}
     for r in rows:
-        by_tenant.setdefault(r["tenant_id"], []).append(r)
+        if seen is None or seen.fresh(r["tenant_id"], "fixed", r["resolved_at"]):
+            by_tenant.setdefault(r["tenant_id"], []).append(r)
     out = []
     for tenant_id, fixed in by_tenant.items():
         names = [f"{_RULE_TITLES.get(r['rule_key'], r['rule_key'])} ({subject_label(r['subject'])})" for r in fixed]
@@ -431,6 +499,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
         return None  # added and consented, first collection still to come
     failed = [r for r in latest.values() if r["status"] == "failed"]
     if failed:
+        about = tuple(sorted(r["collector"] for r in failed))
         when = _at(max(r["finished_at"] or "" for r in failed), now)
         sign_in = [r["error"] for r in failed if (r["error"] or "").startswith("Sign-in failed: ")]
         if sign_in and len(sign_in) == len(failed):
@@ -444,6 +513,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
                 sign_in[0].removeprefix("Sign-in failed: "),
                 target="collection",
                 key="collection",
+                about=about,
             )
         names = ", ".join(REGISTRY[r["collector"]].title for r in failed if r["collector"] in REGISTRY)
         if all(store.retry_pending(r, now) for r in failed):  # Microsoft was busy: tried again by itself
@@ -457,6 +527,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
                 names,
                 target="collection",
                 key="collection",
+                about=about,
             )
         return Entry(
             "collection",
@@ -468,6 +539,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
             names,
             target="collection",
             key="collection",
+            about=about,
         )
     if any(r["status"] in ("queued", "running") for r in latest.values()):
         return None
@@ -486,6 +558,17 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
             key="collection",
         )
     return None
+
+
+def _unread(state: Entry | None, latest: dict) -> str:
+    """Why a client's data isn't up to date, after its name ("hasn't approved access yet"), or ""."""
+    if state is not None:
+        if state.kind == "access":
+            return "hasn't approved access yet"
+        return {"Retrying": "is being tried again", "Out of date": "is out of date"}.get(state.word, "couldn't be read")
+    if not any(r["status"] in ("succeeded", "partial") for r in latest.values()):
+        return "is waiting for its first collection"
+    return ""
 
 
 def _due_word(item) -> str:
@@ -587,6 +670,11 @@ def since_for(user, now: datetime) -> tuple[datetime, str, tuple[str, str]]:
     return since, label, (now.strftime(_ISO), since.strftime(_ISO))
 
 
+def base_for(user, now: datetime) -> datetime:
+    """Where this person's Today starts (``users.today_from``): the day before their first visit."""
+    return parse(_get(user, "today_from")) or now - NEW_SINCE
+
+
 def _get(row, key: str):
     try:
         return row[key]
@@ -612,27 +700,36 @@ def today(
     since_label: str = "yesterday",
     *,
     include_replies: bool = False,
+    seen: today_seen.Seen | None = None,
 ) -> Today:
     """Today's ledger across ``tenants`` (paused and archived ones are left out): what happened since
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
-    counted. Snoozed lines are kept apart and not counted either."""
+    counted. Snoozed lines are kept apart and not counted either. ``seen`` is one person's own marks: a line is
+    then new until they've seen it, whenever it came, and ``since`` isn't used."""
     moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: True)
-    since = since or now - NEW_SINCE
+    since = max(seen.base, now - UNSEEN_FOR) if seen else since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
-    entries = [e for e in _finding_entries(conn, by_id, since, now) if shows("finding", e.tenant["id"])]
-    entries += [e for e in _fixed_entries(conn, by_id, since, now) if shows("fixed", e.tenant["id"])]
+    entries = [e for e in _finding_entries(conn, by_id, since, now, seen) if shows("finding", e.tenant["id"])]
+    entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
     up = upcoming.collect(conn, active, moment)
     soon: dict[int, list] = {}
+    current, unread_clients = 0, []
     for item in up.items:
         if item.tenant and (item.window == upcoming.NOW or (item.days is not None and item.days <= DUE_WITHIN)):
             soon.setdefault(item.tenant["id"], []).append(item)
     for t in active:
         latest = tenant_health.latest_runs(conn, t["id"])
-        if (state := _collection(t, latest, now)) is not None and shows(state.kind, t["id"]):
+        state = _collection(t, latest, now)
+        if state is not None and shows(state.kind, t["id"]):
             entries.append(state)
+        if shows("access" if state is not None and state.kind == "access" else "collection", t["id"]):
+            if why := _unread(state, latest):
+                unread_clients.append((t, why))
+            else:
+                current += 1
         if soon.get(t["id"]) and shows("due", t["id"]):
             entries += _due(t, soon[t["id"]], _collected_at(latest, now))
     # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
@@ -640,13 +737,20 @@ def today(
         entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
     states = _states(conn, list(by_id))
     for e in entries:
-        e.new = e.when >= since
         state = states.get((e.tenant["id"], e.key)) if e.kind != "finding" else None
         if state:
             e.handed_to = state["handed_to"]
             e.handed_by = state["handed_by"] or ""
             if (state["snoozed_until"] or "") > now.strftime(_ISO):
                 e.snoozed_until = state["snoozed_until"]
+            else:
+                e.woke = state["snoozed_until"] or ""
+        if seen is None:
+            e.new = e.when >= since
+        else:
+            e.marked = (e.tenant["id"], e.seen_key) in seen.rows
+            if e.kind != "finding":  # each finding was weighed on its own, above
+                e.new = _is_new(conn, e, seen)
     names = _names(conn, {e.handed_to for e in entries if e.handed_to})
     for e in entries:
         e.holder = names.get(e.handed_to, "")
@@ -661,6 +765,18 @@ def today(
         and shows(key.partition(":")[0], tenant_id)
         and not (key.startswith("due") and tenant_id in unread)
     ]
+    past = []
+    if seen:
+        lines, old = {(e.tenant["id"], e.seen_key) for e in entries}, (now - UNSEEN_FOR).strftime(_ISO)
+        for (tenant_id, key), row in seen.rows.items():
+            kind = key.partition(":")[0]
+            if kind in ("finding", "fixed"):  # kept while what was seen could still be listed
+                gone = row.at < old
+            else:
+                gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(kind, tenant_id)
+                gone = gone and not (kind == "due" and tenant_id in unread)
+            if gone:
+                past.append((tenant_id, key))
     snoozed = sorted((e for e in entries if e.snoozed_until), key=lambda e: e.order)
     entries = [e for e in entries if not e.snoozed_until]
     entries.sort(key=lambda e: e.order)
@@ -682,8 +798,32 @@ def today(
         without=up.without,
         snoozed=snoozed,
         cleared=cleared,
+        past=past,
         sees=frozenset(k for k in KINDS if any(shows(k, t["id"]) for t in active)),
+        current=current,
+        unread=unread_clients,
     )
+
+
+def _is_new(conn, e: Entry, seen: today_seen.Seen) -> bool:
+    """Whether a line that isn't about findings is new to this person. A deadline and a failed collection carry
+    the time of every night's collection, so once seen they're new again only with something added, or when the
+    collection worked in between."""
+    tenant_id, at = e.tenant["id"], e.when.strftime(_ISO)
+    row = seen.rows.get((tenant_id, e.seen_key))
+    if row is None or e.kind not in ("due", "collection"):
+        return seen.fresh(tenant_id, e.seen_key, at, e.woke)
+    if e.woke > row.at or e.parts - row.parts:
+        return True
+    if e.kind == "due" or not e.about:
+        return False
+    marks = ",".join("?" * len(e.about))
+    worked = conn.execute(
+        f"SELECT 1 FROM runs WHERE tenant_id = ? AND collector IN ({marks}) AND status IN ('succeeded', 'partial')"
+        " AND finished_at > ? LIMIT 1",
+        (tenant_id, *e.about, row.at),
+    ).fetchone()
+    return worked is not None
 
 
 def _names(conn, user_ids: set[int]) -> dict[int, str]:
@@ -739,6 +879,12 @@ class Clients:
         return sum(r.lapsings for r in self.rows)
 
     @property
+    def lapsing_rows(self) -> list[ClientRow]:
+        """The clients with a lapsing subscription, the soonest to lose its data first."""
+        rows = [r for r in self.rows if r.lapsing]
+        return sorted(rows, key=lambda r: (r.lapsing.due or date.max, r.tenant["name"].lower()))
+
+    @property
     def to_approve(self) -> int:
         return sum(1 for r in self.rows if r.report_state in ("draft", "in_review"))
 
@@ -751,14 +897,12 @@ class Clients:
         if not self.rows:
             return "No active clients yet."
         parts = []
-        if self.waste is None:
-            parts.append("licence waste isn't counted until licence prices are set")
-        elif self.waste:
-            parts.append(f"{money(self.waste)} a month of licence waste across {plural(self.wasting, 'client')}")
-        else:
-            parts.append("no licence waste")
+        # What someone is about to lose comes first, then what has a date, then what waits for them, then money.
         if self.lapsing:
-            parts.append(f"{plural(self.lapsing, 'subscription')} {verb(self.lapsing, 'needs', 'need')} attention now")
+            parts.append(
+                f"{plural(self.lapsing, 'subscription')} {verb(self.lapsing, 'has', 'have')} lapsed and"
+                f" {verb(self.lapsing, 'needs', 'need')} a decision"
+            )
         parts.append(
             f"{plural(self.renewals, 'renewal')} in the next {RENEWAL_WITHIN} days"
             if self.renewals
@@ -770,6 +914,12 @@ class Clients:
                 if self.to_approve
                 else f"every {self.period_label} report approved or sent"
             )
+        if self.waste is None:
+            parts.append("licence waste isn't counted until licence prices are set")
+        elif self.waste:
+            parts.append(f"{money(self.waste)} a month of licence waste across {plural(self.wasting, 'client')}")
+        else:
+            parts.append("no licence waste")
         text = "; ".join(parts) + "."
         return text[0].upper() + text[1:]
 
@@ -840,5 +990,6 @@ def clients(
                 len(lapsed),
             )
         )
-    rows.sort(key=lambda r: (-(r.waste or 0), -r.lapsings, -r.renewals, r.tenant["name"].lower()))
+    # A client with something lapsing first, then the most licence waste.
+    rows.sort(key=lambda r: (not r.lapsings, -(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
     return Clients(rows, currency, period, period_label, len(queued))

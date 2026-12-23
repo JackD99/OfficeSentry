@@ -11,6 +11,8 @@ here by someone with ``settings.manage`` and listed on Settings → Report defau
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from markupsafe import Markup
 
@@ -21,6 +23,50 @@ from .access import can_open, login_required, needs, safe_next, tenant_or_404
 bp = Blueprint("views", __name__)
 
 MAX_VIEWS = 100  # per person
+OPENED = "view"  # ?view=<id>: the saved view a page was opened from, so it can say when it's no longer that view
+
+
+@dataclass(frozen=True)
+class Opened:
+    """The saved view a report page is on, or was opened from and has since been changed."""
+
+    id: int
+    name: str
+    query: str
+    changed: bool = False  # what's shown is no longer what was saved
+    words: list[str] = field(default_factory=list)  # what's shown, in words
+
+
+def mine(conn, user_id: int, key: str) -> list:
+    """A person's saved views of a report, by name."""
+    return conn.execute(
+        "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE", (user_id, key)
+    ).fetchall()
+
+
+def opened(saved: list, view: views.View, args) -> Opened | None:
+    """Which of ``saved`` (``mine``) a page showing ``view`` is on: the one it was opened from (``?view=``), changed
+    or not, else one that shows the same."""
+
+    def same(row) -> bool:
+        return views.View.parse(row["query"]).query() == view.query()
+
+    asked = args.get(OPENED, type=int) if hasattr(args, "getlist") else None
+    named = next((v for v in saved if v["id"] == asked), None)
+    row = named if named is not None and same(named) else next((v for v in saved if same(v)), None) or named
+    if row is None:
+        return None
+    return Opened(row["id"], row["name"], row["query"], not same(row), views.in_words(view))
+
+
+def within(path: str, found: Opened | None) -> str:
+    """``path`` for the links a page makes, which keep the saved view it was opened from."""
+    return f"{path}{'&' if '?' in path else '?'}{OPENED}={found.id}" if found else path
+
+
+def href(page: str, row) -> str:
+    """Where a saved view opens on ``page``."""
+    return f"{page}{'&' if '?' in page else '?'}{row['query']}&{OPENED}={row['id']}"
 
 
 def page_url(key: str, tenant_id: int) -> str:
@@ -47,6 +93,23 @@ def store(conn, user_id: int, key: str, name: str, query: str) -> int:
     return view_id
 
 
+def full(conn, user_id: int) -> bool:
+    return conn.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (user_id,)).fetchone()[0] >= MAX_VIEWS
+
+
+def saved_text(name: str, existing, where: str, view_id: int) -> str:
+    """The message after saving a view: a new one says where it is, one saved again which emails follow it."""
+    if existing is None:
+        return f"Saved “{name}”. {where}"
+    sent = g.db.execute(
+        "SELECT COUNT(DISTINCT schedule_id) FROM email_schedule_views WHERE saved_view_id = ?", (view_id,)
+    ).fetchone()[0]
+    note = (
+        f" The {'email that sends' if sent == 1 else 'emails that send'} it will use the new version." if sent else ""
+    )
+    return f"Updated “{name}”.{note}"
+
+
 def saved_note(text: str, endpoint: str, label: str, **values) -> str:
     """The message after saving a view, with the way to email it (that view already chosen) for whoever may."""
     if not can_open(endpoint, **values):
@@ -71,16 +134,36 @@ def save(key: str):
     if not query or not name:
         flash("Filter, sort, hide or move a column first, then give the view a name.", "error")
         return redirect(page)
-    count = g.db.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (g.user["id"],)).fetchone()[0]
-    if count >= MAX_VIEWS:
+    existing = next((v for v in mine(g.db, g.user["id"], key) if v["name"] == name), None)
+    if existing is None and full(g.db, g.user["id"]):
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
     view_id = store(g.db, g.user["id"], key, name, query)
     where = "page" if key in findings_report.TITLES else "report"
-    text = f"Saved “{name}”. It's under Views on this {where} for every client."
+    text = saved_text(name, existing, f"It's under Views on this {where} for every client.", view_id)
     schedule = {"tenant_id": tenant["id"], "view": view_id}
     flash(saved_note(text, "email.new_schedule", "Email it on a schedule", **schedule), "success")
-    return redirect(f"{page}?{query}")
+    return redirect(f"{page}?{query}&{OPENED}={view_id}")
+
+
+@bp.post("/views/<int:view_id>/rename")
+@login_required
+def rename(view_id: int):
+    row = g.db.execute("SELECT * FROM saved_views WHERE id = ? AND user_id = ?", (view_id, g.user["id"])).fetchone()
+    if row is None:
+        abort(404)
+    back = _back(url_for("reports.overview"))
+    name = " ".join(request.form.get("name", "").split())[:80]
+    if not name:
+        flash("Give the view a name.", "error")
+    elif any(v["name"] == name and v["id"] != view_id for v in mine(g.db, g.user["id"], row["report_key"])):
+        flash(f"You already have a view called “{name}” on this report. Pick another name.", "error")
+    elif name != row["name"]:
+        with transaction(g.db):
+            g.db.execute("UPDATE saved_views SET name = ? WHERE id = ?", (name, view_id))
+            g.db.execute("UPDATE email_schedule_views SET name = ? WHERE saved_view_id = ?", (name, view_id))
+        flash(f"“{row['name']}” is now called “{name}”.", "success")
+    return redirect(back)
 
 
 @bp.post("/views/<int:view_id>/delete")

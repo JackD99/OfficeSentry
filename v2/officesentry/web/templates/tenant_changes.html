@@ -6,7 +6,8 @@
 <div class="toolbar report-title">
   <div>
     <h2 class="section-title">{{ title }}</h2>
-    <p class="muted small m0">Key figures, findings and every detail report compared with the data held at the start of the period.</p>
+    <p class="m0">{% if report.baseline and report.collected %}Data collected on <strong>{{ report.baseline|day }}</strong> compared with <strong>{{ report.collected|day }}</strong>.{% else %}Nothing to compare yet.{% endif %}
+      {% if can_open('across.changes') %}<a class="small" href="{{ url_for('across.changes', days=days or 30) }}">Every client's changes</a>{% endif %}</p>
   </div>
   <div class="toolbar-actions">
     {{ downloads([('PDF', url_for('across.tenant_changes_pdf', tenant_id=tenant.id, **query), 'This report as a document'),
@@ -24,7 +25,6 @@
   <label>From <input type="date" name="from" value="{{ report.since.date().isoformat() }}"{% if earliest %} min="{{ earliest.isoformat() }}"{% endif %} max="{{ today.isoformat() }}" required></label>
   <label>to <input type="date" name="to" value="{{ (report.until.date() if period and period.end else today).isoformat() }}"{% if earliest %} min="{{ earliest.isoformat() }}"{% endif %} max="{{ today.isoformat() }}"></label>
   <button class="sm">Compare</button>
-  {% if report.baseline %}<span class="faint">Compared with data collected {{ report.baseline|day }}.</span>{% endif %}
 </form>
 {% if period and period.note %}<div class="callout">{{ icon('clock') }}<div>{{ period.note }}</div></div>{% endif %}
 
@@ -95,7 +95,7 @@
 {% else %}
 <section class="card flush empty-section">
   <h2>Key changes <span class="count-badge">0</span></h2>
-  <p>{% if report.has_baseline %}No changes to admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices or groups.{% else %}Nothing to compare yet.{% endif %}</p>
+  <p>{% if report.has_baseline %}No changes to admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices or groups, comparing the two dates.{% else %}Nothing to compare yet.{% endif %}</p>
 </section>
 {% endif %}
 

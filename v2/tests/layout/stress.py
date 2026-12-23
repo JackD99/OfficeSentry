@@ -282,6 +282,28 @@ def backups(db, cfg) -> None:
     }
     cloud_backups.save(db, vault, storage, secrets.token_urlsafe(30), "demo")
     cloud_backups.notice(db, own, cloud_backups.destination(db))
+    _widest_copies(db)
+
+
+def _widest_copies(db) -> None:
+    """Copies whose every column on the Backups page is at its widest, so that Restore after them has the least
+    room: locked in the cloud as well as here, unusually small, tested, with a long release and many clients."""
+    from officesentry import backup_copies, cloud_backups
+    from officesentry.schedule import iso
+
+    told, now = backup_copies.published(db), datetime.now(UTC)
+    first = told["copies"][0]
+    first["small"] = True
+    wide = {"release": "2.10.10.dev10", "clients": 1250, "bytes": 1_023_400_000}
+    until = iso(now + cloud_backups.LOCKED)
+    older = [
+        first | wide | {"name": f"officesentry-older-{n}.db.gz", "made_at": iso(now - timedelta(days=n))}
+        for n in range(1, 4)
+    ]
+    told["copies"] += older[:1]
+    told["cloud"]["copies"] = [{**c, "until": until} for c in (first, *older)]
+    told["cloud"]["test"] = {"ok": True, "at": iso(now), "name": older[0]["name"]}
+    db.execute("UPDATE settings SET value = ? WHERE key = ?", (json.dumps(told), backup_copies.PUBLISHED))
 
 
 def restore(db, cfg) -> None:

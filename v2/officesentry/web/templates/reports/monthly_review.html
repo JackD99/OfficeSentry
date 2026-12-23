@@ -17,9 +17,10 @@
 {%- set with_appendix = appendix if appendix is defined and appendix is not none else true -%}
 {#- The summary on its own is the two-page executive summary: the cover is a band on page one, not a page. -#}
 {%- set compact_cover = not with_appendix -%}
-{%- set open_actions = tl_actions|rejectattr('status', 'equalto', 'done')|list -%}
+{#- What the month opens with, the same in the PDF, the email and the client's home page. -#}
+{%- set asked = summary.decisions(report, tl_actions, anchors=with_appendix, waiting=(me.waiting|default(false)) if me else false) -%}
+{%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
-{%- set auto_actions = summary.next_steps(report, anchors=with_appendix) -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
 {%- set other = report.failing|rejectattr('severity', 'in', ['critical', 'high'])|list -%}
 {%- set paid = report.licences.lines|rejectattr('free')|list -%}
@@ -28,9 +29,22 @@
 {%- set off = me.hidden if me and me.hidden else [] -%}
 {%- set glance = 'part:summary' not in off or 'part:kpis' not in off or ('part:breakdown' not in off and report.failing) -%}
 {%- set did_on = 'part:did' not in off -%}
-{%- set next_on = 'part:next' not in off and (open_actions or auto_actions) -%}
+{%- set asked_on = 'part:next' not in off and (asked.lead or asked.intro) -%}
+{#- What the lower-risk checks are called, once something else has had the first word. -#}
+{%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading == summary.ATTENTION) else 'What needs attention' -%}
+{#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
+    in the appendix. With something waiting, the others come under "This month". -#}
+{%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
+{%- set all_on = asked_on and planned|length > 3 and with_appendix -%}
 {%- set chart_on = 'part:month_chart' not in off and report.months_chart -%}
 {%- set this_month = chart_on or did_on or next_on -%}
+{#- On the page each check opens and closes: all open on a laptop, and closed on a phone (client-review.js), where
+    the evidence opens under the line it belongs to. A PDF and the print page have them all in full. -#}
+{%- set fold = not pdf and not print_view -%}
+{%- macro back_to(key) -%}
+{%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
+{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading == summary.ATTENTION else 'the recommendation') }}</a></p>{% endif %}
+{%- endmacro -%}
 {%- macro tl_notes(key) -%}
 {%- set ns = me.notes.get(key, []) if me else [] -%}
 {%- if ns %}<ul class="tl-notes">{% for n in ns %}<li class="{{ n.visibility }}">{% if n.visibility == 'staff' %}<span class="who">Staff only:</span> {% endif %}{% if n.subject %}<span class="who">{{ n.subject|subject_label }}:</span> {% endif %}{{ n.body }}</li>{% endfor %}</ul>{% endif %}
@@ -80,13 +94,14 @@
 {% block contents %}
   {% if with_appendix %}
   <li class="toc-group">Summary</li>
+  {% if asked_on %}<li><a href="#decide">{{ asked.heading }}</a></li>{% endif %}
   {% if glance %}<li><a href="#summary">At a glance</a></li>{% endif %}
   {% if this_month %}<li><a href="#month">{{ 'This month, and what we recommend next' if next_on else 'This month' }}</a></li>{% endif %}
   <li class="toc-group">Appendix: the detail</li>
   {% if 'part:changes' not in off %}<li><a href="#changes">What changed since {{ since }}</a></li>{% endif %}
   {% if urgent %}<li><a href="#fix-first">Fix first</a></li>{% endif %}
-  {% if other %}<li><a href="#also">{{ 'Also worth fixing' if urgent else 'What needs attention' }}</a></li>{% endif %}
-  {% if next_on and open_actions|length > 3 %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
+  {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
+  {% if all_on %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
   {% if paid and 'part:licences' not in off %}<li><a href="#licences">Licences</a></li>{% endif %}
   {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">In good shape</a></li>{% endif %}
   {% if report.accepted and 'part:accepted' not in off %}<li><a href="#accepted">Accepted risks</a></li>{% endif %}
@@ -102,13 +117,25 @@
 {% if not compact_cover %}{{ commentary() }}{% endif %}
 {#- Data that has stopped coming in is said before the figures it affects; what never came in is at the end. -#}
 {{ ui.out_of_date(report.freshness|selectattr('stale')|selectattr('finished_at')|list) }}
+{% if asked_on %}
+<section id="decide" class="exec">
+  <h2>{{ asked.heading }}</h2>
+  {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
+  {% if asked.lead %}{{ ui.decisions(asked.lead) }}{% endif %}
+  {% if asked.rest and not next_on and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
+</section>
+{% endif %}
+{#- The cover lists these with page numbers in a PDF; on the page they're links to go straight to a part. -#}
+{% if with_appendix and not pdf and not print_view %}
+<nav class="on-page" aria-label="In this review"><span class="who">In this review</span><ol>{{ self.contents() }}</ol></nav>
+{% endif %}
 {% if glance %}
 <section id="summary" class="exec">
   <h2>At a glance</h2>
   {% if 'part:summary' not in off %}<div class="summary-text">{% for p in es.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
   {% if 'part:kpis' not in off and report.kpis %}
   <h3 class="sub-head">Key figures</h3>
-  <div class="kpis">
+  <div class="kpis quiet">
     {% for k in report.kpis %}
       {%- if k.value is none and k.key == 'waste' and k.note -%}{% set value = k.note %}
       {%- elif k.value is none -%}{% set value = none %}
@@ -120,7 +147,7 @@
         {%- set delta_text = ('↑ ' if k.delta > 0 else '↓ ') ~ amount ~ ' <span class="vs">since ' ~ since ~ '</span>' -%}
       {%- elif k.unchanged -%}{% set delta_text = 'No change since ' ~ since %}
       {%- else -%}{% set delta_text = '' %}{%- endif -%}
-      {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note, k.value if k.unit == '%' else none, k.spark, k.spark_label) }}
+      {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note) }}
     {% endfor %}
   </div>
   {% endif %}
@@ -134,8 +161,8 @@
 {% endif %}
 
 {% if this_month %}
-{#- The full report starts This month on a page of its own; the summary lets it follow on, so it's two pages. -#}
-<section class="{{ 'page-break ' if glance and with_appendix }}exec" id="month">
+{#- Follows on, without a page of its own: a few lines left over from At a glance would leave a page nearly empty. -#}
+<section class="exec" id="month">
   <h2>This month</h2>
   {% set chart = report.months_chart if with_appendix else report.months_columns(height=120) %}
   {% if chart_on %}
@@ -165,18 +192,8 @@
 
   {% if next_on %}
   <h3 class="sub-head" id="next">What we recommend next</h3>
-  {% if open_actions %}
-  <ol class="actions">
-    {% for a in open_actions[:3] %}<li>
-      <div class="act-title">{{ a.title }}</div>
-      {% if a.detail %}<p class="act-why">{{ a.detail }}</p>{% endif %}
-      <div class="act-meta"><span class="act-status st-{{ a.status }}">{{ a.status_label }}</span>{% if a.target_label %}<span>Target: {{ a.target_label }}</span>{% endif %}</div>
-    </li>{% endfor %}
-  </ol>
-  {% if open_actions|length > 3 and with_appendix %}<p class="muted small">{{ (open_actions|length - 3)|plural('more recommendation') }} in the appendix.</p>{% endif %}
-  {% else %}
-  {{ ui.actions(auto_actions) }}
-  {% endif %}
+  {{ ui.decisions(asked.rest[:3], lead=false) }}
+  {% if asked.rest|length > 3 and with_appendix %}<p class="muted small">{{ (asked.rest|length - 3)|plural('more recommendation') }} in the appendix.</p>{% endif %}
   {% endif %}
 </section>
 {% endif %}
@@ -230,8 +247,8 @@
 <section id="fix-first">
   <h2>Fix first <span class="count">{{ urgent|length }}</span></h2>
   {% for r in urgent %}
-  <div class="check s-{{ r.severity }}" id="check-{{ r.key }}">
-    <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></div>
+  <{{ 'details open' if fold else 'div' }} class="check s-{{ r.severity }}" id="check-{{ r.key }}">
+    <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
     <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
     {% if r.findings %}
@@ -243,38 +260,40 @@
       </tbody>
     </table></div>
     {% endif %}
-  </div>
+    {{ back_to(r.key) }}
+  </{{ 'details' if fold else 'div' }}>
   {% endfor %}
 </section>
 {% endif %}
 
 {% if other %}
 <section id="also">
-  <h2>{{ 'Also worth fixing' if urgent else 'What needs attention' }} <span class="count">{{ other|length }}</span></h2>
+  <h2>{{ also }} <span class="count">{{ other|length }}</span></h2>
   <p class="section-intro">Lower-risk items. Each one lists the accounts or settings affected; the XLSX export has the full detail.</p>
   <div class="tidy">
   {% for r in other %}
-  <div class="tidy-item" id="check-{{ r.key }}">
-    <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></div>
+  <{{ 'details open' if fold else 'div' }} class="tidy-item" id="check-{{ r.key }}">
+    <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
     {% set named = r.findings|rejectattr('subject', 'in', whole_org)|list %}
     {% if named %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:4] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > 4 %} and {{ named|length - 4 }} more{% endif %}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
     <p class="tidy-rec">{{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
-  </div>
+    {{ back_to(r.key) }}
+  </{{ 'details' if fold else 'div' }}>
   {% endfor %}
   </div>
 </section>
 {% endif %}
 
-{% if next_on and open_actions|length > 3 %}
+{% if all_on %}
 <section id="all-recommendations">
   <h2>Every recommendation</h2>
   <ol class="actions">
-    {% for a in open_actions %}<li>
-      <div class="act-title">{{ a.title }}</div>
-      {% if a.detail %}<p class="act-why">{{ a.detail }}</p>{% endif %}
-      <div class="act-meta"><span class="act-status st-{{ a.status }}">{{ a.status_label }}</span>{% if a.target_label %}<span>Target: {{ a.target_label }}</span>{% endif %}</div>
+    {% for d in planned %}<li>
+      <div class="act-title">{{ d.title }}</div>
+      {% if d.found %}<p class="act-why">{{ d.found }}</p>{% endif %}
+      <div class="act-meta"><span class="act-status st-{{ d.status }}">{{ d.status_label }}</span>{% if d.target %}<span>Target: {{ d.target }}</span>{% endif %}</div>
     </li>{% endfor %}
   </ol>
 </section>
@@ -355,3 +374,4 @@
   {{ ui.partly_read(report.freshness|selectattr('partial')|list) }}
 </footer>
 {% endblock %}
+{% block page_script %}<script src="{{ url_for('static', filename='client-review.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endblock %}

@@ -302,7 +302,7 @@ def test_report_page_filters_hides_and_downloads_the_same_rows(client, db, two_t
     assert 'id="filter-forwarding"' in page and "Show only rows where" in page
     q = "f=forwarding/outside-the-organisation:Yes&hide=forwarding/keeps-a-copy"
     page = unescape(client.get(f"{base}?{q}").get_data(as_text=True))
-    assert "2 of 3" in page and "Outside the organisation: Yes" in page and "Clear filters" in page
+    assert "2 of 3" in page and "Outside the organisation: Yes" in page and "Show all 3" in page
     table = page[page.index('id="tbl-forwarding"') :]
     table = table[: table.index("</table>")]
     assert "Keeps a copy" not in table and table.count("<tr") == 3  # header + two rows
@@ -346,7 +346,7 @@ def test_saved_views(client, db, two_tenants):
     q = "f=forwarding/outside-the-organisation:Yes"
     resp = client.post("/reports/mailboxes/views", data={"name": "  Leaving us  ", "query": q, "tenant_id": alpha})
     assert resp.status_code == 302 and resp.headers["Location"].endswith(
-        f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
+        f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes&view=1"
     )
     row = db.execute("SELECT * FROM saved_views").fetchone()
     assert row["name"] == "Leaving us" and row["report_key"] == "mailboxes"
@@ -428,10 +428,10 @@ def test_library_lists_custom_reports_and_saved_views(client, db, two_tenants):
     page = client.get("/reports").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/designs/{did}"' in page and "For the board" in page and "Not sent yet" in page
     assert f'href="/reporting/designs/{did}?tenant={alpha}"' in page  # Edit
-    assert f'href="/across/mailboxes/rows?{query}"' in page and "Leaving us" in page
+    assert f'href="/across/mailboxes/rows?{query}&amp;view=' in page and "Leaving us" in page
     page = client.get(f"/reports?tenant={bravo}").get_data(as_text=True)
     assert f'href="/tenants/{bravo}/designs/{did}"' in page
-    assert f'href="/tenants/{bravo}/data/mailboxes?{query}"' in page
+    assert f'href="/tenants/{bravo}/data/mailboxes?{query}&amp;view=' in page
     assert "Board pack" not in client.get(f"/reports?tenant={bravo}&use=offboarding").get_data(as_text=True)
     # Someone who can't make one (an auditor) still finds the ones there are; a client account sees none.
     uid = make_user(db, "auditor", role="analyst", all_tenants=True)

@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Users · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Users</h2><div class="sub">People who can sign in to Office Sentry.</div></div>
-  <div class="actions"><a class="btn" href="{{ url_for('roles.index') }}">{{ icon('users') }} Roles</a></div></div>
+  <div class="actions"><a class="btn primary" href="#add">{{ icon('plus') }} Add a user</a><a class="btn" href="{{ url_for('roles.index') }}">{{ icon('users') }} Roles</a></div></div>
+{{ scope_here() }}
 <section class="card flush">
   <div class="table-scroll">
   <table class="stack-sm">
@@ -12,7 +14,7 @@
     {% for u in users %}
     <tr><td><a class="strong" href="{{ url_for('admin.edit_user', user_id=u.id) }}">{{ u.username|wrappable }}</a>{% if u.id == current_user.id %} <span class="faint small">(you)</span>{% endif %}</td>
       {% set r = role_of[u.id] %}
-      <td data-label="Role"><span class="pill {{ 'accent' if r.kind == 'admin' else '' }}">{{ r.name }}</span>{% if overrides.get(u.id) %} <span class="faint small" title="Capabilities added or taken away for this person">{{ overrides[u.id]|plural('override') }}</span>{% endif %}</td>
+      <td data-label="Role"><span class="pill {{ 'accent' if r.kind == 'admin' else '' }}">{{ r.name }}</span>{% if overrides.get(u.id) %} <span class="sub">{{ overrides[u.id]|plural('change') }} for this person</span>{% endif %}</td>
       <td data-label="Clients">{% if scope_of(u) == 'all' %}All{% elif r.kind != 'client' and group_grants.get(u.id) %}Granted and {{ group_grants[u.id]|plural('group') }}{% else %}Granted only{% endif %}</td>
       <td data-label="Sign-in">{% if u.entra_oid %}Microsoft{% if u.password_hash != '!' %} <span class="muted small">or password</span>{% endif %}{% elif u.password_hash == '!' %}Microsoft <span class="muted small">not signed in yet</span>{% elif u.totp_enabled_at %}Password <span class="pill ok">2-step on</span>{% else %}Password <span class="pill">2-step off</span>{% endif %}</td>
       <td data-label="Status">{% if u.disabled %}<span class="pill">Disabled</span>{% elif u.locked_until %}<span class="pill warn" title="Locked until {{ u.locked_until|when }}">Locked</span>{% else %}<span class="pill ok">Active</span>{% endif %}</td>
@@ -23,7 +25,7 @@
   </div>
 </section>
 <div class="grid-main">
-<section class="card">
+<section class="card" id="add">
   <h2>Add a user</h2>
   <form method="post" action="{{ url_for('admin.create_user') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

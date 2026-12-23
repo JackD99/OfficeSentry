@@ -79,7 +79,7 @@ def test_the_keyboard_keeps_its_place_through_filters_sorting_and_back(laptop):
     laptop.go_back()
     expect(laptop.locator("main > [data-old]")).to_have_count(0)
     expect(laptop.locator(".chip")).to_have_count(1)
-    assert laptop.evaluate(FOCUS).startswith("Filter")
+    expect(laptop.locator(".chip")).to_be_focused()  # Back comes to what was pressed, now it's there again
 
 
 def test_a_wide_table_keeps_its_sideways_place(laptop):

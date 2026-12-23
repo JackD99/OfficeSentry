@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Something's wrong · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Something's wrong</h2>
   <div class="sub">If someone may have got in: stop it first, then work out what happened. Office Sentry only reads your clients' Microsoft 365, so nobody can change anything there through it.</div></div>
   {% if lock is not none %}<span class="pill bad">Locked down</span>{% endif %}</div>
+{{ scope_here() }}
 
 <div class="grid-main">
 <div class="stack">
@@ -39,7 +41,7 @@
 <section class="card" id="client">
   <h2>{{ icon('tenants') }} A client, or our app in it, may be compromised</h2>
   <ol class="steps">
-    <li><strong>Cut the client off.</strong> On its settings page, under <em>Cut off, archive or offboard</em>. You then get the steps to send its administrator.
+    <li><strong>Cut the client off.</strong> On its settings page, under <em>Stop working with</em> it. You then get the steps to send its administrator.
       <form method="get" action="{{ url_for('trouble.client') }}" class="inline-fields"><label class="grow"><span class="sr-only">Client</span><select name="tenant">{% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label><button class="sm">Open its settings</button></form></li>
     <li><strong>If our certificate may have been copied, it's every client.</strong> Deactivate the app in <a href="#deactivate">your own Entra</a>, then <a href="{{ url_for('admin.connections') }}">replace the certificate</a>.</li>
     <li>If only the client's own Microsoft 365 was broken into, keep collecting: the history shows what changed.</li>
@@ -50,7 +52,7 @@
   <h2>{{ icon('download') }} Someone may be taking data out</h2>
   <ol class="steps">
     <li><strong>Stop downloads now</strong> with the lockdown above, or for one person take <em>Download files</em> away on their page under <a href="{{ url_for('admin.users') }}">Users</a>.</li>
-    <li><strong>Turn the API off</strong> if a token may be used: <a href="{{ url_for('api_pages.settings') }}">API</a>. AI assistants use the same tokens. Links for auditors have their own switch: <a href="{{ url_for('share.settings') }}">Auditor links</a>.</li>
+    <li><strong>Turn the API off</strong> if a token may be used: <a href="{{ url_for('api_pages.settings') }}">API</a>. AI assistants use the same tokens. Links for auditors have their own switch: {% if can_open('share.settings') %}<a href="{{ url_for('share.settings') }}">Auditor links</a>{% else %}Auditor links{% endif %}.</li>
     <li><strong>See what left.</strong> The <a href="{{ url_for('activity.index', action='report_downloaded') }}">activity log</a> has every download, by whom, about which client and from where. It doesn't record pages someone only read.</li>
   </ol>
 </section>
@@ -63,8 +65,8 @@
     <li><strong>Close the server's firewall</strong> and take a snapshot of it. Don't delete it yet.</li>
     <li><strong>Build a new server</strong> and restore a backup from <em>before</em> the break-in.</li>
     <li><strong>Make new keys and certificates there</strong>, delete the old certificates in Entra, then reactivate the apps.</li>
-    <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again.
-      <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. {{ 'You choose a new one straight away, on the next page, then set one' if has_password else 'You sign in with Microsoft again, then set one' }} for each person who has one, other Administrators included." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
+    <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again. Microsoft sign-in is turned off until you've checked its settings.
+      <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. You choose a new one straight away, on the next page, then set one for each person, other Administrators included. Microsoft sign-in is turned off." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
     <li><strong>Tell your clients, insurer and legal adviser.</strong> Data protection deadlines are short, often 72 hours.</li>
   </ol>
 </section>

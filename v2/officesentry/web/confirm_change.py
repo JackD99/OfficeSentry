@@ -13,6 +13,7 @@ from flask import render_template, request
 from .confirm import CONFIRM_FIELDS
 
 FIELD = "confirm"
+EDIT = "edit"
 
 
 def agreed(token: str) -> bool:
@@ -23,9 +24,10 @@ def agreed(token: str) -> bool:
 def ask(
     title: str, *, token: str, button: str, back: str, tenant=None, active: str = "", danger: bool = False, **shown
 ):
-    """The page itself. ``shown`` is what its template draws: ``losses`` or ``gains``, with ``lead`` and
-    ``notes``."""
-    form = [(k, v) for k, v in request.form.items(multi=True) if k not in (FIELD, *CONFIRM_FIELDS, "csrf_token")]
+    """The page itself. ``shown`` is what its template draws: ``losses`` or ``effects``, with ``lead`` and
+    ``notes``. ``changes`` lists what was changed as (field, its name, was, now): its *Change* button sends the form
+    back with ``edit`` naming the field, for the view to draw it again with everything typed."""
+    form = [(k, v) for k, v in request.form.items(multi=True) if k not in (FIELD, EDIT, *CONFIRM_FIELDS, "csrf_token")]
     return render_template(
         "confirm_change.html",
         title=title,
@@ -36,5 +38,5 @@ def ask(
         tenant=tenant,
         active=active,
         danger=danger,
-        **{"lead": "", "notes": (), "losses": (), "gains": (), **shown},
+        **{"lead": "", "notes": (), "losses": (), "effects": (), "changes": (), **shown},
     )

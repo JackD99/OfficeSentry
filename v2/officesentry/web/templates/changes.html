@@ -8,7 +8,7 @@
 </nav>
 {%- endmacro %}
 {% macro delta(f) -%}
-{% if f is none or f.after is none %}<span class="faint">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="delta {{ f.trend }} tiny">{{ '%+g'|format(f.delta) }}</span>{% endif %}{% endif %}
+{% if f is none or f.after is none %}<span class="faint">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="delta {{ f.trend }} tiny">{{ '%+g'|format(f.delta) }}{{ ' pts' if f.unit == '%' }}</span>{% endif %}{% endif %}
 {%- endmacro %}
 {% block content %}
 <div class="page-head">
@@ -16,7 +16,7 @@
     <h1>What changed</h1>
     <div class="sub">Changes in {{ ('the clients in ' ~ group_scope.group.name) if group_scope and group_scope.group else 'every client' }} over the last {{ days }} days, most important first.</div>
   </div>
-  <div class="actions">{{ group_picker() }}<a class="btn" href="{{ url_for('tenants.dashboard') }}">{{ icon('tenants') }} Clients</a></div>
+  <div class="actions">{{ group_picker() }}</div>
 </div>
 
 <div class="report-picker">{{ period_tabs('across.changes') }}</div>
@@ -25,16 +25,13 @@
 <div class="card empty"><h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2><p>Clients you look after appear here once they're added.</p></div>
 {% else %}
 {% if totals.pending %}<div class="callout">{{ icon('clock') }}<div><strong>{{ totals.pending|plural('client') }} still being worked out.</strong> Their findings and scores are up to date, but their changes aren't counted yet. This happens after an update or a restore. Reload the page in a few minutes.</div></div>{% endif %}
-<div class="tiles">
-  <div class="tile"><div class="label">Clients with changes</div><div class="value">{{ totals.changed }}</div>
-    <div class="foot">of {{ summaries|length }}</div></div>
-  <div class="tile{% if totals.new_severe %} tone-bad{% endif %}"><div class="label">New critical or high findings</div>
-    <div class="value">{{ totals.new_severe }}</div><div class="foot">{{ totals.new }} new findings in all</div></div>
-  <div class="tile{% if totals.fixed %} tone-ok{% endif %}"><div class="label">Findings fixed</div><div class="value">{{ totals.fixed }}</div>
-    <div class="foot">across {{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}</div></div>
-  <div class="tile"><div class="label">Average Secure Score change</div>
-    <div class="value">{% if totals.score %}{{ '%+g'|format(totals.score) }} pts{% elif totals.score is not none %}No change{% else %}–{% endif %}</div>
-    <div class="foot">{% if totals.no_baseline %}{{ totals.no_baseline }} client{{ 's' if totals.no_baseline != 1 }} without data from {{ days }} days ago{% else %}&nbsp;{% endif %}</div></div>
+{% set severe, new, fixed = totals.new_severe, totals.new, totals.fixed %}
+<div class="callout lead-answer {{ 'bad' if severe else ('' if not totals.compared else 'ok') }}" role="status">{{ icon('alert' if severe else ('clock' if not totals.compared else 'check')) }}
+  <div><strong>{% if not totals.compared %}Nothing to compare yet.
+      {%- else %}{% set who = 'compared client' if totals.gaps else 'client' %}{% if not totals.changed %}No {{ who }}{% elif totals.changed == totals.compared and totals.changed > 1 %}{{ 'Both ' ~ who ~ 's' if totals.changed == 2 else 'All ' ~ totals.changed|plural(who) }}{% elif totals.changed == totals.compared %}1 {{ who }}{% else %}{{ totals.changed }} of {{ totals.compared|plural(who) }}{% endif %} changed
+      {%- if new or fixed %}: {% if severe %}{{ severe|plural('new critical or high finding') }}{% if new > severe %}, {{ new - severe }} other new{% endif %}{% else %}{{ new|plural('new finding') }}{% endif %} and {{ fixed }} fixed{% endif %}.{% endif %}</strong>
+    <div class="small">{{ totals.since|day }} compared with now. {% if totals.gaps %}{{ totals.gaps|length|plural('client') }} couldn't be compared: {% for name, why in totals.gaps[:3] %}{{ name }} {{ why }}{{ ', ' if not loop.last }}{% endfor %}{% if totals.gaps|length > 3 %} and {{ totals.gaps|length - 3 }} more{% endif %}.{% else %}{{ 'Every client was' if summaries|length > 1 else 'Your client was' }} compared.{% endif %}
+      {%- if totals.score is not none %} Secure Score {% if totals.score %}moved by {{ '%+g'|format(totals.score) }} points on average{% else %}didn't move on average{% endif %} across the {{ totals.scored|plural('client') }} with one.{% endif %}</div></div>
 </div>
 
 <div class="card flush">
@@ -63,22 +60,20 @@
     {% set score = s.figures.get('secure_score.pct') %}{% set mfa = s.figures.get('mfa.registered_pct') %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('across.tenant_changes', tenant_id=t.id, days=days) }}">{{ t.name }}</a>
-        {% if s.error %}<span class="sub muted">Couldn't be worked out ({{ s.error }})</span>
-        {% elif s.pending %}<span class="sub muted">Changes still being worked out</span>
-        {% elif not s.has_baseline %}<span class="sub muted">No data from {{ days }} days ago yet</span>{% endif %}</td>
+        {% if s.collected %}<span class="sub muted">Data from {{ s.collected|day }}</span>{% endif %}</td>
       <td class="num" data-label="Changes" data-sort="{{ s.changes }}">{{ s.changes or '–' }}</td>
       <td class="num" data-label="New findings" data-sort="{{ s.new_severe * 1000 + s.new_findings }}">{% if s.new_findings %}{{ s.new_findings }}{% if s.new_severe %} <span class="pill bad">{{ s.new_severe }} critical or high</span>{% endif %}{% else %}–{% endif %}</td>
       <td class="num" data-label="Fixed" data-sort="{{ s.fixed }}">{% if s.fixed %}<span class="pill ok">{{ s.fixed }}</span>{% else %}–{% endif %}</td>
       <td class="num" data-label="Secure Score" data-sort="{{ score.delta if score and score.delta is not none else '' }}">{{ delta(score) }}</td>
       <td class="num" data-label="Users with MFA" data-sort="{{ mfa.delta if mfa and mfa.delta is not none else '' }}">{{ delta(mfa) }}</td>
-      <td class="wrap" data-label="What changed">{% if s.areas %}{{ s.areas[:4]|join(', ') }}{% if s.areas|length > 4 %} and {{ s.areas|length - 4 }} more{% endif %}{% else %}<span class="faint">{{ 'Not ready yet' if s.pending else 'Nothing' }}</span>{% endif %}</td>
+      <td class="wrap" data-label="What changed">{% if s.areas %}{{ s.areas[:3]|join(', ') }}{% if s.areas|length > 3 %} and {{ s.areas|length - 3 }} more{% endif %}{% elif s.gap %}<span class="muted">Not compared: {{ s.gap|replace('has no ', 'no ', 1)|replace('is still ', 'still ', 1) }}</span>{% else %}<span class="faint">No net change</span>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
 </div>
-<p class="footnote">Each client's latest collection against its data from {{ days }} days ago. +2 is the change (green is better, red is worse).</p>
+<p class="footnote">Each client's latest collection against its data from {{ days }} days ago. +2 pts is a change of two percentage points (green is better, red is worse). Something that changed and was put back in between doesn't show: each client's Activity history has every sign-in and admin change.</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

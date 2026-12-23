@@ -23,7 +23,7 @@
       <ul class="plain">{% for f in sign_ins.failed[:8] %}<li><a href="{{ url_for('tenant_admin.manage', tenant_id=f.id) }}">{{ f.name }}</a>: {{ f.problem }}</li>{% endfor %}{% if sign_ins.failed|length > 8 %}<li>and {{ sign_ins.failed|length - 8 }} more</li>{% endif %}</ul>{% endif %}
     {% else %}Couldn't be tried.{% if sign_ins.error %} {{ sign_ins.error }}{% endif %} Each client's page has <em>Check connection now</em>.{% endif %}</div></li>
   <li class="{{ 'current' if holding else 'done' }}"><div class="step-title">Who has access</div><div class="step-body">
-    {% if reset %}<p>Every password and two-step sign-in was reset. Set a password for each person on the Users page.</p>{% endif %}
+    {% if reset %}<p>Every password and two-step sign-in was reset. Set a password for each person on the Users page. If people sign in with Microsoft, that's off until you've checked its tenant and app and turned it on again.</p>{% endif %}
     {% if came_back %}<p>{{ came_back|length|plural('account') }} came back that {{ 'the restore had removed' if undone and reset else 'you had deleted' }}, disabled until you decide:
       {% for u in came_back %}<a href="{{ url_for('admin.edit_user', user_id=u.id) }}">{{ u.username }}</a>{% if not u.disabled %} (enabled since){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
     {% if said.regained %}<p>{{ said.regained|length|plural('person can', 'people can') }} now see or do more than before the restore:</p>

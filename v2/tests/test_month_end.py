@@ -271,7 +271,7 @@ def test_a_paused_clients_month_is_named_under_the_queue_not_listed(client, db, 
     table, below = page.split('id="paused"')
     assert "Alpha Ltd" in table and "Bravo Inc" not in table and "No data collected yet" not in table
     assert "Bravo Inc" in below
-    assert '<div class="label">Draft</div><div class="value">1</div>' in page
+    assert "1 of 1 review still needs a look" in page
 
     # A month already acted on stays listed, paused or not.
     month_end.update_review(db, bravo, PERIOD, "admin", state="approved")

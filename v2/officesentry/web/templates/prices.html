@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Licence prices · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Licence prices</h2>
-  <div class="sub">What your clients pay for each licence per month. Licence waste, right-sizing savings and the Accounts page put money on licences with these, for each client at its margin.</div></div></div>
-<form method="post">
+  <div class="sub">What your clients pay for each licence per month. Licence waste, right-sizing savings and Renewals and costs put money on licences with these, for each client at its margin.</div></div></div>
+{{ scope_here() }}
+<form method="post" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="grid-main">
     <section class="card">
@@ -29,9 +31,10 @@
         {%- if priced|length - listed|length %} {{ priced|length - listed|length }} at your prices{% endif %}{% if listed and priced|length - listed|length %},{% endif %}
         {%- if listed %} {{ listed|length }} at Microsoft's list price{% endif %}{% endif %}.</p>
       {% if rows|length > priced|length %}<p class="muted small">The rest show as counts, not money.</p>{% endif %}
-      {% if example and book.margin %}
-      <p class="small">With your margin, <span class="strong">{{ example.name }}</span> is {{ example.used.base|money(currency, 2) }} {{ '+' if book.margin > 0 else '−' }} {{ '%g'|format(book.margin|abs) }}% = <span class="strong">{{ example.used.monthly|money(currency, 2) }}</span> a month.</p>
+      {% if example %}
+      <p class="small">For example, one <span class="strong">{{ example.name }}</span> licence is {{ example.used.base|money(currency, 2) }} a month at {{ "Microsoft's list price" if example.used.source == 'list' else 'your price' }}{% if book.margin %}, {{ 'plus' if book.margin > 0 else 'less' }} {{ '%g'|format(book.margin|abs) }}%{% endif %}. Ten that nobody uses would show as <span class="strong">{{ (example.used.monthly * 10)|money(currency, 2) }}</span> of waste a month.</p>
       {% endif %}
+      <p class="muted small">Pages and new reports use a price as soon as it's saved. Reports already sent keep the figures they went out with.</p>
       {% if own %}<p class="muted small">{{ own|length }} client{{ 's have their' if own|length != 1 else ' has its' }} own margin, <a href="#client-margins">below</a>.</p>{% endif %}
     </section>
   </div>
@@ -41,13 +44,13 @@
       <a class="btn ghost" href="{{ url_for('reports.import_prices') }}">Import a price list</a></div>
     {% if rows %}
     <table class="stack-sm">
-      <thead><tr><th>Licence</th>{% if currency == list_currency %}<th class="num">Microsoft list price</th>{% endif %}<th class="num">Your price</th><th class="num">Price used</th></tr></thead>
+      <thead><tr><th>Licence</th>{% if currency == list_currency %}<th class="num">Microsoft list price a month</th>{% endif %}<th class="num">Your price a month</th><th class="num">Price used a month</th></tr></thead>
       <tbody>
       {% for r in rows %}
       <tr><td><span class="strong">{{ r.name }}</span><span class="sub mono">{{ r.part }}</span></td>
         {% if currency == list_currency %}<td class="num" data-label="Microsoft list price">{{ r.listed|money(currency, 2) if r.listed is not none else '–' }}</td>{% endif %}
         <td class="num" data-label="Your price"><input class="price" name="price:{{ r.part }}" inputmode="decimal" placeholder="–" value="{{ '%.2f'|format(r.yours) if r.yours is not none else '' }}" aria-label="Your monthly price for {{ r.name }}"></td>
-        <td class="num" data-label="Price used">{% if r.used %}<span class="strong">{{ r.used.monthly|money(currency, 2) }}</span><span class="sub">{{ r.used.explained }}</span>{% else %}<span class="muted">Not priced</span>{% endif %}</td></tr>
+        <td class="num" data-label="Price used">{% if r.used %}<span class="strong">{{ r.used.monthly|money(currency, 2) }}</span><span class="sub">{{ r.used.explained }}</span>{% else %}<span class="pill warn">Not priced</span>{% endif %}</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -82,7 +85,7 @@
     {% endif %}
   </section>
   {% endif %}
-  <div class="form-actions sticky-actions"><button class="primary">Save prices</button></div>
+  <div class="form-actions"><button class="primary">Save prices</button></div>
 </form>
 
 <form method="post" action="{{ url_for('reports.laptop_price') }}" class="card" id="laptops">
@@ -100,3 +103,4 @@
   <div class="form-actions"><button>Save laptop price</button></div>
 </form>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

@@ -104,7 +104,7 @@ class Link:
 
     def state(self, now: datetime | None = None) -> str:
         """The link's state now: active, expired or revoked."""
-        if self.revoked_at:
+        if self.revoked_at is not None:
             return "revoked"
         if _parse(self.expires_at) <= (now or datetime.now(UTC)):
             return "expired"

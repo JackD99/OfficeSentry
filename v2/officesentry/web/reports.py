@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -13,6 +15,7 @@ from ..licences import sku_name
 from ..onboarding import decode
 from ..permissions import SUMMARY_CAPABILITY, area_capability
 from ..reports import (
+    behind,
     branding,
     data_reports,
     defaults,
@@ -28,7 +31,7 @@ from ..reports import (
 from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of
+from . import as_of, saved_views
 from . import finding as finding_pages
 from .access import (
     by_report,
@@ -160,7 +163,8 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
                 "key": key,
                 "name": v["name"],
                 "report": titles[key],
-                "href": f"{page}?{v['query']}",
+                "href": saved_views.href(page, v),
+                "words": views.in_words(views.View.parse(v["query"])),
                 "search": library.search_text(v["name"], titles[key], "saved view"),
             }
         )
@@ -378,9 +382,26 @@ def data_index(tenant_id: int):
     if key and exists(key, t["id"]) and can(report_capability(key), t["id"]):
         # A past day (?on=) stays when switching reports; the report checks it.
         return redirect(
-            url_for("reports.data_report", tenant_id=t["id"], key=key, on=request.args.get("on", "")[:10] or None)
+            url_for(
+                "reports.data_report",
+                tenant_id=t["id"],
+                key=key,
+                on=request.args.get("on", "")[:10] or None,
+                was=request.args.get("was", "")[:2000] or None,
+            )
         )
-    return render_template("report_index.html", tenant=t, count=report_count(t["id"]))
+    return render_template("report_index.html", tenant=t, count=report_count(t["id"]), worst=_worst(t))
+
+
+def _worst(tenant) -> list[tuple]:
+    """The reports behind the client's worst findings, for the top of its Reports tab: only for someone who sees
+    its findings, and only reports they open there."""
+    tid = tenant["id"]
+    if not can("reports.security", tid):
+        return []
+    titles = {key: title for group in report_groups(tid) for key, title, _ in group.reports}
+    found = behind.worst(g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid))
+    return [(w, titles[w.key]) for w in found]
 
 
 def report_count(tenant_id: int) -> int:
@@ -409,16 +430,17 @@ def data_report(tenant_id: int, key: str):
     report = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     chosen = defaults.chosen(g.db, key, request.args)
     view = chosen.view
-    saved = g.db.execute(
-        "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
-        (g.user["id"], key),
-    ).fetchall()
+    carried = _carried(t, key, report, view)
+    if carried and carried.kept and not defaults.names_a_view(request.args):
+        return redirect(f"{request.path}?{urlencode([*_day_pairs(day), *carried.kept.params(), ('was', carried.was)])}")
+    saved = saved_views.mine(g.db, g.user["id"], key)
+    on_view = saved_views.opened(saved, view, request.args)
     # A past day stays in every link the tables make (filters, sorting, the rows behind a figure).
     base = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
     # With a team default, the tables' own links say "not the default", so taking the last filter off shows
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
-    path = base + (("&" if "?" in base else "?") + off if off else "")
+    path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
     return render_template(
         "data_report.html",
         tenant=t,
@@ -431,11 +453,45 @@ def data_report(tenant_id: int, key: str):
         team_default=chosen,
         links=views.headline_links(report, path),
         saved=saved,
+        on_view=on_view,
+        carried=carried,
         day=day,
         base=base,
         day_query=f"on={day.on.isoformat()}" if day.on else "",
         price_note=_price_note(t, key),
     )
+
+
+@dataclass(frozen=True)
+class Carried:
+    """The filters of the report someone came from with Change report (``?was=<key>?<its view>``): what this report
+    could use too, and what stayed behind, with the way back to it."""
+
+    was: str
+    title: str
+    href: str
+    kept: views.View
+    dropped: list[str]
+
+
+def _day_pairs(day) -> list[tuple[str, str]]:
+    return [("on", day.on.isoformat())] if day.on else []
+
+
+def _carried(t, key: str, report, view) -> Carried | None:
+    was = request.args.get("was", "")[:2000]
+    old_key, _, query = was.partition("?")
+    if not query or old_key == key or not exists(old_key, t["id"]) or not can(report_capability(old_key), t["id"]):
+        return None
+    old = views.View.parse(query)
+    kept, dropped = views.carry(old, report)
+    words = views.filter_words(dropped)
+    if not kept and not words:
+        return None
+    on = request.args.get("on", "")[:10] or None
+    page = url_for("reports.data_report", tenant_id=t["id"], key=old_key, on=on)
+    href = f"{page}{'&' if '?' in page else '?'}{old.query()}"
+    return Carried(was, data_reports.REPORTS[old_key][0], href, kept, words)
 
 
 def _price_note(t, key: str) -> str:
@@ -666,10 +722,8 @@ def _findings_page(t, resolved: bool, open_finding=None):
     without = left_out_checks(t["id"])
     report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None, without=without)
     view = views.View.parse(request.args)
-    saved = g.db.execute(
-        "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
-        (g.user["id"], report.key),
-    ).fetchall()
+    saved = saved_views.mine(g.db, g.user["id"], report.key)
+    on_view = saved_views.opened(saved, view, request.args)
     rows = g.db.execute("SELECT * FROM findings WHERE tenant_id = ?", (t["id"],)).fetchall()
     rows = [f for f in rows if f["rule_key"] not in without]
     unresolved = [f for f in rows if not f["resolved_at"]]
@@ -682,7 +736,7 @@ def _findings_page(t, resolved: bool, open_finding=None):
         findings_report.handed_to_you(report, mine)
     # The table's links carry the view on the page they're on: the tab, or the sheet page, so the sheet stays
     # open while someone filters or sorts beside it. Handed to me rides along beside the view.
-    path = request.path + ("?mine=1" if handed else "")
+    path = saved_views.within(request.path + ("?mine=1" if handed else ""), on_view)
     extra = {"first_review_day": finding_pages.first_review_day()}
     if open_finding is not None:
         extra.update(finding_pages.sheet_for(t, open_finding))
@@ -696,6 +750,7 @@ def _findings_page(t, resolved: bool, open_finding=None):
         page_query="&".join(q for q in ("mine=1" if handed else "", view.query()) if q),
         tables=views.table_views(report, view, path),
         saved=saved,
+        on_view=on_view,
         lapsed=lapsed,
         held=_held(unresolved) if is_staff() else {},
         links=views.headline_links(report, path),

@@ -50,7 +50,7 @@ def test_a_wide_comparison_gives_up_the_panel_beside_it_before_its_rows(opened, 
     page.locator("[data-pick]").first.click()
     assert page.locator("tr.inspect-slot .inspect-inline.is-open").count() == 1
     page.set_viewport_size({"width": 1600, "height": 800})  # room for both
-    page.wait_for_function("document.querySelector('[data-compare].is-beside')")
+    page.wait_for_function("() => document.querySelector('[data-compare].is-beside')")
     assert not page.evaluate(SHAPE)["cards"]
 
 
@@ -60,6 +60,6 @@ def test_compacts_widest_table_says_what_is_out_of_sight(opened, site):
     said = page.locator(".wide-nav span")
     assert "more columns to the right" in said.inner_text()
     page.get_by_role("button", name="Show the columns to the right").click()
-    page.wait_for_function("document.querySelector('.wide-nav + .table-scroll').scrollLeft > 0")
+    page.wait_for_function("() => document.querySelector('.wide-nav + .table-scroll').scrollLeft > 0")
     first = page.locator("#rollup-table tbody td").first.bounding_box()
     assert first["x"] == pytest.approx(page.locator(".wide-nav + .table-scroll").bounding_box()["x"], abs=2)

@@ -1,7 +1,7 @@
 {#- One client's grade: the letter, how it's worked out, twelve months of history and the comparison with the other
     clients this person sees (web/grade.py, grades.py). Staff only: a client reads its grade in the monthly review. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import tenant_header with context %}
+{% from "_macros.html" import icon, tenant_header with context %}
 {% from "_grade.html" import badge, history_row %}
 {% block title %}Grade · {{ tenant.name }}{% endblock %}
 {% macro figure_value(f, v) -%}
@@ -39,7 +39,7 @@
   <div class="tile">
     <div class="label">Checks counted</div>
     <div class="value">{{ graded.ran }}<span class="unit"> of {{ graded.total }}</span></div>
-    <div class="foot">{% if graded.ungraded %}{{ graded.ungraded|length|plural('part') }} not graded: {{ graded.ungraded|map(attribute='title')|join(', ') }}{% elif graded.partial %}Fewer than half could run{% else %}Every part graded{% endif %}</div>
+    <div class="foot">{% if graded.ungraded %}{{ graded.ungraded|length|plural('part') }} not graded: {{ graded.ungraded|map(attribute='title')|join(', ') }}{% elif graded.partial %}Fewer than half could run{% elif graded.ran < graded.total %}{{ graded.total - graded.ran }} couldn't run, so what they'd find isn't in the grade{% else %}Every check could run{% endif %}</div>
   </div>
   <div class="tile">
     <div class="label">Against similar clients</div>
@@ -119,8 +119,8 @@
   </section>
 </div>
 
-<section class="card" id="rules">
-  <div class="card-head"><h2>The rules</h2><span class="meta">the same for every client</span></div>
+<details class="folded" id="rules">
+  <summary><h2>The rules</h2><span class="muted small">the same for every client</span>{{ icon('chevron', 'chev') }}</summary>
   <ol>
     <li><b>Five parts.</b> The checks are grouped into Admin accounts, Sign-in and accounts, Mail, Devices, and Sharing and apps. Checks about cost, capacity and housekeeping don't count.</li>
     <li><b>A part is its worst open finding.</b> A critical finding makes it an E, a high finding a D, a medium a C, only low findings a B, and a part whose every check passed is an A. Accepted risks are set aside first, and info findings are notes, not problems.</li>
@@ -140,5 +140,5 @@
     <p class="muted small">Cost, capacity and housekeeping say nothing about how exposed a client is. These stay on the Findings tab and in the monthly review.</p>
     <ul class="small">{% for key in ungraded %}<li>{{ titles[key] }}</li>{% endfor %}</ul>
   </details>
-</section>
+</details>
 {% endblock %}

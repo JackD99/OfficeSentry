@@ -168,7 +168,7 @@ class Token:
 
     def state(self, now: datetime | None = None) -> str:
         """The token's state now: active, expired or revoked."""
-        if self.revoked_at:
+        if self.revoked_at is not None:
             return "revoked"
         if _parse(self.expires_at) <= (now or datetime.now(UTC)):
             return "expired"
@@ -308,7 +308,7 @@ def verify(conn, raw: str | None, kinds: tuple[str, ...], now: datetime | None =
     token = conn.execute("SELECT * FROM api_tokens WHERE token_hash = ?", (secret_tokens.digest(raw),)).fetchone()
     if token is None or KIND_OF.get(token["purpose"]) != kind:
         return None
-    if token["revoked_at"] or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
+    if token["revoked_at"] is not None or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
         return None
     user = conn.execute("SELECT * FROM users WHERE id = ?", (token["user_id"],)).fetchone()
     if user is None or user["disabled"] or user["role"] == "client":

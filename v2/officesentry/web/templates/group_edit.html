@@ -12,7 +12,10 @@
   Clients you add here become visible to them straight away, and clients you remove are hidden from them.</span></div>
 {% endif %}
 
-<form method="post" class="grid-main">
+{% if decides %}
+<p class="scope">{{ icon('tenants') }}<span><strong>Being in this group decides more than a filter.</strong> {{ decides|join('; ') }}. You're shown what changes for clients' people before it's saved.</span></p>
+{% endif %}
+<form method="post" class="grid-main" data-changes>
   {{ csrf() }}
   <section class="card">
     <div class="card-head"><h2>Clients in this group</h2><span class="meta" id="member-count">{{ chosen|length }} of {{ tenants|length }} ticked</span></div>
@@ -43,9 +46,9 @@
         <input name="category" value="{{ group.category }}" maxlength="40" list="group-categories" placeholder="Tier, Region, Service level…" autocomplete="off"></label>
       <datalist id="group-categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
       <label>Description <span class="faint">(optional)</span><input name="description" value="{{ group.description }}" maxlength="300" autocomplete="off"></label>
-      <div class="form-actions"><button class="primary">Save group</button><a class="btn ghost" href="{{ url_for('groups.index') }}">Cancel</a></div>
     </section>
   </div>
+  <div class="form-actions across"><button class="primary">Save group</button><a class="btn ghost" href="{{ url_for('groups.index') }}">Cancel</a></div>
 </form>
 
 <section class="card narrow-lg danger-zone">
@@ -59,5 +62,6 @@
 </section>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 {% include "_tick_clients.html" %}
 {% endblock %}

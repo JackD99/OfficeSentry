@@ -38,9 +38,13 @@
     <div class="foot">{% if disk.data.free_bytes is not none %}{{ size(disk.data.free_bytes) }} free of {{ size(disk.data.total_bytes) }}{% endif %}</div></div>{% endif %}
 </div>
 
+{% if clients_failing %}
+<p class="scope">{{ icon('tenants') }}<span><strong>{{ clients_failing|plural('client') }} had something fail to collect in the last two days.</strong> That's about {{ 'that client' if clients_failing == 1 else 'those clients' }}, not this server, which can be healthy all the same. See <a href="{{ url_for('tenant_admin.clients') }}">Client settings</a>.</span></p>
+{% endif %}
+
 <div class="grid-main">
 <section class="card flush">
-  <div class="card-head"><h2>Every check</h2><a class="meta" href="{{ url_for('health_ready') }}">As JSON</a></div>
+  <div class="card-head"><h2>Every check</h2>{% if not public_demo %}<a class="meta" href="{{ url_for('health_ready') }}">As JSON</a>{% endif %}</div>
   <table class="stack-sm system-checks">
     <thead><tr><th>Check</th><th>Status</th><th>What we found</th></tr></thead>
     <tbody>

@@ -1,0 +1,115 @@
+"""The figures and the finding the website's front page shows, from the fictional demo data.
+
+``scripts/screenshots.py`` calls ``write()`` each time it makes the example reports, so the front page, the
+example PDFs and the public demo all come from the same data. The result is ``website/example.json``, which
+``website/build.py`` reads.
+
+The front page follows one finding: an administrator with no MFA at Fabrikam Dental Group. What the client
+reads comes from their monthly review, and what the engineer sees comes from the finding's own page.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+CHECK = "admin_mfa"
+SEVERITIES = ("critical", "high", "medium", "low")
+# The facts of the finding's page worth showing to someone who has never seen it, and what to call them.
+FACTS = {"Admin roles": "Role", "Methods": "MFA methods", "Password last changed": "Password last changed"}
+
+
+def build(db, tenant_id: int, now=None) -> dict:
+    """What the front page shows, with ``tenant_id`` as the client whose review and finding it follows."""
+    from officesentry.reports import branding, finding_sheet, monthly_review, summary
+
+    clients = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
+    tenant = next(t for t in clients if t["id"] == tenant_id)
+    review = monthly_review.build(db, tenant, now)
+    words = summary.monthly(review)
+    step = summary.decisions(review, limit=1, anchors=False).lead[0]
+    found = db.execute(
+        "SELECT * FROM findings WHERE tenant_id = ? AND rule_key = ? AND resolved_at IS NULL ORDER BY id",
+        (tenant_id, CHECK),
+    ).fetchall()
+    worst = [f for f in found if f["severity"] == "critical"]
+    if not worst:
+        raise LookupError(f"The demo's {tenant['name']} has no administrator without MFA, which the website shows")
+    sheet = finding_sheet.build(db, tenant, worst[0], staff=False, now=now)
+    evidence = dict(sheet.evidence)
+    return {
+        "date": f"{review.generated_at:%Y-%m-%d}",
+        "msp": branding.load(db).display_name,
+        "client": tenant["name"],
+        "review": {
+            "title": review.title,
+            "label": words.verdict.label,
+            "headline": words.verdict.headline,
+            "detail": words.verdict.detail,
+            "next_step": step.title,
+            "figures": [[k.label, _figure(k, review.currency)] for k in _kpis(review, "mfa.registered_pct", "waste")],
+        },
+        "finding": {
+            "check": sheet.title,
+            "severity": sheet.severity,
+            "account": sheet.subject,
+            "facts": [[name, _short(evidence[label])] for label, name in FACTS.items() if label in evidence],
+            "meaning": [a.text for a in sheet.attention if "only a password" in a.text],
+            "since": sheet.finding["first_seen"][:10],
+            "days": sheet.days_open,
+            "sources": [name for name, _ in sheet.sources],
+            # The other accounts under the same check: an administrator whose registration couldn't be read.
+            "unknown": [[_address(f["subject"]), f["detail"].split(":")[0]] for f in found if f["severity"] == "low"],
+            # The MFA report's critical rows: the finding's own page has a number that changes with the data.
+            "demo": f"/tenants/{tenant_id}/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap",
+        },
+        "clients": [_client(db, t, now) for t in clients if _collected(db, t["id"])],
+    }
+
+
+def _collected(db, tenant_id: int) -> bool:
+    return bool(db.execute("SELECT 1 FROM runs WHERE tenant_id = ? LIMIT 1", (tenant_id,)).fetchone())
+
+
+def _client(db, tenant, now) -> dict:
+    """One row of "Compare clients": the monthly review's own figures, and its open findings by severity."""
+    from officesentry.reports import monthly_review
+
+    review = monthly_review.build(db, tenant, now)
+    score, mfa = _kpis(review, "secure_score.pct", "mfa.registered_pct")
+    return {
+        "name": tenant["name"],
+        "id": tenant["id"],
+        "secure_score": _figure(score, review.currency),
+        "mfa": _figure(mfa, review.currency),
+        "open": [review.counts.get(s, 0) for s in SEVERITIES],
+    }
+
+
+def _kpis(review, *keys: str) -> list:
+    by_key = {k.key: k for k in review.kpis}
+    return [by_key[key] for key in keys]
+
+
+def _figure(kpi, currency: str) -> str:
+    from officesentry.reports.branding import money
+
+    if kpi.value is None:
+        return "Not known"
+    return money(kpi.value, currency) if kpi.unit == "currency" else f"{kpi.value:g}{kpi.unit}"
+
+
+def _short(value) -> str:
+    """A fact without its aside: "Global Administrator", not "Global Administrator (Active, Whole directory)"."""
+    return re.sub(r" \([^()]*\)$", "", str(value))
+
+
+def _address(upn: str) -> str:
+    """A guest's own address rather than the one Microsoft makes from it (sam_theirs.example#EXT#@ours...)."""
+    name, guest, _ = upn.partition("#EXT#")
+    return "@".join(name.rsplit("_", 1)) + " (guest)" if guest else upn
+
+
+def write(db, tenant_id: int, path: Path) -> None:
+    path.write_text(json.dumps(build(db, tenant_id), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

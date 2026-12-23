@@ -25,6 +25,16 @@
     sorting. Each is a link carrying the whole view (reports/views.py: f=, x=, top=), whose hidden words say
     whether it's on and what selecting it does. data-focus names a control, so the keyboard's place is kept
     when tables.js swaps the page, and data-done is what's announced then. -#}
+{% macro ask_menu(tv) -%}
+{#- The column most people narrow this table by first (Section.ask), on a button that says so. -#}
+{% set c = tv.ask %}{% set on = c.options|selectattr('active')|map(attribute='label')|list %}
+<details class="menu" id="ask-{{ tv.slug }}">
+  <summary class="btn sm{{ ' on' if on else ' ghost' }}">{{ c.name }}: {{ on|join(', ') if on else 'all' }}{{ icon('chevron', 'chev') }}</summary>
+  <div class="menu-panel" role="group" aria-label="{{ c.name }}">
+    <div class="opts ask-opts">{% for o in c.options %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="ask:{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}>{{ o.label }}<span class="n"> {{ o.count }}</span></a>{% endfor %}</div>
+  </div>
+</details>
+{%- endmacro %}
 {% macro filter_menu(tv) -%}
 {% set active = tv.chips|length %}
 <details class="menu" id="filter-{{ tv.slug }}">
@@ -56,7 +66,7 @@
 <details class="menu" id="columns-{{ tv.slug }}">
   <summary class="btn sm{{ ' on' if tv.chosen else ' ghost' }}" title="Choose the columns to show">{{ icon('columns') }} Columns{% if tv.hidden_count %} <span class="n">{{ tv.visible|length }}/{{ tv.columns|length }}</span>{% endif %}</summary>
   <div class="menu-panel" role="group" aria-label="Columns in {{ tv.section.title }}">
-    <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
+    <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order" title="Puts the columns back in the report's own order. Hidden columns, filters and sorting stay as they are.">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
     {% for c in tv.columns %}
     <div class="col-row">
       {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name }}</span></span>
@@ -67,56 +77,6 @@
     {% endfor %}
     <p class="menu-note">A saved view and the downloads keep these columns and this order.{% if tv.columns|selectattr('optional')|selectattr('hidden')|list %} Downloads also include the columns hidden to fit the page.{% endif %}</p>
     {% if tv.omit_href %}<a class="menu-link small" href="{{ tv.omit_href }}" data-view title="Leave this table out of the page and its PDF and XLSX">{{ icon('hide') }} Leave this table out</a>{% endif %}
-  </div>
-</details>
-{%- endmacro %}
-
-{# The Views menu: a person's saved views of this page (saved_views rows), and saving the current one.
-   key: the saved_views report key; tenant: the tenant the page is for, or none on a cross-client page.
-   base: the page the views apply to, when it carries its own query (a past day, ?on=...).
-   save_action: where the form posts (views.save for a client's report); email: (endpoint, kwargs) of the
-   page that emails the current view, given its id as view=, with email_label as its words, or false for
-   none (a client's report offers a schedule to whoever manages its emails); empty_note: the words when the
-   person has no views yet. team: a detail report's team default (reports.defaults.Chosen), offered to whoever
-   holds settings.manage, or none where reports have no defaults. #}
-{% macro saved_views(saved, view_query, key, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none) -%}
-{% set base = base or request.path %}{% set sep = '&' if '?' in base else '?' %}
-{% set current = saved|selectattr('query', 'equalto', view_query)|first if view_query else none %}
-{% set team_on = team is not none and team.applied %}
-{% set manages = team is not none and can('settings.manage') %}
-{% if email is none %}{% set email = ('email.new_schedule', {'tenant_id': tenant.id}) if tenant and can('emails.manage', tenant.id) else false %}{% endif %}
-<details class="menu" id="views-menu">
-  <summary class="btn sm{{ ' on' if view_query }}" title="Save the filters, columns and sort you use often">{{ icon('eye') }} {{ current.name if current else ('Team default' if team_on else ('Custom view' if view_query else 'Views')) }}</summary>
-  <div class="menu-panel right">
-    <div class="menu-head"><strong>Saved views</strong>{% if view_query %}<a href="{{ base }}{{ (sep ~ 'default=off') if team is not none and team.default }}" data-view>Reset</a>{% endif %}</div>
-    {% if team is not none and team.default %}
-    <div class="view-row{{ ' on' if team_on }}">
-      <a href="{{ base }}" data-view title="The view this report opens on for the whole team">Team default</a>
-      {% if manages %}<form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}<button class="link faint" title="Remove the team default: the report opens on every row" aria-label="Remove the team default">×</button></form>{% endif %}
-    </div>
-    {% endif %}
-    {% for v in saved %}
-    <div class="view-row{{ ' on' if current and current.id == v.id }}">
-      <a href="{{ base }}{{ sep }}{{ v.query }}" data-view>{{ v.name }}</a>
-      <form method="post" action="{{ url_for('views.delete', view_id=v.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Delete this view" aria-label="Delete {{ v.name }}">×</button></form>
-    </div>
-    {% else %}
-    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort, hide or move columns, then save the view here to use it on any client.' }}</p>{% endif %}
-    {% endfor %}
-    {% if current and email %}
-    <a class="menu-link small" href="{{ url_for(email[0], view=current.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>
-    {% endif %}
-    {% if manages and view_query and not team_on %}
-    <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
-      <button class="link" title="Open this report on this view for the whole team, on every client">{{ icon('check') }} Make this the team's default</button></form>
-    {% endif %}
-    {% if view_query and not current %}
-    <form method="post" action="{{ save_action or url_for('views.save', key=key) }}" class="save-view">{{ csrf() }}
-      <input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
-      <label class="small">Save this view as <input name="name" maxlength="80" required placeholder="{{ placeholder }}"></label>
-      <button class="sm primary">Save view</button>
-    </form>
-    {% endif %}
   </div>
 </details>
 {%- endmacro %}
@@ -142,26 +102,27 @@
 {% else %}
 <section class="card flush table-card" id="t-{{ tv.slug }}">
   <div class="card-head toolbar">
-    <h2>{{ section.title }} <span class="count-badge" title="{{ 'Rows shown of all rows' if filtered else 'Rows' }}">{% if filtered %}{{ tv.rows|length }} of {{ tv.total }}{% else %}{{ tv.total }}{% endif %}</span></h2>
+    <h2>{{ section.title }}{% if filtered %}<span class="sr-only">, only {{ tv.chips|map(attribute='label')|join(', ') }}:</span>{% endif %} <span class="count-badge" title="{{ 'Rows shown of all rows' if filtered else 'Rows' }}">{% if filtered %}{{ tv.rows|length }} of {{ tv.total }}{% else %}{{ tv.total }}{% endif %}</span></h2>
     <div class="toolbar-actions">
       {% if tv.rows|length > 8 %}<input class="search sm" type="search" data-filter="tbl-{{ tv.slug }}" placeholder="Search these rows…" aria-label="Search {{ section.title }}">{% endif %}
       {% if section.flagged and section.review %}{% if tv.flagged_href %}<a class="pill warn" href="{{ tv.flagged_href }}" data-view title="Show only the rows to review">{{ section.flagged }} to review</a>{% else %}<span class="pill warn">{{ section.flagged }} to review</span>{% endif %}{% endif %}
       {% if tv.groups|length > 1 %}<button type="button" class="btn sm ghost" data-groups="tbl-{{ tv.slug }}" aria-expanded="true" title="Fold every {{ section.group|lower }} to its heading, or open them all">{{ icon('chevron') }} <span>Collapse all</span></button>{% endif %}
+      {% if tv.ask %}{{ ask_menu(tv) }}{% endif %}
       {% if tv.filters or tv.tops %}{{ filter_menu(tv) }}{% endif %}
       {% if (tv.columns|length > 2 and (tv.total > 1 or tv.hidden_count)) or tv.omit_href %}{{ column_menu(tv) }}{% endif %}
       {% if tv.rows %}<button type="button" class="btn sm ghost" data-copy-rows="tbl-{{ tv.slug }}" title="Copy the rows shown, to paste into a ticket, an email or a spreadsheet">{{ icon('copy') }} Copy</button>{% endif %}
       {% if csv_href and (csv_href.startswith('#') or can_open(csv_href)) %}<a class="btn sm ghost" href="{{ csv_href }}" title="Download {{ 'the rows and columns shown' if filtered or tv.chosen else 'this table' }} as CSV">{{ icon('download') }} CSV</a>{% endif %}
     </div>
   </div>
-  {% if section.intro %}<p class="intro">{{ section.intro }}</p>{% endif %}
-  {#- A note column that says the same thing under every row is said once here instead (tv.repeated). -#}
-  {% for name, v in tv.said_once %}<p class="intro note-once"><strong>{{ name }}:</strong> {{ cell(v) }}</p>{% endfor %}
   {% if filtered %}
   <div class="chips" aria-label="Filters">
     {% for chip in tv.chips %}<a class="chip" href="{{ chip.href }}" data-view title="Remove this filter">{{ chip.label }}<span aria-hidden="true">×</span><span class="sr-only">Remove</span></a>{% endfor %}
-    <a class="small" href="{{ tv.clear_href }}" data-view>Clear filters</a>
+    <a class="small" href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a>
   </div>
   {% endif %}
+  {% if section.intro %}<p class="intro">{{ section.intro }}</p>{% endif %}
+  {#- A note column that says the same thing under every row is said once here instead (tv.repeated). -#}
+  {% for name, v in tv.said_once %}<p class="intro note-once"><strong>{{ name }}:</strong> {{ cell(v) }}</p>{% endfor %}
   {% if tv.chart %}<div class="chart-wrap">{{ tv.chart|safe }}</div>{% endif %}
   {% if not tv.rows %}
   <p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>

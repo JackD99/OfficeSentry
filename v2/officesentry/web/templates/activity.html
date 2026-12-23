@@ -5,11 +5,13 @@
 {% if text|length > 280 %}<details class="more-text"><summary><span class="start">{{ text[:200] }}… </span><span class="show">Show full detail</span><span class="hide">Hide full detail</span></summary><div>{{ text }}</div></details>
 {%- else %}{{ text }}{% endif %}
 {%- endmacro %}
+{% from "_scope.html" import scope %}
 {% block title %}Activity log · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Activity log</h2><div class="sub">Who signed in, and who changed what, newest first.</div></div>
   {{ downloads([('CSV', url_for('activity.export', **query), 'Everything matching these filters')]) }}
 </div>
+{{ scope("What people do in Office Sentry.", "It's kept for everyone who signs in here. What happens inside clients' Microsoft 365 is separate, and needs the audit log add-on.", 'users') }}
 <section class="card">
   <form method="get" action="{{ url_for('activity.index') }}">
     <div class="form-row filters">

@@ -39,10 +39,12 @@
     window.clearTimeout(saying);
     saying = window.setTimeout(function () { live.textContent = text; }, wait || 50);
   }
+  // No value to put in order: last whichever way a column is sorted (reports/views.py, NO_VALUE).
+  var NO_VALUE = /^(|–|-|never|unknown|not known|not collected|not read|not checked)$/i;
   function value(cell) {
     if (!cell) return null;
     var raw = cell.hasAttribute('data-sort') ? cell.getAttribute('data-sort') : cell.textContent.trim();
-    if (raw === '' || raw === '–') return null;
+    if (NO_VALUE.test(raw)) return null;
     var n = Number(raw);
     return isNaN(n) ? raw.toLowerCase() : n;
   }
@@ -317,7 +319,16 @@
     var d = e.target;
     if ((d.id === 'report-switch' || d.id === 'client-switch') && d.open) { var f = d.querySelector('input[type=search]'); if (f) f.focus(); }
   }, true);
-  /* Menus (<details class="menu">) close on Escape or a click outside. */
+  /* Menus (<details class="menu">) close on Escape, on a click outside and when another one opens. */
+  document.addEventListener('toggle', function (e) {
+    var opened = e.target;
+    if (!opened.matches || !opened.matches('details.menu') || !opened.open) return;
+    document.querySelectorAll('details.menu[open]').forEach(function (d) { if (d !== opened && !d.contains(opened) && !opened.contains(d)) d.open = false; });
+    var panel = opened.querySelector('.menu-panel');
+    if (!panel) return;
+    panel.classList.remove('to-left');
+    if (panel.getBoundingClientRect().right > document.documentElement.clientWidth) panel.classList.add('to-left');
+  }, true);
   document.addEventListener('click', function (e) {
     document.querySelectorAll('details.menu[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
   });
@@ -384,6 +395,7 @@
       text: [heads].concat(lines).map(function (line) { return line.join('\t'); }).join('\n'),
       html: grid.outerHTML,
       rows: lines.length,
+      columns: heads.length,
       total: Number(table.getAttribute('data-total')) || lines.length  // more than rows while only the first are here
     };
   };
@@ -476,7 +488,7 @@
     return { name: named(el), scope: scope && scope.id, menu: menu && menu.id, card: card && card.id, caret: el.selectionStart };
   }
   /* Back and Forward to a #place take the focus off the control before saying so: the last one used stands in. */
-  var used = null, popped = null;
+  var used = null, popped = null, returning = false;
   main.addEventListener('focusin', function (e) { used = place(e.target); });
   function heading(card) {
     var h = card && card.querySelector('h2');
@@ -506,7 +518,7 @@
     else if (a.bottom > b.bottom) panel.scrollTop += a.bottom - b.bottom + 8;
   }
   function state() {
-    var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: document.activeElement === document.body ? popped : place(document.activeElement) };
+    var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: returning || document.activeElement === document.body ? popped : place(document.activeElement) };
     main.querySelectorAll('details.menu[open][id]').forEach(function (d) {
       var panel = d.querySelector('.menu-panel');
       s.menus[d.id] = panel ? panel.scrollTop : 0;
@@ -634,22 +646,41 @@
     if (url.origin !== window.location.origin) return;
     e.preventDefault();
     // A headline figure jumps to its table and a group's "more" to that group; everything else stays where it is.
+    // Back comes to this link again, where the page was.
+    history.replaceState(Object.assign({ view: true }, history.state, { used: place(a), scroll: window.scrollY }), '');
     var jump = (a.classList.contains('tile') || a.closest('tr.row-note')) && url.hash;
     load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
       var target = loaded && jump && document.getElementById(url.hash.slice(1));
       if (!target) return;
+      unfold(target);
       target.scrollIntoView();
       var h = target.matches('tbody') ? target.querySelector('.group-toggle') : heading(target);
       if (h) h.focus({ preventScroll: true });
     });
   });
-  window.addEventListener('popstate', function () {
+  window.addEventListener('popstate', function (e) {
     var jumped = page(window.location.href) === showing && window.location.hash !== hash;
     hash = window.location.hash;
     if (jumped) return;  // a link to a #place on this page changes nothing in it
-    popped = used;
-    load(window.location.href, false, true).then(function () { popped = null; });
+    var was = e.state || {};
+    popped = was.used || used;
+    returning = !!was.used;
+    load(window.location.href, false, true).then(function (loaded) {
+      popped = null;
+      returning = false;
+      if (loaded && was.used) window.scrollTo(0, was.scroll);
+    });
   });
+  /* A table folded to its heading opens when a link goes to it. */
+  function unfold(el) {
+    var fold = el && el.closest('details.folded');
+    if (fold) fold.open = true;
+  }
+  main.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a && a.hash.length > 1) unfold(document.getElementById(a.hash.slice(1)));
+  });
+  if (window.location.hash.length > 1) unfold(document.getElementById(window.location.hash.slice(1)));
   loadRows = function (card) { return load(everyRow(), false, true, card, 'Search every row'); };
   // A link to a row group further down than the first rows: load them all, then go to it.
   var wanted = window.location.hash.slice(1), cut = main.querySelector('table[data-rest]');

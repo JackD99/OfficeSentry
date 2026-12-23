@@ -1,18 +1,14 @@
 """The jump box (web/jump.py): what it finds, how it ranks, and that it only ever shows what the person may open."""
 
-import re
-from pathlib import Path
-
 from officesentry import roles, search_index, store
 from officesentry.reports import designs
 from officesentry.web import saved_views
 from officesentry.web.jump import PAGES, TABS, Thing, words_of
+from officesentry.web.settings_pages import SETTINGS
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 from tests.test_search import ZED
-
-BASE = Path(__file__).resolve().parents[1] / "officesentry" / "web" / "templates" / "base.html"
 
 
 def _ask(client, q, **params):
@@ -118,9 +114,9 @@ def test_custom_reports_and_saved_views(client, db, two_tenants):
     assert _rows(client, "board", tenant=bravo)[0] == ("Board pack", "Bravo Inc", f"/tenants/{bravo}/designs/{design}")
     gaps = _ask(client, "alpha gaps")["rows"][0]
     assert (gaps["title"], gaps["where"], gaps["detail"]) == ("Gaps only", "Alpha Ltd", "Saved view · MFA coverage")
-    assert gaps["href"] == f"/tenants/{alpha}/data/mfa?sort=mfa/name"
+    assert gaps["href"] == f"/tenants/{alpha}/data/mfa?sort=mfa/name&view=1"
     across = next(r for r in _ask(client, "gaps")["rows"] if r["kind"] == "view")
-    assert (across["where"], across["href"]) == ("All clients", "/across/mfa/rows?sort=mfa/name")
+    assert (across["where"], across["href"]) == ("All clients", "/across/mfa/rows?sort=mfa/name&view=1")
     assert not any(r["title"] == "Someone else's" for r in _ask(client, "someone")["rows"])  # only their own
 
 
@@ -197,10 +193,8 @@ def test_the_box_is_on_staff_pages_only(client, db, two_tenants):
 
 
 def test_pages_match_the_menu_and_exist(app):
-    """Every settings page base.html lists is a page the box finds, and every page and tab it names exists."""
-    listed = set(re.findall(r"\('([a-z_]+\.[a-z_]+)', '[^']+', \[", BASE.read_text(encoding="utf-8")))
-    known = {p.endpoint for p in PAGES}
-    assert listed <= known, listed - known
+    """Every settings page is one the box finds, and every page and tab it names exists."""
+    assert {s.endpoint for s in SETTINGS} <= {p.endpoint for p in PAGES}
     rules = {r.endpoint: r for r in app.url_map.iter_rules()}
     for page in PAGES:
         assert page.endpoint in rules and "GET" in rules[page.endpoint].methods and not rules[page.endpoint].arguments

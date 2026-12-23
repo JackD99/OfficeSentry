@@ -192,7 +192,7 @@ def test_summary_only_pdf_has_no_appendix(client, db, two_tenants, monkeypatch):
     full = client.get(f"/tenants/{alpha}/report.pdf").get_data(as_text=True)
     short = client.get(f"/tenants/{alpha}/report.pdf?appendix=0").get_data(as_text=True)
     for page in (full, short):
-        assert "At a glance" in page and "This month" in page and "What we recommend next" in page
+        assert "At a glance" in page and "This month" in page and "What needs a decision" in page
     assert 'id="appendix"' in full and "Fix first" in full and 'href="#check-' in full
     assert 'id="appendix"' not in short and "Fix first" not in short and 'href="#check-' not in short
     assert "Ask Harbour IT for the full report" in short or "for the full report" in short
@@ -211,7 +211,10 @@ def test_the_web_page_offers_both_pdfs_and_the_contents_split_summary_from_appen
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/report.pdf?appendix=0"><strong>Summary PDF</strong>' in page
-    order = [page.index(s) for s in ("At a glance", "This month", 'id="appendix"', "<h2>Fix first")]
+    order = [
+        page.index(s)
+        for s in ("<h2>What needs a decision", "<h2>At a glance", "<h2>This month", 'id="appendix"', "<h2>Fix first")
+    ]
     assert order == sorted(order)
 
 

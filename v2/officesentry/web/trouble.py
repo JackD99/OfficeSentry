@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import account_review, gate, portal_alerts, recovery, reset_access, sso, worker
-from ..db import audit
+from .. import account_review, gate, own_schema, portal_alerts, recovery, reset_access, worker
+from ..db import DatabaseTooNew, audit
 from ..text import plural
-from . import sessions
+from . import public_demo, sessions
 from .access import needs, tenant_or_404, visible_tenants
 from .auth import start_again
 from .confirm import confirm_first
@@ -26,14 +26,9 @@ def _cfg():
 @bp.get("")
 @needs("settings.manage", kind="admin")
 def index():
-    state, saved = recovery.state(g.db, _cfg())
     return render_template(
         "trouble.html",
-        has_password=sso.has_password(g.user),
-        lock=gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
-        administrators=[u["username"] for u in portal_alerts.administrators(g.db)],
-        told=portal_alerts.email_ready(g.db),
-        worker_running=worker.is_alive(g.db),
+        **(public_demo.break_in(datetime.now(UTC)) if g.public_demo else _standing()),
         people=[
             u
             for u in g.db.execute("SELECT id, username FROM users ORDER BY username COLLATE NOCASE")
@@ -41,9 +36,20 @@ def index():
         ],
         tenants=visible_tenants(g.db, g.user),
         apps=recovery.apps(g.db),
-        sheet=state,
-        saved=saved,
     )
+
+
+def _standing() -> dict:
+    """What the page says about this server and who runs it. The public demo makes its own up."""
+    state, saved = recovery.state(g.db, _cfg())
+    return {
+        "lock": gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
+        "administrators": [u["username"] for u in portal_alerts.administrators(g.db)],
+        "told": portal_alerts.email_ready(g.db),
+        "worker_running": worker.is_alive(g.db),
+        "sheet": state,
+        "saved": saved,
+    }
 
 
 @bp.post("/lock")
@@ -53,12 +59,15 @@ def lock():
     only = request.form.get("only") == "1"
     collect = request.form.get("stop_collecting") != "1"
     gate.close(_cfg().data_dir, gate.LOCKDOWN, g.user["username"], only=g.user["id"] if only else None, collect=collect)
+    found = own_schema.clear_out(g.db)  # before anything is written, which something left there could answer to
     # This browser stays: whoever pressed it has just given their password and code. A copy of its cookie doesn't,
     # even when they gave them a few minutes ago.
     sessions.renew()
     ended = reset_access.end_sessions(g.db, g.user["username"], keep=g.session_row["id"])
     audit(g.db, g.user["username"], "locked_down", detail=_described(only, collect))
     flash(f"Office Sentry is locked down. Signed out {plural(ended, 'other browser')}.", "success")
+    if found:
+        flash(found, "error")
     return redirect(url_for("trouble.index"))
 
 
@@ -87,14 +96,22 @@ def lift():
 @needs("settings.manage", kind="admin")
 @confirm_first("reset everyone's sign-in")
 def reset_sign_ins():
-    user_id, typed = g.user["id"], sso.has_password(g.user)
-    done = reset_access.reset_every_sign_in(g.db, g.user["username"], way_in=user_id)
+    user_id = g.user["id"]
+    try:
+        done = reset_access.reset_every_sign_in(g.db, g.user["username"], way_in=user_id)
+    except (own_schema.Altered, DatabaseTooNew):
+        flash(
+            "Nothing was reset. This database was changed by something other than Office Sentry, so a reset might not "
+            f"hold. {own_schema.WHAT_NOW}",
+            "error",
+        )
+        return redirect(url_for("trouble.index"))
     # Before the message, which goes in the cookie this writes.
-    resp = start_again(user_id) if typed else redirect(url_for("auth.login"))
+    resp = start_again(user_id)
     flash(
         f"Every sign-in is reset: {plural(done['sessions'], 'browser')} signed out, "
         f"{plural(done['tokens'], 'API token')} and {plural(done['links'], 'auditor link')} revoked. "
-        + ("" if typed else "Sign in with Microsoft again. ")
+        + ("Microsoft sign-in is off: check its tenant and app, then turn it on. " if done["microsoft"] else "")
         + "Once you're in, set a password for each person on the Users page.",
         "success",
     )

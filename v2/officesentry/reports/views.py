@@ -80,6 +80,9 @@ _SIGNED = re.compile(r"^[+\u2212-]\d[\d,]*(?:\.\d+)?$")
 _UNDER = re.compile(r"^Under (\d[\d,]*(?:\.\d+)?)%?$")  # "Under 1%": a share too small to show, just below it
 NO_CHANGE = "No change"  # what a change column says for zero
 NEVER = "Never"  # what a date column says for something that hasn't happened: it counts with the blanks
+# What a cell says when there's no value to put in order: sorted after every value, whichever way the column goes, so
+# something nobody could read never looks like the smallest or the newest.
+NO_VALUE = frozenset({"", "–", "-", NEVER, "Unknown", "Not known", "Not collected", "Not read", "Not checked"})
 # What a note column says when it has nothing to say: the page leaves the line out (and never repeats it).
 EMPTY_NOTES = frozenset({"", "Nothing", "None", "-", "\u2013", "\u2014"})
 _SIZES = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
@@ -87,6 +90,8 @@ _SIZES = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 Key = tuple[str, str]  # (table slug, column slug)
 # Column titles that were renamed: views saved (and links bookmarked) under the old slug keep working.
 RENAMED = {"tenant": "client"}
+# Values that were renamed or split, by table, column and old value: the same for links and views kept from before.
+RENAMED_VALUES = {("coming-up", "when", "Next 30 days"): ("This week", "8 to 30 days")}
 
 
 def slug(text: str) -> str:
@@ -159,11 +164,12 @@ class View:
             key = (table, column)
             if name in ("f", "x"):
                 mine, other = (view.filters, view.excluded) if name == "f" else (view.excluded, view.filters)
-                if value[:200] in other.get(key, []):
-                    continue  # shown only or left out, never both: the first one named holds
-                values = mine.setdefault(key, [])
-                if value[:200] not in values:
-                    values.append(value[:200])
+                for wanted in RENAMED_VALUES.get((*key, value), (value[:200],)):
+                    if wanted in other.get(key, []):
+                        continue  # shown only or left out, never both: the first one named holds
+                    values = mine.setdefault(key, [])
+                    if wanted not in values:
+                        values.append(wanted)
             elif name == "age" and value in AGES:
                 view.ages[key] = value
             elif name == "hide" and key not in view.hidden:
@@ -360,11 +366,11 @@ def _float(text: str) -> float:
 
 def sort_key(cell):
     """Numbers (and sizes, percentages and changes) as numbers, everything else as text without case or accents;
-    blanks are None."""
+    blanks, and words for a value there isn't (NO_VALUE), are None."""
     if _is_number(cell):
         return float(cell)
     text = str(cell).strip()
-    if text in ("", "–", "-"):
+    if text in NO_VALUE:
         return None
     if text == NO_CHANGE:
         return 0.0
@@ -532,6 +538,91 @@ def describe(report: DataReport, view: View) -> list[str]:
         titles = [s.title for t, s in zip(table_slugs(report), report.sections, strict=True) if t in omitted]
         out.append(f"Left out: {', '.join(titles)}.")
     return out
+
+
+_WORDS = {
+    "mfa": "MFA",
+    "ip": "IP",
+    "id": "ID",
+    "url": "URL",
+    "dns": "DNS",
+    "spf": "SPF",
+    "dkim": "DKIM",
+    "dmarc": "DMARC",
+}
+
+
+def column_words(column: str) -> str:
+    """A column by its slug, in words, where the report itself isn't at hand ("last-sign-in": "Last sign-in")."""
+    words = [_WORDS.get(w, w) for w in column.split("-")]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:]
+
+
+def filter_words(view: View) -> list[str]:
+    """The view's filters in words without its report ("Admin: Yes", "Status: not Disabled"), one per column."""
+
+    def said(column: str, value: str) -> str:
+        return FLAGS.get(value, value) if column == FLAG else value or "Blank"
+
+    out = []
+    for (_t, c), values in view.filters.items():
+        if c == FLAG and set(values) >= {"critical", "high"} and set(values) <= set(REVIEW):
+            out.append("To review")
+        else:
+            out.append(f"{column_words(c)}: {' or '.join(said(c, v) for v in values)}")
+    out += [
+        f"{column_words(c)}: not {' or '.join(said(c, v) for v in values)}" for (_t, c), values in view.excluded.items()
+    ]
+    out += [f"{column_words(c)}: {AGES[preset].lower()}" for (_t, c), preset in view.ages.items()]
+    return out
+
+
+def in_words(view: View) -> list[str]:
+    """Everything a view does, in words without its report: its filters, then its sort, rows, columns and tables."""
+    out = filter_words(view)
+    out += [f"first {n} rows" for n in view.tops.values()]
+    out += [f"sorted by {column_words(c)}{', highest first' if d else ''}" for c, d in view.sorts.values()]
+    for count, one, many in (
+        (len(view.hidden), "column hidden", "columns hidden"),
+        (len(view.shown), "column added", "columns added"),
+        (len(view.omitted), "table left out", "tables left out"),
+    ):
+        if count:
+            out.append(f"{count} {one if count == 1 else many}")
+    if view.orders:
+        out.append("columns moved")
+    return out
+
+
+def carry(view: View, report: DataReport) -> tuple[View, View]:
+    """The filters of ``view`` (on another report) that ``report`` can use too, and those it can't: (kept, dropped).
+    One carries to each table with the same column when a row there has one of its values, so moving from a report
+    to the next keeps to the same department or person and never opens on no rows. The sort and columns stay behind,
+    since each report has its own."""
+    kept, dropped = View(), View()
+    tables = [
+        (table, section, dict(zip(column_slugs(section), range(len(section.columns)), strict=True)))
+        for table, section in zip(table_slugs(report), report.sections, strict=True)
+    ]
+    for name in ("filters", "excluded", "ages"):
+        for (old, column), wanted in getattr(view, name).items():
+            found = False
+            for table, section, at in tables:
+                if column == FLAG:
+                    fits = name != "ages" and bool(set(section.flags) & set(wanted))
+                elif column not in at:
+                    fits = False
+                elif name == "ages":
+                    fits = any(as_date(row[at[column]]) for row in section.rows)
+                else:
+                    fits = any(v in wanted for row in section.rows for v in values_of(row[at[column]]))
+                if fits:
+                    getattr(kept, name)[(table, column)] = wanted if name == "ages" else list(wanted)
+                    found = True
+            if not found:
+                getattr(dropped, name)[(old, column)] = wanted
+    return kept, dropped
 
 
 def apply(report: DataReport, view: View) -> DataReport:
@@ -890,6 +981,17 @@ class TableView:
     @property
     def filters(self) -> list[Column]:
         return [c for c in ([self.flag] if self.flag else []) + self.columns if c.options]
+
+    @property
+    def ask(self) -> Column | None:
+        """The column the table's own filter button is for (``Section.ask``), when it has values to choose."""
+        return next((c for c in self.columns if c.name == self.section.ask and c.options), None)
+
+    @property
+    def folded(self) -> bool:
+        """Whether the page folds the table to its heading: until someone filters, sorts or arranges it."""
+        shaped = self.chips or self.chosen or any(c.sort for c in self.columns)
+        return self.section.folded and bool(self.section.rows) and not shaped
 
     @property
     def hidden_count(self) -> int:

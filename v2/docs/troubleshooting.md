@@ -226,7 +226,7 @@ so nothing new arrives until it's back.
    ten minutes, also shows as not running.
    *The certificate keys in this database are sealed to key ...* in the log means the worker's key file,
    `tenant-keys.json`, isn't the one this database was saved with, usually after a restore. Put the saved one
-   back, or see [Lost keys](../DEPLOY.md#lost-keys).
+   back, or see [Lost keys](keys.md#lost-keys).
 3. The worker waits for the portal to be healthy before it starts, and the
    portal upgrades the database first. Right after an update, give it a
    minute or two.
@@ -243,7 +243,7 @@ isn't sent again by itself.
 1. Look in the sending mailbox's *Sent Items* (Microsoft 365), or your mail server's log (SMTP), or ask someone it
    was for.
 2. If it didn't arrive, press **Retry** beside it under the client's *Emails*.
-3. For a month-end report, open the client's review under *Month-end*. Press **It arrived** to mark the month as
+3. For a month-end report, open the client's review under *Reviews*. Press **It arrived** to mark the month as
    sent, or **Send again** to send the same files.
 
 If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test
@@ -273,16 +273,16 @@ usual reasons:
 
 | The page says | Fix |
 |---|---|
-| *Turn on the Update button* | The updater is off. Turn it on once ([The Update button](../DEPLOY.md#the-update-button)). |
+| *Turn on the Update button* | The updater is off. Turn it on once ([The Update button](updating.md#the-update-button)). |
 | *The updater isn't running* | It stopped, or the server restarted without it: `docker compose up -d updater`, then `docker compose logs --tail 50 updater` if it stops again. |
 | *The updater can't reach Docker* | The socket isn't where `docker-compose.yml` mounts it from. With rootless Docker, set `OFFICESENTRY_DOCKER_SOCKET` in `.env` (usually `/run/user/1000/docker.sock`) and run `docker compose up -d`. |
-| *This server builds Office Sentry from its source* | `COMPOSE_FILE` adds `docker-compose.build.yml`: update with `git pull` and `docker compose up -d --build` ([Updating](../DEPLOY.md#updating)). |
-| *comes with a docker-compose.yml (or Caddyfile) that isn't the same as yours* | The updater is from before 2.8.0 and only changes the image. Update to 2.8.0 or later by hand once ([Updating](../DEPLOY.md#updating)); the button then installs new files by itself. |
-| *changes docker-compose.yml (or Caddyfile), and the one on this server isn't the one ... came with* | Yours was edited, or kept from an earlier release, so the updater won't overwrite it. Update to this release by hand with the files attached to it ([Updating](../DEPLOY.md#updating)) and move changes of your own to `docker-compose.override.yml`; the button then installs new files by itself. |
+| *This server builds Office Sentry from its source* | `COMPOSE_FILE` adds `docker-compose.build.yml`: update with `git pull` and `docker compose up -d --build` ([Updating](updating.md)). |
+| *comes with a docker-compose.yml (or Caddyfile) that isn't the same as yours* | The updater is from before 2.8.0 and only changes the image. Update to 2.8.0 or later by hand once ([Updating](updating.md)); the button then installs new files by itself. |
+| *changes docker-compose.yml (or Caddyfile), and the one on this server isn't the one ... came with* | Yours was edited, or kept from an earlier release, so the updater won't overwrite it. Update to this release by hand with the files attached to it ([Updating](updating.md)) and move changes of your own to `docker-compose.override.yml`; the button then installs new files by itself. |
 | *The updater didn't pick up the request* | It wasn't running when Update was pressed. Start it and press Update again; a request is only acted on within ten minutes. |
 | *isn't signed by Office Sentry's release workflow, or the signature couldn't be checked* | Usually the server can't reach `ghcr.io` or `tuf-repo-cdn.sigstore.dev`; `docker compose logs updater` has cosign's answer. Nothing was installed. If the server can reach both, report it as a security issue ([SECURITY.md](../../SECURITY.md)). |
 | *Rolled back* | The new version didn't start, so the updater put the old one back, with the database from before. The message says what failed; `docker compose logs web` from the attempt has the rest. Tell us with a support package ([Getting help](getting-help.md)). |
-| *Failed* | Going back didn't work either. Follow [Rolling back an update](../DEPLOY.md#rolling-back-an-update) by hand. |
+| *Failed* | Going back didn't work either. Follow [Rolling back an update](updating.md#rolling-back-an-update) by hand. |
 
 ## PDF buttons open a print window instead of a file
 

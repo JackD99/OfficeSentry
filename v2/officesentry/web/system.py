@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
 from .. import alerts, delivery, mailer, system_alerts, system_health
 from ..db import audit, transaction
+from . import public_demo
 from .access import needs
 
 bp = Blueprint("system", __name__, url_prefix="/admin")
@@ -20,7 +23,7 @@ FIX_LINKS = {
 
 def _page(new_token: str | None = None, status: int = 200):
     cfg = current_app.extensions["officesentry.config"]
-    health = system_health.assess(g.db, cfg)
+    health = public_demo.health() if g.public_demo else system_health.assess(g.db, cfg)
     s = alerts.settings(g.db)
     recent = g.db.execute("SELECT * FROM audit_log WHERE action = 'system_alert' ORDER BY id DESC LIMIT 8").fetchall()
     channels = {
@@ -30,9 +33,16 @@ def _page(new_token: str | None = None, status: int = 200):
         else None,
     }
     base = cfg.base_url.rstrip("/")
+    # A client's failure isn't the server's, so it's said apart from the checks.
+    failing = g.db.execute(
+        "SELECT COUNT(DISTINCT r.tenant_id) FROM runs r JOIN tenants t ON t.id = r.tenant_id"
+        " WHERE r.status = 'failed' AND r.created_at >= ? AND t.archived_at IS NULL",
+        ((datetime.now(UTC) - timedelta(days=2)).strftime(system_health.ISO),),
+    ).fetchone()[0]
     return render_template(
         "system_status.html",
         health=health,
+        clients_failing=failing,
         checks={c.key: c for c in health.checks},
         fix_links=FIX_LINKS,
         system_on=s["alerts.system"] == "1",

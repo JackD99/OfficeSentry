@@ -7,6 +7,7 @@ manage clients.
 |---|---|---|
 | Stop collecting for a while | **Pause collection** | Kept |
 | Hide a client who may come back | **Archive** | Kept |
+| Shut a client off at once, if it may be compromised | **Cut off now** ([what it does](if-someone-gets-in.md#a-client-or-your-app-in-it-may-be-compromised)) | Kept | <!-- since 2.9.0 -->
 | Remove a client for good | **Offboard…** | Deleted, and can't be undone |
 
 ## Pausing and archiving
@@ -15,7 +16,7 @@ manage clients.
 still shows in lists, marked *Paused*, and their own people can still sign in to see their reports.
 
 **Resume** picks up at the next nightly collection. An emailed report that came due in the meantime isn't sent late; the
-next one goes as usual. You can still approve and send a month from **Month-end**.
+next one goes as usual. You can still approve and send a month from **Reviews**.
 
 **Archive** also pauses the client, and hides them from your lists, reports and digests and from their own people. Find
 them again under *Settings → Client settings → Archived*. **Restore** brings them back still paused, so press **Resume**
@@ -44,7 +45,7 @@ If the client has asked for their data to be erased, these are the places to kno
 
 - **Backups.** Copies made before the delete still hold the client until they're replaced by newer ones (the last 7
   are kept unless you changed that). So do any copies you took off the server. Delete those yourself if it can't wait
-  ([Deleted clients stay in backups](../DEPLOY.md#restore-drill)).
+  ([Deleted clients stay in backups](backups.md#deleted-clients-stay-in-backups)).
 - **The activity log.** It still says who did what and when, including who deleted the client. Details that name the
   client's people are removed, and their deleted accounts show as *deleted client account #N*. The offboarding entry
   lists those accounts' usernames, as the record of what was erased.

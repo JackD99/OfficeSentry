@@ -218,7 +218,7 @@ def test_pipeline_lists_open_and_declined_separately(db, seeded, two_tenants):
     assert [r.note for r in data.rows] == ["", "No data collected yet."]
     open_keys = [rec.project.key for _t, rec in data.items()]
     assert "email_security" not in open_keys and "identity" in open_keys
-    assert [rec.project.key for _t, rec in data.items(declined=True)] == ["email_security"]
+    assert [rec.project.key for _t, rec in data.items(status="declined")] == ["email_security"]
     assert data.quick_fixes == len(data.rows[0].quick_fixes) > 0
     assert [rec.project.key for _t, rec in data.items("identity")] == ["identity"]
     assert data.count(status="agreed") == 1 and data.count(status="declined") == 1

@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-23",
+  "msp": "Harbour IT",
+  "client": "Fabrikam Dental Group",
+  "review": {
+    "title": "Monthly Security & Licensing Review",
+    "label": "Action needed",
+    "headline": "Fabrikam Dental Group's Microsoft 365 has a critical security gap that should be fixed now.",
+    "detail": "Most urgent: 1 admin without MFA, and 2 whose registration isn't known.",
+    "next_step": "Give every administrator a second sign-in step (MFA)",
+    "figures": [
+      [
+        "Users with MFA",
+        "50%"
+      ],
+      [
+        "Licence waste / month",
+        "£230.20"
+      ]
+    ]
+  },
+  "finding": {
+    "check": "Every admin has MFA registered",
+    "severity": "critical",
+    "account": "breakglass@fabrikam.example",
+    "facts": [
+      [
+        "Role",
+        "Global Administrator"
+      ],
+      [
+        "MFA methods",
+        "None"
+      ],
+      [
+        "Password last changed",
+        "15 Aug 2026"
+      ]
+    ],
+    "meaning": [
+      "Signed in 2 times with only a password in the last 7 days."
+    ],
+    "since": "2026-11-18",
+    "days": 35,
+    "sources": [
+      "Admin roles",
+      "MFA registration"
+    ],
+    "unknown": [
+      [
+        "evelyn.shaw@fabrikam.example",
+        "Global Administrator (eligible)"
+      ],
+      [
+        "sam.carter@consultants.example (guest)",
+        "Exchange Administrator"
+      ]
+    ],
+    "demo": "/tenants/2/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap"
+  },
+  "clients": [
+    {
+      "name": "Northwind Traders",
+      "id": 1,
+      "secure_score": "47.5%",
+      "mfa": "60.5%",
+      "open": [
+        1,
+        25,
+        68,
+        35
+      ]
+    },
+    {
+      "name": "Fabrikam Dental Group",
+      "id": 2,
+      "secure_score": "33%",
+      "mfa": "50%",
+      "open": [
+        1,
+        31,
+        102,
+        45
+      ]
+    },
+    {
+      "name": "Contoso Legal LLP",
+      "id": 3,
+      "secure_score": "68%",
+      "mfa": "82.6%",
+      "open": [
+        0,
+        18,
+        44,
+        31
+      ]
+    }
+  ]
+}

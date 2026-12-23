@@ -12,6 +12,7 @@ from .. import permissions
 from ..db import AUDIT_NOISE, AUDIT_NOISE_DAYS, audit
 from ..reports.evidence_answers import QUESTIONS as ANSWERED
 from ..reports.tables import Table, to_csv
+from . import public_demo
 from .access import current, needs, unseen_client_accounts, visible_tenants
 
 bp = Blueprint("activity", __name__)
@@ -63,6 +64,8 @@ def _scope() -> tuple[list[str], list]:
     added (before 2.4.0 a new client could get a deleted one's id, and with it the deleted one's rows), and
     portal-wide rows that aren't by or about a client account of the others (whose name is one of that
     client's people: the user pages start their detail with it)."""
+    if g.public_demo:  # what the demo came with, never what earlier visitors did
+        return ["a.id <= ?"], [public_demo.log_end()]
     if current().sees_all:
         return [], []
     unseen = sorted(unseen_client_accounts(g.db, g.user).values())

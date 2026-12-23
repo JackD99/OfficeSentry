@@ -1,0 +1,53 @@
+{# One finding from the fictional demo, twice: the client's monthly review and the engineer's evidence. The words
+   and figures are website/example.json, which v2/scripts/website_example.py makes from the demo's data. #}
+{% set review = example.review %}
+{% set finding = example.finding %}
+<div class="sides">
+  <section class="side" aria-labelledby="client-side">
+    <h2 id="client-side">What your client reads</h2>
+    <div class="paper">
+      <div class="letterhead">
+        <span class="firm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 12 3l9 17Z"/></svg>{{ example.msp }}</span>
+        <span>{{ review.title }}</span>
+      </div>
+      <div class="paper-body">
+        <p class="paper-date">{{ example.client }}, {{ example.date }}</p>
+        <p class="sentence">{{ review.headline }}</p>
+        <p class="urgent">{{ review.detail }}</p>
+        <h3>What needs a decision</h3>
+        <p>{{ review.next_step }}.</p>
+        <dl>
+          {% for name, value in review.figures %}
+          <div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
+          {% endfor %}
+        </dl>
+        <a class="more" href="/examples/monthly-security-licensing-review.pdf">Read the whole review (PDF)</a>
+      </div>
+    </div>
+  </section>
+  <section class="side" aria-labelledby="engineer-side">
+    <h2 id="engineer-side">What your engineer checks</h2>
+    <div class="evidence">
+      <p class="level"><strong>{{ finding.severity|capitalize }}</strong> Open {{ finding.days }} days</p>
+      <h3>{{ finding.account }}</h3>
+      <dl>
+        {% for name, value in finding.facts %}
+        <div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% for line in finding.meaning %}
+      <p>{{ line }}</p>
+      {% endfor %}
+      {% if finding.unknown %}
+      <h4>Registration not known</h4>
+      <ul>
+        {% for account, role in finding.unknown %}
+        <li>{{ account }} <span>{{ role }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <a class="more" href="{{ demo_url }}{{ finding.demo }}">Open this account in the demo</a>
+    </div>
+  </section>
+</div>
+<p class="sides-note">Fictional data, collected on {{ example.date }}. The demo refreshes nightly.</p>

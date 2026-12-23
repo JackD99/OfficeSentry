@@ -15,15 +15,15 @@ Everything here is under *Settings → Something's wrong*, for Administrators.
 
 Ten minutes on a quiet day:
 
-1. **Add your email address** on your *Account* page, under *Security alerts*.
+1. **Add your email address** on your *My account* page, under *Security alerts*.
    Every Administrator should.
 2. **Save the recovery sheet** (*Something's wrong → Recovery sheet*). Print
    it or keep it in your password manager, never only on the server. It has
    the app IDs, the steps and who to call, and no password or key. The page
    says when it has gone out of date.
 3. **Have two Administrators**, so one can shut the other's account out.
-4. **Keep an [off-site copy](../DEPLOY.md#off-site-backups) of your backups**
-   and of [the keys](../DEPLOY.md#where-the-keys-are), away from the server.
+4. **Keep an [off-site copy](backups.md#off-site-backups) of your backups**
+   and of [the keys](keys.md), away from the server.
 
 ## Security alerts
 
@@ -47,11 +47,12 @@ webhook, within a minute or two when:
 - cloud backups are turned on or off, or where they go or their recovery key is
   changed. For a day nothing goes to the new place, and the email has a **Stop
   cloud backups** button that works without signing in
-  ([Cloud copies](../DEPLOY.md#cloud-copies));
-- a backup is restored from *Settings → Backups*.
+  ([Cloud copies](backups.md#cloud-copies));
+- a backup is restored from *Settings → Backups*;
+- a part of these alerts stops working (*System status* says so too).
 
-Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
-change to cloud backups and a restore are always sent. They need *Email delivery* or a webhook to be set up, and the
+Choose which under *Settings → Alerts*, "Signs of a break-in". The last four
+above are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
 
 ## An account may be compromised
@@ -72,7 +73,7 @@ worker to be running.
    Microsoft, secure that account in Entra first.
 
 You can't shut your own account out. Change your password and choose *Sign out
-everywhere else* on your Account page. Either one also ends any copy of your
+everywhere else* on your My account page. Either one also ends any copy of your
 browser's sign-in cookie.
 
 If the account changed more than you can put right by hand, an Administrator
@@ -80,7 +81,7 @@ can restore a copy from before it happened: *Settings → Backups → Restore*,
 then **Someone broke in**. That also resets every password, two-step sign-in,
 API token and auditor link, and keeps the activity log as it is today. It works
 during a lockdown, which stays on until you end it
-([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
+([Restoring a backup](restoring.md)).
 
 ## A client, or your app in it, may be compromised
 
@@ -128,6 +129,12 @@ If you tick *Let only me sign in* and that account is later disabled or loses
 its Administrator role, every Administrator can sign in again, so a lockdown
 never locks out everyone.
 
+A lockdown is for an account, a client or data on its way out. Someone who got
+into the server itself can get round it, so then close the server's firewall and
+follow [the steps below](#the-server-may-be-compromised). Locking down also takes
+out anything in the database that Office Sentry didn't put there, and says so:
+that's a sign of someone on the server too.
+
 ### Locked out
 
 Someone with a shell on the server can always lift it, without signing in. In
@@ -162,9 +169,9 @@ with your recovery sheet.
 4. **Build a new server** and restore a backup from *before* the break-in, from
    your off-site copy rather than from the old server. Restoring on the old
    server, from *Settings → Backups* or otherwise, doesn't make it safe again
-   ([Moving to a new server](../DEPLOY.md#moving-to-a-new-server)).
+   ([Moving to a new server](restoring.md#moving-to-a-new-server)).
 5. **Make new keys and certificates there.** `rotate-keys --new`
-   ([Rotating keys](../DEPLOY.md#rotating-keys)), then a new certificate for
+   ([Rotating keys](keys.md#rotating-keys)), then a new certificate for
    each app. Delete the old certificates in Entra.
 6. **Reset every sign-in** (*Something's wrong → Reset every sign-in*). It
    signs everyone out, revokes every API token and auditor link, and ends
@@ -173,8 +180,13 @@ with your recovery sheet.
    up two-step sign-in. Finish it there and then. If you close it, make a new
    Administrator on the server with
    `docker compose exec web python -m officesentry create-admin NAME`. Then set
-   a password for each person who has one. People who sign in with Microsoft
-   carry on as before.
+   a password for each person who has one. Microsoft sign-in is turned off:
+   under *Settings → Microsoft sign-in*, check that the tenant and the app are
+   yours, then turn it on again. Look through *Settings → Users* for an
+   account nobody knows, and through email contacts, scheduled emails, alerts
+   and cloud storage for an address that isn't yours. If it says that nothing
+   was reset, the backup you restored was made after the database had been
+   changed: close the firewall again and go back to step 4 with an earlier one.
 7. **Reactivate the apps**, at least 90 minutes after step 1. Test one client,
    then the rest.
 8. **Replace what the old server knew**: the mail and webhook details, and the

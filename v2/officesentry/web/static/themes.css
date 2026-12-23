@@ -12,22 +12,22 @@
 
 /* -- Harbour (the default) ---------------------------------------------------------------------------- */
 [data-accent="harbour"] {
-  --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf2ef; --accent-text: #ffffff;
-  --sidebar: #10293c; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #2e4a5e;
-  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #96f2e0;
+  --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf3ed; --accent-text: #ffffff;
+  --sidebar: #ffffff; --sidebar-text: #3a5063; --sidebar-muted: #506577; --sidebar-active: #e9f4f2;
+  --sidebar-strong: #12283b; --sidebar-line: #d9e2e8; --sidebar-marker: #006963;
   --logo-from: #006963; --logo-to: #006963;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-accent="harbour"], :root:not([data-theme="light"]) [data-accent="harbour"] {
-    --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
-    --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
-    --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+    --accent: #66e2ca; --accent-hover: #9cf0df; --accent-soft: #15434b; --accent-text: #0b1a26;
+    --sidebar: #08141e; --sidebar-text: #d8e4ed; --sidebar-muted: #b1c6d4; --sidebar-active: #143243;
+    --sidebar-strong: #ffffff; --sidebar-line: #264256; --sidebar-marker: #66e2ca;
   }
 }
 :root[data-theme="dark"][data-accent="harbour"], :root[data-theme="dark"] [data-accent="harbour"] {
-  --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
-  --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
-  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+  --accent: #66e2ca; --accent-hover: #9cf0df; --accent-soft: #15434b; --accent-text: #0b1a26;
+  --sidebar: #08141e; --sidebar-text: #d8e4ed; --sidebar-muted: #b1c6d4; --sidebar-active: #143243;
+  --sidebar-strong: #ffffff; --sidebar-line: #264256; --sidebar-marker: #66e2ca;
 }
 
 /* -- Ink ---------------------------------------------------------------------------------------------- */

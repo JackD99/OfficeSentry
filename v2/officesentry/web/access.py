@@ -5,9 +5,10 @@
   brand colours and logo (``/brand.css``, ``/brand/logo``) for the sign-in page, and the thank-you page a
   client's administrator reaches through a signed consent link (``/consent/callback``, see
   ``onboarding.client_returned``). On the public demo site (``public_demo.py``) every visitor is the
-  read-only demo user, which is never an admin. The read-only API (``api.py``) signs in with a personal
-  access token instead of a session (``bearer.py``), as the person who made it, with the same checks. A link
-  for an auditor (``share.py``) opens one frozen evidence pack on the secret in its address, for nobody signed in.
+  read-only demo user, which is never an admin, though it may look at the settings pages listed there. The
+  read-only API (``api.py``) signs in with a personal access token instead of a session (``bearer.py``), as
+  the person who made it, with the same checks. A link for an auditor (``share.py``) opens one frozen evidence
+  pack on the secret in its address, for nobody signed in.
 * Any view that touches a tenant must load it through ``tenant_or_404()``, which returns 404 for tenants
   the user may not see (no existence leak) and 403 when a capability the view declared is taken away from
   them on that one client.
@@ -40,6 +41,7 @@ or scheme its client's set leaves out (``needs``, ``tenant_or_404``, ``can_open`
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import contextmanager
 from functools import cache, wraps
 from urllib.parse import unquote, urlsplit
 
@@ -81,7 +83,8 @@ def current() -> roles.Access | None:
     if user is None:
         return None
     if "access" not in g or g.access.user is not user:
-        g.access = roles.access_for(g.db, user)
+        a = roles.access_for(g.db, user)
+        g.access = public_demo.widened(a) if g.get("public_demo") else a
     return g.access
 
 
@@ -213,7 +216,7 @@ def needs(*capabilities: str, kind: str | None = None, also: Callable[..., tuple
         @wraps(view)
         @login_required
         def wrapper(*args, **kwargs):
-            if _turned_away(current(), capabilities, kind):
+            if _turned_away(current(), capabilities, kind) and not public_demo.reading():
                 refused()
                 abort(403)
             if _outside_portal(current(), request.endpoint, request.view_args):
@@ -269,6 +272,8 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
         return False
     if not hasattr(view, "needs"):
         return True
+    if g.get("public_demo") and permissions.RUN_KEYS.intersection(view.needs):
+        return public_demo.looks_at(endpoint)
     added = tuple(view.also(**values)) if view.also else ()
     tenant_id = values.get("tenant_id", tenant)
     known = g.setdefault("can_open", {})
@@ -281,6 +286,23 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
             and (tenant_id is None or _refusal(tenant_id, view.needs, endpoint, values)[1] is None)
         )
     return known[asked]
+
+
+@contextmanager
+def as_person(user):
+    """Ask the access checks (``can``, ``can_open``) as somebody else, to say what they would be shown. Nothing
+    this request has already worked out for the person at the screen is there while it's asked, and nothing worked
+    out for ``user`` is left behind, so an answer about one is never given for the other. It opens nothing by
+    itself: the caller has checked that whoever is signed in may see the client asked about."""
+    kept = vars(g._get_current_object())
+    mine = dict(kept)
+    kept.clear()
+    g.db, g.public_demo, g.user = mine["db"], mine.get("public_demo", False), user
+    try:
+        yield
+    finally:
+        kept.clear()
+        kept.update(mine)
 
 
 def roles_required(*names: str):
@@ -490,6 +512,8 @@ def tenant_or_404(tenant_id: int):
     if status is not None:
         refused(why)
         abort(status)
+    if (request.view_args or {}).get("tenant_id") == tenant_id:
+        g.open_client = tenant  # the client this page is about: the menu names it
     return tenant
 
 

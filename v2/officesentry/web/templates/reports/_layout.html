@@ -11,6 +11,7 @@
       toolbar       links and download buttons (web only)
       staff_bar     optional links only staff see, under the toolbar (web only)
       body          the report itself
+      page_script   optional script for the page (never in a PDF or the print page)
     Set `compact_cover = true` before extending for one-page documents and
     `document = true` for table reports (detail, all clients, changes), with
     `wide = true` for landscape pages.
@@ -67,6 +68,7 @@
 {% if brand.report_footer %}<footer class="report-footer" data-verbatim>{{ brand.report_footer }}</footer>{% endif %}
 </article>
 </main>
-{% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+{% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>
+{% elif not pdf %}{% block page_script %}{% endblock %}{% endif %}
 </body>
 </html>

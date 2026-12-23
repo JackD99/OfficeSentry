@@ -1,0 +1,8 @@
+{#- Example reports, each under the question it answers: example_list(which) -#}
+{% macro example_list(which) %}
+<ul class="exports">
+  {% for e in which %}
+  <li><a href="{{ e.href }}"><span class="question">{{ e.question }}</span><span class="file">{{ e.title }} <b>{{ e.kind }}</b></span></a></li>
+  {% endfor %}
+</ul>
+{% endmacro %}

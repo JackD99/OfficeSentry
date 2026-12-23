@@ -272,7 +272,10 @@
 
   function open() {
     var menu = document.querySelector('.mobile-bar');
-    if (menu && menu.open) menu.open = false;
+    if (menu && menu.open) {  // closing the box goes back to Menu, since the button in it has gone
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
     if (!dialog.open) {
       input.value = '';
       dialog.showModal();

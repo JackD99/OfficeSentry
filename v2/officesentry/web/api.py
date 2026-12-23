@@ -1064,7 +1064,8 @@ def coming_up():
         upcoming.report(up),
         views.View.parse(_args()),
         {
-            "counts": up.counts(),
+            # The month as one window too, as it was before it was split in two.
+            "counts": {**up.counts(), upcoming.MONTH: up.in_a_month},
             "clients": up.tenants,
             "not_read": [{"client": _client(t), "reason": why} for t, why in up.without],
             "portal_url": _portal("upcoming.index"),

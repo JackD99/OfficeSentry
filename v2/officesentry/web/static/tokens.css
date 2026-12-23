@@ -17,6 +17,7 @@
    - Dark mode follows the system unless <html data-theme="light">, which PDFs and print pages set, or the
      person chose Light or Dark under Account, Appearance (data-theme on the portal's pages).
    - A colour theme (themes.css, staff pages only) changes only the Accent and Sidebar groups.
+   - Boxes: the page is one canvas with one working surface on it. A box inside a box is a line or a space instead.
    - Surfaces and text are plain cool greys; colour is kept for links and buttons (the accent), status and
      severity.
    - Brand colours (--brand, --brand-ink, ...) are the MSP's and come from /brand.css, not from here. */
@@ -29,30 +30,30 @@
 @font-face { font-family: "Source Sans 3"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/SourceSans3-Bold.woff2") format("woff2"); }
 
 :root {
-  /* Surfaces and text: cool harbour greys */
-  --bg: #f1f5f7; --surface: #ffffff; --surface-2: #f7f9fb; --sunken: #e8eef2;
-  --text: #12283b; --text-2: #273e50; --muted: #4f6272; --faint: #4f6272; --decor: #8aa0ad;
-  --border: #d1dce3; --border-strong: #a7b8c2; --control-edge: #718697;
+  /* Surfaces and text: one quiet canvas, one working surface */
+  --bg: #f3f6f8; --surface: #ffffff; --surface-2: #f7f9fb; --sunken: #e9eff3;
+  --text: #12283b; --text-2: #2d4456; --muted: #506577; --faint: #506577; --decor: #8aa0ad;
+  --border: #d9e2e8; --border-strong: #b3c2cd; --control-edge: #6d8395;
   /* Accent (links, primary buttons, focus): Harbour teal */
-  --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf2ef; --accent-text: #ffffff;
+  --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf3ed; --accent-text: #ffffff;
   /* Status */
-  --ok: #15803d; --ok-soft: #ecfdf3; --ok-fill: #0ca30c;
-  --warn: #b45309; --warn-soft: #fff7ed;
-  --bad: #b91c1c; --bad-soft: #fef2f2;
-  --info: #475569; --info-soft: #f1f5f9;
+  --ok: #14713a; --ok-soft: #eaf6ef; --ok-fill: #0ca30c;
+  --warn: #9a4a08; --warn-soft: #fdf3e7;
+  --bad: #a0332c; --bad-soft: #fbeceb;
+  --info: #475569; --info-soft: #eef2f5;
   /* Severity: text, its background, and the fill for bars and charts */
-  --sev-critical: #b42318; --sev-critical-soft: #fdecea; --sev-critical-fill: #d03b3b;
-  --sev-high: #b54708; --sev-high-soft: #fdf0e6; --sev-high-fill: #ec835a;
-  --sev-medium: #8a5a00; --sev-medium-soft: #fdf6e1; --sev-medium-fill: #fab219;
-  --sev-low: #475467; --sev-low-soft: #f0f2f5; --sev-low-fill: #98a2b3;
+  --sev-critical: #a0332c; --sev-critical-soft: #fbeceb; --sev-critical-fill: #d03b3b;
+  --sev-high: #a8480b; --sev-high-soft: #fdf0e6; --sev-high-fill: #ec835a;
+  --sev-medium: #7d5200; --sev-medium-soft: #fdf6e1; --sev-medium-fill: #fab219;
+  --sev-low: #475467; --sev-low-soft: #eef2f5; --sev-low-fill: #98a2b3;
   --none-fill: #c4cad4;
   --on-sev: #ffffff; /* text on a solid severity or status colour */
   /* Charts (reports/charts.py writes the same light values into the SVG for PDFs). Series take the
      categorical order series, 2, 3 (validated for colour blindness against both surfaces); never more. */
   --chart-series: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-grid: #e3e6eb; --chart-track: #e8ebf0;
-  /* Masthead and compact navigation; a colour theme may recolour them */
-  --sidebar: #10293c; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #2e4a5e;
-  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #96f2e0;
+  /* The menu, across the top or down the side; a colour theme may recolour it */
+  --sidebar: #ffffff; --sidebar-text: #3a5063; --sidebar-muted: #506577; --sidebar-active: #e9f4f2;
+  --sidebar-strong: #12283b; --sidebar-line: #d9e2e8; --sidebar-marker: #006963;
   --logo-from: #006963; --logo-to: #006963; --logo-text: #ffffff; /* the mark: a white shield on its tile */
 
   /* Type: bundled, so nothing is fetched from elsewhere. The portal's body is 16px (--fs-base); nothing is under 12px. */
@@ -62,11 +63,12 @@
   --fs-2xs: .75rem;    /* 12px: the smallest text: pills, tags, the menu's version line */
   --fs-xs: .8125rem;   /* 13px: small notes */
   --fs-sm: .875rem;    /* 14px: secondary text, column headings, labels */
-  --fs-base: 1rem;     /* 16px: body text, table cells, form fields */
+  --fs-base: 1rem;     /* 16px: body text, form fields */
+  --fs-table: .9375rem; /* 15px: table cells (Compact: 14px) */
   --fs-md: 1.125rem;   /* 18px: lead answers and small headings */
   --fs-lg: 1.125rem;   /* 18px: a page's own title under tabs; client reports keep this size */
   --fs-xl: 1.5rem;     /* 24px: page titles and headline figures on phones */
-  --fs-2xl: 1.875rem;  /* 30px: page titles */
+  --fs-2xl: 1.75rem;   /* 28px: page titles */
   --fs-figure: 1.75rem; /* 28px: headline figures */
   --fs-3xl: 2rem;      /* 32px: client reports' cover figures (report.css uses 2xs, xs, lg and 3xl) */
 
@@ -75,8 +77,8 @@
   --space-3-5: 14px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
   --space-12: 48px; --space-16: 64px;
 
-  /* Shape and depth: 8px corners on cards, panels and menus, 4px on buttons and fields, and ruled edges; only what drops over the page has a shadow */
-  --radius: 8px; --radius-sm: 4px; --radius-xs: 2px; --radius-pill: 999px;
+  /* Shape and depth: modest corners on what you press or open, square-ish tags; only what drops over the page has a shadow */
+  --radius: 8px; --radius-sm: 6px; --radius-xs: 4px; --radius-pill: 999px;
   --shadow: none;        /* cards and tiles: their border is their edge */
   --shadow-hover: none;  /* a card or tile under the pointer changes its background instead */
   --shadow-menu: 0 10px 28px rgba(28, 30, 32, .16);  /* menus that drop over the page */
@@ -91,20 +93,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1821; --surface: #162633; --surface-2: #1e303f; --sunken: #091620;
-    --text: #edf5fc; --text-2: #d5e4ef; --muted: #b0c3d1; --faint: #a7b8c2; --decor: #547082;
-    --border: #344956; --border-strong: #547082; --control-edge: #8197a8;
-    --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
-    --ok: #4ade80; --ok-soft: #0f2a1b; --warn: #fbbf24; --warn-soft: #2c2110;
-    --bad: #f87171; --bad-soft: #2d1416; --info: #94a3b8; --info-soft: #1a2433;
-    --sev-critical: #f97066; --sev-critical-soft: #3a1d1d;
-    --sev-high: #f79a5c; --sev-high-soft: #3a2618;
-    --sev-medium: #fdb022; --sev-medium-soft: #36290f;
-    --sev-low: #a6b0c0; --sev-low-soft: #242c38;
-    --on-sev: #111214;
-    --chart-series: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-grid: #282b2e; --chart-track: #282b2e;
-    --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
-    --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+    --bg: #0b1a26; --surface: #10283a; --surface-2: #18344a; --sunken: #08141e;
+    --text: #f1f6fa; --text-2: #d8e4ed; --muted: #b1c6d4; --faint: #b1c6d4; --decor: #547082;
+    --border: #264256; --border-strong: #4a6a80; --control-edge: #8aa2b4;
+    --accent: #66e2ca; --accent-hover: #9cf0df; --accent-soft: #15434b; --accent-text: #0b1a26;
+    --ok: #5fdc92; --ok-soft: #0f3326; --warn: #f8c04e; --warn-soft: #362b10;
+    --bad: #ff9b92; --bad-soft: #40211f; --info: #a3b6c6; --info-soft: #1b3345;
+    --sev-critical: #ff9b92; --sev-critical-soft: #40211f;
+    --sev-high: #f7a55f; --sev-high-soft: #3b2817;
+    --sev-medium: #f6c544; --sev-medium-soft: #362b10;
+    --sev-low: #aebccb; --sev-low-soft: #22384a;
+    --on-sev: #0b1a26;
+    --chart-series: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-grid: #264256; --chart-track: #264256;
+    --sidebar: #08141e; --sidebar-text: #d8e4ed; --sidebar-muted: #b1c6d4; --sidebar-active: #143243;
+    --sidebar-strong: #ffffff; --sidebar-line: #264256; --sidebar-marker: #66e2ca;
     --shadow-menu: 0 12px 32px rgba(0, 0, 0, .5);
     --scroll-shade: rgba(0, 0, 0, .6);
     --scrim: rgba(0, 0, 0, .6);
@@ -115,20 +117,20 @@
 /* Dark for someone who chose it under Account, Appearance, whatever their device says: the block above,
    word for word (tests/test_appearance.py checks). */
 :root[data-theme="dark"] {
-  --bg: #0e1821; --surface: #162633; --surface-2: #1e303f; --sunken: #091620;
-  --text: #edf5fc; --text-2: #d5e4ef; --muted: #b0c3d1; --faint: #a7b8c2; --decor: #547082;
-  --border: #344956; --border-strong: #547082; --control-edge: #8197a8;
-  --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
-  --ok: #4ade80; --ok-soft: #0f2a1b; --warn: #fbbf24; --warn-soft: #2c2110;
-  --bad: #f87171; --bad-soft: #2d1416; --info: #94a3b8; --info-soft: #1a2433;
-  --sev-critical: #f97066; --sev-critical-soft: #3a1d1d;
-  --sev-high: #f79a5c; --sev-high-soft: #3a2618;
-  --sev-medium: #fdb022; --sev-medium-soft: #36290f;
-  --sev-low: #a6b0c0; --sev-low-soft: #242c38;
-  --on-sev: #111214;
-  --chart-series: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-grid: #282b2e; --chart-track: #282b2e;
-  --sidebar: #091620; --sidebar-text: #e3edf6; --sidebar-muted: #c2d4e4; --sidebar-active: #203848;
-  --sidebar-strong: #ffffff; --sidebar-line: #476072; --sidebar-marker: #62dfc7;
+  --bg: #0b1a26; --surface: #10283a; --surface-2: #18344a; --sunken: #08141e;
+  --text: #f1f6fa; --text-2: #d8e4ed; --muted: #b1c6d4; --faint: #b1c6d4; --decor: #547082;
+  --border: #264256; --border-strong: #4a6a80; --control-edge: #8aa2b4;
+  --accent: #66e2ca; --accent-hover: #9cf0df; --accent-soft: #15434b; --accent-text: #0b1a26;
+  --ok: #5fdc92; --ok-soft: #0f3326; --warn: #f8c04e; --warn-soft: #362b10;
+  --bad: #ff9b92; --bad-soft: #40211f; --info: #a3b6c6; --info-soft: #1b3345;
+  --sev-critical: #ff9b92; --sev-critical-soft: #40211f;
+  --sev-high: #f7a55f; --sev-high-soft: #3b2817;
+  --sev-medium: #f6c544; --sev-medium-soft: #362b10;
+  --sev-low: #aebccb; --sev-low-soft: #22384a;
+  --on-sev: #0b1a26;
+  --chart-series: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-grid: #264256; --chart-track: #264256;
+  --sidebar: #08141e; --sidebar-text: #d8e4ed; --sidebar-muted: #b1c6d4; --sidebar-active: #143243;
+  --sidebar-strong: #ffffff; --sidebar-line: #264256; --sidebar-marker: #66e2ca;
   --shadow-menu: 0 12px 32px rgba(0, 0, 0, .5);
   --scroll-shade: rgba(0, 0, 0, .6);
   --scrim: rgba(0, 0, 0, .6);

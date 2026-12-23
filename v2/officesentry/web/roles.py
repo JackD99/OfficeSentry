@@ -21,11 +21,11 @@ EVERY = "every-client"  # in MENU: opens only for someone who sees every client
 # What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview. A
 # capability in permissions.EVERY_CLIENT brings EVERY with it (_menu).
 MENU = (
-    ("Today and Accounts home pages", ("clients.compare",)),
+    ("Today and Renewals and costs", ("clients.compare",)),
     ("All clients, What changed and search", ("clients.compare",)),
     ("Coming up", ("clients.compare", "reports.tenant")),
     ("Email reports", ("emails.view",)),
-    ("Month-end", ("month_end.review",)),
+    ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
     ("Client settings and connection health", ()),
     ("Onboarding", ("clients.manage",)),
@@ -201,6 +201,7 @@ def edit(role_id: int):
         holds_more=holds_more,
         held_by_more=held_by_more,
         template=role.template,
+        others=[r for r in roles.all_roles(g.db) if r.kind == role.kind and r.id != role.id],
         groups=permissions.GROUPS,
         capabilities=_capabilities(role.kind),
         holders=_holders(role_id),

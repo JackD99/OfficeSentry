@@ -18,6 +18,7 @@ from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, re
 from .. import permissions
 from ..api import assistants, connections, tokens
 from ..formatting import when
+from . import public_demo
 from .access import can, needs, visible_tenants
 from .api import portal_path
 from .bearer import MCP_PATH
@@ -80,7 +81,8 @@ def _steps(on: bool, rows: list[dict], readable: int = 1) -> list[dict]:
 @bp.get("/admin/assistants")
 @needs("settings.manage", kind="admin")
 def settings():
-    _not_on_the_demo()
+    if g.public_demo and not public_demo.reading():
+        abort(404)
     tenants = visible_tenants(g.db, g.user, archived=True)
     chosen = assistants.choice(g.db)
     on = tokens.assistants_enabled(g.db)
@@ -97,7 +99,7 @@ def settings():
         readable=readable,
         new_clients=chosen.new,
         mcp_url=portal_path(MCP_PATH),
-        reach=reach_of_server(),
+        reach=public_demo.REACH if g.public_demo else reach_of_server(),
     )
 
 

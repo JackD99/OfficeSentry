@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Settings · Office Sentry{% endblock %}
+{% macro listed(s) -%}
+<li{% if not s.found_by(q) %} hidden{% endif %} data-find="{{ s.words }}"><a href="{{ s.href }}">
+  <span class="setting-name">{{ s.title }}</span>
+  <span class="setting-question">{{ s.question }}</span>
+  <span class="setting-who">{{ s.who_label }}</span></a></li>
+{%- endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1>
+  <div class="sub">Each page says who a change there affects.</div></div></div>
+<form class="settings-find" method="get" role="search">
+  <label for="settings-q">Find a setting</label>
+  <input id="settings-q" class="search" type="search" name="q" value="{{ q }}" maxlength="80" autocomplete="off" spellcheck="false" placeholder="logo, password, history">
+</form>
+<p class="muted" id="settings-none" role="status"{% if any_found %} hidden{% endif %}>Nothing you can open matches that. Try another word.</p>
+<div class="settings-list" id="settings-list">
+{% for area in areas %}
+<section aria-labelledby="area-{{ loop.index }}"{% if not area.found_by(q) %} hidden{% endif %}>
+  <h2 id="area-{{ loop.index }}">{{ area.name }}</h2>
+  <ul>{% for s in area.pages %}{{ listed(s) }}{% endfor %}</ul>
+</section>
+{% endfor %}
+{% if elsewhere.pages %}
+<section aria-labelledby="area-also" data-only-found{% if not q or not elsewhere.found_by(q) %} hidden{% endif %}>
+  <h2 id="area-also">{{ elsewhere.name }}</h2>
+  <ul>{% for s in elsewhere.pages %}{{ listed(s) }}{% endfor %}</ul>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='settings.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

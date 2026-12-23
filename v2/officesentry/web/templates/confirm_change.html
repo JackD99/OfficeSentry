@@ -6,6 +6,20 @@
 {% if tenant %}{{ tenant_header(tenant, active, title=title) }}
 {% else %}<div class="page-head"><div><h2 class="page-title">{{ title }}</h2></div></div>{% endif %}
 <div class="callout {{ 'bad' if danger else 'warn' }}" role="alert">{{ icon('alert') }}<span class="grow"><strong>Nothing has been saved yet.</strong> {{ lead }}</span></div>
+{% if changes %}
+<section class="card flush">
+  <div class="card-head"><h2>What you changed</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Setting</th><th>Now</th><th>Would be</th><th><span class="sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% for key, label, was, now in changes %}
+    <tr><td><strong>{{ label }}</strong></td><td data-label="Now">{{ was|capitalize }}</td><td data-label="Would be">{{ now|capitalize }}</td>
+      <td class="num"><button class="sm" form="agree" name="edit" value="{{ key }}" aria-label="Change {{ label|lower }} again">Change</button></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 {% if losses %}
 <section class="card flush">
   <div class="card-head"><h2>What would be deleted</h2></div>
@@ -25,21 +39,22 @@
   </table>
 </section>
 {% endif %}
-{% if gains %}
+{% if effects %}
 <section class="card flush">
-  <div class="card-head"><h2>What people would newly see</h2></div>
+  <div class="card-head"><h2>What people at {{ 'this client' if effects|length == 1 else 'these clients' }} would see</h2></div>
   <table class="stack-sm">
-    <thead><tr><th>Client</th><th>Newly shown</th></tr></thead>
+    <thead><tr><th>Client</th><th>Newly shown</th><th>No longer shown</th></tr></thead>
     <tbody>
-    {% for x in gains %}
+    {% for x in effects %}
     <tr><td><strong>{{ x.tenant }}</strong><span class="sub">{{ x.people|plural('client account') }}</span></td>
-      <td class="wrap" data-label="Newly shown">{{ x.words }}</td></tr>
+      <td class="wrap" data-label="Newly shown">{{ x.shows or 'Nothing' }}{% if x.kept_back %}<span class="sub">Their role still keeps back: {{ x.kept_back }}</span>{% endif %}</td>
+      <td class="wrap" data-label="No longer shown">{{ x.hides or 'Nothing' }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </section>
 {% endif %}
-<form method="post" action="{{ action }}" class="card">
+<form method="post" action="{{ action }}" class="card" id="agree">
   {{ csrf() }}
   {% for name, value in form %}<input type="hidden" name="{{ name }}" value="{{ value }}">
   {% endfor %}

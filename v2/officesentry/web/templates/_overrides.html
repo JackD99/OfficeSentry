@@ -1,7 +1,7 @@
 {#- Which clients differ from a setting for all clients (web/client_overrides.differing), under that setting's own
-    page. rows: [Differs]; about: what the setting is called in a sentence ("retention periods"). -#}
+    page. rows: [Differs]; about: what the setting is called in a sentence ("retention periods"); on_page: the client's settings page where it's chosen. -#}
 {% from "_macros.html" import page_link with context %}
-{% macro differing(rows, about, id='clients-that-differ') -%}
+{% macro differing(rows, about, id='clients-that-differ', on_page='Defaults and overrides') -%}
 <section class="card flush" id="{{ id }}">
   <div class="card-head"><h2>Clients with their own {{ about }}</h2>{% if rows %}<span class="pill accent">{{ rows|length }}</span>{% endif %}</div>
   {% if rows %}
@@ -16,7 +16,7 @@
   </table>
   <p class="footnote pad">Changing the settings for all clients leaves these as they are. Open a client to change its own, or put it back on the default.</p>
   {% else %}
-  <p class="footnote pad">None: every client follows this page. To make an exception, open the client, then Settings, then <em>Defaults and overrides</em>.</p>
+  <p class="footnote pad">None: every client follows this page. To make an exception, open the client, then Settings, then <em>{{ on_page }}</em>.</p>
   {% endif %}
 </section>
 {%- endmacro %}

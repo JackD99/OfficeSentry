@@ -1,11 +1,17 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, csrf with context %}
+{% set SAVED_SHOWN = 6 %}
 {% block title %}Reports · Office Sentry{% endblock %}
 {% macro tenant_query(extra={}) -%}
 {%- set q = {} -%}
 {%- if tenant and (staff or tenants|length > 1) %}{% set _ = q.update({'tenant': tenant.id}) %}{% endif -%}
 {%- set _ = q.update(extra) -%}
 {{ url_for('reports.overview', **q) }}
+{%- endmacro %}
+{#- A saved view: its name, the report, whose rows it opens on and what it does. -#}
+{% macro saved_row(v) -%}
+<li data-name="{{ v.search }}"><a href="{{ v.href }}"><span class="title">{{ v.name }}</span><span class="where">{{ v.report }} &middot; {{ tenant.name if tenant else 'All clients' }}</span>
+  <span class="words">{{ v.words|join(', ') }}</span></a></li>
 {%- endmacro %}
 {#- The clients a report compares: the group chosen on the Clients page, or all of them. -#}
 {% set group = group_scope.group if compares and group_scope else none %}
@@ -39,29 +45,46 @@
   {% endif %}
 </div>
 
-{#- Jobs, always in the same order. static/library.js keeps this to two lines on a laptop and the open one on a
-    phone, with a button for the rest. -#}
-<nav class="uses" id="uses" aria-label="Reports for a job">
-  <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports<span class="n">{{ total }}</span></a>
-  {% for u, n in uses if n %}<a href="{{ tenant_query({'use': u.key}) }}"{% if use and use.key == u.key %} class="active" aria-current="true"{% endif %} title="{{ u.description }}">{{ u.title }}<span class="n">{{ n }}</span></a>{% endfor %}
-  <button type="button" class="uses-more" aria-expanded="false" aria-controls="uses" hidden><span>All tasks</span>{{ icon('chevron') }}</button>
-</nav>
-{% if use %}<p class="use-intro">{{ use.description }}</p>{% endif %}
-
 {% set makes = can_open('designs.index') %}
 <p class="muted no-match" hidden>Nothing matches that. Try a word like mailbox, admin, guest or licence.</p>
 <div class="library" id="library">
   {% set recents = [] if use else (recent_reports(tenant.id, tenant.name) if tenant else recently_viewed()) %}
-  {% if recents %}
-  {#- What the person opened last (web/recent.py): on the client chosen, or wherever each was opened. -#}
-  <section class="report-group lib-area lib-views">
-    <h2>Recently viewed{% if tenant and tenants|length > 1 %}<span class="meta">Open on {{ tenant.name }}</span>{% endif %}</h2>
-    <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }} {{ r.where|lower }} recent" title="{{ r.description }}">{{ r.title }}{% if not tenant %}<span class="n">{{ r.where }}</span>{% endif %}</a>{% endfor %}</div>
-  </section>
+  {% if recents or saved %}
+  {#- Where the person left off: what they opened last (web/recent.py), and their saved views (web/saved_views.py),
+      each with the client it opens on. -#}
+  <div class="lib-carry">
+    {% if recents %}
+    <section class="report-group lib-area">
+      <h2>Recently viewed{% if tenant and tenants|length > 1 %}<span class="meta">Open on {{ tenant.name }}</span>{% endif %}
+        {#- -#}<form method="post" action="{{ url_for('favourites.clear_recent') }}" class="inline lib-clear">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" title="Forget what you opened. Only you see this list">Clear</button></form></h2>
+      <ul class="lib-rows">{% for r in recents %}<li data-name="{{ r.search }} {{ r.where|lower }} recent"><a href="{{ r.href }}" title="{{ r.description }}"><span class="title">{{ r.title }}</span><span class="where">{{ r.where }}</span></a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+    {% if saved %}
+    <section class="report-group lib-area">
+      <h2>Your views<span class="n">{{ saved|length }}</span></h2>
+      <ul class="lib-rows">{% for v in saved[:SAVED_SHOWN] %}{{ saved_row(v) }}{% endfor %}</ul>
+      {% if saved|length > SAVED_SHOWN %}
+      <details class="lib-more"><summary>{{ (saved|length - SAVED_SHOWN)|plural('more view') }}</summary>
+        <ul class="lib-rows">{% for v in saved[SAVED_SHOWN:] %}{{ saved_row(v) }}{% endfor %}</ul></details>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
   {% endif %}
+
+  {#- Questions, always in the same order. static/library.js keeps this to two lines on a laptop and the open one on
+      a phone, with a button for the rest. -#}
+  <nav class="uses" id="uses" aria-label="Reports that answer a question">
+    <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports<span class="n">{{ total }}</span></a>
+    {% for u, n in uses if n %}<a href="{{ tenant_query({'use': u.key}) }}"{% if use and use.key == u.key %} class="active" aria-current="true"{% endif %} title="{{ u.description }}">{{ u.title }}<span class="n">{{ n }}</span></a>{% endfor %}
+    <button type="button" class="uses-more" aria-expanded="false" aria-controls="uses" hidden><span>All questions</span>{{ icon('chevron') }}</button>
+  </nav>
+  {% if use %}<p class="use-intro">{{ use.description }}</p>{% endif %}
+
   {% if not use and (custom or makes) %}
   {#- The MSP's own reports, built from blocks (web/designs.py); each opens on the chosen client. -#}
-  <section class="report-group lib-area lib-custom">
+  <section class="report-group lib-area lib-custom" id="area-custom">
     <h2>Custom reports{% if custom|length > 1 %}<span class="n">{{ custom|length }}</span>{% endif %}
       {% if makes %}<a class="btn sm lib-new" href="{{ url_for('designs.index') }}">{{ icon('plus') }} New custom report</a>{% endif %}</h2>
     {% if custom %}
@@ -85,29 +108,38 @@
     {% endif %}
   </section>
   {% endif %}
-  {% if saved %}
-  {#- The person's saved views (web/saved_views.py): a report with their filters, columns and sort. -#}
-  <section class="report-group lib-area lib-views">
-    <h2>Your views<span class="n">{{ saved|length }}</span><span class="meta">{% if tenant %}Open on {{ tenant.name }}{% else %}Every client's rows{% endif %}</span></h2>
-    <div class="opts">{% for v in saved %}<a class="opt" href="{{ v.href }}" data-name="{{ v.search }}" title="{{ v.report }} with the filters, columns and sort you saved">{{ v.name }}<span class="n">{{ v.report }}</span></a>{% endfor %}</div>
-  </section>
+  {% if areas|length > 2 %}
+  <nav class="jump lib-jump" aria-label="Areas">
+    {% for area in areas %}<a href="#area-{{ area.key }}">{{ area.title }} <span class="faint">{{ area.entries|length }}</span></a>{% endfor %}
+  </nav>
   {% endif %}
+  {#- Every report by area. On a phone static/library.js folds each area to its heading; a search opens them. -#}
   {% for area in areas %}
-  <section class="report-group lib-area">
-    <h2>{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>
+  <details class="report-group lib-area" id="area-{{ area.key }}" open>
+    <summary><h2>{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>{{ icon('chevron', 'chev') }}</summary>
     <div class="lib-grid">
-      {% for e in area.entries %}
-      <article class="lib-card" data-name="{{ e.search }}">
+      {% for e in area.entries %}{% set needs = licence_gap(tenant, e.key)[0] if tenant and e.kind == 'data' else [] %}
+      <article class="lib-card{{ ' without' if needs }}" data-name="{{ e.search }}">
         <a class="lib-main" href="{{ e.href }}">
           <span class="title">{{ e.title }}{{ icon('arrow', 'go') }}</span>
+          {% if needs %}<span class="needs" title="{{ tenant.name }}'s licences don't include {{ needs|join(' or ') }}, so there's nothing for this report to show">Needs {{ needs|join(' and ') }}</span>{% endif %}
           <span class="desc">{{ e.description }}</span>
         </a>
         {% if e.across %}<a class="lib-across" href="{{ e.across }}" title="Compare {{ e.title }} across {{ 'the clients in ' ~ group.name if group else 'every client' }}">{{ icon('grid') }} {{ group.name if group else 'All clients' }}</a>{% endif %}
       </article>
       {% endfor %}
     </div>
-  </section>
+  </details>
   {% endfor %}
+  <section class="report-group lib-area" data-search-only hidden>
+    <h2>Questions</h2>
+    <div class="lib-grid">
+      {% for u, n in uses if n %}
+      <article class="lib-card" data-name="{{ (u.title ~ ' | ' ~ u.also ~ ' | ' ~ u.description)|lower }}"><a class="lib-main" href="{{ tenant_query({'use': u.key}) }}">
+        <span class="title">{{ u.title }}{{ icon('arrow', 'go') }}</span><span class="desc">{{ n|plural('report') }}{% if u.also %} &middot; {{ u.also }}{% endif %}</span></a></article>
+      {% endfor %}
+    </div>
+  </section>
   {% if staff %}
   <section class="report-group lib-area" data-search-only hidden>
     <h2>Clients</h2>

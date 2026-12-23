@@ -15,7 +15,8 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 |---|---|
 | Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md` |
 | Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
-| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/securing-the-portal.md`, `v2/docs/audit-log-addon.md`, `v2/docs/autotask.md` |
+| Run your server | `v2/docs/updating.md`, `v2/docs/backups.md`, `v2/docs/restoring.md`, `v2/docs/keys.md`, `v2/docs/server-size.md`, `v2/docs/securing-the-portal.md`, `v2/docs/if-someone-gets-in.md` |
+| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/autotask.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
 | Deploy | `v2/docs/deploy/README.md` (the list of platforms) and each guide in `v2/docs/deploy/` |
 | Reference | `v2/README.md`, `v2/docs/checks.md`, `v2/docs/client-grades.md`, `v2/docs/api.md`, `v2/docs/what-office-sentry-reads.md`, `examples/README.md` |
 | How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, unused licences, Cyber Essentials evidence, SharePoint storage, keeping sign-in logs), the manual way first, then Office Sentry's report |
@@ -30,6 +31,11 @@ in `v2/docs/deploy/README.md` (`v2/tests/test_deploy_platforms.py` fails until b
 - Links between these files become links between pages, and headings keep GitHub's anchors, so a link
   that works on GitHub works on the site. A link to any other file in the repository goes to GitHub.
 - Images in `docs/screenshots/` and the files in `examples/` are copied into the site.
+- In `SECTIONS`, `lead` names a template shown above the page's own words, and `own_words` shows it instead of them.
+  The security page's is `templates/_security_lead.html`: keep its answers in step with `SECURITY.md`.
+- `fold` closes a page's long sections until someone opens them. A link into one opens it, and printing opens them all.
+- On a phone, each row of a table in Compare and How-to becomes a block that names the columns again, so start each row
+  with what it's about.
 - To add a page somewhere other than Guides, or to rename one, add it to `SECTIONS`. The build stops with
   an error if a listed file is missing.
 
@@ -67,13 +73,20 @@ To see the site as it will look once the next release is out, build it with `SIT
 `templates/home.html` is the front page, `templates/base.html` the header and footer, and
 `assets/site.css` the styles: Source Sans 3, a navy masthead, teal actions, mint on dark slate, light and
 dark, with the app's own fonts, which the build copies from `v2/officesentry/web/static/fonts/` into
-`assets/fonts/`. The front page leads with the branded monthly review, then a client comparison that
-uses fictional figures from the same client. Keep the text in `templates/_review.html` in sync
-with the fictional PDF when the example changes. The full-size client overview and phone view come from `docs/screenshots/` (made by
+`assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
+engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
+figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
+example reports (`v2/scripts/website_example.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
-stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`. Release
-gating (`<!-- since x.y.z -->` and the What's new band) is unchanged.
+stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.
+
+The other lists `build.py` keeps, each checked by the build:
+
+- `START` is the four steps at the top of the docs page: install, connect, verify and maintain. A link to a page or
+  heading that doesn't exist stops the build, and one to a page that isn't released is left out.
+- `CLIENT_EXAMPLES` and `ENGINEER_EXAMPLES` give each file in `examples/` the question it answers. The front page shows
+  the first four of each, and the examples page all of them. A new example needs a question.
 
 ### What's new
 
@@ -114,7 +127,7 @@ pull request that changes how pages look (`python scripts/screenshots.py` in `v2
 
 To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
 image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
-the demo doesn't have, add it to `v2/scripts/demo_data.py`, which the public demo uses too.
+the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`.
 
 ## Trying it on your computer
 

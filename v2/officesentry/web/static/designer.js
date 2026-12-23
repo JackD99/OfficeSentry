@@ -19,9 +19,12 @@
   var status = document.getElementById('designer-status'), preview = document.getElementById('preview');
   var countEl = document.getElementById('block-count');
   var undoBtn = document.getElementById('undo'), redoBtn = document.getElementById('redo');
-  var selected = null, moved = null;  // the open block, and the one that was just moved (its card says so)
+  var selected = null;  // the open block
+  // What just happened, said where it happened with its Undo: { id, words } on a card that moved, { at, words } in the
+  // place a card was removed from. Gone at the next change.
+  var just = null;
   var saveTimer = null, saving = false, dirty = false, seq = 0;
-  var notice = '';  // said once the change is saved ("Removed Key figures. Undo brings it back.")
+  var notice = '';  // said once the change is saved ("Saved. Removed Key figures.")
 
   var phone = window.matchMedia('(max-width: 760px)');    // the palette is a list that opens on request
   var narrow = window.matchMedia('(max-width: 1180px)');  // the layout and the preview take turns
@@ -216,7 +219,7 @@
 
   function card(b, i) {
     var w = widgets[b.kind], half = b.width === 'half';
-    var li = el('li', 'layout-card' + (b.id === selected ? ' selected' : '') + (b.id === moved ? ' moved' : '') + (half ? ' half' : ''));
+    var li = el('li', 'layout-card' + (b.id === selected ? ' selected' : '') + (just && just.id === b.id ? ' moved' : '') + (half ? ' half' : ''));
     li.dataset.id = b.id; li.draggable = true;
     var head = el('div', 'layout-head');
     var grip = el('span', 'layout-grip'); grip.setAttribute('aria-hidden', 'true'); grip.innerHTML = gripSvg; head.appendChild(grip);
@@ -242,11 +245,13 @@
       focusBlock(copy.id);
     }));
     actions.appendChild(iconButton('close', 'Remove (Undo brings it back)', 'Remove' + name, function () {
-      remember(b.id); doc.blocks.splice(i, 1); if (selected === b.id) selected = null; changed(true);
-      notice = 'Removed ' + w.title + '. Undo brings it back.';
+      remember(b.id); doc.blocks.splice(i, 1); if (selected === b.id) selected = null;
+      changed(true, { at: i, words: 'Removed ' + w.title + '.' });
+      notice = 'Saved. Removed ' + w.title + '.';
     }));
     head.appendChild(actions);
     li.appendChild(head);
+    if (just && just.id === b.id) li.appendChild(undoLine('p'));
     if (b.id === selected) {
       var settings = el('div', 'layout-settings');
       if (!w.fields.length && !w.halfable) settings.appendChild(el('p', 'hint m0', w.description));
@@ -255,9 +260,32 @@
         settings.appendChild(segmented('w-' + b.id, 'Width', [['full', 'Full width'], ['half', 'Half width']], b.width || 'full',
           function (value) { setWidth(b, value); }, 'Two half-width blocks in a row sit side by side.'));
       }
+      if (doc.blocks.length > 1) settings.appendChild(positions(b, i));
       li.appendChild(settings);
     }
     return li;
+  }
+
+  function undoLine(tag) {
+    var line = el(tag, 'layout-just', just.words + ' '), btn = el('button', 'link', 'Undo');
+    btn.type = 'button'; btn.addEventListener('click', undo);
+    line.appendChild(btn);
+    return line;
+  }
+
+  // Moves an open block straight to a place, for long reports and for anyone who can't drag. The places are in the
+  // words a drop uses.
+  function positions(b, i) {
+    var wrap = el('label', '', 'Position'), pick = el('select'), rest = doc.blocks.filter(function (x) { return x !== b; });
+    pick.id = 'at-' + b.id;
+    doc.blocks.forEach(function (_, n) {
+      var words = placeWords(rest[n - 1], rest[n], n, doc.blocks.length);
+      var o = el('option', '', (n + 1) + ' of ' + doc.blocks.length + ': ' + words[0].charAt(0).toLowerCase() + words[0].slice(1));
+      o.value = n; o.selected = n === i; pick.appendChild(o);
+    });
+    pick.addEventListener('change', function () { move(b.id, Number(pick.value)); });
+    wrap.appendChild(pick);
+    return wrap;
   }
 
   // On a phone: a button above each block to add one there. Add block, below the list, adds at the end.
@@ -294,9 +322,11 @@
     list.innerHTML = '';
     doc.blocks.forEach(function (b, i) {
       if (!widgets[b.kind]) return;
+      if (just && just.at === i) list.appendChild(undoLine('li'));
       if (phone.matches) list.appendChild(addHere(i));
       list.appendChild(card(b, i));
     });
+    if (just && just.at === doc.blocks.length) list.appendChild(undoLine('li'));
     empty.hidden = doc.blocks.length > 0;
     countEl.textContent = doc.blocks.length ? doc.blocks.length + (doc.blocks.length === 1 ? ' block' : ' blocks') +
       (doc.blocks.length >= MAX_BLOCKS ? ', the most a design holds' : '') : '';
@@ -305,7 +335,7 @@
   }
 
   function select(id, fromPreview) {
-    selected = id; moved = null;
+    selected = id; just = null;
     draw();
     if (id === null) return;
     var card = cardOf(id);
@@ -323,7 +353,7 @@
     remember(id);
     var b = doc.blocks.splice(from, 1)[0];
     doc.blocks.splice(to, 0, b);
-    changed(true, id);
+    changed(true, { id: id, words: 'Moved to ' + (to + 1) + ' of ' + doc.blocks.length + '.' });
     notice = 'Saved. Moved to position ' + (to + 1) + ' of ' + doc.blocks.length + '.';
     cardOf(id).scrollIntoView({ block: 'nearest' });
   }
@@ -351,10 +381,10 @@
     var title = doc.settings.title || document.getElementById('design-name').value;
     document.getElementById('cover-sub').textContent = title + (doc.settings.cover === 'compact' ? ' · band on page one' : '');
   }
-  // `blocks`: the list of blocks changed too, not only a setting. `movedId`: the block that was just moved.
-  function changed(blocks, movedId) {
+  // `blocks`: the list of blocks changed too, not only a setting. `what`: what just happened, for `just`.
+  function changed(blocks, what) {
     dirty = true; notice = '';
-    if (blocks) { moved = movedId || null; draw(); } else coverSub();
+    if (blocks) { just = what || null; draw(); } else coverSub();
     say('Unsaved changes', 'pending');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 700);

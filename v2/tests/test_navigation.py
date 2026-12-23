@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import re
+from html import unescape
+from pathlib import Path
 
 import pytest
+from jinja2 import nodes
 
 from officesentry.reports import data_reports, designs
 from tests import auditdata
@@ -144,10 +148,10 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
         data={"name": "Leaving us", "query": "f=forwarding/outside-the-organisation:Yes", "tenant_id": alpha},
     )
     vid = db.execute("SELECT id FROM saved_views").fetchone()[0]
-    view_href = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
+    view_href = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes&view={vid}"
     picker = _picker(client.get(f"/tenants/{alpha}/data/inbox-rules").get_data(as_text=True))
     assert f'href="/tenants/{alpha}/designs/{did}" title="For the board"' in picker
-    assert f'href="{view_href}"' in picker and "Leaving us" in picker and "Your views" in picker
+    assert f'href="{view_href}"' in unescape(picker) and "Leaving us" in picker and "Your views" in picker
     assert ">All custom reports<" in picker and "New custom report</a>" in picker
     page = client.get(f"/tenants/{alpha}/designs/{did}").get_data(as_text=True)
     assert f'<option value="design:{did}" selected>Board pack</option>' not in page  # a report page, no picker
@@ -199,7 +203,8 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         assert hrefs[:3] == [f"/tenants/{alpha}/report", f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
         assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
-        assert f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes" in hrefs
+        view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
+        assert any(h.startswith(view) for h in hrefs)
         assert "New custom report" in directory and 'href="/reporting/designs"' in directory
         assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
@@ -252,25 +257,27 @@ def test_landmarks(client, db, seeded):
     assert report.count("<main") == 1 and report.count("</main>") == 1
     person = client.get(_user_href(client, alpha)).get_data(as_text=True)
     asides = re.findall(r"<aside[^>]*>", person)
-    assert len(asides) == 2
-    labels = [re.search(r'aria-label="([^"]+)"', a).group(1) for a in asides]
-    assert len(set(labels)) == 2
+    assert all('aria-label="' in a for a in asides) and len(set(asides)) == len(asides)
+    assert person.count('<header class="topbar') == 1
     assert 'class="skip-link" href="#main"' in person and '<main id="main"' in person
     dashboard = client.get("/").get_data(as_text=True)
     assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', dashboard)
 
 
 def _menu(page: str) -> tuple[list[str], list[str]]:
-    """The highlighted entries of the sidebar's menu, and of its account links."""
-    side = page[page.index('<aside class="sidebar"') : page.index("</aside>")]
-    nav = side[side.index('<nav class="nav"') : side.index("</nav>")]
-    account = side[side.index('<div class="account">') :]
+    """The highlighted entries of the menu, and of your account's links. Every way it's drawn must agree."""
 
     def lit(part: str) -> list[str]:
         links = re.findall(r'<a [^>]*aria-current="page"[^>]*>(.*?)</a>', part, re.S)
+        links = [re.sub(r'<span class="about">.*?</span>', "", a, flags=re.S) for a in links]  # what it's for
         return [re.sub(r"<[^>]+>", "", a).strip() for a in links]
 
-    return lit(nav), lit(account)
+    top = page[page.index('<header class="topbar') : page.index("</header>")]
+    bar, listed = (lit(nav) for nav in re.findall(r'<nav class="nav[^"]*" aria-label="Main">(.*?)</nav>', top, re.S))
+    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is under More and at the end of the bar
+    accounts = [lit(part) for part in re.findall(r'<div class="account">(.*?)<p class="powered-by">', top, re.S)]
+    assert len(accounts) == 2 and accounts[0] == accounts[1]
+    return listed, accounts[0]
 
 
 def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
@@ -285,7 +292,7 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/": "Clients",
         "/home": "Today Home",
         "/today": "Today Home",
-        "/clients": "Accounts",
+        "/clients": "Renewals and costs",
         f"/tenants/{alpha}/users": "Clients",
         _user_href(client, alpha): "Clients",
         f"/tenants/{alpha}/findings/resolved": "Clients",
@@ -308,8 +315,8 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/emails": "Email reports",
         "/emails/digests/new": "Email reports",
         "/emails/views/new": "Email reports",
-        "/reporting": "Month-end",
-        "/reporting/plans/new": "Month-end",
+        "/reporting": "Reviews",
+        "/reporting/plans/new": "Reviews",
         "/projects": "Projects",
         "/admin/roles": "Settings",
         "/admin/onboarding": "Settings",
@@ -375,3 +382,38 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
         "<span>/</span><span>New report plan</span></div>" in plan
         and 'href="/reporting/plans">Report plans</a>' in plan
     )
+
+
+def test_the_layouts_own_names_never_replace_a_pages(app):
+    """What base.html sets is seen by every page drawn in it, over what the page was given or set itself. ``staff``
+    did: an account's page then called everyone "you", and evidence showed its forms to people who can't answer."""
+    web = Path(app.root_path)
+    env = app.jinja_env
+
+    def set_by(source: str) -> set[str]:
+        names = set()
+        for node in env.parse(source).body:
+            if isinstance(node, nodes.Macro):
+                names.add(node.name)
+            elif not isinstance(node, nodes.Block):
+                for put in (node, *node.find_all((nodes.Assign, nodes.AssignBlock))):
+                    target = getattr(put, "target", None)
+                    if isinstance(put, nodes.Assign | nodes.AssignBlock):
+                        names |= {n.name for n in (target, *target.find_all(nodes.Name)) if hasattr(n, "name")}
+        return names
+
+    layout = set_by((web / "templates" / "base.html").read_text(encoding="utf-8")) - {"_"}
+    assert "menu_staff" in layout and "menu_places" in layout
+    given = set()
+    for module in web.glob("*.py"):
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.keyword) and node.arg:
+                given.add(node.arg)
+            elif isinstance(node, ast.Dict):
+                given |= {k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    for page in (web / "templates").rglob("*.html"):
+        source = page.read_text(encoding="utf-8")
+        if page.name != "base.html" and '{% extends "base.html" %}' in source:
+            given |= set_by(source)
+    assert {"staff", "mine", "tenant"} <= given
+    assert not layout & given

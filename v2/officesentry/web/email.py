@@ -404,7 +404,13 @@ def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) 
     """The saved views the form offers, by report: the person's own, then copies the schedule already sends."""
     mine = _my_views(across, tenant_id)
     options = [
-        {"value": f"s{r['id']}", "name": r["name"], "report": delivery.view_report_title(r["report_key"]), "note": ""}
+        {
+            "value": f"s{r['id']}",
+            "name": r["name"],
+            "report": delivery.view_report_title(r["report_key"]),
+            "query": r["query"],
+            "note": "",
+        }
         for r in mine.values()
     ]
     for v in delivery.schedule_views(g.db, schedule_id):
@@ -414,6 +420,7 @@ def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) 
                     "value": f"k{v.id}",
                     "name": v.name,
                     "report": v.report_title,
+                    "query": v.query,
                     "note": "saved by someone else" if v.saved_view_id else "its saved view was deleted",
                 }
             )
@@ -696,7 +703,7 @@ def _on_plan(s):
     plan = month_end.get_plan(g.db, s["plan_id"])
     flash(
         f"This email comes from the report plan “{plan['name']}”. Change it on the plan, or take the client off"
-        " the plan there, under Month-end, Report plans.",
+        " the plan there, under Reviews, Report plans.",
         "error",
     )
     return _back(s["tenant_id"])
@@ -1268,6 +1275,7 @@ def settings():
         s=current,
         transport=mailer.transport(current),
         ready=mailer.is_configured(current),
+        **_last_emails(),
         has_password=bool(current.get("smtp_password_enc")),
         has_secret=bool(current.get("graph_secret_enc")),
         base_url=_cfg().base_url,
@@ -1276,6 +1284,17 @@ def settings():
         scoped=mailer.scoped(current),
         certificate=mail_expiry(current | {"mail_transport": "graph", "graph_auth": "certificate"}),
     )
+
+
+def _last_emails() -> dict:
+    """The last email that went out, and the last that failed since, for the settings page."""
+    newest = (
+        "SELECT id, kind, created_at, error FROM email_deliveries WHERE status = ? AND id > ? ORDER BY id DESC LIMIT 1"
+    )
+    sent = g.db.execute(newest, ("sent", 0)).fetchone()
+    failed = g.db.execute(newest, ("failed", sent["id"] if sent else 0)).fetchone()
+    kinds = {"report": "a report", "digest": "a digest", "alert": "an alert", "test": "a test"}
+    return {"last_sent": sent, "last_failed": failed, "kinds": kinds}
 
 
 def _make_mail_certificate(vault, current: dict):

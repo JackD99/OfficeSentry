@@ -1,21 +1,19 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Backups · Office Sentry{% endblock %}
 {% set worker_ok = worker.status == 'ok' %}
 {% set shown = 10 %}
 {% set may_restore = current_user.role == 'admin' and not public_demo %}
 {% macro copy_table(rows) %}
   <table class="stack-sm backup-copies">
-    <thead><tr><th>Made</th><th>Status</th>{% if storage %}<th>Where</th><th>Locked until</th>{% endif %}<th>Version</th><th class="num">Clients</th><th class="num">Size</th>{% if may_restore %}<th><span class="sr-only">Restore</span></th>{% endif %}</tr></thead>
+    <thead><tr><th>Made</th><th>Status</th>{% if storage %}<th>Where</th>{% endif %}<th>Size</th>{% if may_restore %}<th><span class="sr-only">Restore</span></th>{% endif %}</tr></thead>
     <tbody>
     {% for c in rows %}
     <tr><td><strong>{{ c.made_at|when }}</strong>{% if c.tested %}<div class="muted small">Tested {{ c.tested|ago }}</div>{% elif why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
       <td data-label="Status">{% if not c.here %}<span class="pill ok">Stored</span>{% elif c.here.state == 'ok' and c.here.small %}<span class="pill warn">Unusually small</span>{% else %}{% set state = states.get(c.here.state, states.changed) %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>{% endif %}</td>
-      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server' }}</td>
-      <td data-label="Locked until">{% if c.there and c.there.until %}{{ c.there.until|when('%d %b %Y') }}{% else %}<span class="muted">Not locked</span>{% endif %}</td>{% endif %}
-      <td data-label="Version">{{ c.release }}</td>
-      <td class="num" data-label="Clients">{{ c.clients if c.clients is not none else '-' }}</td>
-      <td class="num" data-label="Size">{{ size(c.bytes) }}</td>
+      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server' }}<div class="muted small">{% if c.there and c.there.until %}Locked until {{ c.there.until|when('%d %b %Y') }}{% else %}Not locked{% endif %}</div></td>{% endif %}
+      <td data-label="Size">{{ size(c.bytes) }}<div class="muted small">{% if c.clients is not none %}{{ c.clients|plural('client') }}, {% endif %}version {{ c.release }}</div></td>
       {% if may_restore %}<td class="row-action">{% if c.there or c.here and c.here.state == 'ok' %}<a class="btn sm" href="{{ url_for('restore.choose', name=c.name) }}" aria-label="Restore the copy from {{ c.made_at|when }}">Restore</a>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
@@ -26,6 +24,7 @@
   <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
   <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form></div>
 
+{{ scope_here() }}
 {% if waiting and worker_ok %}
 <div class="callout" role="status" data-until-done="{{ url_for('backups.progress') }}">{{ icon('clock') }}<span><strong>A backup is being made now.</strong> It usually takes under a minute, and longer on a large install. You can leave this page.</span></div>
 {% elif cloud_busy and worker_ok %}

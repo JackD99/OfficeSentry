@@ -22,6 +22,7 @@ from .. import (
     capabilities,
     formatting,
     grades,
+    issued,
     logs,
     mailer,
     numerals,
@@ -84,6 +85,7 @@ from . import (
     restore_pages,
     saved_views,
     search,
+    settings_pages,
     share,
     site_pages,
     styleguide,
@@ -293,10 +295,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
 
     @app.before_request
     def _open_db():
-        # The worker can't report that it has stopped, so the portal watches it (system_alerts.py).
-        system_alerts.start_watchdog(app, cfg)
         g.db = connect(cfg.db_path, busy_timeout_ms=WEB_BUSY_TIMEOUT_MS)
         access.load_user()
+        # The worker can't report that it has stopped, so the portal watches it (system_alerts.py). The public
+        # demo has no worker, and never sends anything.
+        if not g.public_demo:
+            system_alerts.start_watchdog(app, cfg)
         # Every line logged while handling this request names it (logs.py); the id goes back in the
         # X-Request-ID header and on the error page, so a report can quote it.
         g.request_id = logs.new_request_id()
@@ -376,7 +380,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return resp
 
     from .. import cert_lifecycle, clouds
-    from ..reports import library
+    from ..reports import library, views
 
     def _licence_gap(tenant, report: str):
         try:
@@ -398,6 +402,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         can=access.can,
         # Whether a link opens for the signed-in person: templates draw it only then (access.can_open).
         can_open=access.can_open,
+        # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
+        looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
         # The client switcher beside a client's name (_macros.tenant_header): this page for the other clients.
         client_switch=switcher.choices,
@@ -407,6 +413,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The MSP's custom reports and the person's saved views, as the report menus list them.
         custom_reports=reports.custom_reports,
         my_views=reports.my_views,
+        view_href=saved_views.href,
+        view_words=lambda query: views.in_words(views.View.parse(query)),
+        filter_words=views.filter_words,
         # The person's favourite reports (favourites.py): first in the report menus, and the star on a report.
         favourite_reports=favourites.entries,
         is_favourite=favourites.is_favourite,
@@ -419,8 +428,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
+        # How a client's data collection stands and when it last finished, for the same header.
+        client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
+        period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which of Today and Accounts is this person's home page, for the menu's cue.
+        # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
@@ -434,7 +446,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Admins are told when the background worker isn't running: without it
         # nothing is collected and no scheduled email goes out.
         admin = bool(user and "db" in g and access.can("settings.manage"))
-        worker_down = admin and not worker.is_alive(g.db)
+        worker_down = admin and not g.get("public_demo") and not worker.is_alive(g.db)  # the demo has none
         if worker_down and time.monotonic() - started < WORKER_STARTS and worker.last_seen(g.db) is None:
             worker_down = False  # it starts after the portal, so for the first minutes this says nothing
         # ...and when a certificate Office Sentry signs in with is within 60 days of expiring.
@@ -454,6 +466,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
+            "look_words": appearance.described(user) if user else "",
+            "open_client": g.get("open_client"),
+            "settings_areas": settings_pages.areas() if a else [],
+            "setting_here": settings_pages.here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
             "worker_down": worker_down,
             "expiring_certificates": certificates,
@@ -587,6 +603,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(settings_pages.bp)
     app.register_blueprint(trouble.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)

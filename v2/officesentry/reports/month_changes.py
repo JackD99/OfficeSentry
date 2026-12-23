@@ -185,6 +185,7 @@ class TenantChanges:
     uncut: TenantChanges | None = None
     findings_shown: bool = True  # False when the person can't open findings on this client (``only``)
     score_shown: bool = True  # and when they can't open the Secure Score trend, whose figure the tiles lead with
+    collected: str | None = None  # when the newest data compared was collected
 
     @property
     def report_changes(self) -> int:
@@ -551,6 +552,7 @@ def build(
         baseline,
         notes,
         until is not None,
+        collected=max((r["finished_at"] for r in new_snap.runs.values() if r["finished_at"]), default=None),
     )
 
 
@@ -740,6 +742,22 @@ class Summary:
     area_reports: list[str] = field(default_factory=list)  # the report each of ``areas`` comes from
     by_report: dict[str, int] = field(default_factory=dict)  # changes per report, key changes under theirs
     pending: bool = False  # the worker is still working out its changes, so ``changes`` and ``areas`` are empty
+    collected: str | None = None  # when its newest data was collected
+    since: str = ""  # the start of the period (ISO)
+
+    @property
+    def gap(self) -> str:
+        """Why the client couldn't be compared over the period, after its name, or "": no change is then a finding,
+        not a gap."""
+        if self.error:
+            return f"couldn't be worked out ({self.error})"
+        if self.pending:
+            return "is still being worked out"
+        if not self.collected:
+            return "has no data yet"
+        if not self.has_baseline:
+            return "has no data from the start of the period yet"
+        return "has no new data in this period" if self.collected < self.since else ""
 
 
 def summarise(tc: TenantChanges) -> Summary:
@@ -841,10 +859,20 @@ def across(
         except Exception as exc:
             logging.getLogger(__name__).exception("Change report failed for tenant %s", t["id"])
             summary = Summary(dict(t), 0, 0, 0, 0, {}, False, [], error=type(exc).__name__)
+        summary.collected, summary.since = _collected(conn, t["id"]), (now - timedelta(days=days)).strftime(ISO)
         out.append(narrowed(summary, opens(t["id"])) if opens else summary)
     queue_missing(conn, [s.tenant["id"] for s in out if s.pending])
     out.sort(key=lambda s: (-s.new_severe, -s.changes - s.new_findings, s.tenant["name"].lower()))
     return out
+
+
+def _collected(conn, tenant_id: int) -> str | None:
+    row = conn.execute(
+        "SELECT finished_at FROM runs WHERE tenant_id = ? AND status IN ('succeeded', 'partial')"
+        " AND finished_at IS NOT NULL ORDER BY finished_at DESC LIMIT 1",
+        (tenant_id,),
+    ).fetchone()
+    return row["finished_at"] if row else None
 
 
 def _summary(
@@ -920,7 +948,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
                 mfa.after if mfa else None,
                 mfa.delta if mfa else None,
                 ", ".join(s.areas),
-                PENDING if s.pending else "" if s.has_baseline else f"No data from {days} days ago to compare with",
+                PENDING if s.pending else f"Not compared: {s.gap}" if s.gap else "",
             ]
         )
     return Table(

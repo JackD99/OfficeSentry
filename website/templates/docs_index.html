@@ -6,12 +6,21 @@
   {% include "_docs_nav.html" %}
   <article class="doc">
     <h1>Documentation</h1>
-    <p class="lead">New here? <a href="{{ demo_url }}">Look around the demo</a> first, follow the <a href="/docs/quick-start/">quick start</a> to install it, then <a href="/docs/onboarding/">add your first client</a>. Everything else can wait until you need it.</p>
+    <p class="lead">New here? <a href="{{ demo_url }}">Look around the demo</a> first. It needs no sign-up, and its clients are fictional.</p>
+    <ol class="start-here">
+      {% for step in start %}
+      <li>
+        <h2>{{ step.name }}</h2>
+        <p>{{ step.text }}</p>
+        <ul>{% for link in step.links %}<li><a href="{{ link.href }}">{{ link.words }}</a></li>{% endfor %}</ul>
+      </li>
+      {% endfor %}
+    </ol>
     {% for name, docs in sections %}
     <section class="doc-group">
       <h2>{{ name }}</h2>
-      <ul class="doc-cards">
-        {% for d in docs %}<li><a href="{{ d.url }}"><strong>{{ d.title }}</strong>{% if d.blurb %}<span>{{ d.blurb }}</span>{% endif %}</a></li>
+      <ul class="doc-list">
+        {% for d in docs %}<li><a href="{{ d.url }}">{{ d.title }}</a>{% if d.blurb %}<span>{{ d.blurb }}</span>{% endif %}</li>
         {% endfor %}
       </ul>
     </section>
