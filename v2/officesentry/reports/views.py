@@ -80,6 +80,9 @@ _SIGNED = re.compile(r"^[+\u2212-]\d[\d,]*(?:\.\d+)?$")
 _UNDER = re.compile(r"^Under (\d[\d,]*(?:\.\d+)?)%?$")  # "Under 1%": a share too small to show, just below it
 NO_CHANGE = "No change"  # what a change column says for zero
 NEVER = "Never"  # what a date column says for something that hasn't happened: it counts with the blanks
+# What a cell says when there's no value to put in order: sorted after every value, whichever way the column goes, so
+# something nobody could read never looks like the smallest or the newest.
+NO_VALUE = frozenset({"", "–", "-", NEVER, "Unknown", "Not known", "Not collected", "Not read", "Not checked"})
 # What a note column says when it has nothing to say: the page leaves the line out (and never repeats it).
 EMPTY_NOTES = frozenset({"", "Nothing", "None", "-", "\u2013", "\u2014"})
 _SIZES = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
@@ -363,11 +366,11 @@ def _float(text: str) -> float:
 
 def sort_key(cell):
     """Numbers (and sizes, percentages and changes) as numbers, everything else as text without case or accents;
-    blanks are None."""
+    blanks, and words for a value there isn't (NO_VALUE), are None."""
     if _is_number(cell):
         return float(cell)
     text = str(cell).strip()
-    if text in ("", "–", "-"):
+    if text in NO_VALUE:
         return None
     if text == NO_CHANGE:
         return 0.0

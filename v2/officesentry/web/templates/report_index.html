@@ -17,7 +17,7 @@
 {% endif %}
 <section class="card report-index">
   <div class="card-head"><div><h2>Reports</h2>
-    <span class="meta">{{ count }} reports on {{ tenant.name }}'s data. Pick one, or search{% if can('clients.compare') %}; the <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> has them by job and across every client{% endif %}.</span></div>
+    <span class="meta">{{ count }} reports on {{ tenant.name }}'s data. Pick one, or search{% if can('clients.compare') %}; the <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> has them by question and across every client{% endif %}.</span></div>
     <input class="search sm" type="search" data-report-search="report-directory" placeholder="Find a report…" aria-label="Find a report"></div>
   {{ report_directory(tenant) }}
 </section>

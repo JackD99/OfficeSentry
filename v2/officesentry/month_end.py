@@ -654,12 +654,12 @@ def steps(conn, tenant, period: str, *, task=None, state: str | None = None) -> 
     out = []
     if state in ("draft", "in_review"):
         out.append(Step("Prepared", "From the latest data, until it's approved"))
-    elif sent:
-        out.append(Step("Prepared", "", sent["issued_at"], "ok"))
+    else:
+        out.append(Step("Prepared", "", sent["issued_at"] if sent else r["approved_at"] if r else None, "ok"))
     if r and r["approved_at"]:
         out.append(Step("Approved", f"by {r['approved_by']}" if r["approved_by"] else "", r["approved_at"], "ok"))
     elif by_hand:
-        out.append(Step("Approved", "Not yet"))
+        out.append(Step("Approved", tone="ok") if state == "approved" else Step("Approved", "Not yet"))
     elif state != "sent":
         out.append(Step("Approved", f"Not needed: “{plan['name']}” sends by itself"))
     portal = plan is not None and plan["delivery"] == "portal"

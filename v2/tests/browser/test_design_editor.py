@@ -342,6 +342,7 @@ def test_a_block_moves_straight_to_a_position(editor, width):
         "4 of 5: after Text 3",
         "5 of 5: after Text (D)",
     ]
+    pick.focus()
     pick.select_option("1")
     expect(page.locator("#designer-status")).to_have_text("Saved. Moved to position 2 of 5.")
     assert _order(stored) == "aebcd"

@@ -66,7 +66,7 @@
 <details class="menu" id="columns-{{ tv.slug }}">
   <summary class="btn sm{{ ' on' if tv.chosen else ' ghost' }}" title="Choose the columns to show">{{ icon('columns') }} Columns{% if tv.hidden_count %} <span class="n">{{ tv.visible|length }}/{{ tv.columns|length }}</span>{% endif %}</summary>
   <div class="menu-panel" role="group" aria-label="Columns in {{ tv.section.title }}">
-    <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
+    <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order" title="Puts the columns back in the report's own order. Hidden columns, filters and sorting stay as they are.">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
     {% for c in tv.columns %}
     <div class="col-row">
       {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name }}</span></span>

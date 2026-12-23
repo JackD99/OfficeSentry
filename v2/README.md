@@ -32,18 +32,22 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 ## Reports
 
 - **Monthly Security & Licensing Review** (`/tenants/<id>/report`): two summary
-  pages that lead with the answer (what was checked and what changed, key figures
-  with their 4-week change, findings found and fixed each month, what was done
-  this month and what to do next), then an appendix with the detail: what
+  pages that open with what needs a decision (up to three points in the client's
+  words, each with why it matters, what you're asking and when it was last
+  checked), then key figures with their 4-week change, findings found and fixed
+  each month and what was done, then an appendix with the detail: what
   changed, the Secure Score trend, failing checks with affected accounts and
   recommendations, licence waste in money, passing checks, checks that the
   client's licences can't support, and data freshness. The *Summary PDF* (and the
   "Monthly review: summary only" option in plans and schedules) is the two
-  summary pages on their own.
+  summary pages on their own. The page, the PDF, the email and the client's home
+  page open with the same points in the same order. On the page each one links to
+  its evidence and back; on a phone the evidence opens under it.
 - **Reports** (`/reports`): every report in one searchable page, by area and by
-  job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
-  for one client or across all of them, with your custom reports and saved
-  views at the top. The search also finds clients and settings.
+  question ("Who can access client data?", "Which licences are going to waste?"...),
+  opened for one client or across all of them. Reports you saved or opened
+  recently come first, each with its client; *Clear* empties the recent ones. The
+  search also finds clients and settings.
   It knows the short forms people type too, such as CA sessions, PIM or EXO.
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
@@ -487,7 +491,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
 - **New in this release**: the reports a release adds have a button of their own
-  on the Reports page, beside the jobs.
+  on the Reports page, beside the questions.
+- **What a saved view shows**: opening one names it, its client and its filters
+  above the table. Change a filter and it reads as changed, with *Update*, *Save
+  as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
+  report keeps the filters the next one has and names those it doesn't.
+- **Start here**: a client's Reports tab opens with the few reports behind that
+  client's worst findings, for the reports you can open.
+- **Long reports**: a table comes before its chart unless change over time is the
+  question, a filtered table says which rows it has ("2 of 56 accounts") with a
+  way back to all of them, and sorting puts rows without a value last either way.
 <!-- /since -->
 - **Evidence and certifications** (`/tenants/<id>/evidence`): the client's
   schemes, each judged from the data. **Cyber Essentials** and **CE Plus**
@@ -1152,11 +1165,11 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
-### Month-end reporting
+### Reviews: checking monthly reports before they go
 
-**Month-end** in the menu (`month_end.py`, for roles that review month-end
+**Reviews** in the menu (`month_end.py`, for roles that review month-end
 reports) is where each client's monthly report is checked before it goes out.
-A **report plan** (*Month-end → Report plans*, for people who manage
+A **report plan** (*Reviews → Report plans*, for people who manage
 settings) is one monthly recipe (which reports, the day and hour in a
 timezone, the subject and message with `{client}` and `{month}`) applied to
 many clients at once. It gives each client an ordinary email schedule, so it
@@ -1167,10 +1180,13 @@ report, or nobody to send it to, with a fix for each.
 
 The **queue** (`/reporting/<yyyy-mm>`) lists every client on a plan for the
 month as Draft, In review, Approved or Sent, with filters for your own, those
-needing review and those ready to approve. It flags new critical findings
+needing review and those ready to approve. Its first line says how many still
+need a look, or why nothing is due and when the next one goes. Each row names who
+it goes to and when the last one was sent. It flags new critical findings
 since the last report, data more than 36 hours old, a data source not collected,
 checks that couldn't run and nobody to email. A client's **review** screen has the month's verdict and commentary,
-*What we recommend next* (kept from month to month), notes on failing checks
+*What we recommend next* (kept from month to month, and what the report opens
+with once you've picked something), notes on failing checks
 (for the client or for staff only), who is reviewing it, what's in the report
 (see Report designs below) and a preview of the client's copy. **Approving**
 one client, or many ticked at once, renders the files once, keeps them in the
@@ -1195,6 +1211,12 @@ On the review screen each failing check opens its evidence and keeps your team's
 discussion apart from your commentary for the client. Every note says *Staff
 only* or *Visible to client* beside it, and so does the finding's own page.
 
+<!-- since 2.9.0 -->
+**Where it's got to** on the review screen, and *Review for this client* on the client's overview, follow the month
+from preparing to approving to sending, with who and when. An email that's queued never reads as sent. Both say who
+the report goes to, when the next one goes (in the plan's timezone) and what became of the last one.
+<!-- /since -->
+
 ### Custom reports: your own client reports
 
 **Reports → Custom reports** builds a client report from blocks, the way a website builder builds a
@@ -1204,7 +1226,8 @@ the insurance questionnaire answers, this month's commentary, headings, your own
 page break), set it up in its panel (which severities, how many rows, the heading), put two blocks side
 by side, and watch the preview on a real client update as you go. The preview is drawn at the printed
 page's width, so it lays out as the PDF does; click a block in it to change that block, and Undo (Ctrl+Z)
-takes back any change. The cover is a page of its own, or a band on page one for a short report. Start
+takes back any change. Moving or removing a block also shows an *Undo* right beside the message, and an open
+block's *Position* moves it straight to a place in a long report without dragging. The cover is a page of its own, or a band on page one for a short report. Start
 from an executive summary, a full security review, a licensing review, a quarterly review (three months
 of Secure Score and findings, what was fixed, the projects on the table and where each stands, licence
 spend, and what's coming up in the next 90 days) or a blank page.
@@ -1239,7 +1262,7 @@ is kept in the client's Report history, so the newest is always current.
 Setup notes written for your team (a detail report saying Microsoft is hiding people's names, and how to
 sign in as a Global Admin to show them) stay out of the client's copy unless the report's **Include setup
 notes in the client's copy** is ticked; the portal and the previews show them, marked "Only your team sees
-this". On the month-end review screen, **What's in the report** leaves any block of a custom report, any part of
+this". On a client's review screen, **What's in the report** leaves any block of a custom report, any part of
 the monthly review or any key figure out of one client's copy for that month, and **Leave out** does the
 same for one check or recommendation. The custom report and other clients stay as they are, the preview beside
 it shows the client's copy, and the sent PDFs, spreadsheet, email and portal copy never have what was left
@@ -1499,7 +1522,7 @@ and follows it through consent, Global Reader and its first collection.
   users; restorable).
 - **Client groups** (*Settings → Client groups*) sort clients by tier, region,
   service level or anything else; a client can be in several. Pick a group at
-  the top of the Clients page, What changed, Month-end or
+  the top of the Clients page, What changed, Reviews or
   Client settings to see only those clients, with downloads to match, and give
   a digest one group instead of every client. Groups never show anyone more:
   the only way a group grants access is someone who manages users ticking it

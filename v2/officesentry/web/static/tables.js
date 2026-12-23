@@ -39,10 +39,12 @@
     window.clearTimeout(saying);
     saying = window.setTimeout(function () { live.textContent = text; }, wait || 50);
   }
+  // No value to put in order: last whichever way a column is sorted (reports/views.py, NO_VALUE).
+  var NO_VALUE = /^(|–|-|never|unknown|not known|not collected|not read|not checked)$/i;
   function value(cell) {
     if (!cell) return null;
     var raw = cell.hasAttribute('data-sort') ? cell.getAttribute('data-sort') : cell.textContent.trim();
-    if (raw === '' || raw === '–') return null;
+    if (NO_VALUE.test(raw)) return null;
     var n = Number(raw);
     return isNaN(n) ? raw.toLowerCase() : n;
   }

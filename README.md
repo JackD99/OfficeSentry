@@ -57,9 +57,10 @@ AdminDroid, and [Office Sentry vs AdminDroid](website/pages/compare/admindroid.m
 
 ### Client reports and PDFs
 
-The **Monthly Security & Licensing Review** leads with the answer on two summary pages. *At a glance* has what was
-checked, what changed, the key figures with their 4-week change and the findings by severity. *This month* has the
-findings found and fixed each month, what was done and what to do next. The detail follows as an appendix: what
+The **Monthly Security & Licensing Review** opens with what the client needs to decide: up to three points in plain
+words, each with why it matters, what you're asking for and when it was last checked. The two summary pages then have
+the key figures with their 4-week change, the findings found and fixed each month and what was done. The email and the
+client's home page open with the same points. The detail follows as an appendix: what
 changed, the Secure Score trend, each failing check with the accounts affected, licence waste in money and the checks
 that passed. It is a web page, a branded PDF and a spreadsheet, and reads well on a phone. The **Summary PDF** is the
 two summary pages on their own ([open it](examples/monthly-review-summary.pdf)), and report plans and email schedules
@@ -83,7 +84,7 @@ with a 12-hour clock, or 2026-10-16) under *Settings → Branding*, and pages, e
 
 ![This month: findings found and fixed each month, what was done and what to do next](docs/screenshots/review-attention.png)
 
-Before a month's reports go out, **Month-end** lists every client to review. On each one you write the commentary,
+Before a month's reports go out, **Reviews** lists every client to review. On each one you write the commentary,
 pick what you recommend next, add notes to findings and leave out anything that client shouldn't get this month (a
 check, a key figure, a whole part of the report), with a preview of the client's copy beside you. Then approve
 one client or many: each is frozen as it is and emailed or published to the client's portal.
@@ -208,7 +209,7 @@ each shared file and folder, email domains with SPF, DKIM, DMARC and MTA-STS, hy
 licence changes month by month, tenant settings, Microsoft 365 usage, Secure Score and more. The
 [technical reference](v2/README.md#reports) describes them by area, and the
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
-of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
+of them by name or by the question you have ("Who can access client data?", "Which licences are going to waste?").
 
 <!-- since 2.9.0 -->
 New in 2.9: **Laptop replacement plan** shows which laptops to replace now and over the next few years, why, and what to
