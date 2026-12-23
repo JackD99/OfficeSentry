@@ -17,7 +17,7 @@ A NAS that runs containers can run Office Sentry: it uses the one-file stack,
   the office network only, the NAS's own reverse proxy works too (Synology, below). Nothing from Microsoft
   connects to the portal, so it doesn't need to be on the internet at all; but sign-in needs HTTPS.
 - **The keys.** The keys that decrypt the stored certificates and passwords are generated into folders or
-  volumes of their own. Save a copy of each in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)) and keep it
+  volumes of their own. Save a copy of each in your password manager ([Where the keys are](../keys.md)) and keep it
   out of your NAS backups where you can (each section says how).
 - **Restoring a backup.** Stop both containers, then run `restore` in a one-off container given the same
   data and keys: [Portainer](portainer.md#keys-and-backups) has the `docker run` command. Use your own
@@ -58,7 +58,7 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
    **No admin account yet**. Then carry on from step 6 of [First start](../../DEPLOY.md#first-start).
 5. Backups: the worker makes one by itself every night at 03:30 and keeps the last 7
    (`OFFICESENTRY_BACKUP_CRON` and `OFFICESENTRY_BACKUP_KEEP` change when and how many; see
-   [Backups](../../DEPLOY.md#backups)).
+   [Backups](../backups.md)).
 
    The copies land in `/mnt/user/appdata/officesentry/data/backups`, which an appdata backup (the
    **Appdata Backup** plugin) then copies off the pool. The keys are in their own folder,
@@ -66,7 +66,7 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
    your password manager instead.
    The worker keeps its own key file in a Docker volume. Save that one too:
    `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
-   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+   ([The worker's own keys](../keys.md#the-workers-own-keys)).
 
 Don't run *Tools → New Permissions* (or "Docker Safe New Perms") over these folders: it gives them back to
 `nobody`, and the portal then stops with `PermissionError: [Errno 1] Operation not permitted: '/data'`. If

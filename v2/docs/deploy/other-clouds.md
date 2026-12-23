@@ -14,7 +14,7 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
 1. **The start-up file.** Copy [`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml) and
    change the two lines marked `yours`: your domain (such as `sentry.yourmsp.com`) and your timezone.
 2. **The server.** Ubuntu 24.04, at least 2 vCPUs and 4 GB of memory, a disk from
-   [How much disk](../../DEPLOY.md#how-much-disk), in the region where your clients' data should stay. Paste the
+   [How much disk](../server-size.md), in the region where your clients' data should stay. Paste the
    file where the host takes *user data* or *cloud-init* (the table below says where), and add your SSH key.
 3. **The firewall.** Inbound TCP 443 from your office and home addresses only (client users who sign in need
    theirs there too), TCP 80 from anywhere (Let's Encrypt checks there before issuing the certificate; Caddy
@@ -32,14 +32,14 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
    Nothing shown? `cloud-init status` says whether the install is still running. Open the link, create the
    admin with two-step sign-in, and carry on from step 6 of [First start](../../DEPLOY.md#first-start).
 6. **The key and backups.** Save the line `sudo docker exec officesentry-web-1 cat /keys/secrets.json` prints
-   in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)). A database backup runs
+   in your password manager ([Where the keys are](../keys.md)). A database backup runs
    every night at 03:30; turn on the host's own backups or snapshots too, and add
-   [Off-site backups](../../DEPLOY.md#off-site-backups) with another provider.
+   [Off-site backups](../backups.md#off-site-backups) with another provider.
    Save the worker's key file too: `sudo docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
-   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+   ([The worker's own keys](../keys.md#the-workers-own-keys)).
 
 Updating and every other command are as in [Running it on your own server](../../DEPLOY.md), in
-`/opt/officesentry`, including [the Update button](../../DEPLOY.md#the-update-button). To
+`/opt/officesentry`, including [the Update button](../updating.md#the-update-button). To
 update by hand, run `sudo sh /opt/officesentry/install.sh` first: it downloads the newest
 `docker-compose.yml` and `Caddyfile` and keeps your `.env`.
 

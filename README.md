@@ -596,7 +596,7 @@ scanned by GitHub Actions from a tagged release, with a signed build provenance 
 ([SECURITY.md, "Checking a release"](SECURITY.md#checking-a-release)). Each release lists what changed,
 and anything to do before updating, in [CHANGELOG.md](CHANGELOG.md). **Settings → Updates** shows those notes for
 every newer release, and an optional **Update** button installs one: it checks the release's signature, restarts
-Office Sentry on it and goes back by itself if it doesn't start ([The Update button](v2/DEPLOY.md#the-update-button)).
+Office Sentry on it and goes back by itself if it doesn't start ([The Update button](v2/docs/updating.md#the-update-button)).
 
 Leave out the `COMPOSE_PROFILES` line if you already have a reverse proxy, and point it at
 `http://127.0.0.1:8000`. Then:

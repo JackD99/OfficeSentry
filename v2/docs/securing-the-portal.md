@@ -56,7 +56,7 @@ The defaults are the secure ones. Nothing below needs switching on.
   with the backups: without the encryption key the stored certificate can't be
   read and must be replaced.
 - **Keep the worker's key file too.** Save `tenant-keys.json` beside `secrets.json`, and never give it to the
-  portal's container ([The worker's own keys](../DEPLOY.md#the-workers-own-keys)).
+  portal's container ([The worker's own keys](keys.md#the-workers-own-keys)).
 <!-- since 2.9.0 -->
 - **Look at *Settings → Backups* after anything odd.** A copy marked *Changed*
   or *Gone*, or a file you don't recognise in the backups folder, can mean
@@ -64,7 +64,7 @@ The defaults are the secure ones. Nothing below needs switching on.
 - **Restoring is for Administrators only**, asks for the password and code
   again, and is in the activity log, which a restore never rewinds. Every
   Administrator is emailed when a copy is restored
-  ([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
+  ([Restoring a backup](restoring.md)).
 <!-- /since -->
 - **Update.** Each release's notes say what changed; a line under *Security* in
   the changelog means update soon. The image is rebuilt with current base

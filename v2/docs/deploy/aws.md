@@ -27,7 +27,7 @@ your timezone.
    your clients' data should stay (such as London), **Linux/Unix**, **OS Only → Ubuntu 24.04 LTS**.
 2. **Add launch script**, and paste the file from *Before you start*.
 3. **Instance plan:** at least 4 GB of memory and 2 vCPUs, with the disk from
-   [How much disk](../../DEPLOY.md#how-much-disk). Name it `officesentry`, and **Create instance**.
+   [How much disk](../server-size.md). Name it `officesentry`, and **Create instance**.
 4. On the instance's **Networking** tab:
    - **Create static IP** and attach it, so the address doesn't change when the instance restarts.
    - Under **IPv4 Firewall**: edit **HTTPS (443)** (add it if missing) and tick **Restrict to IP address**
@@ -56,7 +56,7 @@ The same steps, with EC2's names for them:
 - **Launch instance**, AMI **Ubuntu Server 24.04 LTS**, instance type **t3.medium** (2 vCPUs, 4 GiB) or the
   Graviton **t4g.medium** (arm64) with the Arm64 AMI. For hundreds of clients, a type that doesn't burst
   (m7i.large, m7g.large).
-- **Storage:** a `gp3` root volume of the size in [How much disk](../../DEPLOY.md#how-much-disk).
+- **Storage:** a `gp3` root volume of the size in [How much disk](../server-size.md).
 - **Security group:** HTTPS (443) from your office and home addresses, HTTP (80) from anywhere. No SSH rule
   if you connect with **EC2 Instance Connect** or **Session Manager**.
 - **Advanced details → User data:** the file from *Before you start*.
@@ -68,13 +68,13 @@ The same steps, with EC2's names for them:
 
 - **The key.** Run `docker exec officesentry-web-1 cat /keys/secrets.json` on the server and save the line
   in your password manager, or in AWS Secrets Manager under an account only you can read
-  ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
+  ([Where the keys are](../keys.md)).
 - **The worker's key.** Run `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json` on the server
-  and save that line too ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+  and save that line too ([The worker's own keys](../keys.md#the-workers-own-keys)).
 - **Nightly backups** run at 03:30 in the timezone you set, into `/data/backups` in the data volume, and *Settings → System
   status* alerts when one fails or is overdue. Snapshots copy the whole server, keys included, so keep access
   to them as tight as access to the server. For copies with another provider, add
-  [Off-site backups](../../DEPLOY.md#off-site-backups).
+  [Off-site backups](../backups.md#off-site-backups).
 
 ## Everyday
 
@@ -86,6 +86,6 @@ Connect with the browser terminal (or Instance Connect) and work in `/opt/office
   which releases change without always saying so, and keeps your `.env`), set `OFFICESENTRY_VERSION` in `.env`
   to the new release, then `docker compose pull && docker compose up -d && docker compose restart caddy`
   (Caddy only reads a new `Caddyfile` when it starts). Or turn on the [Update
-  button](../../DEPLOY.md#the-update-button) once and update from *Settings → Updates*.
+  button](../updating.md#the-update-button) once and update from *Settings → Updates*.
 - **Settings:** in `/opt/officesentry/.env` ([When things run](../../DEPLOY.md#when-things-run)), then
   `docker compose up -d`.

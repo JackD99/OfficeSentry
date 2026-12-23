@@ -53,7 +53,7 @@ cp -r OfficeSentry/v2/deploy/kubernetes officesentry && cd officesentry
   run, and under `configMapGenerator` set `OFFICESENTRY_BASE_URL` (the address people will use) and
   `OFFICESENTRY_TIMEZONE`. Any other setting from [`.env.example`](../../.env.example) goes there as one more
   line.
-- In `pvc.yaml`: the size ([How much disk](../../DEPLOY.md#how-much-disk)), and `storageClassName` if your
+- In `pvc.yaml`: the size ([How much disk](../server-size.md)), and `storageClassName` if your
   default class isn't block storage.
 - In `ingress.yaml`: your domain (twice), your controller's `ingressClassName`, and the cert-manager issuer
   in the annotation (or remove it and put your own certificate in the `officesentry-tls` Secret). Using the
@@ -79,7 +79,7 @@ Using External Secrets, Sealed Secrets or your cloud's key vault? Make the same 
 from there instead.
 
 Then the worker's own key, which encrypts the certificates that sign in to your clients. It's a Secret of its
-own because only the worker's container is given it ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)):
+own because only the worker's container is given it ([The worker's own keys](../keys.md#the-workers-own-keys)):
 
 ```bash
 kubectl -n officesentry create secret generic officesentry-tenant-keys \
@@ -136,11 +136,11 @@ kubectl -n officesentry exec deploy/officesentry -c web -- python -m officesentr
 | The worker's log | `kubectl -n officesentry logs deploy/officesentry -c worker` |
 
 The worker backs up by itself every night at 03:30 into `/data/backups`, on the same volume, and keeps the last 7
-([Backups](../../DEPLOY.md#backups)). Keep copies off it too: volume snapshots (your cloud's, or Velero), or copy
+([Backups](../backups.md)). Keep copies off it too: volume snapshots (your cloud's, or Velero), or copy
 the newest file out with `kubectl cp` from a scheduled job of your own.
 
 <!-- since 2.9.0 -->
-To have it [sign them](../../DEPLOY.md#signed-backups), add a signing key to the worker's own Secret, which the
+To have it [sign them](../backups.md#signed-backups), add a signing key to the worker's own Secret, which the
 portal is never given, then restart the pod:
 
 ```bash
@@ -149,7 +149,7 @@ kubectl -n officesentry patch secret officesentry-tenant-keys \
 kubectl -n officesentry rollout restart deploy/officesentry
 ```
 
-[Cloud copies](../../DEPLOY.md#cloud-copies) need that key. To have the worker test them each week, make a key with
+[Cloud copies](../backups.md#cloud-copies) need that key. To have the worker test them each week, make a key with
 `age-keygen` and add its `AGE-SECRET-KEY-1...` line to the same Secret as `OFFICESENTRY_BACKUP_OPENING_KEY`.
 
 Before 2.9.0 these files had a CronJob for a nightly backup. The worker's own replaces it:
@@ -172,7 +172,7 @@ before the worker starts. The portal is down until then: seconds for a small dat
 
 ## Restoring a backup
 
-An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../../DEPLOY.md#restoring-a-backup)). When the portal won't start: <!-- since 2.9.0 -->
+An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../restoring.md)). When the portal won't start: <!-- since 2.9.0 -->
 
 1. Stop Office Sentry:
 
@@ -189,7 +189,7 @@ An Administrator can restore a copy on *Settings → Backups* ([Restoring a back
    kubectl -n officesentry cp ./officesentry-20261005-033000.db.gz officesentry-maintenance:/data/restore.db.gz
    ```
 
-3. Restore it ([Restoring a backup](../../DEPLOY.md#restoring-a-backup) explains what it checks and keeps):
+3. Restore it ([Restoring a backup](../restoring.md) explains what it checks and keeps):
 
    ```bash
    kubectl -n officesentry exec officesentry-maintenance -- python -m officesentry restore /data/restore.db.gz
@@ -213,7 +213,7 @@ start, and its log says which key it needs.
 Put a new encryption key in front of the old one in the Secret (`new,old`), restart the pod
 (`kubectl -n officesentry rollout restart deploy/officesentry`), run
 `... -c web -- python -m officesentry rotate-keys`, then remove the old key from the Secret and restart again.
-Save the new value in your password manager ([Rotating keys](../../DEPLOY.md#rotating-keys)).
+Save the new value in your password manager ([Rotating keys](../keys.md#rotating-keys)).
 
 For the worker's own key, put the new one first in `officesentry-tenant-keys` the same way, restart the pod, wait
 until `... -c worker -- python -m officesentry tenant-keys` says everything is sealed to the new key, then remove

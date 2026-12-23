@@ -97,16 +97,16 @@ certificate with **Force SSL**. Leave `OFFICESENTRY_TRUSTED_PROXIES` at 1. Sign 
 
 The keys are generated into the `officesentry_officesentry-keys` volume on first start. Save a copy in your
 password manager: **Console** on `officesentry-web-1`, then `cat /keys/secrets.json`
-([Where the keys are](../../DEPLOY.md#where-the-keys-are)). To keep them in Portainer instead, set
+([Where the keys are](../keys.md)). To keep them in Portainer instead, set
 `OFFICESENTRY_SECRET_KEY` and `OFFICESENTRY_ENCRYPTION_KEYS` before the first deploy
 ([Keys from a secret store](README.md#keys-from-a-secret-store)).
 
 The worker has a key file of its own. Save it too: **Console** on `officesentry-worker-1`, then
-`cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+`cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../keys.md#the-workers-own-keys)).
 
 The worker backs up by itself every night at 03:30 and keeps the last 7 (`OFFICESENTRY_BACKUP_CRON` and
 `OFFICESENTRY_BACKUP_KEEP`, set as the settings above, change when and how many; see
-[Backups](../../DEPLOY.md#backups)).
+[Backups](../backups.md)).
 
 Copies go to the `backups` folder in the data volume (on the host,
 `/var/lib/docker/volumes/officesentry_officesentry-data/_data/backups`). Include that folder in whatever
@@ -123,7 +123,7 @@ docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officese
   python -m officesentry restore /data/backups/<file>.db.gz
 ```
 
-and **Start** them again ([Restoring a backup](../../DEPLOY.md#restoring-a-backup) explains what it does).
+and **Start** them again ([Restoring a backup](../restoring.md) explains what it does).
 
 A backup from another install also needs the `tenant-keys.json` saved with it, in the
 `officesentry_officesentry-tenant-keys` volume, before the worker starts.
@@ -134,7 +134,7 @@ Read the release notes first ([releases](https://github.com/JackD99/OfficeSentry
 **Action required**, **New Microsoft permissions** and **Database upgrade**. Then open the stack, change
 `OFFICESENTRY_VERSION`, and press **Update the stack** with **Re-pull image and redeploy** on. The portal
 upgrades the database before the worker starts again. Going back needs the database from before the upgrade
-([Rolling back an update](../../DEPLOY.md#rolling-back-an-update)).
+([Rolling back an update](../updating.md#rolling-back-an-update)).
 
 ## If it doesn't start
 

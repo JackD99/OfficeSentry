@@ -89,7 +89,7 @@ SECTIONS = [
                 "v2/DEPLOY.md",
                 "install",
                 "Running it on your own server",
-                blurb="Docker on a Linux server: HTTPS, backups, off-site copies, updates and Windows.",
+                blurb="Docker on a Linux server: HTTPS, monitoring, sign-in protection, how long data is kept, and Windows.",
             ),
             Doc(
                 "v2/docs/onboarding-a-client.md",
@@ -140,6 +140,36 @@ SECTIONS = [
                 "v2/docs/offboarding-a-client.md",
                 "offboarding",
                 blurb="Put a client on hold, hide it, or delete it and everything stored about it.",
+            ),
+        ],
+    ),
+    (
+        "Run your server",
+        [
+            Doc(
+                "v2/docs/updating.md",
+                "updating",
+                blurb="With the Update button or by hand, new permissions, and going back to the version you had.",
+            ),
+            Doc(
+                "v2/docs/backups.md",
+                "backups",
+                blurb="What happens every night, keeping a copy somewhere else, and checking that it restores.",
+            ),
+            Doc(
+                "v2/docs/restoring.md",
+                "restoring",
+                blurb="On the same server, on a new one, or from an off-site copy when the server is lost.",
+            ),
+            Doc(
+                "v2/docs/keys.md",
+                "keys",
+                blurb="What to save in your password manager, lost keys, and changing them if they leak.",
+            ),
+            Doc(
+                "v2/docs/server-size.md",
+                "server-size",
+                blurb="How much disk to plan for, and how fast pages are with 25, 100 and 250 clients.",
             ),
         ],
     ),

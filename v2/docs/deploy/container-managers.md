@@ -28,7 +28,7 @@ screens, so they run the same one-file stack as [Portainer](portainer.md):
   or by running `python -m officesentry setup-link` in it. Then carry on from step 6 of
   [First start](../../DEPLOY.md#first-start).
 - **Backups.** The worker makes one by itself every night and keeps the last 7
-  ([Backups](../../DEPLOY.md#backups)), so there's nothing to schedule. Save
+  ([Backups](../backups.md)), so there's nothing to schedule. Save
   `/keys/secrets.json` (`cat` it in the `web` container) in your password manager.
   Save `/tenant-keys/tenant-keys.json` (`cat` it in the `worker` container) with it.
 - **Updating:** read the [release notes](https://github.com/JackD99/OfficeSentry/releases), change

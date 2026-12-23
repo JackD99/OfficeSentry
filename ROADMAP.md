@@ -71,7 +71,7 @@ No new features. It makes Office Sentry dependable enough to stay on.
   crashed, and most pages opened in about two seconds. The slowest ones, mostly for very large
   clients, are being made faster in 2.9. This release repeats the test with every report added
   since. The results, and the server each size needs, will be in the
-  [install guide](v2/DEPLOY.md#how-fast).
+  [install guide](v2/docs/server-size.md#how-fast).
 - **Reporting fixes.** Partly collected data says so on every review, PDF and spreadsheet, and
   comparing evidence with an earlier day uses that day's accepted risks and licences.
 - **Better recovery** of findings and emails after a crash, and restore checks that notice missing

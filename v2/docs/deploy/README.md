@@ -43,11 +43,11 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
 - **The keys kept apart from the data.** The key that decrypts the stored passwords and secrets is
   either generated into `secrets.json` in a second volume, `/keys` (the default), or given to both containers as
   two environment variables from a secret store (below). Either way, save a copy somewhere safe, apart from
-  the backups ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
+  the backups ([Where the keys are](../keys.md)).
 - **A key only the worker has.** The certificates that sign in to your clients are encrypted to the worker's
   own key: `tenant-keys.json` in a third volume, `/tenant-keys`, or `OFFICESENTRY_TENANT_KEYS` from a secret
   store. Give neither to the portal, and save a copy
-  ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+  ([The worker's own keys](../keys.md#the-workers-own-keys)).
 - **HTTPS in front.** Sign-in cookies only work over HTTPS. Put a reverse proxy, ingress or tunnel in front of
   port 8000, and set `OFFICESENTRY_TRUSTED_PROXIES` to the number of proxies in front (usually 1), so sign-in
   limits and the activity log see each person's real address
@@ -57,7 +57,7 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
   by user ID 10001 (`chown 10001 <folder>`), or the portal stops at start with
   `PermissionError: [Errno 1] Operation not permitted: '/data'`.
 - **Size.** At least 2 CPUs and 4 GB of memory for the two together, and disk by the number of clients
-  ([How much disk](../../DEPLOY.md#how-much-disk)). The image is published for amd64 (Intel and AMD) and
+  ([How much disk](../server-size.md)). The image is published for amd64 (Intel and AMD) and
   arm64 (such as Ampere, AWS Graviton and Raspberry Pi 4 or 5).
 - **Network.** The server makes outbound HTTPS calls to Microsoft (sign-in, Graph, Exchange Online and each
   client's SharePoint), to `ghcr.io` for updates, and once a day to `api.github.com` for the list of releases
@@ -68,7 +68,7 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
 - **Updating.** Each guide says how: change the release and redeploy. *Settings → Updates* lists every new
   release and what it asks of you. Its **Update button** needs the updater container that the release's
   `docker-compose.yml` adds, run by Docker Compose from a folder on the server
-  ([The Update button](../../DEPLOY.md#the-update-button)), so it works on a plain Docker server and the cloud
+  ([The Update button](../updating.md#the-update-button)), so it works on a plain Docker server and the cloud
   guides built on one (Azure, AWS, other clouds), not under Portainer, another container manager, a NAS or
   Kubernetes.
 - **Health checks.** `/health` answers 200 while the portal runs: use it for a platform's liveness and
@@ -103,7 +103,7 @@ Set both, on both containers, before the first start, and keep a copy in your pa
 the encryption key a backup can't be read. When both are set, no `secrets.json` is written. To change the
 encryption key later, put the new key first (`new,old`), restart, run `python -m officesentry rotate-keys`
 in the portal's container, then remove the old key and restart again
-([Rotating keys](../../DEPLOY.md#rotating-keys)). An install that already has a `secrets.json` keeps using it
+([Rotating keys](../keys.md#rotating-keys)). An install that already has a `secrets.json` keeps using it
 until both variables are set; to move, copy the two values out of it.
 
 The worker's own key can come from the secret store as well: set `OFFICESENTRY_TENANT_KEYS` on the worker's
@@ -133,7 +133,7 @@ and [Kubernetes](kubernetes.md) has its own steps.
   ([Azure](azure.md), [AWS](aws.md), [Google Cloud](other-clouds.md#google-cloud)) or its Kubernetes service
   with block storage ([Kubernetes](kubernetes.md)).
 - **More than one copy.** Two workers would collect everything twice and two portals can't share the database
-  across machines. One server copes with hundreds of clients ([How fast](../../DEPLOY.md#how-fast)).
+  across machines. One server copes with hundreds of clients ([How fast](../server-size.md#how-fast)).
 - **Docker Swarm stacks.** Swarm ignores the order the two containers start in (the portal upgrades the
   database before the worker starts) and places them on any node unless pinned. Run the stack on a standalone
   Docker host instead.
