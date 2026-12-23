@@ -9,28 +9,9 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.8.1] - 2026-12-23
+## [2.9.0] - Unreleased
 
-A fix for restoring a backup on the command line.
-
-### Action required
-
-None. `docker-compose.yml`, the `Caddyfile` and `deploy/jobs.sh` are the same as 2.8.0's, so the *Update* button can
-install it. Updating from 2.7.0 or earlier? Follow [2.8.0's *Action required*](#280---2026-12-23) instead.
-
-### New Microsoft permissions
-
-None since 2.8.0.
-
-### Database upgrade
-
-None since 2.8.0.
-
-### Fixed
-
-- `restore` on the command line now carries client numbers and activity history keys over from the database it
-  replaces, so clients added after a restore always get new ones.
-- A client whose first collection ran during the daily clean-up could lose the first events of its activity history.
+In progress. What changed is listed here when 2.9.0 is released.
 
 ## [2.8.0] - 2026-12-23
 
@@ -2580,7 +2561,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.8.1]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.8.1
+[2.9.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...HEAD
 [2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
