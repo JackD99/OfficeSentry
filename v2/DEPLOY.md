@@ -538,7 +538,11 @@ app, from anywhere. Only the background worker needs it. So from 2.8.0 it's
 encrypted to a key only the worker has, in a second file,
 `tenant-keys.json`, in a volume only the worker is given
 (`officesentry-tenant-keys`, `/tenant-keys`). Someone who breaks into the
-portal, the part that faces the internet, gets no certificate key from it.
+portal, the part that faces the internet, gets none of these keys from it.
+
+The staff sign-in app and the mail app have certificates of their own. Their
+keys stay under `secrets.json`, because the portal uses them: to sign staff in,
+and to send mail.
 
 The worker makes the file the first time it starts on 2.8.0 and encrypts the
 keys you already have. There's nothing to set up beyond using the release's

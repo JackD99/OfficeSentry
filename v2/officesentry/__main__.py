@@ -253,17 +253,18 @@ def cmd_rotate_keys(args, cfg):
                 cfg.secrets_path,
                 json.dumps({"secret_key": fresh["secret_key"], "encryption_keys": fresh["encryption_keys"]}),
             )
-            _rotate_tenant_keys(conn, Vault(fresh["encryption_keys"]), cfg, new=True)
             conn.execute("DELETE FROM sessions")
             audit(conn, "cli", "keys_rotated", detail=f"{plural(count, 'value')} re-encrypted")
             print(
                 f"New keys written to {cfg.secrets_path} and {plural(count, 'value')} re-encrypted. "
                 "Restart the web and worker processes; everyone will need to sign in again."
             )
+            # Last, so that if it can't, what did change is done, recorded and said.
+            _rotate_tenant_keys(conn, Vault(fresh["encryption_keys"]), cfg, new=True)
             return
-        _rotate_tenant_keys(conn, Vault(keys), cfg, new=False)
         audit(conn, "cli", "keys_reencrypted", detail=plural(count, "value"))
         print(f"Re-encrypted {plural(count, 'value')}. Old keys can now be removed from the configuration.")
+        _rotate_tenant_keys(conn, Vault(keys), cfg, new=False)
 
 
 def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:

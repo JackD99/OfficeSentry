@@ -67,6 +67,8 @@ def _identity(found: os.stat_result) -> tuple[int, int]:
 
 
 def same(path: Path, made: tuple[int, int]) -> None:
-    """OSError unless ``path`` is still the file ``create`` made."""
-    if _identity(os.lstat(path)) != made:
+    """OSError unless ``path`` is still the file ``create`` made. A link never is, even with the same number: the
+    number of a file that's deleted goes to the next one made."""
+    found = os.lstat(path)
+    if not stat.S_ISREG(found.st_mode) or _identity(found) != made:
         raise OSError(errno.EINVAL, "something else was put in its place", str(path))

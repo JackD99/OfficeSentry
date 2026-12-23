@@ -591,7 +591,11 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
     _load_modules()
     now = now or datetime.now(UTC)
     if vault.tenant_keys:
-        tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
+        try:
+            tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
+        except Exception:  # the key file gone, say: collections go on with the keys already read
+            log.exception("Couldn't check the certificate keys; trying again in a minute")
+            _rollback(conn)
     queued = schedule_tick(conn, cfg, now)
     if queued:
         log.info("Queued %s", plural(queued, "scheduled run"))

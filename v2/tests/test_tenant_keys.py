@@ -151,6 +151,40 @@ def test_one_value_nothing_opens_doesnt_stop_the_worker(db, vault, worker_cfg, c
     assert tenant_keys.counts(db)["with_portal"] == 2 and f"App connection {bad}" in caplog.text
 
 
+def test_a_key_nothing_opens_is_reported_once(db, vault, worker_cfg, connection_id, caplog):
+    db.execute("UPDATE app_connections SET key_enc = 'damaged' WHERE id = ?", (connection_id,))
+    worker = _start(db, worker_cfg)
+    tenant_keys.seal_everything(db, worker)
+    assert caplog.text.count(f"App connection {connection_id}: Its certificate key can't be opened") == 1
+    db.execute("UPDATE app_connections SET key_enc = 'damaged again' WHERE id = ?", (connection_id,))
+    tenant_keys.seal_everything(db, worker)
+    assert caplog.text.count(f"App connection {connection_id}: Its certificate key can't be opened") == 2
+
+
+@pytest.mark.parametrize("problem", ["gone", "damaged", "locked"])
+def test_a_problem_with_the_key_file_never_stops_scheduled_work(
+    app, db, worker_cfg, connection_id, monkeypatch, caplog, problem
+):
+    worker = _start(db, worker_cfg)
+    pem = _pem(worker, db, connection_id)
+    if problem == "gone":
+        worker_cfg.tenant_keys_file.unlink()
+    elif problem == "damaged":
+        worker_cfg.tenant_keys_file.write_text("{", encoding="utf-8")
+    else:
+
+        def locked(*_):
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(tenant_keys, "reseal", locked)
+    ran = []
+    monkeypatch.setattr("officesentry.worker.schedule_tick", lambda *a: ran.append("collections") or 0)
+    monkeypatch.setattr("officesentry.schedule.run_periodic", lambda *a: ran.append("emails"))
+    housekeeping(app, db, worker, worker_cfg)
+    assert ran == ["collections", "emails"] and "Couldn't check the certificate keys" in caplog.text
+    assert _pem(worker, db, connection_id) == pem and not db.in_transaction  # and it can still sign in
+
+
 def test_the_portal_makes_certificates_it_cant_open(client, db, vault, worker_cfg, connection_id):
     worker = _start(db, worker_cfg)
     make_user(db, "admin")
@@ -317,6 +351,16 @@ def test_rotating_in_the_worker_changes_both_keys_and_a_running_worker_follows(
     new_vault = Vault(json.loads(worker_cfg.secrets_path.read_text(encoding="utf-8"))["encryption_keys"])
     stored = db.execute("SELECT value FROM settings WHERE key = 'smtp_password_enc'").fetchone()[0]
     assert new_vault.decrypt(stored) == "pw"
+
+
+def test_a_rotation_whose_worker_step_fails_still_records_the_rest(db, worker_cfg, connection_id, capsys):
+    _with_secrets_file(worker_cfg)
+    _start(db, worker_cfg)
+    worker_cfg.tenant_keys_file.write_text("{", encoding="utf-8")
+    with pytest.raises(SystemExit, match="certificate key file"):
+        cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
+    assert "New keys written to" in capsys.readouterr().out
+    assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'keys_rotated'").fetchone()[0] == 1
 
 
 def test_rotating_never_seals_to_the_published_key(db, worker_cfg, connection_id):

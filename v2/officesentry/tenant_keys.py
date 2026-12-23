@@ -131,6 +131,7 @@ class TenantKeys:
 
     def __init__(self, keys: list[str] | None = None, path: Path | None = None):
         self.path = path
+        self.reported = set()  # the stored values already logged as ones nothing here opens
         self._stamp = None
         if path is None:
             self._use(_parse(keys or [], "OFFICESENTRY_TENANT_KEYS"))
@@ -345,11 +346,12 @@ def _reseal(conn, vault, keys: TenantKeys) -> int:
             continue
         try:
             plaintext = private_key(vault, c, replacement=column == "next_key_enc")
-        except TenantKeyError as exc:
-            log.error("App connection %s: %s", c["id"], exc)
-            continue
-        except InvalidToken:  # one bad value mustn't stop the worker, or keep the others from being sealed
-            log.error("App connection %s: its certificate key can't be opened with secrets.json", c["id"])
+        except (TenantKeyError, InvalidToken) as exc:
+            # One bad value mustn't stop the worker, or keep the others from being sealed. Said once, not every pass.
+            if value not in keys.reported:
+                keys.reported.add(value)
+                why = str(exc) or "Its certificate key can't be opened with secrets.json."
+                log.error("App connection %s: %s", c["id"], why)
             continue
         sealed = keys.seal(plaintext, _bound_to(c["id"], c[certificate]))
         # Only if it's still what was read: an admin may have switched or cancelled meanwhile.

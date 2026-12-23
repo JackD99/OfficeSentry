@@ -77,6 +77,15 @@ def test_a_backup_never_copies_a_file_put_in_its_place(db, cfg, key, monkeypatch
     _nowhere(folder)
 
 
+def test_a_link_with_the_old_files_number_isnt_the_same_file(tmp_path, key):
+    path = tmp_path / "copy"
+    made = plainfile.create(path)
+    plainfile.same(path, made)
+    _link(path, key)
+    with pytest.raises(OSError):
+        plainfile.same(path, plainfile._identity(path.lstat()))
+
+
 def test_the_workers_log_never_writes_through_a_link(cfg, key):
     log = logs.log_file(cfg.data_dir, "worker")
     _link(log, key)
