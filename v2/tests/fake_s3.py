@@ -125,8 +125,11 @@ class Storage:
         found = [(k, v) for k in sorted(self.objects) if k.startswith(query["prefix"]) for v in self.objects[k]]
         start = 0
         if "key-marker" in query:
-            after = (query["key-marker"], query["version-id-marker"])
-            start = [(k, v["id"]) for k, v in found].index(after) + 1
+            after, version = query["key-marker"], query.get("version-id-marker")
+            if version:
+                start = [(k, v["id"]) for k, v in found].index((after, version)) + 1
+            else:
+                start = sum(k <= after for k, _ in found)
         page, more = found[start : start + 100], len(found) > start + 100
         rows = "".join(
             f"<{'Version' if v['data'] is not None else 'DeleteMarker'}><Key>{k}</Key><VersionId>{v['id']}</VersionId>"

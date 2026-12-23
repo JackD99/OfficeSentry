@@ -303,11 +303,11 @@ class Bucket:
             raise StorageError(f"The download stopped part way: {type(exc).__name__}. Try again.") from exc
         return hashed.hexdigest()
 
-    def versions(self, prefix: str, pages: int = MOST_PAGES) -> Iterator[Version]:
+    def versions(self, prefix: str, pages: int = MOST_PAGES, after: str = "") -> Iterator[Version]:
         """Every version of every file under ``prefix``, hidden ones too, newest first for each name. It's read as
         it's used, since anyone with the storage key can make the list long. One that has no end, or is longer than
-        ``pages`` answers, is an error (``TooMany``)."""
-        marks = {}
+        ``pages`` answers, is an error (``TooMany``). With ``after``, only names that come after it."""
+        marks = {"key-marker": after} if after else {}
         for _ in range(pages):
             root = _parse(self._send("GET", "", {"versions": "", "prefix": prefix, **marks}).body)
             for e in root:

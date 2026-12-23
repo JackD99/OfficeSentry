@@ -13,7 +13,17 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import backup_copies, backups, cloud_backups, nightly_backup, restoring, schedule, system_health, tasks
+from .. import (
+    backup_copies,
+    backups,
+    cloud_backups,
+    cloud_log,
+    nightly_backup,
+    restoring,
+    schedule,
+    system_health,
+    tasks,
+)
 from ..db import audit, transaction
 from ..text import plural
 from .access import needs
@@ -115,6 +125,9 @@ def index():
         note=_sheet(storage, key=False) if storage else None,
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
+        log_wanted=storage is not None and cloud_log.wanted(g.db),
+        log_copied=(cloud or {}).get("log") or {},
+        log_locked=cloud_log.LOCKED.days,
         others=told.get("others") or [],
         safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
         restore_failed=_failed_lately(cfg, now),
@@ -360,6 +373,32 @@ def cloud_off():
             g.db, g.user["username"], "backup_cloud_disconnected", detail=f"{stored['bucket']} at {stored['endpoint']}"
         )
     flash("Cloud backups are off. The copies already there stay until you delete them at your provider.", "success")
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/log")
+@needs("system.manage", kind="admin")
+@confirm_first("copy the activity log to the cloud storage")
+def cloud_log_on():
+    return _switch_log(True, "On. The worker sends the first entries in a minute or two.")
+
+
+@bp.post("/backups/cloud/log/off")
+@needs("system.manage", kind="admin")
+@confirm_first("turn off the copy of the activity log")
+def cloud_log_off():
+    return _switch_log(False, "Off, once this change has gone too. The copy already there stays until it's a year old.")
+
+
+def _switch_log(on: bool, said: str):
+    if g.public_demo or (stored := cloud_backups.destination(g.db)) is None:
+        abort(404)
+    with transaction(g.db):
+        if cloud_log.wanted(g.db) != on:
+            cloud_log.switch(g.db, on)
+            where = f"{stored['bucket']} at {stored['endpoint']}"
+            audit(g.db, g.user["username"], "backup_cloud_log_on" if on else "backup_cloud_log_off", detail=where)
+    flash(said, "success")
     return redirect(url_for("backups.index"))
 
 

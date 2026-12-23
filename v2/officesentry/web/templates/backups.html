@@ -146,6 +146,30 @@
     <div class="form-actions"><button type="button" class="sm" data-copy="#recovery-note" data-copied="Copied">Copy</button></div></details>{% endif %}
   {% if current_user.role == 'admin' and not public_demo %}<div class="form-actions"><a class="btn sm" href="{{ url_for('backups.recovery_key') }}">Make a new one</a></div>{% endif %}
 </section>
+<section class="card" id="activity-log">
+  <div class="card-head"><h2>Copy of the activity log</h2>{% if log_wanted and log_copied.fails %}<span class="pill bad">Not working</span>{% elif log_wanted %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+  {% if log_wanted %}
+  <p class="muted small">New entries go to {{ provider }} every minute, so somebody who takes over this server can't take back what has gone.</p>
+  <dl class="kv"><dt>Last sent</dt><dd>{% if log_copied.sent_at %}{{ log_copied.sent_at|ago }}{% elif waits and not cloud.reader %}From {{ waits|when }}{% else %}Nothing yet{% endif %}</dd></dl>
+  {% if log_copied.fails %}<p class="small"><span class="pill bad">Last try failed</span> {{ log_copied.error }} It's tried again every hour, and nothing is lost meanwhile.</p>{% endif %}
+  {% else %}
+  <p class="muted small">Send every entry of the activity log to {{ provider }} within a minute, so somebody who takes over this server can't take back what has gone.</p>
+  {% endif %}
+  {% if current_user.role == 'admin' and not public_demo %}
+  {% if log_wanted %}<details class="backup-schedule"><summary>Turn it off</summary>
+    <form method="post" action="{{ url_for('backups.cloud_log_off') }}">{{ csrf() }}<p class="small">Every Administrator is told. What's there stays until it's a year old.</p>
+      <div class="form-actions"><button class="danger">Turn off</button></div></form></details>
+  {% else %}<details class="backup-schedule"><summary>Turn it on</summary>
+    <form method="post" action="{{ url_for('backups.cloud_log_on') }}">{{ csrf() }}
+      <ul class="small">
+        <li>What goes: the time, person, action, client, address and detail of each entry. Anything that looks like a password or a key is taken out.</li>
+        <li>Only your recovery key opens it. {{ provider }} can't, and neither can this server.</li>
+        <li>{% if cloud and cloud.check and cloud.check.protected %}Nobody can delete a file for {{ log_locked }} days. After that, somebody in control of this server could.{% else %}This bucket doesn't lock files, so somebody in control of this server could delete the copy.{% endif %}</li>
+        <li>Files are deleted after a year. Until then they keep the names of people and clients you delete here.</li>
+      </ul>
+      <div class="form-actions"><button class="primary">Turn on</button></div></form></details>{% endif %}
+  {% endif %}
+</section>
 {% elif current_user.role == 'admin' and not public_demo %}
 <section class="card">
   <h2>Cloud storage</h2>

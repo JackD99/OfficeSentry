@@ -656,6 +656,7 @@ JOB_MODULES = (
     "officesentry.auditlog.jobs",
     "officesentry.defender_jobs",
     "officesentry.nightly_backup",
+    "officesentry.cloud_log",
 )
 TASK_MODULES = (
     "officesentry.delivery",
@@ -666,6 +667,7 @@ TASK_MODULES = (
     "officesentry.auditlog.addon",
     "officesentry.defender_app",
     "officesentry.nightly_backup",
+    "officesentry.cloud_log",
     "officesentry.prospects",
     "officesentry.signin_checks",
     "officesentry.restoring",

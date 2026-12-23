@@ -453,6 +453,21 @@ def _strangers(cloud: dict) -> tuple[int, str, str] | None:
     )
 
 
+def _log_not_copied(cloud: dict) -> tuple[int, str, str] | None:
+    """The copy of the activity log in cloud storage (``cloud_log.py``), when it has stopped working."""
+    copied = cloud.get("log") or {}
+    fails = copied.get("fails") or 0
+    going = copied.get("on") or copied.get("ending") is not None
+    if not cloud.get("for") or not going or type(fails) is not int or fails < cloud_backups.FAILS_TOLD:
+        return None
+    return (
+        2,
+        "The activity log isn't being copied to the cloud",
+        f"The last {fails} tries didn't work. {str(copied.get('error') or '').rstrip('.')}. New entries wait on this "
+        "server, and it's tried again every hour. Check the storage on Settings > Backups.",
+    )
+
+
 def _cloud_copies(conn, cfg, cloud: dict, now) -> dict:
     """The copies in cloud storage as backup jobs."""
     since = parse_ts(cloud.get("since"))
@@ -496,7 +511,7 @@ def check_backup(conn, cfg, now) -> Check:
     if found and (found["copies"] or found.get("last") or found.get("lost")):
         jobs["local"], trouble = _worker_copies(found, now)
         jobs |= _cloud_copies(conn, cfg, found.get("cloud") or {}, now)
-        trouble = _strangers(found.get("cloud") or {}) or trouble
+        trouble = _strangers(found.get("cloud") or {}) or trouble or _log_not_copied(found.get("cloud") or {})
     elif trusts_files and "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
         # Backups made before the status file existed, into the default folder.
         made = datetime.fromtimestamp(newest.stat().st_mtime, UTC).strftime(ISO)

@@ -23,6 +23,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   and today both have.) What was found out about our own Microsoft app is kept from both, and explained only where both
   say so. A download limit is the lower of the two.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
+* The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
+  worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
 
 ``losses`` says what a restore takes away, for the page that asks. ``regained`` compares who can see and do what,
@@ -36,7 +38,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backup_copies, client_settings, download_limits, own_app, phone_numbers, retention, share_links, sso
+from . import (
+    backup_copies,
+    client_settings,
+    cloud_log,
+    download_limits,
+    own_app,
+    phone_numbers,
+    retention,
+    share_links,
+    sso,
+)
 from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
@@ -523,6 +535,7 @@ def _settings(conn, asked: Asked) -> None:
         _replace(conn, "backup_destinations", "1")
     else:
         _no_looser(conn, asked.why)
+        _log_copy_stays_on(conn)
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
@@ -552,6 +565,16 @@ def _no_looser(conn, why: str) -> None:
         was, now = both(key)
         if was == "1" and now != "1":
             _store(conn, key, "0")
+
+
+def _log_copy_stays_on(conn) -> None:
+    """The activity log goes on being copied to the storage if the backup or today says so, unless the backup has no
+    storage: storage connected later is asked about on its own."""
+    on = any(cloud_log.wanted(conn, f"{db}.settings") for db in ("main", "today"))
+    storage = conn.execute("SELECT 1 FROM main.backup_destinations").fetchone() is not None
+    conn.execute("DELETE FROM main.settings WHERE key = ?", (cloud_log.SETTING,))
+    if on and storage:
+        _store(conn, cloud_log.SETTING, "1")
 
 
 def _assistants(conn, asked: Asked) -> None:

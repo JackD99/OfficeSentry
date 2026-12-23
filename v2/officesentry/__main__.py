@@ -609,6 +609,20 @@ def cmd_cloud_restore(args, cfg):
     print("Start the portal and the worker: docker compose up -d")
 
 
+def cmd_cloud_log(args, cfg):
+    """Save the copy of the activity log in cloud storage as a CSV file, and say what's missing from it."""
+    from pathlib import Path
+
+    from . import cloud_log_reader, cloud_restore
+
+    try:
+        cloud_log_reader.run(cfg, Path(args.file), input, getpass.getpass, print)
+    except cloud_restore.Stop as exc:
+        sys.exit(f"Not saved: {exc}")
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nNot saved.")
+
+
 def cmd_cloud_send_now(args, cfg):
     """Send cloud copies without waiting a day after the storage or the recovery key changed."""
     from datetime import UTC, datetime
@@ -1089,6 +1103,13 @@ def main(argv=None):
     )
     cloud.add_argument("--force", action="store_true", help="restore even if the worker seems to be running")
     cloud.set_defaults(func=cmd_cloud_restore)
+
+    cloud_log = sub.add_parser(
+        "cloud-log",
+        help="save the copy of the activity log in cloud storage as CSV; asks for the storage and recovery keys",
+    )
+    cloud_log.add_argument("file", nargs="?", default="activity-log.csv", help="the file to make (activity-log.csv)")
+    cloud_log.set_defaults(func=cmd_cloud_log)
 
     now = sub.add_parser(
         "cloud-send-now", help="send cloud copies without waiting a day after the storage or recovery key changed"

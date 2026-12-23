@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, defender_app, logs, system_health, tenant_keys
+from . import __version__, defender_app, logs, secret_tokens, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -96,7 +96,8 @@ def _quoted_removed(m: re.Match) -> str:
 
 
 # (what it matches, what replaces it). Order matters: PEM blocks and tokens before the long-value sweep.
-PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
+Patterns = tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...]
+SECRETS: Patterns = (
     (re.compile(r"-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----", re.S), "[certificate or key removed]"),
     # A JWT, and the portal's own session cookie (whose middle part, a timestamp, is shorter).
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), "[token removed]"),
@@ -122,6 +123,8 @@ PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
         re.compile(r"(?i)([?&](?:token|code|state|sig|signature|key|secret|password|access_token)=)[^&\s]+"),
         r"\1[removed]",
     ),
+)
+WHO_AND_WHERE: Patterns = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email]"),
     (
         re.compile(
@@ -140,9 +143,18 @@ PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
         "[ip]",
     ),
     (re.compile(r"(?i)(C:\\Users\\|/home/|/Users/)[^\\/\s]+"), r"\1[user]"),
-    (re.compile(r"[A-Za-z0-9_\-+/=]{40,}"), "[long value removed]"),
 )
+LONG: Patterns = ((re.compile(r"[A-Za-z0-9_\-+/=]{40,}"), "[long value removed]"),)
+PATTERNS = (*SECRETS, *WHO_AND_WHERE, *LONG)
 GUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+
+
+def without_secrets(text: str) -> str:
+    """``text`` with anything that looks like a secret taken out, and who and where left in."""
+    text = secret_tokens.redact(text)
+    for pattern, replacement in (*SECRETS, *LONG):
+        text = pattern.sub(replacement, text)
+    return text
 
 
 class Redactor:
@@ -160,9 +172,7 @@ class Redactor:
     def __call__(self, text) -> str:
         if text is None:
             return ""
-        from .secret_tokens import redact
-
-        text = redact(str(text))
+        text = secret_tokens.redact(str(text))
         for pattern, replacement in PATTERNS:
             text = pattern.sub(replacement, text)
         if not self.keep_identifiers:

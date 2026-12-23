@@ -219,6 +219,7 @@ def save(conn, vault, fields: dict, secret: str | None, user: str, leaked: bool 
     return number
 
 
+LOG_ON = "cloud_backup.log"  # '1': the activity log is copied there too (``cloud_log.py``)
 WAS = "cloud_backup.was"  # where copies went before cloud backups were turned off, to go on in the same folder
 
 
@@ -236,6 +237,7 @@ def disconnect(conn) -> None:
     if (d := destination(conn)) is not None:
         backup_copies.store_setting(conn, WAS, json.dumps({k: d[k] for k in ("endpoint", "bucket", "folder")}))
         conn.execute("DELETE FROM backup_destinations")
+        conn.execute("DELETE FROM settings WHERE key = ?", (LOG_ON,))  # other storage is asked about again
 
 
 def _secret(d, vault) -> str:
@@ -458,27 +460,30 @@ def notice(conn, cfg, d) -> dict:
             fresh["strangers_seen"] = was["strangers_seen"]
         if d:
             fresh |= {"recovery": d["recovery_public"], "at": [d["endpoint"], d["bucket"], d["folder"]]}
+        copied = was.get("log") or {}
+        if d and copied.get("on"):  # the activity log's copy goes on there, from its start (``cloud_log.py``)
+            fresh["log"] = {"on": True, "since": copied["since"]}
         if d and was.get("at") == fresh["at"]:  # only the recovery key is new
             fresh |= {"changed": "key"} | {k: was[k] for k in ("copies", "check", "test", "last")}
-            fresh |= {k: was[k] for k in ("strangers",) if k in was}
+            fresh |= {k: was[k] for k in ("strangers", "log") if k in was}
             before = reader(was, now)
             # Put back to the one still in use, it goes on. That isn't the one somebody else may have.
             if not d["old_key_leaked"] or before == d["recovery_public"]:
                 fresh["reader"] = before
         found["cloud"] = fresh
-        _tell(conn, cfg, fresh, d)
+        _tell(conn, cfg, fresh, d, with_log=bool(copied.get("on")))
 
     return state(backup_copies.update(conn, cfg, change))
 
 
-def _tell(conn, cfg, cloud: dict, d) -> None:
+def _tell(conn, cfg, cloud: dict, d, with_log: bool) -> None:
     """Tell every Administrator, whatever the alert settings say. From the worker's own record, not the activity log:
     a change made in the database alone is told too, and says that nobody is down for it."""
     from . import portal_alerts  # it reaches this module through system_health
 
     where = f"the bucket {d['bucket']} at {d['endpoint']}" if d else ""
     if not d:
-        what = "Cloud backups were turned off"
+        what = "Cloud backups were turned off" + (", and the activity log copy with them" if with_log else "")
     elif cloud["changed"] == "key":
         what = f"The recovery key that opens cloud backups was changed ({d['recovery_public'][:12]}…)"
     elif cloud["changed"]:
@@ -489,10 +494,14 @@ def _tell(conn, cfg, cloud: dict, d) -> None:
     portal_alerts.tell(conn, "backups", "critical" if d else "high", what, _who(conn), f"cloud:{cloud['since']}", stop)
 
 
-def _who(conn) -> str:
+CHANGES = """(action LIKE 'backup\\_cloud\\_%' ESCAPE '\\' AND action NOT LIKE 'backup\\_cloud\\_log\\_%' ESCAPE '\\'
+ OR action IN ('backup_recovery_key_changed', 'backup_restored'))"""
+
+
+def _who(conn, changes: str = CHANGES) -> str:
+    """Who the activity log says did it, in words. ``changes`` is SQL for the entries it could be."""
     row = conn.execute(
-        "SELECT username, ip FROM audit_log WHERE ts >= ? AND (action LIKE 'backup\\_cloud\\_%' ESCAPE '\\'"
-        " OR action IN ('backup_recovery_key_changed', 'backup_restored')) ORDER BY id DESC LIMIT 1",
+        f"SELECT username, ip FROM audit_log WHERE ts >= ? AND {changes} ORDER BY id DESC LIMIT 1",
         (iso(datetime.now(UTC) - timedelta(minutes=15)),),
     ).fetchone()
     if row is None:

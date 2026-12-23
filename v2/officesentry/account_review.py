@@ -53,6 +53,8 @@ SETTINGS = {
     "backup_cloud_changed": ("Where backups go", "backups.index"),
     "backup_cloud_disconnected": ("Where backups go", "backups.index"),
     "backup_cloud_stopped": ("Where backups go", "backups.index"),
+    "backup_cloud_log_on": ("Copy of the activity log", "backups.index"),
+    "backup_cloud_log_off": ("Copy of the activity log", "backups.index"),
     "backup_recovery_key_changed": ("Recovery key for cloud backups", "backups.index"),
     "connection_created": ("App connections", "admin.connections"),
     "connection_client_id_set": ("App connections", "admin.connections"),

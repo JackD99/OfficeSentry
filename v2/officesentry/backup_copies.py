@@ -258,6 +258,8 @@ def _shown_cloud(cloud: dict) -> dict:
         | {"bytes": c["file"]["bytes"], "until": c["file"]["until"], "keys": bool(c["keys"])}
         for c in in_cloud(cloud)
     ]
+    log = cloud.get("log") or {}
+    log = {k: log.get(k) for k in ("on", "ending", "since", "sent_at", "tried_at", "fails", "error")} if log else None
     shown = (
         "for",
         "since",
@@ -272,7 +274,7 @@ def _shown_cloud(cloud: dict) -> dict:
         "stuck",
         "strangers",
     )
-    return {k: cloud.get(k) for k in shown} | {"copies": copies}
+    return {k: cloud.get(k) for k in shown} | {"copies": copies, "log": log}
 
 
 def current(conn, cfg) -> dict | None:
@@ -306,7 +308,7 @@ def _is_cloud(cloud) -> bool:
     """Whether the cloud part is shaped as ``_shown_cloud`` writes it: the portal can write this setting too."""
     try:
         return (
-            all(isinstance(cloud.get(k) or {}, dict) for k in ("check", "last", "test"))
+            all(isinstance(cloud.get(k) or {}, dict) for k in ("check", "last", "test", "log"))
             and all(isinstance(c["name"] + c["made_at"], str) and c["bytes"] >= 0 for c in cloud["copies"])
             and all(datetime.fromisoformat(cloud[k]).tzinfo for k in ("since", "wait_from"))
             and {"ready", "reader", "recovery"} <= cloud.keys()
