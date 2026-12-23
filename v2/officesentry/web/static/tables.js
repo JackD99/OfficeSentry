@@ -376,6 +376,7 @@
         init(main);
         capRows(main);
         if (window.officeSentryHead) window.officeSentryHead();
+        if (window.officeSentryCharts) window.officeSentryCharts(main);
         if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
         main.removeAttribute('aria-busy');
