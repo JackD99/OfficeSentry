@@ -6,12 +6,19 @@
  * Kept in this tab only (sessionStorage) and only for the page the link opened, so the bar never shows on a
  * page someone reached another way. Without storage or this script, the browser's Back button still works. */
 (function () {
-  var KEY = 'return';
+  var KEY = 'return', LABEL = 'return-label';  // where the trip started, and that page's name
   function read() {
     try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
   }
   function write(trip) {
     try { if (trip) sessionStorage.setItem(KEY, JSON.stringify(trip)); else sessionStorage.removeItem(KEY); } catch (e) { /* not kept */ }
+  }
+  function label(text) {
+    try {
+      if (text === undefined) return sessionStorage.getItem(LABEL) || '';
+      sessionStorage.setItem(LABEL, text);
+    } catch (e) { /* not kept */ }
+    return '';
   }
   function links(item) { return Array.prototype.slice.call(item.querySelectorAll('a[href]')); }
 
@@ -27,9 +34,9 @@
       search: window.location.search,
       item: item.id,
       link: links(item).indexOf(a),
-      top: item.getBoundingClientRect().top,
-      label: page.getAttribute('data-return')
+      top: item.getBoundingClientRect().top
     });
+    label(page.getAttribute('data-return'));
   });
 
   function arrive() {
@@ -40,8 +47,12 @@
     if (here === trip.to) {
       if (!bar) return;
       var back = bar.querySelector('a');
-      back.href = trip.from + trip.search + '#' + trip.item;
-      back.querySelector('span').textContent = 'Back to ' + trip.label;
+      var url = new URL(window.location.href);  // set in parts, so it's always a page of this site
+      url.pathname = trip.from;
+      url.search = trip.search;
+      url.hash = trip.item;
+      back.href = url.href;
+      back.querySelector('span').textContent = 'Back to ' + label();
       bar.hidden = false;
       return;
     }
