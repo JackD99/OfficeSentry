@@ -3,6 +3,8 @@ Findings with the limit turned down."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 import screenshots
 from playwright.sync_api import expect
@@ -75,4 +77,4 @@ def test_copy_says_how_many_of_the_rows_it_took(findings):
     button = findings.locator("button[data-copy-rows]").first
     total = _total(findings)
     button.click()
-    expect(button).to_have_text(f"Copied {LIMIT} of {total} rows")
+    expect(button).to_have_text(re.compile(rf"^Copied {LIMIT} of {total} rows, \d+ columns$"))

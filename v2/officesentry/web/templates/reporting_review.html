@@ -55,7 +55,7 @@
     <div class="sub"><span class="pill {{ STATE_PILLS[state] }}">{{ 'Published' if state == 'sent' and plan and plan.delivery == 'portal' else states[state] }}</span>
       {% if plan %}On “{{ plan.name }}”{% if nobody %} · nobody to email yet{% elif not emailed %} · approving publishes to the portal only{% endif %}{% else %}Not on a report plan{% endif %}
       {% if review and review.approved_by %} · approved by {{ review.approved_by }} {{ ts(review.approved_at) }}{% endif %}</div></div>
-  <div class="row-actions">
+  <div class="actions">
     <a class="btn" href="{{ url_for('reporting.queue', period=period) }}">&larr; All reviews</a>
     {% if can_open('reports.tenant_report', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('eye') }} See the report</a>{% endif %}
     {% if can_open('reports.tenant_report_pdf', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=tenant.id) }}">{{ icon('download') }} PDF</a>{% endif %}
