@@ -89,7 +89,7 @@ SECTIONS = [
                 "v2/DEPLOY.md",
                 "install",
                 "Running it on your own server",
-                blurb="Docker on a Linux server: HTTPS, monitoring, sign-in protection, how long data is kept, and Windows.",
+                blurb="Docker on a Linux server: HTTPS, monitoring, sign-in protection, data retention and Windows.",
             ),
             Doc(
                 "v2/docs/onboarding-a-client.md",
@@ -124,7 +124,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/client-portal.md",
                 "client-portal",
-                blurb="Choose the pages and reports your clients see, check it as they see it, and answer their replies.",
+                blurb="Choose what your clients see, check it as they see it, and answer their replies.",
             ),
             Doc(
                 "v2/docs/client-overrides.md",
