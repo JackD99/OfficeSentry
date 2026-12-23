@@ -195,7 +195,9 @@ def after_run(conn, alerting: alerts.Alerting | None, run_id: int, status: str) 
         found = changes(conn, run, kinds)
         if not found:
             return None
-        return alerts.deliver(conn, alerting, message(alerting.base_url, tenant, found), run_id, s)
+        post = message(alerting.base_url, tenant, found)
+        post.once = alerts.run_once(run_id)
+        return alerts.deliver(conn, alerting, post, run_id, s)
     except Exception:
         log.exception("Preparing an activity alert failed")
         return False

@@ -20,9 +20,12 @@ REAL_SMTP = smtplib.SMTP
 
 
 class FakeSMTP:
-    fail_with = None
+    fail_with = None  # raised when connecting: nothing was handed over
+    lost = False  # the server takes the email, and the connection drops before its answer
 
     def __init__(self, host, port, timeout=None, context=None):
+        if FakeSMTP.fail_with:
+            raise FakeSMTP.fail_with
         self.host = host
 
     def __enter__(self):
@@ -38,15 +41,15 @@ class FakeSMTP:
         SENT.append(("login", user, password))
 
     def send_message(self, msg, from_addr=None, to_addrs=None):
-        if FakeSMTP.fail_with:
-            raise FakeSMTP.fail_with
         SENT.append(("send", self.host, msg, to_addrs))
+        if FakeSMTP.lost:
+            raise mailer.smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
 
 
 @pytest.fixture(autouse=True)
 def fake_smtp(monkeypatch):
     SENT.clear()
-    FakeSMTP.fail_with = None
+    FakeSMTP.fail_with, FakeSMTP.lost = None, False
     monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
     monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", FakeSMTP)
 
@@ -1244,7 +1247,7 @@ def test_send_now_and_retry_wait_while_the_timer_is_sending(app, client, db, two
     period, _ = delivery.schedule_slot(s, cfg.timezone, datetime.now(UTC))
     tasks.enqueue(db, "send_schedule", key=delivery.send_key(s, period), tenant_id=alpha, payload={"schedule_id": sid})
     page = client.post(f"/schedules/{sid}/send", follow_redirects=True).get_data(as_text=True)
-    assert "being sent on its schedule right now" in page and sends() == []
+    assert "being sent right now" in page and sends() == []
     failed = delivery.record(
         db,
         kind="report",

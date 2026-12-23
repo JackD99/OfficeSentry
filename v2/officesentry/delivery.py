@@ -37,9 +37,9 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from . import alerts, grades, home, issued, mailer, numerals, schedule, store, tasks, tenant_groups, upcoming
+from . import alerts, grades, home, issued, mailer, numerals, once, schedule, store, tasks, tenant_groups, upcoming
 from .checks import RULES
-from .db import utcnow
+from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
 from .mailer import Email, MailError
@@ -1419,37 +1419,84 @@ def record(
     ).lastrowid
 
 
-def _attempt(conn, vault, build, kind: str) -> tuple[Email | None, str | None, str | None]:
-    """Build and send one email. Returns (email, transport, error shown to people or None). Writes nothing."""
-    email, transport = None, None
+@dataclass
+class Outcome:
+    """How one email went: what was built, how it was sent, and the error shown to people when it wasn't."""
+
+    email: Email | None = None
+    transport: str | None = None
+    error: str | None = None
+    # It may have arrived all the same (``mailer.Unconfirmed``), so it's never tried again by itself.
+    unconfirmed: bool = False
+
+
+def _attempt(conn, vault, build, kind: str, once_key: str | None = None, tenant_id: int | None = None) -> Outcome:
+    """Build and send one email. Records nothing but that it was handed over, under ``once_key``: the caller
+    settles that in the transaction that records the outcome (``_recorded``)."""
+    out = Outcome()
+    if once.state(conn, once_key) == once.STARTED:  # by a worker that stopped before it could say how it went
+        return Outcome(error=mailer.STOPPED, unconfirmed=True)
     try:
-        email = build().email
-        transport = mailer.send(conn, vault, email)
-        error = None
+        out.email = build().email
+        out.transport = mailer.send(conn, vault, out.email, once_key=once_key, tenant_id=tenant_id)
     except MailError as exc:
-        error = str(exc)
+        out.error, out.unconfirmed = str(exc), isinstance(exc, mailer.Unconfirmed)
     except Exception as exc:  # a report bug must not stop other emails
         log.exception("Building %s email failed", kind)
-        error = f"Couldn't build the email: {type(exc).__name__}: {exc}"
-    return email, transport, error
+        out.error = f"Couldn't build the email: {type(exc).__name__}: {exc}"
+    return out
 
 
-def _send(
-    conn, vault, build, *, kind: str, fallback_subject: str, trigger: str, user: str | None, **fields
+def _recorded(conn, step) -> None:
+    """Write down how an email went, in one transaction. In the background it waits for a busy database for as long
+    as it takes to get through: an email that went and isn't recorded can't be taken back."""
+
+    def write() -> None:
+        with store.atomic(conn):
+            step()
+
+    while_locked(conn, write, **({} if mailer.is_patient() else {"tries": 1}))
+
+
+def send_team(
+    conn,
+    vault,
+    email: Email,
+    once_key: str | None = None,
+    tenant_id: int | None = None,
+    also=None,
 ) -> str | None:
-    """Build and send one email, and log it. Returns the error shown to people, or None."""
-    email, transport, error = _attempt(conn, vault, build, kind)
-    record(
-        conn,
-        kind=kind,
-        email=email,
-        subject=email.subject if email else fallback_subject,
-        error=error,
-        transport=transport,
-        trigger=trigger,
-        user=user,
-        **fields,
-    )
+    """Send the team one of Office Sentry's own emails (an alert, a certificate's warning) and log it. Returns the
+    error, or None when it went: now, or before a worker stopped (``once_key`` is done). ``also(error)`` writes the
+    caller's own record in the same transaction."""
+    if once.state(conn, once_key) == once.DONE:
+        return None
+    used = error = None
+    try:
+        used = mailer.send(conn, vault, email, once_key=once_key, tenant_id=tenant_id)
+    except MailError as exc:
+        error, over = str(exc), isinstance(exc, mailer.Unconfirmed)
+    else:
+        over = True
+
+    def write() -> None:
+        record(
+            conn,
+            kind="alert",
+            email=email,
+            subject=email.subject,
+            error=error,
+            transport=used,
+            trigger="schedule",
+            user=None,
+            tenant_id=tenant_id,
+        )
+        if over:
+            once.done(conn, once_key, tenant_id)
+        if also is not None:
+            also(error)
+
+    _recorded(conn, write)
     return error
 
 
@@ -1472,9 +1519,21 @@ def not_sending_to(tenant) -> str | None:
 
 
 def send_schedule(
-    app, conn, vault, schedule, *, trigger: str = "manual", user: str | None = None, now: datetime | None = None
+    app,
+    conn,
+    vault,
+    schedule,
+    *,
+    trigger: str = "manual",
+    user: str | None = None,
+    now: datetime | None = None,
+    on_sent=None,
+    once_key: str = "",
 ) -> str | None:
-    """Send a report or digest schedule now. Returns an error message or None."""
+    """Send a report or digest schedule now. Returns an error message or None.
+
+    ``on_sent()`` writes the caller's own record of the send in the same transaction as the email's, and
+    ``once_key`` names the post that the report is ready (``report_ready``)."""
     now = now or datetime.now(UTC)
     default_tz = _cfg(app).timezone
     period, _due = schedule_slot(schedule, default_tz, now)
@@ -1503,31 +1562,41 @@ def send_schedule(
             return builder(app, conn, schedule, contacts, now=now)
 
         fallback = schedule_titles(schedule, conn)[0]
-    email, transport, error = _attempt(conn, vault, build, schedule["kind"])
+    # The period's one email, whether the timer or a person sends it: one left handed over by a worker or a
+    # portal that stopped is reported as not confirmed by whichever comes next, never sent again by the timer.
+    key = send_key(schedule, period)
+    out = _attempt(conn, vault, build, schedule["kind"], key, schedule["tenant_id"])
+
     # Everything the send changes is written at once, so a worker that stops after sending doesn't leave the
     # period looking unsent (and send it again).
-    with store.atomic(conn):
+    def write() -> None:
         _after_send(
             conn,
             schedule,
-            email,
-            transport,
-            error,
+            out,
             period=period,
             trigger=trigger,
             user=user,
             now=now,
             fallback=fallback,
-            archive=built[-1].email if error is None and built else None,
+            archive=built[-1].email if out.error is None and built else None,
             tenant=tenant,
+            contacts=contacts,
         )
-    if error is None and built:
+        once.forget(conn, key)
+        if out.error is None and on_sent is not None:
+            on_sent()
+
+    _recorded(conn, write)
+    if out.error is None and built:
         # After the commit, so a slow or failing webhook never holds the send's transaction.
-        report_ready(app, conn, vault, tenant, period, built[-1].titles)
-    return error
+        report_ready(app, conn, vault, tenant, period, built[-1].titles, once_key=once_key)
+    return out.error
 
 
-def report_ready(app, conn, vault, tenant, period: str | None, titles: list[str], *, emailed: bool = True) -> None:
+def report_ready(
+    app, conn, vault, tenant, period: str | None, titles: list[str], *, emailed: bool = True, once_key: str = ""
+) -> None:
     """Tell the webhook (Teams, Slack or your own) a client's report is in its report history, when the admin
     turned that on, with the client's key figures and a link: the files stay behind the portal's sign-in. Never
     raises."""
@@ -1539,6 +1608,7 @@ def report_ready(app, conn, vault, tenant, period: str | None, titles: list[str]
         titles,
         emailed=emailed,
         figures=lambda: ready_figures(conn, tenant),
+        once_key=once_key,
     )
 
 
@@ -1567,9 +1637,7 @@ def ready_figures(conn, tenant) -> alerts.Figures | None:
 def _after_send(
     conn,
     schedule,
-    email,
-    transport,
-    error,
+    out: Outcome,
     *,
     period: str,
     trigger: str,
@@ -1578,19 +1646,24 @@ def _after_send(
     fallback: str,
     archive: Email | None,
     tenant,
+    contacts=(),
 ) -> None:
+    error = out.error
+    to, bcc = split_recipients(contacts) if out.unconfirmed else ((), ())  # who may have it already
     record(
         conn,
         kind=schedule["kind"],
-        email=email,
-        subject=email.subject if email else fallback,
+        email=out.email,
+        subject=out.email.subject if out.email else fallback,
         error=error,
-        transport=transport,
+        transport=out.transport,
         trigger=trigger,
         user=user,
         schedule_id=schedule["id"],
         tenant_id=schedule["tenant_id"],
         period=period,
+        to=to,
+        bcc=bcc,
     )
     ts = now.strftime(ISO)
     if archive is not None:
@@ -1604,7 +1677,9 @@ def _after_send(
             )
         else:
             attempts = schedule["attempts"] + 1
-            if attempts >= MAX_ATTEMPTS:  # give up on this period; it shows as failed with a Retry button
+            # Give up on this period, or leave one that may have arrived to a person: it shows as failed with a
+            # Retry button.
+            if attempts >= MAX_ATTEMPTS or out.unconfirmed:
                 conn.execute(
                     "UPDATE email_schedules SET last_period = ?, attempts = 0, retry_at = NULL,"
                     " last_status = 'failed' WHERE id = ?",
@@ -1645,11 +1720,14 @@ def send_frozen(
     user: str | None,
     now: datetime | None = None,
     on_sent=None,
+    once_key: str | None = None,
 ) -> str | None:
     """Email a report schedule's recipients the files approved for ``period`` (``month_end.approve``), exactly
     as they were frozen into ``issued_reports``, and count the period as done. Returns an error or None.
 
-    ``on_sent(conn)`` writes the caller's own record of the send in the same transaction as the email's."""
+    ``on_sent(conn)`` writes the caller's own record of the send in the same transaction as the email's, and
+    ``once_key`` names the email (``once.py``), so one that a worker handed over before it stopped isn't sent
+    again."""
     now = now or datetime.now(UTC)
     contacts = recipients(conn, "schedule", schedule["id"])
 
@@ -1658,22 +1736,28 @@ def send_frozen(
         built.email.attachments = list(files)
         return built
 
-    email, transport, error = _attempt(conn, vault, build, "report")
+    out = _attempt(conn, vault, build, "report", once_key, tenant["id"])
+    error = out.error
     fallback = f"{tenant['name']} security report"
-    with store.atomic(conn):
+    to, bcc = split_recipients(contacts)
+
+    def write() -> None:
         record(
             conn,
             kind="report",
-            email=email,
-            subject=email.subject if email else fallback,
+            email=out.email,
+            subject=out.email.subject if out.email else fallback,
             error=error,
-            transport=transport,
+            transport=out.transport,
             trigger="manual",
             user=user,
             schedule_id=schedule["id"],
             tenant_id=tenant["id"],
             period=period,
+            to=to if out.unconfirmed else (),
+            bcc=bcc if out.unconfirmed else (),
         )
+        once.forget(conn, once_key)
         if error is None:
             # Re-issuing an earlier month never moves the schedule back, or the next tick sends again.
             conn.execute(
@@ -1685,6 +1769,8 @@ def send_frozen(
                 on_sent(conn)
         else:
             conn.execute("UPDATE email_schedules SET last_status = 'failed' WHERE id = ?", (schedule["id"],))
+
+    _recorded(conn, write)
     return error
 
 
@@ -1734,35 +1820,59 @@ def send_alert(
     user: str | None = None,
     attempt: int = 1,
     now: datetime | None = None,
+    once_key: str | None = None,
+    retry_of: int | None = None,
 ) -> str | None:
-    """Email one alert. An automatic send that fails is tried again by ``tick()`` with backoff."""
+    """Email one alert. An automatic send that fails is tried again by ``tick()`` with backoff, unless it may have
+    arrived. ``retry_of`` is the failed delivery this one tries again, which then stops waiting for it."""
     now = now or datetime.now(UTC)
     contacts = recipients(conn, "alert", alert["id"])
     retry_at = None
     if trigger == "schedule" and attempt < MAX_ATTEMPTS:
         retry_at = (now + RETRY_DELAYS[attempt - 1]).strftime(ISO)
-    return _send(
+    out = _attempt(
         conn,
         vault,
         lambda: build_alert_email(app, conn, alert, tenant, items, contacts),
-        kind="alert",
-        fallback_subject=f"New findings in {tenant['name']}",
-        trigger=trigger,
-        user=user,
-        alert_id=alert["id"],
-        tenant_id=tenant["id"],
-        payload=json.dumps([i.data["id"] for i in items]),
-        attempt=attempt,
-        retry_at=retry_at,
+        "alert",
+        once_key,
+        tenant["id"],
     )
+    to, bcc = split_recipients(contacts)
+
+    def write() -> None:
+        record(
+            conn,
+            kind="alert",
+            email=out.email,
+            subject=out.email.subject if out.email else f"New findings in {tenant['name']}",
+            error=out.error,
+            transport=out.transport,
+            trigger=trigger,
+            user=user,
+            alert_id=alert["id"],
+            tenant_id=tenant["id"],
+            payload=json.dumps([i.data["id"] for i in items]),
+            attempt=attempt,
+            retry_at=None if out.unconfirmed else retry_at,
+            to=to if out.unconfirmed else (),
+            bcc=bcc if out.unconfirmed else (),
+        )
+        if retry_of is not None:
+            conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (retry_of,))
+        once.done(conn, once_key, tenant["id"])  # a failure recorded is tried again from its row
+
+    _recorded(conn, write)
+    return out.error
 
 
-def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None) -> int:
+def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None, once_key: str = "") -> int:
     """Email everyone whose alert covers ``tenant`` about the findings one sync opened.
 
     Called from ``alerts.after_sync``, so emails go out on the same event as Teams, Slack and webhook
     alerts. Never raises. Returns the number of emails attempted. A client paused or archived since its
-    collection started gets none.
+    collection started gets none. ``once_key`` names the event, so the alerts a stopped worker had already emailed
+    about it aren't emailed again.
     """
     if not finding_ids:
         return 0
@@ -1775,11 +1885,14 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None)
         (tenant["id"],),
     ).fetchall()
     for a in rows:
+        key = f"{once_key}:alert:{a['id']}" if once_key else None
         try:
+            if once.state(conn, key) == once.DONE:
+                continue
             items = alert_items(conn, tenant["id"], finding_ids, a["min_severity"])
             if not items or not recipients(conn, "alert", a["id"]):
                 continue
-            error = send_alert(app, conn, vault, a, tenant, items)
+            error = send_alert(app, conn, vault, a, tenant, items, once_key=key)
             attempted += 1
             if run_id is not None:
                 store.log_event(
@@ -1904,14 +2017,15 @@ def send_key(s, period: str) -> str:
     return f"schedule:{s['id']}:{period}"
 
 
-BEING_SENT = "It's being sent on its schedule right now. Check its history in a minute before sending it again."
+BEING_SENT = "It's being sent right now. Check its history in a minute before sending it again."
 
 
 def being_sent(conn, s, default_tz: str, now: datetime | None = None) -> bool:
-    """Whether the timer has queued (or is sending) the schedule's latest period, so Send now or Retry would
-    send it twice."""
+    """Whether the timer has queued (or is sending) the schedule's latest period, or someone else pressed Send now
+    or Retry a moment ago, so another would send it twice."""
     period, _ = schedule_slot(s, default_tz, now or datetime.now(UTC))
-    return tasks.pending(conn, send_key(s, period)) is not None
+    key = send_key(s, period)
+    return tasks.pending(conn, key) is not None or once.under_way(conn, key)
 
 
 def _say_nobody_to_email(conn, s, cfg, now: datetime) -> None:
@@ -1973,28 +2087,58 @@ def _tick_schedule(app, conn, vault, s, cfg, now: datetime, queue: bool = False)
     return True
 
 
+EMAILED = "emailed"  # a task's checkpoint: its email went and is recorded
+
+
+def ready_key(ctx: tasks.TaskContext) -> str:
+    """Names the post that says a task's report is ready (``report_ready``)."""
+    return f"task:{ctx.id}"
+
+
 @tasks.handler("send_schedule")
 def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
     """One due report or digest email, queued by ``tick``. Checked again first: it may have been sent, paused
     or deleted while it waited."""
     s = ctx.conn.execute("SELECT * FROM email_schedules WHERE id = ?", (ctx.payload["schedule_id"],)).fetchone()
     now = datetime.fromisoformat(ctx.payload["now"].replace("Z", "+00:00"))
+    if ctx.done == EMAILED:  # and then the worker stopped: all that's left is saying so
+        if s is not None and s["kind"] == "report":
+            period, _ = schedule_slot(s, ctx.cfg.timezone, now)
+            titles = schedule_titles(s, ctx.conn)
+            report_ready(ctx.app, ctx.conn, ctx.vault, ctx.tenant, period, titles, once_key=ready_key(ctx))
+        return {"sent": True}
     if s is None or not _due(ctx.conn, s, ctx.cfg, now):
         return {"skipped": True}
+    if once.under_way(ctx.conn, send_key(s, schedule_slot(s, ctx.cfg.timezone, now)[0])):
+        return {"skipped": True}  # someone pressed Send now just before; still due if that doesn't work
     ctx.progress("Building and sending the email")
     with mailer.patient():  # many come due at once on the 1st; they wait their turn rather than fail
-        error = send_schedule(ctx.app, ctx.conn, ctx.vault, s, trigger="schedule", now=now)
+        error = send_schedule(
+            ctx.app,
+            ctx.conn,
+            ctx.vault,
+            s,
+            trigger="schedule",
+            now=now,
+            on_sent=lambda: ctx.checkpoint(EMAILED),
+            once_key=ready_key(ctx),
+        )
     if error:
         raise tasks.TaskFailed(error)  # the schedule itself retries with backoff (send_schedule)
     return {"sent": True}
 
 
 def _retry_alert(app, conn, vault, d, now: datetime) -> bool:
-    conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (d["id"],))
     alert, tenant, items = _alert_resend(conn, d)
     if alert is None or not alert["enabled"] or tenant is None or not tenant["enabled"] or not items:
-        return False  # a paused (or archived) tenant's alerts aren't retried
-    send_alert(app, conn, vault, alert, tenant, items, attempt=d["attempt"] + 1, now=now)
+        # A paused (or archived) tenant's alerts aren't retried.
+        conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (d["id"],))
+        return False
+    # The failed row waits for its retry until the retry is recorded, so a worker that stops first tries again.
+    key = f"alert-again:{d['id']}"
+    send_alert(
+        app, conn, vault, alert, tenant, items, attempt=d["attempt"] + 1, now=now, once_key=key, retry_of=d["id"]
+    )
     return True
 
 

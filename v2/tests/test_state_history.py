@@ -405,7 +405,9 @@ def test_the_upgrade_adds_empty_tables_and_changes_no_rows(cfg, monkeypatch):
         (tid, utcnow()),
     ).lastrowid
     store.add_objects(conn, rid, "user", [("a", person("Ann"))])
-    store.finish_run(conn, rid, "succeeded")
+    conn.execute(
+        "UPDATE runs SET status = 'succeeded', finished_at = ?, object_count = 1 WHERE id = ?", (utcnow(), rid)
+    )
     rows = conn.execute("SELECT * FROM objects").fetchall()
     monkeypatch.setattr(db_module, "migration_files", lambda: every)
     migrate(conn)

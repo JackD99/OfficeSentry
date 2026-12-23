@@ -1465,6 +1465,21 @@ restore.
 progress is given up to two minutes to finish. Never use `down -v` unless you
 mean to delete all data.
 
+<!-- since 2.9.0 -->
+### If it stopped without warning
+
+After a power cut, a crash or a full disk, start it again and leave it. It picks up where it was within about
+five minutes:
+
+- A collection that was cut off is marked as failed and tried again about 20 minutes later.
+- Findings are brought up to date, and alerts that hadn't gone out yet are sent. A Teams, Slack or webhook message
+  that was going out at that very moment can arrive twice. The generic webhook's `key` is the same both times.
+- Reports that were being made or sent carry on. An email that was being handed over at that moment isn't sent
+  again, since it may have arrived: it shows as *Not confirmed*
+  ([what to do](docs/troubleshooting.md#an-email-says-not-confirmed)).
+- A clean-up of old data that was cut off is finished, and the figures worked out from it are made again.
+<!-- /since -->
+
 ## Removing Office Sentry
 
 To take Office Sentry off a server for good, along with the access it was given:

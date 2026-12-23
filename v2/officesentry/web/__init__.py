@@ -21,6 +21,7 @@ from .. import (
     formatting,
     grades,
     logs,
+    mailer,
     numerals,
     store,
     system_alerts,
@@ -411,6 +412,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
+        # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
+        not_confirmed=mailer.not_confirmed,
     )
 
     @app.context_processor

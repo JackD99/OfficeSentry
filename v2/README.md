@@ -293,6 +293,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     They name the findings, so choosing who gets them needs security findings.
   - Preview (desktop and phone width), Send now, pause, and a delivery history
     with failures, automatic retries (5 min, 30 min, 2 h) and a Retry button.
+  <!-- since 2.9.0 -->
+  - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
+    handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
+  <!-- /since -->
   - Sent over SMTP or Microsoft 365 (Graph `sendMail` from a mailbox in your own
     tenant, through a separate send-only app), under Settings → Email delivery.
   - Every file a client was sent is kept as it was sent, in the client's
@@ -1162,6 +1166,14 @@ minute per mailbox, waiting out Microsoft's "too many messages" answers.
 Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
+
+<!-- since 2.9.0 -->
+When nobody can say whether a month's email arrived (the server stopped, or the
+mail server didn't answer, just as it was handed over), the month stays Approved
+and says *Not confirmed*. Its review has two buttons: **It arrived**, which marks
+it Sent, and **Send again**, which emails the same files. Approving many at once
+leaves it for you to look at.
+<!-- /since -->
 
 On the review screen each failing check opens its evidence and keeps your team's
 discussion apart from your commentary for the client. Every note says *Staff
