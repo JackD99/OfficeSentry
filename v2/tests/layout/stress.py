@@ -323,7 +323,7 @@ def restore(db, cfg) -> None:
     }
     when = {"asked_at": utcnow(), "started_at": utcnow(), "finished_at": utcnow(), "made_at": copy_made["made_at"]}
     done = {"id": "layout", "state": restoring.DONE, "why": carry_over.LOST, "by": "demo", "name": name}
-    (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}))
+    (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}), encoding="utf-8")
 
 
 def _domain() -> str:
