@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from officesentry import __main__ as cli
-from officesentry import backups, download_limits, events, own_app, store
+from officesentry import backups, cloud_log, download_limits, events, own_app, store
 from officesentry import db as db_module
 from officesentry.db import connect
 from tests import graphdata as gd
@@ -193,3 +193,17 @@ def test_the_download_limits_it_brings_back_are_said(cfg, db, capsys):
     db.commit()
     _restore(cfg, copy)
     assert "never asks, stops at 1200 files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("storage", [True, False])
+def test_the_copy_of_the_activity_log_stays_on_if_the_backup_has_storage(cfg, db, opened, storage):
+    if storage:
+        db.execute(
+            "INSERT INTO backup_destinations (provider, endpoint, region, bucket, key_id, secret_enc, folder,"
+            " recovery_public, change, created_at, created_by) VALUES"
+            " ('other', 'e', 'r', 'b', 'k', '', 'f', 'p', '', 'x', 'x')"
+        )
+    copy = _back_up(cfg)
+    cloud_log.switch(db, True)
+    _restore(cfg, copy)
+    assert cloud_log.wanted(opened(cfg)) is storage

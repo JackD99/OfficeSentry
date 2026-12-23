@@ -100,12 +100,13 @@ def notice(conn, cfg, now: datetime) -> tuple[object, dict]:
 
 
 def _turned_on(conn, now: datetime) -> str:
-    """When it was turned on, by the entry that says so: the worker may have been stopped then."""
+    """When it was turned on, by the entry that says so: the worker may have been stopped then. If the last one says it
+    was turned off, nobody turned it on: a restore did, and what happened in between goes too."""
     row = conn.execute(
-        "SELECT ts, action FROM audit_log WHERE action IN ('backup_cloud_log_on', 'backup_cloud_log_off')"
+        "SELECT ts FROM audit_log WHERE action IN ('backup_cloud_log_on', 'backup_cloud_log_off')"
         " ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    return min(row["ts"], iso(now)) if row and row["action"] == "backup_cloud_log_on" else iso(now)
+    return min(row["ts"], iso(now)) if row else iso(now)
 
 
 def due(conn, cfg, now: datetime) -> bool:

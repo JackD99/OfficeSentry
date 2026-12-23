@@ -13,6 +13,7 @@ from officesentry import (
     backup_copies,
     carry_over,
     cloud_backups,
+    cloud_log,
     download_limits,
     events,
     gate,
@@ -31,6 +32,7 @@ from officesentry.db import audit, connect, utcnow
 from tests.conftest import make_user
 from tests.test_backup_copies import worker  # noqa: F401 (a fixture)
 from tests.test_cloud_backups import cloud  # noqa: F401 (a fixture)
+from tests.test_cloud_log import Log
 
 LATER = "2099-01-01T00:00:00Z"  # after any copy
 
@@ -588,3 +590,31 @@ def test_a_worker_key_lost_since_the_copy_doesnt_matter_because_certificates_are
     assert install.restore(name)["state"] == "done"
     assert install.value("SELECT key_enc FROM app_connections") == sealed_now
     assert tenant_keys.missing(install.db, install.vault.tenant_keys) == []
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN, carry_over.UNDO])
+@pytest.mark.parametrize(("was", "now"), [(True, False), (False, True)])
+def test_the_copy_of_the_activity_log_goes_on_where_it_was(cloud, monkeypatch, tmp_path, capsys, why, was, now):  # noqa: F811
+    """The log is always today's, so nothing already copied goes again. After a break-in it's copied if the backup or
+    today says so. Otherwise it's as today. (Here undoing may bring back what an intruder left: ``over_break_in``.)"""
+    cloud.own.is_worker = True
+    make_user(cloud.db, "boss")
+    log = Log(cloud, tmp_path, monkeypatch, capsys)
+    cloud.night()
+    log.switch()
+    log.minute()
+    cloud_log.switch(cloud.db, was)
+    install = Install(cloud.cfg, cloud.db, monkeypatch, cloud.own)
+    name = install.backup()
+    if now != was:
+        log.switch(now)
+    log.write("since")
+    log.minute()
+    assert install.restore(name, why)["state"] == "done"
+    assert cloud_log.wanted(cloud.db) is (now or why == carry_over.BROKE_IN)
+    log.minute()
+    if cloud_log.wanted(cloud.db):
+        copied = [a for a, _ in log.sent()]
+        # Turned off and back on by the restore, it goes again from when it was turned off.
+        assert copied.count("since") == (1 if now else 2) and "backup_restored" in copied
+        assert "already copied" not in log.told()

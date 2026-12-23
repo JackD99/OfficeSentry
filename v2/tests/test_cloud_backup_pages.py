@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from officesentry import backup_copies, cloud_backups, permissions, roles, tenant_keys
+from officesentry import backup_copies, cloud_backups, cloud_log, permissions, roles, tenant_keys
 from officesentry.crypto import Vault
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_backup_page import worker  # noqa: F401 (a fixture)
@@ -17,6 +17,8 @@ PAGES = (
     ("post", "/cloud"),
     ("post", "/cloud/check"),
     ("post", "/cloud/off"),
+    ("post", "/cloud/log"),
+    ("post", "/cloud/log/off"),
     ("post", "/cloud/stop"),
     ("get", "/recovery-key"),
     ("post", "/recovery-key"),
@@ -218,7 +220,7 @@ def test_only_an_administrator_changes_where_backups_go(form, client, db):
     client.post("/logout")
     make_user(db, "analyst", role="analyst", all_tenants=True)
     login(client, "analyst")
-    assert [getattr(client, m)(f"/admin/backups{p}").status_code for m, p in PAGES] == [403] * 7
+    assert [getattr(client, m)(f"/admin/backups{p}").status_code for m, p in PAGES] == [403] * len(PAGES)
     client.post("/logout")
     ops = roles.create(db, "test", "Ops", "", permissions.STAFF, permissions.ALL_CLIENTS, {"system.manage"})
     uid = make_user(db, "ops", role="analyst", all_tenants=True)
@@ -232,6 +234,8 @@ def test_only_an_administrator_changes_where_backups_go(form, client, db):
         403,
         403,
         302,
+        403,
+        403,
         403,
         403,
         403,
@@ -275,3 +279,21 @@ def test_what_the_worker_published_is_shown_as_text(form, client, db, worker):  
     for cloud in ([], "x", *(good | bad for bad in ({"copies": 3}, {"check": "x"}, {"copies": [1]}, {"since": None}))):
         backup_copies.store_setting(db, "backup.copies", json.dumps(found | {"cloud": cloud}))
         assert client.get("/admin/backups").status_code == 200, cloud
+
+
+def test_the_activity_logs_copy_is_turned_on_and_off_by_an_administrator(form, client, db, cfg, worker):  # noqa: F811
+    assert "Copy of the activity log" not in client.get("/admin/backups").get_data(as_text=True)
+    assert client.post("/admin/backups/cloud/log").status_code == 404  # there's nowhere for it to go
+    _connect(client, form)
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert "Only your recovery key opens it" in page and "names of people and clients you delete here" in page
+    assert client.post("/admin/backups/cloud/log").headers["Location"] == "/admin/backups"
+    client.post("/admin/backups/cloud/log")  # pressed twice
+    assert cloud_log.wanted(db) and _actions(db) == ["backup_cloud_connected", "backup_cloud_log_on"]
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert "Nothing yet" in page and "/admin/backups/cloud/log/off" in page
+    client.post("/admin/backups/cloud/log/off")
+    assert not cloud_log.wanted(db) and _actions(db)[-1] == "backup_cloud_log_off"
+    client.post("/admin/backups/cloud/log")
+    client.post("/admin/backups/cloud/off")
+    assert not cloud_log.wanted(db)  # other storage is asked about again
