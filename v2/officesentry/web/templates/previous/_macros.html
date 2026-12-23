@@ -123,7 +123,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'client_portal': 'settings', 'client_home': 'overview',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -211,6 +211,7 @@
   {% set _ = pages.append(('manage', 'Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) %}
   {% if can('users.manage') %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('clients.manage', tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
   {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it. -#}
   {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id), audit_addon_state(tenant.id))) %}{% endif %}
 {% endif %}

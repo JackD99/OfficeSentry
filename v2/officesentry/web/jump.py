@@ -256,6 +256,11 @@ TABS: tuple[Tab, ...] = (
     Tab("email.tenant_emails", "Emails", "emailed reports schedules contacts report history"),
     Tab("tenants.collection", "Collection", "runs collect now refresh data sources settings"),
     Tab("tenant_admin.manage", "Settings", "manage connection consent pause archive"),
+    Tab(
+        "client_overrides.page",
+        "Defaults and overrides",
+        "settings for this client only exceptions retention alerts margin contact",
+    ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )

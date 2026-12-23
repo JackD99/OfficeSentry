@@ -48,7 +48,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import issued, numerals, outbound
+from . import client_settings, issued, numerals, outbound
 from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
@@ -158,10 +158,15 @@ class Message:
 # -- Settings ----------------------------------------------------------------
 
 
-def settings(conn) -> dict:
+def settings(conn, tenant_id: int | None = None) -> dict:
+    """The settings for all clients or, for an alert about one client, with that client's own choices over them:
+    how severe a new finding must be, and which changes and audit records are sent (``client_settings``)."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
-    return {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
+    found = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
+    if tenant_id is not None:
+        found |= client_settings.own(conn, tenant_id, client_settings.ALERT_KEYS)
+    return found
 
 
 def save_settings(conn, values: dict) -> None:
@@ -304,9 +309,10 @@ class Destination:
     # (conn, alerting, message, settings(conn)). Raises AlertError, whose text is safe to show, when it fails;
     # returns False to leave this message out (nothing is recorded); anything else means it took it.
     send: Callable[[Any, Alerting, Message, dict], bool | None]
-    # (conn, settings(conn)): the least severe new finding it posts. A findings.new message carries every one
-    # opened, and each destination gets only those at or above its own (``at_least``); None takes them all.
-    min_severity: Callable[[Any, dict], str | None] | None = None
+    # (conn, settings, tenant ID): the least severe new finding it posts about this client. A findings.new message
+    # carries every one opened, and each destination gets only those at or above its own (``at_least``); None
+    # takes them all.
+    min_severity: Callable[[Any, dict, int | None], str | None] | None = None
 
 
 DESTINATIONS: list[Destination] = []
@@ -342,7 +348,7 @@ def deliver(
     Every alert goes out through here. Never raises. Returns True when one took it, False when every one tried
     failed, and None when none is set up or each left it out."""
     try:
-        s = s or settings(conn)
+        s = s or settings(conn, message.tenant["id"] if message.tenant else None)
         ready = destinations(conn, s)
     except Exception:
         log.exception("Finding where to send an alert failed")
@@ -361,7 +367,7 @@ def _deliver_to(conn, alerting: Alerting, s: dict, message: Message, d: Destinat
     via = s.get("alerts.format") if d is WEBHOOK else d.name
     what = f"{message.event} via {via}"
     try:
-        message = at_least(message, d.min_severity(conn, s) if d.min_severity else None)
+        message = at_least(message, d.min_severity(conn, s, tenant_id) if d.min_severity else None)
         if message is None or d.send(conn, alerting, message, s) is False:
             return None
     except AlertError as exc:
@@ -392,7 +398,7 @@ def _webhook_send(conn, alerting: Alerting, message: Message, s: dict) -> None:
     send(conn, alerting.vault, message, s)
 
 
-WEBHOOK = Destination("webhook", _webhook_ready, _webhook_send, lambda conn, s: s.get("alerts.min_severity"))
+WEBHOOK = Destination("webhook", _webhook_ready, _webhook_send, lambda conn, s, tenant_id: s.get("alerts.min_severity"))
 register(WEBHOOK)
 
 
@@ -472,7 +478,7 @@ def after_sync(conn, alerting: Alerting | None, tenant, stats: dict, run_id: int
 
 def _post_after_sync(conn, alerting: Alerting, tenant, stats: dict, run_id: int | None) -> bool | None:
     try:
-        s = settings(conn)
+        s = settings(conn, tenant["id"])
         if not wanted(conn, s):
             return None
         # Every severity: each destination keeps those at or above its own (at_least).
@@ -515,11 +521,13 @@ def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool
     try:
         if alerting is None:
             return None
-        s = settings(conn)
+        run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        if run is None:
+            return None
+        s = settings(conn, run["tenant_id"])
         if s["alerts.on_failures"] != "1" or not wanted(conn, s):
             return None
-        run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
-        if run is None or (status == "failed" and run["retry_at"]):
+        if status == "failed" and run["retry_at"]:
             return None  # it's tried again by itself (store.plan_retry): the alert waits for the last try
         # Failures that were tried again never alerted, so a run is compared with the one before them.
         previous = conn.execute(
@@ -652,7 +660,7 @@ def report_ready(
     try:
         if alerting is None or tenant is None:
             return None
-        s = settings(conn)
+        s = settings(conn, tenant["id"])
         if s["alerts.on_reports"] != "1" or not wanted(conn, s):
             return None
         message = report_ready_message(

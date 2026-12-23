@@ -313,6 +313,10 @@ depend on your MSP. Ask them where their server is and who can access it.
 These are Office Sentry's defaults. Your MSP can change each of them under
 *Settings → Data retention*, shorter or longer, and some can be set to keep
 data forever; ask them what they use.
+<!-- since 2.9.0 -->
+Your MSP can also set periods for your organisation alone, for example to match
+your contract.
+<!-- /since -->
 
 - **Activity history** (the sign-in and audit logs described under
   `AuditLog.Read.All` above): every sign-in for **180 days**, the daily

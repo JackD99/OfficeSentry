@@ -530,6 +530,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   history, resolved findings, run logs, the activity log and issued reports are
   kept, with a count of what the next daily pass would delete. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
+<!-- since 2.9.0 -->
+- **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
+  [docs/client-overrides.md](docs/client-overrides.md)): the settings that
+  apply to all clients, as this client has them. Any of them can be given a
+  value for this client only (how long its history is kept, which alerts and
+  tickets it makes, who its people contact, its licence margin and its client
+  portal) and put back on the default. Each all-clients page lists the clients
+  that differ. A change that would delete history, or show a client's people
+  more than they see now, says exactly what and asks before it saves.
+<!-- /since -->
 
 ### Detail reports by area
 
@@ -1092,6 +1102,7 @@ work without it.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
+- [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients. <!-- since 2.9.0 -->
 
 ## Sign-in security
 

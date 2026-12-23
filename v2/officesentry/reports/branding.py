@@ -10,9 +10,12 @@ stays readable whatever colour the MSP picks.
 from __future__ import annotations
 
 import base64
+import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
+
+from .. import client_settings
 
 DEFAULT_NAME = "Office Sentry"
 DEFAULT_ACCENT = "#2b4a6b"
@@ -174,7 +177,35 @@ def fit(size: tuple[int, int] | None, height: int, max_width: int) -> tuple[int,
     return width, height
 
 
-def load(conn) -> Brand:
+def load(conn, tenant_id: int | None = None) -> Brand:
+    """The MSP's brand, with one client's own support contact when it names a client that has one."""
+    brand = _load(conn)
+    if tenant_id is None or (own := own_support(conn, tenant_id)) is None:
+        return brand
+    return replace(brand, **{f"support_{part}": own[part] for part in SUPPORT_PARTS})
+
+
+SUPPORT_PARTS = ("name", "email", "phone")
+
+
+def own_support(conn, tenant_id: int) -> dict[str, str] | None:
+    """The client's own support contact, all of it (a part left empty is empty, never the default's), or None
+    when it has none."""
+    return parse_support(client_settings.own(conn, tenant_id, (client_settings.SUPPORT_KEY,)).get("support_contact"))
+
+
+def parse_support(raw: str | None) -> dict[str, str] | None:
+    try:
+        data = json.loads(raw or "null")
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    found = {part: str(data.get(part) or "") for part in SUPPORT_PARTS}
+    return found if any(found.values()) else None
+
+
+def _load(conn) -> Brand:
     rows = {
         r["key"]: r["value"]
         for r in conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(KEYS))})", KEYS)

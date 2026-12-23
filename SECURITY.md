@@ -202,6 +202,13 @@ issued reports can be set below 365 days. The worker deletes once a day in
 small batches with `secure_delete`; changes to the settings are audited.
 Details in `v2/DEPLOY.md`.
 
+<!-- since 2.9.0 -->
+A client can have its own periods, longer or shorter. The activity log and
+run logs always follow the setting for all clients, so one client's terms
+never shorten the record of who opened its data. Shortening a period shows
+what would be deleted and asks before it saves.
+<!-- /since -->
+
 ### Offboarding a client
 
 Deleting a client removes everything stored for it in one transaction and

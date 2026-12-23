@@ -49,6 +49,7 @@ from . import (
     board,
     branding,
     client_access,
+    client_overrides,
     client_portal,
     data_retention,
     designs,
@@ -589,4 +590,5 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
+    app.register_blueprint(client_overrides.bp)
     return app

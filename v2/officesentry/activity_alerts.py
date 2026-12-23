@@ -185,7 +185,7 @@ def after_run(conn, alerting: alerts.Alerting | None, run_id: int, status: str) 
         run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         if run is None or run["collector"] != COLLECTOR:
             return None
-        s = alerts.settings(conn)
+        s = alerts.settings(conn, run["tenant_id"])
         kinds = alerts.activity_kinds(s)
         if not kinds or not alerts.wanted(conn, s):
             return None

@@ -175,6 +175,7 @@ NOT_POSTED = NO_NETWORK | {
 FORMS = {
     "api_pages.set_client": lambda ids: {"choice": "left_out"},
     "client_portal.save_client": lambda ids: {"action": "inherit"},
+    "client_overrides.save": lambda ids: {"key": "alerts.min_severity", "action": "save", "value": "critical"},
     "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
     "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
     "client_portal.answer": lambda ids: {"id": ids["reply_id"], "answer": "Thanks"},
