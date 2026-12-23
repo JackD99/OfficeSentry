@@ -284,7 +284,8 @@ place, but nobody can sign in with the old one.
   backups never hold it.
 <!-- since 2.8.0 -->
 - Keep a copy of the worker's `tenant-keys.json` as well, and never mount `/tenant-keys` in the portal's
-  container or put `OFFICESENTRY_TENANT_KEYS` in its environment (`v2/DEPLOY.md`, "The worker's own keys").
+  container or put `OFFICESENTRY_TENANT_KEYS` in its environment or in `.env`, which both containers are given
+  (`v2/DEPLOY.md`, "The worker's own keys"). *Settings → System status* warns if the portal can see them.
   Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone; once the
   certificate is replaced and the old one removed from the app registration, those copies are worth nothing.
 <!-- /since -->

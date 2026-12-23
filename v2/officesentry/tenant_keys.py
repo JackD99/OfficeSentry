@@ -31,9 +31,12 @@ import hashlib
 import json
 import logging
 import os
+import sqlite3
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
+from cryptography.fernet import InvalidToken
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -46,7 +49,10 @@ log = logging.getLogger(__name__)
 PREFIX = "sealed1:"
 PUBLIC_SETTING = "tenant_keys.public"  # the worker's public key, for the portal to seal with
 SINCE_SETTING = "tenant_keys.since"  # when keys were first sealed: backups from before then hold them unsealed
+WIPE_SETTING = "tenant_keys.wipe"  # there while the write-ahead log may still hold a value sealing replaced
+PORTAL_SETTING = "tenant_keys.portal"  # there while the portal can see the worker's keys, which it never should
 FILE_NAME = "tenant-keys.json"
+DOCKER_FILE = Path("/tenant-keys") / FILE_NAME  # where docker-compose.yml puts it, for the worker alone
 # (encrypted column, the column of the certificate it belongs to)
 COLUMNS = (("key_enc", "thumbprint"), ("next_key_enc", "next_thumbprint"))
 
@@ -309,10 +315,23 @@ def backup_note(conn, cfg) -> str | None:
 def reseal(conn, vault) -> int:
     """Publish the worker's public key, and seal every certificate key that isn't sealed to its current one.
     Returns how many changed. Always seals with the key worked out from the worker's own file: the database's
-    copy of the public key is something the portal can write."""
+    copy of the public key is something the portal can write.
+
+    One write transaction, with the key file read inside it: ``rotate-keys`` changes the file in one too, so a
+    running worker never publishes, or seals to, a key that's being dropped."""
     keys = vault.tenant_keys
     if keys is None:
         return 0
+    keys.reread()
+    if published(conn) == keys.public and all(
+        is_sealed(c[column]) and sealed_to(c[column]) == keys.ids[0] for c, column, _ in _stored(conn)
+    ):
+        return 0  # nearly always, so without taking the write lock
+    with nullcontext() if conn.in_transaction else transaction(conn):
+        return _reseal(conn, vault, keys)
+
+
+def _reseal(conn, vault, keys: TenantKeys) -> int:
     keys.reread()
     was = published(conn)
     if was != keys.public:
@@ -329,6 +348,9 @@ def reseal(conn, vault) -> int:
         except TenantKeyError as exc:
             log.error("App connection %s: %s", c["id"], exc)
             continue
+        except InvalidToken:  # one bad value mustn't stop the worker, or keep the others from being sealed
+            log.error("App connection %s: its certificate key can't be opened with secrets.json", c["id"])
+            continue
         sealed = keys.seal(plaintext, _bound_to(c["id"], c[certificate]))
         # Only if it's still what was read: an admin may have switched or cancelled meanwhile.
         changed += conn.execute(
@@ -336,6 +358,7 @@ def reseal(conn, vault) -> int:
             (sealed, c["id"], value, c[certificate]),
         ).rowcount
     if changed:
+        _set(conn, WIPE_SETTING, "1")
         if conn.execute("SELECT 1 FROM settings WHERE key = ?", (SINCE_SETTING,)).fetchone() is None:
             _set(conn, SINCE_SETTING, utcnow())
         log.info("Sealed %s certificate key(s) to the worker's key %s", changed, keys.ids[0])
@@ -350,25 +373,76 @@ def _set(conn, key: str, value: str) -> None:
 
 
 def _wipe(conn) -> None:
-    """Take the replaced values out of the write-ahead log too. ``secure_delete`` (``reseal``'s caller turns it
-    on) has already zeroed them in the database's own pages."""
+    """Take the replaced values out of the write-ahead log too, where SQLite would leave them until it's next
+    reused. It can't while another process is reading, so ``WIPE_SETTING`` stays until it has, and every pass
+    (once a minute) tries again."""
+    if conn.in_transaction or conn.execute("SELECT 1 FROM settings WHERE key = ?", (WIPE_SETTING,)).fetchone() is None:
+        return
+    usual = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute("PRAGMA busy_timeout = 1000")
     try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except Exception:  # another process is reading: SQLite does it at a later checkpoint
+        # A row, not an exception, says it couldn't: (busy, pages in the log, pages copied).
+        if conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0:
+            conn.execute("DELETE FROM settings WHERE key = ?", (WIPE_SETTING,))
+    except sqlite3.OperationalError:
         log.debug("Couldn't empty the write-ahead log yet", exc_info=True)
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {int(usual)}")
 
 
-def seal_everything(conn, vault) -> int:
-    """``reseal``, leaving no readable copy of what it replaced in the database file."""
+@contextmanager
+def leaving_no_copy(conn):
+    """Certificate keys replaced inside leave no readable copy in the database's own pages (``secure_delete``
+    zeroes them), nor, once nothing is reading, in its write-ahead log."""
     before = conn.execute("PRAGMA secure_delete").fetchone()[0]
     conn.execute("PRAGMA secure_delete = ON")
     try:
-        changed = reseal(conn, vault)
-        if changed:
-            _wipe(conn)
+        yield
+        _wipe(conn)
     finally:
         conn.execute(f"PRAGMA secure_delete = {('OFF', 'ON', 'FAST')[int(before)]}")
+
+
+def seal_everything(conn, vault) -> int:
+    """``reseal``, leaving no readable copy of what it replaced."""
+    with leaving_no_copy(conn):
+        return reseal(conn, vault)
+
+
+def rotate(conn, vault, cfg) -> int:
+    """A new key in the worker's key file, everything sealed to it, and only then the old one dropped. Returns
+    how many certificate keys changed."""
+    fresh = new_key()
+    with leaving_no_copy(conn):
+        with transaction(conn):
+            # As with secrets.json: both keys on disk until everything is sealed to the new one.
+            write_file(cfg.tenant_keys_file, [fresh, *read(cfg).stored()])
+            vault.tenant_keys = read(cfg)
+            changed = reseal(conn, vault)
+        with transaction(conn):  # a certificate the portal made meanwhile may be sealed to the old one
+            if missing(conn, TenantKeys([fresh])):
+                raise TenantKeyError(
+                    "Some certificate keys are still under the worker's old key, so it was kept. Run this again."
+                )
+            write_file(cfg.tenant_keys_file, [fresh])
     return changed
+
+
+def note_portal(conn, cfg) -> None:
+    """As the portal starts: note whether it can see the worker's keys (``.env`` goes to both containers, say),
+    for System status. Only that it can, never what they are."""
+    seen = bool(cfg.tenant_keys) or any(
+        os.access(path, os.R_OK) for path in (cfg.tenant_keys_file, DOCKER_FILE) if path is not None
+    )
+    if seen:
+        log.warning("The portal has been given the worker's own keys, which it should never have")
+        _set(conn, PORTAL_SETTING, "1")
+    else:
+        conn.execute("DELETE FROM settings WHERE key = ?", (PORTAL_SETTING,))
+
+
+def portal_sees(conn) -> bool:
+    return conn.execute("SELECT 1 FROM settings WHERE key = ?", (PORTAL_SETTING,)).fetchone() is not None
 
 
 # -- Starting the worker ---------------------------------------------------------------------------
@@ -419,7 +493,7 @@ def start_again(conn, vault, cfg) -> list[str]:
         keys = read(cfg)
     vault.tenant_keys = keys
     names = []
-    with transaction(conn, immediate=True):
+    with leaving_no_copy(conn), transaction(conn):
         for c in conn.execute("SELECT * FROM app_connections ORDER BY id").fetchall():
             if is_sealed(c["next_key_enc"]) and sealed_to(c["next_key_enc"]) not in keys.ids:
                 conn.execute(

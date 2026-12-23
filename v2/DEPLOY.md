@@ -557,8 +557,11 @@ names the key it needs. To see how the keys are kept now:
 docker compose exec worker python -m officesentry tenant-keys
 ```
 
-Never give the portal this file: keep `OFFICESENTRY_TENANT_KEYS_FILE` and
-`OFFICESENTRY_TENANT_KEYS` out of `.env`, which the portal reads too.
+Never give the portal this file, and never put `OFFICESENTRY_TENANT_KEYS` or
+`OFFICESENTRY_TENANT_KEYS_FILE` in `.env`: both containers are given `.env`, so
+the portal would have the key too. *Settings → System status* warns if the
+portal can see it. If it ever could, put that right and then change the keys
+([Rotating keys](#rotating-keys)).
 
 Backups made before 2.8.0, and the `pre-upgrade-*` copy, still hold the
 certificate keys encrypted with `secrets.json`. If you want those copies to be

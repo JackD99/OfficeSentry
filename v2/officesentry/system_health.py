@@ -448,6 +448,17 @@ def check_certificates(conn, cfg, now) -> Check:
         "worker_only_keys": sealing,
         "keys_portal_can_open": held["with_portal"],
     }
+    if tenant_keys.portal_sees(conn):
+        return Check(
+            "certificates",
+            "Certificates",
+            WARN,
+            "The portal can see the worker's own keys",
+            "Only the worker should have them. Take OFFICESENTRY_TENANT_KEYS and OFFICESENTRY_TENANT_KEYS_FILE out of "
+            ".env (both containers read it), and the /tenant-keys volume off the portal's container. Then restart, and "
+            'change the keys: DEPLOY.md, "Rotating keys".',
+            data,
+        )
     # Where the keys are in a volume of their own, the worker can have its own too. Without Docker the portal and
     # the worker run as one user, who could read any file either has.
     if (

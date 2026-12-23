@@ -110,7 +110,7 @@ until both variables are set; to move, copy the two values out of it.
 
 <!-- since 2.8.0 -->
 The worker's own key can come from the secret store as well: set `OFFICESENTRY_TENANT_KEYS` on the worker's
-container only, to the output of `openssl rand -base64 32`, and keep a copy. Left unset, the worker makes a
+container only (never in an `.env` file both containers are given), to the output of `openssl rand -base64 32`, and keep a copy. Left unset, the worker makes a
 `tenant-keys.json` in the `/tenant-keys` volume. To change it later, put the new key first (`new,old`),
 restart the worker, and remove the old one once
 `python -m officesentry tenant-keys` in its container says everything is sealed to the new one.

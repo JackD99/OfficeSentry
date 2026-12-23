@@ -287,18 +287,13 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
                 "The worker's own keys come from OFFICESENTRY_TENANT_KEYS, so change them there: put a new key first "
                 "(keep the old one after it), restart the worker, run rotate-keys, then remove the old key."
             )
-        elif new:
-            fresh = tenant_keys.new_key()
-            # As with secrets.json: both keys on disk until everything is sealed to the new one.
-            tenant_keys.write_file(cfg.tenant_keys_file, [fresh, *keys.stored()])
-            keys = tenant_keys.read(cfg)
-        vault.tenant_keys = keys
-        changed = tenant_keys.seal_everything(conn, vault)
         if new and not cfg.tenant_keys:
-            if tenant_keys.missing(conn, tenant_keys.TenantKeys([fresh])):
-                sys.exit("Some certificate keys are still under the worker's old key, so it was kept. Run this again.")
-            tenant_keys.write_file(cfg.tenant_keys_file, [fresh])
+            changed = tenant_keys.rotate(conn, vault, cfg)
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
+            keys = vault.tenant_keys
+        else:
+            vault.tenant_keys = keys
+            changed = tenant_keys.seal_everything(conn, vault)
         print(f"Sealed {plural(changed, 'certificate key')} to the worker's key {keys.ids[0]}.")
     except tenant_keys.TenantKeyError as exc:
         sys.exit(str(exc))

@@ -81,7 +81,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: tmp
+            - name: web-tmp
               mountPath: /tmp
         - name: worker
           image: ghcr.io/jackd99/officesentry
@@ -127,12 +127,16 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: tmp
+            - name: worker-tmp
               mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: officesentry-data
-        - name: tmp
+        # One each: what the worker keeps in its temporary folder isn't the portal's to read or change.
+        - name: web-tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: worker-tmp
           emptyDir:
             sizeLimit: 1Gi

@@ -786,7 +786,7 @@ def run_worker(
     feed_factory = feed_factory or default_feed_factory(vault)
     from .web import create_app
 
-    app = create_app(cfg)  # for rendering emailed reports and alert emails
+    app = create_app(cfg, portal=False)  # for rendering emailed reports and alert emails
     alerting = alerts.Alerting(cfg.base_url, vault, app)
     _load_modules()
     expire_leases(conn)  # left by a worker that stopped (and, from before leases, any run left running)

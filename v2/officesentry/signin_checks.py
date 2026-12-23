@@ -89,6 +89,9 @@ def view(conn, task_id: int | None, scope: str) -> dict | None:
 @tasks.handler(KIND)
 def _run(ctx) -> dict:
     user = ctx.task["requested_by"] or "Sign-in check"
+    ref = ctx.tenant["tenant_ref"] if ctx.payload["what"] == CLIENT and ctx.tenant else ctx.payload.get("tenant_ref")
+    if ref is not None and not (onboarding.GUID_RE.fullmatch(ref) or onboarding.DOMAIN_RE.fullmatch(ref)):
+        raise TaskFailed("That isn't a tenant ID or a domain.")  # the portal checks too, but the worker signs in
     ok, text = {CLIENT: _client, CLIENT_ID: _client_id, REPLACEMENT: _replacement}[ctx.payload["what"]](ctx, user)
     return {"ok": ok, "text": text}
 

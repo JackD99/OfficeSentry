@@ -2,7 +2,10 @@
 the upgrade, tampering with the database, rotating, restoring, and starting again after losing the key file."""
 
 import json
+import re
+import sqlite3
 import stat
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +22,7 @@ from officesentry.crypto import Vault
 from officesentry.db import connect, transaction
 from officesentry.graph import GRAPH_ROOT
 from officesentry.tenant_keys import TenantKeyError, TenantKeys
+from officesentry.web import create_app
 from officesentry.worker import default_graph_factory, housekeeping, run_worker
 from tests.conftest import login, make_user
 from tests.test_certificates import mock_sign_in
@@ -30,8 +34,6 @@ CLIENT_ID = "11111111-2222-3333-4444-555555555555"
 @pytest.fixture
 def worker_cfg(cfg, tmp_path):
     """The worker's configuration: the portal's, and a key file of its own (not made yet)."""
-    from dataclasses import replace
-
     return replace(cfg, tenant_keys_file=tmp_path / "tenant-keys" / "tenant-keys.json")
 
 
@@ -118,6 +120,35 @@ def test_no_readable_copy_is_left_in_the_database_file(db, cfg, vault, worker_cf
     assert any(old[-60:].encode() in f.read_bytes() for f in files if f.exists())
     _start(db, worker_cfg)
     assert not any(old[-60:].encode() in f.read_bytes() for f in files if f.exists())
+
+
+def test_the_write_ahead_log_is_emptied_once_nothing_is_reading(db, cfg, vault, worker_cfg, connection_id):
+    old = store.get_connection(db, connection_id)["key_enc"][-60:].encode()
+    wal = cfg.db_path.with_name(cfg.db_path.name + "-wal")
+    reader = connect(cfg.db_path)
+    try:
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM settings").fetchone()
+        worker = _start(db, worker_cfg)
+        assert old in wal.read_bytes()  # SQLite can't, while someone reads the database as it was
+        reader.execute("COMMIT")
+    finally:
+        reader.close()
+    assert tenant_keys.seal_everything(db, worker) == 0  # the next minute's pass has nothing to seal
+    assert old not in wal.read_bytes() and old not in cfg.db_path.read_bytes()
+    assert db.execute("PRAGMA busy_timeout").fetchone()[0] > 1000
+    assert db.execute("SELECT 1 FROM settings WHERE key = ?", (tenant_keys.WIPE_SETTING,)).fetchone() is None
+
+
+def test_one_value_nothing_opens_doesnt_stop_the_worker(db, vault, worker_cfg, connection_id, caplog):
+    bad = store.create_connection(db, vault, "Damaged", generate_certificate("d"), client_id=CLIENT_ID)
+    elsewhere = Vault([Fernet.generate_key().decode()]).encrypt("another install's")
+    db.execute("UPDATE app_connections SET key_enc = ? WHERE id = ?", (elsewhere, bad))
+    db.execute("UPDATE app_connections SET next_key_enc = 'not even that', next_thumbprint = 'AA' WHERE id = ?", (bad,))
+    last = store.create_connection(db, vault, "Last", generate_certificate("l"), client_id=CLIENT_ID)
+    worker = _start(db, worker_cfg)
+    assert "PRIVATE KEY" in _pem(worker, db, connection_id) and "PRIVATE KEY" in _pem(worker, db, last)
+    assert tenant_keys.counts(db)["with_portal"] == 2 and f"App connection {bad}" in caplog.text
 
 
 def test_the_portal_makes_certificates_it_cant_open(client, db, vault, worker_cfg, connection_id):
@@ -207,10 +238,12 @@ def test_a_key_changed_while_it_was_being_sealed_is_left_alone(db, vault, worker
         return real(self, plaintext, bound_to)
 
     monkeypatch.setattr(TenantKeys, "seal", switched_meanwhile)
-    tenant_keys.reseal(db, vault)
+    # Without the write lock ``reseal`` takes, which keeps this from happening at all.
+    tenant_keys._reseal(db, vault, vault.tenant_keys)
     c = store.get_connection(db, connection_id)
     assert c["next_key_enc"] is None and "PRIVATE KEY" in _pem(vault, db, connection_id)
-    tenant_keys.reseal(db, vault)  # the next pass seals the one that moved
+    # Without the write lock ``reseal`` takes, which keeps this from happening at all.
+    tenant_keys._reseal(db, vault, vault.tenant_keys)  # the next pass seals the one that moved
     assert tenant_keys.is_sealed(store.get_connection(db, connection_id)["key_enc"])
 
 
@@ -308,19 +341,57 @@ def test_rotating_in_the_portals_container_leaves_the_workers_key_and_says_so(
     assert "PRIVATE KEY" in _pem(running, db, connection_id)
 
 
-def test_a_rotation_cut_short_leaves_every_key_openable(db, worker_cfg, connection_id, monkeypatch):
+@pytest.mark.parametrize("cut", ["while sealing", "before the old key goes"])
+def test_a_rotation_cut_short_leaves_every_key_openable(db, worker_cfg, connection_id, monkeypatch, cut):
     _with_secrets_file(worker_cfg)
     pem = _pem(_start(db, worker_cfg), db, connection_id)
+    calls = []
 
-    def crash(conn, vault):
-        tenant_keys.reseal(conn, vault)
+    def crash(*args):
+        calls.append(args)
+        if cut == "before the old key goes" and len(calls) == 1:
+            return []  # rotate-keys' own look before it starts
         raise KeyboardInterrupt
 
     with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
-        m.setattr(tenant_keys, "seal_everything", crash)
+        m.setattr(tenant_keys, "_reseal" if cut == "while sealing" else "missing", crash)
         cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
     again = Vault([Fernet.generate_key().decode()], tenant_keys.read(worker_cfg))
     assert len(again.tenant_keys.ids) == 2 and _pem(again, db, connection_id) == pem
+
+
+def test_a_certificate_is_never_stored_under_a_key_being_dropped(db, cfg, vault, worker_cfg, connection_id):
+    """The portal reads the published key and stores what it sealed in one write transaction, and so do the
+    worker's pass and rotate-keys: each sees all of the others' work or none."""
+    _with_secrets_file(worker_cfg)
+    running = _start(db, worker_cfg)
+    seen = []
+    real = tenant_keys.published
+
+    def published(conn):
+        seen.append(conn.in_transaction)
+        return real(conn)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(tenant_keys, "published", published)
+        cert_lifecycle.start(db, vault, connection_id, "admin")
+        store.create_connection(db, vault, "Another", generate_certificate("a"), client_id=CLIENT_ID)
+    assert seen == [True, True]
+
+    # rotate-keys has the write lock: the running worker's pass waits, then uses the new file.
+    other = connect(cfg.db_path)
+    try:
+        with transaction(db):
+            fresh = tenant_keys.new_key()
+            tenant_keys.write_file(worker_cfg.tenant_keys_file, [fresh, *running.tenant_keys.stored()])
+            other.execute("PRAGMA busy_timeout = 50")
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                tenant_keys.seal_everything(other, running)
+        tenant_keys.seal_everything(other, running)
+        assert tenant_keys.published(db) == TenantKeys([fresh]).public
+        assert tenant_keys.missing(db, TenantKeys([fresh])) == []
+    finally:
+        other.close()
 
 
 def test_keys_from_the_environment(db, worker_cfg, connection_id, monkeypatch, tmp_path):
@@ -386,6 +457,23 @@ def test_system_status_warns_until_the_worker_has_its_own_key(db, cfg, vault, wo
     assert check().status == "ok" and check().data["worker_only_keys"] is True
 
 
+@pytest.mark.parametrize("how", ["keys", "file"])
+def test_system_status_warns_when_the_portal_was_given_the_workers_keys(db, cfg, worker_cfg, connection_id, how):
+    """.env goes to both containers, so a key put there reaches the portal."""
+
+    def check():
+        return system_health.assess(db, cfg, only=("certificates",)).check("certificates")
+
+    _start(db, worker_cfg)
+    given = replace(cfg, tenant_keys=[tenant_keys.new_key()]) if how == "keys" else worker_cfg
+    create_app(given, portal=False)  # the worker draws emails with the same app, and should have them
+    assert check().status == "ok"
+    create_app(given)
+    assert check().status == "warn" and "portal can see" in check().summary
+    create_app(cfg)
+    assert check().status == "ok"
+
+
 def test_only_the_worker_is_given_its_keys():
     server = yaml.safe_load((V2 / "docker-compose.yml").read_text(encoding="utf-8"))
     stack = yaml.safe_load((V2 / "deploy" / "stack" / "compose.yaml").read_text(encoding="utf-8"))
@@ -412,6 +500,17 @@ def test_only_the_worker_is_given_its_keys():
     assert given == {"web": False, "worker": True}
     # One container can't read another's environment or memory.
     assert pod["shareProcessNamespace"] is False
+    # Nor its temporary files: the data folder is all they share.
+    mounted = [{m["name"] for m in c["volumeMounts"]} for c in pod["containers"]]
+    assert set.intersection(*mounted) == {"data"}
+
+
+def test_nothing_the_portal_can_write_runs_in_the_worker():
+    """Python runs ~/.local's start-up files, and other libraries read ~ for settings (.netrc, fonts.conf)."""
+    dockerfile = (V2 / "Dockerfile").read_text(encoding="utf-8")
+    env = dict(re.findall(r"\b([A-Z_]+)=(\S+)", " ".join(re.findall(r"^ENV (.*)$", dockerfile, re.MULTILINE))))
+    assert env["HOME"] == "/nonexistent" and env["PYTHONNOUSERSITE"] == "1"
+    assert "--home-dir /nonexistent" in dockerfile
 
 
 def test_sealing_survives_the_callers_transaction(db, cfg, vault, worker_cfg):
