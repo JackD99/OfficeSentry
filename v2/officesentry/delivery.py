@@ -786,7 +786,9 @@ def build_report_email(
     me = context["month_end"]
     commentary = [p.strip() for p in (me["commentary"] or "").split("\n\n") if p.strip()]
     # Parts the reviewer left out of the review are left out here too.
-    asked = summary.Decisions("") if "part:next" in me["hidden"] else summary.decisions(review, me["actions"])
+    asked = summary.Decisions("")
+    if "part:next" not in me["hidden"]:
+        asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
     kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
     by_check = {s: sum(1 for r in failing if r.severity == s) for s in summary.SEVERITIES}

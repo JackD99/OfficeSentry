@@ -7,7 +7,7 @@
     "label": "Action needed",
     "headline": "Fabrikam Dental Group's Microsoft 365 has a critical security gap that should be fixed now.",
     "detail": "Most urgent: 1 admin without MFA, and 2 whose registration isn't known.",
-    "next_step": "Have every admin without MFA register a strong method",
+    "next_step": "Give every administrator a second sign-in step (MFA)",
     "figures": [
       [
         "Users with MFA",

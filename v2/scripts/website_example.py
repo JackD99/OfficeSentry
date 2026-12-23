@@ -28,7 +28,7 @@ def build(db, tenant_id: int, now=None) -> dict:
     tenant = next(t for t in clients if t["id"] == tenant_id)
     review = monthly_review.build(db, tenant, now)
     words = summary.monthly(review)
-    step = summary.next_steps(review, limit=1, anchors=False)[0]
+    step = summary.decisions(review, limit=1, anchors=False).lead[0]
     found = db.execute(
         "SELECT * FROM findings WHERE tenant_id = ? AND rule_key = ? AND resolved_at IS NULL ORDER BY id",
         (tenant_id, CHECK),

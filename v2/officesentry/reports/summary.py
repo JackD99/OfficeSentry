@@ -7,7 +7,7 @@ the report builders already return, so the page, PDF and email can share them.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .asks import ASKS, GO_AHEAD
 from .branding import money
@@ -243,17 +243,20 @@ class Decisions:
 
 ASKED = "What needs a decision"
 RECOMMENDED = "What we recommend next"
+ATTENTION = "What needs attention"  # before anyone at the MSP has approved the month: findings, and nothing asked
 LEAD = 3  # decisions a review opens with: more than this and none of them is first
 
 
-def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True) -> Decisions:
+def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiting: bool = False) -> Decisions:
     """What the client has to decide this month, first things first.
 
     The MSP's own recommendations (``actions``, from ``month_end.report_context``) come before what the checks
     found: those waiting on the client are the decisions, and with none waiting their next steps lead instead,
     saying so. Without any, the worst failing checks are, worded for the client (``asks``). ``report`` has already
     lost what the reviewer left out (``monthly_review.leave_out``). Without ``anchors`` (no detail to point to)
-    nothing links to its evidence."""
+    nothing links to its evidence. While the month is ``waiting`` for the MSP's approval, the same checks lead as
+    what was found and what to do about it, and the client isn't asked for anything."""
+    heading = ATTENTION if waiting else ASKED
     failing = {r.key: r for r in report.failing}
     open_actions = [a for a in actions if a["status"] != "done"]
     if open_actions:
@@ -269,15 +272,16 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True) -> De
         )
     if report.failing:
         urgent = [r for r in report.failing if r.severity in ("critical", "high")]
-        return Decisions(ASKED, lead=[_asked(r, report, anchors) for r in (urgent or report.failing)[:limit]])
+        point = _found if waiting else _asked
+        return Decisions(heading, lead=[point(r, report, anchors) for r in (urgent or report.failing)[:limit]])
     if not report.ran:
-        return Decisions(ASKED)
+        return Decisions(heading)
     if report.unavailable:
         return Decisions(
-            ASKED,
+            heading,
             f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture.",
         )
-    return Decisions(ASKED, "Nothing this month.")
+    return Decisions(heading, "Nothing this month.")
 
 
 def _asked(r, report, anchors: bool) -> Decision:
@@ -292,6 +296,12 @@ def _asked(r, report, anchors: bool) -> Decision:
         anchor=f"check-{r.key}" if anchors else "",
         checked=report.checked_on(r),
     )
+
+
+def _found(r, report, anchors: bool) -> Decision:
+    """A failing check as what was found, before the MSP has approved asking the client for anything."""
+    asked = _asked(r, report, anchors)
+    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="")
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:
