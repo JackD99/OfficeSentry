@@ -17,6 +17,7 @@ from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
 from ..usage import owner_label
+from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
@@ -40,7 +41,13 @@ TEMPLATES = {
 }
 
 
-SHARED_SITES = Rows("Sites shared outside the organisation")
+SHARED_SITES = "Sites shared outside the organisation"
+
+
+def _with_links(rows: list[dict], column: str, key: str) -> Rows | None:
+    """The shared sites that have one kind of link, which is what its figure counts."""
+    counts = {r[key] for r in rows if r[key]}
+    return Rows(SHARED_SITES, {column: [str(n) for n in sorted(counts)]}) if counts else None
 
 
 def size(n: int | float | None) -> str:
@@ -83,7 +90,7 @@ def url_key(url) -> str:
 
 def site_names(snap: TenantSnapshot) -> dict[str, str]:
     """Site names by address (``url_key``), from SharePoint storage. Microsoft's usage report, which lists the
-    sites, only has their addresses."""
+    sites, has no names."""
     return {
         url_key(r.get("url")): r["site"]
         for r in snap.objects("sharepoint_storage", "site_storage") or []
@@ -96,7 +103,7 @@ def site_name(row: dict, names: dict[str, str] | None = None) -> str:
     as a name ("/sites/finance-team" is "Finance Team"); the root site and admin sites keep their address."""
     url = row.get("url") if isinstance(row.get("url"), str) else ""
     key = url_key(url)
-    if name := (names or {}).get(key):
+    if name := (names or {}).get(key) or row.get("name"):
         return name
     if "/sites/" in key or "/teams/" in key:
         last = url.rstrip("/").rsplit("/", 1)[-1].replace("-", " ").replace("_", " ")
@@ -107,7 +114,13 @@ def site_name(row: dict, names: dict[str, str] | None = None) -> str:
 def site_label(row: dict, names: dict[str, str] | None = None) -> str:
     if row.get("url"):
         return site_name(row, names)
-    return f"Name hidden by Microsoft ({site_type(row).lower()})"
+    return f"{'Name hidden' if hidden(row) else 'Address not given'} by Microsoft ({site_type(row).lower()})"
+
+
+def sharing_word(row: dict) -> str:
+    """Whether a site may be shared outside, in words; Microsoft's report doesn't always say."""
+    on = row.get("externalSharing")
+    return "Not known" if on is None else "On" if on else "Off"
 
 
 def site_cell(row: dict, names: dict[str, str] | None = None):
@@ -239,6 +252,17 @@ def _as_of(status: dict) -> str:
     return f" Microsoft's figures as of {when}." if when else ""
 
 
+def _unnamed_note(snap: TenantSnapshot, count: int) -> str:
+    """Why sites show without a name while the tenant doesn't hide names."""
+    why = f"Microsoft's usage report leaves out the address of {plural(count, 'site')}"
+    status = (snap.objects("shared_files", "scan_status") or [None])[0]
+    if not snap.has("shared_files"):
+        return f'{why}. Refresh "Shared files" on the client page to look them up in SharePoint\'s list of sites.'
+    if not (status or {}).get("available"):
+        return f"{why}, and Office Sentry can't look them up until it can read this tenant's sites (Sites.Read.All)."
+    return f"{why}, and they aren't in SharePoint's list of sites either: they may have been deleted or be locked."
+
+
 # -- SharePoint sites ---------------------------------------------------------------
 
 
@@ -258,13 +282,16 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     rows = [
         {
             **_counts(r, "anyoneLinks", "guestLinks", "companyLinks", "files", "storageUsed"),
-            "externalSharing": r.get("externalSharing") or "Unknown",
+            "externalSharing": "Unknown" if r.get("externalSharing") is None else bool(r["externalSharing"]),
         }
-        for r in snap.objects("sharepoint_usage", "site") or []
+        for r in usage_sites(snap) or []
         if not r.get("deleted")
     ]
     before = _objects_before(snap, "sharepoint_usage", "site", now - timedelta(days=GROWTH_DAYS - 2))
+    by_site = {o["siteId"]: o for o in (before or {}).values() if o.get("siteId")}  # Microsoft stopped giving addresses
     names = site_names(snap)
+    if unnamed := sum(not r.get("url") and not hidden(r) for r in rows):
+        report.notes.append(_unnamed_note(snap, unnamed))
     user_sites = [r for r in rows if site_type(r) != "System"]
 
     def inactive(r):
@@ -296,14 +323,14 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             anyone,
             "No sign-in needed to open",
             "bad" if anyone else "ok",
-            SHARED_SITES,
+            _with_links(rows, "Anyone links", "anyoneLinks"),
             metric_trend(snap, "sharepoint.links.anyone", now),
         ),
         Tile(
             "Guest links",
             guest,
             "Shared with named people outside",
-            rows=SHARED_SITES,
+            rows=_with_links(rows, "Guest links", "guestLinks"),
             trend=metric_trend(snap, "sharepoint.links.guest", now),
         ),
         Tile("Inactive sites", len(stale), f"No activity in {INACTIVE_DAYS} days", "warn" if stale else None),
@@ -313,7 +340,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.chart_title = "SharePoint storage over time"
 
     shared = Section(
-        "Sites shared outside the organisation",
+        SHARED_SITES,
         ["Site", "Anyone links", "Guest links", "Organisation links", "External sharing on", "Last activity"],
         intro="Sharing links on each site, from Microsoft's count. Anyone links open without signing "
         "in. The Shared files report lists the files behind them." + _as_of(status),
@@ -375,7 +402,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     )
     every.chart = Chart("Site", ("Storage",), title="Largest sites")
     for r in sorted(rows, key=lambda r: -r["storageUsed"]):
-        prev = (before or {}).get(r["_id"]) if not r.get("concealed") else None
+        prev = (before or {}).get(r["_id"]) or by_site.get(r.get("siteId")) if not hidden(r) else None
         every.add(
             [
                 site_cell(r, names),

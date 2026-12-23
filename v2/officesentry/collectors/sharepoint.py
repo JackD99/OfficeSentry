@@ -65,7 +65,7 @@ def site_row(r: dict) -> dict:
         "pageViews": _int(r.get("pageViewCount")),
         "storageUsed": _int(r.get("storageUsedInBytes")),
         "storageAllocated": _int(r.get("storageAllocatedInBytes")),
-        "externalSharing": bool(r.get("externalSharing")),
+        "externalSharing": None if r.get("externalSharing") is None else bool(r["externalSharing"]),
         "anyoneLinks": _int(r.get("anonymousLinkCount")),
         "companyLinks": _int(r.get("companyLinkCount")),
         "guestLinks": _int(r.get("secureLinkForGuestCount")),

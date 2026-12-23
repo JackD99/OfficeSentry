@@ -14,7 +14,7 @@ from officesentry.collectors import sharepoint
 from officesentry.collectors.sharepoint import anyone_can_edit, concealed, describe_permissions, outside_can_edit
 from officesentry.collectors.sharepoint_lookup import is_system_site
 from officesentry.graph import GraphClient
-from officesentry.reports import data_reports
+from officesentry.reports import data_reports, site_page
 from officesentry.reports.data_reports import Link
 from officesentry.reports.sharepoint import nice_max, site_name, size, storage_points
 from officesentry.rules import evaluate
@@ -70,6 +70,73 @@ def test_concealed_names_are_detected(db, two_tenants):
     assert "admin.microsoft.com" in report.notice
     row = _section(report, "Sites shared outside the organisation").rows[0]
     assert str(row[0]) == "Name hidden by Microsoft (group or team site)"
+
+
+def _without_addresses(monkeypatch):
+    """The site usage report as Microsoft sends it since SP676147: each site's ID, and no address, though the
+    tenant shows names. SharePoint's list of sites has both."""
+    host = "x.sharepoint.com"
+    guid = {r["siteUrl"]: r["siteId"] for r in sd.SITE_USAGE}
+    ids = {s["id"]: f"{host},{guid[s['webUrl']]},web-{s['id']}" for s in sd.SITES if s["webUrl"] in guid}
+    listed = [{**s, "id": ids.get(s["id"], s["id"])} for s in sd.SITES]
+    listed.append(  # a subsite is in the list too, in the same collection
+        {"id": ids["site-fin"] + "-sub", "displayName": "Payroll", "webUrl": sd.FINANCE + "/payroll"}
+    )
+    monkeypatch.setattr(sd, "SITES", listed)
+    for name in ("DRIVES", "LISTS", "USER_INFO", "ROOT_PERMISSIONS", "SITE_QUOTA", "RECYCLE_BIN"):
+        monkeypatch.setattr(sd, name, {ids.get(k, k): v for k, v in getattr(sd, name).items()})
+    return [dict(r, siteUrl=None) for r in sd.SITE_USAGE]
+
+
+def test_sites_whose_address_microsoft_leaves_out_are_looked_up_by_id(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, sharepoint_kw={"sites": _without_addresses(monkeypatch)})
+    report = _report(db, alpha, "sharepoint")
+    assert not report.notice  # nobody turned name hiding on
+    every = {str(r[0]): r for r in _section(report, "All sites").rows}
+    assert set(every) == {"Finance", "Old Projects", "Address not given by Microsoft (system)"}
+    assert every["Finance"][-1] == sd.FINANCE and every["Finance"][0].page_href.startswith(f"/tenants/{alpha}/sites/")
+    assert (
+        "leaves out the address of 1 site" in report.notes[0] and "SharePoint's list of sites either" in report.notes[0]
+    )
+    # The other reports find the site's activity, type and external sharing by its ID too.
+    access = {str(r[0]): r for r in _section(_report(db, alpha, "site-access"), "Who can access each site").rows}
+    assert access["Finance"][1] == "Group or Team site" and access["Finance"][7] == "Yes"
+    assert access["Finance"][8] == sd.days_ago(5)
+    directory = site_page.directory(db, store.get_tenant(db, alpha))
+    assert {r.name for r in directory[0]} == {"Finance", "Old Projects"} and not directory[2]
+
+
+def test_sites_without_an_address_or_a_list_of_sites_say_so(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    rows = _without_addresses(monkeypatch)
+    seed_tenant(db, alpha, sharepoint_kw={"sites": rows, "files": False}, our_app={"missing": ("Sites.Read.All",)})
+    report = _report(db, alpha, "sharepoint")
+    assert "Address not given by Microsoft (group or team site)" in [
+        str(r[0]) for r in _section(report, "All sites").rows
+    ]
+    assert "until it can read this tenant's sites" in report.notes[0]
+
+
+def test_external_sharing_microsoft_does_not_report_is_unknown_not_off(db, two_tenants):
+    alpha, _ = two_tenants
+    rows = [dict(sd.SITE_USAGE[0], externalSharing=None), dict(sd.SITE_USAGE[1], externalSharing=False)]
+    seed_tenant(db, alpha, sharepoint_kw={"sites": rows})
+    every = {str(r[0]): r for r in _section(_report(db, alpha, "sharepoint"), "All sites").rows}
+    assert every["Finance"][7] == "Unknown" and every["Old Projects"][7] == "No"
+
+
+def test_link_figures_open_the_sites_they_count(db, two_tenants):
+    alpha, _ = two_tenants
+    guest_only = sd._site("https://x.sharepoint.com/sites/hr", "Team Site", guest=3)
+    seed_tenant(db, alpha, sharepoint_kw={"sites": [*sd.SITE_USAGE, guest_only]})
+    report = _report(db, alpha, "sharepoint")
+    rows = _section(report, "Sites shared outside the organisation").rows
+    for tile, column in (("Anyone links", 1), ("Guest links", 2)):
+        found = next(t for t in report.tiles if t.label == tile)
+        wanted = found.rows.where[tile]
+        assert sum(r[column] for r in rows if str(r[column]) in wanted) == found.value > 0
+        assert all(str(r[column]) in wanted for r in rows if r[column])
 
 
 def test_hidden_owners_show_as_the_usage_reports_show_people(db, two_tenants, monkeypatch):

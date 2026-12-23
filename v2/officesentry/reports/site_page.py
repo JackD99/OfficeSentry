@@ -27,6 +27,7 @@ from ..collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_e
 from ..devices import parse_day, parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
+from ..usage_sites import hidden, usage_sites
 from .data_reports import PAGE_INDEXES, REPORTS, Highlight, Link, PageIndex, PageLink, Section
 from .object_page import (
     ObjectPage,
@@ -41,7 +42,16 @@ from .object_page import (
     sources_for,
 )
 from .profile.base import HISTORY_LIMIT, Event, Part
-from .sharepoint import CONCEALED_NOTICE, INACTIVE_DAYS, site_name, site_type, size, storage_chart, url_key
+from .sharepoint import (
+    CONCEALED_NOTICE,
+    INACTIVE_DAYS,
+    sharing_word,
+    site_name,
+    site_type,
+    size,
+    storage_chart,
+    url_key,
+)
 
 KIND = "site"
 URL = "sites"
@@ -75,8 +85,9 @@ def site_path(tenant_id: int, key: str) -> str:
 
 
 def sites(snap: TenantSnapshot) -> list[dict] | None:
-    """Every live site with an address, from Microsoft's usage report, or None before it's collected."""
-    rows = snap.objects("sharepoint_usage", "site")
+    """Every live site whose address is known, from Microsoft's usage report (``usage_sites``), or None before
+    it's collected."""
+    rows = usage_sites(snap)
     if rows is None:
         return None
     return [r for r in rows if _text(r.get("url")) and not r.get("deleted")]
@@ -328,7 +339,7 @@ def sharing_part(s: Site) -> Part:
     site = s.site
     anyone, guest = _int(site.get("anyoneLinks")), _int(site.get("guestLinks"))
     company, member = _int(site.get("companyLinks")), _int(site.get("memberLinks"))
-    result.facts.append(("External sharing", "On" if site.get("externalSharing") else "Off"))
+    result.facts.append(("External sharing", sharing_word(site)))
     result.facts.append(("Anyone links", f"{anyone:,}" + (" (open without signing in)" if anyone else "")))
     result.facts.append(("Links for people outside", f"{guest:,}"))
     result.facts.append(("Links for the whole organisation", f"{company:,}"))
@@ -499,7 +510,7 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
     since = copies[0][0] if copies else None
     for (_, old), (when, new) in zip(copies, copies[1:], strict=False):
         day = when[:10]
-        if bool(old.get("externalSharing")) != bool(new.get("externalSharing")):
+        if {old.get("externalSharing"), new.get("externalSharing")} == {True, False}:
             on = bool(new.get("externalSharing"))
             events.append(
                 Event(day, "Sharing", f"External sharing turned {'on' if on else 'off'}", "warn" if on else None)
@@ -655,7 +666,7 @@ def directory(conn, tenant, now: datetime | None = None) -> tuple[list[SiteRow],
     rows = sites(snap)
     if rows is None:
         return None
-    concealed = any(r.get("concealed") for r in snap.objects("sharepoint_usage", "site") or [])
+    concealed = any(hidden(r) for r in snap.objects("sharepoint_usage", "site") or [])
     storage = _storage_rows(snap)
     keys: dict[str, str] = {}
     for r in rows:
