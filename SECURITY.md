@@ -31,7 +31,8 @@ by anyone: it's made up, and meant to be seen.
 ## Supported versions
 
 Security fixes go into the latest release only. Run the newest `2.x`
-release (the version is at the foot of the portal's menu and in `/health`);
+release (the version is in the portal's account menu, or at the foot of the
+menu in the Compact layout, and in `/health`);
 older releases and the removed v1 portal get no fixes.
 
 ## Security model
@@ -249,8 +250,16 @@ the certificate.
    mail certificate under *Settings → Email delivery*, and a new webhook URL
    in Teams or Slack).
 
-If you can't wait for the steps above, delete the certificate from the app
-registration first: collection stops for every client until a new one is in
+If you can't wait for the steps above, deactivate the app first: *App
+registrations →* the app *→ Deactivate*, as a Cloud Application Administrator
+or Application Administrator
+([Microsoft's guide](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/deactivate-app-registration)).
+Entra then gives it no new tokens for any client, and keeps its settings and
+your clients' approvals. Tokens it already gave out work until they expire,
+usually within 90 minutes, and collection stops. Add the new certificate and
+delete the old one before you press *Reactivate*, then test and switch as in
+step 3. If you don't see the button, delete the certificate from the app
+registration instead: collection stops for every client until a new one is in
 place, but nobody can sign in with the old one.
 
 ## Deployment
@@ -296,6 +305,12 @@ in `v2/tests/`):
   and fails if anything of the other client shows. `test_access.py` checks every page needs a sign-in,
   and `test_report_areas_everywhere.py` that a report someone can't open stays closed inside every
   other page that shows it.
+<!-- since 2.8.0 -->
+- **API and client portal.** `test_api.py` and `test_api_attacks.py` try bad, expired and revoked tokens,
+  tokens of people who lost access, and another client's IDs, and check each endpoint needs what its page
+  does. `test_client_portal.py` opens pages, reports and evidence a client's portal leaves out, and checks
+  the preview is read-only and never shows more than the staff member may see.
+<!-- /since -->
 - **Sign-in.** `test_login_security.py` covers two-step codes, sign-in limits, sessions and cookies;
   `test_client_sign_in_attacks.py` tries to reach another client, a staff account or a new account
   through client sign-in with Microsoft, with tokens a client's own administrator could make.
