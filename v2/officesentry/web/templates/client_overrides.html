@@ -28,7 +28,7 @@
 {% for a in areas if a.rows %}
 <section class="card flush overrides">
   <div class="card-head"><h2>{{ a.title }}</h2></div>
-  <p class="footnote pad">{{ a.about }}</p>
+  <p class="about">{{ a.about }}</p>
   <table class="stack-sm">
     <thead><tr><th>Setting</th><th>For {{ tenant.name }}</th><th>All clients</th><th><span class="sr-only">Change</span></th></tr></thead>
     <tbody>
@@ -37,7 +37,7 @@
       <td><strong>{{ r.title }}</strong>{% if r.help %}<span class="sub">{{ r.help }}</span>{% endif %}</td>
       <td class="wrap" data-label="For {{ tenant.name }}"><span class="value">{{ r.now }}</span> {% if r.own %}<span class="pill accent">This client only</span>{% else %}<span class="pill">Default</span>{% endif %}
         {%- if r.own and r.at %}<span class="sub">{% if r.by %}{{ r.by }}, {% endif %}{{ ts(r.at) }}</span>{% endif %}</td>
-      <td class="wrap muted" data-label="All clients">{{ r.default }}</td>
+      <td class="wrap muted{% if not r.own %} same{% endif %}" data-label="All clients">{{ r.default }}</td>
       <td class="wrap change">
         {% if r.link %}{{ page_link(r.link[1], 'Open ' ~ r.link[0], class='btn sm') }}
         {% elif editable %}

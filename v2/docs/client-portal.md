@@ -30,6 +30,15 @@ New installations start with the first five pages, every evidence scheme and ten
 | See as this client | *Security findings and reviews* on that client |
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
 
+<!-- since 2.9.0 -->
+## Before anyone sees more
+
+A change that would show a client's people something they can't see now isn't saved straight away. Office Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted, and showing less never asks.
+
+The default page lists the clients and groups with a choice of their own. If a saved choice can't be read, those clients see the home page only until you save it again.
+
+<!-- /since -->
+
 ## Check the client view
 
 Open a client's **Settings → Client portal → See as this client**. The preview lasts for this browser session until you select **Back to staff**. All tabs in that session share it. The preview uses the Client viewer role, limited by your own permissions on that client. A particular person's overrides may narrow their view further. It blocks changes and does not sign you in as a client.

@@ -108,6 +108,11 @@ SECTIONS = [
                 blurb="Choose the pages and reports your clients see, check it as they see it, and answer their replies.",
             ),
             Doc(
+                "v2/docs/client-overrides.md",
+                "client-overrides",
+                blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",
+            ),
+            Doc(
                 "v2/docs/audit-log-addon.md",
                 "audit-log-addon",
                 blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "

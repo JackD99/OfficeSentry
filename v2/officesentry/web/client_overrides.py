@@ -56,7 +56,6 @@ class Row:
     unit: str = ""
     forever: str = ""  # number: the words of its "keep forever" tick, when it may be
     link: tuple[str, str] | None = None  # (label, href): set on a page of its own instead
-    note: str = ""
 
 
 @dataclass
@@ -74,8 +73,11 @@ def severity_words(value: str) -> str:
 
 
 def ticked_words(value: str, options: dict[str, str]) -> str:
+    """Every kind ticked, none, the one or two that are, or how many of them."""
     chosen = [label for key, label in options.items() if key in value.split(",")]
-    return "All of them" if len(chosen) == len(options) else "; ".join(chosen) or "None"
+    if len(chosen) == len(options):
+        return "All of them"
+    return "; ".join(chosen) or "None" if len(chosen) <= 2 else f"{len(chosen)} of the {len(options)} kinds"
 
 
 def support_words(name: str, email: str, phone: str) -> str:
@@ -154,6 +156,7 @@ def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
                 key in changed,
                 by,
                 at,
+                help=_pack_note(tenant_id, at) if name == "history_activity_months" else "",
                 kind="number",
                 value=value,
                 suggest=next((v for v in (value, all_clients, getattr(shipped, name)) if v is not None), 365),
@@ -163,6 +166,16 @@ def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
             )
         )
     return rows
+
+
+def _pack_note(tenant_id: int, changed_at: str) -> str:
+    """The add-on's consent pack tells the client how long its events are kept, so a later change needs saying."""
+    row = g.db.execute("SELECT sent_at FROM audit_feeds WHERE tenant_id = ?", (tenant_id,)).fetchone()
+    if not changed_at or row is None or not row["sent_at"] or changed_at <= row["sent_at"]:
+        return ""
+    return (
+        "The add-on pack was sent before this changed, so it gave the client a different period. Send it the new pack."
+    )
 
 
 def _text_rows(keys, default: dict, now: dict, offered, changed) -> list[Row]:

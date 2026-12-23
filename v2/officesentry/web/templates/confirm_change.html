@@ -10,14 +10,15 @@
 <section class="card flush">
   <div class="card-head"><h2>What would be deleted</h2></div>
   <table class="stack-sm">
-    <thead><tr><th>Kept now</th><th>Would be kept</th><th>Deleted</th><th>What you lose</th></tr></thead>
+    <thead><tr><th>History</th><th>Kept now</th><th>Would be kept</th><th>Deleted</th><th>What you lose</th></tr></thead>
     <tbody>
     {% for x in losses %}
     <tr>
-      <td><strong>{{ x.label }}</strong><span class="sub">{{ x.old|capitalize }}</span></td>
+      <td><strong>{{ x.label }}</strong></td>
+      <td data-label="Kept now">{{ x.old|capitalize }}</td>
       <td data-label="Would be kept">{{ x.new|capitalize }}</td>
       <td data-label="Deleted">About {{ x.count|counted(x.noun) }}{% if x.before %}<span class="sub">from before {{ x.before|day }}</span>{% endif %}</td>
-      <td data-label="What you lose">{{ x.effect }}</td>
+      <td class="wrap" data-label="What you lose">{{ x.effect }}</td>
     </tr>
     {% endfor %}
     </tbody>
@@ -32,7 +33,7 @@
     <tbody>
     {% for x in gains %}
     <tr><td><strong>{{ x.tenant }}</strong><span class="sub">{{ x.people|plural('client account') }}</span></td>
-      <td data-label="Newly shown">{{ x.words }}</td></tr>
+      <td class="wrap" data-label="Newly shown">{{ x.words }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
