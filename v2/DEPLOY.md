@@ -54,34 +54,37 @@ docker compose start worker
 
 Measured on the same installs, on 4 cores with nothing else running. "Normal" is what people get on
 an ordinary day, after the worker's nightly work; "first" is a page nobody has opened since an
-upgrade or a restore, when the portal builds what the worker hasn't yet.
+upgrade or a restore, when the portal builds what the worker hasn't yet. The 100-client figures are for
+someone who looks after 100 of the 250 clients.
 
 | Page | 25 clients, normal | 25, first | 100 clients, normal | 100, first | 250 clients, normal |
 |---|---|---|---|---|---|
-| Dashboard | 0.2 s | 1.4 s | 0.7 s | 7 s | 1.9 s |
-| Today | 0.3 s | 0.3 s | 0.9 s | 0.8 s | 2.2 s |
-| Accounts | 0.1 s | 2.5 s | 0.5 s | 11 s | 2.2 s |
-| Clients: checks | 0.05 s | 0.6 s | 0.2 s | 4 s | 0.5 s |
-| Clients: insurance evidence | 0.05 s | 1.4 s | 0.2 s | 7 s | 0.4 s |
-| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.3 s | 0.3 s |
-| Clients: every row of a report | 0.3 s | 0.3 s | 1.2 s | 1.5 s | 5 s |
-| What changed, every client | 0.5 s | 11 s | 4 s | 90 s | 10 s |
-| Projects | 0.05 s | 0.05 s | 0.1 s | 0.2 s | 0.3 s |
-| Coming up | 0.2 s | 0.2 s | 0.8 s | 0.8 s | 2.3 s |
-| Month-end queue | 0.1 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s |
-| Search for a name or an IP address | 0.1 to 0.2 s | 0.2 s | 0.9 s | 1 s | 0.6 s |
+| Dashboard | 0.2 s | 1.6 s | 0.6 s | 9 s | 2 s |
+| Today | 0.3 s | 0.5 s | 0.7 s | 1.5 s | 1.8 s |
+| Accounts | 0.1 s | 4 s | 0.5 s | 24 s | 1.6 s |
+| Clients: checks | 0.05 s | 0.7 s | 0.2 s | 6 s | 0.5 s |
+| Clients: insurance evidence | 0.05 s | 1.5 s | 0.2 s | 11 s | 0.3 s |
+| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.9 s | 0.3 s |
+| Clients: every row of a report | 0.3 s | 0.4 s | 1.7 s | 1.8 s | 7 s |
+| What changed, every client | 0.5 s | 4 s | 0.6 s | 4 s | 1.8 s |
+| Projects | 0.05 s | 0.8 s | 0.1 s | 6 s | 0.3 s |
+| Coming up | 0.2 s | 0.3 s | 0.6 s | 1.4 s | 1.1 s |
+| Month-end queue | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
+| Search for a name or an IP address | 0.1 s | 0.3 s | 0.3 s | 1.4 s | 0.7 s |
 
-After an upgrade at 250 clients, give the worker about 20 minutes before opening What changed: until
-it has rebuilt every client, the page can take more than 5 minutes.
+After an upgrade at 250 clients, the worker has the home pages ready in about 3 minutes; before that,
+Accounts can take a minute and a half. What changed takes the worker 15 to 20 minutes to finish. Until
+then the page opens in about 7 seconds (up to 30 on a server that has just restarted), shows new and
+fixed findings and scores for everyone, and says which clients' changes are still being worked out.
 
 A client's own pages depend on that client's size, not on how many clients there are:
 
 | One client | About 100 accounts | 2,000 accounts | 6,000 accounts |
 |---|---|---|---|
 | Overview | 0.1 s | 0.7 s | 2.7 s |
-| Findings | 0.1 s | 1.6 s | 5 s |
-| What changed | 0.8 s | 8 s | 27 s |
-| What changed PDF | 5 s | 33 s | 54 s |
+| Findings | 0.1 s | 0.4 s | 1.1 s |
+| What changed | 0.1 s | 0.5 s | 1.5 s |
+| What changed PDF | 5 s | 23 s | 26 s |
 | Findings PDF | 6 s | 6 s | 9 s |
 | Monthly review PDF | 2.4 s | 6 s | 6 s |
 
@@ -90,7 +93,7 @@ and say how many there are. The spreadsheet has every row.
 
 | Worker job, at 250 clients | Time |
 |---|---|
-| Rebuild of every precomputed row (after each night's collection, and once a day) | 18 minutes in all: 1 to 2 s for most clients, 65 s for one with 6,000 accounts |
+| Rebuild of every precomputed row (after each night's collection, and once a day) | 15 to 20 minutes in all: 1 to 2 s for most clients, about 50 s for one with 6,000 accounts |
 | Retention pass | 8 s |
 | Compressed backup | 6 minutes |
 

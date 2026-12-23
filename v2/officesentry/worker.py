@@ -376,9 +376,12 @@ def _queue_precompute(conn, tenant_id: int | None = None, rebuild: bool = False)
 
 
 def warm_rollups(conn) -> None:
-    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move."""
-    for tenant in conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall():
+    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move, then
+    the other home pages' rows (``precomputed.warm``)."""
+    tenants = conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall()
+    for tenant in tenants:
         warm_rollup(conn, tenant)
+    precomputed.warm(conn, tenants)
 
 
 def schedule_tick(conn, cfg: Config, now: datetime | None = None) -> int:
@@ -616,15 +619,19 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
 
 def prune(conn, cfg: Config) -> int:
     """The daily retention pass: the admin's settings (``retention.apply``), then sign-in noise.
-    Returns how many old runs' objects and sign-in detail rows it removed."""
+    Returns how many old runs' objects, sign-in detail rows and recorded states it removed: what the stored rows
+    may have been worked out from."""
     done = retention.apply(conn, cfg)
-    removed = done["snapshots"] + done["signin_days"]
+    removed = done["snapshots"] + done["signin_days"] + done["state_months"]
     throttle.prune(conn)
     tasks.prune(conn)
     app_setup.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
-    conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    try:
+        conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    except sqlite3.OperationalError:  # a collection is writing: tomorrow's pass does it, and this one is done
+        log.info("Left the database's statistics for the next daily pass: it was busy")
     return removed
 
 
