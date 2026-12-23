@@ -65,6 +65,9 @@ def test_a_restore_from_the_page_and_the_list_afterwards(portal, install, db, tw
     page = _text(portal.get("/admin/backups/restored"))
     assert "1 account came back that you had deleted" in page and ">left</a>" in page
     assert "Undo this restore" in page
+    assert (
+        "1 client came back. Besides those who see every client, it's seen by:" in page and "Bravo Inc: nobody" in page
+    )
     assert install.names("SELECT name FROM tenants ORDER BY id")[1] == "Bravo Inc"
     portal.post("/admin/backups/restored/finish")  # without having looked
     assert gate.holding(install.cfg.data_dir)
@@ -135,6 +138,21 @@ def test_only_the_reports_that_are_ticked_go_out(portal, install, db, two_tenant
     portal.post("/admin/backups/restored/finish", data={"access": "1", "send": first})
     assert install.names("SELECT last_period FROM email_schedules WHERE id = ?", first) == ["2020-01"]
     assert install.names("SELECT last_period FROM email_schedules WHERE id = ?", second) != ["2020-01"]
+
+
+@pytest.mark.parametrize("outcome", ["none", "failed"])
+def test_emails_can_be_turned_on_again_whatever_the_last_restore_did(portal, install, outcome):  # noqa: F811
+    """An earlier restore isn't looked over yet, and then one from the command line ran, or another failed."""
+    gate.hold(install.cfg.data_dir, "boss", "earlier")
+    if outcome == "failed":
+        said = {"disabled": ["boss"]}
+        restoring._write(install.cfg.data_dir, id="x", state="failed", error="No.", finished_at=utcnow(), said=said)
+    page = _text(portal.get("/admin/backups/restored"))
+    assert "Turn them back on" in page and "came back" not in page
+    assert ("The restore didn't work" in page and "paused since an earlier restore" in page) is (outcome == "failed")
+    portal.post("/admin/backups/restored/finish", data={"access": "1"})
+    assert not gate.holding(install.cfg.data_dir)
+    assert portal.get("/admin/backups/restored").status_code == (200 if outcome == "failed" else 404)
 
 
 def test_a_client_that_doesnt_answer_afterwards_is_named(portal, install, db, two_tenants):  # noqa: F811

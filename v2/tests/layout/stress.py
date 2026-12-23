@@ -318,6 +318,7 @@ def restore(db, cfg) -> None:
     said = {
         "disabled": [STAFF_USER, CLIENT_USER],
         "regained": regained,
+        "came_back": [{"client": NAME, "people": [STAFF_USER, CLIENT_USER]}, {"client": others[1], "people": []}],
         "kept_longer": [f"{NAME}: findings and changes, 7 years instead of 13 months"],
         "was_shorter": ["Activity log: 2 years instead of 1 year"],
     }

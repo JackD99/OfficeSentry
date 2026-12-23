@@ -2,16 +2,16 @@
 {% from "_macros.html" import icon, csrf, ts with context %}
 {% from "_restore.html" import people %}
 {% block title %}Look things over · Office Sentry{% endblock %}
-{% set worked = outcome.state == 'done' %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">{% if not worked %}The restore didn't work{% elif undone %}The restore is undone{% else %}Restored to {{ outcome.made_at|when('%d %B, %H:%M') }}{% endif %}</h2>
-  <div class="sub">{% if worked %}Finished {{ ts(outcome.finished_at) }}.{% if safety %} The data from before is kept as a safety copy until {{ safety.until|when('%d %B') }}.{% endif %}{% else %}Tried {{ ts(outcome.finished_at) }}.{% endif %}</div></div>
+<div class="page-head"><div><h2 class="page-title">{% if not outcome %}Look things over{% elif not worked %}The restore didn't work{% elif undone %}The restore is undone{% else %}Restored to {{ outcome.made_at|when('%d %B, %H:%M') }}{% endif %}</h2>
+  <div class="sub">{% if not outcome %}A backup was restored on this server.{% elif worked %}Finished {{ ts(outcome.finished_at) }}.{% if safety %} The data from before is kept as a safety copy until {{ safety.until|when('%d %B') }}.{% endif %}{% else %}Tried {{ ts(outcome.finished_at) }}.{% endif %}</div></div>
   {% if worked and safety and not undone %}<a class="btn" href="{{ url_for('restore.choose', name=safety.name) }}">Undo this restore</a>{% else %}<a class="btn" href="{{ url_for('backups.index') }}">Backups</a>{% endif %}</div>
 
-{% if not worked %}
+{% if outcome and not worked %}
 <div class="callout bad" role="status">{{ icon('alert') }}<span><strong>Today's data is as it was.</strong> <span class="fix">{{ outcome.error }}</span></span></div>
-{% else %}
-{% if holding %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Emails, alerts and tickets are paused.</strong> Nothing goes to clients, and nothing is deleted for being old, until you finish the list below. Clients are collected as usual.</span></div>
+{% endif %}
+{% if worked or holding %}
+{% if holding %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Emails, alerts and tickets are paused{{ ' since an earlier restore' if outcome and not worked }}.</strong> Nothing goes to clients, and nothing is deleted for being old, until you finish the list below. Clients are collected as usual.</span></div>
 {% else %}<div class="callout ok" role="status">{{ icon('check') }}<span><strong>This was looked over.</strong> Emails, alerts and tickets are on.</span></div>{% endif %}
 <form method="post" action="{{ url_for('restore.finish') }}" class="card wizard">{{ csrf() }}<h2>{{ 'Before you carry on' if holding else 'What there was to look over' }}</h2>
 <ol class="setup-steps flush-steps">
@@ -28,7 +28,9 @@
       {% for u in came_back %}<a href="{{ url_for('admin.edit_user', user_id=u.id) }}">{{ u.username }}</a>{% if not u.disabled %} (enabled since){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
     {% if said.regained %}<p>{{ said.regained|length|plural('person can', 'people can') }} now see or do more than before the restore:</p>
       {{ people(said.regained) }}{% endif %}
-    {% if not came_back and not said.regained %}<p>Nobody can see or do more than before the restore.</p>{% endif %}
+    {% if said.came_back %}<p>{{ said.came_back|length|plural('client') }} came back. Besides those who see every client, {{ 'it\'s' if said.came_back|length == 1 else 'they\'re' }} seen by:</p>
+      <ul class="plain">{% for c in said.came_back %}<li>{{ c.client }}: {% if c.people %}{{ c.people[:8]|join(', ') }}{% if c.people|length > 8 %} and {{ c.people|length - 8 }} more{% endif %}{% else %}nobody{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if worked and not came_back and not said.regained %}<p>{{ 'Otherwise, nobody' if said.came_back else 'Nobody' }} can see or do more than before the restore.</p>{% endif %}
     <div class="form-actions"><a class="btn sm" href="{{ url_for('admin.users') }}">Review accounts</a></div>
     {% if holding %}<label class="check"><input type="checkbox" name="access" value="1" required><span>I've looked over who has access{% if reset %}, and where emails, backups and alerts go{% endif %}</span></label>{% endif %}</div></li>
   {% if said.kept_longer or said.was_shorter %}<li class="done"><div class="step-title">How long data is kept</div><div class="step-body">
