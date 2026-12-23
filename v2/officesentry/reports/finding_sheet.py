@@ -23,6 +23,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..collectors import REGISTRY
+from ..findings import judged_at
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -304,7 +305,7 @@ def build(
     snap = TenantSnapshot(conn, tenant)
     watched = _Watching(snap)
     if rule and snap.runs:
-        result = evaluate(watched, now, only={rule.key})
+        result = evaluate(watched, judged_at(conn, tenant["id"], now), only={rule.key})
         if result:
             sheet.summary = result[0].summary if result[0].status != "unavailable" else ""
             sheet.fix = steps(result[0].recommendation)

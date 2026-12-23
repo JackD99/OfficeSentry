@@ -28,7 +28,7 @@ from . import client_portal, findings, store, tenant_health, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .rules import RULES
-from .text import plural, subject_label
+from .text import plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
 HOMES = {
@@ -655,13 +655,15 @@ class ClientRow:
     tenant: dict
     waste: float | None  # licence waste a month, None without prices or licence data
     renewal: upcoming.Item | None  # the next renewal or trial end within RENEWAL_WITHIN days
-    renewals: int
+    renewals: int  # how many fall due by then, never a lapsing one
     report_state: str | None  # this month's report: draft, in_review, approved or sent; None off a plan
     report_ready: bool
     projects: int  # recommended projects not declined
     proposed: int  # of which marked Proposed or Agreed
     score: float | None  # Secure Score, %
     note: str = ""
+    lapsing: upcoming.Item | None = None  # a subscription in its grace period, suspended or locked out
+    lapsings: int = 0  # they need attention now, whatever date Microsoft gives them
 
 
 @dataclass
@@ -686,6 +688,10 @@ class Clients:
         return sum(r.renewals for r in self.rows)
 
     @property
+    def lapsing(self) -> int:
+        return sum(r.lapsings for r in self.rows)
+
+    @property
     def to_approve(self) -> int:
         return sum(1 for r in self.rows if r.report_state in ("draft", "in_review"))
 
@@ -704,6 +710,8 @@ class Clients:
             parts.append(f"{money(self.waste)} a month of licence waste across {plural(self.wasting, 'client')}")
         else:
             parts.append("no licence waste")
+        if self.lapsing:
+            parts.append(f"{plural(self.lapsing, 'subscription')} {verb(self.lapsing, 'needs', 'need')} attention now")
         parts.append(
             f"{plural(self.renewals, 'renewal')} in the next {RENEWAL_WITHIN} days"
             if self.renewals
@@ -750,14 +758,16 @@ def clients(
         r.tenant["id"]: r for r in (pipeline or (lambda ts: projects.pipeline(conn, ts, now, cached=True)))(active).rows
     }
     up = upcoming.collect(conn, active, now)
+    # Two different things (Coming up's Now and Next 30 days): a lapsing subscription needs attention now, and its
+    # date, when the data is deleted, may be months off; a renewal is a date in the calendar.
     renewals: dict[int, list] = {}
+    lapsing: dict[int, list] = {}
     for item in up.items:
-        if (
-            item.tenant
-            and item.type in RENEWAL_TYPES
-            and (item.window == upcoming.NOW or (item.days is not None and item.days <= RENEWAL_WITHIN))
-        ):
-            renewals.setdefault(item.tenant["id"], []).append(item)
+        if item.tenant and item.type in RENEWAL_TYPES:
+            if item.window == upcoming.NOW:
+                lapsing.setdefault(item.tenant["id"], []).append(item)
+            elif item.days is not None and item.days <= RENEWAL_WITHIN:
+                renewals.setdefault(item.tenant["id"], []).append(item)
     rows = []
     for t in active:
         roll = rollup(t)
@@ -766,7 +776,7 @@ def clients(
         q = queued.get(t["id"])
         p = piped.get(t["id"])
         recs = [r for r in (p.recommendations if p else []) if r.status != "declined"]
-        mine = renewals.get(t["id"], [])
+        mine, lapsed = renewals.get(t["id"], []), lapsing.get(t["id"], [])
         rows.append(
             ClientRow(
                 t,
@@ -779,7 +789,9 @@ def clients(
                 sum(r.status in ("proposed", "agreed") for r in recs),
                 score,
                 p.note if p else "",
+                lapsed[0] if lapsed else None,
+                len(lapsed),
             )
         )
-    rows.sort(key=lambda r: (-(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
+    rows.sort(key=lambda r: (-(r.waste or 0), -r.lapsings, -r.renewals, r.tenant["name"].lower()))
     return Clients(rows, currency, period, period_label, len(queued))

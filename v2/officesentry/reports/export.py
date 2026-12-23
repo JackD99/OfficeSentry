@@ -135,7 +135,7 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         ["Severity", "Check", "Account or item", "Detail", "New this period"],
         [
             (f.severity.capitalize(), r.summary, subject_label(f.subject), f.detail, "Yes" if f.new else None)
-            for r in report.failing
+            for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],
         description="One row per account or setting to fix",

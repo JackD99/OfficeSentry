@@ -729,7 +729,7 @@ def review_csv(tenant_id: int):
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],
         [
             [f.severity, r.category, r.title, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
-            for r in report.failing
+            for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],
     )

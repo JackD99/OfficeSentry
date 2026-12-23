@@ -1,0 +1,104 @@
+"""One client's open findings add up to the same total on every page, whenever it's opened."""
+
+import re
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from officesentry import dnscheck, findings, grades, store
+from officesentry.checks import RuleResult
+from officesentry.reports import findings_report, monthly_review, rollups
+from officesentry.snapshot import TenantSnapshot
+from tests.conftest import login, make_user
+from tests.seed import seed_tenant
+
+NOW = datetime.now(UTC)
+
+
+def _table(db, tenant, now) -> set:
+    """What the Findings page lists as open: (check, account or item, severity)."""
+    rows = db.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant["id"],))
+    return {(f["rule_key"], f["object_id"], f["severity"]) for f in rows if not findings_report.is_accepted(f, now)}
+
+
+def _review(db, tenant, now) -> tuple[monthly_review.Report, list]:
+    report = monthly_review.build(db, tenant, now)
+    return report, [(r.key, findings.finding_key(f), f.severity) for r in report.results for f in r.findings]
+
+
+def _no_dns(name, rdtype):
+    raise dnscheck.DnsError(f"{name} {rdtype}: no answer")
+
+
+@pytest.mark.parametrize("later", [0, 1, 8, 45])
+def test_the_total_doesnt_drift_between_collections(db, two_tenants, later):
+    """Checks that count days ("no sign-in for 90 days") found more on each page view than the last collection
+    had stored, so a link saying "All 29 findings" opened a table of 31."""
+    seed_tenant(db, two_tenants[0])
+    tenant, now = store.get_tenant(db, two_tenants[0]), NOW + timedelta(days=later, minutes=5)
+    report, listed = _review(db, tenant, now)
+    assert len(listed) == len(set(listed)) == report.open_count  # and each account or item counts once
+    assert set(listed) == _table(db, tenant, now)
+    assert report.open_count == findings_report.build(db, tenant, now=now).tiles[0].value
+    # The check matrix and the grade read the same results.
+    matrix = rollups.check_matrix(db, [tenant], now)
+    failing = {key: cell.count for key, cell in matrix.rows[0].cells.items() if cell.status == "fail"}
+    assert failing == {r.key: len(r.findings) for r in report.failing}
+    assert grades.assess(db, tenant, now).letter == grades.grade(report.results).letter
+
+
+def test_an_accepted_risk_and_a_fix_leave_every_total(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    tenant = store.get_tenant(db, two_tenants[0])
+    before = _review(db, tenant, NOW + timedelta(minutes=5))[0].open_count
+    ids = [r["id"] for r in db.execute("SELECT id FROM findings ORDER BY id LIMIT 2")]
+    findings.accept(db, ids[0], "jo", "Known", None)
+    report, listed = _review(db, tenant, NOW + timedelta(minutes=5))
+    assert report.open_count == before - 1 and set(listed) == _table(db, tenant, NOW)
+
+
+def test_findings_that_couldnt_be_checked_again_stay_in_every_total(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    tenant, now = store.get_tenant(db, two_tenants[0]), NOW + timedelta(minutes=5)
+    before = {row for row in _table(db, tenant, now) if row[0] in ("spf_record", "dmarc_policy")}
+    assert before
+    seed_tenant(db, two_tenants[0], dns=_no_dns)  # every lookup fails: nothing was fixed, nothing was checked
+    report, listed = _review(db, tenant, now)
+    assert before <= set(listed) == _table(db, tenant, now)
+    assert report.unchecked_count and report.open_count == len(listed)
+    assert all(r.status == "unavailable" for r in report.results if r.key in {k for k, _, _ in before})
+
+
+def test_a_check_that_passes_the_rest_still_fails_on_what_it_couldnt_check(db, two_tenants, monkeypatch):
+    alpha, stamp = two_tenants[0], NOW.strftime(findings.ISO)
+    for domain in ("kept.com", "fixed.com"):
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+            " VALUES (?, 'spf_record', ?, 'high', ?, '+all', ?, ?)",
+            (alpha, f"{domain}:SPF", domain, stamp, stamp),
+        )
+    passed = RuleResult("spf_record", "SPF", "Email", "pass", "Every domain has SPF", keep=["kept.com:SPF"])
+    monkeypatch.setattr(findings, "evaluate", lambda snap, now: [passed])
+    [spf] = findings.standing(TenantSnapshot(db, store.get_tenant(db, alpha)))
+    assert spf.status == "fail" and [f.subject for f in spf.findings] == ["kept.com"]
+    assert spf.summary == "1 earlier finding still open, since it couldn't be checked again"
+
+
+def test_the_pages_say_the_same_number(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    tenant = store.get_tenant(db, alpha)
+    total = len(_table(db, tenant, NOW))
+    overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
+    assert f">All {total} open findings</a>" in overview
+    assert re.search(rf"\d+ checks to act on, with {total} open findings", overview)
+    listed = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    assert (
+        f'Open <span class="n">{total}</span>' in listed
+        and f'<span class="count-badge" title="Rows">{total}<' in listed
+    )
+    assert f"{total} open findings" in client.get("/").get_data(as_text=True)
+    rows = client.get(f"/tenants/{alpha}/report.csv").get_data(as_text=True)
+    assert rows.count("\n") >= total
