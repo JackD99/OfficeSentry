@@ -7,6 +7,9 @@ import pytest
 import screenshots
 from playwright.sync_api import expect
 
+# Not covered by the bar that stays at the top of the window.
+UNCOVERED = """e => { const r = e.getBoundingClientRect();
+  return e.contains(document.elementFromPoint(r.left + 2, r.top + 8)); }"""
 IN_VIEW = "e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }"
 
 
@@ -29,10 +32,7 @@ def test_the_index_goes_to_a_section_and_the_button_comes_back(page):
     index.locator('a[href="#section-devices"]').click()
     heading = page.locator("#theme-devices")
     page.wait_for_function(f"() => ({IN_VIEW})(document.querySelector('#theme-devices'))")
-    # Not under the bar that stays at the top of the window.
-    assert heading.evaluate(
-        "e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + 2, r.top + 8)); }"
-    )
+    assert heading.evaluate(UNCOVERED)
     back = page.locator(".to-index a")
     assert back.evaluate(IN_VIEW)
     back.click()
