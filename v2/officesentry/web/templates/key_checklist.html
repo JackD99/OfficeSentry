@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% macro button(key, state, words, class) %}<form method="post" action="{{ url_for('key_checklist.mark') }}" class="inline">{{ csrf() }}<input type="hidden" name="step" value="{{ key }}"><input type="hidden" name="state" value="{{ state }}"><button class="{{ class }}">{{ words }}</button></form>{% endmacro %}
+{% block title %}Replace every key · Something's wrong{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('trouble.index') }}">&larr; Something's wrong</a></div>
+<div class="page-head"><div><h2 class="page-title">Replace every key</h2>
+  <div class="sub">Every key and password Office Sentry holds or depends on, in the order to replace them. No key is shown here.</div></div></div>
+
+{% if checklist %}
+{% if checklist.reason == 'server' %}<div class="callout bad">{{ icon('alert') }}<span><strong>Do this on a new server.</strong> Whoever was on the old one can read every new key made there.</span></div>{% endif %}
+<p class="intro-line">{% if left %}{{ left }} of {{ total|plural('step') }} left.{% else %}<span class="pill ok">Done</span> Every key is replaced.{% endif %} Started by {{ checklist.started_by }} {{ ts(checklist.started_at) }}: {{ reasons[checklist.reason]|lower }}.</p>
+
+<div class="stack key-groups">
+{% for title, why, lines in groups if lines %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  <p class="muted small">{{ why }}</p>
+  <ol class="setup-steps key-steps">
+  {% for x in lines %}{% set s = x.step %}
+    <li id="{{ s.key }}" class="{{ {'done': 'done', 'left_out': 'skipped'}.get(x.state, '') }}">
+      <div class="step-title">{{ s.title }}</div>
+      <div class="step-body">
+      {% if x.state == 'open' %}
+        {% for line in s.how %}<p>{{ line }}</p>{% endfor %}
+        {% if s.command %}<label class="copy-label"><span class="sr-only">Commands to run</span><textarea class="copy-text mono" rows="2" readonly id="cmd-{{ s.key }}">{{ s.command }}</textarea></label>{% endif %}
+        {% if s.seen.text %}<p><span class="pill">{{ s.seen.text }}</span></p>{% endif %}
+        <div class="step-action">
+          {% if s.link %}<a class="btn sm" href="{{ url_for(s.link[0], **s.link[1]) }}">{{ s.link[2] }}</a>{% endif %}
+          {% if s.command %}<button type="button" class="sm" data-copy="#cmd-{{ s.key }}">{{ icon('copy') }} Copy</button>{% endif %}
+          {% if s.ask and not s.seen.blocks %}{{ button(s.key, 'done', s.ask, 'sm primary') }}{% endif %}
+          {{ button(s.key, 'left_out', "Doesn't apply here", 'ghost sm') }}
+        </div>
+      {% else %}
+        {% if x.state == 'left_out' %}Left out by {{ x.by }} {{ ts(x.at) }}.{% elif x.by %}{{ s.ask }}: {{ x.by }}, {{ ts(x.at) }}.{% else %}{{ s.seen.text }}.{% endif %}
+        {% if x.by %}{{ button(s.key, 'open', 'Undo', 'link') }}{% endif %}
+      {% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endfor %}
+<form method="post" action="{{ url_for('key_checklist.finish') }}" class="form-actions"{% if left %} data-confirm="Close the checklist with {{ left|plural('step') }} not done? It's kept as it stands, and you can start another."{% endif %}>{{ csrf() }}<button{% if not left %} class="primary"{% endif %}>{{ 'Close it unfinished' if left else 'Finish' }}</button></form>
+</div>
+
+{% else %}
+<section class="card">
+  <h2>{{ icon('refresh') }} Start</h2>
+  <p>It lists what this installation has and ticks what it can see for itself. You tick the rest, once the old key no longer works. You can stop and carry on later.</p>
+  <form method="post" action="{{ url_for('key_checklist.start') }}">{{ csrf() }}
+    <fieldset class="choices"><legend>Why?</legend>
+    {% for key, words in reasons.items() %}<label class="check"><input type="radio" name="reason" value="{{ key }}" required> {{ words }}</label>{% endfor %}</fieldset>
+    <div class="form-actions"><button class="primary">Start the checklist</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if past %}
+<section class="card key-past">
+  <h2>Before</h2>
+  {% for p in past %}{% set open = p.record|selectattr('state', 'equalto', 'open')|list %}
+  <details><summary>{{ ts(p.finished_at) }}, by {{ p.finished_by }}: {{ p.why|lower }} <span class="pill {{ 'warn' if open else 'ok' }}">{{ open|length ~ ' not done' if open else 'Done' }}</span></summary>
+    <dl class="kv stacked">{% for r in p.record %}<dt>{{ r.title }}</dt><dd class="small">{% if r.state == 'done' %}{% if r.by %}Done: {{ r.by }}, {{ ts(r.at) }}{% else %}Done, seen by Office Sentry{% endif %}{% elif r.state == 'left_out' %}Left out by {{ r.by }}{% else %}<span class="pill warn">Not done</span>{% endif %}</dd>{% endfor %}</dl>
+  </details>{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

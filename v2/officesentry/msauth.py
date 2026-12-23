@@ -9,7 +9,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 
-from . import clouds
+from . import clouds, token_ids
 
 # A token, a signed request or a private key, should an error ever quote one.
 SECRET = re.compile(r"\beyJ[\w-]+\.[\w.-]+|-----BEGIN [^-]+-----.*?(-----END [^-]+-----|$)", re.DOTALL)
@@ -76,6 +76,8 @@ def _client_token(tenant_ref: str, client_id: str, credential, resource: str, cl
             raise TokenError(
                 result.get("error", "auth_failed"), result.get("error_description", "token request failed")
             )
+        if result.get("token_source") == "identity_provider":  # a new one, not MSAL's copy of the last
+            token_ids.note(result["access_token"])
         return result["access_token"]
 
     return token

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Your download · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Your download is on its way</h1>
+  <div class="sub">A large report can take a few seconds to make.</div></div></div>
+<div class="card narrow">
+  <p>Thanks for confirming. If nothing happens, <a href="{{ wanted }}" download>download it here</a>.</p>
+  <div class="form-actions"><a class="btn" href="{{ url_for('tenants.dashboard') }}">{{ icon('home') }} Home</a></div>
+</div>
+{% endblock %}

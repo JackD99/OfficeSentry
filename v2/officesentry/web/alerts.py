@@ -12,6 +12,7 @@ from .. import (
     autotask,
     client_settings,
     delivery,
+    download_limits,
     mailer,
     portal_alerts,
 )
@@ -62,6 +63,8 @@ def settings():
         email_alerts=email_alerts,
         differing=client_overrides.differing(*client_settings.ALERT_KEYS),
         autotask_on=autotask.ready(autotask.settings(g.db)),
+        download_limits=download_limits.limits(g.db),
+        download_choices=download_limits.CHOICES,
     )
 
 
@@ -158,6 +161,38 @@ def _quieter(old: dict, new: dict, url_change: str, signing_state: str) -> str |
             "turned off security alerts for: " + "; ".join(v for k, v in alerts.PORTAL_ALERTS.items() if k in off)
         )
     return " and ".join(said) or None
+
+
+def _asked_limits() -> download_limits.Limits | None:
+    """The limits in the form, or None when either isn't one that's offered (or the one that's set)."""
+    now = download_limits.limits(g.db)
+    asked = [request.form.get(k, "") for k in ("ask", "stop")]
+    offered = ({*c, held} for c, held in zip(download_limits.CHOICES.values(), (now.ask, now.stop), strict=True))
+    if not all(a.isdecimal() and int(a) in o for a, o in zip(asked, offered, strict=True)):
+        return None
+    return download_limits.Limits(*map(int, asked))
+
+
+def _loosens() -> bool:
+    asked = _asked_limits()
+    return asked is not None and download_limits.looser(download_limits.limits(g.db), asked)
+
+
+@bp.post("/alerts/downloads")
+@needs("settings.manage")
+@confirm_first("let people download more", when=_loosens)
+def save_download_limits():
+    asked, before = _asked_limits(), download_limits.limits(g.db)
+    if asked is None:
+        abort(400)
+    if asked != before:
+        action = "download_limits_loosened" if download_limits.looser(before, asked) else "download_limits_changed"
+        with transaction(g.db):
+            download_limits.save(g.db, asked)
+            detail = f"{download_limits.described(asked)} (before: {download_limits.described(before)})"
+            audit(g.db, g.user["username"], action, detail=detail)
+        flash("Download limits saved.", "success")
+    return redirect(url_for("alerts.settings", _anchor="downloads"))
 
 
 @bp.post("/alerts/test")

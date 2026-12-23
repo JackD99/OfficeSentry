@@ -239,6 +239,8 @@ PAGES: tuple[Page, ...] = (
     Page(
         "trouble.index", "Something's wrong", "security hacked compromised breach lock down lockdown recovery", "System"
     ),
+    Page("key_checklist.index", "Replace every key", "rotate keys certificates secrets checklist leaked", "System"),
+    Page("own_app.index", "Our app", "misuse secret certificate copied sign-ins address microsoft app", "System"),
     Page("updates.index", "Updates", "upgrade release version new", "System"),
     Page("support.index", "Support", "package diagnostics zip bug help", "System"),
 )

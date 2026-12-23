@@ -419,6 +419,8 @@ are overwritten in the database file where that costs no extra I/O
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
+| How many clients each API token read in an hour (counts only) | 60 days | not a setting | <!-- since 2.10.0 -->
+| The server's own addresses, from its sign-ins to Microsoft | 90 days after they were last used | not a setting | <!-- since 2.10.0 -->
 | Issued reports (files sent or approved for clients) | forever | 365 days or more |
 | API tokens that have expired or been revoked (names, dates and last use) | 30 days | not a setting |
 

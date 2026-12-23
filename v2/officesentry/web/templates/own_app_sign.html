@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% block title %}Our app · {{ s.client }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('own_app.index') }}">&larr; Our app</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ what }}</h2>
+  <div class="sub">In {{ s.client }}, first seen {{ ts(s.first_seen) }}.</div></div>
+  {% if s.gone_at %}<span class="pill ok">Gone</span>{% elif s.known_at %}<span class="pill ok">Explained</span>{% else %}<span class="sev sev-{{ severity }}">{{ severity|capitalize }}</span>{% endif %}</div>
+
+<div class="grid-main">
+<div class="stack">
+{% if s.gone_at %}<p class="intro-line">It was no longer there {{ ts(s.gone_at) }}.</p>
+{% elif s.known_at %}<p class="intro-line">{{ s.known_by }} said {{ ts(s.known_at) }}: {{ s.note }}</p>{% endif %}
+
+<section class="card">
+  <h2>{{ icon('shield') }} What to do</h2>
+  <ol class="steps">
+  {% if s.kind == 'address' %}
+    <li><strong>Is it your server?</strong> Look up its public address at your hosting company. If <span class="mono">{{ s.subject }}</span> is it, say so here, and it won't be a warning again.
+      <form method="post" action="{{ url_for('own_app.address') }}" class="form-actions">{{ csrf() }}<input type="hidden" name="address" value="{{ s.subject }}"><button class="sm">This is my server</button></form></li>
+  {% endif %}
+  {% if s.kind in ('address', 'certificate_used', 'secret_used', 'federated_used') %}
+    <li><strong>{% if s.kind == 'address' %}If it isn't, someone has a copy of the certificate.{% else %}Someone else has a way in to your clients.{% endif %} Turn the app off.</strong> In your own Entra: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It stops new sign-ins in every client and can be undone. Access already given out can last up to about 90 minutes.</li>
+    <li><strong>Lock Office Sentry down</strong> if the certificate may have come from this server: <a href="{{ url_for('trouble.index') }}#lockdown">Something's wrong</a>.</li>
+    <li><strong>Replace every key</strong> before you turn the app back on: <a href="{{ url_for('key_checklist.index') }}">the checklist</a> has them in order.</li>
+    <li><strong>Find out what was read.</strong> The app only reads, so nothing in {{ s.client }} was changed with what Office Sentry asks for. Treat everything it can read there as copied, and tell them.</li>
+  {% elif detail.place == 'registration' %}
+    <li><strong>Ask whoever looks after the app</strong> in {{ s.client }} whether they added it. It opens every client, so it should be there for a good reason or not at all.</li>
+    <li><strong>If nobody knows it, turn the app off first.</strong> In Entra: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It can be undone.</li>
+    <li><strong>Delete it</strong> under <em>Certificates &amp; secrets</em>. Leave the certificate Office Sentry uses: its thumbprint is on <a href="{{ url_for('admin.connections') }}">App connection</a>.</li>
+    <li><strong>See who added it</strong> in Entra's audit log: <em>Update application – Certificates and secrets management</em>. That account may be compromised too.</li>
+  {% elif s.kind in ('permission', 'role') %}
+    <li><strong>Ask {{ s.client }}'s administrator</strong> whether they gave it to the app. Office Sentry never asks for it and doesn't need it.</li>
+    <li><strong>Have them take it away.</strong> In their Entra: {% if s.kind == 'role' %}<em>Roles &amp; admins</em> → <em>{{ s.subject }}</em> → the app → <em>Remove assignment</em>.{% else %}<em>Enterprise applications</em> → the app → <em>Permissions</em> → <em>{{ s.subject }}</em> → <em>Revoke permission</em>.{% endif %}</li>
+    <li><strong>If nobody gave it, someone is using our app to get further in.</strong> <a href="{{ url_for('tenant_admin.manage', tenant_id=s.tenant_id) }}#cut-off">Cut {{ s.client }} off</a>, and treat their tenant as broken into.</li>
+  {% else %}
+    <li><strong>Ask {{ s.client }}'s administrator</strong> whether they, or another supplier, added it. Nobody needs to: Office Sentry signs in with its own certificate.</li>
+    <li><strong>If nobody did, block the app there first.</strong> <a href="{{ url_for('tenant_admin.manage', tenant_id=s.tenant_id) }}#cut-off">Cut {{ s.client }} off</a> has the text to send them.</li>
+    <li><strong>Take it away.</strong> Entra doesn't show it, so the simplest way is to delete the app under <em>Enterprise applications</em> and approve it again with a new link.</li>
+    <li><strong>Treat their tenant as broken into.</strong> Whoever added it had the rights to manage apps there.</li>
+  {% endif %}
+  </ol>
+</section>
+
+{% if not s.known_at and not s.gone_at %}
+<section class="card">
+  <h2>You know what it is?</h2>
+  <p class="muted small">Only this one, in {{ s.client }}. You're told again if it changes. Every Administrator is told that you said so.</p>
+  <form method="post" action="{{ url_for('own_app.known', sign_id=s.id) }}">{{ csrf() }}
+    <label>What it is<input name="note" maxlength="{{ note_limit }}" required placeholder="Added by our SOC for their own checks, ticket 4821"></label>
+    <div class="form-actions"><button>I know about this</button></div>
+  </form>
+</section>
+{% endif %}
+</div>
+
+<div class="stack">
+<section class="card">
+  <h2>What Microsoft says</h2>
+  <dl class="kv stacked">
+    <dt>App</dt><dd class="mono small">{{ s.client_id }}</dd>
+    {% if detail.name %}<dt>Name</dt><dd>{{ detail.name }}</dd>{% endif %}
+    {% if s.kind in ('secret', 'certificate', 'federated') %}<dt>Key ID</dt><dd class="mono small">{{ s.subject }}</dd>{% endif %}
+    {% if detail.issuer %}<dt>Trusted service</dt><dd class="small">{{ detail.issuer }}</dd>{% endif %}
+    {% if detail.added %}<dt>Valid from</dt><dd>{{ ts(detail.added) }}</dd>{% endif %}
+    {% if detail.expires %}<dt>Valid until</dt><dd>{{ ts(detail.expires) }}</dd>{% endif %}
+    {% if detail.thumbprint %}<dt>Certificate thumbprint</dt><dd class="mono small">{{ detail.thumbprint }}</dd>{% endif %}
+    {% if detail.address %}<dt>Address</dt><dd class="mono">{{ detail.address }}</dd><dt>Where</dt><dd>{{ [detail.city, detail.country]|select|join(', ') or 'Unknown' }}</dd>{% endif %}
+    {% if detail.resource %}<dt>Signed in to</dt><dd>{{ detail.resource }}</dd>{% endif %}
+    <dt>Last seen</dt><dd>{{ ts(s.last_seen) }}</dd>
+  </dl>
+</section>
+{% if elsewhere %}<section class="card">
+  <h2>Also in</h2>
+  <ul class="plain">{% for e in elsewhere %}<li><a href="{{ url_for('own_app.sign', sign_id=e.id) }}">{{ e.name }}</a></li>{% endfor %}</ul>
+</section>{% endif %}
+</div>
+</div>
+{% endblock %}

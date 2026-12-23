@@ -38,6 +38,7 @@ from . import (
     audit_alerts,
     clouds,
     defender_app,
+    download_limits,
     findings,
     formatting,
     gate,
@@ -52,6 +53,7 @@ from . import (
     tasks,
     tenant_keys,
     throttle,
+    token_ids,
 )
 from .auditlog import addon
 from .auditlog.feed import FeedClient, FeedError
@@ -245,6 +247,10 @@ def _collect(
             ratelimit.save(conn, run["id"], telemetry)
         except Exception:  # counting must never fail a collection
             log.exception("Storing request telemetry for run %s failed", run["id"])
+        try:
+            token_ids.keep(conn)  # the IDs of the tokens it got, so tomorrow its sign-ins are known to be ours
+        except Exception:  # kept in memory for the next one
+            log.warning("Storing the IDs of new tokens failed", exc_info=True)
 
 
 def _run_collector(
@@ -657,6 +663,8 @@ def prune(conn, cfg: Config) -> int:
     throttle.prune(conn)
     tasks.prune(conn)
     app_setup.prune(conn)
+    token_ids.prune(conn)
+    download_limits.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     try:

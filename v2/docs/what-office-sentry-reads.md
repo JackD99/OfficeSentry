@@ -241,6 +241,15 @@ records under `AuditLog.Read.All`), and keep it for longer, without asking
 again. Your MSP's [check catalogue](checks.md) lists exactly which checks use
 which data.
 
+<!-- since 2.10.0 -->
+Office Sentry 2.10 also uses these permissions to look after you: each night it
+checks its **own** app in your tenant. It reads which secrets and certificates
+are on it (their names, dates and fingerprints, never the secrets), what it was
+allowed to do, and, with Entra ID P1, when and from which address the app
+signed in. If anyone else is using it, your MSP is alerted. Nothing about your
+people is read for this.
+<!-- /since -->
+
 ## Exchange Online and the Global Reader role
 
 Microsoft Graph doesn't show mailbox forwarding, mailbox permissions or

@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 58 data sources (collectors) and 78 detail reports.
+77 checks, 59 data sources (collectors) and 78 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -203,6 +203,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mailboxes` | Mailboxes | Mailboxes, forwarding, delegated access and organisation mail settings (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mfa_registration` | MFA registration | Which users have registered a second factor. | `AuditLog.Read.All`, `UserAuthenticationMethod.Read.All` |
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
+| `own_app` | Office Sentry's own app | Whether anyone else can sign in as Office Sentry's app, and whether every sign-in by it was Office Sentry's (sign-ins need Entra ID P1). | `Application.Read.All`, `AuditLog.Read.All`, `RoleManagement.Read.Directory` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
 | `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
 | `phone_calls` | Teams phone calls | What calls to and from outside numbers cost each month and who made them, as totals only. | `CallRecord-PstnCalls.Read.All` |
@@ -319,9 +320,9 @@ Every application permission the app requests (all read-only) and the collectors
 |---|---|---|---|
 | `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | `access_reviews` |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
-| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection` |
+| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection`, `own_app` |
 | `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | `phishing_training` |
-| `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `sign_ins`, `users` |
+| `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `own_app`, `sign_ins`, `users` |
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
 | `CallRecord-PstnCalls.Read.All` | Microsoft Graph | Teams call logs: calls to and from outside phone numbers, for monthly totals | `phone_calls` |
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
@@ -349,7 +350,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |
 | `ReportSettings.Read.All` | Microsoft Graph | Whether usage reports hide people's names | `m365_usage` |
 | `Reports.Read.All` | Microsoft Graph | Usage and MFA registration reports | `m365_usage`, `sharepoint_usage`, `teams` |
-| `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection` |
+| `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection`, `own_app` |
 | `SecurityAlert.Read.All` | Microsoft Graph | Microsoft Defender alerts | `security_alerts` |
 | `SecurityEvents.Read.All` | Microsoft Graph | Secure Score | `secure_score` |
 | `SecurityIncident.Read.All` | Microsoft Graph | Microsoft Defender incidents | `security_alerts` |

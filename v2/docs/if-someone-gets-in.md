@@ -43,6 +43,8 @@ webhook, within a minute or two when:
 - data is set to be kept for less time;
 - someone is refused many pages in an hour;
 - someone downloads far more than they usually do;
+- a [download limit](#download-limits) is reached or raised, or an API token reads far more clients in an hour than it usually does; <!-- since 2.10.0 -->
+- something other than Office Sentry can sign in, or did sign in, as [its own app](#your-own-microsoft-app); <!-- since 2.10.0 -->
 - Office Sentry is locked down, or that is lifted;
 - cloud backups are turned on or off, or where they go or their recovery key is
   changed. For a day nothing goes to the new place, and the email has a **Stop
@@ -53,6 +55,66 @@ webhook, within a minute or two when:
 Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
 change to cloud backups and a restore are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
+
+<!-- /since -->
+<!-- since 2.10.0 -->
+## Your own Microsoft app
+
+Office Sentry reads every client as one Microsoft app, so whoever can sign in
+as that app can read them all. Each night Office Sentry checks its own app in
+every client, and tells you about:
+
+- a secret, certificate or federated credential on the app that Office Sentry
+  didn't add. It only ever signs in with its own certificate, so there should
+  be nothing else;
+- a permission or admin role the app has and doesn't need;
+- a sign-in as the app with something other than Office Sentry's certificate,
+  or from an address that isn't your server's.
+
+*Something's wrong → Is anyone else using our app?* lists what needs
+explaining, with the steps for each, and what it could see in each client. If
+you know what something is, say so there and it stops alerting.
+
+Office Sentry learns your server's address from its own sign-ins, usually by
+the second night. If it can't tell, the page asks you which address is yours:
+look it up at your hosting company, and don't guess.
+
+What it can't see:
+
+- Microsoft only shows an app's sign-ins to clients with Entra ID P1. In the
+  others it checks what can sign in, and says the sign-ins couldn't be read.
+- It sees the app's registration, where a secret opens every client, only if
+  your own Microsoft 365 is one of your clients in Office Sentry. Otherwise the
+  page says so and tells you where to look yourself.
+- It looks once a night, and Microsoft can take some hours to list a sign-in.
+- It runs on the server it watches over. Someone who controls the server can
+  change what it says, so after a break-in there, look in Entra yourself.
+
+Turn on the *App instance property lock* for the app too: then nobody can add
+a secret to it in a client. The page says whether it's on, and where to find it.
+
+## Download limits
+
+So that nobody with someone else's signed-in browser can take everything:
+
+- after downloads about **25 different clients** in an hour, or one file about
+  more than that, Office Sentry asks for the password and code again, or for
+  Microsoft sign-in. That browser isn't asked again for an hour;
+- after **300 files** in an hour, that person's downloads stop until the
+  oldest are an hour old, and every Administrator is told. A file about
+  several clients counts as 10.
+
+Change either under *Settings → Alerts → Download limits*. Raising one asks you
+to confirm it's you, and alerts every Administrator.
+
+Reports sent by email and the month-end run aren't counted, so neither can be
+held up. Nor are pages someone reads without downloading. The API and AI
+assistants aren't stopped either, since reading every client each night is what
+they're for: you're alerted when a token reads far more clients in an hour than
+it usually does, or more than 25 in its first week.
+
+<!-- /since -->
+<!-- since 2.9.0 -->
 
 ## An account may be compromised
 
@@ -179,8 +241,31 @@ with your recovery sheet.
    then the rest.
 8. **Replace what the old server knew**: the mail and webhook details, and the
    rest of the list on your recovery sheet.
+   *Something's wrong → Replace every key* keeps track of steps 3, 5, 6 and 8, and of what's easy to forget. <!-- since 2.10.0 -->
 9. **Tell your clients, insurer and legal adviser.** Data protection deadlines
    are short, often 72 hours.
+
+<!-- /since -->
+<!-- since 2.10.0 -->
+## Replace every key
+
+*Something's wrong → Replace every key* lists everything secret this
+installation holds or depends on, in the order to replace it, with the steps
+for each: the hosting account and SSH keys, the server's own keys, every
+sign-in, your apps' certificates, then mail, webhook and backup storage. Use it
+after a break-in, when a key may have leaked, or once a year.
+
+The order matters. Someone who still has the server can read each new key as
+you make it, so the way into the server comes first.
+
+A step is done when the **old** key no longer works, not when there's a new
+one. Office Sentry ticks what it can see for itself, and won't let you tick a
+certificate while the old one still works. For the rest it asks you, and keeps
+who said so. A step that doesn't apply can be left out, and the finished list
+says it was. The page never shows a key.
+
+<!-- /since -->
+<!-- since 2.9.0 -->
 
 ## Confirm it's you
 

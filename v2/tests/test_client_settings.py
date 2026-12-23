@@ -667,6 +667,7 @@ FOR_ALL_CLIENTS = {
     ("autotask.py", "retry_one"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),

@@ -464,7 +464,15 @@ def tenant_or_404(tenant_id: int):
     if status is not None:
         refused(why)
         abort(status)
+    given_to_token([tenant_id])
     return tenant
+
+
+def given_to_token(tenant_ids) -> None:
+    """Note that this request's API token is being given these clients' report data (``web/download_limits.py`` keeps
+    it once the request has worked)."""
+    if g.get("api_token") is not None and "export" in (g.get("needed") or ()):
+        g.setdefault("api_given", set()).update(tenant_ids)
 
 
 def _refusal(tenant_id: int, needed, endpoint=None, values=None) -> tuple[object, int | None, str]:

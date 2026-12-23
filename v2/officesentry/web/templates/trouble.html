@@ -41,6 +41,7 @@
   <ol class="steps">
     <li><strong>Cut the client off.</strong> On its settings page, under <em>Cut off, archive or offboard</em>. You then get the steps to send its administrator.
       <form method="get" action="{{ url_for('trouble.client') }}" class="inline-fields"><label class="grow"><span class="sr-only">Client</span><select name="tenant">{% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label><button class="sm">Open its settings</button></form></li>
+    <li><strong>See if anyone else used our app.</strong> <a href="{{ url_for('own_app.index') }}">Our app</a> shows what can sign in as it in each client, and from where it was signed in to.</li>
     <li><strong>If our certificate may have been copied, it's every client.</strong> Deactivate the app in <a href="#deactivate">your own Entra</a>, then <a href="{{ url_for('admin.connections') }}">replace the certificate</a>.</li>
     <li>If only the client's own Microsoft 365 was broken into, keep collecting: the history shows what changed.</li>
   </ol>
@@ -62,7 +63,7 @@
     <li><strong>Deactivate the apps</strong> in <a href="#deactivate">your own Entra</a>. That cuts the server off from every client.</li>
     <li><strong>Close the server's firewall</strong> and take a snapshot of it. Don't delete it yet.</li>
     <li><strong>Build a new server</strong> and restore a backup from <em>before</em> the break-in.</li>
-    <li><strong>Make new keys and certificates there</strong>, delete the old certificates in Entra, then reactivate the apps.</li>
+    <li><strong>Replace every key there</strong>, in the order of <a href="{{ url_for('key_checklist.index') }}">the checklist</a>. The next step is one of them. Reactivate the apps when it's done.</li>
     <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again.
       <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. {{ 'You choose a new one straight away, on the next page, then set one' if has_password else 'You sign in with Microsoft again, then set one' }} for each person who has one, other Administrators included." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
     <li><strong>Tell your clients, insurer and legal adviser.</strong> Data protection deadlines are short, often 72 hours.</li>
@@ -71,6 +72,18 @@
 </div>
 
 <div class="stack">
+<section class="card" id="our-app">
+  <h2>{{ icon('eye') }} Is anyone else using our app?</h2>
+  <p>Each night Office Sentry checks that only it can sign in to your clients as its own Microsoft app.</p>
+  {% if to_explain %}<p><span class="pill bad">{{ to_explain|plural('thing') }} to explain</span></p>{% endif %}
+  <a class="btn{% if to_explain %} primary{% endif %}" href="{{ url_for('own_app.index') }}">Open Our app</a>
+</section>
+<section class="card" id="keys">
+  <h2>{{ icon('refresh') }} Replace every key</h2>
+  <p>A checklist of every key and password Office Sentry holds, in the order to replace them. For after a break-in, or once a year.</p>
+  {% if replacing %}<p><span class="pill warn">Under way</span> Started by {{ replacing.started_by }} {{ ts(replacing.started_at) }}.</p>{% endif %}
+  <a class="btn" href="{{ url_for('key_checklist.index') }}">{{ 'Carry on' if replacing else 'Open the checklist' }}</a>
+</section>
 <section class="card" id="sheet">
   <h2>{{ icon('doc') }} Recovery sheet</h2>
   <p>The steps, app IDs and client contacts on paper, for when Office Sentry can't be opened. No passwords or keys are on it.</p>

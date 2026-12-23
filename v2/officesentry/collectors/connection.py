@@ -97,32 +97,15 @@ class ConnectionHealth(Collector):
 
     def _permissions(self, ctx: RunContext, sp_id: str, result: dict) -> None:
         try:
-            assignments = ctx.paged(ctx.graph.get_all(f"/servicePrincipals/{sp_id}/appRoleAssignments"))
-            resources: dict[str, dict] = {}
-            for a in assignments:
-                rid = a.get("resourceId")
-                if rid and rid not in resources:
-                    resources[rid] = ctx.graph.get(f"/servicePrincipals/{rid}", params={"$select": "appId,appRoles"})
+            held = permissions_held(ctx, sp_id)
         except PermissionMissing as exc:
             ctx.warn(f"Couldn't read which permissions this tenant granted ({exc.code}); re-grant admin consent")
             return
-        granted: set[str] = set()
-        other: set[str] = set()
-        for a in assignments:
-            resource = resources.get(a.get("resourceId")) or {}
-            names = {r.get("id"): r.get("value") for r in resource.get("appRoles") or []}
-            name = names.get(a.get("appRoleId"))
-            if not name:
-                continue
-            name = canonical(label(resource.get("appId") or "", name))
-            if name in PERMISSIONS:
-                granted.add(name)
-            else:
-                other.add(name)
+        granted = {name for name in held if name in PERMISSIONS}
         result.update(
             permissions_checked=True,
             granted=sorted(granted),
-            other=sorted(other),
+            other=sorted(held - granted),
             # Not ones Microsoft doesn't offer in the tenant's cloud: the app can't ask for those there.
             missing=[p for p in PERMISSIONS if p not in granted and p not in clouds.of(ctx.tenant).no_permissions],
         )
@@ -143,27 +126,10 @@ class ConnectionHealth(Collector):
 
     def _roles(self, ctx: RunContext, sp_id: str, result: dict) -> None:
         try:
-            assignments = ctx.paged(
-                ctx.graph.get_all(
-                    "/roleManagement/directory/roleAssignments", params={"$filter": f"principalId eq '{_quote(sp_id)}'"}
-                )
-            )
-            assignments = [a for a in assignments if a.get("principalId") == sp_id]
-            names = dict(KNOWN_ROLES)
-            if any(a.get("roleDefinitionId") not in names for a in assignments):
-                definitions = ctx.paged(
-                    ctx.graph.get_all(
-                        "/roleManagement/directory/roleDefinitions",
-                        params={"$select": "id,displayName,isBuiltIn,templateId"},
-                    )
-                )
-                for d in definitions:
-                    names.setdefault(d.get("id"), d.get("displayName"))
-                    names.setdefault(d.get("templateId"), d.get("displayName"))
+            roles = roles_held(ctx, sp_id)
         except PermissionMissing as exc:
             ctx.warn(f"Couldn't read the app's admin roles in this tenant ({exc.code}); re-grant admin consent")
             return
-        roles = sorted({names.get(a.get("roleDefinitionId")) or "Another admin role" for a in assignments})
         result.update(
             roles_checked=True,
             roles=roles,
@@ -174,7 +140,46 @@ class ConnectionHealth(Collector):
             ctx.warn("The app doesn't hold the Global Reader role, so mailbox data can't be collected")
 
 
-def _last_result(ctx: RunContext) -> dict:
+def permissions_held(ctx: RunContext, sp_id: str) -> set[str]:
+    """The application permissions an app was granted here, named as ``entra.PERMISSIONS`` names them."""
+    assignments = ctx.paged(ctx.graph.get_all(f"/servicePrincipals/{sp_id}/appRoleAssignments"))
+    resources: dict[str, dict] = {}
+    for a in assignments:
+        rid = a.get("resourceId")
+        if rid and rid not in resources:
+            resources[rid] = ctx.graph.get(f"/servicePrincipals/{rid}", params={"$select": "appId,appRoles"})
+    held = set()
+    for a in assignments:
+        resource = resources.get(a.get("resourceId")) or {}
+        names = {r.get("id"): r.get("value") for r in resource.get("appRoles") or []}
+        if name := names.get(a.get("appRoleId")):
+            held.add(canonical(label(resource.get("appId") or "", name)))
+    return held
+
+
+def roles_held(ctx: RunContext, sp_id: str) -> list[str]:
+    """The directory roles assigned to an app here, by name."""
+    assignments = ctx.paged(
+        ctx.graph.get_all(
+            "/roleManagement/directory/roleAssignments", params={"$filter": f"principalId eq '{_quote(sp_id)}'"}
+        )
+    )
+    assignments = [a for a in assignments if a.get("principalId") == sp_id]
+    names = dict(KNOWN_ROLES)
+    if any(a.get("roleDefinitionId") not in names for a in assignments):
+        definitions = ctx.paged(
+            ctx.graph.get_all(
+                "/roleManagement/directory/roleDefinitions",
+                params={"$select": "id,displayName,isBuiltIn,templateId"},
+            )
+        )
+        for d in definitions:
+            names.setdefault(d.get("id"), d.get("displayName"))
+            names.setdefault(d.get("templateId"), d.get("displayName"))
+    return sorted({names.get(a.get("roleDefinitionId")) or "Another admin role" for a in assignments})
+
+
+def last_result(ctx: RunContext) -> dict:
     run = store.latest_run(ctx.conn, ctx.tenant["id"], "connection")
     rows = store.run_objects(ctx.conn, run["id"], "connection") if run else []
     return rows[0] if rows else {}
@@ -182,7 +187,7 @@ def _last_result(ctx: RunContext) -> dict:
 
 def granted(ctx: RunContext, permission: str) -> bool | None:
     """Whether the tenant granted ``permission``, from the last connection check (None when not known)."""
-    result = permission_batch.normalised(_last_result(ctx))
+    result = permission_batch.normalised(last_result(ctx))
     if not result.get("permissions_checked"):
         return None
     return canonical(permission) in result["granted"]
@@ -194,7 +199,7 @@ def awaiting(ctx: RunContext, *permissions: str) -> list[str]:
     rather than failing; empty when they're granted or it isn't known yet, so the collector tries.
 
     Defender's are the Defender app's, approved apart from the rest (``defender_app``)."""
-    waiting = permission_batch.awaiting(_last_result(ctx), *permissions)
+    waiting = permission_batch.awaiting(last_result(ctx), *permissions)
     if getattr(ctx, "defender_factory", None) is not None:  # None: one app does it all (live-test)
         waiting += defender_app.awaiting(ctx.conn, ctx.tenant["id"], *permissions)
     return waiting

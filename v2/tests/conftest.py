@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from werkzeug.security import generate_password_hash
 
-from officesentry import store, tasks
+from officesentry import download_limits, store, tasks
 from officesentry.certs import generate_certificate
 from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
@@ -259,6 +259,12 @@ def app(cfg, db):
 def confirming(cfg):
     """Forms ask to confirm it's you, as they do when installed (web/confirm.confirm_first)."""
     cfg.extra.pop("disable_confirm")
+
+
+@pytest.fixture
+def no_download_limits(db):
+    """For a test where one person opens every download there is."""
+    download_limits.save(db, download_limits.Limits(0, 0))
 
 
 @pytest.fixture

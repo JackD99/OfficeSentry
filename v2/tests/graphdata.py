@@ -475,7 +475,14 @@ APP_ROLE_ASSIGNMENTS = {
 # conftest's app connection signs in as OUR_APP; seeded tenants grant it every permission and Global Reader.
 
 OUR_APP = "11111111-2222-3333-4444-555555555555"
-OUR_SP = {"id": "sp-officesentry", "appId": OUR_APP, "displayName": "Office Sentry (read-only)", "accountEnabled": True}
+OUR_SP = {
+    "id": "sp-officesentry",
+    "appId": OUR_APP,
+    "displayName": "Office Sentry (read-only)",
+    "accountEnabled": True,
+    "keyCredentials": [],
+    "passwordCredentials": [],
+}
 GLOBAL_READER = "f2ef992c-3afb-46b9-b7cf-a126ee74c451"  # Microsoft's built-in role template ID
 
 

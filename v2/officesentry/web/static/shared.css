@@ -82,3 +82,11 @@
   table.brief :is(tr:not(.all-fields) > td.extra, td.blank) { display: none !important; }
   table.brief .more-fields { display: flex; justify-content: flex-start; width: 100%; min-height: 44px; padding-inline: 0; color: var(--accent); }
 }
+
+/* -- Something's wrong: Replace every key, and Our app -- */
+.key-groups { counter-reset: step; }
+.setup-steps.key-steps { counter-reset: none; padding: 0; margin: 0; }
+.key-steps .step-body p { margin: var(--space-1) 0 0; }
+.key-past { margin-top: var(--space-4); }
+.table-note { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); }
+#registration h3:not(:first-of-type) { margin-top: var(--space-4); }
