@@ -65,6 +65,22 @@ def test_a_refused_period_keeps_every_edit(site, contexts):
     page.close()
 
 
+def test_a_webhook_address_isnt_kept_in_the_browser(site, contexts):
+    server, _, _ = site
+    page = contexts("demo", "laptop", "light").new_page()
+    page.goto(server.url + "/admin/alerts")
+    address = page.locator("form[data-changes] input[type=url]").first
+    address.fill("https://example.com/hook/not-a-real-one")
+    assert page.locator(".change-count").first.inner_text() == "1 change not saved"  # it still counts as a change
+    # Sending the form keeps what was typed for a page that says no. Stop it there, so nothing is saved.
+    page.evaluate("addEventListener('submit', e => e.preventDefault())")
+    address.evaluate("el => el.form.requestSubmit()")
+    kept = page.evaluate("sessionStorage.getItem('settings-typed')")
+    assert "min_severity" in kept
+    assert "not-a-real-one" not in kept
+    page.close()
+
+
 def test_the_portal_marks_what_differs(site, contexts):
     server, ids, _ = site
     page = contexts("demo", "laptop", "light").new_page()

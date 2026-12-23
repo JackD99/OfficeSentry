@@ -7,6 +7,7 @@ manage clients.
 |---|---|---|
 | Stop collecting for a while | **Pause collection** | Kept |
 | Hide a client who may come back | **Archive** | Kept |
+| Shut a client off at once, if it may be compromised | **Cut off now** ([what it does](if-someone-gets-in.md#a-client-or-your-app-in-it-may-be-compromised)) | Kept | <!-- since 2.9.0 -->
 | Remove a client for good | **Offboard…** | Deleted, and can't be undone |
 
 ## Pausing and archiving

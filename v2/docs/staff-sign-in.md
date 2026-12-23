@@ -76,7 +76,7 @@ There are two parts: **their role comes from Entra, and their clients are chosen
 2. Ask them to sign in. Their account appears under **Settings → Users** by itself.
 3. Choose their clients on their user page.
 
-*Settings → Users → Roles* says what each role can do. Someone with several gets the first in the table.
+*Settings → Roles* says what each role can do. Someone with several gets the first in the table.
 
 **Change or remove someone in Entra, too.** A new role applies the next time they sign in. Someone you remove can't sign
 in with Microsoft again, unless you [let in people with no role](#people-in-your-tenant-with-no-office-sentry-role).
@@ -106,7 +106,8 @@ MFA for the sign-in app in Entra** instead.
 
 ### People in your tenant with no Office Sentry role
 
-They can't sign in, and we recommend you keep it that way. The **Settings** card on the page has the choice:
+They can't sign in, and we recommend you keep it that way. The **Your team's settings** card on the page has
+the choice:
 
 - **Can't sign in** (the default). They're told to ask an admin for a role.
 - **Second line, with no clients until an admin grants some.** Anyone in your tenant who can reach the app gets in.

@@ -1343,7 +1343,7 @@ work without it.
   reports, managing clients, users or settings) and a scope (every client, or
   the clients and groups granted to them). There are seven built-in roles
   (Administrator, Team leader, Second line, First line, Account manager,
-  Auditor, Client viewer). *Settings → Users → Roles* changes what a built-in
+  Auditor, Client viewer). *Settings → Roles* changes what a built-in
   role holds (not Administrator) or puts it back to its default, and adds custom roles,
   from scratch or as a copy, with a preview of the menu and client tabs they
   open; changing a role signs out everyone holding it. On a person's page,
@@ -1498,10 +1498,11 @@ and follows it through consent, Global Reader and its first collection.
 
 - **Settings** in the menu opens one list of every settings page: what each answers and who a change there reaches
   (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
-  *Clients* (Client settings, Client groups, Client portal, App connection, Audit log add-on), *Reports and email*
-  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, API, AI
+  *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, Audit log
+  add-on), *Reports and email*
+  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, Roles, API, AI
   assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
-  wrong, Updates, Support). Each page says the same above its form, and a long one counts what you've changed and
+  wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
   offers *Save* and *Undo changes* until you do. These docs name the page, as in *Settings → Email delivery*.
 - **Switch client**, beside a client's name (staff who see more than one client): opens the page you're on for another client you see, within the client group you picked, with a box to find one by name. From an account, mailbox, group or site it opens that client's list, and a report the other client doesn't have, or that you can't open there, opens its Reports tab.
 - **Recent clients**: *Switch client* lists the clients you opened last first, under *Recent*: the client
@@ -1512,7 +1513,7 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
-- **Onboarding many clients** (*Settings → Client settings → Onboarding*, for
+- **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and
   the cloud), showing every row and what's wrong with any of them before
@@ -1548,7 +1549,7 @@ and follows it through consent, Global Reader and its first collection.
   the only way a group grants access is someone who manages users ticking it
   on a person's user page, which then covers every client in it, including
   ones added later. Client accounts are never given clients through a group.
-- **What's new** (*Settings → Client settings → Onboarding*): when a release
+- **What's new** (*Settings → Onboarding*): when a release
   adds permissions, the tracker lists the clients still to approve them, and
   each client's *What's new* page has the email to send, the approval link and
   a PDF saying what each new permission reads and adds. *Settings → App

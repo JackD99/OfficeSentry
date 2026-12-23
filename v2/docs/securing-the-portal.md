@@ -44,7 +44,7 @@ From then on:
 
 ## Giving out the least access
 
-Pick the smallest role that does the job. *Settings → Users → Roles* describes each one.
+Pick the smallest role that does the job. *Settings → Roles* describes each one.
 
 | Role | Which clients it sees |
 |---|---|
