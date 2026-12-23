@@ -10,6 +10,8 @@ It's done when the data is read rather than when it's collected, so it holds for
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from .snapshot import TenantSnapshot
 
 COLLECTOR = "sharepoint_usage"
@@ -46,6 +48,21 @@ def usage_sites(snap: TenantSnapshot) -> list[dict] | None:
         return rows
     known = listed(snap)
     return [{**r, **known.get(r["siteId"].lower(), {})} if not r.get("url") and r.get("siteId") else r for r in rows]
+
+
+def finder(snap: TenantSnapshot) -> Callable[[str | None, str | None], dict]:
+    """A function giving a site's row in the usage report from its Graph ID and address, or {} when it has none."""
+    rows: dict[str, dict] = {}
+    for r in usage_sites(snap) or []:
+        for key in (r.get("siteId"), r.get("url")):
+            if isinstance(key, str) and key:
+                rows[key.lower().rstrip("/")] = r
+
+    def find(site_id: str | None, url: str | None) -> dict:
+        by_url = rows.get(url.lower().rstrip("/")) if isinstance(url, str) else None
+        return by_url or rows.get(collection_id(site_id)) or {}
+
+    return find
 
 
 def hidden(row: dict) -> bool:

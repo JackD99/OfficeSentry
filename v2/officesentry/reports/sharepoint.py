@@ -63,6 +63,12 @@ def size(n: int | float | None) -> str:
     return ""
 
 
+def older_versions(file: dict) -> str:
+    """What a file's older versions take; SharePoint doesn't always say."""
+    versions = file.get("versions")
+    return "Not known" if versions is None else size(versions) if versions else "None"
+
+
 def _signed_size(n: int | None) -> str:
     if n is None:
         return ""

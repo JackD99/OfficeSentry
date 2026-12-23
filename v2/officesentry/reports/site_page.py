@@ -45,6 +45,7 @@ from .profile.base import HISTORY_LIMIT, Event, Part
 from .sharepoint import (
     CONCEALED_NOTICE,
     INACTIVE_DAYS,
+    older_versions,
     sharing_word,
     site_name,
     site_type,
@@ -209,6 +210,7 @@ def storage_part(s: Site) -> Part:
         for key, label in (
             ("current", "Current files"),
             ("versions", "Older versions of files"),
+            ("unsplit", "Files with an unknown share of older versions"),
             ("recycleBin", "Recycle bin"),
             ("preservationHold", "Preservation Hold library"),
             ("staleBytes", "Files untouched for two years"),
@@ -304,7 +306,7 @@ def storage_part(s: Site) -> Part:
                     Link(text, r["webUrl"]) if _text(r.get("webUrl")) else text,
                     _text(r.get("library")),
                     size(_int(r.get("total"))),
-                    size(max(_int(r.get("total")) - _int(r.get("current")), 0)),
+                    older_versions(r),
                     _day(_text(r.get("lastModified"))) if r.get("lastModified") else "",
                 ]
             )

@@ -12,10 +12,10 @@ from datetime import datetime
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from ..usage_sites import collection_id, usage_sites
+from ..usage_sites import finder
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
-from .sharepoint import site_type, url_key
+from .sharepoint import site_type
 
 LISTED = 20  # sites named in a person's row before "and N more"
 
@@ -32,10 +32,6 @@ def _site_cell(row: dict):
     name = row.get("name") or row.get("url") or "?"
     url = row.get("url")
     return Link(name, url) if isinstance(url, str) and url else name
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
 
 
 def _names(people: list, key: str = "name") -> list[str]:
@@ -160,12 +156,10 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         if isinstance(r, dict) and not is_system_site(r.get("url"), r.get("template"))  # collected before 2.4.0
     ]
     groups = {g["_id"]: g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")}
-    usage = {}
-    for s in usage_sites(snap) or []:
-        usage |= {key: s for key in (_text(s.get("siteId")).lower(), url_key(s.get("url"))) if key}
+    usage = finder(snap)
 
     def used(r):
-        return usage.get(url_key(r.get("url"))) or usage.get(collection_id(r.get("_id"))) or {}
+        return usage(r.get("_id"), r.get("url"))
 
     def activity(r):
         if not used(r):
