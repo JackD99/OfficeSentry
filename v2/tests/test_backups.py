@@ -9,7 +9,7 @@ from contextlib import closing
 
 import pytest
 
-from officesentry import backups, store, updater, worker
+from officesentry import backups, store, worker
 from officesentry import db as db_module
 from officesentry.__main__ import main
 from officesentry.config import SETUP_TOKEN_FILE, setup_token
@@ -349,8 +349,11 @@ def test_the_updaters_copy_has_its_token_in_its_name(env, monkeypatch, capsys):
     main(["upgrade-database", "--token", "0123456789abcdef"])
     name = json.loads(capsys.readouterr().out.splitlines()[-1])["copy"]
     assert name.startswith(f"pre-upgrade-v{old}-to-v{new}-20261102-090000-0123456789abcdef-from-")
-    assert updater.is_copy(name, "0123456789abcdef") and not updater.is_copy(name, "f" * 16)
-    assert not updater.is_copy(name, "")
+    if os.name != "nt":  # the updater is a container of its own and uses fcntl, which Windows doesn't have
+        from officesentry import updater
+
+        assert updater.is_copy(name, "0123456789abcdef") and not updater.is_copy(name, "f" * 16)
+        assert not updater.is_copy(name, "")
 
 
 def test_an_old_copy_that_wont_go_doesnt_stop_the_upgrade(env, monkeypatch, capsys):

@@ -616,14 +616,14 @@ def today(
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
     counted. Snoozed lines are kept apart and not counted either."""
-    now = now or datetime.now(UTC)
+    moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: True)
     since = since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
     entries = [e for e in _finding_entries(conn, by_id, since, now) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now) if shows("fixed", e.tenant["id"])]
-    up = upcoming.collect(conn, active, now)
+    up = upcoming.collect(conn, active, moment)
     soon: dict[int, list] = {}
     for item in up.items:
         if item.tenant and (item.window == upcoming.NOW or (item.days is not None and item.days <= DUE_WITHIN)):
@@ -794,7 +794,7 @@ def clients(
     from . import month_end, projects
     from .reports.monthly_review import rollup_row
 
-    now = now or datetime.now(UTC)
+    moment, now = now, now or datetime.now(UTC)
     active = _active(tenants)
     rollup = rollup or (lambda t: rollup_row(conn, t, cached=True))
     queued = {
@@ -803,7 +803,7 @@ def clients(
     piped = {
         r.tenant["id"]: r for r in (pipeline or (lambda ts: projects.pipeline(conn, ts, now, cached=True)))(active).rows
     }
-    up = upcoming.collect(conn, active, now)
+    up = upcoming.collect(conn, active, moment)
     # Two different things (Coming up's Now and Next 30 days): a lapsing subscription needs attention now, and its
     # date, when the data is deleted, may be months off; a renewal is a date in the calendar.
     renewals: dict[int, list] = {}

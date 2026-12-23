@@ -6,6 +6,7 @@ report twice, a check-matrix row evaluates every check, and so on for each tenan
 tenant's rows are kept in ``summary_cache``, one per kind:
 
 * ``changes:7``, ``changes:30``, ``changes:90``: What changed (``month_changes.across``);
+* ``changes-detail:7``, ``:30``, ``:90``: one client's What changed page (``month_changes.report_for``);
 * ``checks``: the check matrix (``rollups.check_matrix``);
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
@@ -13,25 +14,30 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``projects``: recommended projects and quick fixes (``projects.pipeline``), also on Clients;
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
+* ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
 
 The worker builds them after the tenant's collection (``queue``) and once a day (``queue_all``),
-as ``precompute`` tasks (``refresh``), and the pages read them.
+as ``precompute`` tasks (``refresh``), and the pages read them. The daily pass, which also follows an
+upgrade, first builds every tenant's quick rows (``warm``), so that the home pages don't wait for What
+changed to be worked out for every client.
 
 A stored row is used only while its fingerprint matches what the row would be built from now:
 
 * every kind: the code, the day (checks and ages move with time), the tenant's latest finished
   run, licence flags and cloud, licence prices, currency, the laptop price and age, and Office Sentry's own app IDs;
-* ``changes:<days>``: the tenant's latest run finished by the start of the period, the data the
-  period is compared with;
+* ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
+  start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
-sees a figure built from older data than the live page would use. New and fixed findings and the
-key figures on What changed are always read live: they're cheap, and they move as findings sync.
+sees a figure built from older data than the live page would use. What changed stops building after a
+few seconds, says which clients are still being worked out and leaves them to the worker
+(``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
+they're cheap, and they move as findings sync.
 The daily retention pass can remove a period's starting data, so after it removes anything every
 row is built again.
 
@@ -162,23 +168,26 @@ class Rows:
 # -- Worker ------------------------------------------------------------------------------------
 
 
-def refresh(conn, tenant, rebuild: bool = False) -> None:
-    """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index."""
-    from .. import grades, month_end, projects, search_index
+def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
+    """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
+    ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
+    several times as long as all the others together."""
+    from .. import grades, month_end, projects, search_index, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, rollups  # they import this module
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
     current = month_changes.Current(TenantSnapshot(conn, tenant))
-    for days in month_changes.PERIODS:
+    for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
-    for key in data_reports.REPORTS:
+    upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    for key in () if quick else data_reports.REPORTS:
         rollups.data_rollup(
             conn,
             [tenant],
@@ -189,6 +198,16 @@ def refresh(conn, tenant, rebuild: bool = False) -> None:
             opens=lambda _tenant_id: data_reports.everything,
         )
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
+
+
+def warm(conn, tenants) -> None:
+    """Build the ``quick`` rows that are out of date for all of ``tenants``, before the tasks that build the slow
+    ones a tenant at a time."""
+    for tenant in tenants:
+        try:
+            refresh(conn, tenant, quick=True)
+        except Exception:  # its own task tries again, and the pages build what's missing
+            log.exception("Building the precomputed rows of tenant %s failed", tenant["id"])
 
 
 def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
@@ -211,6 +230,15 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
             "UPDATE tasks SET payload = ? WHERE id = ? AND status = 'queued'", (json.dumps({"rebuild": True}), task_id)
         )
     return task_id
+
+
+def queue_missing(conn, tenant_ids: list[int]) -> None:
+    """Ask the worker for the rows a page left out. A busy database only means the next page view asks."""
+    try:
+        for tenant_id in tenant_ids:
+            queue(conn, tenant_id)
+    except sqlite3.OperationalError:
+        log.warning("Couldn't queue the rows a page left out", exc_info=True)
 
 
 def queue_all(conn, rebuild: bool = False) -> int:

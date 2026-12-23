@@ -234,7 +234,7 @@ def test_a_user_manager_who_is_not_an_administrator_cannot_raise_anyones_access(
         assert "Delete " not in page and "Reset two-step" not in page
         client.post(f"/admin/users/{uid}", data={"role": str(first_line.id), "password": "x" * 16})
         client.post(f"/admin/users/{uid}/delete")
-        client.post(f"/admin/users/{uid}/reset-two-step", data={"admin_password": "irrelevant"})
+        client.post(f"/admin/users/{uid}/reset-two-step")
         assert (
             store_user(db, uid) is not None
             and store_user(db, uid)["password_hash"] == store_user(db, fl)["password_hash"]

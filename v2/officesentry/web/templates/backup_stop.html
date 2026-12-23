@@ -1,0 +1,20 @@
+{#- Public: the button in the alert about cloud storage or its recovery key (web/backup_pages.stop_from_alert). It names
+    nothing about the storage, since anyone the alert was passed on to can open it. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf with context %}
+{% block title %}Stop cloud backups · Office Sentry{% endblock %}
+{% block auth %}
+{% if state == 'ask' %}
+<h1>Stop cloud backups?</h1>
+<p>{{ 'The recovery key that opens cloud backups' if key else 'Where cloud backups go' }} was changed within the last day. If it wasn't one of your team, stop them now, before any more data is sent.</p>
+<form method="post">{{ csrf() }}<div class="form-actions"><button class="danger">Stop cloud backups</button></div></form>
+<p class="small muted">Backups go on being made on the server. An Administrator can connect storage again later.</p>
+{% elif state == 'stopped' %}
+<h1>Cloud backups are stopped</h1>
+<p>Nothing more is sent. Backups go on being made on the server.</p>
+<p>Next, <a href="{{ url_for('trouble.index') }}">sign in and open Something's wrong</a>. It has the steps for finding out who made the change and shutting them out. If you can't sign in, someone with a terminal on the server can close Office Sentry: <code>docker compose exec web python -m officesentry lockdown --on</code>.</p>
+{% else %}
+<h1>There's nothing to stop here</h1>
+<p>Cloud backups were stopped already, changed again since this alert, or have started. An Administrator can turn them off under <a href="{{ url_for('backups.index') }}">Settings, Backups</a>.</p>
+{% endif %}
+{% endblock %}

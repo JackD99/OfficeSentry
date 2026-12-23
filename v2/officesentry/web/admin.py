@@ -41,7 +41,8 @@ from ..db import audit, transaction, utcnow
 from ..text import plural
 from . import sessions
 from .access import current, needs, out_of_reach, unseen_client_accounts, visible_tenants
-from .auth import confirm_password, password_problem
+from .auth import password_problem
+from .confirm import confirm_first
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -54,13 +55,6 @@ def _user_or_404(user_id: int):
     if user is None or user_id in unseen_client_accounts(g.db, g.user):
         abort(404)
     return user
-
-
-def _admin_password_ok() -> bool:
-    """The admin's own password, asked again before resetting someone's password, two-step sign-in or
-    sessions, as the account page asks before the same changes: a stolen admin session isn't enough.
-    Too many wrong answers sign the admin's browser out (``auth.confirm_password``)."""
-    return confirm_password("admin_password", "Your password isn't right, so nothing was changed.")
 
 
 # -- Users -------------------------------------------------------------------
@@ -180,6 +174,7 @@ def _microsoft_problem(username: str, role: roles.Role) -> str | None:
 
 @bp.post("/users")
 @needs("users.manage")
+@confirm_first("make an account")
 def create_user():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
@@ -244,6 +239,7 @@ def _tokens_ended(count: int) -> str:
 
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @needs("users.manage")
+@confirm_first("change what someone can do")
 def edit_user(user_id: int):
     user = _user_or_404(user_id)
     tenants = _manageable_tenants()
@@ -252,8 +248,6 @@ def edit_user(user_id: int):
     if request.method == "POST":
         if problem := out_of_reach(user) or _own_access(user):
             flash(problem, "error")
-            return redirect(url_for("admin.edit_user", user_id=user_id))
-        if request.form.get("password") and not _admin_password_ok():
             return redirect(url_for("admin.edit_user", user_id=user_id))
         role = _role_from_form(current_role)
         if user["entra_oid"] and role.id != current_role.id and current_role.kind != permissions.CLIENT:
@@ -374,6 +368,7 @@ def edit_user(user_id: int):
 
 @bp.post("/users/<int:user_id>/access")
 @needs("users.manage")
+@confirm_first("change what someone can do")
 def user_access(user_id: int):
     """Single capabilities added or taken away for this person: everywhere (one choice per capability) and
     on one client (rows kept, dropped or added). Administrators hold everything, so there's nothing to set."""
@@ -425,13 +420,12 @@ def _is_locked(user) -> bool:
 
 @bp.post("/users/<int:user_id>/reset-two-step")
 @needs("users.manage")
+@confirm_first("reset someone's two-step sign-in")
 def reset_two_step(user_id: int):
     """For a lost phone: remove their authenticator and sign them out. They set it up again at next sign-in."""
     user = _user_or_404(user_id)
     if problem := out_of_reach(user):
         flash(problem, "error")
-        return redirect(url_for("admin.edit_user", user_id=user_id))
-    if not _admin_password_ok():
         return redirect(url_for("admin.edit_user", user_id=user_id))
     with transaction(g.db):
         g.db.execute(
@@ -455,12 +449,11 @@ def reset_two_step(user_id: int):
 
 @bp.post("/users/<int:user_id>/sign-out")
 @needs("users.manage")
+@confirm_first("sign someone out")
 def sign_out_user(user_id: int):
     user = _user_or_404(user_id)
     if problem := out_of_reach(user):
         flash(problem, "error")
-        return redirect(url_for("admin.edit_user", user_id=user_id))
-    if not _admin_password_ok():
         return redirect(url_for("admin.edit_user", user_id=user_id))
     with transaction(g.db):
         ended = sessions.revoke_user(user_id, except_current=user_id == g.user["id"])
@@ -472,6 +465,7 @@ def sign_out_user(user_id: int):
 
 @bp.post("/users/<int:user_id>/unlock")
 @needs("users.manage")
+@confirm_first("unlock an account")
 def unlock_user(user_id: int):
     user = _user_or_404(user_id)
     if problem := out_of_reach(user):
@@ -486,6 +480,7 @@ def unlock_user(user_id: int):
 
 @bp.post("/users/<int:user_id>/delete")
 @needs("users.manage")
+@confirm_first("delete an account")
 def delete_user(user_id: int):
     user = _user_or_404(user_id)
     if problem := out_of_reach(user):
@@ -578,6 +573,7 @@ def connections():
 
 @bp.post("/connections")
 @needs("settings.manage")
+@confirm_first("make a new app connection")
 def create_connection():
     name = request.form.get("name", "").strip() or "Office Sentry"
     cloud = request.form.get("cloud", clouds.DEFAULT)
@@ -605,6 +601,7 @@ def _wizard_purpose() -> str:
 
 @bp.post("/connections/setup")
 @needs("settings.manage")
+@confirm_first("create the app in your Entra")
 def start_setup():
     cloud = request.form.get("cloud", clouds.DEFAULT)
     if not clouds.valid(cloud):
@@ -671,6 +668,7 @@ def check_setup():
 
 @bp.post("/connections/<int:conn_id>/update")
 @needs("settings.manage")
+@confirm_first("change the app's permissions")
 def update_app(conn_id: int):
     """Sign in to Microsoft to add a new batch of permissions to this connection's app registration. Only the
     shared read-only app's: the add-on's app asks for its one permission and nothing else."""
@@ -742,6 +740,7 @@ def _consent_again(conn_id: int, old: str, new: str) -> int:
 
 @bp.post("/connections/<int:conn_id>/client-id")
 @needs("settings.manage")
+@confirm_first("change which app Office Sentry signs in as")
 def set_client_id(conn_id: int):
     connection = store.get_connection(g.db, conn_id)
     if connection is None:
@@ -838,6 +837,7 @@ def _rollover(conn_id: int, step) -> bool:
 
 @bp.post("/connections/<int:conn_id>/replace")
 @needs("settings.manage")
+@confirm_first("replace the app's certificate")
 def start_rollover(conn_id: int):
     vault = current_app.extensions["officesentry.vault"]
     if _rollover(conn_id, lambda: cert_lifecycle.start(g.db, vault, conn_id, g.user["username"])):
@@ -878,6 +878,7 @@ def signin_progress(conn_id: int, check_id: int):
 
 @bp.post("/connections/<int:conn_id>/replace/switch")
 @needs("settings.manage")
+@confirm_first("switch to the new certificate")
 def switch_rollover(conn_id: int):
     if _rollover(conn_id, lambda: cert_lifecycle.switch(g.db, conn_id, g.user["username"])):
         flash(

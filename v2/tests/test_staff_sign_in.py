@@ -557,9 +557,7 @@ def test_an_account_without_a_password_cannot_be_disconnected(client, db, vault,
     assert "has no password, so can't be disconnected" in page(client, f"/admin/users/{uid}")
     assert db.execute("SELECT entra_oid FROM users WHERE id = ?", (uid,)).fetchone()[0] == JACK["oid"]
     # Set a password on their page: now it can be, and they sign in with that password.
-    client.post(
-        f"/admin/users/{uid}", data={"role": "admin", "password": "a brand new password", "admin_password": PASSWORD}
-    )
+    client.post(f"/admin/users/{uid}", data={"role": "admin", "password": "a brand new password"})
     assert client.post(f"/admin/users/{uid}/microsoft/disconnect").status_code == 302
     assert db.execute("SELECT entra_oid FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
     assert admin
@@ -916,17 +914,16 @@ def test_a_username_without_an_at_sign_is_never_claimed(client, db, vault, confi
     assert "already exists and isn't yours" in page(client, "/login")
 
 
-def test_connecting_and_disconnecting_ask_for_the_password(client, db, vault, configured):
+def test_connecting_and_disconnecting_ask_for_the_password(client, db, vault, configured, confirming):
     make_user(db, "jack")
     login(client, "jack")
-    resp = client.post("/account/microsoft/connect", data={"password": "wrong"})
-    assert resp.status_code == 302 and resp.headers["Location"].endswith("/account#microsoft")
-    assert "isn't right" in page(client, "/account")
+    resp = client.post("/account/microsoft/connect", data={"confirm_password": "wrong"})
+    assert resp.status_code == 200 and "Nothing has changed yet." in resp.get_data(as_text=True)
     db.execute("UPDATE users SET entra_oid = ? WHERE username = 'jack'", (JACK["oid"],))
     db.commit()
-    client.post("/account/microsoft/disconnect", data={"password": "wrong"})
+    client.post("/account/microsoft/disconnect", data={"confirm_password": "wrong"})
     assert db.execute("SELECT entra_oid FROM users WHERE username = 'jack'").fetchone()[0] == JACK["oid"]
-    client.post("/account/microsoft/disconnect", data={"password": PASSWORD})
+    client.post("/account/microsoft/disconnect", data={"confirm_password": PASSWORD})
     assert db.execute("SELECT entra_oid FROM users WHERE username = 'jack'").fetchone()[0] is None
 
 

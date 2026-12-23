@@ -232,7 +232,7 @@ def cfg(tmp_path, monkeypatch):
         secure_cookies=False,
         require_mfa="off",
         backup_cron="",
-        extra={"disable_csrf": True},
+        extra={"disable_csrf": True, "disable_confirm": True},
     )
 
 
@@ -252,6 +252,12 @@ def vault(cfg):
 @pytest.fixture
 def app(cfg, db):
     return create_app(cfg)
+
+
+@pytest.fixture
+def confirming(cfg):
+    """Forms ask to confirm it's you, as they do when installed (web/confirm.confirm_first)."""
+    cfg.extra.pop("disable_confirm")
 
 
 @pytest.fixture

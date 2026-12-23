@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 SUFFIX = backups.SIGNATURE
 ENTRY = "backup_signing"  # in tenant-keys.json: {"keys": [private keys], "old": [public halves of dropped ones]}
 # What a signature is for, which is signed with it, so one can't be used as another's.
-COPY, RECORD, HISTORY = "backup", "record of backups", "activity history"
+COPY, RECORD, HISTORY, CLOUD = "backup", "record of backups", "activity history", "cloud copy"
 # The only names a backup made by the ``backup`` command or the worker ever has: never a path.
 NAME = re.compile(r"officesentry-[0-9]{8}-[0-9]{6}\.db(?:\.gz)?")
 
@@ -73,31 +73,19 @@ def key_id(public: bytes) -> str:
     return hashlib.sha256(public).hexdigest()[:12]
 
 
-class Signer:
-    """The worker's signing key, and every key whose signatures it still accepts."""
+class Checker:
+    """The public halves of signing keys: enough to tell what they signed, and not to sign anything."""
 
-    def __init__(self, keys: list[str], old: list[str] = ()):
+    def __init__(self, publics: list[str], also: Checker | None = None):
         try:
-            private = [Ed25519PrivateKey.from_private_bytes(_raw(k)) for k in keys]
-            publics = [_public(p) for p in private] + [_raw(k) for k in old]
+            self._accepted = {key_id(p): Ed25519PublicKey.from_public_bytes(p) for p in map(_raw, publics)}
         except (binascii.Error, ValueError, TypeError) as exc:
             raise SigningKeyError("Configuration problem: the backup signing key isn't a valid key.") from exc
-        if not private:
-            raise SigningKeyError("Configuration problem: there's no backup signing key.")
-        self._sign = private[0]
-        self._accepted = {key_id(p): Ed25519PublicKey.from_public_bytes(p) for p in publics}
-
-    @property
-    def id(self) -> str:
-        return key_id(_public(self._sign))
-
-    def sign(self, facts: dict, what: str = COPY) -> str:
-        """``facts`` as signed text, for a ``.sig`` file or the worker's record: ``what`` says which."""
-        facts = {**facts, "key": self.id}
-        return json.dumps({**facts, "signature": _text(self._sign.sign(_bytes(facts, what)))}, indent=2)
+        if also:
+            self._accepted |= also._accepted
 
     def read(self, text: str, what: str = COPY) -> dict | None:
-        """What ``sign`` was given, or None when it isn't something an accepted key signed as ``what``."""
+        """What ``Signer.sign`` was given, or None when it isn't something an accepted key signed as ``what``."""
         try:
             facts = json.loads(text)
             signature = base64.urlsafe_b64decode(facts.pop("signature"))
@@ -107,6 +95,34 @@ class Signer:
         return facts
 
 
+class Signer(Checker):
+    """The worker's signing key, and every key whose signatures it still accepts."""
+
+    def __init__(self, keys: list[str], old: list[str] = ()):
+        try:
+            private = [Ed25519PrivateKey.from_private_bytes(_raw(k)) for k in keys]
+        except (binascii.Error, ValueError, TypeError) as exc:
+            raise SigningKeyError("Configuration problem: the backup signing key isn't a valid key.") from exc
+        if not private:
+            raise SigningKeyError("Configuration problem: there's no backup signing key.")
+        super().__init__([*(_text(_public(p)) for p in private), *old])
+        self._sign = private[0]
+
+    @property
+    def id(self) -> str:
+        return key_id(_public(self._sign))
+
+    @property
+    def public(self) -> str:
+        """What checks its signatures: for the admin to keep, so a new server can check copies with no key file."""
+        return _text(_public(self._sign))
+
+    def sign(self, facts: dict, what: str = COPY) -> str:
+        """``facts`` as signed text, for a ``.sig`` file or the worker's record: ``what`` says which."""
+        facts = {**facts, "key": self.id}
+        return json.dumps({**facts, "signature": _text(self._sign.sign(_bytes(facts, what)))}, indent=2)
+
+
 def _bytes(facts: dict, what: str) -> bytes:
     return f"officesentry {what} 1\n".encode() + json.dumps(facts, sort_keys=True, separators=(",", ":")).encode()
 
@@ -114,12 +130,13 @@ def _bytes(facts: dict, what: str) -> bytes:
 # -- The key file ------------------------------------------------------------------------------------
 
 
-def _entry(path: Path) -> dict:
+def entry_of(path: Path, name: str = ENTRY) -> dict:
+    """One of the worker's entries in its key file besides ``tenant_keys``, {} when it isn't there."""
     try:
         stored = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    entry = stored.get(ENTRY) if isinstance(stored, dict) else None
+    entry = stored.get(name) if isinstance(stored, dict) else None
     return entry if isinstance(entry, dict) else {}
 
 
@@ -129,7 +146,7 @@ def signer(cfg) -> Signer | None:
         return Signer(cfg.backup_signing_keys)
     if cfg.tenant_keys_file is None:
         return None
-    entry = _entry(cfg.tenant_keys_file)
+    entry = entry_of(cfg.tenant_keys_file)
     return Signer(entry["keys"], entry.get("old") or []) if entry.get("keys") else None
 
 
@@ -139,7 +156,7 @@ def ensure(cfg) -> Signer | None:
     if (found := signer(cfg)) or cfg.tenant_keys_file is None or not cfg.tenant_keys_file.exists():
         return found
     try:
-        _save(cfg.tenant_keys_file, {"keys": [new_key()], "old": []})
+        save_entry(cfg.tenant_keys_file, {"keys": [new_key()], "old": []})
     except OSError as exc:
         log.warning("Backups aren't signed: the key can't be saved in %s (%s)", cfg.tenant_keys_file, exc)
         return None
@@ -152,18 +169,18 @@ def rotate(cfg, distrust_old: bool = False) -> bool:
     still be checked, unless ``distrust_old``. Returns whether there was a key to change."""
     if cfg.backup_signing_keys or signer(cfg) is None:
         return False
-    entry = _entry(cfg.tenant_keys_file)
+    entry = entry_of(cfg.tenant_keys_file)
     old = [_text(_public(Ed25519PrivateKey.from_private_bytes(_raw(k)))) for k in entry["keys"]]
-    _save(
+    save_entry(
         cfg.tenant_keys_file,
         {"keys": [new_key()], "old": [] if distrust_old else list(dict.fromkeys([*old, *(entry.get("old") or [])]))},
     )
     return True
 
 
-def _save(path: Path, entry: dict) -> None:
+def save_entry(path: Path, entry: dict, name: str = ENTRY) -> None:
     stored = json.loads(path.read_text(encoding="utf-8"))
-    plainfile.replace(path, json.dumps({**stored, ENTRY: entry}))
+    plainfile.replace(path, json.dumps({**stored, name: entry}))
 
 
 # -- A copy and its signature --------------------------------------------------------------------------

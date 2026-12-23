@@ -462,7 +462,7 @@ def test_report_build_reports_a_crashing_builder_as_unavailable(seeded, caplog):
     entry = ("Broken", "A report that crashes.", ("devices",), broken)
     with patch.dict(data_reports.REPORTS, {"broken": entry}):
         with caplog.at_level(logging.ERROR, logger="officesentry.reports.data_reports"):
-            report = data_reports.build(seeded.conn, seeded.tenant, "broken", seeded.now)
+            report = data_reports.build(seeded.conn, seeded.tenant, "broken", seeded.now, opens=data_reports.everything)
     assert report.unavailable == "This report couldn't be built: ValueError"
     assert report.sections == [] and report.sources[0][0] == "Devices"
     assert "Report broken failed" in caplog.text

@@ -4,17 +4,21 @@ Every install backs itself up without a crontab line. When, and how many copies 
 Backups; until then they're ``OFFICESENTRY_BACKUP_CRON`` (03:30 in the install's timezone, ``off`` for none) and
 ``OFFICESENTRY_BACKUP_KEEP`` (7). The worker makes its copy whatever else is in the backups folder: the portal can
 write there too, so a file that looks like last night's backup is no reason to skip one. Which nights are done,
-and which copies are the worker's, is in its own record, and making and checking them is ``backup_copies.py``.
+and which copies are the worker's, is in its own record, and making and checking them is ``backup_copies.py``. With
+cloud storage connected, each copy goes there too as soon as it's made (``cloud_backups.py``).
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
-from . import backup_copies, backup_signing, backups, schedule, tasks
+from . import backup_copies, backup_signing, backups, cloud_backups, schedule, tasks
 
 log = logging.getLogger(__name__)
 
+CLOUD = "backup:cloud"  # likewise for what talks to the cloud storage
+CLOUD_WORK = {"check": cloud_backups.check, "copy": cloud_backups.send, "test": cloud_backups.test}
 NOW = "backup:now"  # the task's key: one at a time, however often the button is pressed
 
 
@@ -22,6 +26,10 @@ NOW = "backup:now"  # the task's key: one at a time, however often the button is
 def _queue(ctx) -> None:
     try:
         found = backup_copies.look(ctx.conn, ctx.cfg)
+        if cloud_backups.due(ctx.conn, ctx.cfg, ctx.now):
+            tasks.enqueue(ctx.conn, "cloud_backup", key=CLOUD)
+    except cloud_backups.CloudError as exc:  # its own key can't be read, say: never why a night is missed
+        log.error("%s", exc)
     except backup_signing.SigningKeyError as exc:  # told on Settings > Backups and System status
         log.error("No backups are made. %s", exc)
         return
@@ -40,6 +48,29 @@ def _backup(ctx) -> dict:
         raise tasks.TaskFailed(str(exc)) from exc
     log.info("Saved %s%s", dest.name, f" (removed {len(removed)} older)" if removed else "")
     return {"file": dest.name, "removed": len(removed)}
+
+
+@tasks.handler("cloud_backup")
+def _cloud(ctx) -> dict:
+    """What the cloud storage needs (``cloud_backups.due``), which may be more than one thing."""
+    cloud_backups.clear_work(ctx.cfg)
+    done, kind = [], "check" if ctx.payload.get("check") else cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+    while kind and kind not in done:
+        done.append(kind)
+        try:
+            result = CLOUD_WORK[kind](ctx.conn, ctx.cfg, ctx.vault, ctx.progress)
+        except cloud_backups.CloudError as exc:
+            raise tasks.TaskFailed(str(exc)) from exc
+        if kind != "copy" and not result["ok"]:
+            raise tasks.TaskFailed(result["error"])
+        kind = cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+    return {"done": done}
+
+
+def check_cloud_now(conn, user: str) -> int:
+    """Queue a try of the cloud storage, and the first copy to it if that works."""
+    priority = tasks.PRIORITY_WAITING
+    return tasks.enqueue(conn, "cloud_backup", key=CLOUD, payload={"check": True}, priority=priority, user=user)
 
 
 def back_up_now(conn, user: str) -> int:

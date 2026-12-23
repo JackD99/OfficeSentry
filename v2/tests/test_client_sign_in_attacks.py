@@ -378,7 +378,7 @@ def test_staff_limited_to_alpha_cant_wake_a_grant_of_bravo_by_disconnecting_micr
     _manager_of_alpha(client, db, alpha)
     before, grants = _accounts(db), _grants(db)
     new = "Kettle-Drum-Orchard-42"
-    client.post(f"/admin/users/{jo}", data={"tenants": [str(alpha)], "password": new, "admin_password": PASSWORD})
+    client.post(f"/admin/users/{jo}", data={"tenants": [str(alpha)], "password": new})
     client.post(f"/admin/users/{jo}/microsoft/disconnect")
     assert _accounts(db) == before and _grants(db) == grants  # still connected, no password set
     client.post("/logout")
