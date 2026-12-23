@@ -115,6 +115,9 @@ OTHER_ARGS = {
     "prospect_id",
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
     "check_id",
+    # A connection for AI assistants: a person's own, or the team's, which only an Administrator opens. What one
+    # reads is walked with every tool in test_assistant_connections.py.
+    "connection_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
 ROLES = ["analyst", "client", "analyst-by-group", "client-with-group", "client-by-microsoft", "manager"]

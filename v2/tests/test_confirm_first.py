@@ -37,6 +37,8 @@ NOT_CONFIRMED = {
     "alerts.send_test": SENT_TO_KNOWN,
     "api_pages.admin_revoke": STOPS_ACCESS,
     "api_pages.revoke": STOPS_ACCESS,
+    "assistant_pages.admin_revoke": STOPS_ACCESS,
+    "assistant_pages.revoke_mine": STOPS_ACCESS,
     "audit_addon.cancel_setup": NOTHING_SAVED,
     "audit_addon.check": NOTHING_SAVED,
     "audit_addon.check_setup": NOTHING_SAVED,
