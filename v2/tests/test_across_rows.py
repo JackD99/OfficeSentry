@@ -8,12 +8,15 @@ import re
 from datetime import UTC, datetime
 
 import pytest
+from flask import g
 from openpyxl import load_workbook
 
 from officesentry import findings
 from officesentry.reports import data_reports, rollups
 from officesentry.reports.data_reports import Section
 from officesentry.reports.identity_reports import Money
+from officesentry.web.across import last_read
+from officesentry.web.filters import fraction_columns, table_fit
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -239,20 +242,99 @@ def test_rollup_totals_add_up_counts_and_money_only(db, two_tenants, widgets):
     assert one.total_row() is None
 
 
-def test_compare_clients_shows_report_figures_before_full_comparison(client, db, two_tenants, widgets):
+def test_comparing_clients_shows_every_figure_once_and_what_to_look_at_first(client, db, two_tenants, widgets):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/across/widgets").get_data(as_text=True)
+    assert "<h1>Widgets</h1>" in page and "Most to review first" in page
     compare = page.split('id="compare-table"', 1)[1].split("</table>", 1)[0]
     head, body = compare.split("</thead>")
     rows, totals = body.split("<tfoot>")
     panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
     for label in ("To review", "Widgets", "Saving / month", "Widget score"):
-        assert f">{label}</th>" in head
-        assert f"<span>{label}</span>" in panel
-    assert re.search(r'data-label="Widgets">\s*2\s*</td>', rows)
+        assert f">{label}</button></th>" in head
+        assert f"<span>{label}</span>" not in panel
+    assert re.search(r'data-label="Widgets"[^>]*>\s*<a [^>]*>\s*2\s*</a>', rows)
     assert re.search(r'data-label="Widgets">\s*4\s*</td>', totals)
-    assert re.search(r"<span>Widgets</span><strong>\s*2\s*</strong>", panel)
+    assert "Full comparison" not in page  # the first table has every figure already
+    assert "Look at first" in panel and "Alpha w2" in panel and "Alpha w1" not in panel
+    assert re.search(r"Open 1 to review", panel)
+
+
+def test_one_client_gets_its_figures_instead_of_a_comparison(client, db, two_tenants, widgets):
+    _, bravo = two_tenants
+    make_user(db, "one", role="analyst", tenants=[bravo])
+    login(client, "one")
+    page = client.get("/across/widgets").get_data(as_text=True)
+    assert 'class="card solo"' in page and "Compare clients" not in page and "data-pick" not in page
+    assert "Bravo Inc" in page and "Alpha" not in page
+    assert "Bravo w2" in page and "Most to review first" not in page
+    assert 'class="card solo"' in client.get("/").get_data(as_text=True)
+
+
+def test_a_client_without_data_says_why_and_where_to_put_it_right(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/mfa").get_data(as_text=True)
+    panel = page.split(f'data-panel="{bravo}"', 1)[1].split("</article>", 1)[0]
+    assert "No data for this client" in panel and "Nothing has been collected yet." in panel
+    assert "Open data collection" in panel and "to review" not in panel
+    assert "<strong>1</strong> client reporting" in page and "<strong>1</strong> without data" in page
+
+
+def test_worst_rows_are_the_first_to_look_at():
+    report = data_reports.DataReport("x", "X", "", None, None)
+    accounts = Section("Accounts", ["Account", "What it means"])
+    accounts.add(["a@x", "Fine"])
+    accounts.add(["b@x", "Will be asked"], "medium")
+    accounts.add(["c@x", "Password alone"], "critical")
+    settings = Section("Settings", ["Setting", "Value"])
+    settings.add(["Legacy sign-in blocked by", "Nothing"], "high")
+    again = Section("Admins", ["Account", "Role"])
+    again.add(["b@x", "Global Administrator"], "high")
+    report.sections = [accounts, settings, again]
+    first = rollups.worst_rows(report)
+    assert [(r["name"], r["flag"]) for r in first] == [
+        ("c@x", "critical"),
+        ("Legacy sign-in blocked by: Nothing", "high"),
+        ("b@x", "high"),  # once, at its worst
+    ]
+    assert first[0]["why"] == "Password alone" and first[2]["why"] == "Admins"
+
+
+def test_a_comparison_table_asks_for_the_width_its_words_need():
+    def fit(*columns, values=()):
+        rows = [rollups.RollupRow({"name": "A"}, dict(v)) for v in values]
+        return table_fit([rollups.Column(c, c, "num") for c in columns], rollups.Rollup("x", "X", "", [], rows, None))
+
+    assert fit("Gaps", "In place") == 40
+    assert fit("Gaps") < fit("Unprotected", "Conditional access", "Administrators", "Requirement", "Authentication")
+    assert fit(*[f"Authentication {i}" for i in range(30)]) == 76  # never more than the widest
+    counts = rollups.Column("n", "Fully protected", "text")
+    rows = [rollups.RollupRow({"name": "A"}, {"n": "28 of 55"}), rollups.RollupRow({"name": "B"}, {"n": "0 of 3"})]
+    assert fraction_columns(rollups.Rollup("x", "X", "", [counts], rows, None)) == {"n"}
+
+
+def test_last_read_is_each_clients_latest_good_collection(app, db, two_tenants):
+    alpha, bravo = two_tenants
+    for tenant, collector, status, finished in (
+        (alpha, "users", "succeeded", "2026-10-01T09:00:00Z"),
+        (alpha, "users", "failed", "2026-10-04T09:00:00Z"),
+        (bravo, "devices", "succeeded", "2026-10-03T09:00:00Z"),
+    ):
+        db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, ?, ?, 'manual', ?, ?)",
+            (tenant, collector, status, finished, finished),
+        )
+    with app.test_request_context():
+        g.db = db
+        tenants = _tenants(db)
+        assert last_read(tenants) == {alpha: "2026-10-01T09:00:00Z", bravo: "2026-10-03T09:00:00Z"}
+        assert last_read(tenants, "mfa") == {alpha: "2026-10-01T09:00:00Z"}  # it doesn't read devices
+        assert last_read([t for t in tenants if t["id"] == bravo], "mfa") == {}
 
 
 def test_insurance_evidence_compares_its_counts_and_lists_every_control(client, db, two_tenants):
@@ -264,10 +346,10 @@ def test_insurance_evidence_compares_its_counts_and_lists_every_control(client, 
     head = page.split('id="compare-table"', 1)[1].split("</thead>", 1)[0]
     assert ">In place</th>" in head and ">Gaps</th>" in head
     panel = page.split('<aside class="inspect-side"', 1)[1].split("</article>", 1)[0]
-    assert "<h3>Controls</h3>" in panel and "Other figures" not in panel
+    assert "<h3>Controls</h3>" in panel
     rollup = rollups.build(db, db.execute("SELECT * FROM tenants").fetchall(), "evidence")
-    for column in rollup.columns:
-        assert f"<span>{column.label}</span>" in panel, column.label
+    for column in rollup.columns:  # the two counts are in the row, so the panel doesn't repeat them
+        assert (f"<span>{column.label}</span>" in panel) == (column.key not in ("in_place", "gaps")), column.label
 
 
 def test_rollup_page_shows_the_total_row(client, db, two_tenants, widgets):

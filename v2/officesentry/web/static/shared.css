@@ -1,0 +1,84 @@
+/* What every layout shares: Modern, Compact and the clients' own pages. app.css and app-previous.css set each
+   layout's look; layouts.css is for staff only. */
+
+/* -- Downloads (_downloads.html): the joined control, or one menu where the formats would be small targets -- */
+.downloads-menu { display: none; }
+.downloads-menu .chev { width: 14px; height: 14px; }
+@media (max-width: 640px) {
+  .downloads-wide { display: none; }
+  .downloads-menu { display: inline-block; }
+  .downloads-menu > summary { display: inline-flex; align-items: center; min-height: 44px; }
+  .downloads-menu .menu-panel { width: min(20rem, calc(100vw - 2 * var(--space-4))); padding: var(--space-1); }
+  .downloads-menu .menu-panel a { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-1-5) var(--space-3); color: var(--text); }
+  .downloads-menu .menu-panel strong { flex: none; min-width: 3em; }
+  .downloads-menu .menu-panel span { color: var(--muted); font-size: var(--fs-sm); }
+  /* Phones zoom into a field whose text is smaller than this. */
+  :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 1rem !important; }
+}
+
+/* -- Which report this is: its name, then whose data and from when ----------------------------------------- */
+.report-scope { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+.report-scope > span + span::before { content: "·"; margin-right: var(--space-2); color: var(--muted); }
+
+/* -- One client's report (data_report.html) -----------------------------------------------------------------
+   The client is a line at the top with its switcher, so the report's name is the largest text on the page. */
+.tenant-head.slim .page-head { align-items: center; margin-bottom: var(--space-2); }
+.tenant-head.slim .head-title { align-items: center; }
+.tenant-head.slim .client-name { color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.tenant-head.slim .up { color: var(--muted); font-size: var(--fs-sm); }
+.tenant-head.slim .up::after { content: "/"; margin-left: var(--space-2); }
+.report-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-4); }
+.report-name { flex: 1 1 24rem; min-width: 0; }
+.report-name h1 { margin: 0; overflow-wrap: anywhere; }
+.report-name > p { max-width: 70ch; }
+.report-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+.report-side .date-pick { margin: 0; flex-wrap: nowrap; }
+.report-side .toolbar-actions { justify-content: flex-end; }
+.more-actions, .report-side .date-pick .short { display: none; }
+@media (max-width: 1100px) {
+  .report-top { flex-wrap: wrap; }
+  .report-side { align-items: flex-start; }
+  .report-side .toolbar-actions { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  .tenant-head.slim .up, .tenant-head.slim .sub, .tenant-head.slim .actions { display: none; }
+  .tenant-head.slim .head-title { flex: 1; justify-content: flex-start; }
+  /* One line of tabs that moves sideways: the next one shows at the edge. */
+  .tenant-head.slim .tabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: var(--space-3); }
+  .report-menu-sm { margin-bottom: var(--space-3); }
+  .report-top { gap: var(--space-3); }
+  .report-name { flex-basis: 100%; }
+  .report-side, .report-side .date-pick, .report-side .date-pick label { width: 100%; }
+  .report-side .date-pick label { flex: 1; min-width: 0; white-space: nowrap; }
+  .report-side .date-pick input { flex: 1; min-width: 0; min-height: 44px; }
+  .report-side .date-pick button { min-height: 44px; }
+  .report-side .date-pick .long { display: none; }
+  .report-side .date-pick .short { display: inline; }
+  .report-side .toolbar-actions { width: 100%; }
+  .report-side .toolbar-actions .btn { min-height: 44px; }
+  /* Used less often: behind one labelled button. */
+  .report-side .on-wide { display: none; }
+  .more-actions { display: inline-block; }
+  .more-actions > summary { display: inline-flex; align-items: center; }
+  .more-actions .menu-panel :is(a, button) { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 44px; padding: var(--space-1-5) var(--space-2); border: 0; background: none; color: var(--text); font-size: var(--fs-base); font-weight: 400; text-align: left; }
+  /* A figure whose line drops below it still sits level with the figure beside it. */
+  .report-main .tile .value.has-spark { align-self: first baseline; }
+  /* Three figures (or five) in two columns: the first, which answers the question, has the whole line. */
+  .report-main .tiles > .tile:first-child:not(:last-child):has(~ .tile:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+}
+
+/* A figure's unit is quieter than the figure; a sentence in a figure's place ("Not enough history") is text. */
+.tile .value .unit { color: var(--text-2); font-size: var(--fs-base); font-weight: 500; letter-spacing: 0; }
+.report-main .tile .value.said, .tile .value.said { padding: var(--space-1-5) 0 var(--space-1); color: var(--text-2); font-size: var(--fs-base); font-weight: 500; line-height: 1.35; letter-spacing: 0; white-space: normal; }
+
+/* -- Tables with more than fits (wide.js) ------------------------------------------------------------------- */
+.wide-nav { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-1-5) var(--space-5); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.wide-nav[hidden] { display: none; }
+.wide-nav .btn { min-width: 40px; justify-content: center; }
+.wide-nav .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+.table-scroll[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.more-fields { display: none; }
+@media (max-width: 640px) {
+  table.brief :is(tr:not(.all-fields) > td.extra, td.blank) { display: none !important; }
+  table.brief .more-fields { display: flex; justify-content: flex-start; width: 100%; min-height: 44px; padding-inline: 0; color: var(--accent); }
+}

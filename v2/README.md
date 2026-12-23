@@ -46,15 +46,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   views at the top. The search also finds clients and settings.
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
-  collection health and review PDF beside the list. *Full comparison* restores
-  every column. *Download table* covers every client you look after; *Review PDF* is
-  that one client. *Client tools* holds the office board, connection health,
-  prospect check and adding a client.
-  Its *All reports* menu swaps the table to any other report for every client
+  collection health and review PDF beside the list, or under the client on a
+  smaller screen. *Full comparison* restores every column. *Download* covers
+  every client you look after; *Review PDF* is that one client. *Client tools*
+  holds the office board, connection health, prospect check and adding a client.
+  Its *Change report* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
-  New detail reports appear automatically, and `/across/review` opens the
-  Clients page.
+  Each says which clients it covers, the date of their data and how the rows are
+  ordered. On a detail report, selecting a client names the first few rows to look
+  at and links to the rest; a client without data says why and when it was last
+  collected. A group with one client shows that client's figures instead of a
+  comparison. New detail reports appear automatically, and `/across/review` opens
+  the Clients page.
   **Every row** (`/across/<report>/rows/<table>`) stacks every client's rows of one table of
   a detail report under a Client column, with the same filters, sorting, saved
   views and PDF, XLSX and CSV downloads (filtered and sorted first, then up to
@@ -375,7 +379,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   every detail report by area, with a search box; the "All reports" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
-  hidden; headers stay visible while scrolling, and the view can be saved by
+  hidden; headers stay visible while scrolling, a table wider than the page says
+  how many more columns it has and moves to them, and the view can be saved by
   name and reused on any client. Downloads contain the rows and columns shown.
   The busiest tables have a bar chart that follows the filters (click a bar for
   its rows), and headline figures carry a line of their last 90 days.

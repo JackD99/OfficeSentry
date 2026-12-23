@@ -9,6 +9,8 @@
      1px padding, a 9px letter in a 12px square); prefer a scale step in new rules. No text under 12px.
    - Text colours (--text, --text-2, --muted, --faint) meet WCAG AA (4.5:1) on --bg, --surface, --surface-2
      and --sunken in both themes (tests/test_ux_fixes.py measures them); --decor is for lines and icons only.
+   - --control-edge outlines what a person types or picks in, at 3:1 or more on every surface; rows and cards keep
+     the quieter --border.
    - Severity text (--sev-*) meets 4.5:1 on the surfaces and on its own --sev-*-soft; --sev-*-fill is for
      bars, dots and chart segments only.
    - One elevation per element: a border, or a shadow for what drops over the page (menus, notices).
@@ -30,7 +32,7 @@
   /* Surfaces and text: cool harbour greys */
   --bg: #f1f5f7; --surface: #ffffff; --surface-2: #f7f9fb; --sunken: #e8eef2;
   --text: #12283b; --text-2: #273e50; --muted: #4f6272; --faint: #4f6272; --decor: #8aa0ad;
-  --border: #d1dce3; --border-strong: #a7b8c2;
+  --border: #d1dce3; --border-strong: #a7b8c2; --control-edge: #718697;
   /* Accent (links, primary buttons, focus): Harbour teal */
   --accent: #006963; --accent-hover: #00534f; --accent-soft: #dcf2ef; --accent-text: #ffffff;
   /* Status */
@@ -63,9 +65,9 @@
   --fs-base: 1rem;     /* 16px: body text, table cells, form fields */
   --fs-md: 1.125rem;   /* 18px: lead answers and small headings */
   --fs-lg: 1.125rem;   /* 18px: a page's own title under tabs; client reports keep this size */
-  --fs-xl: 1.6875rem;  /* 27px: page titles on phones */
-  --fs-2xl: 2.125rem;  /* 34px: page titles */
-  --fs-figure: 1.5rem; /* 24px: headline figures */
+  --fs-xl: 1.5rem;     /* 24px: page titles and headline figures on phones */
+  --fs-2xl: 1.875rem;  /* 30px: page titles */
+  --fs-figure: 1.75rem; /* 28px: headline figures */
   --fs-3xl: 2rem;      /* 32px: client reports' cover figures (report.css uses 2xs, xs, lg and 3xl) */
 
   /* Spacing: a 4px grid (--space-N is N x 4px), with half steps for tight controls. */
@@ -91,7 +93,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0e1821; --surface: #162633; --surface-2: #1e303f; --sunken: #091620;
     --text: #edf5fc; --text-2: #d5e4ef; --muted: #b0c3d1; --faint: #a7b8c2; --decor: #547082;
-    --border: #344956; --border-strong: #547082;
+    --border: #344956; --border-strong: #547082; --control-edge: #8197a8;
     --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
     --ok: #4ade80; --ok-soft: #0f2a1b; --warn: #fbbf24; --warn-soft: #2c2110;
     --bad: #f87171; --bad-soft: #2d1416; --info: #94a3b8; --info-soft: #1a2433;
@@ -115,7 +117,7 @@
 :root[data-theme="dark"] {
   --bg: #0e1821; --surface: #162633; --surface-2: #1e303f; --sunken: #091620;
   --text: #edf5fc; --text-2: #d5e4ef; --muted: #b0c3d1; --faint: #a7b8c2; --decor: #547082;
-  --border: #344956; --border-strong: #547082;
+  --border: #344956; --border-strong: #547082; --control-edge: #8197a8;
   --accent: #62dfc7; --accent-hover: #96f2e0; --accent-soft: #173c41; --accent-text: #0e1821;
   --ok: #4ade80; --ok-soft: #0f2a1b; --warn: #fbbf24; --warn-soft: #2c2110;
   --bad: #f87171; --bad-soft: #2d1416; --info: #94a3b8; --info-soft: #1a2433;

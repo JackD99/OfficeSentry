@@ -80,6 +80,52 @@ def figure_columns(rollup) -> set[str]:
     return keys
 
 
+FRACTION = re.compile(r"^\d[\d,]* of \d[\d,]*$")
+
+
+def fraction_columns(rollup) -> set[str]:
+    """Columns whose figures are all "28 of 55" or a word such as "Not checked"."""
+    keys = set()
+    for c in rollup.columns:
+        values = [str(r.values.get(c.key) or "") for r in rollup.rows if not r.note]
+        if any(FRACTION.match(v) for v in values) and not any(v.isdigit() for v in values):
+            keys.add(c.key)
+    return keys
+
+
+UNIT = re.compile(r"^([+\-−]?[£$€]?\d[\d.,]*%?)\s+((?!of\b)(?:[KMGT]B\b|[a-z]).*)$")
+
+
+def figure_parts(value) -> tuple[str, str]:
+    """A headline figure and its unit, drawn smaller beside it: "+2.5 points" is ("+2.5", "points"), and a
+    whole value such as "28 of 55" or a word has no unit."""
+    m = UNIT.match(str(value))
+    return (m[1], m[2]) if m else (str(value), "")
+
+
+def is_said(value) -> bool:
+    """Whether a headline figure is really a sentence ("Not enough history"), which reads as text."""
+    return isinstance(value, str) and len(value) > 9 and not re.search(r"\d", value)
+
+
+# Widths a comparison table may need before its rows become cards, in rem (layouts.css has a class for each).
+FITS = (40, 46, 52, 58, 64, 70, 76)
+
+
+def table_fit(columns, rollup) -> int:
+    """How wide a comparison table must be to keep every heading's words whole and its figures on one line:
+    the smallest of ``FITS`` that holds it. Narrower than that, layouts.css draws its rows as cards. An
+    estimate from the longest words, about half a rem a character, so three short columns stay a table on a
+    screen where seven don't."""
+    need = 16.0  # the client's name, and the button beside it
+    for c in columns:
+        word = max((len(w) for w in re.split(r"[\s/-]+", c.label)), default=0)
+        cells = [str(r.values.get(c.key) or "") for r in rollup.rows]
+        figure = 12 if c.kind == "sev" else max((min(len(v), 12) for v in cells), default=0)
+        need += max(word, figure) * 0.5 + 2
+    return next((f for f in FITS if need <= f), FITS[-1])
+
+
 def register(app) -> None:
     app.jinja_env.filters.update(
         ago=ago,
@@ -95,6 +141,10 @@ def register(app) -> None:
         counted=counted,
         possessive=possessive,  # "Northwind Traders'", not "Northwind Traders's"
         figure_columns=figure_columns,
+        fraction_columns=fraction_columns,
+        table_fit=table_fit,
+        figure_parts=figure_parts,
+        is_said=is_said,
         pdf_cell=pdf_cell,
         readable=display,
         breakable=breakable,
