@@ -242,6 +242,10 @@ def test_the_daily_pass_queues_every_tenant_and_rebuilds_after_pruning(cfg, db, 
     worker._daily(db, cfg)
     rows = db.execute("SELECT tenant_id, payload FROM tasks WHERE kind = 'precompute'").fetchall()
     assert {r["tenant_id"] for r in rows} == {alpha, bravo}
+    # The home pages are ready before those tasks start.
+    for kind in ("checks", "evidence", "review", "projects", "grade", "upcoming", "search"):
+        assert set(_stored(db, kind)) == {alpha, bravo}, kind
+    assert not _stored(db, "changes:30")
     assert all(not json.loads(r["payload"]).get("rebuild") for r in rows)
     monkeypatch.setattr(worker, "prune", lambda conn, cfg: 3)
     worker._daily(db, cfg)  # the queued tasks are reused, now rebuilding

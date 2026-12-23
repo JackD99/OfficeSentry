@@ -20,7 +20,9 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
 
 The worker builds them after the tenant's collection (``queue``) and once a day (``queue_all``),
-as ``precompute`` tasks (``refresh``), and the pages read them.
+as ``precompute`` tasks (``refresh``), and the pages read them. The daily pass, which also follows an
+upgrade, first builds every tenant's quick rows (``warm``), so that the home pages don't wait for What
+changed to be worked out for every client.
 
 A stored row is used only while its fingerprint matches what the row would be built from now:
 
@@ -164,8 +166,10 @@ class Rows:
 # -- Worker ------------------------------------------------------------------------------------
 
 
-def refresh(conn, tenant, rebuild: bool = False) -> None:
-    """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index."""
+def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
+    """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
+    ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
+    several times as long as all the others together."""
     from .. import grades, month_end, projects, search_index, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, rollups  # they import this module
@@ -173,7 +177,7 @@ def refresh(conn, tenant, rebuild: bool = False) -> None:
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
     current = month_changes.Current(TenantSnapshot(conn, tenant))
-    for days in month_changes.PERIODS:
+    for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
@@ -181,9 +185,19 @@ def refresh(conn, tenant, rebuild: bool = False) -> None:
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
-    for key in data_reports.REPORTS:
+    for key in () if quick else data_reports.REPORTS:
         rollups.data_rollup(conn, [tenant], key, rebuild=rebuild, snap=current.snap, reports=current.reports)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
+
+
+def warm(conn, tenants) -> None:
+    """Build the ``quick`` rows that are out of date for all of ``tenants``, before the tasks that build the slow
+    ones a tenant at a time."""
+    for tenant in tenants:
+        try:
+            refresh(conn, tenant, quick=True)
+        except Exception:  # its own task tries again, and the pages build what's missing
+            log.exception("Building the precomputed rows of tenant %s failed", tenant["id"])
 
 
 def queue(conn, tenant_id: int, rebuild: bool = False) -> int:

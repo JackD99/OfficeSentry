@@ -371,9 +371,12 @@ def _queue_precompute(conn, tenant_id: int | None = None, rebuild: bool = False)
 
 
 def warm_rollups(conn) -> None:
-    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move."""
-    for tenant in conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall():
+    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move, then
+    the other home pages' rows (``precomputed.warm``)."""
+    tenants = conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall()
+    for tenant in tenants:
         warm_rollup(conn, tenant)
+    precomputed.warm(conn, tenants)
 
 
 def schedule_tick(conn, cfg: Config, now: datetime | None = None) -> int:
