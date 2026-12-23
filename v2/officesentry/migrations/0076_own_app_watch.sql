@@ -1,5 +1,5 @@
--- Watching for misuse of Office Sentry's own Microsoft app (own_app.py), and the checklist for replacing every key
--- (key_checklist.py).
+-- Watching for misuse of Office Sentry's own Microsoft app (own_app.py), the checklist for replacing every key
+-- (key_checklist.py), and limits on downloads (download_limits.py).
 --
 -- The ID of each token Microsoft gave this server lately: not the token, and no use to anyone. The client's sign-in
 -- log gives the same ID, which is how a sign-in is known to be ours. Pruned after a few days.
@@ -66,6 +66,33 @@ CREATE TABLE key_replacement_steps (
     done_at        TEXT NOT NULL,
     done_by        TEXT NOT NULL,
     PRIMARY KEY (replacement_id, step)
+) WITHOUT ROWID;
+
+-- Files downloaded in the last hour, counted before each is made (download_limits.py). files: 10 for one covering
+-- several clients (covers, how many), else 1. Emptied as they pass an hour.
+CREATE TABLE download_claims (
+    id        INTEGER PRIMARY KEY,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tenant_id INTEGER REFERENCES tenants(id) ON DELETE CASCADE,
+    files     INTEGER NOT NULL,
+    covers    INTEGER NOT NULL DEFAULT 0,
+    at        TEXT NOT NULL
+);
+CREATE INDEX idx_download_claims_user ON download_claims (user_id, at);
+
+-- Which clients each API token has read, by hour (UTC): the clients for the last two hours, to count each once, and
+-- how many for 60 days, to know what's usual for it.
+CREATE TABLE api_reads (
+    token_id  INTEGER NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+    hour      TEXT NOT NULL,
+    tenant_id INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    PRIMARY KEY (token_id, hour, tenant_id)
+) WITHOUT ROWID;
+CREATE TABLE api_hours (
+    token_id INTEGER NOT NULL REFERENCES api_tokens(id) ON DELETE CASCADE,
+    hour     TEXT NOT NULL,
+    clients  INTEGER NOT NULL,
+    PRIMARY KEY (token_id, hour)
 ) WITHOUT ROWID;
 
 -- Alerts about our app are on from the start, for whoever has already chosen which security alerts to get too.

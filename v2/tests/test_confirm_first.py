@@ -85,6 +85,8 @@ NOT_CONFIRMED = {
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,
     "home.snooze_line": STAFF_WORK,
+    # Asks for the password itself: it's where a download goes for that.
+    "downloads.ask": OWN_CHECK,
     # Ticks on a list. The changes themselves are made, and confirmed, on their own pages.
     "key_checklist.finish": STAFF_WORK,
     "key_checklist.mark": STAFF_WORK,

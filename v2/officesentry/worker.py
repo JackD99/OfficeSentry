@@ -35,6 +35,7 @@ from . import (
     app_setup,
     audit_alerts,
     clouds,
+    download_limits,
     findings,
     formatting,
     gate,
@@ -624,6 +625,7 @@ def prune(conn, cfg: Config) -> int:
     tasks.prune(conn)
     app_setup.prune(conn)
     token_ids.prune(conn)
+    download_limits.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current

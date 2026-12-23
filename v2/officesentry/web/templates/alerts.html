@@ -68,6 +68,17 @@
     <button name="sample" value="portal" {% if not url_hint %}disabled{% endif %}>Send a sample security alert</button>
     <button name="sample" value="email" {% if not team or not mail_ready %}disabled{% endif %} title="Email a sample change to the team contacts">Email a sample change</button></div>
 </form>
+<form method="post" action="{{ url_for('alerts.save_download_limits') }}" class="card" id="downloads">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>{{ icon('download') }} Download limits</h2>
+  <p class="muted small">So that nobody with someone else's browser can take everything at once. Reports sent by email or the month-end run aren't counted.</p>
+  <label>Ask for the password again after
+    <select name="ask">{% for n in (download_choices['downloads.ask'] + (download_limits.ask,))|unique if n %}<option value="{{ n }}"{% if n == download_limits.ask %} selected{% endif %}>{{ n }} different clients in an hour</option>{% endfor %}<option value="0"{% if not download_limits.ask %} selected{% endif %}>Never ask</option></select></label>
+  <label>Stop for the hour at
+    <select name="stop">{% for n in (download_choices['downloads.stop'] + (download_limits.stop,))|unique if n %}<option value="{{ n }}"{% if n == download_limits.stop %} selected{% endif %}>{{ n }} files</option>{% endfor %}<option value="0"{% if not download_limits.stop %} selected{% endif %}>Never stop</option></select></label>
+  <p class="footnote">A file about several clients counts as 10. Once someone answers, that browser isn't asked again for an hour. Raising a limit is alerted.</p>
+  <div class="form-actions"><button>Save limits</button></div>
+</form>
 {{ differing_list(differing, 'alerts') }}
 <section class="card">
   <h2>{{ icon('mail') }} By email</h2>

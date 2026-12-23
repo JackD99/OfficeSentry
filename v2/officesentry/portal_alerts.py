@@ -33,7 +33,7 @@ import logging
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, delivery, mailer, own_app, roles
+from . import alerts, delivery, download_limits, mailer, own_app, roles
 from .db import audit, transaction
 from .devices import parse_ts
 from .schedule import iso, periodic
@@ -193,6 +193,8 @@ _ACTIONS = {
     "locked_down": ("lockdown", "critical", "{who} locked Office Sentry down: {detail}"),
     "lockdown_lifted": ("lockdown", "high", "{who} lifted the lockdown"),
     "every_sign_in_reset": ("lockdown", "critical", "{who} reset every sign-in: {detail}"),
+    "downloads_stopped": ("downloads", "high", "{who}'s downloads were stopped after {detail}"),
+    "download_limits_loosened": ("downloads", "high", "{who} changed how much one person can download: {detail}"),
     "own_app_sign_known": ("our_app", "high", "{who} said they know about this: {detail}"),
     "own_app_address_confirmed": ("our_app", "high", "{who} said {detail} is this server's own address"),
     "own_app_address_forgotten": ("our_app", "high", "{who} said {detail} isn't this server's address any more"),
@@ -424,6 +426,29 @@ def _downloads(conn, state: dict, now: datetime) -> list[alerts.Item]:
     return found
 
 
+def _tokens(conn, state: dict, now: datetime) -> list[alerts.Item]:
+    """API tokens reading far more clients in an hour than usual. One already told of is told of again only at twice
+    as many, so a new token that takes every client nightly is one alert, not one a night until it's a week old."""
+    told, found = state.get("api_reads", {}), []
+    for t in download_limits.unusual_tokens(conn, now):
+        if t.clients < 2 * told.get(str(t.token_id), 0):
+            continue
+        told = {**told, str(t.token_id): t.clients}
+        found.append(
+            item(
+                "downloads",
+                "high",
+                f"The API token {t.name} read {plural(t.clients, 'client')} in an hour",
+                f"it belongs to {t.username} and "
+                + (f"its busiest hour before was {t.busiest}" if t.busiest is not None else "is less than a week old"),
+                f"api_reads:{t.token_id}:{iso(now)}",
+            )
+        )
+    if told:
+        state["api_reads"] = told
+    return found
+
+
 def _queue(state: dict, found: list[alerts.Item]) -> None:
     """Add to what is waiting to be sent. Over ``MAX_PENDING`` the least severe go first, then the oldest, so many
     small alerts can't push out a serious one."""
@@ -462,7 +487,8 @@ def look(conn, now: datetime) -> list[alerts.Item]:
         for t in own_app.to_tell(conn, now):  # marked told whatever is ticked, as the counts below are
             if "our_app" in wanted:
                 found.append(item("our_app", t.severity, t.subject, t.detail, t.key))
-        refused, downloads = _refusals(conn, state, now), _downloads(conn, state, now)
+        refused = _refusals(conn, state, now)
+        downloads = _downloads(conn, state, now) + _tokens(conn, state, now)
         found += (refused if "refused" in wanted else []) + (downloads if "downloads" in wanted else [])
         state["cursor"] = rows[-1]["id"] if rows else since
         if found:

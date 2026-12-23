@@ -77,10 +77,10 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None):
         @wraps(view)
         def wrapper(*args, **kwargs):
             asks = request.method == "POST" and (when is None or when()) and not _cfg().extra.get("disable_confirm")
-            if asks and not _confirmed():
+            if asks and not confirmed():
                 if g.user is None:  # signed out after too many wrong answers
                     return redirect(url_for("auth.login"))
-                return _ask_to_confirm(what)
+                return ask_to_confirm(what)
             return view(*args, **kwargs)
 
         wrapper.confirms = what
@@ -92,9 +92,9 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None):
 CONFIRM_FIELDS = ("confirm_password", "confirm_code")
 
 
-def _confirmed() -> bool:
-    """Whether they confirmed it's them on this browser a few minutes ago, or do so with this form."""
-    if sessions.recently_confirmed(g.session_row, sso.CONFIRM_MINUTES):
+def confirmed(minutes: int = sso.CONFIRM_MINUTES) -> bool:
+    """Whether they confirmed it's them on this browser in the last ``minutes``, or do so with this form."""
+    if sessions.recently_confirmed(g.session_row, minutes):
         return True
     if CONFIRM_FIELDS[0] not in request.form or not sso.has_password(g.user):
         return False
@@ -117,18 +117,25 @@ def _confirmed() -> bool:
     return True
 
 
-def _ask_to_confirm(what: str):
+def ask_to_confirm(
+    what: str, lead: str = "", fields: list | None = None, microsoft_back: str = "", minutes: int = sso.CONFIRM_MINUTES
+):
+    """The page that asks, which posts back to this address with ``fields`` (by default, the form just sent).
+    ``microsoft_back`` is where to go on to after confirming with Microsoft, when it isn't the page before."""
     ref = urlparse(request.referrer or "")
     back = ref.path + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else None
-    fields = [(k, v) for k, v in request.form.items(multi=True) if k not in CONFIRM_FIELDS and k != "csrf_token"]
+    if fields is None:
+        fields = [(k, v) for k, v in request.form.items(multi=True) if k not in CONFIRM_FIELDS and k != "csrf_token"]
     return render_template(
         "confirm.html",
         what=what,
+        lead=lead,
         fields=fields,
         back=safe_next(back),
+        microsoft_back=microsoft_back,
         two_step=bool(g.user["totp_enabled_at"]),
         has_password=sso.has_password(g.user),
-        minutes=sso.CONFIRM_MINUTES,
+        minutes=minutes,
     )
 
 
