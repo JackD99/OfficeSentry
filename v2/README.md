@@ -944,6 +944,7 @@ work without it.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
+- [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server. <!-- since 2.8.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 
 ## Sign-in security

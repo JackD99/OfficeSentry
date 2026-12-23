@@ -17,3 +17,7 @@ List responses include `data`, `total` and a relative `next` URL. Follow it on t
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 
 Revoke individual tokens in Account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.
+
+<!-- since 2.8.0 -->
+The same switch and tokens also let an AI assistant read reports through the MCP server at `/mcp`. See [Connect an AI assistant](mcp.md).
+<!-- /since -->

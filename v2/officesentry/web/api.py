@@ -12,10 +12,12 @@ client or capability taken away from them stops applying to their tokens at once
 before any endpoint does:
 
 * 404 while the API is off (Settings → API) and always on the public demo, as if it weren't there;
+* 403 for a request another website's page sent to the MCP server (``bearer.foreign_origin``);
 * 429 with ``Retry-After`` for an address that sent too many tokens that didn't work;
 * 401 for a request without a working token, with one answer whatever was wrong with it;
 * 403 for an owner who may not use the API (``api.tokens``, staff accounts only);
-* 405 for anything but GET and HEAD: the API only reads, and answers no CORS preflight;
+* 405 for anything but GET and HEAD (POST for the MCP server, whose messages are bodies): the API only reads, and
+  answers no CORS preflight;
 * 400 for a query longer than a team default may be (``defaults.MAX_QUERY``) or with more view parts than a
   page reads (``views.MAX_PARAMS``);
 * 429 with ``Retry-After`` for a token past ``tokens.PER_MINUTE`` requests this minute;
@@ -31,6 +33,9 @@ and send no CORS headers.
 
 Every endpoint is in ``api/spec.py``, the OpenAPI document served at ``/api/v1/openapi.json``;
 ``tests/test_api.py`` checks the two list the same routes.
+
+The MCP server (``web/mcp.py``) comes through the same gate, and its tools call these endpoints as functions, with
+their arguments in ``g.api_args`` in place of a query (``_args``).
 """
 
 from __future__ import annotations
@@ -137,7 +142,10 @@ def _json(body, status: int = 200, headers: dict | None = None) -> Response:
 
 
 def problem(status: int, code: str, message: str, headers: dict | None = None) -> Response:
-    """An error as the API answers it."""
+    """An error as the API answers it, or for the MCP server as a JSON-RPC error with the status as its code."""
+    if request.path == bearer.MCP_PATH:
+        data = {"reason": code, "request_id": g.get("request_id")}
+        return _json({"jsonrpc": "2.0", "error": {"code": status, "message": message, "data": data}}, status, headers)
     body = {"error": {"status": status, "code": code, "message": message, "request_id": g.get("request_id")}}
     return _json(body, status, headers)
 
@@ -166,6 +174,8 @@ def gate():
     refusal = g.get("api_refusal")
     if refusal == "off":
         return error_for(404)
+    if refusal == "origin":
+        return problem(403, "bad_origin", "Another website can't use this address.")
     if refusal == "throttled":
         wait = str(g.get("api_retry_after") or 60)
         return problem(
@@ -177,7 +187,10 @@ def gate():
     if not a.is_staff or not a.can("api.tokens"):
         refused("API")
         return problem(403, "no_api_access", "Your account may not use the API. Ask an admin if you need it.")
-    if request.method not in ("GET", "HEAD"):
+    if request.path == bearer.MCP_PATH:
+        if request.method != "POST":
+            return problem(405, "method_not_allowed", "Send each MCP message with POST.", {"Allow": "POST"})
+    elif request.method not in ("GET", "HEAD"):
         return problem(405, *ERRORS[405], {"Allow": "GET, HEAD"})
     parts = sum(1 for k, _ in request.args.items(multi=True) if k in views.PARAMS)
     if len(request.query_string) > defaults.MAX_QUERY or parts > views.MAX_PARAMS:
@@ -245,10 +258,20 @@ def _iso(value) -> str | None:
     return str(value)
 
 
+def portal_path(path: str) -> str:
+    """A path in the portal as a full address."""
+    return current_app.extensions["officesentry.config"].base_url.rstrip("/") + path
+
+
 def _portal(endpoint: str, **values) -> str:
     """The page in the portal, as a full address."""
-    base = current_app.extensions["officesentry.config"].base_url.rstrip("/")
-    return base + url_for(endpoint, **values)
+    return portal_path(url_for(endpoint, **values))
+
+
+def _args():
+    """What the caller asked for: the query, or the arguments a tool of the MCP server (``web/mcp.py``) calls an
+    endpoint with."""
+    return g.get("api_args", request.args)
 
 
 def _client(t) -> dict:
@@ -259,7 +282,7 @@ def _client(t) -> dict:
 
 
 def _limit() -> int:
-    raw = request.args.get("limit")
+    raw = _args().get("limit")
     if raw is None:
         return LIMIT
     if not raw.isdecimal() or len(raw) > 18 or not 1 <= int(raw) <= MAX_LIMIT:
@@ -267,41 +290,43 @@ def _limit() -> int:
     return int(raw)
 
 
-def _cursor(offset: int) -> str:
-    return base64.urlsafe_b64encode(f"o:{offset}".encode()).decode().rstrip("=")
+def cursor(at: int) -> str:
+    """The opaque cursor of the page that starts at item ``at``."""
+    return base64.urlsafe_b64encode(f"o:{at}".encode()).decode().rstrip("=")
 
 
-def _offset() -> int:
-    raw = request.args.get("cursor")
+def offset() -> int:
+    """Where the page asked for starts: the ``cursor`` it came with, or the beginning."""
+    raw = _args().get("cursor")
     if not raw:
         return 0
     try:
         text = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
-        offset = int(text.removeprefix("o:")) if text.startswith("o:") else -1
+        at = int(text.removeprefix("o:")) if text.startswith("o:") else -1
     except (binascii.Error, UnicodeDecodeError, ValueError):
-        offset = -1
-    if not 0 <= offset <= 10**9 or raw != _cursor(offset):
+        at = -1
+    if not 0 <= at <= 10**9 or raw != cursor(at):
         fail(400, "bad_cursor", "That cursor didn't come from this API. Start again without it.")
-    return offset
+    return at
 
 
 def _link(**changes) -> str:
     """This request's path and query with ``changes`` (None takes a parameter out)."""
-    args = [(k, v) for k, v in request.args.items(multi=True) if k not in changes]
+    args = [(k, v) for k, v in _args().items(multi=True) if k not in changes]
     args += [(k, str(v)) for k, v in changes.items() if v is not None]
     return request.path + (f"?{urlencode(args)}" if args else "")
 
 
 def _page(items: list, show: Callable | None = None, **extra) -> Response:
     """One page of ``items`` (each shown by ``show``), with the link to the next."""
-    limit, start = _limit(), _offset()
+    limit, start = _limit(), offset()
     chunk = items[start : start + limit]
     more = start + limit < len(items)
     return _json(
         {
             "data": [show(x) for x in chunk] if show else chunk,
             "total": len(items),
-            "next": _link(cursor=_cursor(start + limit)) if more else None,
+            "next": _link(cursor=cursor(start + limit)) if more else None,
             **extra,
         }
     )
@@ -311,7 +336,7 @@ def _tenants() -> list:
     """The clients this person sees (within what the endpoint needs), by name; ``?group=`` narrows them to one
     of the groups holding any of them."""
     tenants = visible_tenants(g.db, g.user)
-    raw = request.args.get("group")
+    raw = _args().get("group")
     if raw is None:
         return tenants
     offered = {o.id for o in tenant_groups.options(g.db, tenants)}
@@ -402,7 +427,7 @@ def _review_figures(review: rollups.Rollup, row: rollups.RollupRow, tenant_id: i
 def clients():
     """Every client this person sees, by name, with the Clients table's figures and data health."""
     tenants = _tenants()
-    limit, start = _limit(), _offset()
+    limit, start = _limit(), offset()
     chunk = tenants[start : start + limit]
     built = {t["id"]: rollup_row(g.db, t, cached=True) for t in chunk}
     review = rollups.review_rollup(g.db, chunk, datetime.now(UTC), cached=True, built=built)
@@ -423,7 +448,7 @@ def clients():
             entry["grade"] = letters[t["id"]]
         data.append(entry)
     more = start + limit < len(tenants)
-    return _json({"data": data, "total": len(tenants), "next": _link(cursor=_cursor(start + limit)) if more else None})
+    return _json({"data": data, "total": len(tenants), "next": _link(cursor=cursor(start + limit)) if more else None})
 
 
 def _open_findings(t) -> list:
@@ -585,10 +610,10 @@ def findings(tenant_id: int):
     """A client's findings, worst first: open ones by default, or ``status=accepted|resolved``, and
     ``severity=`` to keep one."""
     t = tenant_or_404(tenant_id)
-    status = request.args.get("status", "open")
+    status = _args().get("status", "open")
     if status not in STATUSES:
         fail(400, "bad_status", "status is open, accepted or resolved.")
-    severity = request.args.get("severity")
+    severity = _args().get("severity")
     if severity is not None and severity not in SEVERITY_RANK:
         fail(400, "bad_severity", f"severity is one of {', '.join(SEVERITY_RANK)}.")
     now = datetime.now(UTC)
@@ -675,7 +700,7 @@ def _table(section: data_reports.Section, number: int, limit: int, start: int) -
         "columns": ([flag] if flagged else []) + list(section.columns),
         "rows": rows,
         "rows_total": len(section.rows),
-        "next": _link(table=number, cursor=_cursor(start + limit)) if more else None,
+        "next": _link(table=number, cursor=cursor(start + limit)) if more else None,
         "empty": section.empty if not section.rows else None,
     }
 
@@ -685,16 +710,16 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
     one table (``next`` links carry it); without it every table shows its first ``limit`` rows."""
     shaped = views.apply(report, view)
     limit = _limit()
-    raw = request.args.get("table")
+    raw = _args().get("table")
     if raw is not None and (not raw.isdecimal() or len(raw) > 18 or not 1 <= int(raw) <= len(shaped.sections)):
         fail(400, "bad_table", f"table is a number from 1 to {len(shaped.sections)}.")
-    if raw is None and request.args.get("cursor"):
+    if raw is None and _args().get("cursor"):
         fail(400, "bad_cursor", "A cursor pages through one table: send the table it came with.")
     tables = []
     for number, section in enumerate(shaped.sections, start=1):
         if raw is not None and number != int(raw):
             continue
-        start = _offset() if raw is not None else 0
+        start = offset() if raw is not None else 0
         tables.append(_table(section, number, limit, start))
     return _json(
         {
@@ -726,9 +751,9 @@ def report(tenant_id: int, key: str):
     if not exists(key, t["id"]):
         fail(404, *ERRORS[404])
     require(*by_report(key), tenant_id=t["id"])
-    day = as_of.day(g.db, t["id"], request.args.get("on"))
+    day = as_of.day(g.db, t["id"], _args().get("on"))
     built = data_reports.build(g.db, t, key, as_of=day.as_of)
-    chosen = defaults.chosen(g.db, key, request.args)
+    chosen = defaults.chosen(g.db, key, _args())
     return _report(
         built,
         chosen.view,
@@ -775,9 +800,9 @@ def changes(tenant_id: int):
     findings. Each report lists at most ``limit`` of its changes and says how many there were."""
     t = tenant_or_404(tenant_id)
     limit = _limit()
-    period = as_of.period(g.db, t["id"], request.args.get("from"), request.args.get("to"))
+    period = as_of.period(g.db, t["id"], _args().get("from"), _args().get("to"))
     if period is None:
-        raw = request.args.get("days")
+        raw = _args().get("days")
         if raw is not None and (not raw.isdecimal() or len(raw) > 18 or int(raw) not in month_changes.PERIODS):
             fail(400, "bad_days", f"days is one of {', '.join(str(d) for d in month_changes.PERIODS)}.")
         days = int(raw) if raw else month_changes.DEFAULT_DAYS
@@ -886,7 +911,7 @@ def evidence_scheme(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     if scheme not in schemes.SCHEMES:
         fail(404, *ERRORS[404])
-    r = schemes.assess(g.db, t, scheme, since=since_day(request.args.get("since")))
+    r = schemes.assess(g.db, t, scheme, since=since_day(_args().get("since")))
     data = {
         "client": _client(t),
         "scheme": _scheme(r.scheme),
@@ -991,7 +1016,7 @@ def coming_up():
     up = upcoming.collect(g.db, _tenants(), ours=can("settings.manage"))
     return _report(
         upcoming.report(up),
-        views.View.parse(request.args),
+        views.View.parse(_args()),
         {
             "counts": up.counts(),
             "clients": up.tenants,

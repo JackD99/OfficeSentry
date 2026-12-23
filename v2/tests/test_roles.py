@@ -228,9 +228,9 @@ def test_every_route_as_each_role(app, client, db, two_tenants, key):
             continue
         view = app.view_functions[rule.endpoint]
         url = _url(rule)
-        if rule.endpoint.startswith("api."):
+        if rule.endpoint.startswith(("api.", "mcp.")):
             # A browser alone must never open a bearer route, even as admin.
-            resp = client.get(url)
+            resp = client.open(url, method="GET" if "GET" in rule.methods else "POST")
             assert resp.status_code == 404 and resp.is_json
             continue
         if _expected_403(role, view, rule.endpoint):

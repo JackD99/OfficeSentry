@@ -81,6 +81,9 @@ def test_nothing_can_be_changed(demo_app, db):
             data={"username": "x", "password": "y", "name": "Changed"},
             headers={"Referer": "http://localhost/tenants/1"},
         )
+        if rule.endpoint == "mcp.endpoint":  # hidden there, as the API is
+            assert resp.status_code == 404 and resp.is_json
+            continue
         assert resp.status_code == 302, rule.endpoint
         assert resp.headers["Location"] == "/tenants/1", rule.endpoint
     assert _tables(db) == before
@@ -246,6 +249,9 @@ def test_api_stays_off_even_with_a_valid_staff_token(demo_app, db):
     token, raw = tokens.create(db, user, "Test", 30)
     client = demo_app.test_client()
     answer = client.get("/api/v1/me", headers={"Authorization": "Bearer " + raw})
+    assert answer.status_code == 404 and answer.is_json
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    answer = client.post("/mcp", json=message, headers={"Authorization": "Bearer " + raw})
     assert answer.status_code == 404 and answer.is_json
     assert not tokens.get(db, token.id).last_used_at
     assert client.get("/account/api").status_code in (403, 404)

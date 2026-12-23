@@ -4,7 +4,9 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..api import tokens
 from .access import needs
+from .api import portal_path
 from .auth import confirm_password
+from .bearer import MCP_PATH
 
 bp = Blueprint("api_pages", __name__)
 
@@ -21,6 +23,7 @@ def _page(admin=False, secret=None):
         default_days=tokens.DEFAULT_DAYS,
         name_max=tokens.NAME_MAX,
         secret=secret,
+        mcp_url=portal_path(MCP_PATH),
     )
 
 

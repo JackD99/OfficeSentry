@@ -51,6 +51,7 @@ from . import (
     home,
     jump,
     mailboxes,
+    mcp,
     onboarding,
     people,
     projects,
@@ -264,6 +265,8 @@ def create_app(cfg: Config | None = None) -> Flask:
 
     # On the public demo site, nothing but reading (after load_user, which sets g.public_demo).
     api.install(app, csrf)
+    csrf.exempt(mcp.bp)  # signed in by token only, as the API is (bearer.py)
+    app.register_blueprint(mcp.bp)
     app.register_blueprint(api_pages.bp)
     app.before_request(public_demo.refuse_changes)
     app.before_request(client_portal.preview_gate)

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div>{% if admin_page %}<h2 class="page-title">Read-only API</h2>{% else %}<h1>API tokens</h1>{% endif %}
-  <p class="sub">Staff tools can read the same clients and reports as the token owner.</p></div>
+  <p class="sub">Staff tools and AI assistants can read the same clients and reports as the token owner.</p></div>
   {% if admin_page and can('api.tokens') %}<a class="btn" href="{{ url_for('api_pages.personal') }}">My tokens</a>
   {% else %}<a class="btn" href="{{ url_for('auth.account') }}">Account</a>{% endif %}
 </div>
@@ -19,7 +19,7 @@
 {% if admin_page %}
 <section class="card">
   <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
-  <p>Turning it off immediately stops access for everyone. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
+  <p>This covers staff tools and AI assistants. An assistant sends what it reads to whoever provides it, so check that suits your clients. Turning it off immediately stops access for everyone. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
     {{ confirm_identity() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }}</button>
@@ -57,5 +57,6 @@
   <h2>Connect a tool</h2>
   <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> over HTTPS. Never put a token in the URL.</p>
   <p>Try <code>GET /api/v1/me</code>, then <code>GET /api/v1/clients</code>. Your tool can read the OpenAPI document at <code>/api/v1/openapi.json</code> with the same header.</p>
+  <p>To connect an AI assistant, add <code>{{ mcp_url }}</code> to it as an MCP server, with the same header. It can only read.</p>
 </section>
 {% endblock %}

@@ -288,10 +288,11 @@ def touch(conn, token, address: str, now: datetime | None = None) -> None:
     )
 
 
-def count_use(conn, token, username: str, address: str, what: str, now: datetime | None = None) -> None:
+def count_use(conn, token, username: str, address: str, what: str, now: datetime | None = None, more: int = 1) -> None:
     """Count a request in the activity log: one ``api_used`` row per token, address and hour, saying how many
-    and the latest (``what``: its method and path, never its query). Best effort: a request never waits for the
-    write lock for it, as with ``touch``."""
+    and the latest (``what``: its method and path, never its query). ``more=0`` only says what the request just
+    counted turned out to be (an MCP call's tool). Best effort: a request never waits for the write lock for it,
+    as with ``touch``."""
     now = now or datetime.now(UTC)
     tag = f" with token #{token['id']} ("
     row = conn.execute(
@@ -299,7 +300,7 @@ def count_use(conn, token, username: str, address: str, what: str, now: datetime
         " AND instr(detail, ?) > 0 ORDER BY id DESC LIMIT 1",
         (username, address, _iso(now - USE_WINDOW), tag),
     ).fetchone()
-    count = int((row["detail"] or "0").split(" ", 1)[0] or 0) + 1 if row else 1
+    count = max(1, (int((row["detail"] or "0").split(" ", 1)[0] or 0) if row else 0) + more)
     detail = f"{count} request{'' if count == 1 else 's'}{tag}{token['name'][:NAME_MAX]}), last {what[:200]}"
     if row:
         try_write(conn, "UPDATE audit_log SET detail = ? WHERE id = ?", (detail, row["id"]))
