@@ -5,8 +5,8 @@
 .demo-info strong { color: var(--accent); font-weight: 600; }
 .demo-info span { color: var(--muted); font-size: 14px; }
 .demo-return { min-height: 36px; font-weight: 600; }
-.demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: 5px; text-decoration: none; }
+.demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: var(--radius-xs); text-decoration: none; }
 .demo-bar .demo-design button.link:hover { color: var(--accent); background: var(--accent-soft); }
 .demo-bar .demo-design button.link[aria-current] { color: var(--accent-text); background: var(--accent); }
 .demo-design strong, .layout-note { display: block; }
@@ -20,21 +20,29 @@
 @media (forced-colors: active) {
   .demo-design [aria-current] { border: 2px solid Highlight; }
 }
+.demo-brief, .demo-return .short { display: none; }
 @media (max-width: 1160px) {
   .demo-info { align-items: start; flex-direction: column; gap: 2px; }
   .demo-bar { gap: 8px 14px; }
 }
 @media (max-width: 790px) {
-  .demo-bar { padding: 10px 16px; }
-  .demo-info span { font-size: 13px; }
-  .demo-bar .demo-design { order: 3; width: 100%; }
+  /* One line: what this is and the way back. What it means and the layouts open from it. */
+  .demo-bar { gap: 0 8px; padding: 0 16px; flex-wrap: nowrap; align-items: flex-start; }
+  .demo-info, .demo-bar > .demo-design, .demo-return .long { display: none; }
+  .demo-return .short { display: inline; }
+  .demo-return { flex: none; min-height: 44px; font-size: 14px; }
+  .demo-brief { display: block; flex: 1; min-width: 0; }
+  .demo-brief > summary { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+  .demo-brief > summary::-webkit-details-marker { display: none; }
+  .demo-brief .chev { flex: none; width: 14px; height: 14px; }
+  .demo-brief[open] .chev { transform: rotate(180deg); }
+  .demo-brief p { margin: 0 0 8px; color: var(--text-2); font-size: 14px; }
+  .demo-brief .demo-design { margin-bottom: 12px; }
   .demo-bar .demo-design form { flex: 1; }
   .demo-bar .demo-design button.link { width: 100%; min-height: 48px; padding-inline: 4px; gap: 7px; }
-  .demo-return { font-size: 14px; }
 }
 @media (max-width: 370px) {
+  .btn[data-demo-review] { max-width: 100%; white-space: normal; text-align: left; }
   .layout-symbol { display: none; }
-  .demo-bar { column-gap: 5px; }
-  .demo-info span { font-size: 12px; }
-  .demo-bar .demo-return { font-size: 13px; }
+  .demo-brief > summary, .demo-bar .demo-return { font-size: 13px; }
 }

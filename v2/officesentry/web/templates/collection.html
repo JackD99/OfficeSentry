@@ -38,7 +38,7 @@
 {% for key in sources %}{% set r = latest.get(key) %}{% set _ = (fine if r and r.status == 'succeeded' else others).append(key) %}{% endfor %}
 {% macro source_rows(keys) %}
   <table class="stack-sm">
-    <thead><tr><th>Source</th><th>Status</th><th>Last collected</th><th></th></tr></thead>
+    <thead><tr><th>Source</th><th>Status</th><th>Last collected</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for key in keys %}{% set c = collectors[key] %}{% set r = latest.get(key) %}
     <tr>

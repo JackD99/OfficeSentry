@@ -80,7 +80,7 @@ def after_run(conn, alerting: alerts.Alerting | None, run_id: int, status: str) 
         run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         if run is None or run["collector"] != COLLECTOR or not addon.enabled(conn):
             return None
-        s = alerts.settings(conn)
+        s = alerts.settings(conn, run["tenant_id"])
         kinds = alerts.audit_kinds(s)
         if not kinds or not alerts.wanted(conn, s):
             return None
@@ -90,7 +90,9 @@ def after_run(conn, alerting: alerts.Alerting | None, run_id: int, status: str) 
         found = chosen(conn, run_id, kinds)
         if not found:
             return None
-        return alerts.deliver(conn, alerting, message(alerting.base_url, tenant, found), run_id, s)
+        post = message(alerting.base_url, tenant, found)
+        post.once = alerts.run_once(run_id)
+        return alerts.deliver(conn, alerting, post, run_id, s)
     except Exception:
         log.exception("Preparing an audit log alert failed")
         return False

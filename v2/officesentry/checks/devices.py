@@ -8,7 +8,7 @@ from datetime import datetime
 from .. import coverage, devices, enrolment, intune
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
-from .base import Finding, _all_are, _unavailable, rule
+from .base import Finding, _all_are, _nothing, _unavailable, rule
 
 # Intune compliance states that aren't a verdict either way: Intune couldn't evaluate the device.
 UNCONFIRMED_STATES = ("error", "conflict", "unknown")
@@ -40,6 +40,7 @@ def _device_label(d: dict) -> str:
     "Review exclusions and test a Conditional Access policy for all apps in report-only mode. "
     "Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it.",
     needs=("entra_p1", "intune"),
+    revised="2.9",
 )
 def ca_device_required(snap: TenantSnapshot, now: datetime):
     accounts, required, reason = coverage.device_requirements(snap)
@@ -49,6 +50,8 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
     if not staff:
         return _unavailable("No enabled accounts to assess, leaving out guests and break-glass accounts")
     detail = "No enforced policy requires a compliant or hybrid-joined device for all apps"
+    if some := coverage.device_on_some_platforms(snap.objects("conditional_access", "ca_policy") or []):
+        detail += f" on every platform: {some}"
     missing = [c for c in staff if not required[c.id]]
     if len(missing) == len(staff):  # one policy to roll out, not a problem with each account
         return "fail", detail, [Finding("medium", "Tenant", detail)]
@@ -61,6 +64,15 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
     return "pass", "Every account that should sign in from a compliant or hybrid-joined device has to", []
 
 
+def _no_policy(snap: TenantSnapshot, device: dict) -> bool:
+    """Whether Intune calls the device compliant although no assigned compliance policy covers its platform. False
+    when the policies couldn't be read, since that isn't known."""
+    if device.get("complianceState") != "compliant" or intune.parts(snap).get("compliance") != "read":
+        return False
+    platform = intune.device_platform(device)
+    return bool(platform) and not intune.compliance_platforms(snap).get(platform)
+
+
 @rule(
     "device_compliance",
     "Managed devices meet compliance policies",
@@ -69,6 +81,7 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
     "setting fails, fix it or retire the device, and block non-compliant devices with a Conditional "
     "Access policy that requires a compliant device.",
     needs=("intune",),
+    revised="2.9",
 )
 def device_compliance(snap: TenantSnapshot, now: datetime):
     managed, reason = _managed_devices(snap)
@@ -87,7 +100,19 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
             findings.append(Finding("low", _device_label(d), f"Compliance state: {d['complianceState']}", d["_id"]))
     if findings:
         return ("fail", f"{len(findings)} of {plural(len(managed), 'managed device')} not compliant", findings)
-    compliant = sum(d.get("complianceState") == "compliant" for d in managed)
+    # Intune calls a device compliant when no policy asks anything of it, which proves nothing.
+    unasked = sum(_no_policy(snap, d) for d in managed)
+    compliant = sum(d.get("complianceState") == "compliant" for d in managed) - unasked
+    if unasked and not compliant:
+        return _nothing("Intune calls the devices compliant because no compliance policy asks anything of them")
+    if unasked:
+        return (
+            "pass",
+            f"{compliant} of {plural(len(managed), 'managed device')} compliant; {unasked} "
+            f"{verb(unasked, 'has', 'have')} no compliance policy, so nothing was checked on "
+            + verb(unasked, "it", "them"),
+            [],
+        )
     if compliant == len(managed):
         return ("pass", _all_are(len(managed), "managed device") + " compliant", [])
     return (
@@ -104,23 +129,30 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
     "Turn on BitLocker (Windows) and FileVault (macOS) with an Intune disk encryption policy, with recovery "
     "keys escrowed to Entra ID, so a lost or stolen laptop doesn't expose the organisation's data.",
     needs=("intune",),
+    revised="2.9",
 )
 def device_encryption(snap: TenantSnapshot, now: datetime):
     managed, reason = _managed_devices(snap)
     if managed is None:
         return _unavailable(reason)
-    computers = [d for d in managed if devices.is_computer(d)]
-    if not computers:
+    enrolled = [d for d in managed if devices.is_computer(d)]
+    if not enrolled:
         return _unavailable("No Windows or Mac computers are enrolled in Intune")
+    computers = [d for d in enrolled if not devices.is_personal(d)]
+    personal = len(enrolled) - len(computers)
+    left_out = f"{plural(personal, 'computer')} in Intune marked as personal {verb(personal, 'is', 'are')}n't counted"
+    if not computers:
+        return _nothing(f"No company computers are enrolled in Intune ({left_out})")
+    left_out = f"; {left_out}" if personal else ""
     findings = [
         Finding("high", _device_label(d), f"{d.get('operatingSystem')} disk isn't encrypted", d["_id"])
         for d in computers
         if d.get("isEncrypted") is False
     ]
     return (
-        ("fail", f"{len(findings)} of {plural(len(computers), 'computer')} not encrypted", findings)
+        ("fail", f"{len(findings)} of {plural(len(computers), 'computer')} not encrypted{left_out}", findings)
         if findings
-        else ("pass", _all_are(len(computers), "managed computer") + " encrypted", [])
+        else ("pass", _all_are(len(computers), "managed computer") + f" encrypted{left_out}", [])
     )
 
 
@@ -132,33 +164,27 @@ def device_encryption(snap: TenantSnapshot, now: datetime):
     "(Intune: Windows feature updates policy). Replace hardware that can't run Windows 11, or buy "
     "Extended Security Updates as a stopgap.",
     needs=("intune",),
+    revised="2.9",
 )
 def supported_windows(snap: TenantSnapshot, now: datetime):
-    managed, _ = _managed_devices(snap)
-    if managed is not None:
-        windows, source = [d for d in managed if devices.is_windows(d)], "osVersion"
-    else:
-        entra = devices.objects(snap, "entra_device")
-        if entra is None:
-            return _unavailable("Device data hasn't been collected yet")
-        # Without Intune, use Entra's record of devices that signed in recently.
-        windows = [
-            d
-            for d in entra
-            if devices.is_windows(d)
-            and d.get("accountEnabled")
-            and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-        ]
-        source = "operatingSystemVersion"
+    # Intune's computers and those only Entra ID knows: one enrolling doesn't make the rest go away.
+    found = devices.in_use(snap, now)
+    if found is None:
+        return _unavailable("Device data hasn't been collected yet")
+    windows = [d for d in found if devices.is_windows(d)]
     if not windows:
         return _unavailable("No active Windows computers found")
+    records = {(e.get("deviceId") or "").lower(): e["_id"] for e in devices.objects(snap, "entra_device") or []}
     severity = {"ended": "high", "pro_ended": "medium", "ending": "low"}
     findings, unknown = [], 0
     for d in windows:
-        support = devices.windows_support(d.get(source), now.date())
+        support = devices.windows_support(devices.version(d), now.date())
         unknown += support.status == "unknown"
         if support.status in severity:
-            findings.append(Finding(severity[support.status], _device_label(d), support.detail, d["_id"]))
+            before = records.get((d.get("azureADDeviceId") or "").lower(), "")  # found by its Entra ID record
+            findings.append(
+                Finding(severity[support.status], _device_label(d), support.detail, d["_id"], former=before)
+            )
     unsupported = sum(f.severity != "low" for f in findings)
     soon = len(findings) - unsupported
     if not findings and unknown == len(windows):

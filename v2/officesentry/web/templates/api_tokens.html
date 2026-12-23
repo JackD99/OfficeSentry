@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, confirm_identity, ts with context %}
+{% from "_macros.html" import csrf, ts with context %}
 {% from "_scope.html" import scope %}
 {% block title %}API tokens · Office Sentry{% endblock %}
 {% block content %}
@@ -24,48 +24,13 @@
   <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
   <p>Turning it off immediately stops access for everyone, AI assistants included. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
-    {{ confirm_identity() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }} for everyone</button>
   </form>
 </section>
 <section class="card">
-  <h2>AI assistants are {{ 'on' if assistants else 'off' }}</h2>
-  <p>Let staff connect assistants such as Claude or Microsoft Copilot with their API tokens. They can only read. What an assistant reads, including people's names and sign-ins, goes to the company that provides it, so check that suits your clients first.</p>
-  {% if enabled %}
-  {#- With no password, confirming leaves the page, so it comes before anything is ticked. -#}
-  {% set confirm_first = no_password and not confirmed_with_microsoft %}
-  <form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
-    {% if confirm_first %}{{ confirm_identity() }}{% endif %}
-    <div class="card-head"><h3>Which clients may assistants read?</h3><span class="meta" id="member-count">{{ readable|length }} of {{ tenants|length }} ticked</span></div>
-    <p>If a client objects, leave it unticked. An assistant can't see it at all, whoever is asking.{% if assistants and not readable %} <strong>No client is ticked, so assistants can't read anything yet.</strong>{% endif %}</p>
-    {% if tenants %}
-    <div class="member-tools">
-      <input class="search" type="search" id="member-filter" placeholder="Filter clients…" aria-label="Filter clients">
-      <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
-      <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
-    </div>
-    <div class="member-grid" id="members">
-      {% for t in tenants %}
-      <label class="check" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}"><input type="checkbox" name="tenants" value="{{ t.id }}"{% if t.id in readable %} checked{% endif %}>
-        <span>{{ t.name }}{% if t.archived_at %} <span class="faint small">(archived)</span>{% endif %}</span></label>
-      {% endfor %}
-    </div>
-    {% for t in tenants %}<input type="hidden" name="shown" value="{{ t.id }}">{% endfor %}
-    {% else %}<p class="muted">No clients yet.</p>{% endif %}
-    <fieldset class="choices manage-gap">
-      <legend>Clients you add later</legend>
-      <label class="choice"><input type="radio" name="new" value="left_out" required{% if new_clients == 'left_out' %} checked{% endif %}>
-        <span>Leave them out until someone allows them</span></label>
-      <label class="choice"><input type="radio" name="new" value="allowed" required{% if new_clients == 'allowed' %} checked{% endif %}>
-        <span>Assistants may read them</span></label>
-    </fieldset>
-    {% if not confirm_first %}{{ confirm_identity() }}{% endif %}
-    <div class="form-actions">
-      <button class="primary" name="enabled" value="on">{{ 'Save' if assistants else 'Turn AI assistants on' }}</button>
-      {% if assistants %}<button name="enabled" value="off">Turn AI assistants off</button>{% endif %}
-    </div>
-  </form>
-  {% else %}<p>Turn the API on first.</p>{% endif %}
+  <div class="card-head"><h2>AI assistants</h2><span class="pill {{ 'ok' if assistants else '' }}">{{ 'On' if assistants else 'Off' }}</span></div>
+  <p>Claude, Microsoft Copilot and other assistants read through this API. They have a page of their own, with their switch, the clients they may read and every connection.</p>
+  <a class="btn" href="{{ url_for('assistant_pages.settings') }}">AI assistants</a>
 </section>
 {% elif not enabled %}
 <p class="callout">The API is off. An administrator can turn it on in Settings → API.</p>
@@ -76,7 +41,6 @@
   <form method="post" action="{{ url_for('api_pages.issue') }}">{{ csrf() }}
     <div class="form-row"><label>Name<input name="name" maxlength="{{ name_max }}" placeholder="Weekly reporting" required></label>
     <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label></div>
-    {{ confirm_identity() }}
     <button class="primary">Create token</button>
   </form>
 </section>
@@ -88,7 +52,7 @@
     <thead><tr><th>Token</th>{% if admin_page %}<th>Owner</th>{% endif %}<th>State</th><th>Expires</th><th>Last used</th><th><span class="sr-only">Revoke</span></th></tr></thead>
     <tbody>
     {% for item in items %}
-    <tr><td><strong>{{ item.name }}</strong> <span class="muted nowrap">…{{ item.hint }}</span></td>
+    <tr><td><strong>{{ item.name }}</strong> <span class="muted nowrap">…{{ item.hint }}</span>{% if item.purpose != 'api' %} <span class="pill">{{ 'Team connection' if item.purpose == 'team' else 'AI assistant' }}</span>{% endif %}</td>
       {% if admin_page %}<td data-label="Owner">{{ item.username }}</td>{% endif %}
       <td data-label="State">{{ item.state()|capitalize }}</td>
       <td data-label="Expires" class="nowrap">{% if item.active %}{{ item.expires_at|day }}{% else %}–{% endif %}</td>
@@ -105,17 +69,14 @@
   <h2>Connect a tool</h2>
   <p>Send <code>Authorization: Bearer YOUR_TOKEN</code> over HTTPS. Never put a token in the URL.</p>
   <p>Try <code>GET /api/v1/me</code>, then <code>GET /api/v1/clients</code>. Your tool can read the OpenAPI document at <code>/api/v1/openapi.json</code> with the same header.</p>
-  {% if assistants %}<p>To connect an AI assistant, add <code>{{ mcp_url }}</code> to it as an MCP server, with the same header. It can only read.</p>{% endif %}
+  {% if assistants %}<p>To connect an AI assistant such as Claude or Copilot, use <a href="{{ url_for('assistant_pages.settings' if admin_page else 'assistant_pages.mine') }}">AI assistants</a>, which walks you through it.</p>{% endif %}
 </section>
 {% if not admin_page and items|selectattr('active')|list %}
 <section class="card">
   <h2>Stop every tool</h2>
   <form method="post" action="{{ url_for('api_pages.revoke') }}">{{ csrf() }}
-    <p>Revokes all your tokens at once, for example if you lose a laptop. Your colleagues' tokens keep working.</p>
+    <p>Revokes all your tokens at once, for example if you lose a laptop. Your colleagues' tokens keep working.{% if items|selectattr('active')|selectattr('purpose', 'equalto', 'team')|list %} <strong>It also stops the team connections for AI assistants that you made</strong>, for everyone who uses them, because you've seen their tokens.{% endif %}</p>
     <button class="danger" name="all" value="yes" data-confirm="Revoke all your tokens? Every tool you've connected stops reading straight away. This can't be undone.">Revoke all my tokens</button></form>
 </section>
 {% endif %}
-{% endblock %}
-{% block scripts %}
-{% if admin_page %}{% include "_tick_clients.html" %}{% endif %}
 {% endblock %}

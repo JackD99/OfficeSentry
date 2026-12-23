@@ -8,8 +8,9 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import delivery, lifecycle, store, upcoming
+from officesentry import delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
+from officesentry.reports import precomputed
 from tests import graphdata as gd
 from tests import groupdata as grp
 from tests import licencedata as ld
@@ -198,6 +199,34 @@ def test_dmarc_monitor_only(db, tenant):
     assert "x.com DMARC is p=none" not in _items(db, [tenant])
 
 
+def _older_domain(db, tenant_id: int, days_ago: int, **health) -> None:
+    run = store.enqueue_run(db, tenant_id, "domain_health")
+    finished = (datetime.now(UTC) - timedelta(days=days_ago)).strftime(ISO)
+    db.execute(
+        "UPDATE runs SET status = 'succeeded', started_at = ?, finished_at = ? WHERE id = ?", (finished, finished, run)
+    )
+    health = dnscheck.DomainHealth("x.com", mx=["mx.x.com"], **health).to_dict()
+    store.add_objects(db, run, "domain", [("x.com", health)])
+
+
+def test_dmarc_monitor_only_counts_from_when_the_policy_was_set(db, tenant):
+    """Not from when the finding opened: a domain without a DMARC record at first has an older finding."""
+    detail = lambda: _items(db, [tenant])["x.com DMARC is p=none"].detail  # noqa: E731
+    today = f"{datetime.now(UTC):%-d %b %Y}"
+    assert f"Monitor-only since at least {today}" in detail()  # it was the first time it was looked at
+    db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'domain_health'", (tenant["id"],))
+    _older_domain(db, tenant["id"], 60)
+    _older_domain(db, tenant["id"], 20, dmarc="v=DMARC1; p=none", dmarc_policy="none")
+    _older_domain(db, tenant["id"], 10, failed=["DMARC"])
+    _older_domain(db, tenant["id"], 1, dmarc="v=DMARC1; p=none", dmarc_policy="none")
+    db.execute(
+        "UPDATE findings SET first_seen = ? WHERE tenant_id = ? AND object_id = 'x.com:DMARC'",
+        ((datetime.now(UTC) - timedelta(days=60)).strftime(ISO), tenant["id"]),
+    )
+    since = datetime.now(UTC) - timedelta(days=20)
+    assert f"Monitor-only since {since:%-d %b %Y} (20 days)" in detail()
+
+
 def test_accepted_risks_due_for_review(db, tenant):
     f = db.execute(
         "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
@@ -271,10 +300,34 @@ def test_odd_data_and_a_failing_part(db, tenant, monkeypatch):
         raise ValueError("bad data")
 
     monkeypatch.setattr(upcoming, "_mailboxes", boom)
+    db.execute("DELETE FROM summary_cache WHERE kind = ?", (upcoming.KIND,))
     up = upcoming.collect(db, [tenant])
     assert [part for _, part in up.without] == ["Mailbox quotas"]  # left out for this tenant, the rest still there
     assert any(i.type == "Trial" for i in up.items)
     assert "Mailbox quotas couldn't be read" in upcoming.report(up).notes[0]
+    # What's kept for the pages is only ever a whole client: with a part missing, the next page tries again.
+    assert not db.execute("SELECT 1 FROM summary_cache WHERE kind = ?", (upcoming.KIND,)).fetchone()
+
+
+def test_the_pages_read_what_the_worker_stored(db, tenant, monkeypatch):
+    live = upcoming.collect(db, [tenant], datetime.now(UTC)).items
+    assert {i.type for i in live} >= {"Trial", "App secret"}
+    precomputed.refresh(db, tenant)
+    with monkeypatch.context() as mp:
+        mp.setattr(upcoming, "COLLECTED", [("Never built", None)])
+        assert upcoming.collect(db, [tenant]).items == live
+        renamed = {**dict(tenant), "name": "Renamed Ltd"}
+        assert {i.tenant_name for i in upcoming.collect(db, [renamed]).items} == {"Renamed Ltd"}
+    # Accepting a risk shows at once, and a new collection is read again.
+    db.execute(
+        "UPDATE findings SET accepted_at = ?, accepted_by = 'jack', accepted_until = ? WHERE id = (SELECT MIN(id)"
+        " FROM findings WHERE tenant_id = ? AND resolved_at IS NULL)",
+        (utcnow(), _in(20), tenant["id"]),
+    )
+    assert any(i.type == "Accepted risk" for i in upcoming.collect(db, [tenant]).items)
+    db.execute("UPDATE runs SET finished_at = ? WHERE collector = 'tenant_profile'", (_in(0.001),))
+    db.execute("DELETE FROM objects WHERE kind = 'company_subscription'")
+    assert not any(i.type == "Trial" for i in upcoming.collect(db, [tenant]).items)
 
 
 # -- The page -------------------------------------------------------------------------------------

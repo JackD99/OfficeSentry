@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from officesentry import findings, store
 from officesentry.reports import findings_report, views
 from officesentry.rules import RULES
+from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -243,3 +244,26 @@ def test_a_review_date_of_today_or_earlier_is_refused(client, db, two_tenants):
     resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Partner", "until": tomorrow})
     assert resp.headers["Location"].endswith("#t-accepted-risks")
     assert findings.lifecycle_map(db, alpha)[("guest_admins", guest["object_id"])].accepted
+
+
+def test_a_finding_nobody_could_check_again_says_so_and_ranks_below_the_others(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'risky_users', 'gone', 'high', 'Old one', 'High risk', '2026-10-01T00:00:00Z',"
+        " '2026-10-04T00:00:00Z')",
+        (alpha,),
+    )
+    row = _finding(db, alpha, "risky_users")
+    cells = _sections(findings_report.build(db, tenant))["Open findings"]
+    assert cells.rows[cells.keys.index(row["id"])][2] == "High risk. Not re-checked since 4 Oct 2026"
+    others = [r[2] for r, k in zip(cells.rows, cells.keys, strict=True) if k != row["id"]]
+    assert not any("Not re-checked" in str(d) for d in others)
+    result = {r.key: r for r in findings.standing(TenantSnapshot(db, tenant))}["risky_users"]
+    assert result.unconfirmed and result.findings[0].detail.endswith("Not re-checked since 4 Oct 2026")
+    make_user(db, "admin")
+    login(client, "admin")
+    sheet = client.get(f"/tenants/{alpha}/findings/{row['id']}").get_data(as_text=True)
+    assert "be checked again since" in sheet

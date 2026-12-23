@@ -26,18 +26,20 @@ UNSUPPORTED = "People on an unsupported Outlook"
 PROTOCOL_USERS = "POP, IMAP and SMTP apps"
 EVERYONE = "Everyone's mail apps"
 LAST_EMAIL = "Last used email"
+DESKTOP = "Desktop Outlook"
 NOT_READ = (
     "Microsoft's email apps report couldn't be read at the last collection, so the mail apps people use aren't "
     'known. See the "Microsoft 365 usage" collection\'s log.'
 )
 NOT_YET = 'Mail apps haven\'t been collected yet. Refresh "Microsoft 365 usage" on the client page.'
+MICROSOFT_365 = "Outlook M365"  # Microsoft's word for the Outlook that comes with Microsoft 365 Apps
 UNKNOWN = "Undetermined"  # Microsoft's word for a version it couldn't tell
 NAMES = dict(MAIL_APPS)
 PLATFORM = {"windows": "Windows", "mac": "Mac"}
 
 
 def _version(name: str) -> str:
-    return "Version not known" if name == UNKNOWN else name
+    return "Version not known" if name == UNKNOWN else MICROSOFT_365 if usage.microsoft_365_outlook(name) else name
 
 
 def _support(name: str, today) -> tuple[str, str | None]:
@@ -49,7 +51,7 @@ def _support(name: str, today) -> tuple[str, str | None]:
         return f"Supported until {_day(ends)}", None
     if name == UNKNOWN:
         return "Not known", None
-    return ("Supported, kept up to date" if "M365" in name else "Not known"), None
+    return ("Supported, kept up to date" if usage.microsoft_365_outlook(name) else "Not known"), None
 
 
 def _used(apps: dict, keys) -> list[str]:
@@ -102,6 +104,7 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if read is False:
         report.unavailable = NOT_READ
         return
+    report.parts |= usage.names_part(status)
     if status.get("concealed"):
         report.notice = usage.CONCEALED_NOTICE
     today = now.date()
@@ -113,7 +116,8 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     versions: Counter[tuple[str, str]] = Counter()
     for _, r in people:
         for key in PLATFORM:
-            for v in r["mailApps"].get(key) or []:
+            # One name for each, so somebody Microsoft lists under two names for the same Outlook counts once.
+            for v in {MICROSOFT_365 if usage.microsoft_365_outlook(v) else v for v in r["mailApps"].get(key) or []}:
                 versions[(key, v)] += 1
     table = Section(
         VERSIONS,
@@ -159,11 +163,13 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Outlook on the web",
             "Other apps",
             LAST_EMAIL,
+            DESKTOP,
         ],
         intro=f"Every mail app each person connected with in the last {ACTIVE_DAYS} days, with the Outlook "
         "version on Windows and Mac.",
         empty=f"Nobody connected with a mail app in the last {ACTIVE_DAYS} days.",
         drifts=(LAST_EMAIL,),
+        optional=(DESKTOP,),
     )
     desktop = current = 0
     for name, r in people:
@@ -183,16 +189,17 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             protocols.add([name, _used(apps, used), _used(apps, others), last_text], "medium")
         if apps.get("windows") or apps.get("mac"):
             desktop += 1
-            current += any("M365" in v for k in PLATFORM for v in apps.get(k) or [])
+            current += any(usage.microsoft_365_outlook(v) for k in PLATFORM for v in apps.get(k) or [])
         everyone.add(
             [
                 name,
-                [_version(v) for v in apps.get("windows") or []],
-                [_version(v) for v in apps.get("mac") or []],
+                list(dict.fromkeys(_version(v) for v in apps.get("windows") or [])),
+                list(dict.fromkeys(_version(v) for v in apps.get("mac") or [])),
                 "Yes" if apps.get("mobile") else "",
                 "Yes" if apps.get("web") else "",
                 _used(apps, ("macMail", "otherMobile", *PROTOCOLS)),
                 last_text,
+                "Yes" if apps.get("windows") or apps.get("mac") else "No",
             ],
             "high" if unsupported else None,
         )
@@ -214,10 +221,10 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(PROTOCOL_USERS),
         ),
         Tile(
-            "Desktop Outlook",
+            DESKTOP,
             desktop,
             f"{current} on Microsoft 365's, kept up to date" if desktop else "Nobody on Windows or Mac",
-            rows=Rows(EVERYONE),
+            rows=Rows(EVERYONE, {DESKTOP: "Yes"}),
         ),
         Tile("Mail app users", len(people), f"Connected in the last {ACTIVE_DAYS} days", rows=Rows(EVERYONE)),
     ]

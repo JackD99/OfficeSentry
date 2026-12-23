@@ -8,16 +8,28 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, clouds, delivery, issued, mailer, month_end, share_links, store, tenant_groups
+from .. import alerts, clouds, delivery, issued, mailer, month_end, portal_alerts, share_links, store, tenant_groups
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
 from ..reports import designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
-from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
+from .access import (
+    can,
+    can_open,
+    is_staff,
+    needs,
+    portal_of,
+    require,
+    tenant_or_404,
+    visible_tenants,
+    whole_report_capabilities,
+)
+from .confirm import confirm_first
 from .filters import _strftime as datefmt
-from .reports import hidden_reports, report_capability
+from .reports import hidden_reports
+from .warn import warn_first
 
 bp = Blueprint("email", __name__)
 
@@ -64,14 +76,14 @@ def _schedule_or_404(schedule_id: int):
 def _needs(key: str) -> set[str]:
     """What sending or downloading a report needs on its tenant. ``key`` is a report a schedule sends
     (``delivery.catalog``), an issued file's kind, or ``view:<report key>`` for a saved view: a detail
-    report needs its area's capability; the reviews, evidence and Findings need security findings, and a
-    design those and the area of each detail report it shows."""
+    report needs its area's capability, and those of the reports it draws on; the reviews, evidence and Findings
+    need security findings, and a design those and what each detail report it shows needs."""
     report = key.removeprefix("view:").removeprefix("data:")
     if report != key and report not in findings_report.TITLES:
-        return {report_capability(report)}
+        return whole_report_capabilities(report)
     needs = {"reports.security"}
     if (design_id := designs.id_of(key)) is not None and (row := designs.get(g.db, design_id)) is not None:
-        needs |= {report_capability(k) for k in designs.detail_reports(row)}
+        needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}
     return needs
 
 
@@ -128,7 +140,15 @@ def _alert_or_404(alert_id: int):
     return a
 
 
+def _failed(what: str, error: str) -> str:
+    return error if mailer.not_confirmed(error) else f"{what}: {error}"
+
+
 def _back(tenant_id: int | None):
+    """To the list the change was made from, or the client's overview for someone who sets emails up without
+    seeing the list (``emails.manage`` without ``emails.view``)."""
+    if tenant_id and not can_open("email.tenant_emails", tenant_id=tenant_id):
+        return redirect(url_for("tenants.tenant", tenant_id=tenant_id))
     return redirect(url_for("email.tenant_emails", tenant_id=tenant_id) if tenant_id else url_for("email.overview"))
 
 
@@ -355,6 +375,11 @@ def _chosen_contacts(tenant_id: int | None) -> tuple[list[int], list[str]]:
     return list(dict.fromkeys(ids)), errors
 
 
+def _new_address_typed() -> bool:
+    """A schedule or alert form with a new contact typed in: someone who isn't getting emails yet."""
+    return bool(request.form.get("new_email", "").strip())
+
+
 def _my_views(across: bool, tenant_id: int | None = None) -> dict[int, dict]:
     """The signed-in person's saved views that a schedule can send, by id: for one tenant, of reports they
     may open there."""
@@ -561,6 +586,7 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
 
 @bp.route("/tenants/<int:tenant_id>/schedules/new", methods=["GET", "POST"])
 @needs("emails.manage", "reports.security")  # every report email opens with the security summary
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def new_schedule(tenant_id: int):
     t = tenant_or_404(tenant_id)
     if request.method == "POST":
@@ -583,6 +609,7 @@ def new_schedule(tenant_id: int):
 
 @bp.route("/emails/digests/new", methods=["GET", "POST"])
 @needs("settings.manage")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def new_digest():
     if request.method == "POST":
         return _save_schedule(None)
@@ -593,6 +620,7 @@ def new_digest():
 
 @bp.route("/emails/coming-up/new", methods=["GET", "POST"])
 @needs("settings.manage")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def new_upcoming():
     """The weekly Coming up email to the team: what falls due in the next 90 days (``upcoming.py``)."""
     if request.method == "POST":
@@ -604,6 +632,7 @@ def new_upcoming():
 
 @bp.route("/emails/today/new", methods=["GET", "POST"])
 @needs("settings.manage")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def new_ledger():
     """Today's ledger for the team every weekday morning (``delivery.build_ledger_email``)."""
     if request.method == "POST":
@@ -615,6 +644,7 @@ def new_ledger():
 
 @bp.route("/emails/views/new", methods=["GET", "POST"])
 @needs("settings.manage")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def new_views():
     """Saved views across every tenant, or one group, for the team (``delivery.build_views_email``)."""
     if request.method == "POST":
@@ -630,6 +660,7 @@ def new_views():
 
 @bp.route("/schedules/<int:schedule_id>/edit", methods=["GET", "POST"])
 @needs("emails.manage", "reports.security")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def edit_schedule(schedule_id: int):
     s = _schedule_or_404(schedule_id)
     if s["plan_id"]:
@@ -727,7 +758,7 @@ def send_now(schedule_id: int):
     error = delivery.send_schedule(current_app, g.db, _vault(), s, trigger="manual", user=g.user["username"])
     # The delivery history has the error; the activity log only says it failed.
     audit(g.db, g.user["username"], "email_send_failed" if error else "email_sent", s["tenant_id"], s["kind"])
-    flash(f"Sending failed: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed", error) if error else "Sent.", "error" if error else "success")
     if request.form.get("from") == "preview":
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     return _back(s["tenant_id"])
@@ -860,6 +891,7 @@ def _add_contact(tenant_id: int | None):
 
 @bp.post("/tenants/<int:tenant_id>/contacts")
 @needs("emails.manage")
+@confirm_first("add someone who gets this client's emails")
 def add_tenant_contact(tenant_id: int):
     t = tenant_or_404(tenant_id)
     _add_contact(t["id"])
@@ -868,6 +900,7 @@ def add_tenant_contact(tenant_id: int):
 
 @bp.post("/emails/team")
 @needs("settings.manage")
+@confirm_first("add someone who gets your team's emails")
 def add_team_contact():
     _add_contact(None)
     return _back(None)
@@ -884,6 +917,8 @@ def delete_contact(contact_id: int):
             abort(403)
     else:
         tenant_or_404(c["tenant_id"])
+    if c["tenant_id"] is None and c["email"] in portal_alerts.recipients(g.db):
+        warn_first(f"removed the team contact {c['email']}, who gets these alerts", leaving=[c["email"]])
     g.db.execute("DELETE FROM contacts WHERE id = ?", (c["id"],))
     audit(g.db, g.user["username"], "contact_removed", c["tenant_id"], c["email"])
     flash(f"Removed {c['name'] or c['email']} from every email.", "success")
@@ -926,12 +961,14 @@ def _save_alert(tenant_id: int | None):
 
 @bp.post("/tenants/<int:tenant_id>/alert")
 @needs("emails.manage", "reports.security")  # an alert names the client's new findings
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def save_tenant_alert(tenant_id: int):
     return _save_alert(tenant_or_404(tenant_id)["id"])
 
 
 @bp.post("/emails/alert")
 @needs("settings.manage")
+@confirm_first("add someone who gets these emails", when=_new_address_typed)
 def save_global_alert():
     return _save_alert(None)
 
@@ -964,7 +1001,7 @@ def retry(delivery_id: int):
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
     error = delivery.retry_delivery(current_app, g.db, _vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
-    flash(f"Sending failed again: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
     return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
 
 
@@ -1041,6 +1078,10 @@ def overview():
 # -- Settings ---------------------------------------------------------------------------------
 
 
+# Saved with the mail settings, but nothing about how a message is sent.
+NOT_SENDING = ("msp_name", "graph_scoped_at", "graph_scoped_by")
+
+
 def _store(values: dict) -> None:
     for key, value in values.items():
         g.db.execute(
@@ -1049,8 +1090,13 @@ def _store(values: dict) -> None:
         )
 
 
+def _sending_changes() -> bool:
+    return request.form.get("action") != "test"
+
+
 @bp.route("/admin/email", methods=["GET", "POST"])
 @needs("settings.manage")
+@confirm_first("change how email is sent", when=_sending_changes)
 def settings():
     vault = _vault()
     current = _settings()
@@ -1071,6 +1117,7 @@ def settings():
                 html=html,
                 inline=inline,
                 text=f"Email from Office Sentry is working. Sent through {transport}.",
+                urgent=True,  # so it can be put right during a lockdown
             )
             try:
                 used = mailer.send(g.db, vault, email)
@@ -1205,6 +1252,10 @@ def settings():
                 values |= {"graph_scoped_at": utcnow(), "graph_scoped_by": g.user["username"]}
             elif not ticked:
                 values |= {"graph_scoped_at": "", "graph_scoped_by": ""}
+        if mailer.is_configured(current) and any(
+            (current.get(k) or "") != v for k, v in values.items() if k not in NOT_SENDING
+        ):
+            warn_first("changed how Office Sentry's email is sent")
         with transaction(g.db):
             _store(values)
             audit(g.db, g.user["username"], "email_settings_updated", detail=transport)
@@ -1231,6 +1282,8 @@ def _make_mail_certificate(vault, current: dict):
     """A certificate for the mail app to sign in with. Only its public part is ever downloaded."""
     cert = generate_certificate("Office Sentry mail")
     replacing = bool(current.get("graph_thumbprint"))
+    if replacing and mailer.is_configured(current):
+        warn_first("replaced the mail app's certificate, so email fails until the new one is uploaded")
     with transaction(g.db):
         _store(
             {

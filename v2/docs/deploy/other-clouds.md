@@ -6,7 +6,7 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
 
 > **Tested:** the start-up file ([`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml)):
 > its install script, run against the published release, brings up a healthy portal, worker and Caddy, and
-> its nightly backup command works. Each host's own screens: not yet. If a step doesn't match what you see,
+> its nightly backup works. Each host's own screens: not yet. If a step doesn't match what you see,
 > please [open an issue](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 ## The recipe
@@ -33,7 +33,7 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
    admin with two-step sign-in, and carry on from step 6 of [First start](../../DEPLOY.md#first-start).
 6. **The key and backups.** Save the line `sudo docker exec officesentry-web-1 cat /keys/secrets.json` prints
    in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)). A database backup runs
-   every night at 03:45 UTC; turn on the host's own backups or snapshots too, and add
+   every night at 03:30; turn on the host's own backups or snapshots too, and add
    [Off-site backups](../../DEPLOY.md#off-site-backups) with another provider.
    Save the worker's key file too: `sudo docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
    ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).

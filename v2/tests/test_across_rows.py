@@ -12,7 +12,7 @@ from flask import g
 from openpyxl import load_workbook
 
 from officesentry import findings
-from officesentry.reports import data_reports, rollups
+from officesentry.reports import data_reports, rollups, views
 from officesentry.reports.data_reports import Section
 from officesentry.reports.identity_reports import Money
 from officesentry.web.across import last_read
@@ -458,3 +458,39 @@ def test_library_links_findings_across_tenants_to_the_checks_matrix(client, db, 
     login(client, "admin")
     page = client.get("/reports").get_data(as_text=True)
     assert "/across/checks" in page
+
+
+def _drawn(page: str) -> int:
+    return page.split('id="tbl-', 1)[1].split("</table>", 1)[0].count("data-name=")
+
+
+def test_a_long_table_draws_its_first_rows_and_a_link_to_them_all(client, db, two_tenants, widgets, monkeypatch):
+    monkeypatch.setattr(views, "PAGE_ROWS", 3)
+    make_user(db, "admin")
+    login(client, "admin")
+    url = "/across/widgets/rows/widgets"
+    page = client.get(f"{url}?s=widgets/widget").get_data(as_text=True)
+    assert "Showing the first 3 of 4 rows." in page and _drawn(page) == 3
+    rest = f"{url}?s=widgets%2Fwidget&amp;rows=all"
+    assert f'href="{rest}"' in page and 'data-rest data-total="4"' in page
+    whole = client.get(rest.replace("&amp;", "&")).get_data(as_text=True)
+    assert _drawn(whole) == 4 and "Showing the first" not in whole and "data-rest" not in whole
+    # Filters look at every row, a filtered table short enough is whole, and downloads never stop at the first rows.
+    assert "data-rest" not in client.get(f"{url}?f=widgets/state:bad").get_data(as_text=True)
+    assert len(_csv(client.get(f"{url}.csv").data)) == 5
+
+
+def test_a_long_grouped_table_draws_some_rows_from_every_group(monkeypatch):
+    monkeypatch.setattr(views, "PAGE_ROWS", 4)
+    rows = [["A", f"a{n}"] for n in range(5)] + [["B", "b0"]] + [["C", f"c{n}"] for n in range(3)]
+    section = data_reports.Section("Things", ["Kind", "Thing"], rows)
+    section.group, section.flags = "Kind", ["low"] * 4 + ["high"] + ["low"] * 4
+    report = data_reports.DataReport("k", "T", "", {}, datetime.now(UTC), sections=[section])
+    drawn, groups = views.table_view(report, 0, views.View(), "/x").first()
+    assert len(drawn) == 4 == sum(len(gr.rows) for gr in groups)
+    # Each heading keeps its own count and worst flag, drawn or not.
+    assert [(gr.label, len(gr.rows), gr.count, gr.flag) for gr in groups] == [
+        ("A", 2, 5, "high"),
+        ("B", 1, 1, "low"),
+        ("C", 1, 3, "low"),
+    ]

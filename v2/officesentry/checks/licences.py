@@ -8,7 +8,7 @@ from .. import cloud_pcs, clouds
 from ..devices import parse_ts
 from ..licences import assignment_error, assignments, sku_name
 from ..snapshot import TenantSnapshot
-from ..text import every, plural
+from ..text import every, plural, verb
 from .base import Finding, _label, _unavailable, rule
 
 TRIAL_DAYS = 30
@@ -87,7 +87,8 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
                 Finding(
                     "high",
                     name,
-                    f"Expired and in its grace period: {plural(total, 'licence')} stop working{on} unless it's renewed",
+                    f"Expired and in its grace period: {plural(total, 'licence')} "
+                    f"{verb(total, 'stops', 'stop')} working{on} unless it's renewed",
                     s["_id"],
                 )
             )

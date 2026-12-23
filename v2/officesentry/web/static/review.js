@@ -51,7 +51,7 @@
       button.value = out[item] ? 'back' : 'out';
       button.textContent = out[item] ? 'Put back' : 'Leave out';
       button.setAttribute('aria-label', (out[item] ? 'Put back: ' : 'Leave out: ') + what);
-      button.title = out[item] ? "Put it back in this month's report" : "Leave it out of this month's report. Nothing else changes.";
+      button.title = out[item] ? "Put it back in this month's report" : "Leave it out of this client's copy this month. Your own pages don't change.";
     });
     document.querySelectorAll('input[type=checkbox][name=shown]').forEach(function (box) { box.checked = !out[box.value]; });
     if (banner) {

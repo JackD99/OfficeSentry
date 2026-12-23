@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .. import __version__
 from . import data_reports
 from .registry import KEYWORDS, declared_uses
 
@@ -153,6 +154,35 @@ USES: tuple[Use, ...] = (
 )
 
 
+# The reports each release adds, newest release first: the running one's are a job of their own on the Reports page
+# (``whats_new``), so they're found without reading the release notes. A key that isn't there yet is skipped.
+ADDED: dict[str, tuple[str, ...]] = {
+    "2.9": (
+        "microsoft-deadlines",
+        "email-threats",
+        "laptop-protection",
+        "laptop-replacement",
+        "people-first",
+        "leavers",
+    ),
+}
+NEW = "new"  # the job's key
+
+
+def whats_new() -> Use | None:
+    """The reports this release added, as a job, or None when it added none."""
+    release = ".".join(__version__.split(".")[:2])
+    if release not in ADDED:
+        return None
+    return Use(NEW, f"New in {release}", f"The reports version {release} added.", ADDED[release])
+
+
+def jobs() -> tuple[Use, ...]:
+    """What the Reports page offers beside All reports: this release's new reports, then every job."""
+    new = whats_new()
+    return ((new,) if new else ()) + USES
+
+
 SUMMARY_AREA = "Summaries"
 
 
@@ -222,7 +252,7 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
     (``data_reports.hidden()``: an add-on's report where it isn't on; for a client account, what its client's
     portal leaves out)."""
     uses = {}
-    for use in USES:
+    for use in jobs():
         for key in use.reports:
             uses.setdefault(key, []).append(use.key)
     areas = [
@@ -261,7 +291,7 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
 def uses() -> list[tuple[Use, int]]:
     """Each use with how many of its reports exist."""
     known = {e.key for a in catalogue() for e in a.entries}
-    return [(u, sum(1 for k in u.reports if k in known)) for u in USES]
+    return [(u, sum(1 for k in u.reports if k in known)) for u in jobs()]
 
 
 def count() -> int:

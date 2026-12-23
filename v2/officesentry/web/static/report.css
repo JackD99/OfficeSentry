@@ -8,6 +8,7 @@
 
 :root {
   --brand: #2b4a6b; --brand-ink: #2b4a6b; --on-brand: #fff; --brand-soft: #eef1f3; --brand-line: #bfc9d3; --brand-cover-2: #203850;
+  --radius: 4px; --radius-sm: 3px;  /* a document's corners are squarer than the portal's */
 }
 
 * { box-sizing: border-box; }
@@ -108,6 +109,7 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 /* -- Severity bar ------------------------------------------------------------- */
 .breakdown { margin-top: 18px; }
 .breakdown + .kpis { margin-top: var(--space-4); grid-template-columns: repeat(3, 1fr); }
+.breakdown-note { margin: calc(-1 * var(--space-1)) 0 var(--space-1-5); font-size: .82rem; color: var(--muted); }
 .breakdown-title { font-size: .82rem; font-weight: 600; color: var(--text-2); margin-bottom: var(--space-1-5); }
 svg.bar { display: block; width: 100%; height: 12px; }
 svg.bar .track { fill: var(--chart-track); }
@@ -355,6 +357,10 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .staff-bar .what { color: var(--muted); }
   .staff-bar a { font-weight: 600; text-decoration: underline; }
 }
+@media screen and (min-width: 721px) {
+  /* A pack has five or six of these: room for a domain in each. */
+  body.report:not(.pdf) .cover:not(.compact) .cover-meta:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+}
 @media screen and (max-width: 720px) {
   /* Who and when share a line; a date range and a tenant's domain each have the whole width. */
   .cover-meta > div:nth-child(n+3) { grid-column: 1 / -1; }
@@ -585,6 +591,14 @@ body.pdf .cover.compact .cover-status:not(:empty) { padding: 0 0 3mm; }
 svg.chart .part.tone-1 { fill: var(--chart-series); } svg.chart .part.tone-2 { fill: var(--chart-2); }
 svg.chart .count { fill: var(--muted); font-size: 9px; }
 svg.chart .nodata { fill: var(--chart-track); }
+@media screen and (max-width: 600px) {
+  /* Drawn 640 wide and shrunk to the phone, so its words are drawn larger to be read. */
+  svg.chart.month-columns, svg.chart.line { overflow: visible; }
+  svg.chart.month-columns .axis, svg.chart.line .axis { font-size: 21px; }
+  svg.chart.month-columns .count { font-size: 20px; }
+  svg.chart.line .value { font-size: 23px; }
+  svg.chart.line:not(:has(.forecast)) .value { text-anchor: end; transform: translate(-4px, -20px); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+}
 .chart-foot { margin: var(--space-1) 0 var(--space-1); color: var(--muted); font-size: .8rem; }
 ul.did { list-style: none; padding: 0; margin: 0; }
 ul.did li { padding: 6px 0; border-bottom: 1px solid var(--border); }

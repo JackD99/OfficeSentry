@@ -33,7 +33,18 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import __version__, backups, cert_lifecycle, lifecycle, schedule, store, tenant_keys, worker
+from . import (
+    __version__,
+    backup_copies,
+    backups,
+    cert_lifecycle,
+    cloud_backups,
+    lifecycle,
+    schedule,
+    store,
+    tenant_keys,
+    worker,
+)
 from .db import latest_version, schema_version
 from .devices import parse_ts
 from .text import duration, plural
@@ -323,13 +334,23 @@ BACKUP_JOBS = {
     "local": (
         "backup",
         timedelta(hours=26),
-        "Run the backup by hand to see the whole message: docker compose exec web python -m officesentry backup",
+        "Press Back up now on Settings > Backups to try again.",
     ),
     "offsite": (
         "off-site backup",
         timedelta(hours=26),
         "Run it by hand in the Office Sentry folder to see the whole message: bash deploy/jobs.sh now (DEPLOY.md, "
         '"Off-site backups").',
+    ),
+    "cloud": (
+        "cloud backup",
+        timedelta(hours=26),
+        "It's tried again every hour. If it goes on, check the storage on Settings > Backups.",
+    ),
+    "cloud_test": (
+        "test of a cloud backup",
+        timedelta(days=9),
+        "It's tried again every day. Until one works, don't count on the cloud copies.",
     ),
     "restore_check": (
         "restore check",
@@ -339,22 +360,144 @@ BACKUP_JOBS = {
 }
 
 
-def backup_setup(cfg) -> str:
-    """What makes the nightly backup, for a check that finds none or an old one."""
-    if not cfg.backup_cron:
+def backup_setup(conn, cfg) -> str:
+    """What makes the backups, for a check that finds none or an old one."""
+    expr = backup_copies.cron(conn, cfg)
+    if not expr:
         return (
-            "The worker's nightly backup is turned off (OFFICESENTRY_BACKUP_CRON=off), so back up every night some "
-            'other way (DEPLOY.md, "Backups").'
+            "The worker's nightly backup is turned off (OFFICESENTRY_BACKUP_CRON=off). Choose a time on Settings > "
+            'Backups to turn it on, or back up every night some other way (DEPLOY.md, "Backups").'
         )
-    minute, hour, *rest = cfg.backup_cron.split()
-    daily = rest == ["*", "*", "*"] and minute.isdigit() and hour.isdigit()
-    when = f"at {int(hour):02}:{int(minute):02}" if daily else f"on the schedule {cfg.backup_cron}"
-    return f"The worker makes one every night {when} ({cfg.timezone}) while it's running. " + OFF_VOLUME
+    return f"The worker makes one {backup_copies.when(expr)} ({cfg.timezone}) while it's running. " + OFF_VOLUME
+
+
+def _worker_copies(found: dict, now) -> tuple[dict, tuple[int, str, str] | None]:
+    """The worker's own copies as a backup job, and what's wrong with the newest. Never from the status file:
+    the portal can write that, so on its own it proves nothing."""
+    working, last = backup_copies.good(found), found.get("last") or {}
+    job = {
+        "ok": last.get("ok"),
+        "last_attempt": last.get("at"),
+        "last_success": working[0]["made_at"] if working else None,
+        "error": last.get("error"),
+    }
+    newest = max(found["copies"], key=lambda c: c["made_at"], default=None)
+    lost = parse_ts(found.get("lost"))
+    if lost and now - lost < timedelta(days=1):
+        return job, (
+            2,
+            "The worker's list of its backups was removed or changed",
+            "It made a new one from the copies it signed. That's expected after a restore or a move to a new server. "
+            "If you did neither, somebody may have got into the server. This message goes after a day.",
+        )
+    if newest is None:
+        return job, None
+    if newest["state"] != backup_copies.OK:
+        gone = newest["state"] == backup_copies.MISSING
+        return job, (
+            2,
+            "The newest backup is gone from the server" if gone else "The newest backup was changed after it was made",
+            f"Press Back up now on Settings > Backups. If nobody {'deleted' if gone else 'touched'} {newest['name']} "
+            "by hand, somebody may have got into the server, so find out who before you trust the others.",
+        )
+    if newest.get("small"):
+        return job, (
+            1,
+            "The last backup is unusually small",
+            "The database is less than half the size it was at the backup before. If you didn't delete clients, keep "
+            "data for less long or shrink the database with the compact command, look for missing clients. The older "
+            "backups are kept until a backup of the usual size, so nothing is lost yet.",
+        )
+    return job, None
+
+
+def _cloud_moved(cloud: dict, now) -> dict | None:
+    """For a day after cloud storage was connected, changed or turned off, that it was. A problem of its own: it's
+    how somebody with an Administrator's sign-in could take everything, so a failed backup mustn't hide it."""
+    since = parse_ts(cloud.get("since"))
+    if not since or now - since >= cloud_backups.WAIT and not cloud_backups.waits_until(cloud, now):
+        return None
+    if not cloud.get("for"):
+        what = "Cloud backups were turned off"
+        fix = "connect the storage again on Settings > Backups"
+    else:
+        what = {
+            "storage": "Where cloud backups go was changed",
+            "key": "The recovery key for cloud backups was changed",
+        }.get(cloud.get("changed"), "Cloud backups were turned on")
+        fix = "turn cloud backups off on Settings > Backups"
+        if cloud_backups.waits_until(cloud, now):
+            fix = "press Stop cloud backups on Settings > Backups, within a day. Until then nothing goes " + (
+                "under the new key" if cloud["reader"] else "there"
+            )
+    return {
+        "since": cloud["since"],
+        "summary": what,
+        "fix": f"If it wasn't one of you, somebody may have got into Office Sentry: {fix}. The activity log says which "
+        "account it was.",
+    }
+
+
+def _strangers(cloud: dict) -> tuple[int, str, str] | None:
+    """Files in the worker's folder of the cloud storage that it didn't put there (``cloud_backups._strangers``)."""
+    count = cloud.get("strangers") or 0
+    if not cloud.get("for") or type(count) is not int or count < 1:
+        return None
+    return (
+        2,
+        "Somebody else has put files in your cloud backup storage",
+        f"{plural(count, 'file')} there {'says it is a backup' if count == 1 else 'say they are backups'}, and this "
+        "server didn't store them, so somebody else has the storage key. Make a new key at your provider, delete the "
+        "old one there, and enter the new one on Settings > Backups under Change. Your own copies are still there, "
+        "and a locked copy can't be deleted or changed.",
+    )
+
+
+def _cloud_copies(conn, cfg, cloud: dict, now) -> dict:
+    """The copies in cloud storage as backup jobs."""
+    since = parse_ts(cloud.get("since"))
+    if not cloud.get("for") or since is None:
+        return {}
+    check, last, test = (cloud.get(k) or {} for k in ("check", "last", "test"))
+    copies = [c["made_at"] for c in backup_copies.in_cloud(cloud)]
+    failing = not check.get("ok") or last.get("fails", 0) >= cloud_backups.FAILS_TOLD
+    if not check and now - since < cloud_backups.TRY_AGAIN or not (failing or copies):
+        return {}  # only just connected
+    jobs = {
+        "cloud": {
+            "ok": not failing,
+            "last_attempt": last.get("at") or check.get("at"),
+            "last_success": max(copies, default=None),
+            "error": check.get("error") or last.get("error"),
+            # With nothing sent in the wait, the next copy isn't late until as long after it.
+            "from": None
+            if cloud["ready"] or cloud["reader"]
+            else _iso(parse_ts(cloud["wait_from"]) + cloud_backups.WAIT),
+        }
+    }
+    if test:
+        done = test["at"] if test["ok"] else None
+        jobs["cloud_test"] = {
+            "ok": test["ok"],
+            "last_attempt": test["at"],
+            "last_success": done,
+            "error": test["error"],
+        }
+    return jobs
 
 
 def check_backup(conn, cfg, now) -> Check:
     jobs = {name: j for name, j in backups.read_status(cfg.data_dir).items() if not j.get("off")}
-    if "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
+    found, trouble = backup_copies.current(conn, cfg), None
+    # The worker goes by its own record alone. The other two are files the portal can write.
+    trusts_files = not backup_copies.is_worker(cfg) or not (found or backup_copies.cron(conn, cfg))
+    if not trusts_files:
+        jobs.pop("local", None)
+    if found and (found["copies"] or found.get("last") or found.get("lost")):
+        jobs["local"], trouble = _worker_copies(found, now)
+        jobs |= _cloud_copies(conn, cfg, found.get("cloud") or {}, now)
+        trouble = _strangers(found.get("cloud") or {}) or trouble
+    elif trusts_files and "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
         # Backups made before the status file existed, into the default folder.
         made = datetime.fromtimestamp(newest.stat().st_mtime, UTC).strftime(ISO)
         jobs["local"] = {"ok": True, "last_attempt": made, "last_success": made, "detail": "", "error": ""}
@@ -369,17 +512,22 @@ def check_backup(conn, cfg, now) -> Check:
             }
             for name, j in jobs.items()
         },
+        "cloud_moved": _cloud_moved((found or {}).get("cloud") or {}, now),
     }
     if not jobs:
-        return Check("backup", "Backups", WARN, "No backup has been made yet", backup_setup(cfg), data)
-    worst: tuple[int, str, str] | None = None
+        return Check("backup", "Backups", WARN, "No backup has been made yet", backup_setup(conn, cfg), data)
+    worst: tuple[int, str, str] | None = trouble
+    if "local" not in jobs and not trusts_files:
+        worst = (1, "No backup has been made on this server yet", backup_setup(conn, cfg))
     newest = None
     for name, j in sorted(jobs.items()):
         label, stale, rerun = BACKUP_JOBS.get(
             name, (f"{name} backup", timedelta(hours=26), "Run it by hand to see the whole message.")
         )
+        if name in ("local", "cloud"):
+            stale = backup_copies.overdue_after(conn, cfg, now)
         done = parse_ts(j.get("last_success"))
-        if done and name != "restore_check" and (newest is None or done > newest):
+        if done and name not in ("restore_check", "cloud_test") and (newest is None or done > newest):
             newest = done
         if j.get("ok") is False:
             problem = (
@@ -387,11 +535,11 @@ def check_backup(conn, cfg, now) -> Check:
                 f"The last {label} failed",
                 (j.get("error") or "No details were recorded").rstrip(".") + ". " + rerun,
             )
-        elif done is None or now - done > stale:
+        elif done is None or now - max(done, parse_ts(j.get("from")) or done) > stale:
             problem = (
                 1,
                 f"No {label} for {duration((now - done).total_seconds())}" if done else f"No {label} has worked yet",
-                backup_setup(cfg) if name == "local" else SERVER_JOBS,
+                backup_setup(conn, cfg) if name == "local" else SERVER_JOBS,
             )
         else:
             continue

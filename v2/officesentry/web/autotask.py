@@ -6,9 +6,11 @@ import re
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, autotask
+from .. import alerts, autotask, client_settings
 from ..db import audit, transaction
+from . import client_overrides
 from .access import needs, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("autotask", __name__, url_prefix="/admin")
 
@@ -59,6 +61,7 @@ def settings():
         unmapped=sum(1 for t in tenants if t["id"] not in mapped),
         tickets=rows,
         listed_name=listed_name,
+        differing=client_overrides.differing(*client_settings.AUTOTASK_KEYS),
     )
 
 
@@ -83,6 +86,7 @@ CONNECTION = (
 
 @bp.post("/autotask")
 @needs("settings.manage")
+@confirm_first("change where tickets are created")
 def save():
     vault = _vault()
     current = autotask.settings(g.db)

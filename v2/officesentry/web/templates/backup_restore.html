@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_restore.html" import people %}
+{% block title %}Restore a backup · Office Sentry{% endblock %}
+{% set after_break_in = copy.safety and found and found.resets %}
+{% set made = copy.made_at|when('%d %B, %H:%M') %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">{% if copy.safety %}Undo the restore{% else %}Restore the copy from {{ made }}{% endif %}</h2>
+  <div class="sub">Everything in Office Sentry goes back to how it was {{ 'just before that restore, ' ~ made if copy.safety else 'then' }}. Your clients' Microsoft 365 isn't touched.</div></div>
+  <a class="btn" href="{{ url_for('backups.index') }}">Choose another copy</a></div>
+
+{% if worker.status != 'ok' %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running, and it's what restores a copy.</strong> <span class="fix">{{ worker.fix }}</span></span></div>
+{% elif updating %}
+<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Office Sentry is being updated.</strong> Restore a copy when that's finished.</span></div>
+{% elif looking %}
+<div class="callout" role="status" data-until-done="{{ url_for('restore.progress', name=copy.name) }}">{{ icon('clock') }}<span><strong>{{ progress or 'Waiting for the worker' }}.</strong> The worker tries the whole restore to one side first, so you can see what it would change. Nothing is changed yet, and you can leave this page.</span></div>
+{% elif not found %}
+{% if problem %}<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>This copy can't be restored here.</strong> <span class="fix">{{ problem }}</span></span></div>{% endif %}
+<section class="card narrow"><h2>Look into this copy first</h2>
+  <p>The worker opens it{% if copy.from_cloud %}, which means downloading {{ size(copy.bytes) }} from your cloud storage{% endif %}, checks it, and works out what you'd lose. Nothing is changed.</p>
+  <form method="post" action="{{ url_for('restore.look', name=copy.name) }}" class="form-actions">{{ csrf() }}<button class="primary">{{ 'Try again' if problem else 'Look into it' }}</button></form></section>
+{% else %}
+<div class="callout ok" role="status">{{ icon('check') }}<span><strong>This copy opens without damage.</strong> It was made by this server and holds {{ found.clients|plural('client') }}.{% if copy.db_version < db_version %} It's from {% if copy.release %}version {{ copy.release }}{% else %}an earlier version{% endif %}, and will be upgraded to this one.{% endif %}</span></div>
+{% if after_break_in %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Undoing this restore resets every sign-in again.</strong> The copy is from before that was last done, so it may hold what an intruder left. Every password, two-step sign-in, API token and auditor link stops working, accounts the restore removed come back disabled, and everyone else keeps the access they have now. Afterwards, check mail settings, contacts and clients for anything you didn't change.</span></div>{% endif %}
+<div class="grid-main">
+<form method="post" action="{{ url_for('restore.start', name=copy.name) }}" class="card wizard restore-form">{{ csrf() }}
+  {% if not copy.safety %}<fieldset><legend><h2>Why are you restoring?</h2></legend>
+  <div class="check-list">
+    <label class="check"><input type="radio" name="why" value="lost" required><span><strong>Something was lost or went wrong</strong><br><span class="small muted">A deleted client, a bad change or a damaged database. Everyone keeps today's password, role and clients.</span></span></label>
+    <label class="check"><input type="radio" name="why" value="broke_in"><span><strong>Someone broke in</strong><br><span class="small muted">Access goes back to what it was in the copy, and every password, two-step sign-in, API token and auditor link is reset. Pick a copy from before the break-in. If the server itself was taken over, <a href="{{ url_for('trouble.index') }}#server">build a new one instead</a>.</span></span></label>
+  </div></fieldset>{% endif %}
+  {% if found.deleted and not copy.safety %}<fieldset><legend><h2>Clients you've deleted since</h2></legend>
+  <p class="small muted">They stay deleted unless you tick them. One that comes back has the data from the copy, without its sign-ins and admin activity: Microsoft has the last 30 days of those. Everyone who could see it then sees it again.</p>
+  <div class="check-list">{% for c in found.deleted %}<label class="check"><input type="checkbox" name="bring_back" value="{{ c.id }}"><span>Bring back {{ c.name }}</span></label>{% endfor %}</div></fieldset>{% endif %}
+  <h2>What happens</h2>
+  <ol class="steps"><li>A safety copy of today's data is made first, so you can come back.</li><li>Office Sentry closes for a few minutes, longer on a large install. Everyone sees a page that says so.</li><li>Everyone is signed out. Emails, alerts and tickets stay paused until you've looked things over.</li></ol>
+  <label>Type <strong>restore</strong> to confirm<input name="word" autocomplete="off" autocapitalize="none" spellcheck="false" required pattern="\s*[Rr][Ee][Ss][Tt][Oo][Rr][Ee]\s*" title="restore"></label>
+  <div class="form-actions"><button class="danger">{{ 'Undo the restore' if copy.safety else 'Restore this copy' }}</button><a class="btn ghost" href="{{ url_for('backups.index') }}">Cancel</a></div>
+</form>
+<div class="stack">
+<section class="card"><h2>What you'd lose</h2><p class="small muted">Changes made since {{ made }}:</p>
+  <ul class="list compact">{% for line in found.lost %}<li><span>{{ line }}</span></li>{% endfor %}</ul></section>
+<section class="card"><h2>Who could see or do more</h2>
+  {% if copy.safety %}{% if found.regained %}<p class="small muted">Than they can today:</p>{{ people(found.regained) }}{% else %}<p>Nobody.</p>{% endif %}
+  {% else %}{% for why, them in [('If something was lost', found.regained), ('If someone broke in', found.regained_broke_in or [])] %}<h3>{{ why }}</h3>{% if them %}{{ people(them) }}{% else %}<p>Nobody.</p>{% endif %}{% endfor %}{% endif %}</section>
+<section class="card"><h2>What stays as it is today</h2>
+  <ul class="list compact"><li><span>The activity log</span></li><li><span>Sign-ins and admin activity read from Microsoft</span></li>
+    {% if not copy.safety %}<li><span>Accounts you've disabled or deleted, and clients you've paused, archived or deleted</span></li>
+    <li><span>API tokens and auditor links you've ended</span></li>
+    {% elif after_break_in %}<li><span>Each person's role and clients</span></li>
+    {% else %}<li><span>How each person signs in</span></li>
+    <li><span>The API, AI assistants, auditor links and Microsoft sign-in, if they're off now</span></li>{% endif %}
+    <li><span>Clients left out of AI assistants</span></li>
+    <li><span>How long data is kept, where that's longer today</span></li>
+    <li><span>Your apps in Entra and their certificates</span></li></ul></section>
+</div>
+</div>
+{% endif %}
+{% endblock %}

@@ -75,11 +75,17 @@ READ_ONLY_CMDLETS = frozenset(
         "Get-SafeAttachmentRule",
         "Get-EOPProtectionPolicyRule",
         "Get-ATPProtectionPolicyRule",
+        "Get-MailTrafficATPReport",
+        "Get-SafeLinksAggregateReport",
+        "Get-SafeLinksDetailReport",
+        "Get-ConfigAnalyzerPolicyRecommendation",
+        "Get-TenantAllowBlockListItems",
     }
 )
 
+REFUSED = "Exchange refused access"
 ACCESS_HELP = (
-    "Exchange refused access. In this tenant, assign the Global Reader role to the "
+    f"{REFUSED}. In this tenant, assign the Global Reader role to the "
     "Office Sentry app (Entra admin centre > Roles and admins > Global Reader > Add "
     "assignments), and make sure admin consent includes Exchange.ManageAsApp."
 )

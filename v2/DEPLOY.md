@@ -54,34 +54,37 @@ docker compose start worker
 
 Measured on the same installs, on 4 cores with nothing else running. "Normal" is what people get on
 an ordinary day, after the worker's nightly work; "first" is a page nobody has opened since an
-upgrade or a restore, when the portal builds what the worker hasn't yet.
+upgrade or a restore, when the portal builds what the worker hasn't yet. The 100-client figures are for
+someone who looks after 100 of the 250 clients.
 
 | Page | 25 clients, normal | 25, first | 100 clients, normal | 100, first | 250 clients, normal |
 |---|---|---|---|---|---|
-| Dashboard | 0.2 s | 1.4 s | 0.7 s | 7 s | 1.9 s |
-| Today | 0.3 s | 0.3 s | 0.9 s | 0.8 s | 2.2 s |
-| Accounts | 0.1 s | 2.5 s | 0.5 s | 11 s | 2.2 s |
-| Clients: checks | 0.05 s | 0.6 s | 0.2 s | 4 s | 0.5 s |
-| Clients: insurance evidence | 0.05 s | 1.4 s | 0.2 s | 7 s | 0.4 s |
-| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.3 s | 0.3 s |
-| Clients: every row of a report | 0.3 s | 0.3 s | 1.2 s | 1.5 s | 5 s |
-| What changed, every client | 0.5 s | 11 s | 4 s | 90 s | 10 s |
-| Projects | 0.05 s | 0.05 s | 0.1 s | 0.2 s | 0.3 s |
-| Coming up | 0.2 s | 0.2 s | 0.8 s | 0.8 s | 2.3 s |
-| Month-end queue | 0.1 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s |
-| Search for a name or an IP address | 0.1 to 0.2 s | 0.2 s | 0.9 s | 1 s | 0.6 s |
+| Dashboard | 0.2 s | 1.6 s | 0.6 s | 9 s | 2 s |
+| Today | 0.3 s | 0.5 s | 0.7 s | 1.5 s | 1.8 s |
+| Accounts | 0.1 s | 4 s | 0.5 s | 24 s | 1.6 s |
+| Clients: checks | 0.05 s | 0.7 s | 0.2 s | 6 s | 0.5 s |
+| Clients: insurance evidence | 0.05 s | 1.5 s | 0.2 s | 11 s | 0.3 s |
+| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.9 s | 0.3 s |
+| Clients: every row of a report | 0.3 s | 0.4 s | 1.7 s | 1.8 s | 7 s |
+| What changed, every client | 0.5 s | 4 s | 0.6 s | 4 s | 1.8 s |
+| Projects | 0.05 s | 0.8 s | 0.1 s | 6 s | 0.3 s |
+| Coming up | 0.2 s | 0.3 s | 0.6 s | 1.4 s | 1.1 s |
+| Month-end queue | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
+| Search for a name or an IP address | 0.1 s | 0.3 s | 0.3 s | 1.4 s | 0.7 s |
 
-After an upgrade at 250 clients, give the worker about 20 minutes before opening What changed: until
-it has rebuilt every client, the page can take more than 5 minutes.
+After an upgrade at 250 clients, the worker has the home pages ready in about 3 minutes; before that,
+Accounts can take a minute and a half. What changed takes the worker 15 to 20 minutes to finish. Until
+then the page opens in about 7 seconds (up to 30 on a server that has just restarted), shows new and
+fixed findings and scores for everyone, and says which clients' changes are still being worked out.
 
 A client's own pages depend on that client's size, not on how many clients there are:
 
 | One client | About 100 accounts | 2,000 accounts | 6,000 accounts |
 |---|---|---|---|
 | Overview | 0.1 s | 0.7 s | 2.7 s |
-| Findings | 0.1 s | 1.6 s | 5 s |
-| What changed | 0.8 s | 8 s | 27 s |
-| What changed PDF | 5 s | 33 s | 54 s |
+| Findings | 0.1 s | 0.4 s | 1.1 s |
+| What changed | 0.1 s | 0.5 s | 1.5 s |
+| What changed PDF | 5 s | 23 s | 26 s |
 | Findings PDF | 6 s | 6 s | 9 s |
 | Monthly review PDF | 2.4 s | 6 s | 6 s |
 
@@ -90,7 +93,7 @@ and say how many there are. The spreadsheet has every row.
 
 | Worker job, at 250 clients | Time |
 |---|---|
-| Rebuild of every precomputed row (after each night's collection, and once a day) | 18 minutes in all: 1 to 2 s for most clients, 65 s for one with 6,000 accounts |
+| Rebuild of every precomputed row (after each night's collection, and once a day) | 15 to 20 minutes in all: 1 to 2 s for most clients, about 50 s for one with 6,000 accounts |
 | Retention pass | 8 s |
 | Compressed backup | 6 minutes |
 
@@ -314,6 +317,19 @@ wrong passwords come from (15-minute sliding window):
   out. They don't lock the account, so a stolen session can't keep its owner
   from signing in and ending it.
 
+<!-- since 2.9.0 -->
+**Locked out by a lockdown?** Whoever has a shell on the server can lift it
+without signing in:
+`docker compose exec web python -m officesentry lockdown --off`.
+
+**Closed the page after *Reset every sign-in*?** Nobody's old password works,
+so make a new Administrator with
+`docker compose exec web python -m officesentry create-admin NAME` (a name no
+account has), sign in as it and set your own account's password. The rest of
+what to do when someone may have got in is in
+[docs/if-someone-gets-in.md](docs/if-someone-gets-in.md).
+<!-- /since -->
+
 **Two-step sign-in** is required for everyone on a new install, client
 accounts included. An install that was already in use before this release
 keeps requiring it for staff only (everyone but client accounts), so client users aren't
@@ -413,6 +429,16 @@ against it) are never deleted by retention. The activity log can't be set
 under a year because it's the record of who changed what and signed in from
 where, which security reviews and investigations look back over.
 
+<!-- since 2.9.0 -->
+A client can have its own period for everything kept about it (all of the
+table except run logs, the activity log and API tokens), on its *Settings →
+Defaults and overrides* page; the rest of its periods follow this page. The
+daily pass applies each client's own. A change that would delete anything not
+due to go already isn't saved until you've seen what would go and agreed,
+whether it's for one client or for all of them. If a stored period can't be
+read, nothing is deleted under it and the worker's log says so.
+<!-- /since -->
+
 The **daily history** keeps every collection, not one a day or a month, at a
 fraction of the size of snapshots: an object is stored again only when it
 changes. Measured with `scripts/scale_data.py --history` at 200 clients
@@ -441,21 +467,32 @@ what was typed.
 Everything is in the `officesentry-data` volume.
 
 The worker backs the database up by itself every night at 03:30 (in
-`OFFICESENTRY_TIMEZONE`): the same copy as the command below, into
-`/data/backups`, keeping the last 7. `OFFICESENTRY_BACKUP_CRON` in `.env`
-changes when (cron, as for collections, or `off`) and `OFFICESENTRY_BACKUP_KEEP`
-how many it keeps. If something else already runs the `backup` command every
-night (the crontab line below, the [off-site job](#off-site-backups), or a
-scheduled task of your own), the worker leaves the night to it, wherever that
-copy goes, so there's still one copy a night. If that copy stops coming, the
-worker makes one an hour after it was due. The worker only ever deletes copies
-it made itself, so a job of yours that writes to `/data/backups` keeps as many
-as its `--keep` says.
+`OFFICESENTRY_TIMEZONE`) into `/data/backups`, keeping the last 7.
+`OFFICESENTRY_BACKUP_CRON` in `.env` changes when (cron, as for collections, or
+`off`) and `OFFICESENTRY_BACKUP_KEEP` how many it keeps. It makes its own copy
+whatever else is in that folder, so a job of yours that runs the `backup`
+command as well makes a second one. The worker only ever deletes copies it
+made itself.
 
-To save a safe copy of the database while it's running:
+<!-- since 2.9.0 -->
+*Settings → Backups* shows whether backups are working, each copy on the server
+and when the next one is due. Anyone whose role includes *System* can press
+**Back up now**. An Administrator can change how often it backs up, when, and
+how many copies to keep; what's saved there is used instead of the two settings
+in `.env`. Copies made with the button are kept beside those, the last 3 of them,
+so pressing it never pushes a nightly copy out. Copies can't be downloaded in the portal, because each holds every
+client's data.
+
+The team gets a system alert when a backup fails, is late or is less than half
+the size of the one before, or when the newest copy is changed or goes missing.
+After an unusually small copy, the worker deletes no older ones until a copy is
+its usual size again.
+<!-- /since -->
+
+To save a safe copy of the database while it's running, from the server:
 
 ```bash
-docker compose exec web python -m officesentry backup
+docker compose exec worker python -m officesentry backup
 ```
 
 That writes to `/data/backups` inside the volume and keeps the last 7
@@ -472,8 +509,145 @@ back any history file the data folder is missing from the `events` folder next
 to the backup it restores. If you back up the volume some other way, include
 `/data/events`.
 
+<!-- since 2.9.0 -->
+### Signed backups
+
+The portal and the worker share the data volume, so someone who got into the
+portal could leave a file of their own in the backups folder, or change one
+that's there. So the worker signs each copy it makes with a key only it has. The
+signature is a small file beside the copy (`<copy>.sig`) and covers its name,
+when it was made and every byte of it. The worker also keeps its own list of its
+copies, where the portal can't write.
+
+- *Settings → Backups* lists files the worker didn't make apart from its own, and
+  they never count as a backup.
+- `check-backup` and `restore` say whether the worker made the file. `restore`
+  refuses one that was changed or isn't signed, and activity history files the
+  worker didn't make aren't put back. Copies from before 2.9.0 aren't signed: if
+  you know where one came from, add `--unsigned`. A signed copy isn't restored
+  without the key that checks it either: put back the newest `tenant-keys.json`
+  you saved first.
+- The [restore drill](#restore-drill) and the off-site restore take the newest
+  copy by its signature, not by the date in its name. If the off-site copy has
+  none that's signed, `bash deploy/jobs.sh restore --unsigned` goes by the name.
+- The backups folder has to be a folder, not a link to one: the worker saves
+  nothing through a link. To keep it elsewhere, mount it there.
+
+Run these commands with `worker`, not `web`: only the worker's container has the key.
+
+**The key** is in `tenant-keys.json`, the worker's own key file. The worker adds it
+at its first backup on 2.9.0, so **save that file again** after updating:
+
+```bash
+docker compose exec worker cat /tenant-keys/tenant-keys.json
+```
+
+Where the worker's keys come from the environment (Kubernetes, a container
+manager), give the worker one as `OFFICESENTRY_BACKUP_SIGNING_KEY`, and never the
+portal. `openssl rand -base64 32` makes one. Without it, backups work but aren't
+signed. To change it, put the new key first and keep the old one after a comma
+while there are copies signed with it. If the old one may have been stolen, leave
+it out, restart the worker and run `rotate-keys --distrust-old-backups` there.
+
+`rotate-keys --new` in the worker's container changes this key too, and goes on
+accepting copies signed with the old one. If the old key may have been stolen,
+add `--distrust-old-backups`. Every copy on the server from before then shows as not
+made by the worker and can't be restored from the portal, so make a new backup
+straight away. Cloud copies the worker both made and stored, and the safety copy
+from a restore, stay: it has its own record of those. Cloud copies it knew only by
+their signature can't be restored from the portal either: ones it found in the
+storage after cloud backups were turned off and on again, or sent from a file put
+back in the backups folder.
+
+A signature proves who made a copy and when, not that the data in it was good:
+someone who could change the live database could change what the next copy
+holds. After a break-in, pick a copy from before it.
+<!-- /since -->
+
+<!-- since 2.9.0 -->
+### Cloud copies
+
+Office Sentry can send every backup to cloud storage of your own as well, set up
+entirely in the portal: *Settings → Backups → Connect cloud storage*
+(Administrators only). It works with Backblaze B2, Wasabi, Amazon S3, Hetzner
+Object Storage and other S3-compatible storage. Use a different company from the
+one that runs your server, so one account problem can't take both.
+
+Someone who takes over a server usually goes for its backups next. So:
+
+- **Copies are locked.** Make the bucket with *Object Lock* on, and the storage
+  itself refuses to delete or change a copy for 30 days, whoever asks. Most
+  providers can only turn it on when the bucket is made. Without it copies still
+  go up, and the page says they aren't locked.
+- **Copies are encrypted before they leave the server**, with
+  [age](https://age-encryption.org). The storage provider can't read them.
+- **You hold the recovery key.** Your browser makes it when you connect, and only
+  its public half reaches the server. *Copy* takes the key and everything else
+  you'd need on a new server as one note. Save that in your password manager.
+  Nobody can recover it for you.
+
+The page has the steps for each provider. The storage key needs to list, read,
+write and delete files in that one bucket, with their versions, and to read and
+set how long they're locked. When you connect, the worker stores a small locked
+file, reads it back and tries to delete it, so you see at once whether it works.
+From a day later each backup goes up when it's made, and once a week the worker
+downloads the newest cloud copy, opens it and checks the database in it. The team
+gets a system alert when any of that fails.
+
+Someone who has the storage key can't delete or change a locked copy, but can
+store files of their own beside yours. Each night the worker looks for files in
+its folder that say they're backups and that it didn't store. When it finds any,
+the team gets a system alert: make a new key at your provider, delete the old
+one there and enter the new one under *Change*. The alert ends with the next
+backup after that.
+
+**Nothing else goes there for the first day** after storage is connected or
+changed. Someone signed in as an Administrator could otherwise have every client's
+data sent to storage of theirs within a minute. The page says when the first copy
+goes, backups go on being made on the server meanwhile, and every Administrator is
+emailed straight away, whatever alerts are switched on. If it wasn't one of you,
+press **Stop cloud backups** at the top of *Settings → Backups* or in that email,
+then find out who was signed in. The button in the email works without signing in,
+for that one change and until copies go, and does nothing else. Anyone who can read
+the alert can press it, so send security alerts only to places your Administrators
+read; turning cloud backups on again needs the storage key. To send the first copy
+without waiting, run this on the server. It shows where copies would go, and asks:
+
+```bash
+docker compose exec worker python -m officesentry cloud-send-now
+```
+
+**What's in a copy:** the database, the activity history and `secrets.json`,
+encrypted so that only your recovery key opens it. Without that file a new server
+couldn't read the stored passwords and certificates. The worker's own
+`tenant-keys.json` is never in any copy: keep that apart, as in
+[Signed backups](#signed-backups).
+
+**What's kept:** every copy for 30 days, then the first of each month for a year.
+Your provider charges for the space. A deleted client stays in the copies made
+before until they go, and a locked copy can't be deleted sooner.
+
+**A new recovery key** (*Make a new one* on the page) opens the copies made from a
+day after you save it. If you lost the old one, copies go on meanwhile under the
+old key. If somebody else may have it, say so on the page: no new copy opens with
+it, and nothing goes to the cloud until the day is over. Change the storage key at
+your provider too, because the copies already there still open with the old
+recovery key. Keep the old key for a year yourself, for the same reason.
+
+**The worker's own key for these copies**, which the weekly test uses, is added to
+`tenant-keys.json` when you connect, so **save that file again** the day you do.
+Where the worker's keys come from the environment, make one with `age-keygen` and
+give the worker, never the portal, its `AGE-SECRET-KEY-1...` line as
+`OFFICESENTRY_BACKUP_OPENING_KEY`. Without one, copies still go up and aren't
+tested. `rotate-keys --new` in the worker's container changes this key too.
+
+To get a copy back, see [Restoring from the cloud](#restoring-from-the-cloud).
+The restic jobs under [Off-site backups](#off-site-backups) do a similar job from
+the command line; you don't need both.
+<!-- /since -->
+
 **Keep backups off the data volume.** A copy in the same volume is lost with
-the volume. Give the portal a second folder on the host (or a mounted network
+the volume. Give the portal and the worker a second folder on the host (or a mounted network
 share) and back up into it. Create the folder for the container's user
 (uid 10001):
 
@@ -487,18 +661,19 @@ then add a `docker-compose.override.yml` next to `docker-compose.yml`:
 services:
   web:
     volumes: ["/srv/officesentry-backups:/backups"]
+  worker:
+    volumes: ["/srv/officesentry-backups:/backups"]
 ```
 
 and run `docker compose up -d`. To back up every night at 03:30, add this
 line with `crontab -e` (change the folder):
 
 ```
-30 3 * * * cd /opt/officesentry && docker compose exec -T web python -m officesentry backup --dir /backups --keep 14
+30 3 * * * cd /opt/officesentry && docker compose exec -T worker python -m officesentry backup --dir /backups --keep 14
 ```
 
 Each run writes how it went to `/data/backup-status.json`, wherever the copy
-goes. *Settings → System status* shows it, and the team gets a system alert
-when a backup fails or is overdue. The [off-site copy](#off-site-backups) and
+goes. The team gets a system alert when one fails or is overdue. The [off-site copy](#off-site-backups) and
 the [restore drill](#restore-drill) record themselves in the same file:
 
 ```json
@@ -536,6 +711,12 @@ passwords can't be decrypted after losing the server; with it, anyone holding
 a backup can. It only changes when you run `rotate-keys --new`, so save it
 again after that. Running without Docker, it stays in the data folder unless
 `OFFICESENTRY_SECRETS_FILE` names another place.
+
+<!-- since 2.9.0 -->
+[Cloud copies](#cloud-copies) are the one exception: each has the `secrets.json`
+from the same time with it, encrypted to your recovery key alone. The copies on
+the server and the restic ones never do.
+<!-- /since -->
 
 #### The worker's own keys
 
@@ -610,7 +791,7 @@ two-step sign-in again.
 ### Off-site backups
 
 The nightly copies are on the same server as the data. To keep encrypted
-copies somewhere else, Office Sentry uses [restic](https://restic.net) with
+copies somewhere else from the command line, Office Sentry uses [restic](https://restic.net) with
 any S3-compatible storage: Backblaze B2, Wasabi, Cloudflare R2, Hetzner Object
 Storage, AWS S3 or MinIO. Pick a provider other than the one that runs your
 server, so one account problem can't take both. restic encrypts everything
@@ -618,7 +799,7 @@ before it leaves the server with a password you choose; the storage provider
 only ever sees scrambled data.
 
 Every night at 03:45 (server time) `deploy/jobs.sh` makes the database copy
-(or takes the one made in the last hour), then sends the backups folder to the
+(or takes the one the worker made in the last hour), then sends the backups folder to the
 storage. It keeps one copy a day for two weeks, one a week for two months and
 one a month for a year. Only the backups folder goes: never the live
 database, and never `secrets.json`, which lives in its own volume.
@@ -684,7 +865,7 @@ own container reads; the portal never sees them.
 
 A backup is only proven once it has been restored. Every Sunday at 04:30
 (server time) `deploy/jobs.sh drill` checks the off-site storage, restores the
-newest database copy from it into a scratch volume, and has Office Sentry open
+newest database copy the worker signed from it into a scratch volume, and has Office Sentry open
 it read-only, run SQLite's integrity check and count the clients. It never
 touches the live database, and deletes the scratch volume afterwards. The
 result is the **Restore check** line in `status` and on *System status*.
@@ -715,12 +896,76 @@ data is erased from the database and activity history files by the worker
 within minutes; *System status* shows **Deleted clients** as needing attention
 (and the team is alerted) if that fails. Backups keep everything that was in the
 database when they were made. After you delete a client, its data stays
-in older backups until they rotate out (nightly ones after `--keep` runs;
+in older backups until they rotate out (nightly ones after as many as you keep;
 `pre-upgrade-*` and `pre-restore-*` copies only when 3 newer ones replace
 them) and in any copies you took off the server; delete those too if the
 client asks for their data to be erased.
 
 ## Restoring a backup
+
+<!-- since 2.9.0 -->
+### From the portal
+
+An Administrator restores a copy on *Settings → Backups*, with nothing to type
+on the server. It works for the copies the worker made and signed, on the
+server or in your [cloud storage](#cloud-copies).
+
+1. Press **Restore** beside a copy, then **Look into it**. The worker opens the
+   copy, checks it and tries the whole restore to one side, then lists what
+   you'd lose (clients and accounts added, notes, sent reports and settings
+   changed since) and who could see or do more than they can today. Nothing is
+   changed yet.
+2. Say why. **Something was lost or went wrong** keeps everyone's password,
+   role and clients, and what your clients' own people see, as they are today.
+   **Someone broke in** puts access back to what it was in the copy and resets
+   every password, two-step sign-in, API token and auditor link, so choose a
+   copy from before the break-in. Clients you've deleted since stay deleted
+   unless you tick them.
+3. Type `restore` and give your password. The worker makes a safety copy of
+   today's data, closes Office Sentry for a few minutes (everyone sees a page
+   that says so), puts the copy in place and signs everyone out. After a
+   break-in, the browser you asked from is taken to choose a new password.
+4. Go down the list it shows afterwards. Sign-in to Microsoft 365 is tried for
+   each client, you look over who has access and who gets emails they didn't
+   just before, and you choose which of the emails that came due meanwhile still
+   go. Until you press **Turn them back on**, no email, alert or ticket goes
+   out and nothing is deleted for being old. Clients are collected as usual.
+
+Some things are never put back, because that would undo what you've closed
+since or because the world outside moved on: the activity log, the sign-ins and
+admin activity read from Microsoft, accounts you've disabled or deleted, API
+tokens and auditor links you've ended, clients you've left out of AI assistants,
+and your apps in Entra with their certificates. Where backups go stays as it is
+too, except after a break-in, when it's the copy's. Two-step sign-in is never
+required of fewer people than today, and data and backups are kept for the
+longer of the copy's time and today's, client by client where one has its own. A
+[lockdown](docs/if-someone-gets-in.md) stays on.
+
+The safety copy is listed under *Before a restore* for 30 days, with **Undo**,
+which restores it the same way. Everyone keeps today's password. The API, AI
+assistants, auditor links and Microsoft sign-in stay off if you've turned them
+off meanwhile. A client added since the copy keeps its sign-ins and admin
+activity on disk for those 30 days, in case you undo.
+
+If the restore was made because someone broke in, or you've reset every sign-in
+since, the safety copy may hold what the intruder left. Undoing it then resets
+every sign-in again, keeps everyone's access as it is by then, and disables the
+accounts that come back with it.
+
+If the worker stops part way, nothing is changed, the page says so, and you can
+try again.
+
+A restore doesn't start while Office Sentry is being updated, and an update
+doesn't start during a restore. A copy from an older version is upgraded as
+it's restored. A copy made before the keys in `secrets.json` were last changed
+can't be restored here: use the steps below, with the `secrets.json` from its
+time.
+
+### From the server
+
+When the portal won't start, nobody can sign in, or the copy isn't one the
+worker made:
+<!-- /since -->
 
 1. Stop the portal and the worker (the restore refuses while the worker is
    running):
@@ -733,7 +978,7 @@ client asks for their data to be erased.
    web ls /data/backups` lists them):
 
    ```bash
-   docker compose run --rm --no-deps web python -m officesentry restore /data/backups/officesentry-20261005-033000.db.gz
+   docker compose run --rm --no-deps worker python -m officesentry restore /data/backups/officesentry-20261005-033000.db.gz
    ```
 
    A backup in the `/backups` folder, if you mounted one, restores from there
@@ -761,6 +1006,12 @@ client asks for their data to be erased.
    `/data/backups/pre-restore-<time>-damaged.db` with its `-wal` file, and the
    restore goes ahead. If anything goes wrong it says so and names the copy
    of the old database.
+<!-- since 2.9.0 -->
+   Data is kept for the longer of the backup's time and what was set until now,
+   and the command says when that isn't the backup's. The sign-ins and admin
+   activity of clients added since the backup stay on disk for 30 days, in case
+   you restore the `pre-restore` file.
+<!-- /since -->
 3. Put back the `secrets.json` from the same time as the backup if the keys
    changed since: with `secrets.json` in the current folder,
 
@@ -790,7 +1041,7 @@ is the activity history.
 
    ```bash
    docker compose stop worker
-   docker compose exec web python -m officesentry backup --dir /backups
+   docker compose run --rm --no-deps worker python -m officesentry backup --dir /backups
    docker compose stop
    ```
 
@@ -811,7 +1062,7 @@ is the activity history.
    files it put back:
 
    ```bash
-   docker compose run --rm --no-deps web python -m officesentry restore /backups/officesentry-20261005-033000.db.gz
+   docker compose run --rm --no-deps worker python -m officesentry restore /backups/officesentry-20261005-033000.db.gz
    ```
 
 6. Start again: `docker compose up -d`, then point your domain at the new server.
@@ -862,6 +1113,75 @@ Office Sentry's own scripts.
 The off-site copies hold every database copy of the last nights too. To
 restore an older one, ask restic for a list in step 4 instead:
 `docker compose --profile offsite run --rm offsite snapshots`.
+
+<!-- since 2.9.0 -->
+### Restoring from the cloud
+
+For [cloud copies](#cloud-copies), when the server is lost. You need the note you
+saved with your recovery key and a key for the storage (a new one from your
+provider is fine). The saved `tenant-keys.json` saves work if you have it.
+
+1. Make a new server and install as in *First start* steps 1 to 4 (without
+   creating an admin). Open a terminal on it in that folder, such as
+   `/opt/officesentry`.
+2. Stop the portal and the worker:
+
+   ```bash
+   docker compose stop web worker
+   ```
+
+3. If you have it, put back the worker's `tenant-keys.json` (`nano
+   tenant-keys.json`, paste the saved line, save), then:
+
+   ```bash
+   docker compose run --rm --no-deps -T --entrypoint sh worker -c 'umask 077 && cat > /tenant-keys/tenant-keys.json' < tenant-keys.json
+   rm tenant-keys.json
+   ```
+
+   Without it everything comes back except the certificates that sign in to your
+   clients, which you replace in step 5.
+4. Fetch and restore a copy:
+
+   ```bash
+   docker compose run --rm --no-deps worker python -m officesentry cloud-restore
+   ```
+
+   It asks for each part of the note, lists the copies, and changes nothing until
+   you've chosen one and it has been downloaded, opened and checked. The database
+   it replaces is kept as `pre-restore-*`. The `secrets.json` from the same time
+   comes back with it.
+5. Without the old `tenant-keys.json`, make new certificates. It says what to do
+   with them in Entra:
+
+   ```bash
+   docker compose run --rm --no-deps worker python -m officesentry tenant-keys --lost --yes
+   ```
+
+6. Start again with `docker compose up -d` and sign in with your usual account.
+   Point your domain at the new server, if you haven't yet.
+7. Look at *Settings → Backups*. If it says the storage key can't be opened,
+   which it will without the old `tenant-keys.json`, enter the storage key again
+   under *Change*. Copies the old server sent stay in the storage until you delete
+   them at your provider.
+
+**The signature check** in the note shows which copies your server really made:
+someone with the storage key could put others in the bucket. It changes when you
+change the worker's keys, so save the note again then (*Settings → Backups*,
+*What to keep with it*). If it's lost, press Enter at that question. The copies
+are then listed as unchecked, with the time each was stored.
+
+**Without Office Sentry**, any age tool opens the files with the recovery key:
+`age -d -i key.txt officesentry-....db.gz.age > backup.db.gz`.
+
+**A known limit:** someone with the storage key can't touch a locked copy, but
+can store files of their own. `cloud-restore` reads the 5,000 files stored first
+and the 5,000 stored last that look like copies, so it finds yours on either
+side of theirs. Past 10 million files in the bucket it can't list them at all.
+Your copies are still intact then: fetch one with your provider's own tools, by
+the date in its name (`officesentry-<id>/copies/officesentry-<date>-<time>.db.gz.age`),
+and open it with age as above. The worker's alert about files it didn't store
+comes the first night, long before that.
+<!-- /since -->
 
 ## Rotating keys
 
@@ -990,8 +1310,8 @@ Pressing **Update** then:
 
 1. **Checks the release**: it's a published release of this repository on GitHub (not a draft or
    pre-release), newer than yours with the same major version, its tag is on a commit in `main`'s history,
-   its `docker-compose.yml` (and `Caddyfile`, when you run Caddy) is the same as yours, and there's room on
-   the disk for the copy of the database an upgrade makes.
+   any `docker-compose.yml` or `Caddyfile` it changes is one you haven't edited, and there's room on the disk
+   for the copy of the database an upgrade makes.
 2. **Verifies its signature**: the image GitHub's registry gives for that version must carry build
    provenance signed by Office Sentry's own release workflow, naming the commit the release's tag points
    at (checked with [cosign](https://github.com/sigstore/cosign)).
@@ -1013,6 +1333,24 @@ An update cut off part way, by the server restarting, is finished or gone back t
 updater starts again. If going back fails too, the page says so: follow [Rolling back an
 update](#rolling-back-an-update).
 
+<!-- since 2.9.0 -->
+From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade
+the database while nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the
+portal can't write, and going back only restores a copy that still matches it. The copy's name also has 16
+random letters and digits after the time. The portal is down for a few seconds longer than before, about ten
+more for each 3 GB of database.
+
+It also needs more free disk space: about three times the size of the database, which is what going back
+takes at its fullest. It looks before the download and again after it, and with less it installs nothing and
+says how much it needs. If the disk fills up part way through an update all the same, free some space: the
+updater then goes back by itself within a few minutes.
+
+If the page says the copy *has changed since or is gone*, the updater restored nothing and Office Sentry
+stays stopped. Follow [Rolling back an update](#rolling-back-an-update), but in step 4 restore your newest
+backup from before the update instead: an [off-site](#off-site-backups) one if you keep them, or else the
+newest `officesentry-*.db.gz` in the backups folder.
+<!-- /since -->
+
 It won't install:
 
 - **a new major version** (3.0.0 on 2.x): read its notes and update by hand, since a major version
@@ -1020,6 +1358,7 @@ It won't install:
 - **a release that changes a `docker-compose.yml` or `Caddyfile` you've edited**: update to that one by
   hand with the files attached to the release, and keep your changes in `docker-compose.override.yml`;
 - **an older version**: going back is [Rolling back an update](#rolling-back-an-update);
+- anything **while a backup is being restored from the app**: press Update again once it's done. If it keeps saying so and no backup is being restored, update by hand; <!-- since 2.9.0 -->
 - anything on a server that **builds Office Sentry from source** (`docker-compose.build.yml`) or runs
   another image, or that doesn't run Office Sentry in Docker.
 
@@ -1113,7 +1452,7 @@ restore.
 
    ```bash
    docker compose run --rm --no-deps web ls /data/backups
-   docker compose run --rm --no-deps web python -m officesentry restore /data/backups/pre-upgrade-v8-to-v9-20261005-020000-from-2.0.0.db
+   docker compose run --rm --no-deps worker python -m officesentry restore /data/backups/pre-upgrade-v8-to-v9-20261005-020000-from-2.0.0.db
    ```
 
    Versions from before the `restore` command: stop both containers, copy the
@@ -1126,6 +1465,21 @@ restore.
 `docker compose down` stops everything and keeps your data. A collection in
 progress is given up to two minutes to finish. Never use `down -v` unless you
 mean to delete all data.
+
+<!-- since 2.9.0 -->
+### If it stopped without warning
+
+After a power cut, a crash or a full disk, start it again and leave it. It picks up where it was within about
+five minutes:
+
+- A collection that was cut off is marked as failed and tried again about 20 minutes later.
+- Findings are brought up to date, and alerts that hadn't gone out yet are sent. A Teams, Slack or webhook message
+  that was going out at that very moment can arrive twice. The generic webhook's `key` is the same both times.
+- Reports that were being made or sent carry on. An email that was being handed over at that moment isn't sent
+  again, since it may have arrived: it shows as *Not confirmed*
+  ([what to do](docs/troubleshooting.md#an-email-says-not-confirmed)).
+- A clean-up of old data that was cut off is finished, and the figures worked out from it are made again.
+<!-- /since -->
 
 ## Removing Office Sentry
 

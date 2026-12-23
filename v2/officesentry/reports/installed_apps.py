@@ -64,7 +64,9 @@ def installed_apps_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         ["App", "Tool", "Publisher", "Platform", "Versions", "Devices"],
         intro="Apps that let someone control a computer from elsewhere. Check each is one you or the client use: "
         "attackers install these too, and an unexpected one is often how ransomware gets in.",
-        empty="No remote access tools were found.",
+        empty="No remote access tools were found."
+        if rows
+        else "Not known: Intune hasn't listed any apps, so there was nothing to look through.",
     )
     apps = Section(
         APPS,
@@ -107,9 +109,9 @@ def installed_apps_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         ),
         Tile(
             "Remote access tools",
-            tools,
-            "Check each is expected" if tools else "None found",
-            "warn" if tools else "ok",
+            tools if rows else "Not known",
+            ("Check each is expected" if tools else "None found") if rows else "Intune hasn't listed any apps",
+            ("warn" if tools else "ok") if rows else None,
             Rows(REMOTE),
         ),
     ]

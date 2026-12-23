@@ -19,6 +19,10 @@ A saved choice that can't be read, after a damaged restore for example, shows on
 | People, mailboxes, groups and sites | A page for each account, mailbox, group and SharePoint site |
 | Emailed reports | Which reports are emailed to them, and when |
 
+<!-- since 2.9.0 -->
+A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, and the downloads of both, for that month, so they agree with their home page and review. Your team's own pages still list it.
+<!-- /since -->
+
 You pick detail reports and evidence schemes one by one, or choose **All**.
 
 **How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home page. It's never on until you tick it, on new and upgraded installs alike. No other client is named, and a figure needs at least five others that have it. [Client grades](client-grades.md#showing-a-client-how-they-compare) says exactly what it shows.
@@ -35,6 +39,17 @@ New installations start with the first five pages, every evidence scheme and ten
 | Set one client's choice | *Manage clients* and *Security findings and reviews* on that client |
 | See as this client | *Security findings and reviews* on that client |
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
+
+<!-- since 2.9.0 -->
+## Before anyone sees more
+
+A change that would show a client's people something they can't see now isn't saved straight away. Office Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted.
+
+It also asks once when you change the default or a group's choice, or drop a saved choice, even if nobody would see more. Showing one client less saves straight away.
+
+The default page lists the clients and groups with a choice of their own.
+
+<!-- /since -->
 
 ## Check the client view
 

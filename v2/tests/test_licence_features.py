@@ -73,6 +73,22 @@ def test_it_lists_the_reports_and_checks_the_licences_leave_out(db, two_tenants)
     assert not any("Mailbox" in str(r[0]) or "Device" in str(r[0]) for r in blocked.rows)
 
 
+def test_a_report_microsoft_was_asked_for_is_left_out_only_when_it_said_no(db, two_tenants):
+    """Access reviews come with ID Governance too, so its collector asks before saying the licences leave it out."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    run = store.latest_run(db, alpha, "access_reviews")["id"]
+    for state, listed in (("unlicensed", True), ("read", False)):
+        db.execute("DELETE FROM objects WHERE run_id = ? AND kind = 'access_review_status'", (run,))
+        store.add_objects(db, run, "access_review_status", [("status", {"state": state})])
+        report = _report(db, alpha)
+        blocked = _section(report, "What your licences leave out")
+        assert ("Access reviews" in {str(r[0]) for r in blocked.rows}) is listed
+        reports = sum(str(r[1]) == "Report" for r in blocked.rows)
+        shown, every = next(h.value for h in report.highlights if "eport" in h.label).split(" of ")
+        assert int(every) - int(shown) == reports
+
+
 def test_people_are_counted_from_the_licences_they_hold(db, two_tenants):
     """Ann and Bob both have Business Premium, but Bob's sign-in is blocked, so only Ann is covered."""
     alpha, _ = two_tenants

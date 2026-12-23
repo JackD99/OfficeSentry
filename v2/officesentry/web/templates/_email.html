@@ -63,7 +63,7 @@
 {% set KINDS = {'report': 'Report', 'digest': 'Digest', 'alert': 'Alert', 'test': 'Test'} %}
 {% macro deliveries_table(rows, staff=True, origin='tenant', stale=()) -%}
 <table class="stack-sm deliveries">
-  <thead><tr><th>Email</th><th>To</th><th>Result</th><th>When</th>{% if staff %}<th></th>{% endif %}</tr></thead>
+  <thead><tr><th>Email</th><th>To</th><th>Result</th><th>When</th>{% if staff %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
   <tbody>
   {% for d in rows %}
   <tr class="{{ 'failed' if d.status == 'failed' }}">
@@ -71,7 +71,7 @@
       {% set files = d.attachments|fromjson %}
       <span class="sub">{{ KINDS.get(d.kind, d.kind) }}{% if files %} · {{ files|length }} attachment{{ 's' if files|length != 1 }}{% endif %}{% if not d.sent_by %}{% elif d.trigger == 'manual' %} · sent by {{ d.sent_by }}{% elif d.trigger == 'retry' %} · retried by {{ d.sent_by }}{% endif %}</span></td>
     <td data-label="To" class="wrap small">{{ d.recipients }}{% if staff and d.bcc %}<span class="sub">Hidden copy: {{ d.bcc }}</span>{% endif %}</td>
-    <td data-label="Result" class="wrap">{% if d.status == 'sent' %}<span class="pill ok">Sent</span>{% else %}<span class="pill bad">Failed</span>{% if staff and d.error %}<span class="sub bad-text">{{ d.error }}</span>{% endif %}{% endif %}</td>
+    <td data-label="Result" class="wrap">{% if d.status == 'sent' %}<span class="pill ok">Sent</span>{% else %}<span class="pill {{ 'warn' if not_confirmed(d.error) else 'bad' }}">{{ 'Not confirmed' if not_confirmed(d.error) else 'Failed' }}</span>{% if staff and d.error %}<span class="sub{{ '' if not_confirmed(d.error) else ' bad-text' }}">{{ d.error }}</span>{% endif %}{% endif %}</td>
     <td data-label="When" class="nowrap">{{ ts(d.created_at) }}</td>
     {% if staff %}<td class="num">{% if d.status == 'failed' and d.kind != 'test' and d.id not in stale and can_open('email.retry', delivery_id=d.id, tenant=d.tenant_id) %}
       <form method="post" action="{{ url_for('email.retry', delivery_id=d.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="{{ origin }}"><button class="sm">{{ icon('refresh') }} Retry</button></form>

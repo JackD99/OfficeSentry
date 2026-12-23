@@ -268,6 +268,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         intro="Everyone in at least one site's SharePoint groups, with guests first. Microsoft 365 groups are opened "
         "up into their people where the Groups collection has them; security groups aren't.",
         empty="Nobody is recorded in a site's SharePoint groups.",
+        needs=("groups", "users"),
         filter_columns=("Outside the organisation", "Highest role"),
     )
     owning = 0  # guests in an owners group
@@ -296,6 +297,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "Can change who has access and delete anything",
             "bad" if owning else "ok",
             Rows("Access by person", {"Outside the organisation": "Yes", "Highest role": ROLE_TITLES["owners"]}),
+            needs=("groups", "users"),
         ),
         Tile(
             "Guests in any group",
@@ -303,6 +305,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "Across every site's SharePoint groups",
             "warn" if guests_in else None,
             Rows("Access by person", {"Outside the organisation": "Yes"}),
+            needs=("groups", "users"),
         ),
         Tile(
             "Sites open to everyone",

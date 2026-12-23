@@ -230,6 +230,15 @@ class Docker:
         self.call("POST", f"/containers/{cid}/start")
         return cid
 
+    def remove(self, cid: str, grace: int = 30) -> None:
+        """Stop a container, giving it ``grace`` seconds to finish, and remove it. One that's gone already is fine."""
+        self._quietly("POST", f"/containers/{cid}/stop", {"t": str(grace)})
+        try:
+            self.call("DELETE", f"/containers/{cid}", {"force": "1", "v": "1"})
+        except DockerError as exc:
+            if exc.status not in (404, 409):  # gone, or being removed because it was run with --rm
+                raise
+
     def _quietly(self, method: str, path: str, query=None) -> None:
         try:
             self.call(method, path, query)

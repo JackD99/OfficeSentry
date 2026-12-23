@@ -17,7 +17,9 @@ from ..auditlog import addon
 from ..db import audit
 from ..discovery import tenant_id_for_domain
 from ..text import one_line, plural
+from . import portal_changes
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
+from .confirm import confirm_first
 from .groups import group_aware, scope
 from .tenants import DOMAIN_RE, GUID_RE, _cfg, _consent_link, cloud_mismatch, not_connected
 
@@ -112,18 +114,41 @@ def _check_problem(t) -> str | None:
     return None
 
 
+def _joins_a_shared_group() -> bool:
+    """Whether saving puts the client in another group that someone gets clients through."""
+    tenant_id = request.view_args["tenant_id"]
+    chosen = {int(x) for x in request.form.getlist("groups") if x.isdigit()}
+    now = {gr["id"] for gr in tenant_groups.of_tenants(g.db, [tenant_id]).get(tenant_id, [])}
+    return tenant_groups.shared(g.db, chosen - now)
+
+
 @bp.post("/tenants/<int:tenant_id>/groups")
 @needs("clients.manage")
+@confirm_first("add a client to a group people are given", when=_joins_a_shared_group)
 def set_groups(tenant_id: int):
     t = tenant_or_404(tenant_id)
     if not manages_groups():
         refused("tenant groups")
         abort(403)
     chosen = {int(x) for x in request.form.getlist("groups") if x.isdigit()}
-    added, removed = tenant_groups.set_tenant_groups(g.db, t["id"], chosen)
-    if added or removed:
-        names = [gr["name"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]]
-        audit(g.db, g.user["username"], "tenant_groups_changed", t["id"], ", ".join(names) or "no groups")
+
+    def change():
+        added, removed = tenant_groups.set_tenant_groups(g.db, t["id"], chosen)
+        if added or removed:
+            names = [gr["name"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]]
+            audit(g.db, g.user["username"], "tenant_groups_changed", t["id"], ", ".join(names) or "no groups")
+
+    # A group can carry its own choice of what clients see in their portal (portal_changes).
+    asked = portal_changes.saved(
+        change,
+        title=f"Change {t['name']}'s groups?",
+        button="Save and show it",
+        back=url_for("tenant_admin.manage", tenant_id=t["id"]),
+        tenant=t,
+        active="manage",
+    )
+    if asked:
+        return asked
     flash("Groups saved.", "success")
     return _manage(t["id"])
 
@@ -288,6 +313,43 @@ def restore(tenant_id: int):
     return _manage(t["id"])
 
 
+# -- Cutting a client off ------------------------------------------------------------------------
+
+
+@bp.post("/tenants/<int:tenant_id>/cut-off")
+@needs("clients.manage")
+def cut_off(tenant_id: int):
+    t = tenant_or_404(tenant_id)
+    ended = lifecycle.cut_off(g.db, t, g.user["username"])
+    flash(
+        f"Cut {t['name']} off: nothing is collected or sent, and its people can't open it"
+        + (f". Signed out {plural(ended, 'browser')}." if ended else "."),
+        "success",
+    )
+    return redirect(url_for("tenant_admin.cut_off_steps", tenant_id=t["id"]))
+
+
+@bp.get("/tenants/<int:tenant_id>/cut-off")
+@needs("clients.manage")
+def cut_off_steps(tenant_id: int):
+    """What Office Sentry can't do itself: the client's own Administrator blocks our apps in their Entra."""
+    t = tenant_or_404(tenant_id)
+    connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
+    apps = []  # (name in the client's Entra, application ID)
+    if connection and connection["client_id"]:
+        named = (tenant_health.assess(g.db, t).result or {}).get("app_name")
+        apps.append((named or connection["name"], connection["client_id"]))
+    feed = addon.row_for(g.db, t["id"])
+    if feed and feed["consented_at"] and feed["connection_id"]:
+        extra = store.get_connection(g.db, feed["connection_id"])
+        if extra and extra["client_id"]:
+            apps.append((addon.AUDIT_NAME, extra["client_id"]))
+    s = sso.settings(g.db)
+    if t["sign_in_approved_at"] and s.get("sso_client_id"):
+        apps.append((s.get("sso_app_name") or sso.DEFAULT_NAME, s["sso_client_id"]))
+    return render_template("cut_off.html", tenant=t, apps=apps, cloud=clouds.of(t))
+
+
 # -- Offboarding --------------------------------------------------------------------------------
 
 
@@ -332,6 +394,7 @@ def offboard(tenant_id: int):
 
 @bp.post("/tenants/<int:tenant_id>/delete")
 @needs("clients.manage")
+@confirm_first("delete a client and everything collected from it")
 def delete(tenant_id: int):
     t = tenant_or_404(tenant_id)
     if request.form.get("confirm_name", "").strip() != t["name"].strip():

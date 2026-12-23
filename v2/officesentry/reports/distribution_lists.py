@@ -131,6 +131,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         ATTENTION,
         ["List", "Why", "Members", "Owners", "Last mail received"],
         empty="Every list has members and an owner who can still sign in, and none looks unused.",
+        needs=("users",),
     )
     members = Section(MEMBERS, ["List", "Member", "Address", "Member type"], empty="No members were read.")
     empty = ownerless = unused = open_outside = 0
@@ -249,6 +250,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             "No owner, or only leavers",
             "warn" if ownerless else "ok",
             Rows(ATTENTION, {"Why": [NO_OWNER, LEAVER_OWNERS]}),
+            needs=("users",),
         ),
         Tile(
             f"No mail in {UNUSED_DAYS} days",

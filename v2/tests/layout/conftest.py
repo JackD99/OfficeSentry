@@ -121,10 +121,29 @@ def _shared_link(site, browser, page, tenant):
     made.goto(f"{site.server.url}/tenants/{tenant}/evidence/cyber-essentials/share")
     made.fill('input[name="name"]', "Northern Mutual Insurance and Professional Indemnity Underwriters Ltd")
     made.click('main form[action$="/share"] button')
+    made.fill('input[name="confirm_password"]', site.passwords[screenshots.ADMIN])
+    made.click('main button:has-text("Confirm and continue")')
     link = made.input_value("#share-url", timeout=120_000)  # the PDF is drawn first
     made.close()
     site.link = re.search(r"/shared/([^/]+)/", link).group(1)
     return site.link
+
+
+def _backup(site, browser, page, tenant):
+    """The copy that ``stress.backups`` made, and ``stress.restore`` says the worker looked into."""
+    return next((site.server.cfg.data_dir / "backups").glob("*.db.gz")).name
+
+
+def _stop_code(site, browser, page, tenant):
+    """The code in the alert about the cloud storage that ``stress.backups`` connected."""
+    from officesentry import backup_copies, cloud_backups
+    from officesentry.db import connect
+
+    db = connect(site.server.cfg.db_path)
+    try:
+        return cloud_backups.stop_code(site.server.cfg, backup_copies.published(db)["cloud"])
+    finally:
+        db.close()
 
 
 # How each URL argument is filled in: (site, browser, page, tenant id) -> value. A route with an argument not
@@ -162,6 +181,12 @@ RESOLVERS = {
     ),
     "period": _period,
     "secret": _shared_link,
+    "code": _stop_code,
+    "name": _backup,
+    # The team's connection for AI assistants (stress.assistants), which has the longest name one may have.
+    "connection_id": lambda site, browser, page, tenant: site.query(
+        "SELECT id FROM api_tokens WHERE purpose = 'team' ORDER BY id LIMIT 1"
+    ),
 }
 
 
@@ -176,7 +201,10 @@ def sites(tmp_path_factory):
     try:
         added = stress.add(db, ids)
         stress.audit_addon(db, Vault(cfg.encryption_keys), added["tenant"])
+        stress.assistants(db)
         staff_id = db.execute("SELECT id FROM users WHERE username = ?", (stress.STAFF_USER,)).fetchone()[0]
+        stress.backups(db, cfg)
+        stress.restore(db, cfg)
     finally:
         db.close()
     passwords = {**passwords, stress.CLIENT_USER: added["client_password"]}

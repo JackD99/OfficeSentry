@@ -48,7 +48,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from .. import client_portal, permissions, roles, secret_tokens, sso
-from ..api import assistants
+from ..api import assistants, connections
 from ..db import audit_counted
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
@@ -116,6 +116,13 @@ def need_also(*capabilities: str, tenant_id: int | None = None) -> None:
 def report_capability(key: str) -> str:
     """The capability a detail report needs, from its menu group."""
     return permissions.area_capability(DECLARED[key].group if key in DECLARED else None)
+
+
+def whole_report_capabilities(key: str) -> set[str]:
+    """What seeing all of a detail report needs: its area, and the area of each report it draws on. For a copy
+    that isn't narrowed to one person's access: an email, or a file issued earlier."""
+    draws_on = DECLARED[key].draws_on if key in DECLARED else ()
+    return {report_capability(k) for k in (key, *draws_on)}
 
 
 def opens_on(tenant_id: int) -> Callable[[str], bool]:
@@ -339,6 +346,17 @@ def _kept_from_assistant(conn) -> Callable[[int], bool]:
     return lambda tenant_id: not g.assistant_reads(tenant_id)
 
 
+def _given(conn, user) -> set[int] | None:
+    """The clients a team connection for AI assistants was given (``connections.Principal``), when that's who is
+    asking: its own list, or every client. None for a person, whose clients are their grants. A client left out of
+    assistants is taken out afterwards, as for everyone."""
+    if not isinstance(user, connections.Principal):
+        return None
+    if user.clients is None:
+        return {r[0] for r in conn.execute("SELECT id FROM tenants")}
+    return set(user.clients)
+
+
 def visible_tenants(conn, user, archived: bool = False):
     """Tenants the user may see, within what the current view needs. Archived tenants are left out (only
     someone who manages clients lists them, with ``archived``)."""
@@ -346,7 +364,10 @@ def visible_tenants(conn, user, archived: bool = False):
     if has_request_context() and g.get("preview_tenant") and user is g.user:
         return [g.preview_tenant]
     where = "" if archived and a.can("clients.manage") else " AND t.archived_at IS NULL"
-    if a.sees_all:
+    if (given := _given(conn, user)) is not None:
+        rows = conn.execute(f"SELECT t.* FROM tenants t WHERE 1 = 1{where} ORDER BY t.name COLLATE NOCASE").fetchall()
+        rows = [t for t in rows if t["id"] in given]
+    elif a.sees_all:
         rows = conn.execute(f"SELECT t.* FROM tenants t WHERE 1 = 1{where} ORDER BY t.name COLLATE NOCASE").fetchall()
     else:
         rows = conn.execute(
@@ -357,8 +378,8 @@ def visible_tenants(conn, user, archived: bool = False):
         rows = [t for t in rows if sso.directory_id(conn, t) == tid]
     rows, kept = _needed_here(a, rows), _kept_from_assistant(conn)
     reads = [t for t in rows if not kept(t["id"])]
-    if len(reads) < len(rows):
-        g.clients_left_out = True  # the answer says so, never which (mcp.py)
+    if len(reads) < len(rows) or (given is not None and user.clients is not None):
+        g.clients_left_out = True  # the answer says so, never which (mcp.py); a connection with a list always does
     return reads
 
 
@@ -397,8 +418,10 @@ def tenant_ids(conn, user) -> set[int] | None:
         return {g.preview_tenant["id"]}
     if a.sees_all and not bearer.for_assistant():
         return None
-    ids = conn.execute("SELECT id FROM tenants") if a.sees_all else conn.execute(_GRANTED, _params(user, a))
     kept = _kept_from_assistant(conn)
+    if (given := _given(conn, user)) is not None:
+        return {tid for tid in given if not kept(tid)}
+    ids = conn.execute("SELECT id FROM tenants") if a.sees_all else conn.execute(_GRANTED, _params(user, a))
     return {r[0] for r in ids if not kept(r[0])}
 
 
@@ -408,7 +431,12 @@ def sees_behind() -> Callable:
     scope and what they may see on each client. An archived client counts as before, so archiving one changes
     nothing. Staff looking at a client's portal are still themselves (``client_portal.preview_gate``)."""
     user, a = g.get("previewer") or (g.user, current())
-    granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if (granted := _given(g.db, user)) is None:
+        granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if bearer.for_assistant():  # a client left out of AI assistants isn't behind any figure an assistant opens
+        kept = _kept_from_assistant(g.db)
+        every = granted if granted is not None else {r[0] for r in g.db.execute("SELECT id FROM tenants")}
+        granted = {tid for tid in every if not kept(tid)}
     if (org := _organisation(user, a)) is not None:
         rows = g.db.execute("SELECT * FROM tenants").fetchall()
         granted = {t["id"] for t in rows if t["id"] in (granted or ()) and sso.directory_id(g.db, t) == org}
@@ -441,6 +469,8 @@ def can_see_tenant(conn, user, tenant_id: int) -> bool:
         return tenant_id == g.preview_tenant["id"]
     if _kept_from_assistant(conn)(tenant_id):
         return False
+    if (given := _given(conn, user)) is not None:
+        return tenant_id in given
     if (tid := _organisation(user, a)) is not None:
         tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
         if tenant is None or sso.directory_id(conn, tenant) != tid:

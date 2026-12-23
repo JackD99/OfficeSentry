@@ -19,6 +19,8 @@ The defaults are the secure ones. Nothing below needs switching on.
 | Sign-in | Passwords hashed with scrypt; 12 characters at least, and the 20,000 most common long passwords, the username and the product name are refused. Two-step codes from an authenticator app, required for everyone on a new install. Wrong passwords slow down the address they come from, never lock the account ([Sign-in protection](../DEPLOY.md#sign-in-protection)). Once an admin sets it up, staff can sign in with Microsoft instead, under your own Conditional Access and MFA ([Staff sign-in with Microsoft](staff-sign-in.md)), and so can your clients' people, from their own company's tenant only ([Client sign-in with Microsoft](client-sign-in.md)). |
 | Sessions | Kept on the server: the cookie holds a random token. Two hours idle and eight in total, ended on sign-out and on any change to the account. `__Host-` cookie, HttpOnly, SameSite, Secure over HTTPS. |
 | Who sees what | Every page and download checks on the server what the signed-in person's role and capabilities allow, and on which clients. Clients see their own organisation only. Certificates, private keys and the encryption key can't be downloaded by anyone. |
+| Signs of a break-in | Every Administrator with an address, and the alert webhook, hear about a sign-in from a new address, a new Administrator, a changed alert address, unusual downloads and more. *Settings → Something's wrong* shuts out an account, cuts off a client or locks Office Sentry down ([If someone gets in](if-someone-gets-in.md)). | <!-- since 2.9.0 -->
+| Confirm it's you | The changes an intruder would want ask for the password and code again, so a stolen browser session can't make them. | <!-- since 2.9.0 -->
 | Forms | Every form and autosave carries an anti-forgery token. A missing or stale one is refused, explained, and counted in the activity log. |
 | Browser headers | A nonce-based Content-Security-Policy with no external scripts, styles or fonts, HSTS over HTTPS, `X-Frame-Options: DENY`, nosniff, `Referrer-Policy: same-origin`, a Permissions-Policy, cross-origin opener and resource policies of `same-origin`, `X-Permitted-Cross-Domain-Policies: none`, and `Cache-Control: no-store` on every page and download. |
 | Uploads | Requests over 1 MB are refused, which covers the only uploads: a logo and a tenant list to import. |
@@ -49,12 +51,21 @@ The defaults are the secure ones. Nothing below needs switching on.
   same host reaches it and nothing else does. Don't change the bind address to
   put a proxy on another host without a private network between them.
 - **Back up, and keep the keys apart.** Nightly backups go in the data volume;
-  copy them off the server encrypted (`DEPLOY.md`, "Off-site backups") and run
+  copy them off the server encrypted (`DEPLOY.md`, "Cloud copies" or "Off-site backups") and run
   the restore drill. Keep a copy of `secrets.json` somewhere safe that isn't
   with the backups: without the encryption key the stored certificate can't be
   read and must be replaced.
 - **Keep the worker's key file too.** Save `tenant-keys.json` beside `secrets.json`, and never give it to the
   portal's container ([The worker's own keys](../DEPLOY.md#the-workers-own-keys)).
+<!-- since 2.9.0 -->
+- **Look at *Settings → Backups* after anything odd.** A copy marked *Changed*
+  or *Gone*, or a file you don't recognise in the backups folder, can mean
+  somebody got into the server.
+- **Restoring is for Administrators only**, asks for the password and code
+  again, and is in the activity log, which a restore never rewinds. Every
+  Administrator is emailed when a copy is restored
+  ([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
+<!-- /since -->
 - **Update.** Each release's notes say what changed; a line under *Security* in
   the changelog means update soon. The image is rebuilt with current base
   packages on every release.

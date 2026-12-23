@@ -14,7 +14,7 @@
   {% for c in health.attention %}
   <div class="callout {{ TONE[c.status] }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ c.label }}: {{ c.summary }}{{ '' if c.summary.endswith('.') else '.' }}</strong>
     {% if c.fix %}<span class="fix">{{ c.fix }}</span>{% endif %}</span>
-    {% if c.key in fix_links %}<a class="btn sm" href="{{ url_for(fix_links[c.key][0]) }}">{{ fix_links[c.key][1] }}</a>{% endif %}</div>
+    {% if c.key in fix_links and can_open(fix_links[c.key][0]) %}<a class="btn sm" href="{{ url_for(fix_links[c.key][0]) }}">{{ fix_links[c.key][1] }}</a>{% endif %}</div>
   {% endfor %}
 </section>
 {% else %}
@@ -59,9 +59,9 @@
   {% if not system_on %}
   <p class="muted small">Turned off. Nobody hears about these problems unless they open this page.</p>
   {% elif not channels.email and not channels.webhook %}
-  <div class="callout warn">{{ icon('alert') }}<span><strong>Nowhere to send them yet.</strong> Add your team under <a href="{{ url_for('email.overview') }}#team">Email reports</a> (with <a href="{{ url_for('email.settings') }}">Email delivery</a> set up), or set up a webhook under <a href="{{ url_for('alerts.settings') }}">Alerts</a>.</span></div>
+  <div class="callout warn">{{ icon('alert') }}<span><strong>Nowhere to send them yet.</strong> {% if can_open('email.overview') and can_open('email.settings') %}Add your team under <a href="{{ url_for('email.overview') }}#team">Email reports</a> (with <a href="{{ url_for('email.settings') }}">Email delivery</a> set up), or set up a webhook under <a href="{{ url_for('alerts.settings') }}">Alerts</a>.{% else %}Ask someone who looks after Office Sentry's settings to add your team as contacts, or a webhook.{% endif %}</span></div>
   {% else %}
-  <p class="muted small">When the worker stops, a backup fails, the disk is over 85% full, most clients fail to collect or a deleted client can't be erased, Office Sentry tells
+  <p class="muted small">When the worker stops, a backup fails, cloud storage for backups is changed, the disk is over 85% full, most clients fail to collect or a deleted client can't be erased, Office Sentry tells
     {% if channels.email %}{{ channels.email|plural('team contact') }} by email{% endif %}{% if channels.email and channels.webhook %} and {% endif %}{% if channels.webhook %}your {{ channels.webhook }} webhook{% endif %}: once when it starts, daily while it lasts, and when it's fixed.</p>
   {% endif %}
   {% if tracked %}
@@ -69,7 +69,7 @@
     {% for key, st in tracked.items() %}<li><span class="dot warn"></span> {{ labels.get(key, key) }} <span class="muted small">since {{ ts(st.since) }}{% if not st.sent_at %}, not sent yet{% endif %}</span></li>{% endfor %}
   </ul>
   {% endif %}
-  <div class="form-actions"><a class="btn sm" href="{{ url_for('alerts.settings') }}">Alert settings</a></div>
+  {% if can_open('alerts.settings') %}<div class="form-actions"><a class="btn sm" href="{{ url_for('alerts.settings') }}">Alert settings</a></div>{% endif %}
 </section>
 
 <section class="card" id="monitoring">

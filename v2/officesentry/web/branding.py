@@ -21,11 +21,12 @@ from flask import Blueprint, Response, current_app, flash, g, redirect, render_t
 from markupsafe import escape
 from werkzeug.local import LocalProxy
 
-from .. import formatting, numerals
+from .. import client_settings, formatting, numerals
 from ..db import audit, connect, transaction
 from ..mailer import valid_email
 from ..reports import branding, charts, summary
 from ..reports.monthly_review import setting
+from . import client_overrides
 from .access import needs
 
 bp = Blueprint("branding", __name__)
@@ -170,6 +171,7 @@ def settings():
         sample_tenant=sample["id"] if sample else None,
         display=shown,
         zones=_zones(),
+        differing=client_overrides.differing(client_settings.SUPPORT_KEY),
         styles=[(key, label, _example(shown.zone, key, now)) for key, label in formatting.STYLES.items()],
         number_styles=[
             (key, s.label, numerals.number("1,234,567.89", formatting.Display(numbers=key)))

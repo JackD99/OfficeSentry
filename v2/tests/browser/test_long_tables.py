@@ -1,0 +1,78 @@
+"""A very long table's first rows (reports/views.py PAGE_ROWS, static/tables.js), on the first demo client's
+Findings with the limit turned down."""
+
+from __future__ import annotations
+
+import pytest
+import screenshots
+from playwright.sync_api import expect
+
+LIMIT = 12
+
+
+@pytest.fixture
+def findings(browser, site, monkeypatch):
+    """The demo admin on the first client's Findings, showing LIMIT rows a table."""
+    from officesentry.reports import views
+
+    monkeypatch.setattr(views, "PAGE_ROWS", LIMIT)
+    server, ids, passwords = site
+    context = browser.new_context(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server.url)
+    screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+    page = context.new_page()
+    page.goto(f"{server.url}/tenants/{ids[0]}/findings")
+    yield page
+    context.close()
+
+
+def _rows(page):
+    return page.locator("section.table-card").first.locator("tbody tr:not(.group-head):not(.row-note)")
+
+
+def _total(page) -> int:
+    return int(page.locator("section.table-card h2 .count-badge").first.inner_text())
+
+
+def test_show_them_all_draws_every_row_in_place(findings):
+    total = _total(findings)
+    assert _rows(findings).count() == LIMIT < total
+    findings.locator("a.show-all").first.click()
+    expect(_rows(findings)).to_have_count(total)
+    assert findings.url.endswith("?rows=all")
+    findings.go_back()
+    expect(_rows(findings)).to_have_count(LIMIT)
+
+
+def test_a_search_covers_the_rows_not_drawn_yet_and_keeps_the_cursor(findings):
+    total = _total(findings)
+    first = _rows(findings).evaluate_all("rows => rows.map(r => r.dataset.key)")
+    findings.locator("a.show-all").first.click()
+    expect(_rows(findings)).to_have_count(total)
+    names = _rows(findings).evaluate_all("rows => rows.map(r => [r.dataset.key, r.cells[1].innerText.trim()])")
+    word = next(name for key, name in names if key not in first and name).lower()
+    findings.go_back()
+    expect(_rows(findings)).to_have_count(LIMIT)
+
+    findings.locator("input[data-filter]").first.click()
+    findings.keyboard.type(word)
+    expect(findings.locator("section.table-card h2 .count-badge").first).to_contain_text(f" of {total}")
+    box = findings.locator("input[data-filter]").first
+    expect(box).to_have_value(word)
+    expect(box).to_be_focused()
+    assert findings.locator("tbody tr:not(.group-head):not(.row-note):visible").count() >= 1
+
+
+def test_a_groups_more_link_and_a_link_to_a_group_go_to_it(findings):
+    more = findings.locator("tr.row-note a[href*='rows=all']").last
+    group = more.get_attribute("href").split("#")[1]
+    more.click()
+    expect(findings.locator("a.show-all")).to_have_count(0)
+    expect(findings.locator(f"[id='{group}']")).to_be_in_viewport()
+
+
+def test_copy_says_how_many_of_the_rows_it_took(findings):
+    button = findings.locator("button[data-copy-rows]").first
+    total = _total(findings)
+    button.click()
+    expect(button).to_have_text(f"Copied {LIMIT} of {total} rows")

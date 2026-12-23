@@ -37,14 +37,14 @@ from .. import home, passwords, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
 from ..db import audit, audit_counted, transaction, utcnow
 from ..text import plural
-from . import appearance, sessions
+from . import appearance, gate, sessions
 from .access import login_required, safe_next
+from .confirm import MAX_FAILURES, confirm_first, confirm_password, use_code
 from .home import home_url, open_to
 
 bp = Blueprint("auth", __name__)
 
 MIN_PASSWORD = 12
-MAX_FAILURES = 5  # wrong two-step codes (sign-in or enrolment) before LOCKOUT; wrong confirmations (confirm_password)
 LOCKOUT = timedelta(minutes=15)
 PENDING_SECONDS = 10 * 60
 SAME_SECRET_SECONDS = 5 * 60  # this browser reloading two-step setup keeps the QR code it may have just scanned
@@ -135,23 +135,6 @@ def _reserve_attempt(user) -> Attempt | None:
     return Attempt(user, row["failed_logins"], row["locked_until"])
 
 
-def _use_totp(user, secret: str, value: str) -> bool:
-    """Check an authenticator code and claim its time step, so the same code can't sign in twice.
-
-    The claim is one conditional UPDATE: of two requests carrying the same code,
-    only the first to write gets the step.
-    """
-    step = totp.verify(secret, value, user["totp_last_step"])
-    return (
-        step is not None
-        and g.db.execute(
-            "UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
-            (step, user["id"], step),
-        ).rowcount
-        == 1
-    )
-
-
 # -- Pending sign-in (password accepted, two-step still to do) ----------------
 
 
@@ -181,6 +164,10 @@ def _pending_user(enroll: bool, change: bool = False):
     if user is None or user["disabled"] or user["session_version"] != p["sv"] or _locked(user):
         session.pop("pending", None)
         return None
+    # The marker is signed but not stored, so on its own it never opens an account that wasn't asked for this step.
+    if (change and not user["must_change_password"]) or (enroll and not sso.has_password(user)):
+        session.pop("pending", None)
+        return None
     return user
 
 
@@ -194,7 +181,7 @@ def _finish_login(user, next_url: str | None = None) -> str:
         (utcnow(), user["id"]),
     )
     sessions.start(user)
-    audit(g.db, user["username"], "login")
+    audit(g.db, user["username"], "login", detail=gate.sign_in_detail(user))
     return next_url
 
 
@@ -217,12 +204,20 @@ def _continue_sign_in(user, next_url: str | None, code_done: bool = False) -> st
     return _finish_login(user, next_url)
 
 
+def start_again(user_id: int, next_url: str | None = None):
+    """After every sign-in is reset: the Administrator who did it chooses a new password, then sets up two-step
+    sign-in, on this browser and within ``PENDING_SECONDS``. Nothing else opens their account."""
+    _set_pending(_user(user_id), enroll=False, next_url=next_url or url_for("admin.users"), change=True)
+    return redirect(url_for("auth.new_password"))
+
+
 @bp.route("/login/new-password", methods=["GET", "POST"])
 def new_password():
     """First sign-in with a password an admin chose (or reset): pick your own before going on."""
     user = _pending_user(enroll=False, change=True)
     if user is None:
         return redirect(url_for("auth.login"))
+    start_over = not sso.has_password(user)  # start_again: there is no password to replace
     if request.method == "POST":
         password = request.form.get("password", "")
         problem = password_problem(password, request.form.get("confirm", ""), user["username"])
@@ -237,10 +232,17 @@ def new_password():
                 " session_version = session_version + 1 WHERE id = ?",
                 (generate_password_hash(password), user["id"]),
             )
-            audit(g.db, user["username"], "password_changed", detail="replaced the password an admin set")
+            how = "after every sign-in was reset" if start_over else "replaced the password an admin set"
+            audit(g.db, user["username"], "password_changed", detail=how)
             user = _user(user["id"])
             return redirect(_continue_sign_in(user, next_url, code_done=bool(user["totp_enabled_at"])))
-    return render_template("new_password.html", username=user["username"], min_password=MIN_PASSWORD)
+    return render_template(
+        "new_password.html",
+        username=user["username"],
+        min_password=MIN_PASSWORD,
+        start_over=start_over,
+        minutes=PENDING_SECONDS // 60,
+    )
 
 
 def _needs_enrolment(user) -> bool:
@@ -254,7 +256,7 @@ def login():
     if g.user is not None:
         return redirect(safe_next(request.args.get("next")))
 
-    if request.method == "GET":
+    if request.method != "POST":
         session.pop("pending", None)  # coming back to the sign-in page starts over
         return render_template("login.html")
 
@@ -346,26 +348,11 @@ def login_code():
             flash(_SIGN_IN_FAILED, "error")
             return redirect(url_for("auth.login"))
         value = request.form.get("code", "")
-        used_recovery = False
-        ok = False
-        if totp.looks_like_recovery_code(value):
-            # Claimed in one statement, so two requests can't both use the same code.
-            ok = used_recovery = (
-                g.db.execute(
-                    "UPDATE user_recovery_codes SET used_at = ?"
-                    " WHERE user_id = ? AND code_hash IN (?, ?) AND used_at IS NULL",
-                    (utcnow(), user["id"], *totp.recovery_code_hashes(value, totp.recovery_key(g.db, _vault()))),
-                ).rowcount
-                > 0
-            )
-        else:
-            ok = _use_totp(user, _vault().decrypt(user["totp_secret_enc"]), value)
-
-        if ok:
+        used = use_code(user, value)
+        if used:
             attempt.succeeded()
             next_url = _continue_sign_in(user, (session.get("pending") or {}).get("next"), code_done=True)
-            if used_recovery:
-                audit(g.db, user["username"], "recovery_code_used")
+            if used == "recovery":
                 left = g.db.execute(
                     "SELECT COUNT(*) FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL", (user["id"],)
                 ).fetchone()[0]
@@ -433,7 +420,12 @@ def two_step_setup():
                 sessions.keep_current(user["id"], user["session_version"])
                 continue_url = url_for("auth.account")
             else:
+                first_admin = session.get("first_admin") == user["id"]
                 continue_url = _finish_login(user)
+                if first_admin:
+                    # They chose the password and typed a code a moment ago, which is what "Confirm it's you" asks
+                    # for. Asking again would hold a new install up until their app shows another code.
+                    sessions.confirm()
             return render_template("recovery_codes.html", codes=codes, continue_url=continue_url, first_time=True)
         if attempt and attempt.failed("two_step_setup_failed"):
             session.pop("pending", None)
@@ -530,6 +522,7 @@ def setup():
             user = _user(cur.lastrowid)
             if _needs_enrolment(user):
                 _set_pending(user, enroll=True, next_url=None)
+                session["first_admin"] = user["id"]
                 return redirect(url_for("auth.two_step_setup"))
             return redirect(_finish_login(user))
     return render_template(
@@ -610,13 +603,19 @@ def choose_design():
     return resp
 
 
+def _has_two_step() -> bool:
+    return bool(g.user["totp_enabled_at"])
+
+
 @bp.route("/account/password", methods=["GET", "POST"])
 @login_required
+@confirm_first("change your password", when=_has_two_step)
 def change_password():
-    if request.method == "GET":
+    if request.method != "POST":
         return redirect(url_for("auth.account"))
-    # Wrong guesses count like any other password check on a signed-in session (confirm_password).
-    if not confirm_password("current", "Current password is wrong."):
+    # With two-step sign-in, confirm_first has just asked for the password and the code. Without, the form has the
+    # password. Wrong guesses count like any other password check on a signed-in session (confirm_password).
+    if not _has_two_step() and not confirm_password("current", "Current password is wrong."):
         return redirect(url_for("auth.account"))
     if problem := password_problem(
         request.form.get("password", ""), request.form.get("confirm", ""), g.user["username"]
@@ -633,48 +632,13 @@ def change_password():
     return redirect(url_for("auth.account"))
 
 
-def confirm_password(field: str = "password", wrong: str = "That password isn't right.") -> bool:
-    """The signed-in person's password, asked again before a security change.
-
-    Wrong answers are counted on this browser's session, and the MAX_FAILURESth
-    signs it out, so a stolen session can't be used to guess the password here.
-    They never lock the account: whoever holds a stolen session can't keep its
-    owner from signing in and ending it. An account with no password (it signs
-    in with Microsoft) confirms by signing in to Microsoft again instead
-    (``sso.confirm``), which counts for a few minutes.
-    """
-    if not sso.has_password(g.user):
-        if sessions.recently_confirmed(g.session_row, sso.CONFIRM_MINUTES):
-            return True
-        flash("Confirm it's you with Microsoft first, then make the change.", "error")
-        return False
-    # Counted before the password is checked, in one statement, so parallel requests get no more guesses.
-    counted = g.db.execute(
-        "UPDATE sessions SET wrong_passwords = wrong_passwords + 1 WHERE id = ? AND wrong_passwords < ?"
-        " RETURNING wrong_passwords",
-        (g.session_row["id"], MAX_FAILURES),
-    ).fetchone()
-    if counted is not None and check_password_hash(g.user["password_hash"], request.form.get(field, "")):
-        g.db.execute("UPDATE sessions SET wrong_passwords = 0 WHERE id = ?", (g.session_row["id"],))
-        return True
-    if counted is not None:
-        audit(g.db, g.user["username"], "password_confirm_failed")
-    if counted is None or counted["wrong_passwords"] >= MAX_FAILURES:
-        audit(g.db, g.user["username"], "logout", detail="after too many wrong passwords")
-        sessions.end()
-        g.user = g.session_row = None
-        flash("That password was wrong too many times, so this browser was signed out.", "error")
-        return False
-    flash(wrong, "error")
-    return False
-
-
 @bp.post("/account/two-step/turn-off")
 @login_required
+@confirm_first("turn off two-step sign-in")
 def two_step_off():
     if _cfg().mfa_required(g.user["role"], g.db):
         flash("Two-step sign-in is required for your account, so it can't be turned off.", "error")
-    elif confirm_password():
+    else:
         with transaction(g.db):
             g.db.execute(
                 "UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_enabled_at = NULL,"
@@ -690,10 +654,9 @@ def two_step_off():
 
 @bp.post("/account/two-step/recovery-codes")
 @login_required
+@confirm_first("make new recovery codes")
 def new_recovery_codes():
     if not g.user["totp_enabled_at"]:
-        return redirect(url_for("auth.account"))
-    if not confirm_password():
         return redirect(url_for("auth.account"))
     codes = totp.new_recovery_codes()
     with transaction(g.db):

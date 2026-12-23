@@ -64,10 +64,10 @@
 </div>
 
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
-{% if not data.tenants %}
+{% if get_started_alone or not data.tenants %}
 {% if not get_started %}
 <div class="card empty">
-  <h3>No clients to look after yet</h3>
+  <h2>No clients to look after yet</h2>
   {% if can('clients.manage') %}<p>Add a client, and what happens across your clients shows here after its first collection.</p>
   <a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">Add a client</a>
   {% else %}<p>You haven't been given access to any active clients yet. Ask an admin to grant access.</p>{% endif %}

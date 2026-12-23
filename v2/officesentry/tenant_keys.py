@@ -196,8 +196,13 @@ class TenantKeys:
             ) from exc
 
 
-def as_file(keys: list[str]) -> str:
-    return json.dumps({"tenant_keys": keys})
+def as_file(keys: list[str], path: Path | None = None) -> str:
+    """The key file's text: ``keys``, and whatever else the file at ``path`` holds (``backup_signing.py``)."""
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        stored = {}
+    return json.dumps({**(stored if isinstance(stored, dict) else {}), "tenant_keys": keys})
 
 
 def write_file(path: Path, keys: list[str], exclusive: bool = False) -> None:
@@ -205,7 +210,7 @@ def write_file(path: Path, keys: list[str], exclusive: bool = False) -> None:
 
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        write_private(path, as_file(keys), exclusive=exclusive)
+        write_private(path, as_file(keys, None if exclusive else path), exclusive=exclusive)
     except FileExistsError:
         raise
     except OSError as exc:
@@ -323,13 +328,20 @@ def reseal(conn, vault) -> int:
     keys = vault.tenant_keys
     if keys is None:
         return 0
+    from . import cloud_backups  # it needs this module
+
     keys.reread()
-    if published(conn) == keys.public and all(
-        is_sealed(c[column]) and sealed_to(c[column]) == keys.ids[0] for c, column, _ in _stored(conn)
+    if (
+        published(conn) == keys.public
+        and all(is_sealed(c[column]) and sealed_to(c[column]) == keys.ids[0] for c, column, _ in _stored(conn))
+        and not cloud_backups.reseal(conn, vault, look=True)
     ):
         return 0  # nearly always, so without taking the write lock
     with nullcontext() if conn.in_transaction else transaction(conn):
-        return _reseal(conn, vault, keys)
+        changed = _reseal(conn, vault, keys)
+        if cloud_backups.reseal(conn, vault):  # the cloud storage key, which isn't one the worker can't start without
+            _set(conn, WIPE_SETTING, "1")
+        return changed
 
 
 def _reseal(conn, vault, keys: TenantKeys) -> int:
@@ -421,7 +433,8 @@ def rotate(conn, vault, cfg) -> int:
             write_file(cfg.tenant_keys_file, [fresh, *read(cfg).stored()])
             vault.tenant_keys = read(cfg)
             changed = reseal(conn, vault)
-        with transaction(conn):  # a certificate the portal made meanwhile may be sealed to the old one
+        with transaction(conn):  # what the portal stored meanwhile may be sealed to the old one
+            reseal(conn, vault)
             if missing(conn, TenantKeys([fresh])):
                 raise TenantKeyError(
                     "Some certificate keys are still under the worker's old key, so it was kept. Run this again."
@@ -433,7 +446,7 @@ def rotate(conn, vault, cfg) -> int:
 def note_portal(conn, cfg) -> None:
     """As the portal starts: note whether it can see the worker's keys (``.env`` goes to both containers, say),
     for System status. Only that it can, never what they are."""
-    seen = bool(cfg.tenant_keys) or any(
+    seen = bool(cfg.tenant_keys or cfg.backup_signing_keys or cfg.backup_opening_keys) or any(
         os.access(path, os.R_OK) for path in (cfg.tenant_keys_file, DOCKER_FILE) if path is not None
     )
     if seen:

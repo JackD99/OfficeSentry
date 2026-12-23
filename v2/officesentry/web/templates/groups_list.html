@@ -5,9 +5,9 @@
 {{ tenant_header(tenant, 'group_pages') }}
 
 {% if not collected %}
-<div class="card empty"><h3>No groups yet</h3><p>Groups show here once Groups and Teams has been collected for this client.</p></div>
+<div class="card empty"><h2>No groups yet</h2><p>Groups show here once Groups and Teams has been collected for this client.</p></div>
 {% elif not rows %}
-<div class="card empty"><h3>No groups</h3><p>This client has no groups, or none were returned on the last collection.</p></div>
+<div class="card empty"><h2>No groups</h2><p>This client has no groups, or none were returned on the last collection.</p></div>
 {% else %}
 <div class="tiles">
   {% for h in tiles %}

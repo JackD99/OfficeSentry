@@ -31,8 +31,12 @@ def test_overview_without_data_says_so_once(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     empty = client.get(f"/tenants/{bravo}").get_data(as_text=True)
-    assert "No data yet" in empty
-    assert "<h2>Needs attention</h2>" not in empty and "Since " not in empty and "Not collected yet" not in empty
+    assert empty.count("setup onboarding") == 1 and "No data yet" not in empty  # what's left to set up says it
+    db.execute("UPDATE tenants SET archived_at = '2026-12-01T00:00:00+00:00' WHERE id = ?", (bravo,))
+    archived = client.get(f"/tenants/{bravo}").get_data(as_text=True)
+    assert archived.count("No data yet") == 1 and "setup onboarding" not in archived
+    for page in (empty, archived):
+        assert "<h2>Needs attention</h2>" not in page and "Since " not in page and "Not collected yet" not in page
     full = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert "No data yet" not in full and "<h2>Needs attention</h2>" in full
     assert f'href="/tenants/{alpha}/changes"' in full  # the Since card leads to the Changes tab

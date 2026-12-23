@@ -13,6 +13,7 @@ Each item has a date when it becomes a problem, and is sorted into a window:
   and the mail app's. Only for admins and the MSP team's email.
 * **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
   sending them, one item for each of its dates.
+* **Apple certificates and tokens** in Intune: the push certificate, app purchase tokens and enrolment tokens.
 * **Mailboxes near their quota**: at 90% of the send limit now, or forecast to
   reach it from their growth since a collection two to eight weeks earlier.
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
@@ -29,25 +30,25 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import cert_lifecycle, dnscheck, mailer, phone_codes, store
+from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, state_history, store
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
-from .reports import auth_methods, views
+from .reports import auth_methods, precomputed, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
-from .text import day, plural
+from .text import day, plural, verb
 
 log = logging.getLogger(__name__)
 
 KEY = "upcoming"
+KIND = "upcoming"  # the summary_cache kind
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
-    "secrets and certificates, people whose text or voice codes end, teams and groups about to expire, "
-    "mailboxes filling up, DMARC still at "
-    "p=none and accepted risks due for review."
+    "secrets and certificates, Apple certificates and tokens in Intune, people whose text or voice codes end, teams "
+    "and groups about to expire, mailboxes filling up, DMARC still at p=none and accepted risks due for review."
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
@@ -69,7 +70,9 @@ GROUP = "Team or group expiry"
 DMARC = "DMARC"
 RISK = "Accepted risk"
 CODES = "Text and voice codes"
-TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, CODES, GROUP, QUOTA, DMARC, RISK)
+APPLE = "Apple certificate or token"
+APPLE_PART = "Apple certificates and tokens"
+TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, APPLE, CODES, GROUP, QUOTA, DMARC, RISK)
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 RULE_TITLES = {r.key: r.title for r in RULES}
@@ -129,6 +132,7 @@ class Upcoming:
     generated_at: datetime
     tenants: int
     without: list[tuple[dict, str]] = field(default_factory=list)  # tenants a source couldn't be read for
+    apple_waiting: int = 0  # tenants that haven't approved the permission Apple certificates and tokens need
 
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(WINDOWS, 0)
@@ -273,6 +277,24 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     return out
 
 
+def _apple(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
+    """Intune's links to Apple. Each lasts a year, and is only renewed when someone remembers."""
+    href = f"/tenants/{tenant['id']}/data/autopilot"
+    out = []
+    for link in enrolment.apple_links(snap):
+        end = parse_ts(link.get("expires"))
+        if end is None:
+            continue
+        days = _days(end.date(), today)
+        if days > HORIZON or days < -EXPIRED_DAYS:
+            continue
+        what = enrolment.APPLE[link["kind"]] + (f" “{link['name']}”" if link.get("name") else "")
+        detail = f"{enrolment.APPLE_ENDS[link['kind']]}. {enrolment.renew(link)}"
+        severity = "high" if days <= 30 else "medium"
+        out.append(Item(tenant, APPLE, what, detail, end.date(), days, severity, href=href))
+    return out
+
+
 def _group_expiry(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     """Teams and Microsoft 365 groups the expiration policy deletes within the horizon. One that's used renews
     itself, so what's listed is what nobody has touched; the owners are emailed to renew it."""
@@ -336,9 +358,10 @@ def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
 
-def _baseline(conn, tenant_id: int, now: datetime) -> tuple[dict[str, int], datetime] | None:
-    """Mailbox sizes from a collection two to eight weeks old (the oldest such), for the growth forecast."""
-    newest, oldest = ((now - timedelta(days=d)).strftime(_ISO) for d in BASELINE_DAYS)
+def _baseline(conn, tenant_id: int, latest: datetime) -> tuple[dict[str, int], datetime] | None:
+    """Mailbox sizes from a collection two to eight weeks before the ``latest`` one (the oldest such), for the
+    growth forecast."""
+    newest, oldest = ((latest - timedelta(days=d)).strftime(_ISO) for d in BASELINE_DAYS)
     run = conn.execute(
         "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = 'mailbox_usage'"
         " AND status IN ('succeeded', 'partial') AND finished_at BETWEEN ? AND ?"
@@ -356,11 +379,12 @@ def _baseline(conn, tenant_id: int, now: datetime) -> tuple[dict[str, int], date
     return (sizes, when) if sizes else None
 
 
-def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list[Item]:
+def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     rows = snap.objects("mailbox_usage", "mailbox_size") or []
     if not rows:
         return []
-    base = _baseline(snap.conn, tenant["id"], now)
+    latest = parse_ts(snap.runs["mailbox_usage"]["finished_at"])
+    base = _baseline(snap.conn, tenant["id"], latest) if latest else None
     href = f"/tenants/{tenant['id']}/data/mailbox-size"
     out = []
     for m in rows:
@@ -389,7 +413,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
         rate = None
         if base:
             before, then = base
-            elapsed = (now - then).total_seconds() / 86400
+            elapsed = (latest - then).total_seconds() / 86400
             grown = used - before.get(m["_id"], used)
             if grown > 0 and elapsed >= 1:
                 rate = grown / elapsed
@@ -429,13 +453,27 @@ def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
     return out
 
 
+def _monitor_only_since(conn, tenant_id: int, domain: str) -> tuple[str | None, bool]:
+    """When Office Sentry first saw the domain's DMARC policy as none, going back without a break, and whether it
+    saw a different one, or no record, before that. False means it was already monitor-only at the first look, so
+    the real date is earlier. The finding's own date won't do: it opens when the domain has no record at all."""
+    since = None
+    for at, row in reversed(state_history.object_copies(conn, tenant_id, "domain_health", "domain", domain)):
+        h = dnscheck.DomainHealth.from_dict(row)
+        if h.dmarc_policy == "none":
+            since = at
+        elif "DMARC" not in h.failed:  # a lookup that failed says nothing either way
+            return since, True
+    return since, False
+
+
 def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
     rows = snap.objects("domain_health", "domain") or []
     href = f"/tenants/{tenant['id']}/data/domains"
-    since = {
+    findings = {
         r["object_id"]: r
         for r in snap.conn.execute(
-            "SELECT object_id, first_seen, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
+            "SELECT object_id, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
             " AND rule_key = 'dmarc_policy' AND resolved_at IS NULL",
             (tenant["id"],),
         )
@@ -445,18 +483,20 @@ def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
         h = dnscheck.DomainHealth.from_dict(row)
         if not h.sends_mail or h.dmarc_policy != "none":
             continue
-        finding = since.get(f"{h.domain}:DMARC")
+        finding = findings.get(f"{h.domain}:DMARC")
         if (
             finding
             and finding["accepted_at"]
             and (finding["accepted_until"] is None or finding["accepted_until"] > now.strftime(_ISO))
         ):
             continue  # accepted as it is; its review date, if any, is listed as an accepted risk
-        start = parse_ts(finding["first_seen"]) if finding else None
+        seen, changed = _monitor_only_since(snap.conn, tenant["id"], h.domain)
+        start = parse_ts(seen)
         detail = "Monitor-only: spoofed mail from the domain is still delivered."
         if start:
             detail = (
-                f"Monitor-only since {day(finding['first_seen'])} ({plural((now - start).days, 'day')}): "
+                f"Monitor-only since {'' if changed else 'at least '}{day(seen)} "
+                f"({plural((now - start).days, 'day')}): "
                 "spoofed mail from the domain is still delivered."
             )
         out.append(
@@ -531,41 +571,94 @@ def _our_certificates(conn, now: datetime, today: date) -> list[Item]:
     return out
 
 
-PARTS = (
+# What each client's collections say, for the day it is: kept with the other precomputed rows, since the people
+# with only a text or voice code are found by reading every account.
+COLLECTED = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
+    (APPLE_PART, lambda snap, t, now, today: _apple(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
-    ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, now, today)),
+    ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, today)),
+)
+# What also reads the findings, which people accept and the worker syncs at any time.
+LIVE = (
     ("DMARC", lambda snap, t, now, today: _dmarc(snap, t, now)),
     ("Accepted risks", lambda snap, t, now, today: _accepted_risks(snap.conn, t, now, today)),
 )
 
 
-def collect(conn, tenants, now: datetime | None = None, *, ours: bool = False) -> Upcoming:
+def _stored(items: list[Item]) -> list[list]:
+    """``items`` as ``summary_cache`` keeps them: without the client, whose row it is."""
+    return [[i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href] for i in items]
+
+
+def _restored(tenant: dict, rows: list[list]) -> list[Item]:
+    return [
+        Item(tenant, kind, title, detail, due and date.fromisoformat(due), days, severity, at_once, href)
+        for kind, title, detail, due, days, severity, at_once, href in rows
+    ]
+
+
+def collect(
+    conn,
+    tenants,
+    now: datetime | None = None,
+    *,
+    ours: bool = False,
+    rebuild: bool = False,
+    snap: TenantSnapshot | None = None,
+) -> Upcoming:
     """Everything coming up for ``tenants`` (paused and archived ones are left out), soonest first.
 
     ``ours`` adds Office Sentry's own certificates (admins and the MSP team only). A part that fails on one
     tenant's data is left out for that tenant and named in ``without``, so one bad snapshot never hides the rest.
+
+    Without ``now`` (the pages), what a client's collections say (``COLLECTED``) comes from its stored row
+    (``precomputed``) while that's current, and is built and stored when it isn't (always, with ``rebuild``).
+    ``snap`` is the one client's snapshot, when the caller has read it.
     """
+    stored = precomputed.stored_rows(conn, KIND, tenants, now, rebuild)
     now = now or datetime.now(UTC)
     today = now.date()
     items: list[Item] = []
     without: list[tuple[dict, str]] = []
+    waiting = 0
     active = [t for t in tenants if t["enabled"] and not t["archived_at"]]
     for t in active:
         tenant = dict(t)
-        snap = TenantSnapshot(conn, t)
-        for title, part in PARTS:
-            try:
-                items += part(snap, tenant, now, today)
-            except Exception:
-                log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
-                without.append((tenant, title))
+        data = snap or TenantSnapshot(conn, t)
+
+        def build(parts, data=data, tenant=tenant) -> tuple[list[Item], bool]:
+            found, whole = [], True
+            for title, part in parts:
+                try:
+                    found += part(data, tenant, now, today)
+                except Exception:
+                    log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
+                    without.append((tenant, title))
+                    whole = False
+            return found, whole
+
+        fingerprint = stored.fingerprint(t) if stored else ""
+        kept = stored.get(t, fingerprint) if stored else None
+        if kept is not None:
+            items += _restored(tenant, kept["items"])
+            apple = kept["apple"]
+        else:
+            found, whole = build(COLLECTED)
+            items += found
+            apple = sorted(set((enrolment.apple_status(data) or {}).values()))
+            if stored and whole:
+                stored.save(t, fingerprint, {"items": _stored(found), "apple": apple})
+        waiting += "waiting" in apple
+        if "failed" in apple:
+            without.append((tenant, APPLE_PART))
+        items += build(LIVE)[0]
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
-    return Upcoming(items, now, len(active), without)
+    return Upcoming(items, now, len(active), without, waiting)
 
 
 # -- As a table ---------------------------------------------------------------------------------
@@ -622,4 +715,10 @@ def report(up: Upcoming) -> DataReport:
     if counts[NO_DATE]:
         data.tiles.append(Tile(NO_DATE, counts[NO_DATE], "DMARC still at p=none", "warn", Rows(TABLE, {WHEN: NO_DATE})))
     data.notes = [f"{t['name']}: {part} couldn't be read from the latest data." for t, part in up.without]
+    if up.apple_waiting:
+        approved = verb(up.apple_waiting, "hasn't", "haven't")
+        data.notes.append(
+            f"{APPLE_PART} aren't listed for {plural(up.apple_waiting, 'client')} that "
+            f"{approved} approved Office Sentry's newer permissions yet."
+        )
     return data

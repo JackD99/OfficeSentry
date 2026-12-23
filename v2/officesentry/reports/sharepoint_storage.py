@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from ..collectors.sharepoint_lookup import DENIED_TEXT
+from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
 from ..collectors.sharepoint_storage import NEARLY_FULL, STALE_DAYS
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
-from ..text import nouns
+from ..text import nouns, plural, verb
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
-from .sharepoint import GROWTH_DAYS, _growth, forecast, size, storage_chart, storage_points
+from .sharepoint import GROWTH_DAYS, _growth, forecast, older_versions, size, storage_chart, storage_points
 
 SHOW_FOLDERS = 50
 SHOW_FILES = 100
@@ -26,6 +26,7 @@ HOW = {
     "current": "Archive or delete files nobody needs. See Largest files and Largest files untouched.",
     "versions": "Set a version limit (SharePoint admin centre, Settings, Version history limits) and trim old "
     "versions.",
+    "unsplit": "SharePoint hasn't said how much of these files is older versions.",
     "recycle": "Empty the recycle bin and second-stage recycle bin of the largest sites. Otherwise items stay 93 days.",
     "hold": "Kept by a Microsoft Purview retention policy or hold. Review the policies that cover these sites.",
     "other": "Lists, pages, site assets, and figures SharePoint hasn't updated yet.",
@@ -64,12 +65,12 @@ def _location(r: dict):
 
 def _top(snap: TenantSnapshot, kind: str, key: str, limit: int) -> list[dict]:
     """The largest by ``key``, leaving out those with nothing to count (a file with no older versions)."""
-    rows = [r for r in snap.objects("sharepoint_storage", kind) or [] if (r.get(key) or 0) > 0]
+    rows = [
+        r
+        for r in snap.objects("sharepoint_storage", kind) or []
+        if (r.get(key) or 0) > 0 and not is_system_site(r.get("siteUrl"))
+    ]
     return sorted(rows, key=lambda r: (-r[key], str(r.get("path") or r.get("name"))))[:limit]
-
-
-def _older(r: dict) -> str:
-    return size(r["versions"]) if r.get("versions") else "None"
 
 
 def _version(r: dict) -> str:
@@ -117,8 +118,14 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Admin again and ask them to accept."
         )
         return
-    sites = snap.objects("sharepoint_storage", "site_storage") or []
-    libs = [x for x in snap.objects("sharepoint_storage", "library_storage") or [] if not x.get("personal")]
+    # Microsoft's own sites (search, content types) aren't listed, though what they use is in the total.
+    every_site = snap.objects("sharepoint_storage", "site_storage") or []
+    sites = [s for s in every_site if not (s.get("system") or is_system_site(s.get("url")))]
+    libs = [
+        x
+        for x in snap.objects("sharepoint_storage", "library_storage") or []
+        if not x.get("personal") and not is_system_site(x.get("siteUrl"))
+    ]
     used, quota = tenant_storage(snap)
     used = used or 0
     points = storage_points(snap, "sharepoint")
@@ -127,6 +134,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     hold = sum(x.get("total") or 0 for x in libs if x.get("preservationHold"))
     current = sum(x.get("current") or 0 for x in libs if not x.get("preservationHold"))
     versions = sum(x.get("versions") or 0 for x in libs if not x.get("preservationHold"))
+    unsplit = sum(x.get("unsplit") or 0 for x in libs if not x.get("preservationHold"))
     recycle = sum(s.get("recycleBin") or 0 for s in sites)
     stale_bytes = sum(x.get("staleBytes") or 0 for x in libs)
     stale_files = sum(x.get("staleFiles") or 0 for x in libs)
@@ -207,11 +215,12 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         empty="No SharePoint storage in use.",
     )
     parts.chart = Chart("Part", ("Size",), ranked=False, title="By part")
-    other = max(used - current - versions - recycle - hold, 0)
+    other = max(used - current - versions - unsplit - recycle - hold, 0)
     for label, value, key in sorted(
         [
             ("Current files", current, "current"),
             ("Older versions of files", versions, "versions"),
+            ("Files with an unknown share of older versions", unsplit, "unsplit"),
             ("Recycle bins", recycle, "recycle"),
             ("Preservation Hold libraries", hold, "hold"),
             ("Lists, pages and other", other, "other"),
@@ -234,7 +243,13 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Last change",
         ],
         drifts=("Storage used", "Current files", "Older versions", "Recycle bin", f"Untouched {years}+ years"),
-        intro="Largest first. Storage used includes versions, the recycle bin and everything else on the site.",
+        intro="Largest first. Storage used includes versions, the recycle bin and everything else on the site."
+        + (
+            f" {plural(len(every_site) - len(sites), 'site')} Microsoft keeps for itself, such as search, "
+            f"{verb(len(every_site) - len(sites), 'is', 'are')} left out."
+            if len(every_site) > len(sites)
+            else ""
+        ),
         empty="No sites.",
     )
     by_site.chart = Chart(
@@ -279,7 +294,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     largest = Section(
         "Largest files",
         ["File", "Location", "Size", "Older versions", "Version", "Last change", "Changed by"],
-        intro="Size includes older versions.",
+        intro="Size includes older versions. Not known: SharePoint hasn't said how much of the file is older versions.",
         empty="No files.",
         compare=False,
     )
@@ -289,7 +304,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 _file_cell(r),
                 _location(r),
                 size(r.get("total")),
-                _older(r),
+                older_versions(r),
                 _version(r),
                 _date(r.get("lastModified")),
                 r.get("modifiedBy"),
@@ -353,7 +368,10 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Item", "Site", "Size", "Deleted", "Deleted from"],
         intro="From the sites with the fullest recycle bins. These leave on their own 93 days after "
         "deletion, or straight away when the bin is emptied.",
-        empty="Recycle bins are empty.",
+        empty=f"Microsoft counts {size(recycle)} in the sites' recycle bins but didn't list what's in them. It may be "
+        "in a second-stage recycle bin, which a site administrator can open and empty."
+        if recycle
+        else "Recycle bins are empty.",
         compare=False,
     )
     for r in _top(snap, "recycle_item", "size", SHOW_RECYCLED):
@@ -400,7 +418,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     _file_cell(r),
                     (r.get("site") or "").removeprefix("OneDrive of "),
                     size(r.get("total")),
-                    _older(r),
+                    older_versions(r),
                     _date(r.get("lastModified")),
                 ]
             )

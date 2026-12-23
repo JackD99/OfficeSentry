@@ -30,6 +30,9 @@ git fetch --tags
 python -m pytest tests/nightly --nightly
 ```
 
+`test_upgrades.py` alone takes `-n 4`, as in CI, to test four releases at a time. The other two time or draw
+pages, so they run by themselves.
+
 ### When a PDF looks different
 
 The run's **pdf-pages** download (kept three days) has each changed page, its baseline and a picture of the

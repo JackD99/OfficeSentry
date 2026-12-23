@@ -4,10 +4,23 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import activity_alerts, alert_email, alerts, audit_alerts, autotask, delivery, mailer
+from .. import (
+    activity_alerts,
+    alert_email,
+    alerts,
+    audit_alerts,
+    autotask,
+    client_settings,
+    delivery,
+    mailer,
+    portal_alerts,
+)
 from ..auditlog import addon
 from ..db import audit, transaction
+from . import client_overrides
 from .access import needs
+from .confirm import confirm_first
+from .warn import warn_first
 
 bp = Blueprint("alerts", __name__, url_prefix="/admin")
 
@@ -37,6 +50,9 @@ def settings():
         severities=alerts.ALERT_SEVERITIES,
         activity=alerts.ACTIVITY_ALERTS,
         chosen=alerts.activity_kinds(s),
+        portal=alerts.PORTAL_ALERTS,
+        portal_chosen=alerts.portal_kinds(s),
+        administrators=[(u["username"], portal_alerts.address_of(u)) for u in portal_alerts.administrators(g.db)],
         audit=alerts.AUDIT_ALERTS,
         audit_chosen=alerts.audit_kinds(s),
         addon_on=addon.enabled(g.db),
@@ -44,12 +60,14 @@ def settings():
         mail_ready=mailer.is_configured(mailer.mail_settings(g.db)),
         recent=recent,
         email_alerts=email_alerts,
+        differing=client_overrides.differing(*client_settings.ALERT_KEYS),
         autotask_on=autotask.ready(autotask.settings(g.db)),
     )
 
 
 @bp.post("/alerts")
 @needs("settings.manage")
+@confirm_first("change where alerts go")
 def save():
     vault = _vault()
     current = alerts.settings(g.db)
@@ -67,6 +85,7 @@ def save():
         "alerts.system": "1" if request.form.get("system") == "1" else "0",
         "alerts.activity": ",".join(k for k in alerts.ACTIVITY_ALERTS if k in request.form.getlist("activity")),
         "alerts.email": "1" if request.form.get("email") == "1" else "0",
+        "alerts.portal": ",".join(k for k in alerts.PORTAL_ALERTS if k in request.form.getlist("portal")),
     }
     if addon.enabled(g.db):  # offered only while the add-on is on; otherwise the choice is kept as it is
         values["alerts.audit"] = ",".join(k for k in alerts.AUDIT_ALERTS if k in request.form.getlist("audit"))
@@ -100,6 +119,8 @@ def save():
     if values["alerts.enabled"] == "1" and not has_url:
         flash("Enter the webhook URL to turn alerts on.", "error")
         return redirect(url_for("alerts.settings"))
+    if change := _quieter(current, values, url_change, signing_state):
+        warn_first(change)
     with transaction(g.db):
         alerts.save_settings(g.db, values)
         # Never the URL or the secret: the URL usually carries its own access key.
@@ -112,10 +133,31 @@ def save():
             f"reports={values['alerts.on_reports']} system={values['alerts.system']} "
             f"activity={values['alerts.activity'] or 'none'} "
             f"audit={values.get('alerts.audit', current['alerts.audit']) or 'none'} email={values['alerts.email']} "
+            f"security={values['alerts.portal'] or 'none'} "
             f"url={url_change} secret={signing_state}",
         )
     flash("Alert settings saved.", "success")
     return redirect(url_for("alerts.settings"))
+
+
+def _quieter(old: dict, new: dict, url_change: str, signing_state: str) -> str | None:
+    """What a save changes about where Office Sentry's own security alerts go, in words, or None."""
+    said = []
+    if old["alerts.enabled"] == "1" and old["alerts.url_enc"]:
+        if new["alerts.enabled"] != "1":
+            said.append("turned off alerts to the webhook")
+        elif url_change == "changed":
+            said.append("changed the webhook alerts are posted to")
+        else:  # either can make what receives them refuse every post
+            if new["alerts.format"] != old["alerts.format"]:
+                said.append("changed the format alerts are posted in")
+            if signing_state != "kept":
+                said.append(f"{signing_state} the secret alerts are signed with")
+    if off := alerts.portal_kinds(old) - alerts.portal_kinds(new):
+        said.append(
+            "turned off security alerts for: " + "; ".join(v for k, v in alerts.PORTAL_ALERTS.items() if k in off)
+        )
+    return " and ".join(said) or None
 
 
 @bp.post("/alerts/test")
@@ -127,6 +169,7 @@ def send_test():
         "report": ("Sample report message", alerts.sample_report_message),
         "activity": ("Sample change", activity_alerts.sample_message),
         "audit": ("Sample audit log alert", audit_alerts.sample_message),
+        "portal": ("Sample security alert", portal_alerts.sample_message),
     }
     sample = request.form.get("sample")
     if sample == "email":
@@ -142,6 +185,30 @@ def send_test():
         audit(g.db, g.user["username"], "alert_test_sent", detail=detail)
         flash(f"{what} sent to {alerts.masked_url(_vault(), s)}", "success")
     return redirect(url_for("alerts.settings"))
+
+
+@bp.post("/alerts/address")
+@needs("settings.manage", kind="admin")
+@confirm_first("change where your security alerts go")
+def set_address():
+    """Where this Administrator's own security alerts go. Only their own: nobody can point someone else's away."""
+    back = redirect(url_for("auth.account") + "#security-alerts")
+    address = request.form.get("address", "").strip()
+    if address and not mailer.valid_email(address):
+        flash("Enter a valid email address.", "error")
+        return back
+    if address == (g.user["alert_email"] or ""):
+        flash("Nothing changed.", "success")
+        return back
+    warn_first(
+        "changed the address their security alerts go to" if address else "removed their security alert address",
+        leaving=portal_alerts.leaves_with(g.db, g.user),
+    )
+    with transaction(g.db):
+        g.db.execute("UPDATE users SET alert_email = ? WHERE id = ?", (address or None, g.user["id"]))
+        audit(g.db, g.user["username"], "alert_address_changed", detail=address or "removed")
+    flash(f"Security alerts go to {address} from now on." if address else "Address removed.", "success")
+    return back
 
 
 def _email_test(s: dict, base_url: str):

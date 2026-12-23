@@ -10,7 +10,7 @@
     <button type="button" class="sm" data-copy="#user-code">Copy code</button>
   </div>
   <div class="step-action">
-    <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('arrow') }}</a>
+    <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('external') }}</a>
     <span class="muted small">{{ sign_in.verification_uri.split('//', 1)[-1] }}</span>
   </div>
   <p class="small">{{ who }}</p>

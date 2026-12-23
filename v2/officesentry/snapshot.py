@@ -8,6 +8,20 @@ from functools import cached_property
 from . import store
 
 
+def own_app_ids(conn) -> set[str]:
+    """Client IDs of Office Sentry's own apps.
+
+    Every configured app connection counts (a tenant may not be linked to
+    one yet), plus the app ``live-test`` signed in with.
+    """
+    rows = conn.execute("SELECT client_id FROM app_connections WHERE client_id IS NOT NULL").fetchall()
+    ids = {r["client_id"].lower() for r in rows}
+    live = conn.execute("SELECT value FROM settings WHERE key = 'live_test_client_id'").fetchone()
+    if live:
+        ids.add(live["value"].lower())
+    return ids
+
+
 class TenantSnapshot:
     """The latest successful run of each collector for one tenant, or the last one by ``as_of``.
 
@@ -24,42 +38,52 @@ class TenantSnapshot:
         # When set, the snapshot is the data as it stood then: runs finished and metrics captured by that time.
         self.as_of = as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of else None
         self._objects: dict[tuple[str, str], list[dict]] = {}
+        # What a report worked out from the tenant's earlier runs, by its own keys. What changed shares one
+        # between the snapshots it compares, so they don't each read the same history.
+        self.memo: dict = {}
 
     @cached_property
     def runs(self) -> dict:
+        latest = """
+            SELECT runs.*{readable} FROM runs JOIN (
+                SELECT collector, MAX(id) AS id FROM runs
+                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
+            ) latest ON latest.id = runs.id
+            """
+        if not self.as_of:
+            rows = self.conn.execute(latest.format(readable="", where=""), (self.tenant["id"],)).fetchall()
+            return {r["collector"]: r for r in rows}
         # An older snapshot skips runs that can't be read: retention removed their objects, and they aren't
-        # in the daily history (state_history.py).
+        # in the daily history (state_history.py). Nearly every latest run can be, so only a collector whose
+        # latest can't looks through its earlier ones: asking it of each run of a year took most of the time
+        # What changed did.
         from . import state_history  # here: it imports the worker's schedule, which imports this
 
-        cutoff = f" AND finished_at <= ? AND {state_history.READABLE}" if self.as_of else ""
+        cutoff = " AND finished_at <= ?"
+        args = (self.tenant["id"], self.as_of)
         rows = self.conn.execute(
-            f"""
-            SELECT r.* FROM runs r JOIN (
-                SELECT collector, MAX(id) AS id FROM runs
-                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){cutoff} GROUP BY collector
-            ) latest ON latest.id = r.id
-            """,
-            (self.tenant["id"], *((self.as_of,) if self.as_of else ())),
+            latest.format(readable=f", {state_history.READABLE} AS readable", where=cutoff), args
         ).fetchall()
-        return {r["collector"]: r for r in rows}
+        out = {r["collector"]: r for r in rows if r["readable"]}
+        earlier = latest.format(readable="", where=f"{cutoff} AND collector = ? AND {state_history.READABLE}")
+        for collector in [r["collector"] for r in rows if not r["readable"]]:
+            if row := self.conn.execute(earlier, (*args, collector)).fetchone():
+                out[collector] = row
+        return out
 
     @cached_property
     def capabilities(self) -> dict:
-        return store.tenant_capabilities(self.tenant)
+        """What the client's licences cover. For a past day, from the licences it held then, when they're still
+        kept, so a check that a licence bought since lets run isn't judged as if it could have run."""
+        from . import capabilities  # it reads licences, which read snapshots
+
+        skus = self.objects("tenant_profile", "subscribed_sku") if self.as_of else None
+        return capabilities.from_skus(skus) if skus else store.tenant_capabilities(self.tenant)
 
     @cached_property
     def own_app_ids(self) -> set[str]:
-        """Client IDs of Office Sentry's own apps, so checks don't flag them.
-
-        Every configured app connection counts (a tenant may not be linked to
-        one yet), plus the app ``live-test`` signed in with.
-        """
-        rows = self.conn.execute("SELECT client_id FROM app_connections WHERE client_id IS NOT NULL").fetchall()
-        ids = {r["client_id"].lower() for r in rows}
-        live = self.conn.execute("SELECT value FROM settings WHERE key = 'live_test_client_id'").fetchone()
-        if live:
-            ids.add(live["value"].lower())
-        return ids
+        """Client IDs of Office Sentry's own apps, so checks don't flag them."""
+        return own_app_ids(self.conn)
 
     def has(self, collector: str) -> bool:
         return collector in self.runs

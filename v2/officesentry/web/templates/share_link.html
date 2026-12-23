@@ -18,7 +18,7 @@
 <section class="card">
   <h2>Share the {{ scheme.title }} pack for {{ tenant.name }}</h2>
   <p>An auditor or insurer opens it without an account. They see this pack and its downloads as they are now, and nothing else about this client. A copy goes in the report history.</p>
-  <form method="post" action="{{ url_for('share.create', tenant_id=tenant.id, scheme=scheme.key) }}">{{ csrf() }}
+  <form method="post" action="{{ url_for('share.create', tenant_id=tenant.id, scheme=scheme.key) }}">{{ csrf() }}<input type="hidden" name="newest" value="{{ newest }}">
     <div class="form-row">
       <label>Who it's for<input name="name" maxlength="{{ name_max }}" placeholder="Northgate Insurance" required><span class="hint">Shown on the page</span></label>
       <label>Works for<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label>
@@ -30,6 +30,6 @@
 {% endif %}
 <section class="card{{ ' flush' if links }}">
   <div class="card-head"><h2>Links for {{ tenant.name }}</h2></div>
-  {% if links %}{{ share_list(links) }}{% else %}<p class="muted">No links yet.</p>{% endif %}
+  {% if links %}{{ share_list(links) }}{% else %}<p class="muted m0">No links yet.</p>{% endif %}
 </section>
 {% endblock %}

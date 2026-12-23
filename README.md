@@ -210,6 +210,23 @@ licence changes month by month, tenant settings, Microsoft 365 usage, Secure Sco
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
 
+<!-- since 2.9.0 -->
+New in 2.9: **Laptop replacement plan** shows which laptops to replace now and over the next few years, why, and what to
+budget, from their age and whether they can run Windows 11. **Laptop protection** shows whether Microsoft Defender
+Antivirus is on, up to date and scanning on every Windows computer, and which threats still need someone.
+
+**People to look at first** shows whose account would worry you most if it were stolen, with the reasons in words, and
+**Leavers, fully closed** lists everyone who has left with what's still open on their account: licences, forwarding,
+phones, shared files, devices and groups.
+
+**Microsoft deadlines** takes the changes Microsoft has given a date for, such as the end of text and voice
+codes, Exchange Web Services and email sent with just a password, and shows which ones affect this client, who and what
+is affected, and what to do before the day. Each links to the Microsoft page the date comes from.
+**Coming up** adds Apple's certificate and tokens in Intune before they run out, **Admins and roles** shows what
+each role asks for when someone activates it, and **Security alerts** shows data loss and insider risk alerts apart from
+the rest. None of it needs a new permission.
+<!-- /since -->
+
 New in 2.8: **Quarantine and threats** shows what Exchange Online quarantined, who is sent the most phishing and
 malware, and the threats someone released. **Risk detections** says why Microsoft flagged each risky sign-in or
 account, and **Access reviews** shows every review, who reviews and what they decided. **Intune admins** lists who can
@@ -220,6 +237,11 @@ simulations and training** shows what each of Microsoft Defender's simulated phi
 for them and who still has training to finish, and answers the insurance and compliance questions about staff training
 where it shows enough. **Unused apps** now lists the client's own app registrations too, and flags the ones nobody uses
 whose secret or certificate still works.
+
+<!-- since 2.9.0 -->
+New in 2.9: **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, the
+dangerous links people clicked, and the email settings weaker than Microsoft recommends.
+<!-- /since -->
 
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
 [read-only connection](v2/docs/mcp.md) that sees only what they see, off until an administrator turns it on, with a
@@ -361,7 +383,8 @@ problem, with the priority set by its severity and a note added when it clears.
 The **Evidence page** starts with the scheme the client is going for. **Cyber Essentials** and **Cyber
 Essentials Plus** are judged from the data as an assessor would, control by control: *Pass*, *Fail* (any gap
 fails; the auto-fail questions are marked), *Partly*, or *Your evidence* where Microsoft 365 can't show it
-(firewalls, patching, anti-malware), with the figures, the fix and a text to paste. The page leads with what to
+(firewalls, patching, anti-malware), with the figures, the fix and a text to paste. A control isn't a Pass while
+something it rests on couldn't be checked. The page leads with what to
 fix before applying, compares with last month or last year, says what the CE Plus assessor will test, and
 carries the answers for the IASME portal with one-tap copy; downloads come as PDF, Word, text, XLSX and CSV.
 **IASME Cyber Assurance**, **ISO/IEC 27001 Annex A** and **UK GDPR** (the ICO's security outcomes and the
@@ -607,14 +630,17 @@ from there.
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their Entra ID account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with their own
   work account
-- [Onboarding a client](v2/docs/onboarding-a-client.md): consent, Global Reader, the first collection, connection
-  health and offboarding
+- [Adding a client](v2/docs/onboarding-a-client.md): from a client's name to their first report
+- [Adding many clients](v2/docs/onboarding-many-clients.md): a spreadsheet or Partner Center, and following approvals
+- [Connection health and data collection](v2/docs/client-connection.md): every warning and error, and its fix
+- [Pausing, archiving and offboarding](v2/docs/offboarding-a-client.md)
 - [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out, its history and comparison
 - [What Office Sentry reads](v2/docs/what-office-sentry-reads.md): for clients approving access
 - [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
 - [Troubleshooting](v2/docs/troubleshooting.md): the common setup and collection errors and their fixes
 - [Getting help](v2/docs/getting-help.md): where to look first, the support package and what it leaves out
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
+- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server <!-- since 2.9.0 -->
 - [Securing the portal](v2/docs/securing-the-portal.md): hardening defaults, what you have to do, reverse proxies
 - [How it compares](website/pages/compare/reporting-tools.md): Office Sentry next to Microsoft's admin centres,
   PowerShell, CIPP and AdminDroid

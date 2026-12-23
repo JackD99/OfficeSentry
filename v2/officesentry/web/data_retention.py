@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import retention
+from .. import client_settings, retention
 from ..db import audit, transaction
+from . import client_overrides, confirm_change
 from .access import needs
+from .confirm import confirm_first
 
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
@@ -24,7 +26,8 @@ def settings():
         "retention.html",
         p=policy,
         d=retention.defaults(cfg),
-        counts=retention.dry_run(g.db, policy, cfg.timezone),
+        counts=retention.dry_run(g.db, retention.plan(g.db, cfg, policy), cfg.timezone),
+        differing=client_overrides.differing(*client_settings.RETENTION_KEYS),
         limits=retention.LIMITS,
         describe=retention.describe,
         audit_floor=retention.AUDIT_FLOOR_DAYS,
@@ -34,17 +37,37 @@ def settings():
 
 @bp.post("/retention")
 @needs("settings.manage")
+@confirm_first("change how long data is kept")
 def save():
     policy, problem = retention.validate(request.form)
     if problem:
         flash(problem, "error")
         return redirect(url_for("retention.settings"))
-    old = retention.load(g.db, _cfg())
+    before = retention.plan(g.db, _cfg())
+    old = before.default
     changed = retention.changes(old, policy)
+    lost = retention.losses(g.db, _cfg(), before, retention.plan(g.db, _cfg(), policy))
+    token = retention.change_token(old, policy)
+    if lost and not confirm_change.agreed(token):
+        return confirm_change.ask(
+            "Delete older history for all clients?",
+            token=token,
+            button="Save and delete older history",
+            back=url_for("retention.settings"),
+            danger=True,
+            lead="This keeps less history than now, for every client without a period of its own.",
+            notes=client_overrides.RETENTION_NOTES,
+            losses=lost,
+        )
     with transaction(g.db):
+        if retention.load(g.db, _cfg()) != old:  # someone changed it since the losses were counted
+            flash("The retention settings changed while you were saving. Check them and try again.", "error")
+            return redirect(url_for("retention.settings"))
         retention.save(g.db, policy)
         if changed:
             audit(g.db, g.user["username"], "retention_updated", detail="; ".join(changed))
+        if less := retention.shortened(old, policy):
+            audit(g.db, g.user["username"], "retention_shortened", detail="; ".join(less))
     flash(
         "Retention saved. The worker applies it in its next daily pass." if changed else "Nothing changed.", "success"
     )

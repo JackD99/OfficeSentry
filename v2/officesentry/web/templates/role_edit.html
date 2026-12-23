@@ -66,7 +66,7 @@
       <ul class="preview-list">{% for label, needs in menu %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>{% endif %}
       <h3>On a client</h3>
       <ul class="preview-list">{% for label, needs in tabs %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>
-      <p class="footnote m0">Downloads need <strong>Download files</strong>; every page checks on the server as well.</p>
+      <p class="footnote m0">Downloads need <strong>Download files</strong>.{% if role.kind == 'staff' %} <span id="preview-every"{% if role.scope == 'all' %} hidden{% endif %}>Client groups, settings, system status and updates cover every client, so this role opens them only for someone given every client on their own page.</span>{% endif %}</p>
     </section>
 
     {% if holders %}
@@ -98,9 +98,12 @@
   var boxes = document.querySelectorAll('input[data-cap]');
   var items = document.querySelectorAll('#preview li[data-needs]');
   var admin = {{ 'true' if role.kind == 'admin' else 'false' }};
+  var scopes = document.querySelectorAll('input[name="scope"]');
+  var note = document.getElementById('preview-every');
   function held() {
     var s = {};
     boxes.forEach(function (b) { if (b.checked) s[b.dataset.cap] = true; });
+    scopes.forEach(function (r) { if (r.checked && r.value === 'all') s['every-client'] = true; });
     return s;
   }
   function show() {
@@ -111,8 +114,10 @@
       });
       li.classList.toggle('off', !ok);
     });
+    if (note) note.hidden = !!s['every-client'];
   }
   boxes.forEach(function (b) { b.addEventListener('change', show); });
+  scopes.forEach(function (r) { r.addEventListener('change', show); });
   show();
 })();
 </script>

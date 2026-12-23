@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Autotask PSA · Office Sentry{% endblock %}
 {% macro field_select(name, field, label, optional=true, hint='') -%}
   {% set options = choices.get(field, []) %}
@@ -71,6 +72,7 @@
     <form method="post" action="{{ url_for('autotask.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if missing %}disabled{% endif %}>Create a test ticket</button></form>
   </div>
 </section>
+{{ differing_list(differing, 'ticket severity') }}
 <section class="card flush" id="tickets">
   <div class="card-head"><h2>Recent tickets</h2></div>
   {% if tickets %}
@@ -82,7 +84,7 @@
       <td data-label="Client">{{ r.tenant_name or ('Test' if r.event == 'test' else 'Office Sentry') }}</td>
       <td data-label="Ticket">
         {% if t.state == 'created' %}<span class="pill ok">Created</span>{% elif t.state == 'cleared' %}<span class="pill">Cleared</span>{% elif t.state == 'retrying' %}<span class="pill warn">Trying again</span>{% else %}<span class="pill bad">Failed</span>{% endif %}
-        {% if t.link %}<a href="{{ t.link }}" target="_blank" rel="noopener noreferrer">{{ r.ticket_number or ('Ticket ' ~ r.ticket_id) }}</a>{% endif %}
+        {% if t.link %}<a href="{{ t.link }}" target="_blank" rel="noopener noreferrer">{{ r.ticket_number or ('Ticket ' ~ r.ticket_id) }}{{ icon('external', 'out') }}</a>{% endif %}
         <span class="muted small">{{ r.title }}</span>
         {% if r.error and not r.ticket_id %}<div class="small">{{ r.error }}</div>{% endif %}
         {% if t.state == 'failed' %}<form method="post" action="{{ url_for('autotask.retry', ticket_id=r.id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Try again</button></form>{% endif %}

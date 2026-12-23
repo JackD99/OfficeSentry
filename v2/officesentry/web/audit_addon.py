@@ -30,6 +30,7 @@ from ..reports import tables
 from . import public_demo
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
+from .confirm import confirm_first
 from .printing import pdf_response
 from .tenants import _cfg
 
@@ -154,6 +155,7 @@ def _to_settings(anchor: str = ""):
 
 @bp.post("/admin/audit-addon/switch")
 @needs("settings.manage", kind="staff")
+@confirm_first("turn the audit log add-on on or off")
 def switch():
     on = request.form.get("on") == "1"
     if on and not any(c["client_id"] for c in addon.connections(g.db)):
@@ -173,6 +175,7 @@ def switch():
 
 @bp.post("/admin/audit-addon/setup")
 @needs("settings.manage", kind="staff")
+@confirm_first("create the add-on's app in your Entra")
 def start_setup():
     cloud = request.form.get("cloud", clouds.DEFAULT)
     if not clouds.valid(cloud):
@@ -239,6 +242,7 @@ def cancel_setup():
 
 @bp.post("/admin/audit-addon/certificate")
 @needs("settings.manage", kind="staff")
+@confirm_first("make the add-on's certificate")
 def create_by_hand():
     """A certificate for an add-on app created by hand in the Entra admin centre. Its client ID is saved on
     the App connection page, which switches the add-on on."""
@@ -298,16 +302,16 @@ def _context(t) -> dict:
         "today": datetime.now(UTC),
         "words": addon.CLIENT_WORDS,
         "never": addon.NEVER_READS,
-        "retention": _retention(),
+        "retention": _retention(t["id"]),
         "last_run": last,
         "pending": tasks.pending(g.db, f"audit_stop:{t['id']}"),
     }
 
 
-def _retention() -> str:
+def _retention(tenant_id: int) -> str:
     from .. import retention
 
-    months = retention.load(g.db, _cfg()).history_activity_months
+    months = retention.load(g.db, _cfg(), tenant_id).history_activity_months
     return (
         "for as long as you use the add-on"
         if months is None

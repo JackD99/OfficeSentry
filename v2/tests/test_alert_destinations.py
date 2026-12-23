@@ -32,7 +32,7 @@ def desk():
     before = list(alerts.DESTINATIONS)
     d = Desk()
     alerts.register(
-        alerts.Destination("desk", lambda conn, s: d.on, d.send, lambda conn, s: d.min_severity),
+        alerts.Destination("desk", lambda conn, s: d.on, d.send, lambda conn, s, tenant_id: d.min_severity),
     )
     yield d
     alerts.DESTINATIONS[:] = before

@@ -5,7 +5,9 @@ from __future__ import annotations
 import logging
 import secrets
 import sqlite3
+import time
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from flask import Flask, g, has_request_context, render_template, request
 from flask.sessions import SecureCookieSessionInterface
@@ -16,10 +18,12 @@ from werkzeug.routing import IntegerConverter
 
 from .. import (
     __version__,
+    address_check,
     capabilities,
     formatting,
     grades,
     logs,
+    mailer,
     numerals,
     store,
     system_alerts,
@@ -30,7 +34,7 @@ from .. import (
 )
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
-from ..config import Config, load_config, setup_token
+from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
 from ..updates import available as release_available
@@ -43,12 +47,15 @@ from . import (
     api,
     api_pages,
     appearance,
+    assistant_pages,
     auth,
     autotask,
+    backup_pages,
     bearer,
     board,
     branding,
     client_access,
+    client_overrides,
     client_portal,
     data_retention,
     designs,
@@ -57,6 +64,7 @@ from . import (
     favourites,
     filters,
     finding,
+    gate,
     grade,
     group_pages,
     groups,
@@ -70,11 +78,12 @@ from . import (
     projects,
     prospects,
     public_demo,
+    recent,
     reporting,
     reports,
+    restore_pages,
     saved_views,
     search,
-    sessions,
     share,
     site_pages,
     styleguide,
@@ -84,6 +93,7 @@ from . import (
     tenant_admin,
     tenants,
     timeline,
+    trouble,
     upcoming,
     updates,
 )
@@ -107,6 +117,9 @@ WEB_BUSY_TIMEOUT_MS = 5_000
 
 # The largest integer SQLite stores. Python's are unbounded, and a bigger one stops the query with OverflowError.
 SQLITE_MAX_INT = 2**63 - 1
+
+# How long after the portal the worker has to start for the first time before pages say it isn't running.
+WORKER_STARTS = 120
 
 
 class _DesignLoader(BaseLoader):
@@ -149,6 +162,12 @@ class _DesignCache(dict):
 
     def __contains__(self, key):
         return self._key(key) in self._inner
+
+
+def _all_rows_href() -> str:
+    """This page with every row of its long tables, not only the first (_report_table.html)."""
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k != "rows"]
+    return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
 def _use_previous_templates(app: Flask) -> None:
@@ -197,7 +216,12 @@ class _Sessions(SecureCookieSessionInterface):
 
 def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     """The Flask app. ``portal`` is false in the worker, which only draws emails and reports with it."""
-    cfg = cfg or load_config()
+    if cfg is None:  # started by gunicorn
+        try:
+            cfg = load_config()
+        except ValueError as exc:
+            cant_start(exc)
+    started = time.monotonic()
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
     app.session_interface = _Sessions()
@@ -215,6 +239,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         SESSION_COOKIE_SECURE=cfg.secure_cookies,
         # The server-side session (web/sessions.py) enforces the real limits.
         PERMANENT_SESSION_LIFETIME=timedelta(hours=cfg.session_hours),
+        # The cookie is only sent when it changes. Sent with every answer, a slow page would put back the token this
+        # browser had before sessions.renew. The session itself ends SESSION_HOURS after sign-in either way.
+        SESSION_REFRESH_EACH_REQUEST=False,
         WTF_CSRF_TIME_LIMIT=None,
         TESTING=cfg.testing,
         WTF_CSRF_ENABLED=not cfg.extra.get("disable_csrf", False),
@@ -250,6 +277,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
                     "(docker compose logs web), or run: python -m officesentry setup-link"
                 },
             )
+            if wrong := address_check.problem(cfg):
+                app.logger.warning("That link won't open yet. %s", wrong)
     finally:
         conn.close()
 
@@ -280,14 +309,19 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Times on the page, and in the PDFs and emails it makes, in the install's zone and style (formatting.py).
         g.display_token = formatting.set_display(formatting.display_for(g.db, cfg.timezone))
 
+    # Locked down, or closed for a restore: before anything else decides what this request gets.
+    app.before_request(gate.check)
+    app.after_request(gate.hold_downloads)
     # On the public demo site, nothing but reading (after load_user, which sets g.public_demo).
     api.install(app, csrf)
     csrf.exempt(mcp.bp)  # signed in by token only, as the API is (bearer.py)
     app.register_blueprint(mcp.bp)
     app.register_blueprint(api_pages.bp)
+    app.register_blueprint(assistant_pages.bp)
     app.before_request(public_demo.refuse_changes)
     app.before_request(client_portal.preview_gate)
     app.after_request(public_demo.add_headers)
+    recent.install(app)  # notes the report a page showed, for Recently viewed
 
     @app.teardown_request
     def _close_db(_exc):
@@ -354,6 +388,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     # National clouds (clouds.py): the choices for tenant and app connection forms, and a label for any key;
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
+        all_rows_href=_all_rows_href,
         cloud_choices=clouds.CHOICES,
         cloud_label=lambda key: clouds.get(key).label,
         cloud_of=clouds.of,
@@ -375,6 +410,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The person's favourite reports (favourites.py): first in the report menus, and the star on a report.
         favourite_reports=favourites.entries,
         is_favourite=favourites.is_favourite,
+        # The reports the person opened last (recent.py): as they open on this client, and wherever each was opened.
+        recent_reports=recent.on_client,
+        recently_viewed=recent.everywhere,
         # Whether the audit log add-on is switched on for this install (``auditlog/addon.py``): until it is,
         # nothing about it shows.
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
@@ -386,6 +424,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
+        # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
+        not_confirmed=mailer.not_confirmed,
     )
 
     @app.context_processor
@@ -395,6 +435,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # nothing is collected and no scheduled email goes out.
         admin = bool(user and "db" in g and access.can("settings.manage"))
         worker_down = admin and not worker.is_alive(g.db)
+        if worker_down and time.monotonic() - started < WORKER_STARTS and worker.last_seen(g.db) is None:
+            worker_down = False  # it starts after the portal, so for the first minutes this says nothing
         # ...and when a certificate Office Sentry signs in with is within 60 days of expiring.
         # Not on the page that already says so in full.
         here = {"admin.connections": "connection", "email.settings": "mail", "sso.settings_page": "sign_in"}.get(
@@ -408,6 +450,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return {
             "current_user": user,
             "current_role": a.role if a else None,
+            "locked_down": bool(g.get("closed")),
+            "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
             "csp_nonce": g.get("csp_nonce", ""),
@@ -419,15 +463,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "public_demo": bool(g.get("public_demo")),
             "layouts": appearance.DESIGNS,
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
-            # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for, whether staff may still use
-            # passwords, and whether someone without a password has just confirmed a change with Microsoft.
+            # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for and whether staff may
+            # still use passwords.
             "microsoft_sign_in": staff_sign_in.shown(sign_in),
             "microsoft_staff": staff_sign_in.enabled(sign_in),
             "microsoft_clients": staff_sign_in.clients_enabled(sign_in),
             "staff_passwords_off": staff_sign_in.enabled(sign_in) and sign_in.get("sso_passwords") == "off",
-            "no_password": bool(user) and not staff_sign_in.has_password(user),
-            "confirmed_with_microsoft": bool(user)
-            and sessions.recently_confirmed(g.get("session_row"), staff_sign_in.CONFIRM_MINUTES),
         }
 
     def _error(code: int, message: str, detail: str = ""):
@@ -546,6 +587,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(trouble.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(board.bp)
@@ -580,6 +622,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(groups.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
+    app.register_blueprint(backup_pages.bp)
+    app.register_blueprint(restore_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)
@@ -589,4 +633,5 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
+    app.register_blueprint(client_overrides.bp)
     return app

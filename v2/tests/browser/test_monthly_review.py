@@ -11,6 +11,9 @@ SMALLEST = """() => Math.min(...[...document.querySelectorAll('body *')]
   .filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
   .map(e => parseFloat(getComputedStyle(e).fontSize)))"""
 LINES = "e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"
+# A chart's words, as tall as they come out once it has shrunk to the screen.
+CHART_WORDS = """() => Math.min(...[...document.querySelectorAll('svg.chart text')]
+  .map(t => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a))"""
 SIDEWAYS = "() => document.documentElement.scrollWidth - innerWidth"
 
 
@@ -22,6 +25,7 @@ def test_the_review_reads_well_on_screen(browser, site, width):
         page = context.new_page()
         page.goto(f"{server.url}/tenants/{ids[0]}/report")
         assert page.evaluate(SMALLEST) >= 12
+        assert page.evaluate(CHART_WORDS) >= (7 if width == 320 else 9)
         assert page.locator("thead th").first.evaluate("e => getComputedStyle(e).fontSize") == "13px"
         for value in page.locator(".cover-meta dd").all():
             assert value.evaluate(LINES) == 1, value.inner_text()

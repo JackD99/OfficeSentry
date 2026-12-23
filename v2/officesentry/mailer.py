@@ -26,6 +26,7 @@ import ipaddress
 import logging
 import re
 import smtplib
+import sqlite3
 import ssl
 import threading
 import time
@@ -36,8 +37,10 @@ from email.message import EmailMessage
 from email.utils import formataddr, parseaddr
 
 import requests
+from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
-from . import clouds, outbound
+from . import clouds, gate, once, outbound
+from .db import is_locked
 from .text import nouns, one_line
 
 EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
@@ -87,6 +90,23 @@ class MailNotConfigured(MailError):
     pass
 
 
+class Unconfirmed(MailError):
+    """The email was handed over, or about to be, and nothing says whether it arrived. It's never sent again by
+    itself: the message asks a person to look, and they send it again if it didn't."""
+
+
+NOT_CONFIRMED = (
+    "Not confirmed: {why}, so it may have arrived. It isn't sent again by itself. Check the mailbox's Sent Items or "
+    "ask someone it was for, and send it again if it didn't arrive."
+)
+STOPPED = NOT_CONFIRMED.format(why="Office Sentry stopped while it was sending this email")
+
+
+def not_confirmed(error: str | None) -> bool:
+    """Whether a stored error is ``Unconfirmed``'s, so the email may have arrived."""
+    return bool(error) and error.startswith(NOT_CONFIRMED.partition("{")[0])
+
+
 @dataclass
 class Email:
     to: list[str]
@@ -97,6 +117,8 @@ class Email:
     attachments: list[tuple[str, str, bytes]] = field(default_factory=list)  # (filename, mimetype, data)
     # Images shown in the HTML (the MSP's logo): (content id, mimetype, data), referenced as src="cid:<id>".
     inline: list[tuple[str, str, bytes]] = field(default_factory=list)
+    # Sent even while Office Sentry is locked down (gate.py): its own security and system alerts, and a test.
+    urgent: bool = False
 
     def __post_init__(self) -> None:
         # A header can't hold a line break, and a client named with one before names were kept on one line
@@ -230,8 +252,50 @@ def patient(seconds: float = BACKGROUND_PATIENCE):
         _patience.reset(token)
 
 
-def send(conn, vault, email: Email) -> str:
-    """Send ``email`` with the configured transport. Returns the transport used."""
+@dataclass(frozen=True)
+class _Handover:
+    """What to write down around the moment an email leaves (``once.py``)."""
+
+    conn: object
+    key: str | None
+    tenant_id: int | None
+
+    def begin(self) -> None:
+        try:
+            once.start(self.conn, self.key, self.tenant_id)
+        except sqlite3.OperationalError as exc:
+            if not is_locked(exc):
+                raise
+            raise MailError("The database was busy, so the email wasn't sent") from exc
+
+    def refused(self) -> None:
+        """The other side said no, so it hasn't gone. If this can't be written, the email reads as not confirmed
+        later, which is the safe way round."""
+        try:
+            once.forget(self.conn, self.key)
+        except sqlite3.OperationalError as exc:
+            if not is_locked(exc):
+                raise
+            log.warning("The database was busy, so a refused email will read as not confirmed")
+
+
+def is_patient() -> bool:
+    """Whether this is background work, which may wait."""
+    return _patience.get() > 0
+
+
+def send(conn, vault, email: Email, *, once_key: str | None = None, tenant_id: int | None = None) -> str:
+    """Send ``email`` with the configured transport. Returns the transport used.
+
+    ``once_key`` names an email that mustn't go twice (``once.py``). It's written down just before the email is
+    handed over, so the caller records the outcome and settles the key (``once.done`` or ``once.forget``) in one
+    transaction. Raises ``Unconfirmed`` when an earlier try got that far and was never settled, and when the answer
+    to this one was lost."""
+    if once.state(conn, once_key) == once.STARTED:
+        raise Unconfirmed(STOPPED)
+    handover = _Handover(conn, once_key, tenant_id)
+    if not email.urgent and gate.quiet(conn):
+        raise MailError(gate.why_quiet(conn))
     s = mail_settings(conn)
     if not s.get("msp_name"):  # the sender's name falls back to the company name on the Branding page
         row = conn.execute("SELECT value FROM settings WHERE key = 'brand_name'").fetchone()
@@ -242,10 +306,10 @@ def send(conn, vault, email: Email) -> str:
         raise MailError("No one to send to")
     deadline = PACER.clock() + _patience.get()
     if transport(s) == "graph":
-        _send_graph(s, vault, email, deadline)
+        _send_graph(s, vault, email, deadline, handover)
         return "graph"
     PACER.turn(sender_label(s), deadline)
-    _send_smtp(s, vault, email)
+    _send_smtp(s, vault, email, handover)
     return "smtp"
 
 
@@ -302,7 +366,7 @@ def _checked(cls):
     return type(cls.__name__, (_CheckedAddress, cls), {})
 
 
-def _send_smtp(s: dict, vault, email: Email) -> None:
+def _send_smtp(s: dict, vault, email: Email, handover: _Handover) -> None:
     sender = s["smtp_from"]
     if s.get("msp_name") and "<" not in sender:
         sender = formataddr((s["msp_name"], sender))
@@ -310,6 +374,7 @@ def _send_smtp(s: dict, vault, email: Email) -> None:
     port = int(s.get("smtp_port") or 587)
     security = s.get("smtp_security", "starttls")
     context = ssl.create_default_context()
+    handed = accepted = False
     try:
         if security == "ssl":
             server = _checked(smtplib.SMTP_SSL)(s["smtp_host"], port, context=context, timeout=60)
@@ -326,7 +391,10 @@ def _send_smtp(s: dict, vault, email: Email) -> None:
             if s.get("smtp_user"):
                 password = vault.decrypt(s["smtp_password_enc"]) if s.get("smtp_password_enc") else ""
                 server.login(s["smtp_user"], password)
+            handover.begin()
+            handed = True
             server.send_message(msg, from_addr=parseaddr(sender)[1], to_addrs=[*email.to, *email.bcc])
+            accepted = True
     except outbound.LookupFailed as exc:
         raise MailError(f"Couldn't look up the mail server {s['smtp_host']}") from exc
     except outbound.NotPublic as exc:
@@ -337,9 +405,18 @@ def _send_smtp(s: dict, vault, email: Email) -> None:
     except smtplib.SMTPAuthenticationError as exc:
         raise MailError("The mail server rejected the username or password") from exc
     except smtplib.SMTPRecipientsRefused as exc:
+        handover.refused()
         refused = ", ".join(exc.recipients)
         raise MailError(f"The mail server refused the {nouns(len(exc.recipients), 'recipient')}: {refused}") from exc
     except (smtplib.SMTPException, OSError) as exc:
+        if accepted:
+            log.info("%s took the email, then ended the connection badly: %s", s["smtp_host"], exc)
+            return
+        if handed and not isinstance(exc, smtplib.SMTPResponseException | smtplib.SMTPNotSupportedError):
+            # The connection dropped or timed out between handing it over and the server's answer.
+            raise Unconfirmed(NOT_CONFIRMED.format(why=f"the connection to {s['smtp_host']} was lost")) from exc
+        if handed:
+            handover.refused()
         raise MailError(f"Couldn't send through {s['smtp_host']}: {exc}") from exc
 
 
@@ -432,7 +509,15 @@ def retry_after(resp) -> float:
         return DEFAULT_RETRY_AFTER
 
 
-def _send_graph(s: dict, vault, email: Email, deadline: float) -> None:
+def _never_reached(exc: requests.RequestException) -> bool:
+    """Whether a request failed before Microsoft could have read it: no address, no connection, no TLS."""
+    if isinstance(exc, requests.ConnectTimeout | requests.exceptions.SSLError | requests.exceptions.ProxyError):
+        return True
+    reason = getattr(exc.args[0], "reason", None) if exc.args else None
+    return isinstance(reason, NewConnectionError | ConnectTimeoutError)
+
+
+def _send_graph(s: dict, vault, email: Email, deadline: float, handover: _Handover) -> None:
     payload = graph_payload(email)
     url, sender = send_url(s), s["graph_sender"]
     if PACER.refusing_for(sender) >= BACKGROUND_PATIENCE:
@@ -442,13 +527,20 @@ def _send_graph(s: dict, vault, email: Email, deadline: float) -> None:
     while True:
         PACER.turn(sender, deadline)
         token = _graph_token(s, vault)
+        handover.begin()
         try:
             resp = requests.post(url, json=payload, headers={"Authorization": f"Bearer {token}"}, timeout=60)
         except requests.RequestException as exc:
+            if not _never_reached(exc):
+                raise Unconfirmed(NOT_CONFIRMED.format(why="Microsoft 365 didn't answer")) from exc
+            handover.refused()
             raise MailError(f"Couldn't reach Microsoft 365: {exc}") from exc
         if resp.status_code == 202:
             PACER.accepted(sender)
             return
+        if resp.status_code == 504:  # its own gateway gave up waiting for the service that may have taken it
+            raise Unconfirmed(NOT_CONFIRMED.format(why="Microsoft 365 didn't finish answering"))
+        handover.refused()
         if resp.status_code not in RETRY_STATUSES:
             break
         wait = retry_after(resp)

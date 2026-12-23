@@ -208,7 +208,8 @@ def test_leaver_mailbox_advice(db, two_tenants):
     items = _reclaim(user_profile.build(db, _tenant(db, alpha), "u1"))
     ((found, mailbox),) = [(found, todo) for (area, found), todo in items.items() if area == "Mailbox"]
     assert "Convert it to a shared mailbox" in mailbox and "under 50 GB need no licence" in mailbox
-    assert "5.0 GB" in found and "forwards to ann@gmail.com" in found
+    assert "5.0 GB" in found
+    assert ("Forwarding", "Sends a copy of every email to ann@gmail.com, outside the organisation") in items
     # Ann can open info@: that access should go.
     assert any(area == "Mailbox access" and "info@x.com" in found for area, found in items)
 

@@ -104,23 +104,18 @@ password manager: **Console** on `officesentry-web-1`, then `cat /keys/secrets.j
 The worker has a key file of its own. Save it too: **Console** on `officesentry-worker-1`, then
 `cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 
-Portainer doesn't schedule commands, so make the nightly backup with the Docker host's own scheduler
-(`crontab -e` as a user who can run Docker):
-
-```text
-45 3 * * * docker exec officesentry-web-1 python -m officesentry backup --keep 14
-```
-
-From 2.4.0 the crontab line is optional: the worker makes the same copy by itself every night at 03:30 and
-keeps the last 7 (`OFFICESENTRY_BACKUP_CRON` and `OFFICESENTRY_BACKUP_KEEP`, set as the settings above, change
-when and how many; see [Backups](../../DEPLOY.md#backups)).
+The worker backs up by itself every night at 03:30 and keeps the last 7 (`OFFICESENTRY_BACKUP_CRON` and
+`OFFICESENTRY_BACKUP_KEEP`, set as the settings above, change when and how many; see
+[Backups](../../DEPLOY.md#backups)).
 
 Copies go to the `backups` folder in the data volume (on the host,
 `/var/lib/docker/volumes/officesentry_officesentry-data/_data/backups`). Include that folder in whatever
 backs up the host, or set `OFFICESENTRY_DATA` to a host folder owned by user ID 10001 that's already backed up.
 *Settings → System status* shows when the last backup ran and alerts when it fails or is overdue.
 
-To restore one: **Stop** both containers, then on the Docker host
+An Administrator can restore a copy on *Settings → Backups*, with nothing to run here. <!-- since 2.9.0 -->
+
+To restore one when the portal won't start: **Stop** both containers, then on the Docker host
 
 ```bash
 docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officesentry-keys:/keys \

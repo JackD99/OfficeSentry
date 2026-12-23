@@ -26,6 +26,7 @@ from ..devices import parse_ts
 from ..licences import sku_name
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
+from ..usage_sites import usage_sites
 from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, PageIndex, PageLink, Section
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
@@ -46,7 +47,7 @@ from .object_page import (
     sources_for,
 )
 from .profile.base import HISTORY_LIMIT, Event, Part
-from .sharepoint import site_name, site_names
+from .sharepoint import sharing_word, site_name, site_names
 from .site_page import matches_group, site_key, site_path
 
 KIND = "group"
@@ -645,7 +646,7 @@ def _team_site(m: Group) -> dict | None:
     """The team site of a Microsoft 365 group, matched by the group's address or its site address."""
     if not m.m365 or not m.mail:
         return None
-    return next((s for s in m.snap.objects("sharepoint_usage", "site") or [] if matches_group(s, m.mail)), None)
+    return next((s for s in usage_sites(m.snap) or [] if matches_group(s, m.mail)), None)
 
 
 @part(KIND, 50)
@@ -674,7 +675,8 @@ def files_part(m: Group) -> Part | None:
         ),
         None,
     )
-    result.facts.append(("Site", Link(url, url, page_href=site_path(m.tenant_id, site_key(site)))))
+    if url:
+        result.facts.append(("Site", Link(url, url, page_href=site_path(m.tenant_id, site_key(site)))))
     used = (storage or {}).get("used") if storage else site.get("storageUsed")
     if isinstance(used, int):
         limit = (storage or {}).get("limit")
@@ -696,7 +698,7 @@ def files_part(m: Group) -> Part | None:
         if isinstance(n, int) and n:
             sharing.append(f"{n:,} with {label}")
     result.facts.append(("Sharing links", ", ".join(sharing) if sharing else "None"))
-    result.facts.append(("External sharing", "On" if site.get("externalSharing") else "Off"))
+    result.facts.append(("External sharing", sharing_word(site)))
     if isinstance(site.get("anyoneLinks"), int) and site["anyoneLinks"]:
         result.tone = "warn"
     result.note = "Who can open the site and its files is in the SharePoint reports, linked under In the reports."

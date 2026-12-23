@@ -558,3 +558,10 @@ def test_a_sign_in_log_that_is_down_gives_up_instead_of_holding_the_worker(db, t
     assert "too slow to answer" in error
     filters = {parse_qs(urlsplit(c.request.url).query)["$filter"][0] for c in responses.calls}
     assert len(filters) == 1 + 2  # the week, then two days
+
+
+def test_asking_someone_to_sign_in_again_or_approve_an_app_is_not_a_failure():
+    """A sign-in frequency policy ends sessions every few hours; counted as failures, they made quiet accounts look
+    attacked."""
+    assert {signins.outcome(n) for n in (65001, 70043, 70044)} == {"interrupted"}
+    assert signins.meaning(70044).startswith("Asked to sign in again")

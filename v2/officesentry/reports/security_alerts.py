@@ -57,7 +57,7 @@ def _picked_up(alert: dict) -> bool:
     group="tenant",
     order=15,
     keywords="defender alerts incidents xdr threats malware phishing compromise suspicious activity soc "
-    "security operations endpoint office 365 data loss prevention dlp investigate",
+    "security operations endpoint office 365 data loss prevention dlp insider risk purview investigate",
     uses=("compromise",),
 )
 def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -131,9 +131,12 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
         ],
         intro="Alerts nobody has resolved yet. One that's still new and assigned to nobody hasn't been looked "
         "at. Check what each names: for an account, its recent sign-ins, inbox rules and MFA methods; for a "
-        "device, what Defender found on it. Then resolve it in Defender, saying whether it was a real threat.",
+        "device, what Defender found on it. Then resolve it in Defender, saying whether it was a real threat. "
+        "Data loss and insider risk alerts are about the client's own people and files, so agree with the client who "
+        "looks at those; filter by Source to see them apart.",
         empty="No alerts are open." if parts.get("alerts") == "read" else missing("alerts", "Alerts"),
         optional=("Category", "Assigned to"),
+        filter_columns=("Source",),
     )
     for a in open_alerts:
         flag = d.FLAGS.get(a.get("severity") or "")
@@ -205,6 +208,14 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 Rows(ALERTS, {"Picked up": "No"}),
             ),
         ]
+        for source, foot in (
+            (d.DATA_LOSS, "Something protected was shared or sent"),
+            (d.INSIDER_RISK, "Unusual activity by the client's own people"),
+        ):
+            # Only once there has been one: with none, Microsoft doesn't say whether the client has it set up.
+            if any(d.SOURCES.get(a.get("source") or "") == source for a in alerts):
+                count = sum(d.SOURCES.get(a.get("source") or "") == source for a in open_alerts)
+                out.tiles.append(Tile(source, count, foot, "warn" if count else "ok", Rows(ALERTS, {"Source": source})))
     if parts.get("incidents") == "read":
         out.tiles.append(
             Tile(
@@ -223,7 +234,8 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
     out.footnote = (
         "From Microsoft Defender's alerts and incidents. Which services report to it depends on the tenant's "
         "licences: Defender for Office 365 for email, Defender for Endpoint or Business for computers, Entra ID "
-        "Protection for sign-ins. Office Sentry keeps the accounts and devices an alert names, never the email, "
+        "Protection for sign-ins, and Microsoft Purview for data loss and insider risk. None from one of them can mean "
+        "it isn't set up. Office Sentry keeps the accounts and devices an alert names, never the email, "
         "file or command behind it. Times are UTC."
     )
     for part, what in (("alerts", "alerts"), ("incidents", "incidents")):

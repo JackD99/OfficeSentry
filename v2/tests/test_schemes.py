@@ -1,10 +1,11 @@
 """Evidence packs by scheme: certifications, frameworks and forms judged control by control from Microsoft 365 data."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import store
+from officesentry import checks, store
 from officesentry.reports import evidence_answers, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
@@ -12,6 +13,7 @@ from officesentry.reports import schemes_iasme as iasme
 from officesentry.reports import schemes_iso27001 as iso
 from officesentry.reports import schemes_uk_gdpr as gdpr
 from officesentry.reports.schemes import FAIL, MANUAL, PARTLY, PASS, UNKNOWN
+from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -129,6 +131,37 @@ def test_ce_plus_shares_the_controls_and_predicts_each_test(db, two_tenants):
         assert all(k in r.by_key for k in a.controls)
 
 
+def test_an_earlier_day_is_judged_with_that_days_accepted_risks_and_licences(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    now = datetime.now(UTC)
+    day = now - timedelta(days=60)
+    iso = lambda when: when.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    db.execute("UPDATE runs SET finished_at = ?, started_at = ?", (iso(now - timedelta(days=90)),) * 2)
+    t = store.get_tenant(db, alpha)
+    rule = next(k for k, r in schemes.context(db, t, day, as_of=day).results.items() if r.status == "fail")
+
+    def status(accepted_at, until=None, resolved_at=None):
+        db.execute(
+            "UPDATE findings SET accepted_by = 'jo', accepted_at = ?, accepted_until = ?, resolved_at = ?"
+            " WHERE tenant_id = ? AND rule_key = ?",
+            (iso(accepted_at), until and iso(until), resolved_at and iso(resolved_at), alpha, rule),
+        )
+        return schemes.context(db, t, day, as_of=day).results[rule].status
+
+    assert status(now - timedelta(days=10)) == "fail"  # accepted since: a gap on that day
+    assert status(now - timedelta(days=70)) == "accepted"
+    assert status(now - timedelta(days=70), until=now - timedelta(days=65)) == "fail"  # its review date had passed
+    assert status(now - timedelta(days=70), until=now - timedelta(days=30)) == "accepted"  # and has passed since
+    assert status(now - timedelta(days=70), resolved_at=now - timedelta(days=5)) == "accepted"  # fixed since
+
+    # A licence bought or lost since doesn't change what could be checked then.
+    then = TenantSnapshot(db, t, day).capabilities
+    store.set_capabilities(db, alpha, {k: not v for k, v in then.items()})
+    t = store.get_tenant(db, alpha)
+    assert TenantSnapshot(db, t, day).capabilities == then != TenantSnapshot(db, t).capabilities
+
+
 def test_compare_shows_what_changed_since_an_earlier_day(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha, users=USERS + [gd.INFO_USER])
@@ -243,7 +276,7 @@ def test_new_schemes_judge_what_microsoft_365_shows_and_ask_for_the_rest(db, two
     assert _assess(db, alpha, "uk-gdpr").by_key["d1_breaches"].text.count("72 hours") == 1
     assert _assess(db, alpha, "uk-gdpr").by_key["dpia"].verdict == MANUAL
     cis = _assess(db, alpha, "cis-m365")
-    assert all(c.control.rules for c in cis.controls)  # a benchmark of settings: all judged from the data
+    assert all(c.verdict != MANUAL for c in cis.controls)  # a benchmark of settings: all judged from the data
     e8 = _assess(db, alpha, "essential-eight")
     assert e8.scheme.strict and [c.control.ref for c in e8.controls] == [str(n) for n in range(1, 9)]
 
@@ -281,3 +314,32 @@ def test_hipaa_says_which_safeguards_are_required_and_judges_the_technical_ones(
     assert all(c.verdict in (PASS, FAIL, PARTLY, UNKNOWN) for c in technical)
     assert r.by_key["authentication"].figures  # MFA figures to quote
     assert r.by_key["training"].verdict == MANUAL
+
+
+# -- What wasn't checked ---------------------------------------------------------------------------------------
+
+
+def _ruled(key, status="pass", summary="Fine", absent=""):
+    return checks.RuleResult(key, key.replace("_", " ").capitalize(), "Email", status, summary, "", [], [], absent)
+
+
+def _judge(scheme, *results, strict=False):
+    control = schemes.Control("c", "1", "Title", "What it asks", rules=tuple(r.key for r in results))
+    ctx = schemes.Context({}, None, datetime.now(UTC), {r.key: r for r in results}, {}, None)
+    return schemes.judge(control, replace(schemes.SCHEMES[scheme], strict=strict), ctx)
+
+
+def test_a_control_isnt_met_while_a_check_it_rests_on_couldnt_run():
+    ran = _ruled("mfa_enforced")
+    missing = _ruled("smtp_auth", "unavailable", "Exchange data hasn't been collected yet")
+    partly = _judge("nist-csf", ran, missing)
+    assert partly.verdict == PARTLY and partly.gaps == [
+        "Not checked: smtp auth (Exchange data hasn't been collected yet)."
+    ]
+    assert partly.fix == "Check by hand: smtp auth" and "couldn't check everything" in partly.fix_detail
+    # A certification says pass or fail, so it's Not collected there.
+    assert _judge("cyber-essentials", ran, missing, strict=True).verdict == UNKNOWN
+    # Nothing to check isn't something left unchecked.
+    none = _ruled("smtp_auth", "unavailable", "The tenant has no Exchange Online licence", "kept")
+    assert _judge("nist-csf", ran, none).verdict == PASS
+    assert _judge("cyber-essentials", ran, none, strict=True).verdict == PASS

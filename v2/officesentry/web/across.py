@@ -35,7 +35,7 @@ from . import as_of
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
-from .reporting import report_extras
+from .reporting import left_out_checks, report_extras
 from .reports import exists, hidden_reports, report_capability
 from .saved_views import MAX_VIEWS, saved_note
 from .saved_views import store as store_view
@@ -115,7 +115,7 @@ def _rollup_or_404(key: str):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return rollups.build(g.db, _tenants_for(key), key)
+    return rollups.build(g.db, _tenants_for(key), key, opens=opens_on)
 
 
 def _picker() -> dict:
@@ -154,6 +154,29 @@ def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
     return "reports.security" if target in ("findings", "changes") else report_capability(target)
 
 
+# The monthly review's figures as its description names them (rollups.review_rollup), by their column.
+_REVIEW_WORDS = {
+    "open": "findings",
+    "secure_score.pct": "Secure Score",
+    "mfa.registered_pct": "MFA",
+    "admins.privileged_principals": "admins",
+    "waste": "licence waste",
+}
+
+
+def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
+    """The line under the table's heading: for someone who sees only some of the monthly review's figures (first
+    line has no findings or licences), it names those and not the rest."""
+    if data.key != "review" or len(columns) == len(data.columns):
+        return data.description
+    shown = {c.key for c in columns}
+    words = [word for key, word in _REVIEW_WORDS.items() if key in shown]
+    if not words:
+        return "Every client you look after."
+    named = f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
+    return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
+
+
 def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
     """The Clients page for one rollup: the columns this person opens somewhere, the capability each cell
     needs on its client, and the total row only over columns nobody listed is denied (``tenants``, when
@@ -161,6 +184,7 @@ def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
     already left those clients out)."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
+    data.description = _describe(data, columns)
     total = data.total_row()
     if total is not None and tenants is not None:
         for c in columns:
@@ -205,6 +229,7 @@ def _all_rows(key: str) -> rollups.AllRows:
         key,
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
+        opens=opens_on,
     )
 
 
@@ -567,8 +592,11 @@ def rollup_pdf(key: str):
 # -- Month-over-month changes ----------------------------------------------------------
 
 
+CHANGES_WAIT = 3  # seconds to spend building rows the worker hasn't yet; the rest say they're on their way
+
+
 def _across_changes(days: int):
-    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on)
+    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on, wait=CHANGES_WAIT)
     scored = [
         s.figures["secure_score.pct"].delta
         for s in summaries
@@ -581,6 +609,7 @@ def _across_changes(days: int):
         "fixed": sum(s.fixed for s in summaries),
         "score": round(sum(scored) / len(scored), 1) if scored else None,
         "no_baseline": sum(1 for s in summaries if not s.has_baseline),
+        "pending": sum(1 for s in summaries if s.pending),
     }
     return summaries, totals
 
@@ -617,7 +646,8 @@ def changes_pdf():
 @group_aware
 def changes_download(ext: str):
     days = _days()
-    table = month_changes.across_table(month_changes.across(g.db, scoped_tenants(), days, opens=opens_on), days)
+    summaries = month_changes.across(g.db, scoped_tenants(), days, opens=opens_on, wait=CHANGES_WAIT)
+    table = month_changes.across_table(summaries, days)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.{ext}")
     body = (
         tables.to_csv(table)
@@ -640,7 +670,7 @@ def _tenant_changes(t) -> dict:
     period = as_of.period(g.db, t["id"], request.args.get("from"), request.args.get("to"))
     if period is None:
         days = _days()
-        report = month_changes.build(g.db, t, days)
+        report = month_changes.report_for(g.db, t, days)
         query, slug, title = {"days": days}, f"{days}-days", f"What changed in the last {days} days"
     else:
         days = None
@@ -650,6 +680,7 @@ def _tenant_changes(t) -> dict:
         slug = f"{period.start.isoformat()}-to-{end:%Y-%m-%d}"
         title = f"What changed from {period.start.day} {period.start:%b %Y} to {end.day} {end:%b %Y}"
     report = month_changes.only(report, opens_on(t["id"]))
+    report = month_changes.without_checks(report, left_out_checks(t["id"]))
     unchanged = [r for r in report.reports if not r.count and not r.note]
     return {
         "report": report,
@@ -736,7 +767,7 @@ def data_report_csv(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
     view = defaults.chosen(g.db, key, request.args).view.with_every_table()
-    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of), view)
+    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):

@@ -33,15 +33,15 @@
 
 {% if not rows %}
 <div class="card empty">
-  {% if show_archived %}<h3>No archived clients</h3><p>Archive a client from its Manage page (under Settings) to hide it without deleting its data.</p>
-  {% elif admin %}<h3>No clients yet</h3><p>Set up the app connection once, then add each client.</p>
+  {% if show_archived %}<h2>No archived clients</h2><p>Archive a client from its Manage page (under Settings) to hide it without deleting its data.</p>
+  {% elif admin %}<h2>No clients yet</h2><p>Set up the app connection once, then add each client.</p>
   <a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">{{ icon('plus') }} Add client</a>
-  {% else %}<h3>No clients to show</h3><p>You haven't been given access to any clients yet.</p>{% endif %}
+  {% else %}<h2>No clients to show</h2><p>You haven't been given access to any clients yet.</p>{% endif %}
 </div>
 {% elif show_archived %}
 <div class="card flush">
   <table class="stack-sm">
-    <thead><tr><th>Client</th><th>Archived</th><th>Last collected</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th>Archived</th><th>Last collected</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for h in rows %}{% set t = h.tenant %}
     <tr>

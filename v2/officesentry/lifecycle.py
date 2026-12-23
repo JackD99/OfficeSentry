@@ -24,7 +24,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import events, packing, schedule, tasks
+from . import backup_copies, backup_signing, events, packing, schedule, share_links, tasks
 from .api import assistants
 from .auditlog import addon
 from .backups import database_file
@@ -51,6 +51,29 @@ def queue_first_collection(conn, tenant_id: int, requested_by: str = "Onboarding
         )
     }
     keys = [k for k in core() if k not in done]
+    for key in keys:
+        store.enqueue_run(conn, tenant_id, key, requested_by=requested_by)
+    return len(keys)
+
+
+def queue_mailbox_collection(conn, tenant_id: int, requested_by: str = "Onboarding") -> int:
+    """Queue every data source Exchange refused on its latest run, now that the app has Global Reader, so mailbox
+    reports don't wait for the night. Returns how many."""
+    from . import store
+    from .collectors import for_tenant
+    from .exchange import REFUSED
+
+    refused = [
+        r["collector"]
+        for r in conn.execute(
+            "SELECT r.collector, r.error FROM runs r JOIN (SELECT MAX(id) AS id FROM runs WHERE tenant_id = ?"
+            " GROUP BY collector) latest ON latest.id = r.id WHERE r.status IN ('failed', 'partial') ORDER BY r.id",
+            (tenant_id,),
+        )
+        if REFUSED in (r["error"] or "")
+    ]
+    sources = for_tenant(conn, store.get_tenant(conn, tenant_id))
+    keys = [k for k in refused if k in sources]
     for key in keys:
         store.enqueue_run(conn, tenant_id, key, requested_by=requested_by)
     return len(keys)
@@ -93,6 +116,19 @@ def archive(conn, tenant, user: str) -> None:
         )
         _drop_queued(conn, tenant["id"])
         audit(conn, user, "tenant_archived", tenant["id"], tenant["name"])
+
+
+def cut_off(conn, tenant, user: str) -> int:
+    """Stop everything about a client whose own Microsoft 365, or our app in it, may be compromised: archive it (no
+    collection, emails or client access), sign out the people who only see it and revoke its auditor links. Nothing is
+    deleted. Returns how many browsers were signed out. ``restore`` undoes all but the links."""
+    if not tenant["archived_at"]:
+        archive(conn, tenant, user)
+    share_links.revoke_every(conn, user, tenant_id=tenant["id"])
+    people = [u["id"] for u in client_only_users(conn, tenant["id"])]
+    ended = conn.execute(f"DELETE FROM sessions WHERE user_id IN ({','.join('?' * len(people))})", people).rowcount
+    audit(conn, user, "tenant_cut_off", tenant["id"], tenant["name"])
+    return ended
 
 
 def restore(conn, tenant, user: str) -> None:
@@ -307,13 +343,14 @@ def request_erase(conn, user: str | None = None) -> None:
     tasks.enqueue(conn, ERASE_TASK, key=ERASE_TASK, user=user)
 
 
-def erase(conn, progress=lambda _text: None) -> str:
-    """Remove what deleted tenants left on disk. Returns a note for the activity log ("" when there's nothing
-    to say); raises EraseError, with words for people, when deleted data may still be readable."""
+def erase(conn, progress=lambda _text: None, keep=lambda: ()) -> str:
+    """Remove what deleted tenants left on disk, but not what ``keep`` says a restore's undo still needs.
+    Returns a note for the activity log ("" when there's nothing to say); raises EraseError, with words for
+    people, when deleted data may still be readable."""
     progress("Removing the activity history of deleted clients")
     try:
-        rows = events.sweep(conn)
-    except (OSError, sqlite3.Error) as exc:
+        rows = events.sweep(conn, keep())
+    except (OSError, sqlite3.Error, backup_signing.SigningKeyError) as exc:
         raise EraseError(f"the activity history couldn't be cleaned: {exc}") from exc
     notes = [f"{plural(rows, 'activity history row')} removed"] if rows else []
     db_file = database_file(conn)
@@ -353,7 +390,7 @@ def _erase_task(ctx: tasks.TaskContext) -> dict:
         tried = int(state.get("deletes") or 0)
         _save_state(ctx.conn, {**state, "attempted": utcnow(), "tried": tried})
     try:
-        note = erase(ctx.conn, ctx.progress)
+        note = erase(ctx.conn, ctx.progress, lambda: backup_copies.kept_history(ctx.conn, ctx.cfg))
     except EraseError as exc:
         problem = str(exc)[0].upper() + str(exc)[1:]
         with transaction(ctx.conn):

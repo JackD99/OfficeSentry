@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf, confirm_identity, tenant_header with context %}
+{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
 {% from "_tenant_health.html" import check_list, checklist, check_button, status_pill with context %}
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
@@ -109,13 +109,12 @@
 
     {% if assistants %}
     <section class="card" id="assistants">
-      <div class="card-head"><h2>AI assistants</h2>{% if can_open('api_pages.settings') %}<a class="small" href="{{ url_for('api_pages.settings') }}">All clients</a>{% endif %}</div>
+      <div class="card-head"><h2>AI assistants</h2>{% if can_open('assistant_pages.settings') %}<a class="small" href="{{ url_for('assistant_pages.settings') }}#clients">All clients</a>{% endif %}</div>
       <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
         {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
         {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>
       {% if can_open('api_pages.settings') %}
       <form method="post" action="{{ url_for('api_pages.set_client', tenant_id=tenant.id) }}">{{ csrf() }}
-        {% if not assistants.reads %}{{ confirm_identity() }}{% endif %}
         <button name="choice" value="{{ 'left_out' if assistants.reads else 'allowed' }}">{{ 'Leave out of AI assistants' if assistants.reads else 'Let AI assistants read it' }}</button>
       </form>
       {% endif %}
@@ -137,10 +136,13 @@
       {% endif %}
     </section>
 
-    <section class="card danger-zone">
-      <h2>Archive or offboard</h2>
+    <section class="card danger-zone" id="cut-off">
+      <h2>Cut off, archive or offboard</h2>
+      <p class="small muted">If {{ tenant.name }} or our app in its Microsoft 365 may be compromised, cut it off: collection, emails and its people's access stop, and you get the steps for its administrator. Nothing is deleted.</p>
+      {% if tenant.archived_at %}<a class="btn" href="{{ url_for('tenant_admin.cut_off_steps', tenant_id=tenant.id) }}">Steps for its administrator</a>
+      {% else %}<form method="post" action="{{ url_for('tenant_admin.cut_off', tenant_id=tenant.id) }}" class="inline" data-confirm="Cut {{ tenant.name }} off? Collection, emails and its people's access stop now. You can undo it." data-danger>{{ csrf() }}<button class="danger">Cut off now</button></form>{% endif %}
       {% if not tenant.archived_at %}
-      <p class="small muted">Archive a client you've stopped working with but may come back: it's hidden from lists, dashboards and its client users, and can be restored with its data.</p>
+      <p class="small muted manage-gap">Archive a client you've stopped working with but may come back: it's hidden from lists, dashboards and its client users, and can be restored with its data.</p>
       <form method="post" action="{{ url_for('tenant_admin.archive', tenant_id=tenant.id) }}" class="inline" data-confirm="Archive {{ tenant.name }}? It's hidden from lists and its client users until restored. Nothing is deleted.">{{ csrf() }}<button>Archive</button></form>
       {% endif %}
       <p class="small muted manage-gap">Offboarding deletes the client and everything Office Sentry stored for it, after a final export.</p>
@@ -150,4 +152,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}{% if check and check.pending %}{{ progress_script() }}{% endif %}{% endblock %}
+{% block scripts %}{% if (check and check.pending) or (health.collecting and not health.onboarded) %}{{ progress_script() }}{% endif %}{% endblock %}

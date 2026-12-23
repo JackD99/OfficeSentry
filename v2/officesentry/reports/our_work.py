@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 
 from ..checks import RULES, SEVERITY_RANK
+from ..findings import IS_FIXED
 from .month_changes import FIGURE_REPORTS
 from .tables import Table
 from .timeline import ISO, SEVERE, _add_months
@@ -219,7 +220,7 @@ def build(
         marks = ",".join("?" * len(ids))
         for r in conn.execute(
             f"SELECT tenant_id, rule_key, severity, resolved_at, handed_to FROM findings WHERE tenant_id IN ({marks})"
-            " AND resolved_at >= ? AND resolved_at < ?",
+            f" AND resolved_at >= ? AND resolved_at < ? AND {IS_FIXED}",
             (*ids, lo, hi),
         ):
             severe = r["severity"] in SEVERE

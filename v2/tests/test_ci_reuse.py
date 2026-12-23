@@ -238,7 +238,6 @@ def _bash(script, tmp_path, **env):
         env=env,
         capture_output=True,
         text=True,
-        encoding="utf-8",
     )
 
 
@@ -258,7 +257,6 @@ def push(tmp_path):
             check=True,
             capture_output=True,
             text=True,
-            encoding="utf-8",
         ).stdout.strip()
 
     def decide(change, answer="1"):

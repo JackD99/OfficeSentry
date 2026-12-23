@@ -72,7 +72,7 @@ def person_xlsx(tenant_id: int, user_id: str):
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>/leaver.pdf")
 @needs("reports.people", "export")
 def leaver_pdf(tenant_id: int, user_id: str):
-    """The 'Before you close this account' checklist on one page, for the client to sign off."""
+    """The 'Before you close this account' checklist as a PDF, for the client to sign off."""
     t = tenant_or_404(tenant_id)
     sheet = profiles.leaver_sheet(g.db, t, user_id)
     if sheet is None:
