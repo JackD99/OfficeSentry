@@ -1,4 +1,4 @@
-{#- The leaver checklist (user_profile.leaver_sheet) on one page, for the client to sign off. -#}
+{#- The leaver checklist (user_profile.leaver_sheet), for the client to sign off. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
 {% set compact_cover = true %}
@@ -34,7 +34,7 @@
   {% else %}
   <p class="empty-note">Nothing is left on this account in the data collected.</p>
   {% endif %}
-  {% if r.missing %}<p class="section-intro">Not checked because they haven't been collected: {{ r.missing|join(', ') }}.</p>{% endif %}
+  {% if r.missing %}<p class="section-intro">Not checked, because the data hasn't been collected or couldn't be read: {{ r.missing|join(', ') }}.</p>{% endif %}
 </section>
 
 <section class="signoff keep">

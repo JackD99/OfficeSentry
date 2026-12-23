@@ -5,9 +5,9 @@
 {{ tenant_header(tenant, 'mailboxes') }}
 
 {% if not collected %}
-<div class="card empty"><h3>No mailboxes yet</h3><p>Mailboxes show here once Mailboxes has been collected for this client.</p></div>
+<div class="card empty"><h2>No mailboxes yet</h2><p>Mailboxes show here once Mailboxes has been collected for this client.</p></div>
 {% elif not rows %}
-<div class="card empty"><h3>No mailboxes</h3><p>This client has no Exchange Online mailboxes, or none were returned on the last collection.</p></div>
+<div class="card empty"><h2>No mailboxes</h2><p>This client has no Exchange Online mailboxes, or none were returned on the last collection.</p></div>
 {% else %}
 <div class="tiles">
   {% for h in tiles %}

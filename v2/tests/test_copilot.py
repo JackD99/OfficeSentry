@@ -247,6 +247,8 @@ def test_without_copilot_the_report_still_says_who_could_use_it(db, two_tenants)
     assert tiles["Copilot licences"].value == 0
     assert tiles["Copilot licences"].foot == "Nobody here has Microsoft 365 Copilot"
     assert tiles["Using Copilot"].value == "No one licensed"
+    unused = next(s for s in report.sections if s.title.startswith("Unused"))
+    assert unused.empty == "Nobody here has Microsoft 365 Copilot." and tiles["Unused licences"].tone is None
     assert "Copilot licences" not in [s.title for s in report.sections]
     nxt, _ = _rows(report, "Who could use Copilot next")
     assert list(nxt)[0] == "erin@x.com" and "free@x.com" not in nxt and "bob@x.com" not in nxt

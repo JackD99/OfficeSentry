@@ -1,24 +1,48 @@
-"""Before you close this account: what to reclaim, and the leaver sheet."""
+"""Before you close this account: what to reclaim, and the leaver sheet.
+
+``reclaim`` works out what is still attached to one account. The person's page and the sign-off sheet show it for
+one leaver, and the Leavers report (``reports/leavers.py``) for everyone who has left, with one ``Stored`` shared
+between them so the client's data is only indexed once.
+"""
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cached_property
 
-from ... import devices
-from ...licences import assignments
-from ...mailflow import mailbox_forwarding
+from ... import devices, usage
+from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
+from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
 from ...text import plural as _plural
-from ..data_reports import Section, _type
-from ..identity_reports import Money
-from ..mail_reports import _Directory, _grants, _size
-from .base import Part, Person, _currency, part
-from .licences import _licences
+from ..data_reports import Section, _type, everything
+from ..distribution_lists import _Owners
+from ..identity_reports import Money, _roles
+from ..mail_reports import _Directory, _grants, _no_exchange, _size
+from ..mobile_devices import ACTIVE_DAYS, _device
+from .base import Part, Person, _currency, _day, part
+from .licences import _held, _skus
 from .onedrive import _size_text
 from .page import find_user
 
-SHARED_MAILBOX_FREE_BYTES = 50 * 1024**3  # shared mailboxes need no licence up to 50 GB
+# What ``reclaim`` reads.
+LEAVER_COLLECTORS = (
+    "users",
+    "mailboxes",
+    "mailbox_usage",
+    "inbox_rules",
+    "mobile_devices",
+    "sharepoint_usage",
+    "shared_files",
+    "devices",
+    "groups",
+    "distribution_lists",
+    "admin_roles",
+)
+NAMED = 3  # shared files and lists named in one line before "and N more"
 
 
 @dataclass
@@ -27,6 +51,10 @@ class ReclaimItem:
     found: str  # what's still there
     todo: str  # what to do about it, in plain English
     severity: str | None = None
+    # Whether it's something nobody has dealt with yet. False for what a leaver's account may well keep (its
+    # mailbox, its files, a colleague's access to the mailbox): worth knowing, not left undone.
+    open: bool = True
+    cost: float | None = 0.0  # a licence's price a month, None when it has none yet
 
 
 @dataclass
@@ -37,45 +65,377 @@ class Reclaim:
     monthly: float = 0.0  # licence cost a month, where priced
     currency: str = "GBP"
     unpriced: int = 0  # licences with no price yet
-    missing: list[str] = field(default_factory=list)  # areas not collected, so not checked
+    missing: list[str] = field(default_factory=list)  # areas not collected or not readable, so not checked
+
+    @property
+    def costs(self) -> list[float | None]:
+        """What each licence that can come back costs a month (None: not priced yet)."""
+        return [i.cost for i in self.left_open if i.area == "Licence"]
+
+    @property
+    def left_open(self) -> list[ReclaimItem]:
+        return [i for i in self.items if i.open]
 
 
-def reclaim(p: Person) -> Reclaim:
-    """Licences, mailbox, OneDrive, devices, groups, mailbox access and admin roles still tied to the account."""
-    out = Reclaim(currency=_currency(p.snap))
+class Stored:
+    """A client's stored data, indexed by whose it is. Each part is read when it's first asked for."""
+
+    def __init__(self, snap: TenantSnapshot):
+        self.snap = snap
+
+    def _by_owner(self, rows, field_: str) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = defaultdict(list)
+        for r in rows or []:
+            if isinstance(r, dict) and isinstance(r.get(field_), str) and r[field_]:
+                out[r[field_].lower()].append(r)
+        return out
+
+    @cached_property
+    def no_exchange(self) -> bool:
+        return _no_exchange(self.snap)
+
+    @cached_property
+    def skus(self) -> dict[str, dict]:
+        return _skus(self.snap)
+
+    @cached_property
+    def prices(self):
+        return load_prices(self.snap.conn, self.snap.tenant)
+
+    @cached_property
+    def currency(self) -> str:
+        return _currency(self.snap)
+
+    @cached_property
+    def shared_licences(self) -> set[str]:
+        """Accounts whose shared mailbox needs the licence it has."""
+        return shared_needing_licence(self.snap)
+
+    @cached_property
+    def group_names(self) -> dict[str, str]:
+        return {g["_id"]: g.get("displayName") for g in self.snap.objects("groups", "group") or []}
+
+    @cached_property
+    def boxes(self) -> list[dict] | None:
+        return self.snap.objects("mailboxes", "mailbox")
+
+    @cached_property
+    def directory(self) -> _Directory:
+        return _Directory(self.boxes or [], self.snap.objects("users", "user") or [])
+
+    def mailbox(self, p: Person) -> dict | None:
+        found = (self.directory.mailbox(k) for k in (p.id, *sorted(p.keys)))
+        return next((box for box in found if box), None)
+
+    @cached_property
+    def sizes(self) -> dict[str, dict]:
+        return {s.get("mailboxId"): s for s in self.snap.objects("mailbox_usage", "mailbox_size") or []}
+
+    @cached_property
+    def used(self) -> dict[str, dict]:
+        return usage.people(self.snap)
+
+    @cached_property
+    def usage_days(self) -> int:
+        return (usage.status(self.snap) or {}).get("days") or usage.ACTIVE_DAYS
+
+    @cached_property
+    def domains(self) -> set[str]:
+        return tenant_domains(self.snap) or set()
+
+    @cached_property
+    def _access(self) -> tuple[dict, dict]:
+        """Who can open each mailbox (by its id), and the mailboxes each person can open (by account id, else by
+        the name Exchange gave)."""
+        into, held = defaultdict(set), defaultdict(set)
+        for box, box_label, who, user, _right in _grants(self.snap, self.directory) if self.boxes else []:
+            box_id = box["_id"] if box is not None else None
+            if box_id is not None:
+                into[box_id].add(who)
+            held[user["_id"] if user else who.lower()].add((box_id, box_label))
+        return into, held
+
+    def who_opens(self, box: dict) -> list[str]:
+        return sorted(self._access[0].get(box["_id"], ()), key=str.lower)
+
+    def opens(self, p: Person, box: dict | None) -> list[str]:
+        """The mailboxes a person can open or send from, their own left out."""
+        own = box["_id"] if box is not None else None
+        found = {(box_id, label) for key in (p.id, *p.keys) for box_id, label in self._access[1].get(key, ()) if label}
+        return sorted({label for box_id, label in found if box_id is None or box_id != own}, key=str.lower)
+
+    @cached_property
+    def rules(self) -> dict[str, list[dict]] | None:
+        rows = self.snap.objects("inbox_rules", "inbox_rule")
+        return None if rows is None else self._by_owner(rows, "mailbox")
+
+    @cached_property
+    def phones(self) -> dict[str, list[dict]] | None:
+        rows = self.snap.objects("mobile_devices", "mobile_device")
+        return None if rows is None else self._by_owner(rows, "mailboxId")
+
+    @cached_property
+    def drives(self) -> dict[str, list[dict]] | None:
+        """OneDrives by their owner's sign-in name, or None when they weren't read or Microsoft hides the names."""
+        rows = self.snap.objects("sharepoint_usage", "onedrive")
+        if rows is None or ((self.snap.objects("sharepoint_usage", "usage_status") or [{}])[0] or {}).get("concealed"):
+            return None
+        return self._by_owner([r for r in rows if not r.get("deleted")], "ownerPrincipalName")
+
+    @cached_property
+    def shared(self) -> dict[str, list[dict]] | None:
+        """What each OneDrive shares with anyone or outside, by its owner. None when files weren't read."""
+        status = (self.snap.objects("shared_files", "scan_status") or [None])[0]
+        if not status or not (status.get("available") or status.get("reason") == "no_sharepoint"):
+            return None
+        rows = self.snap.objects("shared_files", "shared_item") or []
+        return self._by_owner(
+            [r for r in rows if r.get("personal") and r.get("exposure") in ("anyone", "external")], "owner"
+        )
+
+    @cached_property
+    def computers(self) -> dict[str, list[dict]] | None:
+        """Devices in Intune by their user. None when they weren't read; empty where there's no Intune."""
+        rows = devices.objects(self.snap, "managed_device")
+        status = (devices.objects(self.snap, "intune_status") or [{}])[0]
+        if rows is None or (status.get("available") is False and self.snap.capabilities.get("intune") is not False):
+            return None
+        return self._by_owner(rows, "userPrincipalName")
+
+    @cached_property
+    def owned(self) -> dict[str, list[dict]] | None:
+        """Groups whose owners were read, by each owner's sign-in name."""
+        rows = self.snap.objects("groups", "group")
+        if rows is None:
+            return None
+        out: dict[str, list[dict]] = defaultdict(list)
+        for g in sorted(rows, key=lambda g: (g.get("displayName") or "").lower()):
+            if g.get("examined"):
+                for name in {o["upn"].lower() for o in g.get("owners") or [] if isinstance(o.get("upn"), str)}:
+                    out[name].append(g)
+        return out
+
+    @cached_property
+    def lists(self) -> dict[str, list[str]] | None:
+        """Distribution lists only people who can't sign in own, by each owner's account id."""
+        rows = self.snap.objects("distribution_lists", "distribution_list")
+        if rows is None:
+            return None
+        owners, out = _Owners(self.snap), defaultdict(list)
+        for g in rows:
+            found = [owners.resolve(o)[1] for o in g.get("ManagedBy") or [] if isinstance(o, str) and o]
+            if found and all(u is not None and u.get("accountEnabled") is False for u in found):
+                for uid in {u["_id"] for u in found}:
+                    out[uid].append(g.get("DisplayName") or g.get("Name") or "Unnamed list")
+        return out
+
+    @cached_property
+    def assignments(self) -> dict[str, set[str]] | None:
+        """Admin role names by the account that holds them."""
+        rows = self.snap.objects("admin_roles", "role_assignment")
+        if rows is None:
+            return None
+        out: dict[str, set[str]] = defaultdict(set)
+        for r in rows:
+            if r.get("principalId"):
+                name = r.get("roleName") or "Unknown role"
+                out[r["principalId"]].add(name if r.get("assignment") == "active" else f"{name} (eligible)")
+        return out
+
+    @cached_property
+    def roles(self) -> dict[str, dict]:
+        return _roles(self.snap) or {}
+
+    def missing(self, may: Callable[[str], bool] = everything) -> list[str]:
+        """The parts that weren't collected or couldn't be read, so nobody's was checked: never those the client has
+        no licence for (there's nothing there to leave open), nor those ``may`` leaves out."""
+        exchange = {
+            "mailboxes": self.boxes is None and ("mailbox-size", "mailboxes", "mailbox-permissions"),
+            "inbox rules": self.rules is None and ("inbox-rules",),
+            "phones and tablets": self.phones is None and ("mobile-devices",),
+            "distribution lists": self.lists is None and ("distribution-lists",),
+        }
+        rest = {
+            "OneDrive": self.drives is None and ("onedrive",),
+            "shared files": self.shared is None and ("shared-files",),
+            "devices": self.computers is None and ("devices",),
+            "groups": self.owned is None and ("groups",),
+            "admin roles": self.assignments is None and ("admins",),
+        }
+        return [
+            name
+            for name, keys in ((rest if self.no_exchange else exchange | rest).items())
+            if keys and any(may(k) for k in keys)
+        ]
+
+
+def _some(names: list[str]) -> str:
+    rest = len(names) - NAMED
+    return ", ".join(names[:NAMED]) + (f" and {rest} more" if rest > 0 else "")
+
+
+def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] = everything) -> Reclaim:
+    """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access and admin roles
+    still tied to the account. ``may`` says whether what a report shows can be used, for a reader who can't open
+    every report this repeats."""
+    stored = stored or Stored(p.snap)
+    out = Reclaim(currency=stored.currency, missing=stored.missing(may))
     add = out.items.append
 
-    held, _ = _licences(p)
+    held = _held(p.user, stored.skus, stored.prices) if may("licences") else []
+    if held:
+        _reclaim_licences(p, stored, held, out)
+    box = stored.mailbox(p)
+    if box is not None:
+        if may("mailbox-size"):
+            _reclaim_mailbox(stored, p, box, held, add, may)
+        if may("mailboxes") and (target := mailbox_forwarding(box)):
+            outside = is_external(target, stored.domains)
+            copies = bool(box.get("DeliverToMailboxAndForward"))
+            add(
+                ReclaimItem(
+                    "Forwarding",
+                    f"{'Sends a copy of every email' if copies else 'Sends every email'} to {target}"
+                    + (", outside the organisation" if outside else ""),
+                    "Turn forwarding off, unless you've agreed that this address should keep getting the mail.",
+                    "high" if outside else "low",
+                )
+            )
+    if may("inbox-rules"):
+        for rule in [r for k in sorted(p.keys) for r in (stored.rules or {}).get(k, ())]:
+            risk = inbox_rule_risk(rule, stored.domains)
+            if risk.external and rule.get("isEnabled", True):
+                add(
+                    ReclaimItem(
+                        "Forwarding",
+                        f"The inbox rule {rule.get('displayName') or 'with no name'} forwards mail to "
+                        f"{_some(sorted(risk.external))}, outside the organisation",
+                        "Turn the rule off. Inbox rules keep running after sign-in is blocked.",
+                        "high",
+                    )
+                )
+    if may("mailbox-permissions"):
+        _reclaim_access(stored, p, box, add)
+    if may("mobile-devices"):
+        for d in (stored.phones or {}).get(p.id.lower(), ()):
+            last = devices.parse_ts(d.get("LastSuccessSync"))
+            days = (p.now - last).days if last else None
+            add(
+                ReclaimItem(
+                    "Phone",
+                    f"{_device(d)}, " + (f"last synced {_day(last)}" if last else "with no record of a sync"),
+                    "Remove company data from it if it's lost or their own, then remove it from the mailbox in the "
+                    "Exchange admin centre.",
+                    "high" if days is not None and days < ACTIVE_DAYS else "medium",
+                )
+            )
+
+    drive = next((d for k in sorted(p.keys) for d in (stored.drives or {}).get(k, ())), None)
+    if may("onedrive") and drive and (drive.get("storageUsed") or drive.get("files")):
+        add(
+            ReclaimItem(
+                "OneDrive",
+                f"{_size_text(drive.get('storageUsed') or 0)} in {_plural(drive.get('files') or 0, 'file')}",
+                "Give their manager access or move what's needed elsewhere. Microsoft deletes the OneDrive "
+                "some time after the account is deleted (30 days unless the tenant has changed it).",
+                "medium",
+                open=False,
+            )
+        )
+    if may("shared-files"):
+        _reclaim_shared(stored, p, add)
+
+    if may("devices"):
+        for dev in sorted(
+            (d for k in sorted(p.keys) for d in (stored.computers or {}).get(k, ())),
+            key=lambda x: (x.get("deviceName") or "").lower(),
+        ):
+            add(
+                ReclaimItem(
+                    "Device",
+                    f"{dev.get('deviceName') or 'A device'}, {devices.os_label(dev)}",
+                    "Collect it, then wipe or retire it in Intune."
+                    if devices.is_computer(dev)
+                    else "Collect it if it's a company device, or retire it in Intune to remove company data.",
+                    "medium",
+                )
+            )
+
+    if may("groups"):
+        found = {g["_id"]: g for k in sorted(p.keys) for g in (stored.owned or {}).get(k, ())}
+        for g in found.values():
+            if (g.get("enabledOwnerCount") or 0) - (1 if p.enabled else 0) > 0:
+                continue
+            kind = "team" if g.get("isTeam") else "group"
+            add(
+                ReclaimItem(
+                    "Group owner",
+                    f"Only owner of {g.get('displayName') or 'a group'} ({kind})",
+                    f"Make someone else an owner, or nobody will be able to manage the {kind}.",
+                    "medium",
+                )
+            )
+    if may("distribution-lists") and (names := sorted((stored.lists or {}).get(p.id, ()), key=str.lower)):
+        add(
+            ReclaimItem(
+                "List owner",
+                f"Nobody else who can sign in owns {_plural(len(names), 'distribution list')}: {_some(names)}",
+                f"Give {'the list' if len(names) == 1 else 'each list'} an owner who still works here.",
+                "medium",
+            )
+        )
+
+    if may("admins"):
+        for name in sorted((stored.assignments or {}).get(p.id, ())):
+            add(
+                ReclaimItem(
+                    "Admin role",
+                    name,
+                    "Remove the role. Admin roles left on an unused account are a common way in for attackers.",
+                    "high",
+                )
+            )
+    return out
+
+
+def _reclaim_licences(p: Person, stored: Stored, held, out: Reclaim) -> None:
     paths = assignments(p.user) or {}
-    groups = {g["_id"]: g.get("displayName") for g in p.snap.objects("groups", "group") or []}
+    needed = p.id in stored.shared_licences
     for sid, name, price in held:
         a = paths.get(sid)
-        via = [groups.get(g) or "a group" for g in a.groups] if a else []
+        via = [stored.group_names.get(g) or "a group" for g in a.groups] if a else []
         if price is None:
             out.unpriced += 1
         else:
             out.monthly += price
         cost = "free" if price == 0.0 else ("not priced" if price is None else f"{Money(price, out.currency)} a month")
-        todo = "Remove the licence once the mailbox and files below are dealt with."
-        if via:
+        if needed:
+            todo = (
+                "Keep it while the shared mailbox needs one: it's over 50 GB, has an archive or is on litigation hold."
+            )
+        else:
+            todo = "Remove the licence once the mailbox and files below are dealt with."
+        if via and not needed:
             todo += (
                 f" It comes from {', '.join(via)}, so take them out of "
                 f"{'that group' if len(via) == 1 else 'those groups'}"
                 + (" and remove the direct assignment too." if a and a.direct else ".")
             )
-        add(ReclaimItem("Licence", f"{name} ({cost})", todo, None if price == 0.0 else "medium"))
+        free = price == 0.0
+        out.items.append(
+            ReclaimItem(
+                "Licence",
+                f"{name} ({cost})",
+                todo,
+                None if free or needed else "medium",
+                open=not free and not needed,
+                cost=price,
+            )
+        )
 
-    boxes = p.snap.objects("mailboxes", "mailbox")
-    if boxes is None:
-        out.missing.append("mailboxes")
-    d = _Directory(boxes or [], p.snap.objects("users", "user") or [])
-    box = d.mailbox(p.id) or next((d.mailbox(k) for k in p.keys if d.mailbox(k)), None)
-    if box is not None:
-        _reclaim_mailbox(p, box, held, add)
-    grants = _grants(p.snap, d) if boxes else []
-    into = sorted(
-        {g[2] for g in grants if box is not None and g[0] is not None and g[0]["_id"] == box["_id"]}, key=str.lower
-    )
+
+def _reclaim_access(stored: Stored, p: Person, box: dict | None, add) -> None:
+    into = stored.who_opens(box) if box is not None else []
     if into:
         add(
             ReclaimItem(
@@ -83,17 +443,10 @@ def reclaim(p: Person) -> Reclaim:
                 f"{_plural(len(into), 'person', 'people')} can open or send from this mailbox: {', '.join(into)}",
                 "Keep access for whoever takes over the mail and remove it for everyone else.",
                 "low",
+                open=False,
             )
         )
-    out_of = sorted(
-        {
-            g[1]
-            for g in grants
-            if ((g[3] or {}).get("_id") == p.id or (g[3] is None and p.named(g[2])))
-            and not (box is not None and g[0] is not None and g[0]["_id"] == box["_id"])
-        },
-        key=str.lower,
-    )
+    out_of = stored.opens(p, box)
     if out_of:
         add(
             ReclaimItem(
@@ -104,103 +457,46 @@ def reclaim(p: Person) -> Reclaim:
             )
         )
 
-    drives = p.snap.objects("sharepoint_usage", "onedrive")
-    if drives is None:
-        out.missing.append("OneDrive")
-    drive = next((r for r in drives or [] if not r.get("deleted") and p.named(r.get("ownerPrincipalName"))), None)
-    if drive and (drive.get("storageUsed") or drive.get("files")):
-        add(
-            ReclaimItem(
-                "OneDrive",
-                f"{_size_text(drive.get('storageUsed') or 0)} in {_plural(drive.get('files') or 0, 'file')}",
-                "Give their manager access or move what's needed elsewhere. Microsoft deletes the OneDrive "
-                "some time after the account is deleted (30 days unless the tenant has changed it).",
-                "medium",
-            )
-        )
 
-    managed = devices.objects(p.snap, "managed_device")
-    if managed is None:
-        out.missing.append("devices")
-    for dev in sorted(
-        (x for x in managed or [] if p.named(x.get("userPrincipalName"))),
-        key=lambda x: (x.get("deviceName") or "").lower(),
+def _reclaim_shared(stored: Stored, p: Person, add) -> None:
+    # A OneDrive's owner is an address, or only a name where that's all Microsoft gave.
+    names = p.keys | ({p.user["displayName"].lower()} if p.user.get("displayName") else set())
+    mine = {s["_id"]: s for k in sorted(names) for s in (stored.shared or {}).get(k, ())}.values()
+    for exposure, words, severity in (
+        ("anyone", "with anyone who has the link", "high"),
+        ("external", "with people outside", "medium"),
     ):
-        add(
-            ReclaimItem(
-                "Device",
-                f"{dev.get('deviceName') or 'A device'} ({devices.os_label(dev)})",
-                "Collect it, then wipe or retire it in Intune."
-                if devices.is_computer(dev)
-                else "Collect it if it's a company device, or retire it in Intune to remove company data.",
-                "medium",
-            )
-        )
-
-    if p.snap.objects("groups", "group") is None:
-        out.missing.append("groups")
-    for g in sorted(p.snap.objects("groups", "group") or [], key=lambda g: (g.get("displayName") or "").lower()):
-        if not g.get("examined") or not any(p.named(o.get("upn")) for o in g.get("owners") or []):
-            continue
-        others = (g.get("enabledOwnerCount") or 0) - (1 if p.enabled else 0)
-        if others <= 0:
-            kind = "team" if g.get("isTeam") else "group"
+        found = sorted(s.get("name") or s.get("path") or "?" for s in mine if s.get("exposure") == exposure)
+        if found:
             add(
                 ReclaimItem(
-                    "Group owner",
-                    f"Only owner of {g.get('displayName') or 'a group'} ({kind})",
-                    f"Make someone else an owner, or nobody will be able to manage the {kind}.",
-                    "medium",
+                    "Shared files",
+                    f"{_plural(len(found), 'item')} in their OneDrive shared {words}: {_some(found)}",
+                    "Move what's still needed to a colleague or a team, then stop sharing the rest. The links work "
+                    "until the OneDrive is deleted.",
+                    severity,
                 )
             )
 
-    roles = p.snap.objects("admin_roles", "role_assignment")
-    if roles is None:
-        out.missing.append("admin roles")
-    names = sorted(
-        {
-            (r.get("roleName") or "Unknown role") + ("" if r.get("assignment") == "active" else " (eligible)")
-            for r in roles or []
-            if r.get("principalId") == p.id
-        }
-    )
-    for name in names:
-        add(
-            ReclaimItem(
-                "Admin role",
-                name,
-                "Remove the role. Admin roles left on an unused account are a common way in for attackers.",
-                "high",
-            )
-        )
-    return out
 
-
-def _reclaim_mailbox(p: Person, box: dict, held, add) -> None:
+def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Callable[[str], bool]) -> None:
     kind = box.get("RecipientTypeDetails") or ""
-    sizes = {s.get("mailboxId"): s for s in p.snap.objects("mailbox_usage", "mailbox_size") or []}
-    total = (sizes.get(box["_id"]) or {}).get("totalBytes")
+    total = (stored.sizes.get(box["_id"]) or {}).get("totalBytes")
     found = [f"{_type(kind)} mailbox {box.get('PrimarySmtpAddress') or ''}".strip()]
     if total is not None:
         found.append(_size(total))
-    from ... import usage
-
-    row = usage.person(p.snap, p.upn) if p.upn else None
+    row = stored.used.get(p.upn.lower()) if p.upn and may("usage") else None
     received = ((row or {}).get("email") or {}).get("received")
     if received:
-        days = (usage.status(p.snap) or {}).get("days") or usage.ACTIVE_DAYS
-        found.append(f"still receiving mail ({received:,} in the last {days} days)")
+        found.append(f"still receiving mail ({received:,} in the last {stored.usage_days} days)")
     elif received == 0:
         found.append("no mail received recently")
-    target = mailbox_forwarding(box)
-    if target:
-        found.append(f"forwards to {target}")
-    hold = bool(box.get("LitigationHoldEnabled"))
+    hold = bool(box.get("LitigationHoldEnabled")) and may("mailbox-holds")
     if kind == "SharedMailbox":
         todo = "Already a shared mailbox."
-        if total is not None and total >= SHARED_MAILBOX_FREE_BYTES:
+        if total is not None and total >= SHARED_FREE_BYTES:
             todo += " Over 50 GB it still needs a licence, or move older mail to an archive."
-    elif total is not None and total >= SHARED_MAILBOX_FREE_BYTES:
+    elif total is not None and total >= SHARED_FREE_BYTES:
         todo = (
             f"At {_size(total)} it's over the 50 GB a shared mailbox can hold without a licence: it needs a "
             "licence (Exchange Online Plan 2) or an archive for older mail before you remove this licence."
@@ -216,7 +512,8 @@ def _reclaim_mailbox(p: Person, box: dict, held, add) -> None:
         todo += " Litigation hold is on, so it still needs a licence that includes hold."
     if received:
         todo += " Decide who gets new mail: give someone access, forward it or set an automatic reply."
-    add(ReclaimItem("Mailbox", ", ".join(found), todo, "medium" if held and kind != "SharedMailbox" else None))
+    severity = "medium" if held and kind != "SharedMailbox" else None
+    add(ReclaimItem("Mailbox", ", ".join(found), todo, severity, open=False))
 
 
 @part(5)
@@ -250,7 +547,9 @@ def reclaim_part(p: Person) -> Part | None:
             "the cost leaves them out."
         )
     if r.missing:
-        notes.append(f"Not checked because they haven't been collected: {', '.join(r.missing)}.")
+        notes.append(
+            f"Not checked, because the data hasn't been collected or couldn't be read: {', '.join(r.missing)}."
+        )
     result.note = " ".join(notes)
     return result
 
@@ -280,7 +579,7 @@ def leaver_sheet(conn, tenant, user_id: str, now: datetime | None = None) -> Lea
 
     sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in ("users", "mailboxes", "mailbox_usage", "sharepoint_usage", "devices", "groups", "admin_roles")
+        for c in LEAVER_COLLECTORS
         if c in REGISTRY
     ]
     return LeaverSheet(

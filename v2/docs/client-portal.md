@@ -19,6 +19,10 @@ A saved choice that can't be read, after a damaged restore for example, shows on
 | People, mailboxes, groups and sites | A page for each account, mailbox, group and SharePoint site |
 | Emailed reports | Which reports are emailed to them, and when |
 
+<!-- since 2.9.0 -->
+A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, and the downloads of both, for that month, so they agree with their home page and review. Your team's own pages still list it.
+<!-- /since -->
+
 You pick detail reports and evidence schemes one by one, or choose **All**.
 
 **How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home page. It's never on until you tick it, on new and upgraded installs alike. No other client is named, and a figure needs at least five others that have it. [Client grades](client-grades.md#showing-a-client-how-they-compare) says exactly what it shows.

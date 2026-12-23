@@ -21,6 +21,7 @@ from .. import (
     formatting,
     grades,
     logs,
+    mailer,
     numerals,
     store,
     system_alerts,
@@ -44,6 +45,7 @@ from . import (
     api,
     api_pages,
     appearance,
+    assistant_pages,
     auth,
     autotask,
     backup_pages,
@@ -74,6 +76,7 @@ from . import (
     projects,
     prospects,
     public_demo,
+    recent,
     reporting,
     reports,
     restore_pages,
@@ -302,9 +305,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     csrf.exempt(mcp.bp)  # signed in by token only, as the API is (bearer.py)
     app.register_blueprint(mcp.bp)
     app.register_blueprint(api_pages.bp)
+    app.register_blueprint(assistant_pages.bp)
     app.before_request(public_demo.refuse_changes)
     app.before_request(client_portal.preview_gate)
     app.after_request(public_demo.add_headers)
+    recent.install(app)  # notes the report a page showed, for Recently viewed
 
     @app.teardown_request
     def _close_db(_exc):
@@ -393,6 +398,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The person's favourite reports (favourites.py): first in the report menus, and the star on a report.
         favourite_reports=favourites.entries,
         is_favourite=favourites.is_favourite,
+        # The reports the person opened last (recent.py): as they open on this client, and wherever each was opened.
+        recent_reports=recent.on_client,
+        recently_viewed=recent.everywhere,
         # Whether the audit log add-on is switched on for this install (``auditlog/addon.py``): until it is,
         # nothing about it shows.
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
@@ -404,6 +412,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
+        # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
+        not_confirmed=mailer.not_confirmed,
     )
 
     @app.context_processor

@@ -26,6 +26,7 @@ UNSUPPORTED = "People on an unsupported Outlook"
 PROTOCOL_USERS = "POP, IMAP and SMTP apps"
 EVERYONE = "Everyone's mail apps"
 LAST_EMAIL = "Last used email"
+DESKTOP = "Desktop Outlook"
 NOT_READ = (
     "Microsoft's email apps report couldn't be read at the last collection, so the mail apps people use aren't "
     'known. See the "Microsoft 365 usage" collection\'s log.'
@@ -159,11 +160,13 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Outlook on the web",
             "Other apps",
             LAST_EMAIL,
+            DESKTOP,
         ],
         intro=f"Every mail app each person connected with in the last {ACTIVE_DAYS} days, with the Outlook "
         "version on Windows and Mac.",
         empty=f"Nobody connected with a mail app in the last {ACTIVE_DAYS} days.",
         drifts=(LAST_EMAIL,),
+        optional=(DESKTOP,),
     )
     desktop = current = 0
     for name, r in people:
@@ -193,6 +196,7 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 "Yes" if apps.get("web") else "",
                 _used(apps, ("macMail", "otherMobile", *PROTOCOLS)),
                 last_text,
+                "Yes" if apps.get("windows") or apps.get("mac") else "No",
             ],
             "high" if unsupported else None,
         )
@@ -214,10 +218,10 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(PROTOCOL_USERS),
         ),
         Tile(
-            "Desktop Outlook",
+            DESKTOP,
             desktop,
             f"{current} on Microsoft 365's, kept up to date" if desktop else "Nobody on Windows or Mac",
-            rows=Rows(EVERYONE),
+            rows=Rows(EVERYONE, {DESKTOP: "Yes"}),
         ),
         Tile("Mail app users", len(people), f"Connected in the last {ACTIVE_DAYS} days", rows=Rows(EVERYONE)),
     ]

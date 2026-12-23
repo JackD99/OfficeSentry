@@ -64,7 +64,7 @@ is still there after Microsoft deletes its copy.
   person's page shows their own sign-ins by month.
 - Selecting a day in Activity history's chart opens **Sign-in activity** for the week to that day.
 - **Admin activity** lists 12 months of admin changes, riskiest first: roles granted, Conditional Access
-  changed or switched off, app credentials added, federation changes.
+  changed or switched off, app credentials added, powerful permissions approved for an app, federation changes.
 - **Sign-in activity** summarises the last week: password guessing, sign-ins from unusual countries, and
   sign-ins that needed only a password.
 

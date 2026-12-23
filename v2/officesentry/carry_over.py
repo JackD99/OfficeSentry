@@ -12,7 +12,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   switched off or stricter today stays so. When that restore was for a break-in, or every sign-in was reset since,
   the copy may be as an intruder left it: then who may do what is today's too, and an account that's back is
   disabled (``Asked.over_break_in``).
-* A client left out of AI assistants stays out.
+* A client left out of AI assistants stays out. A connection for assistants that a team shares is ended: the copy
+  may have it reading more than it was later left with (``_team_connections``).
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
@@ -133,7 +134,7 @@ def losses(conn, made_at: str) -> list[str]:
     so it's counts, and names only of clients."""
 
     def count(sql: str) -> int:
-        return conn.execute(f"SELECT COUNT(*) FROM {sql}", {"at": made_at}).fetchone()[0]
+        return conn.execute(f"SELECT COUNT(*) FROM {sql}", {"at": made_at, "now": utcnow()}).fetchone()[0]
 
     said = []
     added = _names(conn, "SELECT name FROM today.tenants WHERE id NOT IN (SELECT id FROM main.tenants) ORDER BY name")
@@ -179,6 +180,11 @@ def losses(conn, made_at: str) -> list[str]:
     ):
         if number:
             said.append(plural(number, one, many or one + "s"))
+    if teams := count(f"today.api_tokens WHERE purpose = '{tokens.TEAM}' AND revoked_at IS NULL AND expires_at > :now"):
+        said.append(
+            f"{plural(teams, 'team connection')} for AI assistants, turned off until an Administrator makes "
+            f"{'it' if teams == 1 else 'them'} again"
+        )
     if nights:
         said.append(
             f"{plural(nights, 'day')} of collected data. Sign-ins and admin activity already read from Microsoft stay."
@@ -230,6 +236,7 @@ def _carry(conn, asked: Asked) -> Carried:
     _settings(conn, asked)
     _assistants(conn, asked)
     _replace(conn, "audit_log", "1")
+    _team_connections(conn, asked)
     _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
     _nothing_twice(conn)
     _no_id_twice(conn)
@@ -555,6 +562,25 @@ def _assistants(conn, asked: Asked) -> None:
         _store(conn, assistants.SETTING, new)
 
 
+def _team_connections(conn, asked: Asked) -> None:
+    """End every connection for AI assistants that a team shares (``api/connections.py``). One reads the reports and
+    clients an Administrator ticked for it, for everyone who has its token, and the copy may hold more of either
+    than it was later left with, or one whose holder has changed. An Administrator makes it again, which asks who
+    they are. ``backups.restore`` does the same for a restore by command."""
+    if "purpose" not in _columns(conn, "api_tokens"):
+        return  # a copy from before there were any, not upgraded yet
+    now = utcnow()
+    ended = conn.execute(
+        "UPDATE main.api_tokens SET revoked_at = ?, revoked_by = 'restore' WHERE purpose = ? AND revoked_at IS NULL",
+        (now, tokens.TEAM),
+    ).rowcount
+    if ended:
+        conn.execute(
+            "INSERT INTO main.audit_log (ts, username, action, detail) VALUES (?, ?, ?, ?)",
+            (now, asked.by, "assistant_team_connections_ended", f"{ended}, by restoring a backup"),
+        )
+
+
 def _nothing_twice(conn) -> None:
     said = "It was waiting when the backup that was restored was made."
     for table in ("tasks", "runs"):
@@ -564,6 +590,10 @@ def _nothing_twice(conn) -> None:
             (said, utcnow()),
         )
     conn.execute("UPDATE main.runs SET retry_at = NULL")
+    # What followed the copy's last collections was done, and its alerts sent, after the copy was made.
+    conn.execute("UPDATE main.runs SET follow_up = 0, lease_until = NULL WHERE follow_up > 0")
+    conn.execute("DELETE FROM main.finding_alerts")
+    conn.execute("DELETE FROM main.once")
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
     # A report that went out since the copy was made isn't due again.

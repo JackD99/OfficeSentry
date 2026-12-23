@@ -112,6 +112,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
         ["Mailbox", "Device", "Why", "Last synced"],
         empty="Nothing needs attention: no leaver's device still connected, none waiting for "
         "approval and none left unused for 90 days.",
+        needs=("users",),
     )
     by_platform: dict[str, list[int]] = {}
     needs: list[tuple[int, list, str]] = []
@@ -208,6 +209,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
             "Sign-in blocked, device still connected",
             "bad" if blocked_users else "ok",
             Rows(EVERY, {"Account": "Sign-in blocked"}),
+            needs=("users",),
         ),
         Tile(
             "Waiting for approval",

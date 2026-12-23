@@ -308,7 +308,7 @@ def test_windows_follows_the_release_list(db, two_tenants):
         d for r in devices.WINDOWS_RELEASES for d in (r.pro_end, r.enterprise_end) if d >= date(2027, 10, 13)
     )
     found = _check(db, alpha)["windows"]
-    assert _names(found) == ["LAPTOP-ANN"] and "Home and Pro" in found.rows[0].why
+    assert _names(found) == ["DESK-RECEPTION", "LAPTOP-ANN"] and "Home and Pro" in found.rows[0].why
     assert any(d["deviceName"] == "LAPTOP-ANN" for d in dd.MANAGED_DEVICES)
 
 

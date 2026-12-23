@@ -71,11 +71,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.unavailable = NOT_COLLECTED
         return
     teams = snap.objects("groups", "group")
-    if teams is None:
-        report.notes.append("Member counts of teams and Microsoft 365 groups show after Groups and Teams is collected.")
     people = snap.objects("users", "user")
-    if people is None:
-        report.notes.append("Blocked accounts still in groups show after Users is collected.")
     m365 = {g["_id"]: g for g in teams or [] if isinstance(g.get("_id"), str)}
     by_id = {g["_id"]: g for g in groups if isinstance(g.get("_id"), str)}
     accounts = {u["_id"]: u for u in people or [] if isinstance(u.get("_id"), str)}
@@ -161,6 +157,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Groups with no members at all. Delete the ones nobody needs; a dynamic group here has a "
         f"rule that matches nobody. Empty groups older than {NEW_DAYS} days are flagged.",
         empty="Every group has members.",
+        needs=("groups",),
     )
     nested = Section(
         NESTED,
@@ -186,6 +183,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         f"can sign in is flagged, as is one due within {SOON_DAYS} days. A deleted group can be restored for "
         "30 days.",
         empty=f"No team or group expires in the next {EXPIRY_DAYS} days.",
+        needs=("groups",),
     )
     role = Section(
         ROLE,
@@ -201,6 +199,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "gives is handed back the moment the account is unblocked, and the member counts others see are "
         "wrong; blocked accounts in a role-assignable group are flagged higher.",
         empty="No blocked account is in a group.",
+        needs=("users", "groups"),
     )
     every = Section(
         EVERY,
@@ -255,9 +254,16 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             )
         ids = member_ids(gid)
         if g.get("roleAssignable"):
-            guests = sum(1 for i in ids if i in guest_ids)
+            guests = sum(1 for i in ids if i in guest_ids) if people is not None else None
             role.add(
-                [name(gid), kind, shown, guests, owner_names(gid), _date(g.get("createdDateTime"))],
+                [
+                    name(gid),
+                    kind,
+                    shown,
+                    "Not known" if guests is None else guests,
+                    owner_names(gid),
+                    _date(g.get("createdDateTime")),
+                ],
                 "medium" if guests else None,
             )
         gone = sorted((person(i) for i in ids if i in blocked_ids), key=str.lower)
@@ -288,6 +294,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             f"{sum(1 for f in empty.flags if f)} older than {NEW_DAYS} days",
             "warn" if any(empty.flags) else "ok",
             Rows(EMPTY),
+            needs=("groups",),
         ),
         Tile(
             NESTED,
@@ -311,6 +318,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             else ("Owners can renew them" if expiring.rows else f"Within {EXPIRY_DAYS} days"),
             "warn" if nobody_to_renew else None,
             Rows(EXPIRING),
+            needs=("groups",),
         ),
         Tile(
             ROLE,
@@ -325,6 +333,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             f"{plural(blocked_total, 'blocked account')} still in groups" if blocked.rows else "None in any group",
             "warn" if blocked.rows else "ok",
             Rows(BLOCKED),
+            needs=("users", "groups"),
         ),
     ]
     if old_rules:

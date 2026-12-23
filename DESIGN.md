@@ -120,7 +120,7 @@ serif headings; the build copies its font files from the same folder.
 
 Rules:
 
-- Nothing under 12px, anywhere a person reads it.
+- Nothing under 12px, anywhere a person reads it. The one exception is a chart's words on a phone, about 11px.
 - Figures in tables and headline figures are tabular (`font-variant-numeric: tabular-nums`), so columns of
   numbers line up.
 - Labels are sentence case at 600 in `--muted`; never `text-transform: uppercase` or small capitals. A
@@ -142,9 +142,10 @@ Rules:
 - Controls come in two heights: 32px for a page's own actions (buttons, fields, selects, the group picker)
   and 28px for toolbars above a table and `.sm` buttons. Controls side by side are the same height. On phones
   anything pressed is at least 44px tall.
-- Radii are modest: `--radius` 8px for cards and panels, `--radius-sm` 6px for buttons, fields and menu
-  entries, `--radius-xs` 4px for tags and severity. `--radius-pill` is for counts in tabs, states and filters
-  that can be removed.
+- Corners are the same in both layouts: `--radius` 8px for what holds things (cards, panels, menus),
+  `--radius-sm` 6px for what a person presses or fills in, `--radius-xs` 4px for tags and severity.
+  `--radius-pill` is for counts in tabs, states and filters that can be removed. A client's report keeps
+  squarer ones (4px and 3px, set in `report.css`).
 - Cards have a border and no shadow (`--shadow` is `none`). Menus that drop over the
   page use `--shadow-menu`, floating notices `--shadow-lg`.
 - What a person types or picks in (fields, selects, the group picker) is outlined in `--control-edge`, which
@@ -157,18 +158,20 @@ Rules:
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
-- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Accounts, Coming up) sits
-  on the page itself at `--fs-md` and 600, not in a tinted box, with one icon in the tone of the worst
-  thing it counts and a line of detail under it in `--muted`. The figures under it carry the numbers, so it
-  doesn't repeat them in colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
+- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Accounts, Coming up) is at
+  `--fs-md` and 600, with one icon in the tone of the worst thing it counts and a line of detail under it in
+  `--muted`. It sits on the page itself, never boxed or tinted. The figures under it carry the numbers, so it doesn't repeat them in
+  colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
   work, such as a worker that isn't running.
 - **Headline figures** (`.tiles`): a row on the page itself, split by thin lines, with no box: they are read,
-  not worked in. The first lines up with the page's edge. Each has a label, the figure at `--fs-figure` and a short note or the change since last time. Put the figure that
+  not worked in. The first lines up with the page's edge. Each has a label, the figure at `--fs-figure` and a
+  short note or the change since last time. Put the figure that
   answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
   someone has a dot in its status colour before its label (`tone-bad`, `tone-warn`). A unit after a figure
   ("+2.5 points") is smaller and quieter, and words in a figure's place ("Not enough history") are set as
-  text (`_figure.html`). On a phone an odd number of figures gives the first the whole line. Inside a card, a few
-  figures (`.mini-stats`) are one row split by lines, never boxes in a box.
+  text (`_figure.html`). On a phone the figures are 24px in both layouts, and an odd number of them
+  gives the first the whole line. Inside a card, a few figures (`.mini-stats`) are one row split by lines, never
+  boxes in a box.
 - **Cards** (`.card`): a white box with a border and a 15px title. A card that holds a table is `.flush`:
   its title row, toolbar (search, filter, columns, copy, download) and table run edge to edge.
 - **Tables**: headings small, grey and sentence case on the card itself, with a
@@ -197,11 +200,13 @@ Rules:
   medium, D high, E critical); a client without one gets a dashed square.
 - **Pills and tags**: each has one job and one look. Counts are plain tabular figures beside their label;
   states (Paused, Archived) are soft tags; New and Fixed are change tags; downloads (PDF, XLSX) are one
-  joined control, not pills. Tags have small corners (`--radius-xs`).
+  joined control (`downloads()`), not pills, and on a phone one *Download* menu that says what each format holds. Tags have
+  small corners (`--radius-xs`).
 - **Buttons**: one primary action per area in `--accent`; the rest are outlined. Danger actions say so in
   `--bad` and ask before they act.
 - **Icons**: one set, drawn on a 24px grid with round ends, in `_macros.html` (`icon()`). They sit beside a
-  word, never alone without a label or a tooltip.
+  word, never alone without a label or a tooltip. A chevron opens something here, an arrow goes to another page,
+  and `external` marks a link that leaves Office Sentry.
 - **A report's heading**: the report's name is the page's title, under a small line saying where it sits
   (Clients / Identity and access). Below it, one line in `--text-2` says whose data it is, from which date and
   how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
@@ -214,9 +219,9 @@ Rules:
   under the last row. On a phone a row is a card: one with six or more fields shows four and *More details*.
   Empty fields are left out there. A search still finds what a card has folded away.
 - **Compare and inspect**: Clients, connection health, Today and every report across clients share one
-  arrangement. From 1280px a short comparison sits beside the selected item in the same card, split
-  by a line, and one item is always selected.
-  Narrower than that, or with a long list, nothing is open until someone picks a row; its details then open
+  arrangement. From 1280px a short comparison sits beside the selected item in the same card, split by a line,
+  and one item is always selected. Narrower than that, with a long list, or where the panel would leave the
+  table too little room for its rows, nothing is open until someone picks a row; its details then open
   directly under it, and picking it again closes them. The selected row has an edge, the word *Selected*, a
   pressed button and a tint, so it never depends on colour, and forced colours keep the edge. The side panel
   pins only when it fits in the viewport. Selection is interface state and clears when a filter hides the row.
@@ -229,10 +234,18 @@ Rules:
   - *Download* is the whole comparison; *Review PDF* and *Open findings* belong to the named client.
 - **Tables that become cards** (`table.cards` in a `fit-` box): a comparison turns into a card per row when its
   own box is too narrow to keep each heading's words whole, wherever that falls, rather than at one window
-  width. A heading breaks between words, never inside one. On a comparison's card come the name, the
+  width. A heading breaks between words, never inside one.
+  Compact's text is smaller, so its tables need less room (`layouts.css`), and the widest scroll sideways under
+  the line that counts the columns out of sight: a window half a screen wide still has a row for each client. On a
+  comparison's card come the name, the
   first two figures and *Inspect*; *All figures* opens the rest.
-- **Motion**: short and only to explain a change: about 120ms for a colour under the pointer, 160ms for a
-  panel opening, 200ms at most. Nothing moves under the pointer. With reduced motion there is none: busy
+- **Charts on a phone** are drawn at the same shape and shrink to fit, so their words are set larger there
+  (`shared.css`): they come out at about 11px on the screen, and the last value sits over the line's
+  end. The day picker under a line takes the arrow keys, Home and End.
+- **Colours a person's own settings replace** (forced colours): what only a tint marks, such as the current page or
+  choice, gets an outline, and severity squares and dots keep their own colours.
+- **Motion**: short and only to explain a change. Hover takes 120ms, a menu 160ms, changing the
+  chosen client 120ms, and nothing takes over 200ms or moves under the pointer. With reduced motion there is none: busy
   marks stand still and say so in words.
 - **The mark**: a flat-topped shield in solid white with its tick cut out, on a square ink tile with small
   corners (`--logo-from`, `--logo-to`, `--logo-text`; one flat colour, no gradient). It sits in the menu, the

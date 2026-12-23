@@ -337,8 +337,12 @@ def test_group_structure_without_users_or_expiring_groups(db, two_tenants):
     assert tiles["Expiring soon"].foot == "Within 90 days" and tiles["Role-assignable groups"].value == 0
     db.execute("DELETE FROM runs WHERE collector = 'users' AND tenant_id = ?", (alpha,))
     report = build(db, store.get_tenant(db, alpha), "group-structure", datetime.now(UTC))
-    assert report.notes == ["Blocked accounts still in groups show after Users is collected."]
-    assert not _sections(report)["Blocked members"].rows
+    assert report.notes == [
+        "Users not collected yet, so these may be missing something: Blocked members. "
+        'Refresh "Users" on the client page.'
+    ]
+    assert _sections(report)["Blocked members"].empty == "Not checked: Users not collected yet."
+    assert {t.label: t for t in report.tiles}["Blocked members"].value == "Not checked"
 
 
 def test_reports_are_listed_and_render_with_downloads(client, db, two_tenants):

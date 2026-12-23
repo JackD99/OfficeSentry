@@ -459,7 +459,7 @@ def _cloud_copies(conn, cfg, cloud: dict, now) -> dict:
     if not cloud.get("for") or since is None:
         return {}
     check, last, test = (cloud.get(k) or {} for k in ("check", "last", "test"))
-    copies = [c["made_at"] for c in cloud.get("copies") or []]
+    copies = [c["made_at"] for c in backup_copies.in_cloud(cloud)]
     failing = not check.get("ok") or last.get("fails", 0) >= cloud_backups.FAILS_TOLD
     if not check and now - since < cloud_backups.TRY_AGAIN or not (failing or copies):
         return {}  # only just connected

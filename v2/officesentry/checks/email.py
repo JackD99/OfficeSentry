@@ -9,13 +9,13 @@ from .. import mailprotection as mp
 from ..mailflow import inbox_rule_risk, is_default_policy, is_external, mailbox_forwarding, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
-from .base import Finding, _unavailable, rule
+from .base import Finding, _absent, _unavailable, rule
 
 
 def _exchange_missing(snap: TenantSnapshot):
     status = snap.objects("mailboxes", "exchange_status")
     if status and not status[0].get("available"):
-        return _unavailable("The tenant has no Exchange Online licence")
+        return _absent("The tenant has no Exchange Online licence")
     return None
 
 
@@ -73,13 +73,17 @@ def external_forwarding(snap: TenantSnapshot, now: datetime):
                     f"rule:{r['_id']}",
                 )
             )
-    scope = "" if mailboxes is not None else " (inbox rules only; Exchange data not collected)"
+    # With only one of the two, what was found is true, and finding nothing isn't a pass.
+    gone = "mailbox settings" if mailboxes is None else "inbox rules" if rules is None else ""
     if not findings:
-        return ("pass", f"Nothing forwards outside the organisation{scope}", [])
+        if gone:
+            return _unavailable(f"Nothing found so far, but {gone} haven't been collected yet")
+        return ("pass", "Nothing forwards outside the organisation", [])
     external = len(findings) - unresolved
     parts = [plural(external, "external forward")] if external else []
     if unresolved:
         parts.append(f"{plural(unresolved, 'forward')} to an address Office Sentry couldn't resolve")
+    scope = f" (there may be more: {gone} haven't been collected yet)" if gone else ""
     return ("fail", ", ".join(parts) + scope, findings)
 
 
@@ -295,7 +299,7 @@ def _protection_missing(snap: TenantSnapshot, part: str):
     if status is None:
         return _unavailable("Mail rules and protection haven't been collected yet")
     if status.get("available") is False:
-        return _unavailable("The tenant has no Exchange Online licence")
+        return _absent("The tenant has no Exchange Online licence")
     state = mp.parts(snap).get(part)
     if state == "read":
         return None

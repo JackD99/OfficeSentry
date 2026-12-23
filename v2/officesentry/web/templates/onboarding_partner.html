@@ -115,7 +115,7 @@
 <div class="card empty compact"><p>Every one of your GDAP customers is already in Office Sentry. <a href="{{ url_for('onboarding.index') }}">Back to Onboarding</a></p></div>
 {% else %}
 <div class="card empty">
-  <h3>No GDAP relationships found</h3>
+  <h2>No GDAP relationships found</h2>
   <p>Microsoft found no GDAP relationships in the tenant you signed in to{% if sign_in.home_tenant %} (<span class="mono">{{ sign_in.home_tenant }}</span>){% endif %}. Sign in with an account in your partner tenant, or add clients <a href="{{ url_for('onboarding.import_tenants') }}">from a CSV</a> or <a href="{{ url_for('tenants.new_tenant') }}">one at a time</a>.</p>
 </div>
 {% endif %}

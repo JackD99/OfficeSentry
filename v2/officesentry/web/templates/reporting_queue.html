@@ -63,14 +63,14 @@
     <tbody>
     {% for r in rows %}
     <tr>
-      {#- A month whose email failed can be ticked too: it's sent again, the same files. -#}
-      {% if admin %}<td>{% if ((r.state in ('draft', 'in_review') and not r.blocked) or (r.state == 'approved' and r.error)) and not r.paused and not r.approving %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}">{% endif %}</td>{% endif %}
+      {#- A month whose email failed can be ticked too: it's sent again, the same files. Not one that may have arrived. -#}
+      {% if admin %}<td>{% if ((r.state in ('draft', 'in_review') and not r.blocked) or (r.state == 'approved' and r.error and not not_confirmed(r.error))) and not r.paused and not r.approving %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}">{% endif %}</td>{% endif %}
       <td data-label="Client"><a class="strong" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>
         <span class="sub">{{ r.plan.name }}{% if r.paused %} · paused{% endif %}</span></td>
       <td data-label="State">{% if r.approving %}<span class="pill accent">{{ 'Approving…' if r.task.status == 'running' else 'Waiting to approve' }}</span>
         {% else %}<span class="pill {{ STATE_PILLS[r.state] }}">{{ r.state_label }}</span>{% endif %}
         {% if r.approval_failed %}<span class="sub bad-text" title="{{ r.approval_failed }}">Approval failed</span>
-        {% elif r.error %}<span class="sub bad-text">Send failed</span>{% elif r.sent_at %}<span class="sub">{{ ts(r.sent_at) }}</span>{% endif %}</td>
+        {% elif r.error %}<span class="sub {{ 'warn-text' if not_confirmed(r.error) else 'bad-text' }}">{{ 'Not confirmed' if not_confirmed(r.error) else 'Send failed' }}</span>{% elif r.sent_at %}<span class="sub">{{ ts(r.sent_at) }}</span>{% endif %}</td>
       <td data-label="Verdict"><span class="pill {{ TONES.get(r.verdict.tone, '') }}">{{ r.verdict.label }}</span></td>
       <td data-label="New critical/high" class="num">{{ r.new_severe or '–' }}</td>
       <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">Nothing flagged</span>

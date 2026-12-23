@@ -1,8 +1,7 @@
 {#- Every check for every tenant (rollups.check_matrix). The overview shows one square per check,
     grouped by category; picking a category shows its checks by name. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts %}
-{% from "_downloads.html" import download_menu with context %}
+{% from "_macros.html" import icon, sev_counts, downloads with context %}
 {% from "_across.html" import across_head with context %}
 {% block title %}Checks · Clients · Office Sentry{% endblock %}
 {% macro check_href(t, key, c) -%}
@@ -26,7 +25,7 @@
 
 {% if not matrix.rows %}
 <div class="card empty">
-  <h3>No clients to show</h3>
+  <h2>No clients to show</h2>
   <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
 </div>
 {% else %}
@@ -61,7 +60,7 @@
       {#- The downloads cover what the page shows: one category's checks, or every check. -#}
       {% set picked = {'category': slugs[chosen[0]]} if chosen else {} %}
       {% set tip = (chosen[0] ~ ' checks for every client') if chosen else 'Every check for every client' %}
-      {{ download_menu([('XLSX', url_for('across.checks_download', ext='xlsx', **picked), tip),
+      {{ downloads([('XLSX', url_for('across.checks_download', ext='xlsx', **picked), tip),
                     ('CSV', url_for('across.checks_download', ext='csv', **picked), tip)]) }}
     </div>
   </div>

@@ -33,10 +33,11 @@ from time import monotonic
 
 from ..changes import Change, all_changes
 from ..checks import RULES
+from ..checks.apps import app_risks
 from ..collectors import REGISTRY
-from ..findings import resolved_since
+from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
 from ..snapshot import TenantSnapshot
-from ..text import verb
+from ..text import plural, verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
 from .tables import Table
@@ -47,6 +48,7 @@ ISO = "%Y-%m-%dT%H:%M:%SZ"
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 NO_START = "No data from the start of the period to compare with."
 
+APPS = "apps.third_party"  # counted from every app collected, so only for one client at a time
 # Tracked numbers shown as "then → now". (metric key, label, unit, which direction is good)
 FIGURES = (
     ("secure_score.pct", "Secure Score", "%", "up"),
@@ -55,7 +57,7 @@ FIGURES = (
     ("admins.global_admins", "Global admins", "", "down"),
     ("users.licensed", "Licensed users", "", None),
     ("licences.unassigned_paid", "Unassigned paid licences", "", "down"),
-    ("apps.third_party", "Third-party apps", "", None),
+    (APPS, "Third-party apps", "", None),
     ("mailboxes.forwarding", "Mailboxes forwarding mail", "", "down"),
     ("ca.policies_enabled", "Conditional Access policies on", "", None),
     ("devices.noncompliant", "Non-compliant devices", "", "down"),
@@ -333,7 +335,9 @@ def compare_report(
     new_snap: TenantSnapshot,
     built: dict | None = None,
 ) -> ReportChanges:
-    """``built`` holds reports already built from ``new_snap`` by key, and gets the ones built here."""
+    """``built`` holds reports already built from ``new_snap`` by key, and gets the ones built here. Both sides are
+    the whole report, whoever reads the comparison: a report that draws on others leaves its tables out of it
+    (``Section.compare``), since What changed shows each of those reports to whoever can open it."""
     title, _description, collectors, _builder = data_reports.REPORTS[key]
     result = ReportChanges(key, title)
     old_runs = [old_snap.runs.get(c) for c in collectors]
@@ -363,10 +367,10 @@ def compare_report(
             f"the retention policy keeps {'it' if len(gone) == 1 else 'them'} for less time than the daily history."
         )
         return result
-    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap)
+    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap, opens=data_reports.everything)
     new = built.get(key) if built is not None else None
     if new is None:
-        new = data_reports.build(conn, tenant, key, now=now, snap=new_snap)
+        new = data_reports.build(conn, tenant, key, now=now, snap=new_snap, opens=data_reports.everything)
         if built is not None:
             built[key] = new
     if old.unavailable or new.unavailable:
@@ -386,7 +390,15 @@ def compare_report(
     return result
 
 
-def _figures(conn, tenant_id: int, since: str, until: str | None = None) -> list[Figure]:
+def _third_party_apps(snap: TenantSnapshot) -> int | None:
+    """Third-party apps with access, as the Apps report counts them (not Office Sentry's own, nor one that holds
+    nothing), from what was collected: the stored metric counts those too."""
+    risks = app_risks(snap)
+    return None if risks is None else len(risks)
+
+
+def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: bool = True) -> list[Figure]:
+    """The key figures then and now. Without ``apps``, the one read from every app collected is left out."""
     tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
     if tenant is None:
         return []
@@ -396,10 +408,14 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None) -> list
     then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
     out = []
     for key, label, unit, better in FIGURES:
-        latest = now_snap.metric(key)
+        if key == APPS:
+            if not apps:
+                continue
+            latest, before = _third_party_apps(now_snap), _third_party_apps(then_snap)
+        else:
+            latest, before = now_snap.metric(key), then_snap.metric(key)
         if latest is None:
             continue
-        before = then_snap.metric(key)
         out.append(Figure(key, label, unit, better, before, latest))
     return out
 
@@ -409,12 +425,12 @@ def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) ->
     or reopened between the two and still open at ``until``)."""
     if until is None:
         return conn.execute(
-            "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+            f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS}"
             " AND (first_seen >= ? OR reopened_at >= ?)",
             (tenant_id, since, since),
         ).fetchall()
     return conn.execute(
-        "SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?)"
+        f"SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?) AND {IS_NEWS}"
         " AND ((first_seen >= ? AND first_seen <= ?) OR (reopened_at >= ? AND reopened_at <= ?))",
         (tenant_id, until, since, until, since, until),
     ).fetchall()
@@ -423,6 +439,27 @@ def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) ->
 def _fixed(conn, tenant_id: int, since: str, until: str | None) -> list:
     rows = resolved_since(conn, tenant_id, since)
     return [r for r in rows if r["resolved_at"] <= until] if until else list(rows)
+
+
+UPDATED_CHECKS = "Office Sentry's checks changed: "
+
+
+def _updated_checks(conn, tenant_id: int, since: str, until: str | None) -> str:
+    """What the period's changed checks opened and closed, as a note, since it isn't counted as new or fixed."""
+    end = until or datetime.now(UTC).strftime(ISO)
+    opened, closed = conn.execute(
+        "SELECT SUM(check_update = ? AND resolved_at IS NULL AND first_seen BETWEEN ? AND ?),"
+        " SUM(check_update = ? AND resolved_at BETWEEN ? AND ?) FROM findings WHERE tenant_id = ?",
+        (OPENED, since, end, CLOSED, since, end, tenant_id),
+    ).fetchone()
+    did = [f"opened {plural(opened, 'finding')}"] if opened else []
+    did += [f"closed {plural(closed, 'finding')}"] if closed else []
+    if not did:
+        return ""
+    return (
+        f"{UPDATED_CHECKS}an update {' and '.join(did)} here without anything changing at the client, so they "
+        "aren't counted as new or fixed."
+    )
 
 
 def build(
@@ -463,6 +500,8 @@ def build(
                 "Collection for this client started during this period, so its findings are on the "
                 "Findings tab rather than counted as new here."
             )
+    elif updated := _updated_checks(conn, tenant["id"], since_iso, until_iso):
+        notes.append(updated)
     order = lambda r: (SEV_RANK.get(r["severity"], 9), r["rule_key"], r["subject"])  # noqa: E731
 
     try:
@@ -554,6 +593,18 @@ def _left_out(opens: Callable[[str], bool]) -> list[str]:
     return out + [g.title for g in data_reports.grouped() if not all(opens(key) for key, *_ in g.reports)]
 
 
+def without_checks(tc: TenantChanges, checks: frozenset[str]) -> TenantChanges:
+    """``tc`` without the new and fixed findings of ``checks``: those left out of the client's copy of the month
+    (``web/reporting.left_out_checks``)."""
+    if not checks:
+        return tc
+    return replace(
+        tc,
+        new_findings=[f for f in tc.new_findings if f["rule_key"] not in checks],
+        fixed_findings=[f for f in tc.fixed_findings if f["rule_key"] not in checks],
+    )
+
+
 def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
     """``tc`` with only what ``opens`` allows: ``opens(<report key>)`` for each report's changes and the key
     changes and figures that come from it, and ``opens(FINDINGS)`` for new and fixed findings. Someone who
@@ -569,12 +620,14 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         fixed_findings=tc.fixed_findings if findings else [],
         key_changes=[c for c in tc.key_changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])],
         reports=[r for r in tc.reports if opens(r.key)],
-        notes=[*tc.notes, f"Left out, since you can't open them for this client: {', '.join(left_out)}."],
+        notes=[n for n in tc.notes if findings or not n.startswith(UPDATED_CHECKS)]
+        + [f"Left out, since you can't open them for this client: {', '.join(left_out)}."],
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )
 
 
+NOT_COMPARED = "Not compared"  # what the downloads say of a report with nothing to compare, with the reason
 RULE_TITLES = {r.key: r.title for r in RULES}
 
 
@@ -626,7 +679,8 @@ def to_tables(tc: TenantChanges) -> list[Table]:
                 for r in tc.reports
                 for s in r.sections
                 for c in s.changes
-            ],
+            ]
+            + [[r.title, "", NOT_COMPARED, "", r.note] for r in tc.reports if r.note],
         ),
     ]
     if not tc.findings_shown:
@@ -656,6 +710,7 @@ def all_changes_table(tc: TenantChanges) -> Table:
         for s in r.sections
         for c in s.changes
     ]
+    rows += [[r.title, "", NOT_COMPARED, "", r.note] for r in tc.reports if r.note]
     return Table("Changes", ["Area or report", "Table", "Change", "Subject", "Detail"], rows)
 
 
@@ -693,7 +748,7 @@ def summarise(tc: TenantChanges) -> Summary:
         len(tc.new_findings),
         sum(1 for r in tc.new_findings if r["severity"] in ("critical", "high")),
         len(tc.fixed_findings),
-        {f.key: f for f in tc.figures},
+        {f.key: f for f in tc.figures if f.key != APPS},  # the page across clients doesn't show apps
         tc.has_baseline,
         list(named),
         area_reports=list(named.values()),
@@ -827,7 +882,7 @@ def _summary(
         len(new),
         sum(1 for r in new if r["severity"] in ("critical", "high")),
         len(resolved_since(conn, tenant["id"], since_iso)),
-        {f.key: f for f in _figures(conn, tenant["id"], since_iso)},
+        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
         data["has_baseline"],
         data["areas"],
         area_reports=data.get("area_reports", []),

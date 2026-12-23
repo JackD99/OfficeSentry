@@ -17,17 +17,22 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import delivery, findings
 from ..db import audit
 from ..reports import finding_sheet
-from .access import access_of, can, can_see_tenant, is_staff, needs, tenant_or_404, visible_tenants
+from .access import access_of, can, can_open, can_see_tenant, is_staff, needs, tenant_or_404, visible_tenants
+from .reporting import left_out_checks
 
 bp = Blueprint("finding", __name__)
 
 
 def finding_or_404(finding_id: int, tenant_id: int | None = None):
-    """The finding, if the signed-in person may see its client (and it is ``tenant_id``'s, when given)."""
+    """The finding, if the signed-in person may see its client (and it is ``tenant_id``'s, when given). A client
+    account doesn't open one the month's reviewer left out of the client's copy."""
     row = g.db.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
     if row is None or (tenant_id is not None and row["tenant_id"] != tenant_id):
         abort(404)
-    return tenant_or_404(row["tenant_id"]), row
+    tenant = tenant_or_404(row["tenant_id"])
+    if row["rule_key"] in left_out_checks(tenant["id"]):
+        abort(404)
+    return tenant, row
 
 
 def holders(tenant_id: int, capability: str = "reports.security") -> list:
@@ -60,7 +65,9 @@ def sheet_for(tenant, row) -> dict:
         "manages": manages,
         "contacts": [(c, sheet.email(c)) for c in contacts],
         "holders": holders(tenant["id"]) if manages else [],
-        "adds_contacts": staff and can("emails.manage", tenant["id"]),
+        "adds_contacts": staff
+        and can("emails.manage", tenant["id"])
+        and can_open("email.tenant_emails", tenant_id=tenant["id"]),
         "first_review_day": first_review_day(),
     }
 

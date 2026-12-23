@@ -8,6 +8,20 @@ from functools import cached_property
 from . import store
 
 
+def own_app_ids(conn) -> set[str]:
+    """Client IDs of Office Sentry's own apps.
+
+    Every configured app connection counts (a tenant may not be linked to
+    one yet), plus the app ``live-test`` signed in with.
+    """
+    rows = conn.execute("SELECT client_id FROM app_connections WHERE client_id IS NOT NULL").fetchall()
+    ids = {r["client_id"].lower() for r in rows}
+    live = conn.execute("SELECT value FROM settings WHERE key = 'live_test_client_id'").fetchone()
+    if live:
+        ids.add(live["value"].lower())
+    return ids
+
+
 class TenantSnapshot:
     """The latest successful run of each collector for one tenant, or the last one by ``as_of``.
 
@@ -59,21 +73,17 @@ class TenantSnapshot:
 
     @cached_property
     def capabilities(self) -> dict:
-        return store.tenant_capabilities(self.tenant)
+        """What the client's licences cover. For a past day, from the licences it held then, when they're still
+        kept, so a check that a licence bought since lets run isn't judged as if it could have run."""
+        from . import capabilities  # it reads licences, which read snapshots
+
+        skus = self.objects("tenant_profile", "subscribed_sku") if self.as_of else None
+        return capabilities.from_skus(skus) if skus else store.tenant_capabilities(self.tenant)
 
     @cached_property
     def own_app_ids(self) -> set[str]:
-        """Client IDs of Office Sentry's own apps, so checks don't flag them.
-
-        Every configured app connection counts (a tenant may not be linked to
-        one yet), plus the app ``live-test`` signed in with.
-        """
-        rows = self.conn.execute("SELECT client_id FROM app_connections WHERE client_id IS NOT NULL").fetchall()
-        ids = {r["client_id"].lower() for r in rows}
-        live = self.conn.execute("SELECT value FROM settings WHERE key = 'live_test_client_id'").fetchone()
-        if live:
-            ids.add(live["value"].lower())
-        return ids
+        """Client IDs of Office Sentry's own apps, so checks don't flag them."""
+        return own_app_ids(self.conn)
 
     def has(self, collector: str) -> bool:
         return collector in self.runs

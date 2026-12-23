@@ -22,7 +22,7 @@
   <div class="card-head"><h2>Still in place <span class="count">{{ left|length }}</span></h2></div>
   {% if left %}
   <table class="stack-sm">
-    <thead><tr><th>What</th><th>Name</th><th>Client</th><th>When</th><th></th></tr></thead>
+    <thead><tr><th>What</th><th>Name</th><th>Client</th><th>When</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{% for l in left %}
     <tr><td data-label="What">{{ l.kind }}</td><td data-label="Name"><strong>{{ l.name }}</strong></td><td data-label="Client">{{ names.get(l.tenant_id, '') }}</td><td data-label="When" class="nowrap">{{ ts(l.at) }}</td>
       <td class="right"><a class="btn sm" href="{{ url_for(l.endpoint, **l.args) }}">Check</a></td></tr>{% endfor %}

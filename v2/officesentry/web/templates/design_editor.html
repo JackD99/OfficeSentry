@@ -4,6 +4,7 @@
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><span>{{ design.name }}</span></div>
 
+<h1 class="sr-only">Edit report: {{ design.name }}</h1>
 <div class="designer" id="designer" data-view="layout" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}">
   {{ csrf() }}
   <div class="designer-bar">
@@ -24,7 +25,7 @@
       <select id="preview-tenant">
         {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
       </select></label>
-    {% if pdf_available and tenant %}<a class="btn sm" id="open-pdf" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design_pdf', tenant_id=0, design_id=design.id) }}">{{ icon('download') }} PDF</a>{% endif %}
+    {% if pdf_available and tenant and can_open('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) %}<a class="btn sm" id="open-pdf" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design_pdf', tenant_id=0, design_id=design.id) }}">{{ icon('download') }} PDF</a>{% endif %}
     {% endif %}
     <a class="btn sm ghost" href="{{ url_for('designs.index') }}">Done</a>
   </div>

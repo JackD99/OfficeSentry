@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from flask import current_app, g, has_request_context, request
 
 from .. import secret_tokens
-from ..api import tokens
+from ..api import connections, tokens
 from ..db import audit_counted
 
 PATHS = ("/api/",)
@@ -80,26 +80,45 @@ def sign_in() -> None:
     """Who this request's token belongs to (``g.user``, ``g.api_token``), or why nobody (``g.api_refusal``)."""
     g.session_row = g.user = g.api_token = g.api_refusal = None
     on = tokens.assistants_enabled if request.path == MCP_PATH else tokens.enabled
-    if g.get("public_demo") or not on(g.db):
+    raw = secret_tokens.bearer(request)
+    if g.get("public_demo"):
         g.api_refusal = "off"
         return
     if request.path == MCP_PATH and foreign_origin():
         g.api_refusal = "origin"  # before its token is looked at, so a page can't use up this address's tries
         return
-    ip = address()
-    if (wait := tokens.refused_for(g.db, ip)) is not None:
-        g.api_refusal, g.api_retry_after = "throttled", wait
+    if request.path == MCP_PATH and (not raw or not on(g.db)) and not request.cookies:
+        # Something got this far: the setup page says so (assistant_pages.reach). Never for a browser's request,
+        # which is the only kind with cookies: a page that posts here for someone signed in changes nothing.
+        tokens.note_knock(g.db)
+    if not on(g.db):
+        g.api_refusal = "off"
         return
+    ip = address()
     path = secret_tokens.redact(request.path)
-    raw = secret_tokens.bearer(request)
-    found = tokens.verify(g.db, raw) if raw else None
+    # The token is looked up before the address is asked about: an assistant's provider sends every customer's
+    # requests from the same few addresses, so a stranger's wrong tokens mustn't stop a token that works.
+    here, elsewhere = (tokens.AT_MCP, ()) if request.path == MCP_PATH else (tokens.AT_API, tokens.AT_MCP)
+    found = tokens.verify(g.db, raw, here) if raw else None
+    if found is not None and found[0]["purpose"] == tokens.TEAM and not connections.stands(g.db, found[1]):
+        found, raw = None, None  # its holder no longer vouches for it: refused, but nobody guessed anything
+    elif found is None and raw and tokens.verify(g.db, raw, elsewhere):
+        raw = None  # a real token in the wrong place is a mistake, not a guess
     if found is None:
+        if (wait := tokens.refused_for(g.db, ip)) is not None:
+            g.api_refusal, g.api_retry_after = "throttled", wait
+            return
         g.api_refusal = "token"
         if raw:  # no token at all is a mistake, not a guess
             tokens.note_refusal(g.db, ip)
             audit_counted(g.db, "api_token_refused", ip, None, f"{request.method} {path}")
         return
     token, user = found
-    tokens.touch(g.db, token, ip)
+    tokens.touch(g.db, token, ip, assistant=request.path == MCP_PATH)
+    if token["purpose"] == tokens.TEAM:
+        # Never its holder: a stand-in that reads only what the connection was given (api/connections.py), with
+        # the access that goes with it, worked out here once and never from a role.
+        user = connections.principal(g.db, token)
+        g.access = connections.access(g.db, token, user)
     tokens.count_use(g.db, token, user["username"], ip, f"{request.method} {path}")
     g.user, g.api_token = user, token

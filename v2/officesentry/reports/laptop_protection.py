@@ -105,7 +105,7 @@ def _id(value) -> str:
     group="devices",
     order=11,
     keywords="antivirus anti-virus microsoft defender malware virus ransomware threats real-time protection signatures "
-    "definitions scan tamper protection endpoint insurance",
+    "definitions out of date scan tamper protection endpoint insurance av computers pcs",
     uses=("insurance",),
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:

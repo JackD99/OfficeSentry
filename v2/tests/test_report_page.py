@@ -77,3 +77,32 @@ def test_the_monthly_review_link_names_its_client(client, alpha):
     assert link in client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert client.get(f"/tenants/{alpha}/data/mfa").get_data(as_text=True).count(link) == 2  # and in the More menu
     assert 'Review PDF<span class="sr-only"> for Alpha Ltd</span>' in client.get("/").get_data(as_text=True)
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_every_page_with_several_formats_has_one_download_menu_on_a_phone(client, db, two_tenants, layout):
+    """The joined control's small targets become one menu that says what each format holds; one format stays a link."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    client.set_cookie("officesentry_design", layout)
+    for url in ("/findings", "/changes", "/evidence/insurance", "/timeline", "/data/mfa"):
+        page = client.get(f"/tenants/{alpha}{url}").text
+        wide, menu = page.count("downloads-wide"), page.count("menu downloads-menu")
+        assert wide == menu == 1, (url, wide, menu)
+        items = page.split("menu downloads-menu")[1].split("</details>")[0]
+        assert items.count("<a ") == items.count("<strong>") > 1, url
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_an_evidence_packs_name_is_its_heading(client, db, two_tenants, layout):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    client.set_cookie("officesentry_design", layout)
+    for url, title in (("evidence/insurance", "Cyber insurance proposal"), ("evidence", "Evidence and certifications")):
+        page = client.get(f"/tenants/{alpha}/{url}").text
+        assert re.findall(r"<h1[^>]*>(.*?)</h1>", page) == [title]
+        assert 'class="client-name"' in page

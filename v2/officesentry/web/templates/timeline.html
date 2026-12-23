@@ -21,7 +21,7 @@
 </div>
 
 {% if tl.empty %}
-<div class="card empty"><h3>Nothing recorded yet</h3>
+<div class="card empty"><h2>Nothing recorded yet</h2>
   <p>The timeline fills as Office Sentry collects from this client: findings found and fixed, admin changes, reports sent, notes and the numbers at each month's end.</p>
   {% if can_open('tenants.collection', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">{{ icon('refresh') }} Data collection</a>{% endif %}</div>
 {% else %}

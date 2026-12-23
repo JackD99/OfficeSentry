@@ -37,7 +37,7 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
 from .checks import RULES, SEVERITY_RANK, RuleResult
-from .findings import finding_key, lifecycle_map, standing
+from .findings import IS_FIXED, OPEN_FROM, finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import plural
@@ -50,6 +50,7 @@ LETTERS = "ABCDE"
 # What a part's worst open finding makes it. "info" isn't here: a note, not a problem, it doesn't count.
 SEVERITY_GRADE = {"critical": "E", "high": "D", "medium": "C", "low": "B"}
 GRADE_SEVERITY = {v: k for k, v in SEVERITY_GRADE.items()}
+NO_DATA = "no data has been collected yet"  # why a client nothing was ever read for has no grade
 MONTHS = 12  # months of history
 MIN_PEERS = 2  # other clients a comparison needs before anything is said
 # Shown in the client's monthly review unless the MSP switches it off (Settings → Branding).
@@ -410,8 +411,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
     ran = sum(p.ran for p in parts)
     total = sum(p.total for p in parts)
     if not graded:
-        reason = "no data has been collected yet" if not ran else "too few checks could run"
-        return Grade(None, parts, ran, total, reason)
+        return Grade(None, parts, ran, total, "too few checks could run" if results else NO_DATA)
     letter = max(p.grade for p in graded)
     # One critical gap keeps a client out of A and B, even when that check's part is ungraded.
     if any(pull.severity == "critical" for p in parts for pull in p.pulls):
@@ -426,7 +426,7 @@ def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] 
     if results is None:
         snap = TenantSnapshot(conn, tenant)
         if not snap.runs:
-            return Grade(None, grade([]).parts, 0, sum(len(p.checks) for p in PARTS), "no data has been collected yet")
+            return Grade(None, grade([]).parts, 0, sum(len(p.checks) for p in PARTS), NO_DATA)
         results = standing(snap, now)
     return grade(results, lifecycle_map(conn, tenant["id"], now))
 
@@ -501,8 +501,8 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
         return out
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        "SELECT rule_key, severity, first_seen, resolved_at, accepted_at, accepted_until FROM findings"
-        " WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?)",
+        f"SELECT rule_key, severity, {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings"
+        f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (tenant_id, since),
     ).fetchall()
     found = [
@@ -582,6 +582,11 @@ class Peer:
     waste_per_user: float | None = None  # licence waste a month per licensed user
     admins: float | None = None  # privileged accounts
 
+    @property
+    def has_figures(self) -> bool:
+        """Whether there is anything to compare with (a client nothing was collected from has nothing)."""
+        return any(v is not None for v in (self.letter, self.score, self.mfa, self.severe, self.waste_per_user))
+
 
 @dataclass
 class Figure:
@@ -628,6 +633,7 @@ def _median(values: list) -> float | None:
 def compare(mine: Peer, others: list[Peer]) -> Comparison | None:
     """Set a client beside ``others`` (never named): the ones in its size band when at least ``MIN_PEERS`` are,
     else every other client, and none when there are still too few."""
+    others = [p for p in others if p.has_figures]  # one with nothing collected is no peer, and isn't counted
     band = band_of(mine.licensed)
     label = ""
     if band is not None:
@@ -661,7 +667,7 @@ def compare(mine: Peer, others: list[Peer]) -> Comparison | None:
 
 def peer_of(letter: str | None, kpis: dict, counts: dict) -> Peer:
     """A client's figures from a monthly review's key figures (``monthly_review.Kpi`` by key) and severity
-    counts, as the review and the rollup rows carry them. ``counts`` is empty when no check could run: the
+    counts, as the review and the rollup rows carry them. ``counts`` is empty when most checks couldn't run: the
     client then has no figure for findings, rather than a 0 that would read as better than every other client
     and pull their median down."""
 
@@ -706,10 +712,17 @@ def peers_by_tenant(conn, tenant_ids: list[int]) -> dict[int, Peer]:
     }
 
 
+def _enough(row: dict) -> bool:
+    """At least half its checks could run, as a part needs to be graded: with fewer, its findings are too few to
+    set beside another client's."""
+    checked = row.get("checked", 1)
+    return bool(checked) and checked >= row.get("unavailable", 0)
+
+
 def _peer_row(letter: str | None, data: dict) -> Peer:
     """A peer from a stored rollup row (``monthly_review.rollup_row``: the review's key figures and counts)."""
     kpis = {k["key"]: _Value(k.get("value")) for k in data.get("kpis", [])}
-    return peer_of(letter, kpis, (data.get("counts") or {}) if data.get("checked", 1) else {})
+    return peer_of(letter, kpis, (data.get("counts") or {}) if _enough(data) else {})
 
 
 def comparison(conn, tenant_id: int, letter: str | None, others: list[int]) -> Comparison | None:

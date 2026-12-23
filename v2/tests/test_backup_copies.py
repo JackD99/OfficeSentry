@@ -279,7 +279,13 @@ def test_changing_the_worker_key_keeps_the_signing_key_and_old_copies_checkable(
     assert backup_signing.signer(worker).id != before and backup_copies.verdict(made, worker)[0] is True
     stored = json.loads(worker.tenant_keys_file.read_text(encoding="utf-8"))[backup_signing.ENTRY]
     assert len(stored["keys"]) == 1 and len(stored["old"]) == 1
+    (listed,) = backup_copies.look(db, worker)["copies"]
+    assert listed["state"] == backup_copies.OK
     assert backup_signing.rotate(worker, distrust_old=True)  # the old key was stolen
+    backup_copies.distrust(db, worker)
+    assert backup_copies.look(db, worker)["copies"] == []  # one it signed may have been somebody else's
+    told = backup_copies.published(db)
+    assert told["copies"] == [] and [o["name"] for o in told["others"]] == [made.name]
     assert backup_copies.verdict(made, worker)[0] is False
     assert backup_copies.newest_signed(folder(cfg), worker) is None
 
