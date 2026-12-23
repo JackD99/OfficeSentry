@@ -1,5 +1,6 @@
 <div class="demo-bar" role="region" aria-label="Public demo">
   <div class="demo-info"><strong>{{ icon('eye') }} Read-only demo</strong><span>Fictional data · Resets nightly</span></div>
+  {% macro layouts_form() -%}
   <div class="demo-design" role="group" aria-label="Demo layout">
     {% for key, (label, about) in layouts.items() %}
     <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
@@ -13,5 +14,13 @@
     </form>
     {% endfor %}
   </div>
-  {% if public_demo_link %}<a class="demo-return" href="{{ public_demo_link }}">Back to website {{ icon('external') }}</a>{% endif %}
+  {%- endmacro %}
+  {{ layouts_form() }}
+  {#- On a phone the notice is one line, so the page starts near the top; the rest opens from it. -#}
+  <details class="demo-brief">
+    <summary>Read-only demo, made-up clients {{ icon('chevron', 'chev') }}</summary>
+    <p>Every client here is fictional and nothing can be changed. The demo resets every night.</p>
+    {{ layouts_form() }}
+  </details>
+  {% if public_demo_link %}<a class="demo-return" href="{{ public_demo_link }}"><span class="long">Back to website</span><span class="short">Website</span> {{ icon('external') }}</a>{% endif %}
 </div>

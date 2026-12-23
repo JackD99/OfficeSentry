@@ -153,7 +153,7 @@
   {% if failing and 'part:breakdown' not in off %}
   {% set items = [] %}
   {% for key, label in ui.SEVERITIES %}{% set n = failing|selectattr('severity', 'equalto', key)|list|length %}{% if n %}{% set _ = items.append((label, n, key)) %}{% endif %}{% endfor %}
-  {{ ui.breakdown(failing|length ~ ' of ' ~ (report.results|length - report.unavailable|length) ~ ' checks need attention', items) }}
+  {% set counted, uncounted = es.tally %}{{ ui.breakdown(counted, items, uncounted) }}
   {% endif %}
 </section>
 {% endif %}
