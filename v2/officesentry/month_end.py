@@ -1061,11 +1061,13 @@ def arrived(conn, tenant, period: str, user: str) -> bool:
         if r is None or r["state"] != "approved" or not mailer.not_confirmed(r["error"]):
             return False
         _, link = plan_for(conn, tenant["id"])
-        went = conn.execute(
+        failed = conn.execute(
             "SELECT * FROM email_deliveries WHERE tenant_id = ? AND period = ? AND kind = 'report'"
-            " AND status = 'failed' ORDER BY id DESC LIMIT 1",
+            " AND status = 'failed' ORDER BY id DESC",
             (tenant["id"], period),
-        ).fetchone()
+        ).fetchall()
+        # Another schedule's email can have failed since, to other people.
+        went = next((d for d in failed if mailer.not_confirmed(d["error"])), None)
         at = went["created_at"] if went else utcnow()
         if went:
             ids = [f["id"] for f in frozen_files(conn, tenant["id"], period)]
