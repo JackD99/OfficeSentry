@@ -65,9 +65,10 @@ LABELS = {
     "refused": "Refused pages",
     "downloads": "Downloads",
     "lockdown": "Lockdown",
+    "restore": "Restore",
     "backups": "Cloud backups",
 }
-ALWAYS = frozenset({"lockdown", "backups"})  # sent whatever is ticked: every Administrator has to know
+ALWAYS = frozenset({"lockdown", "restore", "backups"})  # sent whatever is ticked: every Administrator has to know
 
 
 def item(kind: str, severity: str, subject: str, detail: str, key: str) -> alerts.Item:
@@ -194,6 +195,8 @@ _ACTIONS = {
     "lockdown_lifted": ("lockdown", "high", "{who} lifted the lockdown"),
     "every_sign_in_reset": ("lockdown", "critical", "{who} reset every sign-in: {detail}"),
     "backup_cloud_wait_skipped": ("backups", "high", "{who} had cloud backups sent without the day's wait: {detail}"),
+    "backup_restored": ("restore", "critical", "{who} restored a backup: {detail}"),
+    "backup_restore_failed": ("restore", "medium", "Restoring a backup didn't work: {detail}"),
     "retention_shortened": ("retention", "high", "{who} set data to be kept for less time: {detail}"),
 }
 # Actions that can change what someone may do: they make the pass compare who holds POWERS.

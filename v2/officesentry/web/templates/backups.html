@@ -3,9 +3,10 @@
 {% block title %}Backups · Office Sentry{% endblock %}
 {% set worker_ok = worker.status == 'ok' %}
 {% set shown = 10 %}
+{% set may_restore = current_user.role == 'admin' and not public_demo %}
 {% macro copy_table(rows) %}
   <table class="stack-sm backup-copies">
-    <thead><tr><th>Made</th><th>Status</th>{% if storage %}<th>Where</th><th>Locked until</th>{% endif %}<th>Version</th><th class="num">Clients</th><th class="num">Size</th></tr></thead>
+    <thead><tr><th>Made</th><th>Status</th>{% if storage %}<th>Where</th><th>Locked until</th>{% endif %}<th>Version</th><th class="num">Clients</th><th class="num">Size</th>{% if may_restore %}<th><span class="sr-only">Restore</span></th>{% endif %}</tr></thead>
     <tbody>
     {% for c in rows %}
     <tr><td><strong>{{ c.made_at|when }}</strong>{% if c.tested %}<div class="muted small">Tested {{ c.tested|ago }}</div>{% elif why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
@@ -14,7 +15,8 @@
       <td data-label="Locked until">{% if c.there and c.there.until %}{{ c.there.until|when('%d %b %Y') }}{% else %}<span class="muted">Not locked</span>{% endif %}</td>{% endif %}
       <td data-label="Version">{{ c.release }}</td>
       <td class="num" data-label="Clients">{{ c.clients if c.clients is not none else '-' }}</td>
-      <td class="num" data-label="Size">{{ size(c.bytes) }}</td></tr>
+      <td class="num" data-label="Size">{{ size(c.bytes) }}</td>
+      {% if may_restore %}<td class="row-action">{% if c.there or c.here and c.here.state == 'ok' %}<a class="btn sm" href="{{ url_for('restore.choose', name=c.name) }}" aria-label="Restore the copy from {{ c.made_at|when }}">Restore</a>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>
@@ -31,6 +33,9 @@
 {% elif not worker_ok %}
 <div class="callout bad" role="status">{{ icon('alert') }}<span class="grow"><strong>No backups are being made: the background worker isn't running.</strong> {% if waiting %}The one you asked for is made as soon as it starts. {% endif %}<span class="fix">{{ worker.fix }}</span></span>
   <a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>
+{% endif %}
+{% if restore_failed %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>The restore {{ ts(restore_failed.finished_at) }} didn't work.</strong> <span class="fix">{{ restore_failed.error }}</span></span></div>
 {% endif %}
 {% if check.data.cloud_moved %}
 <div class="callout" role="status">{{ icon('info') }}<span class="grow"><strong>{{ check.data.cloud_moved.summary }} {{ ts(check.data.cloud_moved.since) }}.{% if waits %}{% if cloud.reader %} Copies open with the new key from {{ waits|when }}.{% else %} The {{ 'next' if cloud.copies else 'first' }} copy goes to {{ provider }} on {{ waits|when }}.{% endif %}{% endif %}</strong>
@@ -69,7 +74,7 @@
     <div class="foot">{% if next_at %}{{ next_at|when('%A %d %B') }}{% else %}Choose a time below{% endif %}</div></div>
 </div>
 
-<div class="grid-main">
+<div class="grid-main backups-grid">
 <div class="stack">
 <section class="card flush">
   <div class="card-head"><h2>{{ 'Copies' if storage else 'Copies on this server' }}</h2>{% if copies %}<span class="meta">{{ copies|length|plural('copy', 'copies') }}, newest first</span>{% endif %}</div>
@@ -79,8 +84,16 @@
   {% else %}
   <div class="empty compact"><p>No copies yet. {% if expr %}The worker makes the first one within a couple of minutes of starting.{% else %}Press Back up now, or choose a schedule.{% endif %}</p></div>
   {% endif %}
-  {% if copies %}<p class="footnote pad">{% if storage and cloud and cloud.check and cloud.check.protected %}Nobody can delete or change a locked copy before its date, not even from this server. {% endif %}Copies can't be downloaded here, because each holds every client's data. To put one back, follow <strong>Restoring a backup</strong> in DEPLOY.md.{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
+  {% if copies %}<p class="footnote pad">{% if storage and cloud and cloud.check and cloud.check.protected %}Nobody can delete or change a locked copy before its date, not even from this server. {% endif %}Copies can't be downloaded here, because each holds every client's data. {% if may_restore %}Restore shows what a copy would change before you decide.{% else %}An Administrator can restore one.{% endif %}{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
 </section>
+{% if safety %}
+<section class="card flush">
+  <div class="card-head"><h2>Before a restore</h2></div>
+  <table class="stack-sm"><thead><tr><th>Made</th><th>Kept until</th><th class="num">Size</th>{% if may_restore %}<th><span class="sr-only">Undo</span></th>{% endif %}</tr></thead>
+    <tbody>{% for c in safety %}<tr><td><strong>{{ c.made_at|when }}</strong><div class="muted small">Before the restore to {{ c.restored|when }}</div></td><td data-label="Kept until">{{ c.until|when('%d %b %Y') }}</td><td class="num" data-label="Size">{{ size(c.bytes) }}</td>
+      {% if may_restore %}<td class="row-action"><a class="btn sm" href="{{ url_for('restore.choose', name=c.name) }}">Undo</a></td>{% endif %}</tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
 {% if others %}
 <details class="card">
   <summary>{{ others|length|plural('other file') }} in the backups folder</summary>

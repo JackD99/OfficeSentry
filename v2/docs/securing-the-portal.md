@@ -61,6 +61,10 @@ The defaults are the secure ones. Nothing below needs switching on.
 - **Look at *Settings → Backups* after anything odd.** A copy marked *Changed*
   or *Gone*, or a file you don't recognise in the backups folder, can mean
   somebody got into the server.
+- **Restoring is for Administrators only**, asks for the password and code
+  again, and is in the activity log, which a restore never rewinds. Every
+  Administrator is emailed when a copy is restored
+  ([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
 <!-- /since -->
 - **Update.** Each release's notes say what changed; a line under *Security* in
   the changelog means update soon. The image is rebuilt with current base

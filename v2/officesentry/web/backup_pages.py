@@ -9,11 +9,11 @@ cloud storage's key and passes it to the worker, sealed: nothing here can read i
 from __future__ import annotations
 
 import hmac
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import backup_copies, backups, cloud_backups, nightly_backup, schedule, system_health, tasks
+from .. import backup_copies, backups, cloud_backups, nightly_backup, restoring, schedule, system_health, tasks
 from ..db import audit, transaction
 from ..text import plural
 from .access import needs
@@ -74,6 +74,13 @@ def _cloud(told: dict) -> dict | None:
     return cloud if d and cloud.get("for") == cloud_backups.fingerprint(d) else None
 
 
+def _failed_lately(cfg, now: datetime) -> dict | None:
+    """The last restore, when it didn't work and nobody has restored since: for a day."""
+    last = restoring.read(cfg.data_dir)
+    at = system_health.parse_ts(last.get("finished_at")) if last.get("state") == restoring.FAILED else None
+    return last if at and now - at < timedelta(days=1) else None
+
+
 def _copies(told: dict, cloud: dict | None) -> list[dict]:
     """Every copy, newest first, once each: ``here`` is what the worker says of the one on this server, and
     ``there`` of the one in the cloud."""
@@ -109,6 +116,8 @@ def index():
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
         others=told.get("others") or [],
+        safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
+        restore_failed=_failed_lately(cfg, now),
         signed=told.get("signed"),
         newest=next(iter(backup_copies.good(told)), None),
         offsite=jobs.get("offsite"),

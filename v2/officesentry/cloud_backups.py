@@ -477,7 +477,7 @@ def _tell(conn, cfg, cloud: dict, d) -> None:
 def _who(conn) -> str:
     row = conn.execute(
         "SELECT username, ip FROM audit_log WHERE ts >= ? AND (action LIKE 'backup\\_cloud\\_%' ESCAPE '\\'"
-        " OR action = 'backup_recovery_key_changed') ORDER BY id DESC LIMIT 1",
+        " OR action IN ('backup_recovery_key_changed', 'backup_restored')) ORDER BY id DESC LIMIT 1",
         (iso(datetime.now(UTC) - timedelta(minutes=15)),),
     ).fetchone()
     if row is None:

@@ -124,6 +124,8 @@ NOT_CONFIRMED = {
     "reports.import_prices": STAFF_WORK,
     "reports.prices": STAFF_WORK,
     "reports.unaccept_finding": STAFF_WORK,
+    # Asks the worker what a restore would do: the restore itself is confirmed.
+    "restore.look": NOTHING_SAVED,
     "roles.delete": STOPS_ACCESS,
     "sso.cancel_certificate": NOTHING_SAVED,
     "sso.cancel_setup": NOTHING_SAVED,

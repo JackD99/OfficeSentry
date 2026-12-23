@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% from "_restore_steps.html" import restore_steps with context %}
+{% block title %}Restoring a backup · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Restoring a backup</h2>
+  <div class="sub">Office Sentry closes for everyone in a moment. This page moves on by itself, and you sign in again when it's done.</div></div></div>
+<section class="card wizard">{{ restore_steps(steps) }}</section>
+{% endblock %}

@@ -1,0 +1,392 @@
+"""Restoring a backup from the app (restoring.py, carry_over.py): the worker's part."""
+
+import copy as copying
+import json
+import shutil
+from contextlib import closing
+from datetime import UTC, datetime
+
+import pytest
+
+from officesentry import __main__ as cli
+from officesentry import (
+    backup_copies,
+    carry_over,
+    cloud_backups,
+    events,
+    gate,
+    restoring,
+    store,
+    tasks,
+    tenant_keys,
+    updates,
+)
+from officesentry import db as db_module
+from officesentry.api import tokens
+from officesentry.crypto import Vault
+from officesentry.db import audit, connect, utcnow
+from tests.conftest import make_user
+from tests.test_backup_copies import worker  # noqa: F401 (a fixture)
+from tests.test_cloud_backups import cloud  # noqa: F401 (a fixture)
+
+LATER = "2099-01-01T00:00:00Z"  # after any copy
+
+
+class Install:
+    """A portal and its worker, whose database can be backed up and restored."""
+
+    def __init__(self, cfg, db, monkeypatch, own):
+        self.cfg, self.db, self.own = cfg, db, own
+        self.vault = Vault(cfg.encryption_keys, tenant_keys.read(own))
+        self.backups = 0
+        self.patch = monkeypatch
+
+    def backup(self) -> str:
+        self.backups += 1  # two in one second would have one name
+        from officesentry import backups
+
+        self.patch.setattr(backups, "_stamp", lambda: f"20261223-0{self.backups}0000")
+        return backup_copies.make(self.db, self.own, "asked")[0].name
+
+    def start(self) -> bool:
+        with closing(connect(self.cfg.db_path)) as conn:
+            return restoring.at_start(conn, self.own, self.vault)
+
+    def restore(self, name, why=carry_over.LOST, bring_back=(), by="boss") -> dict:
+        restoring.ask(self.cfg, name, why, by, bring_back)
+        if self.start():
+            assert gate.RESTORE in gate.closed(self.cfg.data_dir)  # closed until the worker is back
+            assert self.start() is False
+        assert not gate.closed(self.cfg.data_dir) and not restoring.busy(self.cfg.data_dir)
+        assert not list(backup_copies.folder(self.cfg).glob(".restore-*"))
+        return restoring.read(self.cfg.data_dir)
+
+    def value(self, sql, *params):
+        return self.db.execute(sql, params).fetchone()[0]
+
+    def names(self, sql, *params) -> list:
+        return [r[0] for r in self.db.execute(sql, params)]
+
+    def user(self, name):
+        return self.db.execute("SELECT * FROM users WHERE username = ?", (name,)).fetchone()
+
+
+@pytest.fixture
+def install(cfg, db, two_tenants, monkeypatch, tmp_path):
+    own = copying.copy(cfg)
+    own.tenant_keys_file = tmp_path / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(own.tenant_keys_file, [tenant_keys.new_key()])
+    own.is_worker = True
+    make_user(db, "boss")
+    install = Install(cfg, db, monkeypatch, own)
+    tenant_keys.seal_everything(db, install.vault)
+    return install
+
+
+def test_a_restore_puts_the_copy_back_and_keeps_todays_as_a_safety_copy(install, db, two_tenants):
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Before')")
+    name = install.backup()
+    db.execute("UPDATE settings SET value = 'After' WHERE key = 'brand_name'")
+    db.execute("UPDATE tenants SET name = 'Renamed' WHERE id = ?", (two_tenants[0],))
+    audit(db, "boss", "something_since")
+    outcome = install.restore(name)
+    assert outcome["state"] == "done", outcome
+    assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == "Before"
+    assert "Renamed" not in install.names("SELECT name FROM tenants")
+    # The activity log is today's, and says what happened.
+    actions = install.names("SELECT action FROM audit_log ORDER BY id")
+    assert "something_since" in actions and actions[-1] == "backup_restored"
+    # Nothing goes out, and the sign-in to each client is tried.
+    assert gate.holding(install.cfg.data_dir) and gate.quiet(db)
+    assert install.value("SELECT COUNT(*) FROM tasks WHERE kind = 'restore_sign_ins'") == 1
+    (safety,) = backup_copies.look(db, install.own)["safety"]
+    assert safety["name"] == outcome["safety"] and safety["restored"] == outcome["made_at"]
+    assert safety["name"] not in [o["name"] for o in backup_copies.published(db)["others"]]
+    # Undoing it is a restore of that.
+    assert install.restore(safety["name"], carry_over.UNDO)["state"] == "done"
+    assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == "After"
+    assert "Renamed" in install.names("SELECT name FROM tenants")
+    assert install.names("SELECT action FROM audit_log ORDER BY id")[-2:] == ["backup_restored", "backup_restored"]
+
+
+def test_a_copy_that_was_changed_or_isnt_the_workers_is_never_restored(install, db):
+    name = install.backup()
+    path = backup_copies.folder(install.cfg) / name
+    path.write_bytes(path.read_bytes() + b"x")
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Mine')")
+    for asked, says in (
+        (name, "was changed"),
+        ("officesentry-20300101-000000.db.gz", "isn't in"),
+        ("../x", "isn't in"),
+    ):
+        outcome = install.restore(asked)
+        assert outcome["state"] == "failed" and says in outcome["error"] and "Nothing was changed" in outcome["error"]
+        assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == "Mine"
+        assert not gate.holding(install.cfg.data_dir)
+    assert install.names("SELECT action FROM audit_log ORDER BY id").count("backup_restore_failed") == 3
+
+
+def test_clients_deleted_since_stay_deleted_unless_asked_for(install, db, two_tenants):
+    first, second = two_tenants
+    for t in two_tenants:
+        events.tenant_key(db, t, create=True)
+    name = install.backup()
+    db.execute("DELETE FROM tenants WHERE id = ?", (second,))
+    third = store.create_tenant(db, "New since", "33333333-3333-3333-3333-333333333333", None)
+    key = events.tenant_key(db, third, create=True)
+    assert install.restore(name)["said"]["deleted"] == [{"id": second, "name": "Bravo Inc"}]
+    assert install.names("SELECT id FROM tenants") == [first]
+    # The next client gets neither the lost one's number nor what's left of its activity history on the disk.
+    fourth = store.create_tenant(db, "Next", "44444444-4444-4444-4444-444444444444", None)
+    assert fourth > third and events.tenant_key(db, fourth, create=True) > key
+    db.execute("DELETE FROM tenants WHERE id = ?", (fourth,))
+    install.restore(name, bring_back=[second])
+    assert install.names("SELECT id FROM tenants ORDER BY id") == [first, second]
+
+
+def test_what_was_closed_since_stays_closed(install, db, two_tenants):
+    """Accounts, tokens, clients and ways in: a restore never reopens one on its own."""
+    first, second = two_tenants
+    for person in ("left", "disabled", "demoted"):
+        make_user(db, person)
+    make_user(db, "narrowed", role="analyst", tenants=two_tenants)
+    db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (tokens.SETTING,))
+    for who in ("kept", "ended", "gone"):
+        db.execute(
+            "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at)"
+            " VALUES (?, ?, ?, 'x', '[]', ?, ?)",
+            (install.user("boss")["id"], who, who, utcnow(), LATER),
+        )
+    name = install.backup()
+    db.execute("DELETE FROM users WHERE username = 'left'")
+    db.execute("UPDATE users SET disabled = 1, password_hash = 'new' WHERE username = 'disabled'")
+    db.execute("UPDATE users SET role = 'analyst', password_hash = 'new' WHERE username = 'demoted'")
+    db.execute("DELETE FROM user_tenants WHERE tenant_id = ?", (second,))
+    db.execute("UPDATE api_tokens SET revoked_at = ?, revoked_by = 'boss' WHERE name = 'ended'", (utcnow(),))
+    db.execute("DELETE FROM api_tokens WHERE name = 'gone'")
+    db.execute("UPDATE settings SET value = '0' WHERE key = ?", (tokens.SETTING,))
+    db.execute("UPDATE tenants SET enabled = 0, connection_id = NULL WHERE id = ?", (second,))
+    db.execute("INSERT INTO sessions (token_hash, user_id, session_version, created_at, last_seen_at, expires_at)"
+               " VALUES ('s', 1, 1, ?, ?, ?)", (utcnow(), utcnow(), LATER))  # fmt: skip
+    outcome = install.restore(name)
+    assert outcome["said"]["disabled"] == ["left"] and install.user("left")["disabled"] == 1
+    assert install.user("disabled")["disabled"] == 1 and install.user("disabled")["password_hash"] == "new"
+    assert install.user("demoted")["role"] == "analyst" and outcome["said"]["regained"] == []
+    narrowed = install.user("narrowed")["id"]
+    assert install.names("SELECT tenant_id FROM user_tenants WHERE user_id = ?", narrowed) == [first]
+    open_tokens = install.names("SELECT name FROM api_tokens WHERE revoked_at IS NULL")
+    assert open_tokens == ["kept"] and not tokens.enabled(db)
+    row = store.get_tenant(db, second)
+    assert row["enabled"] == 0 and row["connection_id"] is None
+    assert install.value("SELECT COUNT(*) FROM sessions") == 0
+
+
+def test_after_a_break_in_nothing_an_intruder_set_is_kept(install, db, two_tenants):
+    make_user(db, "colleague")
+    before = install.user("colleague")["password_hash"]
+    name = install.backup()
+    db.execute("UPDATE users SET password_hash = 'theirs' WHERE username = 'colleague'")
+    make_user(db, "intruder")
+    db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (tokens.SETTING,))
+    mine = install.user("boss")["password_hash"]
+    outcome = install.restore(name, carry_over.BROKE_IN)
+    assert outcome["state"] == "done"
+    assert install.names("SELECT username FROM users ORDER BY id") == ["boss", "colleague"]
+    assert install.user("colleague")["password_hash"] not in (before, "theirs")
+    assert install.user("boss")["password_hash"] != mine and install.user("boss")["must_change_password"]
+    assert not tokens.enabled(db)
+    assert "every_sign_in_reset" in install.names("SELECT action FROM audit_log ORDER BY id")
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN])
+def test_whoever_asked_can_always_sign_in_afterwards(install, db, why):
+    """Even with an account that's newer than the copy, whose name was someone else's then."""
+    make_user(db, "newer")
+    name = install.backup()
+    db.execute("DELETE FROM users WHERE username = 'newer'")
+    db.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('Newer', 'now', 'admin', ?)",
+               ("2026-12-23T10:00:00Z",))  # fmt: skip
+    assert install.restore(name, why, by="Newer")["state"] == "done"
+    me = install.db.execute("SELECT * FROM users WHERE username = 'Newer'").fetchone()
+    assert (me["username"], me["role"], me["disabled"]) == ("Newer", "admin", 0)
+    others = install.db.execute("SELECT username, disabled FROM users WHERE username LIKE 'newer (%'").fetchall()
+    assert [r["disabled"] for r in others] == [1]
+
+
+def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenants):
+    db.execute(
+        "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, day_of_month, day_of_week, hour, timezone,"
+        " last_period, created_at, created_by)"
+        " VALUES ('report', ?, '[]', 'monthly', 1, 0, 8, 'UTC', '2026-11', ?, 'x')",
+        (two_tenants[0], utcnow()),
+    )
+    tasks.enqueue(db, "restore_sign_ins", key="was-waiting")
+    store.enqueue_run(db, two_tenants[0], "users", trigger="manual")
+    name = install.backup()
+    db.execute("UPDATE email_schedules SET last_period = '2026-12', last_sent_at = ?", (utcnow(),))
+    install.restore(name)
+    assert install.names("SELECT last_period FROM email_schedules") == ["2026-12"]
+    assert install.names("SELECT status FROM tasks WHERE key = 'was-waiting'") == ["failed"]
+    assert install.names("SELECT status FROM runs") == ["failed"]
+
+
+def _everything_but_tasks(db) -> list[str]:
+    return [line for line in db.iterdump() if '"tasks"' not in line and '"sqlite_sequence"' not in line]
+
+
+def test_what_would_be_lost_is_said_first_and_nothing_is_changed(install, db, two_tenants):
+    name = install.backup()
+    store.create_tenant(db, "New since", "33333333-3333-3333-3333-333333333333", None)
+    db.execute("DELETE FROM tenants WHERE id = ?", (two_tenants[1],))
+    make_user(db, "newcomer")
+    before = _everything_but_tasks(db)
+    restoring.look_into(db, name, carry_over.LOST, "boss")
+    task = tasks.claim_next(db)
+    result = restoring._look(tasks.TaskContext(None, db, install.vault, install.own, task, json.loads(task["payload"])))
+    assert result["deleted"] == [{"id": two_tenants[1], "name": "Bravo Inc"}] and result["clients"] == 2
+    assert "1 client added: New since" in result["lost"] and "1 account" in result["lost"]
+    assert _everything_but_tasks(db) == before
+    assert not gate.closed(install.cfg.data_dir) and not list(backup_copies.folder(install.cfg).glob("pre-restore*"))
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_a_worker_that_dies_part_way_finds_out_at_its_next_start(install, db, monkeypatch, swapped):
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Before')")
+    name = install.backup()
+    db.execute("UPDATE settings SET value = 'After' WHERE key = 'brand_name'")
+    swap = restoring._swap
+
+    def dies(conn, plain):
+        if swapped:
+            swap(conn, plain)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(restoring, "_swap", dies)
+    restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    with pytest.raises(KeyboardInterrupt):
+        install.start()
+    assert gate.RESTORE in gate.closed(install.cfg.data_dir)
+    assert install.start() is False
+    outcome = restoring.read(install.cfg.data_dir)
+    assert outcome["state"] == ("done" if swapped else "failed")
+    assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == ("Before" if swapped else "After")
+    assert not gate.closed(install.cfg.data_dir)
+
+
+def test_a_copy_from_before_the_keys_changed_is_refused(install, db):
+    db.execute("INSERT INTO settings (key, value) VALUES ('totp_key_enc', ?)", (install.vault.encrypt("x"),))
+    from officesentry.__main__ import ENCRYPTED_SETTINGS
+
+    db.execute("UPDATE settings SET key = ? WHERE key = 'totp_key_enc'", (ENCRYPTED_SETTINGS[0],))
+    name = install.backup()
+    from cryptography.fernet import Fernet
+
+    install.vault = Vault([Fernet.generate_key().decode()], tenant_keys.read(install.own))
+    outcome = install.restore(name)
+    assert outcome["state"] == "failed" and "keys this server no longer has" in outcome["error"]
+
+
+def test_a_request_nobody_took_up_isnt_done_later(install, db):
+    name = install.backup()
+    restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    found = restoring.read(install.cfg.data_dir) | {"asked_at": "2026-12-01T00:00:00Z"}
+    (install.cfg.data_dir / restoring.FILE).write_text(json.dumps(found), encoding="utf-8")
+    assert not restoring.busy(install.cfg.data_dir) and install.start() is False
+    assert "wasn't running" in restoring.read(install.cfg.data_dir)["error"]
+
+
+def test_a_restore_by_command_ends_what_the_page_asked_for_and_reuses_no_clients_number(install, db, capsys):
+    name = install.backup()
+    newer = store.create_tenant(db, "Added since", "33333333-3333-3333-3333-333333333333", None)
+    restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    args = type("Args", (), {"file": str(backup_copies.folder(install.cfg) / name), "force": False, "unsigned": False})
+    with pytest.raises(SystemExit, match="under way"):
+        cli.cmd_restore(args, install.own)
+    with pytest.raises(SystemExit, match="being restored"):
+        cli.cmd_rotate_keys(type("Args", (), {"new": False}), install.own)
+    args.force = True
+    db.close()
+    cli.cmd_restore(args, install.own)
+    assert restoring.read(install.cfg.data_dir) == {} and not gate.closed(install.cfg.data_dir)
+    with closing(connect(install.cfg.db_path)) as conn:
+        assert store.create_tenant(conn, "Another", "44444444-4444-4444-4444-444444444444", None) == newer + 1
+
+
+def test_a_copy_from_an_older_version_is_upgraded_as_its_restored(install, db, monkeypatch, tmp_path):
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Before')")
+    name = install.backup()
+    newer = tmp_path / "migrations"
+    shutil.copytree(db_module.MIGRATIONS_DIR, newer)
+    (newer / "9999_added_since.sql").write_text("CREATE TABLE added_since (id INTEGER PRIMARY KEY);", encoding="utf-8")
+    monkeypatch.setattr(db_module, "MIGRATIONS_DIR", newer)
+    db_module.migrate(db)  # the release after the copy
+    db.execute("UPDATE settings SET value = 'After' WHERE key = 'brand_name'")
+    assert install.restore(name)["state"] == "done"
+    assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == "Before"
+    assert install.value("SELECT COUNT(*) FROM added_since") == 0
+    assert install.value("PRAGMA user_version") == 9999
+
+
+def test_a_copy_thats_only_in_the_cloud_is_fetched_and_restored(cloud, db):  # noqa: F811
+    make_user(db, "boss")
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Before')")
+    assert cloud.night() == []
+    (copy,) = cloud.state["copies"]
+    (backup_copies.folder(cloud.cfg) / copy["name"]).unlink()  # gone from the server
+    history = cloud.cfg.data_dir / "events" / "signins" / "2026-11.db"
+    history.unlink()
+    db.execute("UPDATE settings SET value = 'After' WHERE key = 'brand_name'")
+    restoring.ask(cloud.cfg, copy["name"], carry_over.LOST, "boss")
+    for started in (True, False):
+        with closing(connect(cloud.cfg.db_path)) as conn:
+            assert restoring.at_start(conn, cloud.own, cloud.vault) is started
+    outcome = restoring.read(cloud.cfg.data_dir)
+    assert outcome["state"] == "done", outcome
+    assert db.execute("SELECT value FROM settings WHERE key = 'brand_name'").fetchone()[0] == "Before"
+    assert history.exists()  # the month of activity history came back with it
+    # Cloud backups go on to where they went, and the copy is still listed.
+    assert cloud_backups.destination(db)["bucket"] == "backups" and len(cloud.state["copies"]) == 1
+
+
+def test_no_restore_starts_during_an_update(install, db, monkeypatch):
+    name = install.backup()
+    monkeypatch.setattr(restoring, "updating", lambda data_dir: True)
+    with pytest.raises(restoring.Problem, match="being updated"):
+        restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    assert restoring.read(install.cfg.data_dir) == {} and not gate.closed(install.cfg.data_dir)
+
+
+def test_no_update_starts_during_a_restore(install, db, monkeypatch):
+    """The updater runs on its own and reads the restore's note."""
+    name, seen = install.backup(), []
+
+    def held_up() -> bool:
+        return updates.restore_under_way(install.cfg.data_dir, datetime.now(UTC))
+
+    ready = restoring._ready
+
+    def while_running(*args, **kwargs):
+        seen.append(held_up())
+        return ready(*args, **kwargs)
+
+    monkeypatch.setattr(restoring, "_ready", while_running)
+    restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    assert held_up() and restoring.busy(install.cfg.data_dir)
+    assert install.start() and held_up()  # the new database is in place, and the worker starts again on it
+    install.start()
+    assert seen == [True] and restoring.read(install.cfg.data_dir)["state"] == "done" and not held_up()
+
+
+def test_a_worker_key_lost_since_the_copy_doesnt_matter_because_certificates_are_todays(install, db, two_tenants):
+    name = install.backup()
+    sealed_then = db.execute("SELECT key_enc FROM app_connections").fetchone()[0]
+    # tenant-keys.json was lost, and the app got a new certificate under a new key (tenant-keys --lost).
+    tenant_keys.write_file(install.own.tenant_keys_file, [tenant_keys.new_key()])
+    install.vault = Vault(install.cfg.encryption_keys, tenant_keys.read(install.own))
+    db.execute("UPDATE app_connections SET key_enc = ?", (install.vault.encrypt("a new private key"),))
+    tenant_keys.seal_everything(db, install.vault)
+    sealed_now = db.execute("SELECT key_enc FROM app_connections").fetchone()[0]
+    assert tenant_keys.sealed_to(sealed_now) != tenant_keys.sealed_to(sealed_then)
+    assert install.restore(name)["state"] == "done"
+    assert install.value("SELECT key_enc FROM app_connections") == sealed_now
+    assert tenant_keys.missing(install.db, install.vault.tenant_keys) == []

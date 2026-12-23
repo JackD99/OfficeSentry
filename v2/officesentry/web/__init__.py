@@ -75,6 +75,7 @@ from . import (
     public_demo,
     reporting,
     reports,
+    restore_pages,
     saved_views,
     search,
     share,
@@ -418,6 +419,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "current_user": user,
             "current_role": a.role if a else None,
             "locked_down": bool(g.get("closed")),
+            "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
             "csp_nonce": g.get("csp_nonce", ""),
@@ -589,6 +591,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)
+    app.register_blueprint(restore_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)
