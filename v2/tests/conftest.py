@@ -55,6 +55,7 @@ DATED_DATA = (
     "tests.exchangedata",
     "tests.mailflowdata",
     "tests.quarantinedata",
+    "tests.emailthreatsdata",
     "tests.mailprotectiondata",
     "tests.graphdata",
     "tests.licencedata",

@@ -698,6 +698,16 @@ Each report is listed under its area in the report menu, in menu order.
   most phishing and malware, messages people asked to have released that
   nobody has answered, and phishing or malware that was released
   (`Get-QuarantineMessage`; subjects are never kept).
+<!-- since 2.9.0 -->
+- *What email protection stopped*: phishing, malware and spam caught each day
+  for 90 days and by which kind of check, dangerous links people clicked and
+  whether any may have opened, settings weaker than Microsoft's Standard and
+  Strict presets, and what the Tenant Allow/Block List lets past the filter.
+  Link clicks need Defender for Office 365. Microsoft lists them for only 7
+  days, so Office Sentry adds each night's to its own 90-day history. Days
+  Microsoft gave no figures for, and parts that couldn't be read or aren't in
+  the client's licence, are named as such and never shown as 0.
+<!-- /since -->
 - *Mailbox holds and archiving*: which mailboxes are on litigation hold or
   have an online archive, leavers' mailboxes (blocked or converted) that
   aren't on hold, and large mailboxes without an archive that are close to

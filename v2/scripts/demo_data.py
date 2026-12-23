@@ -27,6 +27,7 @@ import re
 import secrets
 import sys
 import zlib
+from collections import Counter
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,6 +49,7 @@ from tests import (  # noqa: E402
     autopilotdata,
     cloudpcdata,
     devicedata,
+    emailthreatsdata,
     graphdata,
     groupdata,
     hybriddata,
@@ -990,6 +992,7 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
         "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
+        **threats(t, staff, now),
     }
 
 
@@ -1012,6 +1015,143 @@ def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
         held.append(quarantinedata.message(len(held), who, kind, 0.6 + n, "REQUESTED", sender=sender))
     held.append(quarantinedata.message(len(held), targets[0], "Phish", 6.3, "RELEASED", sender=phishers[0]))
     return held
+
+
+def threats(t: dict, staff: list[str], now: datetime) -> dict:
+    """Get-* results for what email protection stopped: 90 days of phishing, malware and spam, quieter at weekends,
+    and for each client the settings below Microsoft's presets that fit its policies in ``mail_protection`` and what
+    its allow list lets in. Contoso has Defender for Office 365, so more kinds of check and a week of link clicks."""
+    data = emailthreatsdata
+    rng = random.Random(t["name"] + "threats")  # noqa: S311 (its own, so everything drawn after it stays the same)
+    defender = bool(t.get("phishing"))
+    checks = {  # kind of check: how often it's the one that catches the message
+        "Phish": {
+            "Advanced filter": 30,
+            "Spoof external domain": 22,
+            "Spoof DMARC": 14,
+            "URL malicious reputation": 18,
+            "Impersonation brand": 8,
+            **({"URL detonation": 12, "Impersonation user": 9, "Campaign": 7} if defender else {}),
+        },
+        "Malware": {"Anti-malware engine": 6, "File reputation": 3, **({"File detonation": 4} if defender else {})},
+        "Spam": {
+            "Advanced filter": 30,
+            "Bulk": 24,
+            "IP reputation": 14,
+            "General filter": 9,
+            "Fingerprint matching": 8,
+        },
+    }
+    caught = []
+    for back in range(90):
+        quiet = 0.35 if (now - timedelta(days=back)).weekday() >= 5 else 1
+        caught += data.passed([back], round(len(staff) * 9 * quiet * rng.uniform(0.8, 1.2)))
+        found = Counter()
+        for verdict, share in (("Phish", 0.035), ("Malware", 0.004), ("Spam", 0.11)):
+            expected = len(staff) * share * quiet * rng.uniform(0.4, 1.6)
+            for _ in range(int(expected) + (rng.random() < expected % 1)):
+                found[rng.choices(list(checks[verdict]), list(checks[verdict].values()))[0], verdict] += 1
+        caught += [data.threat(back, check, verdict, n) for (check, verdict), n in found.items()]
+
+    spam, phish, malware = (
+        ("Anti-Spam", "Default"),
+        ("Anti-Phishing", "Office365 AntiPhish Default"),
+        ("Anti-Malware", "Default"),
+    )
+    everyone = str(len(staff))
+
+    def gap(policy: tuple[str, str], setting: str, current: str, wanted: str, about: str) -> dict:
+        return data.gap(*policy, setting, current, wanted, everyone, about)
+
+    bulk = "How much marketing mail gets through: a lower number lets in less"
+    standard = [gap(spam, "Bulk email threshold", "7", "6", bulk)]
+    strict = [
+        gap(spam, "Bulk email threshold", "7", "5", bulk),
+        gap(spam, "Spam detection action", "MoveToJmf", "Quarantine", "Where a message judged to be spam goes"),
+        gap(spam, "Bulk detection action", "MoveToJmf", "Quarantine", "Where marketing mail over the limit goes"),
+    ]
+    if t["base"] == "fabrikam":
+        weak = [
+            gap(phish, "Honor DMARC record policy", "False", "True", "Do as a faked domain's owner asks with the mail"),
+            gap(malware, "Enable the common attachments filter", "False", "True", "Hold risky kinds of attachment"),
+        ]
+        standard, strict = standard + weak, strict + weak
+    allowed = {
+        "northwindtraders": {
+            "Sender": [
+                data.entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=_iso(now)),
+                data.entry("offers@deals.example", "Block"),
+            ],
+        },
+        "fabrikam": {
+            "Sender": [
+                data.entry("labpartners.example"),
+                data.entry("results@dentlab-uk.example", expires=21, Notes="Lab results, until their DMARC is fixed"),
+            ],
+        },
+    }.get(
+        t["base"],
+        {
+            "Sender": [data.entry("accounts@paypa1-billing.example", "Block")],
+            "Url": [data.entry("events.example/tickets", RemoveAfter=45, LastUsedDate=_iso(now - timedelta(days=9)))],
+        },
+    )
+    clicks = [data.click(0, staff[3 % len(staff)], "Blocked", "paypa1-billing.example")] if defender else []
+    safe = ("Allowed", len(staff) * 38, len(staff))
+    totals = [safe, ("Blocked", 6, 5), ("ClickedEvenBlocked", 1, 1), ("ClickedDuringScan", 1, 1)]
+    return {
+        "Get-MailTrafficATPReport": data.threats(caught),
+        # The same time in both collections, so it's one click and not two.
+        "Get-SafeLinksDetailReport": data.clicks([{**c, "ClickTime": _iso(now - timedelta(days=2.2))} for c in clicks]),
+        "Get-SafeLinksAggregateReport": data.totals([data.total(*row) for row in totals]),
+        "Get-ConfigAnalyzerPolicyRecommendation": data.settings(standard, strict),
+        "Get-TenantAllowBlockListItems": data.lists(**allowed),
+    }
+
+
+def click_history(db, tenant_id: int, now: datetime) -> None:
+    """Pretend link clicks have been read nightly for 90 days, not only the week Microsoft lists: they're added to
+    the last collection, and the next one carries them on. Only for a client whose clicks were read at all."""
+    from officesentry.snapshot import TenantSnapshot
+
+    run = store.latest_run(db, tenant_id, "email_threats")
+    status = next(iter(store.run_objects(db, run["id"], "email_threats_status")), {}) if run else {}
+    if (status.get("parts") or {}).get("clicks") != "read":
+        return
+    clicks = {c["_id"]: c for c in store.run_objects(db, run["id"], "link_click")}
+    snap = TenantSnapshot(db, store.get_tenant(db, tenant_id))
+    people = sorted(
+        u["userPrincipalName"]
+        for u in snap.objects("users", "user") or []
+        if u.get("accountEnabled") is not False and u.get("userType") != "Guest" and u.get("licensed")
+    )
+    rng = random.Random(f"clicks-{tenant_id}")  # noqa: S311 (demo data, not security)
+    for n, (back, outcome, domain, app) in enumerate(
+        (
+            (11.3, "blocked", "passw0rd-reset.example", "Email Client"),
+            (19.1, "went_past", "passw0rd-reset.example", "Email Client"),
+            (26.4, "blocked", "quick-favour.example", "Teams"),
+            (38.2, "during_scan", "prizes.example", "Email Client"),
+            (47.0, "blocked", "paypa1-billing.example", "OfficeDocs"),
+            (63.6, "blocked", "prizes.example", "Email Client"),
+            (71.9, "blocked", "passw0rd-reset.example", "Email Client"),
+        )
+    ):
+        at = _iso(now - timedelta(days=back))
+        clicks[f"demo-{n}"] = {
+            "person": rng.choice(people),
+            "at": at,
+            "outcome": outcome,
+            "byAdmin": False,
+            "app": app,
+            "domain": domain,
+        }
+    status["clickDays"] = [(now - timedelta(days=back)).date().isoformat() for back in range(89, 0, -1)]
+    for kind, rows in (("link_click", clicks), ("email_threats_status", {"status": status})):
+        db.execute("DELETE FROM objects WHERE run_id = ? AND kind = ?", (run["id"], kind))
+        store.add_objects(
+            db, run["id"], kind, [(k, {f: v for f, v in o.items() if f[0] != "_"}) for k, o in sorted(rows.items())]
+        )
 
 
 def mail_protection(t: dict, now: datetime) -> dict:
@@ -2338,6 +2478,7 @@ def shared_accounts(t: dict) -> list[dict]:
 def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> None:
     """Collect tenant ``t`` from the renamed fixtures. ``seed`` goes to ``tests.seed.seed_tenant`` as well
     (``mark=``, ``ca=``, ...), as the layout checks' stress client does (tests/layout/stress.py)."""
+    from tests import seed as answers
     from tests.seed import seed_tenant
 
     with Renamed(renamer(t)):
@@ -2381,6 +2522,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
+            answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             phishingdata: phishing(t, everyone, first),
@@ -2502,7 +2644,7 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
     # Newer metrics go last, so the history drawn for the others stays the same.
-    keys.sort(key=lambda k: k.startswith("quarantine."))
+    keys.sort(key=lambda k: (k.startswith("email_threats."), k.startswith("quarantine.")))
     for key in keys:
         rows = db.execute(
             "SELECT value, captured_at FROM metrics WHERE tenant_id = ? AND key = ? ORDER BY captured_at",
@@ -2620,6 +2762,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
+    click_history(db, tid, now)
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
     list_history(db, tid, now)
