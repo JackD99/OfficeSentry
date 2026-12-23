@@ -1068,6 +1068,11 @@ work without it.
   environment variables. In Docker it lives in a volume of its own, apart
   from the data and its backups. `python -m officesentry rotate-keys --new`
   replaces both and re-encrypts every stored secret.
+<!-- since 2.8.0 -->
+- **Client certificates:** the private keys that sign in to your clients are encrypted to a key only the
+  background worker has, in a volume the portal isn't given, so breaking into the portal doesn't give them
+  away.
+<!-- /since -->
 - **Backups:** nightly checked copies, encrypted off-site copies with restic
   to any S3-compatible storage, and a weekly drill that restores the newest
   one and checks it opens (`DEPLOY.md`, "Off-site backups").

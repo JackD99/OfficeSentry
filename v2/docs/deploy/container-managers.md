@@ -31,6 +31,9 @@ screens, so they run the same one-file stack as [Portainer](portainer.md):
   with the manager's scheduler if it has one for commands in a container, otherwise the host's
   (`45 3 * * * docker exec <web container> python -m officesentry backup --keep 14` in `crontab -e`). Save
   `/keys/secrets.json` (`cat` it in the `web` container) in your password manager.
+<!-- since 2.8.0 -->
+  Save `/tenant-keys/tenant-keys.json` (`cat` it in the `worker` container) with it.
+<!-- /since -->
   From 2.4.0 the scheduled command is optional: the worker makes the same copy by itself every night and
   keeps the last 7 ([Backups](../../DEPLOY.md#backups)).
 - **Updating:** read the [release notes](https://github.com/JackD99/OfficeSentry/releases), change

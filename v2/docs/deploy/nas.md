@@ -71,6 +71,11 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
    **Appdata Backup** plugin) then copies off the pool. The keys are in their own folder,
    `/mnt/user/appdata/officesentry-keys`: exclude it from the appdata backup and keep its `secrets.json` in
    your password manager instead.
+<!-- since 2.8.0 -->
+   The worker keeps its own key file in a Docker volume. Save that one too:
+   `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+<!-- /since -->
 
 Don't run *Tools → New Permissions* (or "Docker Safe New Perms") over these folders: it gives them back to
 `nobody`, and the portal then stops with `PermissionError: [Errno 1] Operation not permitted: '/data'`. If
@@ -112,6 +117,9 @@ environment variables, so you write your settings into the stack itself; the fil
    **No admin account yet**. Then carry on from step 6 of [First start](../../DEPLOY.md#first-start).
 5. Save the keys: the container's **Terminal** tab, **Create**, then run `cat /keys/secrets.json` and put the
    line in your password manager.
+<!-- since 2.8.0 -->
+   Then the same in `officesentry-worker-1`, with `cat /tenant-keys/tenant-keys.json`.
+<!-- /since -->
 6. Nightly backup: *Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script*, user
    **root**, daily at 03:45, with:
 
@@ -162,6 +170,9 @@ apps on Kubernetes and aren't covered.
    it on nights the job has made one.
 5. Save the keys: `docker exec ix-officesentry-web-1 cat /keys/secrets.json` in *System → Shell*, into your
    password manager.
+<!-- since 2.8.0 -->
+   Then `docker exec ix-officesentry-worker-1 cat /tenant-keys/tenant-keys.json`, into the same place.
+<!-- /since -->
 
 To update, edit the app's YAML (*Apps → officesentry → Edit*), change the release on the `image:` line and
 save.

@@ -220,6 +220,11 @@ so nothing new arrives until it's back.
    The worker only reports itself alive while it makes progress, so one
    collection stuck for more than four hours, or its main loop stalling for
    ten minutes, also shows as not running.
+<!-- since 2.8.0 -->
+   *The certificate keys in this database are sealed to key ...* in the log means the worker's key file,
+   `tenant-keys.json`, isn't the one this database was saved with, usually after a restore. Put the saved one
+   back, or see [Lost keys](../DEPLOY.md#lost-keys).
+<!-- /since -->
 3. The worker waits for the portal to be healthy before it starts, and the
    portal upgrades the database first. Right after an update, give it a
    minute or two.

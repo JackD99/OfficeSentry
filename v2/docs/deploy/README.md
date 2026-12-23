@@ -44,6 +44,12 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
   either generated into `secrets.json` in a second volume, `/keys` (the default), or given to both containers as
   two environment variables from a secret store (below). Either way, save a copy somewhere safe, apart from
   the backups ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
+<!-- since 2.8.0 -->
+- **A key only the worker has.** The certificates that sign in to your clients are encrypted to the worker's
+  own key: `tenant-keys.json` in a third volume, `/tenant-keys`, or `OFFICESENTRY_TENANT_KEYS` from a secret
+  store. Give neither to the portal, and save a copy
+  ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+<!-- /since -->
 - **HTTPS in front.** Sign-in cookies only work over HTTPS. Put a reverse proxy, ingress or tunnel in front of
   port 8000, and set `OFFICESENTRY_TRUSTED_PROXIES` to the number of proxies in front (usually 1), so sign-in
   limits and the activity log see each person's real address
@@ -101,6 +107,14 @@ encryption key later, put the new key first (`new,old`), restart, run `python -m
 in the portal's container, then remove the old key and restart again
 ([Rotating keys](../../DEPLOY.md#rotating-keys)). An install that already has a `secrets.json` keeps using it
 until both variables are set; to move, copy the two values out of it.
+
+<!-- since 2.8.0 -->
+The worker's own key can come from the secret store as well: set `OFFICESENTRY_TENANT_KEYS` on the worker's
+container only, to the output of `openssl rand -base64 32`, and keep a copy. Left unset, the worker makes a
+`tenant-keys.json` in the `/tenant-keys` volume. To change it later, put the new key first (`new,old`),
+restart the worker, and remove the old one once
+`python -m officesentry tenant-keys` in its container says everything is sealed to the new one.
+<!-- /since -->
 
 ## Running commands
 

@@ -314,8 +314,9 @@ def reseal(conn, vault) -> int:
     if keys is None:
         return 0
     keys.reread()
-    if published(conn) != keys.public:
-        if published(conn) is not None:
+    was = published(conn)
+    if was != keys.public:
+        if was is not None and key_id(was) not in keys.ids:
             log.warning("The published certificate key wasn't this worker's: publishing key %s", keys.ids[0])
         _set(conn, PUBLIC_SETTING, base64.urlsafe_b64encode(keys.public).decode())
     changed = 0
@@ -442,5 +443,6 @@ def start_again(conn, vault, cfg) -> list[str]:
             )
             audit(conn, "cli", "certificate_replaced_lost_key", detail=f"{c['name']}: new {cert.thumbprint}")
             names.append(c["name"])
+        conn.execute("DELETE FROM settings WHERE key = ?", (PUBLIC_SETTING,))  # the lost key's
         reseal(conn, vault)
     return names
