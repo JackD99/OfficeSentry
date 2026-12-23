@@ -110,7 +110,9 @@ def test_the_scan_catches_a_write(tmp_path):
 
 def test_a_full_collection_only_reads(db, connection_id):
     tenant = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
-    factory = lambda t, c: GraphClient(lambda: "t", sleep=lambda s: None)  # noqa: E731
+    factory = lambda t, c: GraphClient(  # noqa: E731
+        lambda: "t", sleep=lambda s: None, tenant=t["tenant_ref"], resource_tokens=lambda h: lambda: "t"
+    )
     with (
         responses.RequestsMock(assert_all_requests_are_fired=False) as rsps,
         patch("officesentry.dnscheck.lookup", gd.fake_dns),

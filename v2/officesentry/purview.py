@@ -131,6 +131,8 @@ def beside(graph: GraphClient, domain: str = "") -> PurviewClient | None:
     if graph.resource_tokens is None or not graph.cloud.purview:
         return None
     provider = graph.resource_tokens(graph.cloud.purview)
+    if provider is None:
+        return None
 
     def token() -> str:
         try:

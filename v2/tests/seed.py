@@ -531,7 +531,9 @@ def mock_group_eligibility(rsps, by_group: dict[str, list[dict]], kind: str = "e
 
 def graph_factory(tenant, connection):
     """A Graph client that can also sign in to SharePoint, as one made from a certificate can."""
-    return GraphClient(lambda: "t", sleep=lambda s: None, resource_tokens=lambda host: lambda: "t")
+    return GraphClient(
+        lambda: "t", sleep=lambda s: None, tenant=tenant["tenant_ref"], resource_tokens=lambda host: lambda: "t"
+    )
 
 
 def exchange_factory(tenant, connection):
@@ -582,8 +584,14 @@ def seed_tenant(db, tenant_id, dns=None, precompute=False, mark: str | None = No
     same ``graphdata``."""
     session = _marking_session(mark) if mark else requests.Session()
 
-    def factory(tenant, connection):  # can also sign in to SharePoint, as a client made from a certificate can
-        return GraphClient(lambda: "t", session=session, sleep=lambda s: None, resource_tokens=lambda host: lambda: "t")
+    def factory(tenant, connection):  # can also sign in to SharePoint and Purview, as one made from a certificate can
+        return GraphClient(
+            lambda: "t",
+            session=session,
+            sleep=lambda s: None,
+            tenant=tenant["tenant_ref"],
+            resource_tokens=lambda host: lambda: "t",
+        )
 
     def exchange(tenant, connection):
         return ExchangeClient(tenant["tenant_ref"], lambda: "t", session=session, sleep=lambda s: None)

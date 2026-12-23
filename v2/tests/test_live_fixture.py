@@ -180,7 +180,9 @@ def db(cfg):
 def live(db):
     tenant_id = store.create_tenant(db, "Live test", FIXTURE["tenant_id"], None)
     db.execute("INSERT INTO settings (key, value) VALUES ('live_test_client_id', ?)", (FIXTURE["client_id"],))
-    graph = lambda t, c: GraphClient(lambda: "t", sleep=lambda s: None, resource_tokens=lambda h: lambda: "t")  # noqa: E731
+    graph = lambda t, c: GraphClient(  # noqa: E731
+        lambda: "t", sleep=lambda s: None, tenant=t["tenant_ref"], resource_tokens=lambda h: lambda: "t"
+    )
     exo = lambda t, c: ExchangeClient(t["tenant_ref"], lambda: "t", sleep=lambda s: None)  # noqa: E731
     # The sign-in and audit logs (into the activity history) and the message trace are read up to "now": the
     # recording's now.
