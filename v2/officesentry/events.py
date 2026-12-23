@@ -40,6 +40,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 import uuid
 import zlib
 from collections import Counter
@@ -51,7 +52,7 @@ from pathlib import Path
 
 from . import plainfile, signins
 from .backups import database_file
-from .db import transaction
+from .db import is_locked, transaction
 from .devices import parse_ts
 from .graph import GraphError, is_transient
 
@@ -191,7 +192,7 @@ def _open(path: Path, store: str, create: bool = False) -> Iterator[sqlite3.Conn
     try:
         db.execute("PRAGMA busy_timeout = 30000")
         if create:
-            db.execute("PRAGMA journal_mode = WAL")  # the portal reads while the worker writes
+            _write_ahead(db)
             for sql in SCHEMA[store]:
                 db.execute(sql)
         elif not db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (TABLE[store],)).fetchone():
@@ -201,6 +202,20 @@ def _open(path: Path, store: str, create: bool = False) -> Iterator[sqlite3.Conn
         yield db
     finally:
         db.close()
+
+
+def _write_ahead(db: sqlite3.Connection) -> None:
+    """Let the portal read the file while the worker writes. Turning that on in a new month's file is refused at
+    once, whatever the busy timeout, while another thread has the file open, so it's tried again for a while."""
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if not is_locked(exc) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
 
 
 def _remove(path: Path) -> None:
