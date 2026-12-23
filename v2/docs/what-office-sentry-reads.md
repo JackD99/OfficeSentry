@@ -312,10 +312,15 @@ which clients they see:
 | Administrator | Every client, plus Office Sentry's own settings and users. |
 | Team leader | Every client and every report, but not Office Sentry's settings or users. |
 | Second line, First line, Account manager, Auditor, and roles your MSP makes | Only the clients they've been given (one by one or through a group of clients), or every client if allowed. Within those, only what their role opens: a First line technician, for example, sees people, identity, email and device reports, but not licences. |
-| Client viewer | Only the clients they've been given, and only reports and findings, never the collection logs. Your MSP may give you and your colleagues client accounts. |
+| Client viewer | Only the clients they've been given, and of those only the pages, reports and evidence your MSP has chosen to show, never the collection logs. Your MSP may give you and your colleagues client accounts. |
 
 Your MSP can also give or take away single capabilities for one person, on
 every client or on one; taking away always wins.
+
+If your MSP turns on Office Sentry's read-only API, its staff can also read these
+reports from their own tools, each with a personal key that opens only what that
+person can already see. It reads what Office Sentry has already collected, never
+your Microsoft 365 directly.
 
 Your MSP's staff may sign in with their own Microsoft work account, under
 the MSP's own sign-in policies (Conditional Access and MFA), or with a

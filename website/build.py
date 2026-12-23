@@ -103,6 +103,11 @@ SECTIONS = [
                 blurb="Let your clients' people sign in with their own work account, from their own tenant.",
             ),
             Doc(
+                "v2/docs/client-portal.md",
+                "client-portal",
+                blurb="Choose the pages and reports your clients see, check it as they see it, and answer their replies.",
+            ),
+            Doc(
                 "v2/docs/audit-log-addon.md",
                 "audit-log-addon",
                 blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "
@@ -194,6 +199,16 @@ SECTIONS = [
                 blurb="Every report and check, Exchange data, sign-in security, national clouds.",
             ),
             Doc("v2/docs/checks.md", "checks", blurb="Every check with its data source, detail report and permission."),
+            Doc(
+                "v2/docs/client-grades.md",
+                "client-grades",
+                blurb="How a client's A to E grade is worked out, and how clients of the same size compare.",
+            ),
+            Doc(
+                "v2/docs/api.md",
+                "api",
+                blurb="Read collected reports from your own scripts: turning it on, tokens and every address.",
+            ),
             Doc(
                 "v2/docs/what-office-sentry-reads.md",
                 "what-it-reads",

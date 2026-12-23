@@ -36,7 +36,7 @@ body:
     attributes:
       label: Version
       description: >-
-        The version at the foot of the portal's menu, or in `/health`. If you run your own build of a
+        The version in the account menu (in the Compact layout, at the foot of the menu), or in `/health`. If you run your own build of a
         branch, add its commit (`git rev-parse --short HEAD`).
       placeholder: 2.x.y
     validations:
