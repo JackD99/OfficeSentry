@@ -21,6 +21,8 @@ import unicodedata
 from collections.abc import Iterator
 
 MAX_TEXT = 500  # characters of any one value
+MAX_PROSE = 2000  # ...and of a report's own explanation of a table or of its figures
+PROSE = frozenset({"intro", "footnote"})
 MAX_ITEMS = 50  # values in a list inside a table's cell
 MAX_BYTES = 64 * 1024  # an answer as JSON: about what an assistant takes from one call
 
@@ -46,9 +48,9 @@ _BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\u
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
 
 
-def text(value: str) -> str:
-    """``value`` without the characters that don't show, on one line, cut to ``MAX_TEXT``."""
-    value = _BLANK.sub("", value[: MAX_TEXT * 8])  # no more than that is read, however long it is
+def text(value: str, longest: int = MAX_TEXT) -> str:
+    """``value`` without the characters that don't show, on one line, cut to ``longest``."""
+    value = _BLANK.sub("", value[: longest * 8])  # no more than that is read, however long it is
     if not value.isprintable():
         out = []
         for ch in value:
@@ -57,7 +59,7 @@ def text(value: str) -> str:
             elif unicodedata.category(ch) not in _HIDDEN:
                 out.append(ch)
         value = "".join(out)
-    return value if len(value) <= MAX_TEXT else value[: MAX_TEXT - 1].rstrip() + "…"
+    return value if len(value) <= longest else value[: longest - 1].rstrip() + "…"
 
 
 def clean(value):
@@ -66,7 +68,9 @@ def clean(value):
     if isinstance(value, str):
         return text(value)
     if isinstance(value, dict):
-        return {text(k): clean(v) for k, v in value.items()}
+        return {
+            text(k): text(v, MAX_PROSE) if k in PROSE and isinstance(v, str) else clean(v) for k, v in value.items()
+        }
     if isinstance(value, list):
         if len(value) > MAX_ITEMS and not any(isinstance(v, dict | list) for v in value):
             return [clean(v) for v in value[:MAX_ITEMS]] + [f"(and {len(value) - MAX_ITEMS} more)"]

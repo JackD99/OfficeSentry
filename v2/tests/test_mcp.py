@@ -4,6 +4,8 @@ its answers may hold."""
 import base64
 import json
 import re
+import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -11,8 +13,8 @@ import pytest
 from officesentry import __version__, lifecycle, permissions, roles, store, tenant_groups
 from officesentry.api import assistants, tokens
 from officesentry.mcp import content, protocol, tools
-from officesentry.reports import defaults, views
-from officesentry.web import mcp
+from officesentry.reports import data_reports, defaults, month_changes, views
+from officesentry.web import api, mcp
 from tests import seed as seedmod
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
@@ -451,7 +453,13 @@ def test_tenant_text_is_only_where_the_answer_says(client, db, staff, two_tenant
     monkeypatch.setattr(seedmod, "mark_names", lambda answer, mark: _taint(answer))
     seed_tenant(db, alpha, mark=MARK)
     cut, text = [], content.text
-    monkeypatch.setattr(content, "text", lambda v: (cut.append(v) if len(v) > content.MAX_TEXT else None) or text(v))
+
+    def noting(v, longest=content.MAX_TEXT):
+        if len(v) > longest:
+            cut.append(v)
+        return text(v, longest)
+
+    monkeypatch.setattr(content, "text", noting)
     every = calls(alpha)
     every += [("get_report", {"client_id": alpha, "report": r["key"]}) for r in data(client, staff, "list_reports")]
     every += [("compare_clients", {"report": r["key"]}) for r in data(client, staff, "list_reports")]
@@ -770,6 +778,12 @@ def test_filters_and_sorts_use_the_names_in_the_answer(client, db, staff, two_te
     for wrong in ({**kept, "table": "EVIL"}, {**kept, "column": "EVIL"}):
         answer = run(client, staff, "get_report", filters=[{**wrong, "value": "x"}], **ask)
         assert "names a table or column" in answer and "EVIL" not in answer
+    # A value no row has: the answer names the ones the column does have, the commonest first.
+    none = data(client, staff, "get_report", filters=[{**kept, "value": "no such value"}], **ask)["tables"][0]
+    (told,) = none["filter_matched_nothing"]
+    assert not none["rows"] and told["column"] == column and value in told["values_it_has"]
+    assert told["values_total"] == len({str(r[column]) for r in table["rows"]}) <= table["rows_total"]
+    assert "filter_matched_nothing" not in some
     coming = data(client, staff, "list_upcoming")["tables"][0]
     asked = [{"table": coming["title"], "column": "Priority", "value": "High"}]
     urgent = data(client, staff, "list_upcoming", filters=asked)["tables"][0]["rows"]
@@ -872,3 +886,199 @@ def test_a_saved_team_default_never_hides_rows(client, db, staff, two_tenants):
     over_api = client.get(f"/api/v1/clients/{alpha}/reports/all-users", headers=staff).json["data"]["tables"][0]
     assert over_api["rows_total"] == 0
     assert data(client, staff, "get_report", **ask)["tables"][0]["rows_total"] == table["rows_total"]
+
+
+# -- Answers an assistant can act on ------------------------------------------------------------------------
+
+
+def test_a_whole_report_is_the_top_of_each_table(client, db, staff, two_tenants):
+    """Without a table it's the first rows of each, with how many there are and where to carry on; a table asked
+    for by number comes a full page at a time."""
+    alpha, _ = two_tenants
+    _users(db, alpha, 30)
+    ask = {"client_id": alpha, "report": "all-users"}
+    whole = data(client, staff, "get_report", **ask)["tables"]
+    assert all(len(t["rows"]) <= tools.FIRST_ROWS for t in whole)
+    first = whole[0]
+    assert len(first["rows"]) == tools.FIRST_ROWS < first["rows_total"] and first["next_cursor"]
+    (one,) = data(client, staff, "get_report", table=1, **ask)["tables"]
+    assert len(one["rows"]) == one["rows_total"] == first["rows_total"] <= tools.LIMIT
+    assert one["rows"][: tools.FIRST_ROWS] == first["rows"]
+    (more,) = data(client, staff, "get_report", table=1, cursor=first["next_cursor"], **ask)["tables"]
+    assert more["rows"] == one["rows"][tools.FIRST_ROWS :]
+    assert len(data(client, staff, "get_report", limit=3, **ask)["tables"][0]["rows"]) == 3
+    described = tools.BY_NAME["get_report"].listed()
+    assert f"{tools.FIRST_ROWS} unless given" in described["inputSchema"]["properties"]["limit"]["description"]
+
+
+def test_a_report_keeps_its_footnote_and_what_each_table_is(client, db, staff, two_tenants):
+    """What the page says under a report and above each table ("Microsoft's figures as of ...", "only devices
+    enrolled in Intune") comes with the data, over the API and to an assistant, and isn't cut like a name is."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    footnotes = intros = 0
+    for key in ("all-users", "sign-ins", "mail-flow", "sharepoint-storage", "devices"):
+        built = data_reports.build(db, tenant, key)
+        over_api = client.get(f"/api/v1/clients/{alpha}/reports/{key}", headers=staff).json["data"]
+        told = data(client, staff, "get_report", client_id=alpha, report=key)
+        for answer in (over_api, told):
+            assert answer["footnote"] == (built.footnote or None)
+            assert [t["intro"] for t in answer["tables"]] == [s.intro or None for s in built.sections]
+        footnotes += bool(built.footnote)
+        intros += sum(bool(s.intro) for s in built.sections)
+    assert footnotes >= 3 and intros >= 10  # or it proves nothing
+    long = "Counted from Microsoft's own figures. " * 40
+    assert content.clean({"footnote": long, "intro": long, "name": long}) == {
+        "footnote": content.text(long, content.MAX_PROSE),
+        "intro": content.text(long, content.MAX_PROSE),
+        "name": content.text(long),
+    }
+    assert len(content.text(long, content.MAX_PROSE)) > content.MAX_TEXT == len(content.text(long))
+
+
+def test_a_wrong_report_name_says_so(client, db, two_tenants):
+    """Not "nothing here, or it belongs to a client you haven't been given access to", which reads as a problem
+    with access. A client the asker doesn't see still gets only that."""
+    alpha, bravo = two_tenants
+    header = issue(db, role_user(db, "engineer", "second_line", tenants=[alpha]))[1]
+    seed_tenant(db, alpha)
+    seed_tenant(db, bravo)
+    nothing = api.ERRORS[404][1]
+    assert run(client, header, "get_report", client_id=alpha, report="no-such-report") == mcp.NO_SUCH_REPORT
+    assert run(client, header, "get_changes", client_id=alpha, report="no-such-report") == mcp.NO_SUCH_REPORT
+    for report in ("no-such-report", "mfa"):
+        assert run(client, header, "get_report", client_id=bravo, report=report) == nothing
+        assert run(client, header, "get_report", client_id=987654, report=report) == nothing
+    assert run(client, header, "compare_clients", report="no-such-report") == mcp.NOT_COMPARED
+    assert "no group with that id" in run(client, header, "compare_clients", report="mfa", group=987654)
+    assert "list_reports" in mcp.NO_SUCH_REPORT and "list_reports" in mcp.NOT_COMPARED
+
+
+def test_comparing_names_figures_by_their_labels(client, db, staff, two_tenants, unhurried):
+    """Not by the app's own names for its columns ("_flagged", "c:Accounts")."""
+    for tenant_id in two_tenants:
+        seed_tenant(db, tenant_id)
+    keys = ["review", *(r["key"] for r in data(client, staff, "list_reports"))]
+    compared = 0
+    for key in keys:
+        out = run(client, staff, "compare_clients", report=key)
+        if not isinstance(out, dict):
+            assert out == mcp.NOT_COMPARED
+            continue
+        compared += 1
+        columns = out["answer"]["report"]["columns"]
+        labels = [c["label"] for c in columns]
+        assert all("key" not in c for c in columns) and len(set(labels)) == len(labels)
+        for row in out["answer"]["data"]:
+            assert set(row["values"]) <= set(labels) and set(row["changes"]) <= set(labels)
+            assert not any(name.startswith(("_", "c:")) for name in row["values"])
+    assert compared > 10
+    over_api = client.get("/api/v1/across/all-users", headers=staff).json
+    assert "_flagged" in over_api["data"][0]["values"]  # the API keeps its keys
+
+
+def test_reports_with_nothing_to_compare_are_named_once():
+    late = {"note": month_changes.NO_START, "changes": [], "changes_total": 0}
+    told = {
+        "reports": [
+            {"key": "mfa", "title": "MFA coverage", **late},
+            {"key": "devices", "title": "Devices", "note": None, "changes": [{}], "changes_total": 1},
+            {"key": "guests", "title": "Guests and sharing", **late},
+            {
+                "key": "apps",
+                "title": "Apps",
+                "note": "Read in parts.",
+                "changes": [],
+                "changes_total": 0,
+            },
+        ]
+    }
+    mcp._together(told)
+    assert [r["key"] for r in told["reports"]] == ["devices", "apps"]
+    assert told["not_compared"] == {"note": month_changes.NO_START, "reports": ["MFA coverage", "Guests and sharing"]}
+    one = {"reports": [{"key": "mfa", "title": "MFA coverage", **late}]}
+    mcp._together(one)
+    assert "not_compared" not in one and len(one["reports"]) == 1
+
+
+def test_changes_group_what_has_no_start_to_compare(client, db, staff, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    told = data(client, staff, "get_changes", client_id=alpha, days=90)
+    assert not [r for r in told["reports"] if r["note"] == month_changes.NO_START and not r["changes_total"]]
+    assert len(told["not_compared"]["reports"]) > 1 and told["not_compared"]["note"] == month_changes.NO_START
+    over_api = client.get(f"/api/v1/clients/{alpha}/changes?days=90", headers=staff).json["data"]
+    assert "not_compared" not in over_api  # the API's answer is as it was
+
+
+@pytest.fixture
+def full(monkeypatch):
+    """Every place for an API request taken, as when an assistant has asked several questions at once."""
+    monkeypatch.setattr(api, "BUSY_WAIT", 0.05)
+    for _ in range(api.IN_FLIGHT):
+        assert api._slots.acquire(blocking=False)
+    held = [api.IN_FLIGHT]
+
+    def free(places=1):
+        for _ in range(places):
+            held[0] -= 1
+            api._slots.release()
+
+    yield free
+    free(held[0])
+    assert api._slots._value == api.IN_FLIGHT and api._queue._value == 1
+
+
+def test_busy_is_an_answer_an_assistant_can_read(client, db, staff, two_tenants, full):
+    """An assistant shows a 503 as a bare "Service Unavailable". A tool call with no place says, as its answer,
+    that nothing is wrong and to ask again; it runs nothing, so the activity log counts a request and names no
+    tool. Starting a connection and listing the tools need no place. The API itself still answers 503."""
+    for name, arguments in (("list_clients", {}), ("get_report", {"client_id": two_tenants[0], "report": "mfa"})):
+        answer = legacy(client, staff, "tools/call", {"name": name, "arguments": arguments})
+        assert answer.status_code == 200 and answer.json["result"]["isError"] is True
+        assert answer.json["result"]["content"] == [{"type": "text", "text": mcp.BUSY}]
+    assert modern(client, staff, "tools/call", {"name": "list_clients"}).json["result"]["isError"] is True
+    (logged,) = db.execute("SELECT detail FROM audit_log WHERE action = 'api_used'").fetchall()
+    assert logged["detail"].startswith("3 requests") and logged["detail"].endswith(f"last POST {URL}")
+    unknown = legacy(client, staff, "tools/call", {"name": "no_such_tool"})
+    assert unknown.json["error"]["code"] == protocol.INVALID_PARAMS
+    assert len(legacy(client, staff, "tools/list").json["result"]["tools"]) == len(tools.TOOLS)
+    assert legacy(client, staff, "ping").json["result"] == {}
+    assert modern(client, staff, "server/discover").status_code == 200
+    plain = client.get("/api/v1/clients", headers=staff)
+    assert plain.status_code == 503 and plain.json["error"]["code"] == "busy"
+    assert plain.headers["Retry-After"] == str(api.BUSY_RETRY)
+    full()
+    assert isinstance(run(client, staff, "list_clients"), dict)
+    assert client.get("/api/v1/clients", headers=staff).status_code == 200
+
+
+def test_busy_never_lets_in_a_token_that_does_not_work(client, db, staff, two_tenants, full):
+    """Being full changes nothing about who is answered: no token, a wrong one and assistants turned off get
+    what they always get."""
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    assert client.post(URL, json=body).status_code == 401
+    assert client.post(URL, json=body, headers={"Authorization": "Bearer os_mcp_" + "a" * 43}).status_code == 401
+    tokens.switch_assistants(db, False, "owner")
+    assert client.post(URL, json=body, headers=staff).status_code == 404
+
+
+def test_one_request_waits_a_moment_for_a_place(client, staff, two_tenants, full, monkeypatch):
+    """A question asked while two others are answered waits for one of them, up to ``BUSY_WAIT``. Only one waits
+    at a time, so the API never holds more than ``IN_FLIGHT`` + 1 of a process's threads."""
+    monkeypatch.setattr(api, "BUSY_WAIT", 5)
+    threading.Timer(0.2, full).start()
+    began = time.monotonic()
+    assert isinstance(run(client, staff, "list_clients"), dict)  # the place freed while it waited
+    assert 0.15 < time.monotonic() - began < 4
+    assert api._slots.acquire(blocking=False)  # ...and it gave the place back
+    assert api._queue.acquire(blocking=False)  # someone else is already waiting
+    try:
+        began = time.monotonic()
+        assert run(client, staff, "list_clients") == mcp.BUSY
+        assert client.get("/api/v1/clients", headers=staff).status_code == 503
+        assert time.monotonic() - began < 2
+    finally:
+        api._queue.release()
+        api._slots.release()

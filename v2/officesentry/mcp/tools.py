@@ -34,6 +34,7 @@ INSTRUCTIONS = (
 
 MAX_ID = 2**63 - 1  # the largest id the database holds
 LIMIT = 50  # items in a page, unless the call asks for another number
+FIRST_ROWS = 10  # rows of each table when a report is asked for whole: enough to see what each one holds
 MAX_LIMIT = 200
 PER_REPORT = 20  # changes listed for each report
 
@@ -168,8 +169,9 @@ TOOLS = (
     Tool(
         "get_report",
         "Get a report",
-        "One detail report for one client: its headline figures and tables, with when the data was collected. "
-        "Filter, sort or page through its tables, or see it as it was on an earlier day.",
+        "One detail report for one client: its headline figures, notes and footnote, and the first rows of each "
+        "table with how many it has (rows_total), with when the data was collected. Give table for more of one "
+        "table. Filter or sort its tables, or see it as it was on an earlier day.",
         {
             "client_id": CLIENT,
             "report": _text("The report's key, from list_reports.", 80),
@@ -186,9 +188,19 @@ TOOLS = (
                 "required": ["table", "column"],
             },
             **TABLES,
+            "limit": _number(
+                f"How many rows of each table to return: {FIRST_ROWS} unless given, or {LIMIT} with table.", MAX_LIMIT
+            ),
         },
         ("client_id", "report"),
-        untrusted=("data.client.name", "data.figures[].value", "data.figures[].note", "data.tables[].rows[]"),
+        untrusted=(
+            "data.client.name",
+            "data.figures[].value",
+            "data.figures[].note",
+            "data.tables[].intro",
+            "data.tables[].rows[]",
+            "data.tables[].filter_matched_nothing",
+        ),
         lists=("data.tables.*.rows",),
     ),
     Tool(
@@ -212,6 +224,7 @@ TOOLS = (
             "data.findings.new[].subject",
             "data.findings.fixed[].subject",
             "data.reports[].changes[]",
+            "data.not_compared.reports",
         ),
         lists=("data.reports.*.changes", "data.findings.new", "data.findings.fixed", "data.key_changes"),
     ),
@@ -248,7 +261,8 @@ TOOLS = (
     Tool(
         "compare_clients",
         "Compare clients",
-        "One report's headline figures for every client this person sees, the ones needing attention first.",
+        "One report's headline figures for every client this person sees, the ones needing attention first. Each "
+        "client's values are named by the column labels in report.columns.",
         {
             "report": _text("A report's key from list_reports, or review for the monthly review's figures.", 80),
             "group": GROUP,
@@ -271,7 +285,8 @@ TOOLS = (
         "search",
         "Search clients",
         "Find a person, mailbox, group, site, app, device, domain, forwarding address or sign-in IP address in every "
-        "client's latest data, or in one client's.",
+        "client's latest data, or in one client's. An IP address is looked for in sign-ins only, so one seen only in "
+        "admin activity or the audit log isn't found here.",
         {
             "query": _text("What to look for: part of a name or address, or an IP address.", 200, minLength=2),
             "client_id": _number("Search only this client: an id from list_clients."),
