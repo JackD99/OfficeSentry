@@ -22,7 +22,7 @@
 <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" class="leave-form" data-leave-out>
   {{ csrf() }}<input type="hidden" name="item" value="{{ item }}"><input type="hidden" name="anchor" value="{{ anchor }}">
   <button class="sm ghost" name="op" value="{{ 'back' if out else 'out' }}" data-what="{{ what }}" aria-label="{{ ('Put back: ' if out else 'Leave out: ') ~ what }}"
-    title="{{ 'Put it back in this month\'s report' if out else 'Leave it out of this month\'s report. Nothing else changes.' }}">{{ 'Put back' if out else 'Leave out' }}</button>
+    title="{{ 'Put it back in this month\'s report' if out else 'Leave it out of this client\'s copy this month. Your own pages don\'t change.' }}">{{ 'Put back' if out else 'Leave out' }}</button>
 </form>
 {%- endmacro %}
 {% macro box(item, label, sub='') -%}
@@ -74,7 +74,7 @@
   {% if admin %}<a class="btn sm" href="#approve">Issue a new version</a>{% endif %}</div>
 {% endif %}
 <div class="callout" id="left-out" {% if not left_out %}hidden{% endif %}>{{ icon('hide') }}
-  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name }}'s report this month. They stay on this page, greyed out; the client's PDF, email and portal don't have them.</div>
+  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name }}'s report this month. They stay on this page, greyed out; the client's PDF, email, portal home and Findings page don't have them.</div>
   <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" data-leave-out>{{ csrf() }}<button class="sm" name="op" value="all">Put everything back</button></form>
 </div>
 

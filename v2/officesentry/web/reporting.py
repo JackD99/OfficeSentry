@@ -56,6 +56,15 @@ def report_extras(tenant, *, page: bool) -> dict:
     return extras
 
 
+def left_out_checks(tenant_id: int) -> frozenset[str]:
+    """The checks a client account doesn't see on its Findings page: those the reviewer left out of the client's
+    copy of this month, so the page agrees with the portal home and the review. None for staff."""
+    if is_staff():
+        return frozenset()
+    month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
+    return month_end.checks_left_out(month["hidden"])
+
+
 # -- Plans --------------------------------------------------------------------------------------
 
 

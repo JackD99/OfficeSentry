@@ -46,7 +46,7 @@ from .access import (
 from .client_overrides import set_margin
 from .groups import group_aware
 from .printing import file_response, pdf_response
-from .reporting import report_extras
+from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
 
 bp = Blueprint("reports", __name__)
@@ -656,13 +656,15 @@ def import_prices():
 def _findings_page(t, resolved: bool, open_finding=None):
     """The Findings tab; with ``open_finding`` (a findings row), its sheet is open beside the table (the
     sheet page, ``finding``), and the table starts on the columns that leave it room."""
-    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None)
+    without = left_out_checks(t["id"])
+    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None, without=without)
     view = views.View.parse(request.args)
     saved = g.db.execute(
         "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE",
         (g.user["id"], report.key),
     ).fetchall()
     rows = g.db.execute("SELECT * FROM findings WHERE tenant_id = ?", (t["id"],)).fetchall()
+    rows = [f for f in rows if f["rule_key"] not in without]
     unresolved = [f for f in rows if not f["resolved_at"]]
     current = [f for f in unresolved if not findings_report.is_accepted(f, report.generated_at)]
     lapsed = {f["id"]: f for f in current if f["accepted_at"]}  # past their review date, back among the open ones
@@ -753,7 +755,7 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
     t = tenant_or_404(tenant_id)
     if ext not in ("pdf", "xlsx", "csv"):
         abort(404)
-    report = findings_report.build(g.db, t, resolved=resolved)
+    report = findings_report.build(g.db, t, resolved=resolved, without=left_out_checks(t["id"]))
     if not resolved and _mine_view():
         open_rows = g.db.execute(
             "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (t["id"],)

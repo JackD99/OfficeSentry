@@ -155,7 +155,7 @@
     {% if report.fixed|length > 6 %}<li class="muted">…and {{ (report.fixed[6:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
   </ul>
   {% elif report.first_report %}
-  <p class="muted">This is the first report for your organisation, so fixes are tracked from here on.</p>
+  <p class="muted">Collection for your organisation started in this period, so fixes are tracked from here on.</p>
   {% else %}
   <p class="muted">Nothing was fixed since {{ since }}.</p>
   {% endif %}
@@ -190,7 +190,7 @@
 <section id="changes">
   <h2>What changed since {{ since }}</h2>
   {% if report.first_report and not report.changes and not report.resolved and not report.new_count %}
-  <p class="muted">This is the first report for your organisation, so the findings below are the starting point. Changes are tracked from here on.</p>
+  <p class="muted">Collection for your organisation started in this period, so the findings below are the starting point. Changes are tracked from here on.</p>
   {% elif not report.changes and not report.resolved and not report.new_count %}
   <p class="muted">No changes recorded in this period{% if not report.changes %}. Change tracking starts once there are two collections at least 4 weeks apart{% endif %}.</p>
   {% else %}

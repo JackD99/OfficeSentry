@@ -38,7 +38,7 @@
   <div class="grow">
     <span class="pill {{ HEAD_TONE[r.headline.tone] }}">{{ r.headline.label }}</span>
     <p class="m0 headline">{{ r.headline.headline }}</p>
-    <p class="small muted m0">Judged from Microsoft 365 data collected {{ ts(r.oldest_data, 'never') }}{% if n[V.MANUAL] %}; {{ n[V.MANUAL]|plural('control') }} {{ 'needs' if n[V.MANUAL] == 1 else 'need' }} evidence Microsoft 365 can't show{% endif %}.</p>
+    <p class="small muted m0">{% if r.oldest_data %}Judged from Microsoft 365 data, the oldest of it collected {{ ts(r.oldest_data) }}{% else %}No Microsoft 365 data collected yet{% endif %}{% if n[V.MANUAL] %}; {{ n[V.MANUAL]|plural('control') }} {{ 'needs' if n[V.MANUAL] == 1 else 'need' }} evidence Microsoft 365 can't show{% endif %}.</p>
   </div>
 </div>
 

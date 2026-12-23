@@ -868,6 +868,18 @@ def _kept_note(n: int, left_out: str) -> str:
     )
 
 
+def _where_unused(lines, users_known: bool, dates_known: bool) -> str:
+    """Where the unused licences are, naming what couldn't be counted: "5 unassigned, 1 on disabled accounts;
+    inactive accounts not known"."""
+    unassigned = f"{sum(x.unassigned for x in lines)} unassigned"
+    disabled, inactive = sum(x.on_disabled_users for x in lines), sum(x.on_stale_users for x in lines)
+    if users_known and dates_known:
+        return f"{unassigned}, {disabled} on disabled, {inactive} on inactive accounts"
+    if users_known:
+        return f"{unassigned}, {disabled} on disabled accounts; inactive accounts not known"
+    return unassigned
+
+
 @report(
     "licences",
     "Licence waste",
@@ -1036,10 +1048,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Unused licences",
             wasted,
-            f"{sum(x.unassigned for x in paid.values())} unassigned, "
-            f"{sum(x.on_disabled_users for x in paid.values()) if users is not None else 'unknown'} on disabled, "
-            f"{sum(x.on_stale_users for x in paid.values()) if summary.stale_available else 'unknown'} "
-            "on inactive accounts",
+            _where_unused(paid.values(), users is not None, summary.stale_available),
             "warn" if wasted else "ok",
             WASTE_ROWS,
             needs=("users",),

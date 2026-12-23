@@ -325,10 +325,19 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
     return [(v, name) for v in chosen for _, name in view_plan(v, view_stem(v, who))]
 
 
-def view_report(conn, tenant, v: ScheduledView, now: datetime) -> data_reports.DataReport:
-    """One tenant's report with the view applied, as its page, PDF and downloads show it."""
+def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
+    """One tenant's report with the view applied, as its page, PDF and downloads show it. ``left_out`` is what
+    the month's reviewer left out of the client's copy: those checks aren't in a view of the findings."""
+    from .month_end import checks_left_out  # imports this module
+
     if v.report_key in findings_report.TITLES:
-        report = findings_report.build(conn, tenant, resolved=v.report_key == findings_report.RESOLVED_KEY, now=now)
+        report = findings_report.build(
+            conn,
+            tenant,
+            resolved=v.report_key == findings_report.RESOLVED_KEY,
+            now=now,
+            without=checks_left_out(left_out),
+        )
     else:
         report = data_reports.build(conn, tenant, v.report_key, now)
     return views.apply(report, v.view())
@@ -676,7 +685,9 @@ def _attachments(
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
-        files += view_files(app, conn, view_report(conn, tenant, v, now), v, view_stem(v, tenant["name"]), brand)
+        files += view_files(
+            app, conn, view_report(conn, tenant, v, now, me.get("hidden") or ()), v, view_stem(v, tenant["name"]), brand
+        )
     return files
 
 

@@ -155,11 +155,13 @@ def monthly(report) -> ExecSummary:
     since = f"{start.day} {start:%B}" if start else "last month"
     if progress:
         paragraphs.append(f"Since {since}, {_join(progress)}.")
-    elif not report.changes:
+    elif not report.changes and report.first_report:
         paragraphs.append(
             "This is the first report with this data, so there's nothing to compare yet. "
             "From next month it shows what changed."
         )
+    elif not report.changes and ran:
+        paragraphs.append(f"Since {since}, nothing new came up, nothing was fixed and no key setting changed.")
 
     waste = report.licences.monthly_waste if report.licences.lines else None
     if report.licences.lines and not report.licences.users_known:

@@ -157,7 +157,7 @@
 {{ head(item) }}
 {% set d = item.data %}
 {% if d.nothing %}
-  {% if d.first %}<p class="muted">This is the first report for your organisation, so its findings are the starting point. Changes are tracked from here on.</p>
+  {% if d.first %}<p class="muted">Collection for your organisation started in this period, so its findings are the starting point. Changes are tracked from here on.</p>
   {% else %}<p class="muted">No changes recorded since {{ d.since }}.</p>{% endif %}
 {% else %}
   {% if d.resolved or d.new %}

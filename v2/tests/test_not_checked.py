@@ -3,11 +3,12 @@ data never reads as the whole figure."""
 
 import io
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from openpyxl import load_workbook
 
 from officesentry import grades, store
-from officesentry.reports import export, monthly_review, rollups
+from officesentry.reports import export, identity_reports, monthly_review, rollups, summary
 from tests.conftest import login, make_user
 from tests.seed import SKUS, seed_tenant
 from tests.test_api import BASE, issue
@@ -206,3 +207,23 @@ def test_old_and_partial_data_is_said_on_the_review_and_in_the_workbook(client, 
         and status["Users"] == "Out of date"
         and status["Groups and Teams"] == "Up to date"
     )
+
+
+def test_a_quiet_month_is_not_called_the_first_report(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
+    report.resolved, report.new_count, report.changes = [], 0, []
+    assert report.first_report
+    assert any("first report with this data" in p for p in summary.monthly(report).paragraphs)
+    report.first_report = False
+    said = " ".join(summary.monthly(report).paragraphs)
+    assert "first report" not in said and "nothing new came up, nothing was fixed" in said
+
+
+def test_unused_licences_say_which_accounts_could_not_be_counted():
+    line = SimpleNamespace(unassigned=5, on_disabled_users=1, on_stale_users=3)
+    where = identity_reports._where_unused
+    assert where([line], True, True) == "5 unassigned, 1 on disabled, 3 on inactive accounts"
+    assert where([line], True, False) == "5 unassigned, 1 on disabled accounts; inactive accounts not known"
+    assert where([line], False, False) == "5 unassigned"  # the figure's own note says Users wasn't collected
