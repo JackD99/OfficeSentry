@@ -14,7 +14,8 @@ Nothing else needs to change::
 "More reports") and ``order`` its place there, spaced by 10 so a new report
 slots in between. ``keywords`` are words people search the library for that
 aren't in the title or description, and ``uses`` adds it to jobs in
-``library.USES``. A builder's module must be imported in ``reports/__init__.py``.
+``library.USES``. ``capability`` is for a report fewer people should open than the
+rest of its group. A builder's module must be imported in ``reports/__init__.py``.
 """
 
 from __future__ import annotations
@@ -84,6 +85,8 @@ class Declaration:
     # An add-on's report: (conn, tenant or None) -> whether it's there for that tenant (or, without one, at all).
     # None for every other report, which is always there.
     shown: Callable | None = None
+    # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
+    capability: str = ""
 
 
 @dataclass
@@ -111,6 +114,7 @@ def report(
     uses: tuple[str, ...] = (),
     keywords: str = "",
     shown: Callable | None = None,
+    capability: str = "",
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -120,7 +124,7 @@ def report(
         if key in DECLARED:
             raise ValueError(f"Report {key!r} is declared twice")
         DECLARED[key] = Declaration(
-            key, title, description, tuple(collectors), builder, group, order, tuple(uses), keywords, shown
+            key, title, description, tuple(collectors), builder, group, order, tuple(uses), keywords, shown, capability
         )
         _rebuild()
         return builder

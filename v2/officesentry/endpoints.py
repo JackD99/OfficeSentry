@@ -467,14 +467,6 @@ GRAPH: tuple[Endpoint, ...] = (
             ("/admin/serviceAnnouncement/messages", "ServiceMessage.Read.All"),
         )
     ),
-    # Teams phone numbers (permission added in 2.10; skipped while the client hasn't approved it). Microsoft documents
-    # no limit of its own for it.
-    Endpoint(
-        "/admin/teams/telephoneNumberManagement/numberAssignments",
-        V1,
-        "TeamsTelephoneNumber.Read.All",
-        fallback="Shown as waiting until the client approves the permission (2.10)",
-    ),
     Endpoint(
         "/deviceManagement/managedDevices",
         V1,

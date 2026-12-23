@@ -41,6 +41,14 @@
   <p class="footnote">At least 30 days, so the sign-in reports always have last night's data. After this, older snapshots still have everything else.</p>
   {{ next_run(counts.signin_days, 'sign-in row') }}
 
+  <h2 id="phone-calls">Phone calls</h2>
+  <p class="muted small">How many calls each person made and took with outside numbers, for how long and what they cost, and how many calls each of a client's numbers had. Office Sentry only keeps monthly totals: never a call, the outside number or when it was. A client's own monthly totals have no names in them and are kept for a year and a month; where only one person makes calls, they still say what that person spent.</p>
+  {{ number('call_months', p.call_months, d.call_months, unit='Months', label='Totals per person') }}
+  <p class="footnote">Counting the month it is now. They're only in the latest collection, never in the daily history or in emailed reports. Backups keep them until the backup itself goes.</p>
+  {{ next_run(counts.call_months, 'monthly call total') }}
+  <label class="check"><input type="checkbox" name="phone_numbers_full" value="1" {% if phone_numbers_full %}checked{% endif %}> Show phone numbers in full</label>
+  <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included. Otherwise they show the country code and the last three digits.</p>
+
   <h2 id="history">Activity history</h2>
   <p class="muted small">Every sign-in and directory audit event Office Sentry has read from each client's logs, kept beyond the 30 days Microsoft keeps them: who signed in, when, from which address, country and app, and every admin change in Entra ID. Each client's Activity history page, each person's page and the Admin activity report read it. It's stored in monthly files beside the database, and a month older than its period is deleted as a whole.</p>
   {{ number('history_signin_days', p.history_signin_days, d.history_signin_days, label='Every sign-in') }}

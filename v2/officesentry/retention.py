@@ -16,6 +16,8 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * resolved findings: forever;
 * run log info lines: 90 days (warnings and errors always stay);
 * activity log: forever, and never less than ``AUDIT_FLOOR_DAYS``;
+* phone call totals about people (``phone_calls.py``): this month and the two before
+  it, only in the latest collection and never in the daily history;
 * issued reports (what clients were sent): forever, never less than
   ``ISSUED_FLOOR_DAYS``, and each tenant's latest file of each report is
   always kept, since month-end reporting compares against it;
@@ -46,10 +48,11 @@ import hashlib
 import json
 import logging
 from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, client_settings, events, store
+from . import backup_copies, backup_signing, client_settings, events, phone_calls, store
 from .db import transaction
 from .store import EVERYONE, Whose
 from .text import plural
@@ -83,6 +86,8 @@ SIGNIN_KINDS = (
     "legacy_signin",
     "legacy_signin_status",
 )
+# Totals about one person's phone calls, or one number's. Only the latest collection keeps any.
+CALL_KINDS = (phone_calls.PERSON, phone_calls.NUMBER)
 
 # key: (label, minimum, maximum, what "keep" means). None as a value means forever (or follow snapshots).
 LIMITS = {
@@ -98,6 +103,7 @@ LIMITS = {
     "history_audit_years": (1, 100),
     "history_activity_months": (6, 84),
     "state_months": (1, 1200),
+    "call_months": (2, 13),  # last month's bill can always be explained, and nothing is kept forever
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -130,6 +136,7 @@ class Policy:
     history_audit_years: int | None = 7  # None: directory audit events kept forever
     history_activity_months: int | None = 24  # the audit log add-on's file and mailbox events; None: forever
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
+    call_months: int = 3  # phone call totals per person (phone_calls.py), counting the month it is
 
 
 def defaults(cfg) -> Policy:
@@ -261,6 +268,7 @@ LABELS = {
     "history_audit_years": "Directory audit history",
     "history_activity_months": "Files and mailbox events",
     "state_months": "Daily history",
+    "call_months": "Phone call totals per person",
 }
 UNITS = {
     "keep_daily": "day",
@@ -269,6 +277,7 @@ UNITS = {
     "history_audit_years": "year",
     "history_activity_months": "month",
     "state_months": "month",
+    "call_months": "month",
 }
 
 
@@ -477,6 +486,49 @@ def prune_state(
     return state_history.prune(conn, before, dry_run=dry_run, whose=whose)
 
 
+def _first_call_month(months: int, now: datetime | None) -> str:
+    return phone_calls.month_back(f"{now or datetime.now(UTC):%Y-%m}", months - 1)
+
+
+def first_call_month(conn, tenant_id: int, now: datetime | None = None) -> str:
+    """The earliest month whose phone call totals per person are kept for one client ("2026-10"): the collector stores
+    none from before it, so nothing waits for the daily prune to go."""
+    months = Policy.call_months
+    stored = conn.execute("SELECT value FROM settings WHERE key = ?", (PREFIX + "call_months",)).fetchone()
+    if stored:
+        months = _parse("call_months", stored["value"], "The")
+    if own := client_settings.own(conn, tenant_id, (PREFIX + "call_months",)):
+        months = _parse("call_months", own[PREFIX + "call_months"], f"Client {tenant_id}'s own")
+    return _first_call_month(months, now)
+
+
+_CALL_MARKS = ",".join("?" * len(CALL_KINDS))
+
+
+def prune_calls(conn, months: int, now: datetime | None = None, dry_run: bool = False, whose: Whose = EVERYONE) -> int:
+    """Delete (or count) phone call totals about people: every one of a collection that isn't the client's latest, and
+    those of months that have run out in the latest. It goes by the calendar, not by collections, so a paused client's
+    go too. Returns totals deleted."""
+    first = _first_call_month(months, now)
+    runs = conn.execute(
+        f"SELECT id, tenant_id FROM runs WHERE collector = ? AND finished_at IS NOT NULL AND {whose.sql}"
+        f" AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id AND o.kind IN ({_CALL_MARKS})) ORDER BY id",
+        (phone_calls.COLLECTOR, *whose.args, *CALL_KINDS),
+    ).fetchall()
+    deleted = 0
+    for run in runs:
+        latest = store.latest_run(conn, run["tenant_id"], phone_calls.COLLECTOR)
+        keeps = latest is not None and latest["id"] == run["id"]
+        for kind in CALL_KINDS:
+            with nullcontext() if dry_run else transaction(conn, immediate=True):
+                lines = store.stored_lines(conn, run["id"], kind)
+                kept = {k: v for k, v in lines.items() if keeps and not phone_calls.expired(k, first)}
+                deleted += len(lines) - len(kept)
+                if not dry_run and len(kept) < len(lines):
+                    store.write_packs(conn, run["id"], kind, kept)
+    return deleted
+
+
 def _as_plan(policy: Policy | Plan) -> Plan:
     return policy if isinstance(policy, Plan) else Plan(policy)
 
@@ -552,6 +604,9 @@ def dry_run(
             prune_state(conn, g.state_months, now, dry_run=True, whose=w) for g, w in groups("state_months")
         ),
         "run_log_days": 0,
+        "call_months": sum(
+            prune_calls(conn, g.call_months, now, dry_run=True, whose=w) for g, w in groups("call_months")
+        ),
         **prune_history(conn, p, now, dry_run=True, tenant_id=tenant_id),
     }
     if tenant_id is None and default.run_log_days is not None:
@@ -591,6 +646,7 @@ NOUNS = {
     "run_log_days": "log line",
     "audit_days": "entry",
     "issued_days": "issued report",
+    "call_months": "monthly call total",
 }
 EFFECTS = {
     "snapshots": "What changed can't compare with the days and months that go.",
@@ -604,6 +660,8 @@ EFFECTS = {
     "run_log_days": "Older collections no longer show their progress lines. Warnings and errors stay.",
     "audit_days": "Who did what in Office Sentry before then can't be looked up.",
     "issued_days": "Report history no longer has the files sent before then, except each report's latest.",
+    "call_months": "Phone calls can't say who made calls, or on which number, before then. The client's own monthly "
+    "totals stay.",
 }
 
 
@@ -615,6 +673,8 @@ def _begins(key: str, policy: Policy, now: datetime) -> datetime | None:
         return None
     if key == "state_months":
         return _months_ago(now, value)
+    if key == "call_months":
+        return datetime.fromisoformat(f"{_first_call_month(value, now)}-01").replace(tzinfo=UTC)
     return now - timedelta(
         days=max(value, {"audit_days": AUDIT_FLOOR_DAYS, "issued_days": ISSUED_FLOOR_DAYS}.get(key, 0))
     )
@@ -713,6 +773,11 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
             "old run log line",
         ),
         ("audit_days", lambda: prune_audit_log(conn, audit_days, now=now), "old activity log entry"),
+        (
+            "call_months",
+            lambda: each(lambda g, w: prune_calls(conn, g.call_months, now=now, whose=w), "call_months"),
+            "phone call total",
+        ),
         (
             "issued_days",
             lambda: each(lambda g, w: prune_issued(conn, g.issued_days, now=now, whose=w), "issued_days"),

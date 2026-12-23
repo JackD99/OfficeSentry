@@ -39,6 +39,7 @@ from ..snapshot import TenantSnapshot
 from ..text import verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
+from .registry import DECLARED
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -548,20 +549,30 @@ def report_for(conn, tenant, days: int = DEFAULT_DAYS) -> TenantChanges:
     return tc
 
 
+def _all_open(opens: Callable[[str], bool]) -> bool:
+    return opens(FINDINGS) and all(opens(key) for key in data_reports.REPORTS)
+
+
 def _left_out(opens: Callable[[str], bool]) -> list[str]:
-    """What ``opens`` leaves out, in words: findings, then each report area with a report it doesn't open."""
+    """What ``opens`` leaves out, in words: findings, then each report area with a report it doesn't open. One with a
+    capability of its own (Phone calls) is running totals, which are never compared, so it isn't worth a mention."""
     out = [] if opens(FINDINGS) else ["Findings"]
-    return out + [g.title for g in data_reports.grouped() if not all(opens(key) for key, *_ in g.reports)]
+    return out + [
+        g.title
+        for g in data_reports.grouped()
+        if not all(opens(key) for key, *_ in g.reports if not DECLARED[key].capability)
+    ]
 
 
 def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
     """``tc`` with only what ``opens`` allows: ``opens(<report key>)`` for each report's changes and the key
     changes and figures that come from it, and ``opens(FINDINGS)`` for new and fixed findings. Someone who
     can't open a report area on this client doesn't see what changed in it either."""
-    left_out = _left_out(opens)
-    if not left_out:
+    if _all_open(opens):
         return tc
     findings = opens(FINDINGS)
+    left_out = _left_out(opens)
+    why = [f"Left out, since you can't open them for this client: {', '.join(left_out)}."] if left_out else []
     return replace(
         tc,
         figures=[f for f in tc.figures if f.key in FIGURE_REPORTS and opens(FIGURE_REPORTS[f.key])],
@@ -569,7 +580,7 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         fixed_findings=tc.fixed_findings if findings else [],
         key_changes=[c for c in tc.key_changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])],
         reports=[r for r in tc.reports if opens(r.key)],
-        notes=[*tc.notes, f"Left out, since you can't open them for this client: {', '.join(left_out)}."],
+        notes=[*tc.notes, *why],
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )
@@ -703,7 +714,7 @@ def summarise(tc: TenantChanges) -> Summary:
 
 def narrowed(s: Summary, opens: Callable[[str], bool]) -> Summary:
     """``s`` with only what ``opens`` allows, as ``only`` does for one client's report."""
-    if not _left_out(opens):
+    if _all_open(opens):
         return s
     findings = opens(FINDINGS)
     kept = [(a, key) for a, key in zip(s.areas, s.area_reports, strict=False) if key and opens(key)]

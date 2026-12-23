@@ -22,7 +22,8 @@ read back and compared with its snapshot (``verify_run``); a difference is logge
 needs without writing anything.
 
 Sign-in detail (``retention.SIGNIN_KINDS``) isn't recorded: the activity history (events.py) keeps sign-ins,
-under its own retention. Reading falls back to the snapshot for those kinds, and for runs not recorded yet.
+under its own retention. Neither are phone call totals about people (``retention.CALL_KINDS``), which only the latest
+collection keeps. Reading falls back to the snapshot for those kinds, and for runs not recorded yet.
 
 Read through ``run_objects``, ``find_object``, ``object_copies`` and ``matching_objects``, which answer like
 their namesakes in store.py.
@@ -82,7 +83,7 @@ READABLE = f"({HOLDS_OBJECTS} OR EXISTS (SELECT 1 FROM state_runs s WHERE s.run_
 
 
 def _skipped() -> frozenset[str]:
-    return frozenset(retention.SIGNIN_KINDS)
+    return frozenset((*retention.SIGNIN_KINDS, *retention.CALL_KINDS))
 
 
 # -- Versions --------------------------------------------------------------------------------------

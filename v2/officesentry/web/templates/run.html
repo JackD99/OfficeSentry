@@ -68,13 +68,14 @@
 
 {% if kind %}
 <section class="card flush">
-  <div class="card-head toolbar"><h2>{{ kind|replace('_', ' ')|capitalize }}</h2><span class="meta">Raw data, first 200 items</span></div>
+  <div class="card-head toolbar"><h2>{{ kind|replace('_', ' ')|capitalize }}</h2><span class="meta">{% if withheld %}Not shown{% else %}Raw data, first 200 items{% endif %}</span></div>
+  {% if withheld %}<p class="muted pad">These totals say who made calls. You need access to Phone calls to see them.</p>{% else %}
   <div class="scroll-x">
   <table class="raw">
     <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
     <tbody>{% for row in sample %}<tr>{% for c in columns %}<td>{{ row.get(c) if row.get(c) is not none else '' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table>
-  </div>
+  </div>{% endif %}
 </section>
 {% endif %}
 
