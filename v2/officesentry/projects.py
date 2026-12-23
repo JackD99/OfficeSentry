@@ -733,13 +733,14 @@ class Pipeline:
     rows: list[TenantRow]
     generated_at: datetime
 
-    def items(self, project: str = "", declined: bool = False) -> list[tuple[dict, Recommendation]]:
-        """(tenant, recommendation) pairs, worst first; declined ones only when asked for."""
+    def items(self, project: str = "", status: str = "") -> list[tuple[dict, Recommendation]]:
+        """(tenant, recommendation) pairs, worst first: of one status, or every one that isn't declined."""
         out = [
             (row.tenant, rec)
             for row in self.rows
             for rec in row.recommendations
-            if (not project or rec.project.key == project) and (rec.status == "declined") == declined
+            if (not project or rec.project.key == project)
+            and (rec.status == status if status else rec.status != "declined")
         ]
         out.sort(key=lambda x: (*x[1].weight, x[0]["name"].lower()))
         return out

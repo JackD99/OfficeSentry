@@ -1,9 +1,9 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_parts.html" import sev, button, heading, tiles with context %}
-{#- failing is the first few failing checks; more is how many others there are. by_check counts the failing
-    checks by severity. commentary (paragraphs) and planned (recommendations not done yet, more_planned beyond
-    them) are the month's from month_end.report_context, empty until it's approved where approval is needed. -#}
-{%- set total = failing|length + more -%}
+{% from "emails/_parts.html" import button, heading, tiles with context %}
+{#- failing is the failing checks and by_check counts them by severity. asked (summary.decisions) is what the
+    client has to decide, in the review's own words. commentary (paragraphs) is the month's from
+    month_end.report_context, empty until it's approved where approval is needed. -#}
+{%- set total = failing|length -%}
 {%- set es = summary.monthly(review) -%}
 {%- set TONE = {'critical': ('#fdecea', '#b42318'), 'high': ('#fdf0e6', '#b54708'), 'medium': ('#fdf6e1', '#8a5a00'), 'ok': ('#ecfdf3', '#15803d')} -%}
 {%- set tone = TONE.get(es.verdict.tone, TONE['medium']) -%}
@@ -38,6 +38,33 @@
 </div>
 {% endif %}
 
+{% if asked.lead or asked.intro %}
+{{ heading(asked.heading) }}
+{% if asked.intro %}<div style="color:#34383b;margin-bottom:6px;">{{ asked.intro }}</div>{% endif %}
+{% if asked.lead %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for d in asked.lead %}
+  <tr><td valign="top" width="28" style="padding:12px 0;border-top:1px solid #e0e1df;font-weight:700;color:#1c1e20;">{{ loop.index }}.</td>
+    <td valign="top" style="padding:12px 0 12px 4px;border-top:1px solid #e0e1df;">
+      <div style="font-weight:600;color:#1c1e20;">{{ d.title }}</div>
+      {% if d.found or d.matters %}<div style="font-size:14px;color:#34383b;margin-top:2px;">{{ d.found }}{{ ' ' if d.found and d.matters }}{{ d.matters }}</div>{% endif %}
+      {% if d.request %}<div style="font-size:14px;color:#1c1e20;margin-top:4px;"><strong>What we need from you:</strong> {{ d.request }}</div>{% endif %}
+      <div style="font-size:12px;color:#5a5f64;margin-top:4px;">{% if d.status_label %}{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}{% if d.anchor %} · {% endif %}{% endif %}
+        {%- if d.anchor %}<a href="{{ link('reports.tenant_report', tenant_id=tenant.id, _anchor=d.anchor) }}" style="color:#34383b;">See the evidence</a>{% if d.checked %}, checked {{ d.checked[:10]|day }}{% endif %}{% endif %}</div>
+    </td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{%- set after = asked.rest[:3] if asked.heading == summary.ASKED else [] %}
+{%- set more = asked.rest|length - after|length %}
+{% if after %}
+{{ heading(summary.RECOMMENDED) }}
+{% for d in after %}<div style="margin:0 0 6px;color:#1c1e20;">{{ d.title }} <span style="font-size:12px;color:#5a5f64;">{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}</span></div>
+{% endfor %}
+{% endif %}
+{% if more %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ more }} more in the full report.</div>{% endif %}
+{% endif %}
+
 {% if kpis %}
 {{ heading('Key figures') }}
 {% set items = [] %}
@@ -48,34 +75,6 @@
   {% set _ = items.append((k.label, value, change, colour)) %}
 {% endfor %}
 {{ tiles(items) }}
-{% endif %}
-
-{% if planned %}
-{#- The account manager's own list, as the attached review has it. -#}
-{{ heading('What we recommend next') }}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-  {% for a in planned %}
-  <tr><td valign="top" width="28" style="padding:10px 0;border-top:1px solid #e0e1df;font-weight:700;color:#1c1e20;">{{ loop.index }}.</td>
-    <td valign="top" style="padding:10px 0 10px 4px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ a.title }}</div>
-      {% if a.detail %}<div style="font-size:13px;color:#5a5f64;">{{ a.detail }}</div>{% endif %}
-      <div style="font-size:12px;color:#5a5f64;margin-top:2px;">{{ a.status_label }}{% if a.target_label %} · Target: {{ a.target_label }}{% endif %}</div>
-    </td></tr>
-  {% endfor %}
-</table>
-{% if more_planned %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ more_planned }} more in the full report.</div>{% endif %}
-{% elif failing %}
-{{ heading('What needs attention') }}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-  {% for r in failing %}
-  <tr><td valign="top" width="78" style="padding:10px 0;border-top:1px solid #e0e1df;">{{ sev(r.severity or 'info') }}</td>
-    <td valign="top" style="padding:10px 0 10px 8px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ r.summary|trim('.') }}</div>
-      <div style="font-size:13px;color:#5a5f64;">{{ r.action }}.</div>
-    </td></tr>
-  {% endfor %}
-</table>
-{% if more %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ more }} more in the full report.</div>{% endif %}
 {% endif %}
 
 {% if stale %}

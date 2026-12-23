@@ -4,12 +4,14 @@ and the rest of alerts.PORTAL_ALERTS (portal_alerts.py)."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 import responses
 
-from officesentry import alerts, mailer, portal_alerts, retention, roles, worker
+from officesentry import alerts, mailer, portal_alerts, retention, roles, schedule, system_health, worker
 from officesentry.db import audit
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_system_health import HOOK, SEND_MAIL, channels, public_dns  # noqa: F401
@@ -398,3 +400,253 @@ def test_letting_assistants_read_clients_is_one_alert_however_many(db, alex, two
         ("tokens", "alex let AI assistants read clients added from now on"),
         ("tokens", "alex let AI assistants read Charlie"),
     ]
+
+
+# -- Whatever is in the database ------------------------------------------------------------------------------------
+
+
+def _strange_entry(db, number=None, username="'boss'", action="'login'", detail="''", ts=None, ip="'203.0.113.9'"):
+    db.execute(
+        f"INSERT INTO audit_log (id, ts, username, action, detail, ip) VALUES (?, {ts or '?'}, {username}, {action},"
+        f" {detail}, {ip})",
+        (number, _iso(NOW)) if ts is None else (number,),
+    )
+
+
+def _state(db) -> dict:
+    row = db.execute("SELECT value FROM settings WHERE key = ?", (portal_alerts.STATE_KEY,)).fetchone()
+    return json.loads(row[0])
+
+
+def _set_state(db, value, how="?") -> None:
+    db.execute(f"UPDATE settings SET value = {how} WHERE key = ?", (value, portal_alerts.STATE_KEY))
+
+
+def _both_are_told(db) -> list[str]:
+    """A new Administrator and the API turned on are both said. Returns everything that was."""
+    make_user(db, "mallory")
+    audit(db, "mallory", "api_turned_on")
+    said = [subject for _, subject in _look(db)]
+    assert "mallory is now an Administrator" in said and "mallory turned the API on" in said, said
+    return said
+
+
+@pytest.mark.parametrize("number", [2**63 - 1, 40_000_000])
+def test_a_number_office_sentry_never_gives_doesnt_hide_what_comes_after(db, alex, number):
+    _strange_entry(db, number)
+    said = _both_are_told(db)
+    assert said.count("The activity log has entries with numbers Office Sentry never gives") == 1
+    assert _look(db) == []
+    audit(db, "alex", "share_links_turned_on")
+    assert _look(db) == [("tokens", "alex turned links for auditors on")]
+    db.execute("DELETE FROM audit_log WHERE id > 1000000")
+    audit(db, "alex", "api_turned_on")
+    assert _look(db) == [("tokens", "alex turned the API on")] and "far" not in _state(db)
+    _strange_entry(db, number)  # again: it's told again
+    assert [kind for kind, _ in _look(db)] == ["alerts"]
+
+
+def test_it_is_said_when_there_are_too_many_such_numbers_to_read(db, cfg, alex, monkeypatch):
+    monkeypatch.setattr(portal_alerts, "MAX_FAR", 3)
+    for n in range(5):
+        _strange_entry(db, 40_000_000 + n)
+    assert [kind for kind, _ in _look(db)] == ["alerts"] and "nothing after them" in _state(db)["pending"][-1]["detail"]
+    assert "too many entries" in portal_alerts.trouble(db) and _look(db) == []
+    db.execute("DELETE FROM audit_log WHERE id > 1000000")
+    _both_are_told(db)
+    assert portal_alerts.trouble(db) == ""
+
+
+@pytest.mark.parametrize("bad", ["x'fffe'", "CAST(x'fffe' AS TEXT)", "CAST(zeroblob(300000) AS TEXT)", "12"])
+@pytest.mark.parametrize("column", ["username", "action", "detail", "ip", "ts"])
+def test_an_entry_with_anything_in_it_stops_nothing(db, alex, column, bad):
+    for action in ("'login'", "'user_updated'", "'access_refused'", "'assistants_client_allowed'"):
+        _strange_entry(db, **{"action": action, column: bad})
+    _both_are_told(db)
+    assert portal_alerts.trouble(db) == ""
+
+
+def test_a_count_that_isnt_a_number_or_a_time_long_ago_stops_nothing(db, alex):
+    for detail in ("\u00b2 attempts", "9" * 5000, ""):
+        _row(db, "access_refused", detail=detail)
+    _row(db, "login")
+    _row(db, "login", ip="203.0.113.9", at=datetime(1, 1, 2, tzinfo=UTC))
+    _both_are_told(db)
+    assert portal_alerts.trouble(db) == ""
+
+
+def test_downloads_by_someone_whose_name_cant_be_read_are_noticed(db, alex):
+    for _ in range(portal_alerts.DOWNLOADS_AT):
+        _strange_entry(db, username="CAST(x'61ff' AS TEXT)", action="'report_downloaded'")
+    assert _look(db) == [("downloads", "a\ufffd downloaded 40 files in 24 hours")]
+
+
+def test_an_administrator_whose_name_cant_be_read_is_noticed_and_the_others_still_told(db, channels, alex):  # noqa: F811
+    db.execute("UPDATE users SET alert_email = 'alex@msp.example' WHERE id = ?", (alex,))
+    _look(db)
+    uid = make_user(db, "mallory")
+    db.execute("UPDATE users SET username = CAST(x'6dff' AS TEXT), alert_email = x'ff' WHERE id = ?", (uid,))
+    assert _look(db) == [("powers", "m\ufffd is now an Administrator")]
+    assert portal_alerts.recipients(db) == ["alex@msp.example"]
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("cursor", "x"),
+        ("cursor", 2**70),
+        ("cursor", None),
+        ("holders", []),
+        ("holders", {"x": "admin"}),
+        ("admins", {"9" * 30: "sam"}),
+        ("told", ["a@msp.example"]),
+        ("also", [1]),
+        ("refused", ["x"]),
+        ("downloads", {"sam": 3}),
+        ("pending", [1]),
+        ("pending", {"a": 1}),
+        ("pending", [{"severity": "high"}]),
+        ("retry_at", 5),
+    ],
+)
+def test_a_state_of_the_wrong_shape_is_said_and_stops_nothing(db, alex, key, value):
+    _set_state(db, json.dumps(_state(db) | {key: value}))
+    said = _both_are_told(db)
+    assert any("so it started over" in s for s in said)
+    assert _look(db) == [] and portal_alerts.trouble(db) == ""
+
+
+@pytest.mark.parametrize("how", ["?", "x'ff'", "CAST(x'ff' AS TEXT)", "'[]'", "'" + "[" * 100_000 + "'"])
+def test_a_state_that_cant_be_read_is_said_and_everyone_is_listed_again(db, alex, how):
+    db.execute(
+        "UPDATE settings SET value = " + how + " WHERE key = ?", ("",) * how.count("?") + ("portal_alerts.state",)
+    )
+    said = _both_are_told(db)
+    assert any("so it started over" in s for s in said) and "alex is now an Administrator" in said
+
+
+def test_what_the_worker_notices_meanwhile_doesnt_hide_a_damaged_state(db, alex):
+    _set_state(db, "{")
+    portal_alerts.tell(db, "backups", "high", "Cloud backups were turned on", "by alex", "one")
+    assert any("so it started over" in s for s in _both_are_told(db))
+    assert "Cloud backups were turned on" in str(_state(db)["pending"])
+
+
+def _pass(app, db, vault, cfg, at=NOW) -> None:
+    portal_alerts._job(schedule.TickContext(app, db, vault, cfg, at))
+
+
+@responses.activate
+def test_a_wait_that_would_never_end_is_ignored(app, db, vault, cfg, channels, alex):  # noqa: F811
+    responses.post(HOOK, json={})
+    responses.post(SEND_MAIL, status=202)
+    _set_state(db, json.dumps(_state(db) | {"retry_at": "2999-01-01T00:00:00Z"}))
+    _both_are_told(db)
+    _pass(app, db, vault, cfg)
+    assert _calls(responses, HOOK) and not _state(db).get("pending")
+
+
+@pytest.mark.parametrize("name", ["_refusals", "_downloads", "_dropped", "_from_log"])
+def test_a_part_that_fails_doesnt_stop_the_others_and_is_said_once(db, cfg, alex, monkeypatch, name):
+    def fail(*_):
+        raise RuntimeError("no")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(portal_alerts, name, fail)
+        make_user(db, "mallory")
+        audit(db, "mallory", "api_turned_on")
+        said = [subject for _, subject in _look(db)]
+        assert "mallory is now an Administrator" in said
+        assert "Some of Office Sentry's security alerts aren't working" in said
+        assert ("mallory turned the API on" in said) == (name != "_from_log")
+        assert _look(db) == []
+        monkeypatch.setattr(worker, "is_alive", lambda *_: True)
+        monkeypatch.setattr(worker, "last_seen", lambda _: datetime.now(UTC))
+        found = system_health.check_worker(db, cfg, datetime.now(UTC))
+        assert found.status == "warn" and "couldn't look at" in found.fix
+    later = [subject for _, subject in _look(db)]
+    assert ("mallory turned the API on" in later) == (name == "_from_log")  # nothing is lost
+    assert portal_alerts.trouble(db) == ""
+
+
+@responses.activate
+def test_a_pass_that_fails_altogether_is_said_and_what_was_waiting_goes(
+    app,
+    db,
+    vault,
+    cfg,
+    channels,  # noqa: F811
+    alex,
+    monkeypatch,
+):
+    responses.post(HOOK, json={})
+    responses.post(SEND_MAIL, status=202)
+
+    def fail(*_):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(portal_alerts, "look", fail)
+    for _ in range(3):
+        _pass(app, db, vault, cfg)
+    assert len(_calls(responses, HOOK)) == 1
+    assert "aren't working" in _calls(responses, HOOK)[0].request.body.decode()
+
+
+@responses.activate
+def test_email_that_fails_doesnt_stop_the_webhook(app, db, vault, cfg, channels, alex, monkeypatch):  # noqa: F811
+    responses.post(HOOK, json={})
+    monkeypatch.setattr(portal_alerts, "_email", lambda *_: 1 / 0)
+    _both_are_told(db)
+    _pass(app, db, vault, cfg)
+    assert len(_calls(responses, HOOK)) == 1
+
+
+@responses.activate
+def test_a_subject_is_one_line(app, db, vault, cfg, channels, alex):  # noqa: F811
+    responses.post(HOOK, json={})
+    responses.post(SEND_MAIL, status=202)
+    _row(db, "api_token_created", detail="night\r\nly")
+    _look(db)
+    _pass(app, db, vault, cfg)
+    [mail] = _calls(responses, SEND_MAIL)
+    assert json.loads(mail.request.body)["message"]["subject"] == "Security alert: alex made an API token: night ly"
+
+
+def _a_minute(app, db, vault, cfg) -> list[str]:
+    """What the worker's minute adds to what is waiting, when nothing can be sent."""
+    make_user(db, "mallory")
+    audit(db, "mallory", "api_turned_on")
+    with patch.object(portal_alerts, "send", return_value=False):
+        worker._housekeeping(app, db, vault, cfg)
+    return [i["subject"] for i in _state(db)["pending"]]
+
+
+def test_a_client_whose_name_cant_be_read_doesnt_stop_them(app, db, vault, cfg, alex, two_tenants):
+    db.execute("UPDATE tenants SET name = CAST(x'ff' AS TEXT), consented_at = ?", (_iso(NOW),))
+    with pytest.raises(sqlite3.OperationalError):
+        db.execute("SELECT * FROM tenants").fetchall()
+    said = _a_minute(app, db, vault, cfg)
+    assert "mallory is now an Administrator" in said and "mallory turned the API on" in said
+
+
+@pytest.mark.parametrize(
+    "where", ["worker.expire_leases", "worker.schedule_tick", "store.queue_retries", "formatting.display_for"]
+)
+def test_an_earlier_step_of_the_minute_that_fails_doesnt_stop_them(app, db, vault, cfg, alex, monkeypatch, where):
+    def fail(*_, **__):
+        db.execute("BEGIN IMMEDIATE")
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(f"officesentry.{where}", fail)
+    said = _a_minute(app, db, vault, cfg)
+    assert "mallory is now an Administrator" in said and "mallory turned the API on" in said
+
+
+def test_a_job_that_fails_in_a_transaction_doesnt_stop_them(app, db, vault, cfg, alex, monkeypatch):
+    def fail(ctx):
+        ctx.conn.execute("BEGIN IMMEDIATE")
+        raise RuntimeError("no")
+
+    worker._load_modules()
+    monkeypatch.setattr(schedule, "PERIODIC", {"first": fail, "portal_alerts": portal_alerts._job})
+    assert "mallory is now an Administrator" in _a_minute(app, db, vault, cfg)

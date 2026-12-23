@@ -2,8 +2,9 @@
 
 Detail reports come from ``data_reports.grouped()`` at call time, so a report
 declared anywhere (``registry.report``) shows up here without changes. ``USES``
-groups reports by the job an MSP is doing ("Offboarding check"): each job lists
-its reports, and a report can join one with ``uses=`` in its declaration.
+groups reports by the job an MSP is doing, worded as the question it answers
+("Has a leaver lost all access?") with the job's name beside it (``also``): each
+job lists its reports, and a report can join one with ``uses=`` in its declaration.
 ``KEYWORDS`` (from the declarations' ``keywords=``) adds words people search
 for that aren't in a report's title or description, the short forms technicians
 type among them ("ca sessions", "pim", "exo"). Keys that aren't
@@ -25,6 +26,7 @@ class Use:
     title: str
     description: str
     listed: tuple[str, ...]  # the job's reports, most useful first
+    also: str = ""  # the job's name, for the search
 
     @property
     def reports(self) -> tuple[str, ...]:
@@ -35,7 +37,7 @@ class Use:
 USES: tuple[Use, ...] = (
     Use(
         "offboarding",
-        "Offboarding check",
+        "Has a leaver lost all access?",
         "Someone has left: check their access is gone, their mail isn't forwarded and their licences come back.",
         (
             "inactive",
@@ -52,16 +54,18 @@ USES: tuple[Use, ...] = (
             "group-membership",
             "deleted-items",
         ),
+        also="Offboarding check",
     ),
     Use(
         "quarterly",
-        "Quarterly review",
+        "What do we cover at the quarterly review?",
         "What a client review meeting covers: the summary, what changed, and the trends behind it.",
         ("review", "changes", "secure-score", "mfa", "admins", "conditional-access", "licences", "guests"),
+        also="Quarterly review",
     ),
     Use(
         "insurance",
-        "Insurance renewal",
+        "What will the insurer ask for?",
         "The controls cyber insurers ask about, and the reports that prove each one.",
         (
             "evidence",
@@ -77,17 +81,19 @@ USES: tuple[Use, ...] = (
             "sign-ins",
             "risky-users",
         ),
+        also="Insurance renewal",
     ),
     Use(
         "phishing-resistant",
-        "Phishing-resistant MFA rollout",
+        "Who's ready for passkeys?",
         "Moving admins, then everyone, to passkeys: who signs in with what, what the methods policy allows, and "
         "which Conditional Access policies require it.",
         ("auth-methods", "mfa", "admins", "conditional-access", "legacy-auth"),
+        also="Phishing-resistant MFA rollout",
     ),
     Use(
         "sharing",
-        "External sharing",
+        "Who can access client data?",
         "Who outside the organisation can reach what: guests, shared files and sites, and mailbox access.",
         (
             "guests",
@@ -99,23 +105,26 @@ USES: tuple[Use, ...] = (
             "tenant-settings",
             "mailbox-permissions",
         ),
+        also="External sharing",
     ),
     Use(
         "storage",
-        "Storage cleanup",
+        "What's filling their storage?",
         "What's filling SharePoint, OneDrive and mailboxes, and what can go.",
         ("sharepoint-storage", "sharepoint", "onedrive", "mailbox-size", "shared-mailboxes", "mailbox-holds"),
+        also="Storage cleanup",
     ),
     Use(
         "licences",
-        "Licence savings",
+        "Which licences are going to waste?",
         "Paid licences nobody uses, people who could have a cheaper one, accounts that could be shared mailboxes, "
         "and people who've stopped signing in.",
         ("licences", "licence-rightsizing", "usage", "inactive", "shared-mailboxes"),
+        also="Licence savings",
     ),
     Use(
         "compromise",
-        "Investigate a compromised account",
+        "Was this account compromised?",
         "Someone may have someone else's password: where and how they signed in, failed and risky sign-ins, "
         "mail rules and forwarding, new app consents and what admins changed.",
         (
@@ -129,27 +138,31 @@ USES: tuple[Use, ...] = (
             "admin-activity",
             "mfa",
         ),
+        also="Investigate a compromised account",
     ),
     Use(
         "renewal",
-        "Licence renewal",
+        "What should they renew?",
         "Before a renewal or true-up: what's bought, used and spare, what it costs, and which subscriptions and "
         "trials end soon.",
         ("subscriptions", "licences", "licence-rightsizing", "usage"),
+        also="Licence renewal",
     ),
     Use(
         "billing",
-        "Billing check",
+        "Does the bill match the tenant?",
         "Check the client's bill against the tenant: products, quantities, prices, trials and suspended "
         "subscriptions, and licence assignment errors.",
         ("subscriptions", "licences"),
+        also="Billing check",
     ),
     Use(
         "cleanup",
-        "Directory clean-up",
+        "What does nobody use any more?",
         "What nobody uses any more: stale accounts, apps unused for months that still hold permissions, empty and "
         "nested groups, managers who have left, and what's in the recycle bin.",
         ("inactive", "unused-apps", "group-structure", "all-users", "apps", "deleted-items", "devices"),
+        also="Directory clean-up",
     ),
 )
 

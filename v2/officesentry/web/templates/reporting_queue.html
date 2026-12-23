@@ -3,11 +3,11 @@
 {% from "_progress.html" import progress_script with context %}
 {% from "_groups.html" import group_picker with context %}
 {% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
-{% set STATE_PILLS = {'draft': '', 'in_review': 'info', 'approved': 'accent', 'sent': 'ok'} %}
-{% block title %}Month-end · {{ label }} · Office Sentry{% endblock %}
+{% from "_review.html" import next_run, STATE_PILLS with context %}
+{% block title %}Reviews · {{ label }} · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head month-head">
-  <div><h1>Month-end reporting · {{ label }}</h1>
+  <div><h1>Reviews · {{ label }}</h1>
     <div class="sub">{% if group_scope and group_scope.group %}Clients in {{ group_scope.group.name }} on a report plan.{% else %}Every client on a report plan.{% endif %} Review, add your commentary, then approve to send.</div></div>
   <div class="month-nav">
     {{ group_picker() }}
@@ -20,14 +20,8 @@
   </div>
 </div>
 
-{#- With nobody on a plan there is nothing to count or filter: the empty state below says what to do. -#}
-{% if all_rows %}
-<div class="tiles">
-  {% for key, name in states.items() %}
-  <div class="tile"><div class="label">{{ name }}</div><div class="value">{{ all_rows|selectattr('state', 'equalto', key)|list|length }}</div></div>
-  {% endfor %}
-</div>
-{% endif %}
+{#- What's left to do, or why nothing is and when the next ones go. With nobody on a plan the empty state says it. -#}
+{% if all_rows %}<p class="intro-line" id="lead">{{ lead }}</p>{% endif %}
 
 {% if bulk %}{% set p = bulk.p %}
 {% if p.pending %}
@@ -58,8 +52,9 @@
   {% if admin %}<form method="post" action="{{ url_for('reporting.approve_many', period=period) }}" id="bulk" data-busy="Approving…">
     {{ csrf() }}<input type="hidden" name="show" value="{{ show }}">
   </form>{% endif %}
-  <table class="stack-sm">
-    <thead><tr>{% if admin %}<th><span class="sr-only">Select</span></th>{% endif %}<th>Client</th><th>State</th><th>Verdict</th><th class="num">New critical/high</th><th>Needs your eyes</th><th>Reviewer</th></tr></thead>
+  <div class="table-scroll">
+  <table class="stack-sm queue-table">
+    <thead><tr>{% if admin %}<th><span class="sr-only">Select</span></th>{% endif %}<th>Client</th><th>State</th><th>Verdict</th><th class="num">New critical/high</th><th>Needs your eyes</th><th>Goes to</th><th>Reviewer</th></tr></thead>
     <tbody>
     {% for r in rows %}
     <tr>
@@ -75,12 +70,14 @@
       <td data-label="New critical/high" class="num">{{ r.new_severe or '–' }}</td>
       <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">Nothing flagged</span>
         {% elif r.edited %}<div class="flags"><span class="pill warn" title="The client still sees the approved version until a new version is issued">Changed since approval</span></div>{% endif %}</td>
+      <td data-label="Goes to" class="small">{% if r.going %}<span{% if r.going.nobody %} class="warn-text"{% endif %}>{{ r.going.to }}</span><span class="sub">{{ next_run(r.going) if r.state != 'sent' or r.going.next else 'Gone for ' ~ label }}</span><span class="sub">{% if r.going.last %}Last sent {{ r.going.last.at|day }}, for {{ period_name(r.going.last.period) }}{% else %}Never sent{% endif %}</span>{% endif %}</td>
       <td data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% else %}
         <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=r.tenant.id) }}">{{ csrf() }}<input type="hidden" name="reviewer" value="me"><input type="hidden" name="from" value="queue"><input type="hidden" name="show" value="{{ show }}"><button class="sm ghost">Take it</button></form>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% if admin %}
   <div class="action-row"><button class="primary" form="bulk">{{ icon('send') }} Approve and send selected</button>
     <span class="muted small">Each is frozen as it is now and sent, or published to the portal for plans without email. It runs in the background.</span></div>
@@ -104,4 +101,7 @@
   {% for r in paused %}<a href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
 {% endif %}
 {% endblock %}
-{% block scripts %}{{ progress_script() }}{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{{ progress_script() }}
+{% endblock %}

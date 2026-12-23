@@ -187,7 +187,7 @@
 .count-strip .warn::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1-5); border-radius: 50%; background: var(--warn); }
 
 /* -- The chosen client or row: an edge, the word and the button's state, as well as a tint --------------- */
-.compare-table tr.is-selected > td:first-child, .ledger-line.is-selected { box-shadow: inset 4px 0 var(--accent); }
+.compare-table tr.is-selected > td:first-child { box-shadow: inset 4px 0 var(--accent); }
 .picked { display: none; margin-left: var(--space-2); padding: 0 var(--space-1-5); border: 1px solid var(--accent); border-radius: var(--radius-xs); color: var(--accent); font-size: var(--fs-2xs); font-weight: 600; line-height: 1.5; white-space: nowrap; }
 .is-selected .picked { display: inline-block; }
 .pick .icon { transform: rotate(-90deg); }
@@ -199,7 +199,7 @@
 .row-pick .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .row-pick .all-figures { display: none; }
 @media (forced-colors: active) {
-  .compare-table tr.is-selected > td:first-child, .ledger-line.is-selected { border-left: 4px solid Highlight; }
+  .compare-table tr.is-selected > td:first-child { border-left: 4px solid Highlight; }
   .compare-table tr.is-selected { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
@@ -286,12 +286,3 @@
 @media (max-width: 640px) {
   .card.flush > :is(.card-head, .toolbar, .sev-legend, .intro) { padding-inline: var(--space-4); }
 }
-/* What happened keeps its button beside it, however long it is. */
-.ledger .line:has(> .pick) .what-link { flex: 1 1 14rem; min-width: 0; }
-@media (max-width: 640px) {
-  .ledger .line:has(> .pick) .what-link { flex-basis: calc(100% - 4rem); }
-  /* The person stands for the word, so what happened has the room. */
-  .line-actions > summary > .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .line-actions > summary > .word ~ .icon { display: none; }
-}
-@media (min-width: 641px) { .line-actions > summary > .icon:has(+ .word) { display: none; } }

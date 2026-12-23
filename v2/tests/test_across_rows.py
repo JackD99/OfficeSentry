@@ -166,7 +166,7 @@ def test_rows_views_can_be_saved_and_open_again(client, db, two_tenants, widgets
     q = "f=widgets/state:bad"
     resp = client.post("/across/widgets/rows/widgets/views", data={"name": "Bad ones", "query": q})
     assert resp.status_code == 302 and resp.headers["Location"].endswith(
-        "/across/widgets/rows/widgets?" + q.replace("/", "%2F").replace(":", "%3A")
+        "/across/widgets/rows/widgets?" + q.replace("/", "%2F").replace(":", "%3A") + "&view=1"
     )
     row = db.execute("SELECT * FROM saved_views").fetchone()
     assert row["report_key"] == "widgets" and row["name"] == "Bad ones"

@@ -1,0 +1,29 @@
+{#- Where a client's review has got to (month_end.steps) and how its reviews go out (month_end.going): the client's
+    page, the Reviews list and one client's review say it the same way. Import "with context". -#}
+{% from "_macros.html" import ts, icon %}
+{% set STATE_PILLS = {'draft': '', 'in_review': 'info', 'approved': 'accent', 'sent': 'ok'} %}
+
+{% macro review_steps(steps) -%}
+<ol class="review-steps">
+  {% for s in steps %}<li class="{{ s.tone or 'todo' }}">{{ icon({'ok': 'check', 'warn': 'clock', 'bad': 'alert'}.get(s.tone, 'clock')) }}
+    <span><b>{{ s.name }}</b>{% if s.at %} {{ ts(s.at) }}{% endif %}{% if s.text %} <span class="muted">{{ s.text }}</span>{% endif %}</span></li>{% endfor %}
+</ol>
+{%- endmacro %}
+
+{#- When the next one goes: the plan's own time zone, by name. -#}
+{% macro next_run(g) -%}
+{% if g.next %}{{ g.next|datefmt('%-d %B %Y, %H:%M') }} {{ g.next.tzname() }}{% else %}When it's approved{% endif %}
+{%- endmacro %}
+
+{% macro last_run(g) -%}
+{% if g.last %}{{ g.last.at|day }}{% else %}Never{% endif %}
+{%- endmacro %}
+
+{% macro going_list(g) -%}
+<dl class="kv-lines">
+  <dt>Goes to</dt><dd{% if g.nobody %} class="warn-text"{% endif %}>{{ g.to }}</dd>
+  <dt>Next</dt><dd>{{ next_run(g) }}</dd>
+  <dt>Reports</dt><dd>{{ g.reports|join(' + ') or 'None chosen' }}</dd>
+  <dt>Last sent</dt><dd>{{ last_run(g) }}{% if g.last %} <span class="muted">for {{ period_name(g.last.period) }}</span>{% endif %}</dd>
+</dl>
+{%- endmacro %}

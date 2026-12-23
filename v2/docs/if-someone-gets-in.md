@@ -15,7 +15,7 @@ Everything here is under *Settings → Something's wrong*, for Administrators.
 
 Ten minutes on a quiet day:
 
-1. **Add your email address** on your *Account* page, under *Security alerts*.
+1. **Add your email address** on your *My account* page, under *Security alerts*.
    Every Administrator should.
 2. **Save the recovery sheet** (*Something's wrong → Recovery sheet*). Print
    it or keep it in your password manager, never only on the server. It has
@@ -48,10 +48,11 @@ webhook, within a minute or two when:
   changed. For a day nothing goes to the new place, and the email has a **Stop
   cloud backups** button that works without signing in
   ([Cloud copies](backups.md#cloud-copies));
-- a backup is restored from *Settings → Backups*.
+- a backup is restored from *Settings → Backups*;
+- a part of these alerts stops working (*System status* says so too).
 
-Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
-change to cloud backups and a restore are always sent. They need *Email delivery* or a webhook to be set up, and the
+Choose which under *Settings → Alerts*, "Signs of a break-in". The last four
+above are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
 
 ## An account may be compromised
@@ -72,7 +73,7 @@ worker to be running.
    Microsoft, secure that account in Entra first.
 
 You can't shut your own account out. Change your password and choose *Sign out
-everywhere else* on your Account page. Either one also ends any copy of your
+everywhere else* on your My account page. Either one also ends any copy of your
 browser's sign-in cookie.
 
 If the account changed more than you can put right by hand, an Administrator

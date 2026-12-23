@@ -106,7 +106,7 @@ def test_jobs_take_two_lines_on_a_laptop_and_the_open_one_on_a_phone(page):
     assert page.locator("#uses a:visible").count() == len(order)
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{url}/reports?use=offboarding")
-    assert page.locator("#uses a:visible").all_text_contents() == [t for t in order if t.startswith("Offboarding")]
+    assert page.locator("#uses a:visible").all_text_contents() == [t for t in order if t.startswith("Has a leaver")]
     more.click()
     assert page.locator("#uses a:visible").all_text_contents() == order
     page.locator("#uses a", has_text="All reports").click()

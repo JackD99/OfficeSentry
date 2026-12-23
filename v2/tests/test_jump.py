@@ -114,9 +114,9 @@ def test_custom_reports_and_saved_views(client, db, two_tenants):
     assert _rows(client, "board", tenant=bravo)[0] == ("Board pack", "Bravo Inc", f"/tenants/{bravo}/designs/{design}")
     gaps = _ask(client, "alpha gaps")["rows"][0]
     assert (gaps["title"], gaps["where"], gaps["detail"]) == ("Gaps only", "Alpha Ltd", "Saved view · MFA coverage")
-    assert gaps["href"] == f"/tenants/{alpha}/data/mfa?sort=mfa/name"
+    assert gaps["href"] == f"/tenants/{alpha}/data/mfa?sort=mfa/name&view=1"
     across = next(r for r in _ask(client, "gaps")["rows"] if r["kind"] == "view")
-    assert (across["where"], across["href"]) == ("All clients", "/across/mfa/rows?sort=mfa/name")
+    assert (across["where"], across["href"]) == ("All clients", "/across/mfa/rows?sort=mfa/name&view=1")
     assert not any(r["title"] == "Someone else's" for r in _ask(client, "someone")["rows"])  # only their own
 
 

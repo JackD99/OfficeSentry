@@ -60,6 +60,11 @@ The client has to be [connected to the main app](onboarding-a-client.md) first.
 4. The client approves on Microsoft's page. Office Sentry confirms it by signing in as the add-on, starts the feed and queues
    the first collection.
 
+<!-- since 2.9.0 -->
+The client's page lists what has to be in place first, and what its reports are missing until then. **Your team's add-on
+setup** opens the settings page, with a button back to that client.
+<!-- /since -->
+
 **You should see** the first records within about 12 hours of the feed starting, which is how long Microsoft can take.
 
 **If the client's audit log itself is off**, there's nothing to read. The **Audit log** column of the

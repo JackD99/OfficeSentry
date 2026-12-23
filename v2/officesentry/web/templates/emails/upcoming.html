@@ -1,9 +1,9 @@
 {#- The Coming up email (delivery.build_upcoming_email): what needs attention now, then what falls due in the
-    next 30, 60 and 90 days, soonest first. Two columns per item (when, what), so it reads on a phone. -#}
+    next 7, 30, 60 and 90 days, soonest first. Two columns per item (when, what), so it reads on a phone. -#}
 {% extends "emails/_layout.html" %}
 {% from "emails/_parts.html" import button, heading, tiles with context %}
 {% set TONE = {'high': '#b42318', 'medium': '#8a5a00', 'low': '#34383b'} %}
-{% block preheader %}{{ counts[w.NOW] }} need{{ 's' if counts[w.NOW] == 1 }} attention now · {{ counts[w.DAYS_30] }} due within 30 days · {{ counts[w.DAYS_60] + counts[w.DAYS_90] }} in 31 to 90 days.{% endblock %}
+{% block preheader %}{{ counts[w.NOW] }} need{{ 's' if counts[w.NOW] == 1 }} attention now · {{ up.in_a_month }} due within 30 days · {{ counts[w.DAYS_60] + counts[w.DAYS_90] }} in 31 to 90 days.{% endblock %}
 {% block kicker %}{{ frequency|capitalize }} · next 90 days{% endblock %}
 {% block body %}
 <h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Coming up</h1>
@@ -15,7 +15,7 @@
 
 {% set first = up.soonest %}
 {% if first %}
-<div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:{{ '#fef2f2' if first.window == w.NOW else ('#fff7ed' if first.window == w.DAYS_30 else '#ececea') }};color:#1c1e20;">
+<div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:{{ '#fef2f2' if first.window == w.NOW else ('#fff7ed' if first.window in (w.DAYS_7, w.DAYS_30) else '#ececea') }};color:#1c1e20;">
   <strong>{% if counts[w.NOW] %}{{ counts[w.NOW]|plural('item') }} {{ 'needs' if counts[w.NOW] == 1 else 'need' }} attention now.{% else %}Next up {{ first.when }}, on {{ first.due.isoformat()|day }}.{% endif %}</strong>
   {{ first.tenant_name }}: {{ first.title }}.
 </div>
@@ -25,7 +25,7 @@
 
 {{ tiles([
   ('Needs attention now', counts[w.NOW], 'expired, lapsing or nearly full', '#b91c1c' if counts[w.NOW] else '#5a5f64'),
-  ('Next 30 days', counts[w.DAYS_30], 'due within a month', '#b45309' if counts[w.DAYS_30] else '#5a5f64'),
+  ('Next 30 days', up.in_a_month, counts[w.DAYS_7] ~ ' this week', '#b45309' if up.in_a_month else '#5a5f64'),
   ('31 to 90 days', counts[w.DAYS_60] + counts[w.DAYS_90], counts[w.DAYS_60] ~ ' in 31 to 60, ' ~ counts[w.DAYS_90] ~ ' in 61 to 90', '#5a5f64'),
 ]) }}
 

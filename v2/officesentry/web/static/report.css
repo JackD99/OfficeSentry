@@ -102,6 +102,11 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .kpi svg.meter { display: block; width: 100%; height: 6px; margin: var(--space-2) 0 var(--space-0-5); }
 .kpi svg.meter .track { fill: var(--chart-track); }
 .kpi .delta, .kpi .note { font-size: .76rem; margin-top: var(--space-1); }
+/* Figures to quote on a call, after what matters: no cards, a size down. */
+.kpis.quiet { gap: 0 var(--space-5); border-top: 1px solid var(--border); }
+.kpis.quiet .kpi { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--space-2-5) 0; background: none; }
+.kpis.quiet .kpi .value { font-size: var(--fs-xl); }
+.kpis.quiet .kpi .value.none { font-size: var(--fs-lg); padding: 0; }
 .delta { font-weight: 600; }
 .delta.better { color: var(--ok); } .delta.worse { color: var(--sev-critical); } .delta.flat { color: var(--muted); font-weight: 500; }
 .delta .vs { font-weight: 400; color: var(--muted); }
@@ -127,6 +132,16 @@ svg.bar .track { fill: var(--chart-track); }
 .actions .act-title { font-weight: 600; }
 .actions .act-why { color: var(--text-2); margin: var(--space-0-5) 0 0; }
 .actions .ref { font-weight: 500; white-space: nowrap; margin-left: var(--space-0-5); }
+/* What needs a decision: ruled rather than boxed, so the words lead. */
+.decisions { margin-top: var(--space-4); }
+.decisions li { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--space-3-5) 0 var(--space-3-5) 40px; margin: 0; background: none; }
+.decisions li:first-child { padding-top: 0; }
+.decisions li:last-child { border-bottom: 0; padding-bottom: var(--space-1); }
+.decisions li::before { left: 0; top: var(--space-3-5); }
+.decisions li:first-child::before { top: 0; }
+.decisions .act-title { font-size: var(--fs-lg); line-height: 1.35; }
+.decisions .act-ask { margin: var(--space-1) 0 0; }
+.decisions .ref { margin-left: 0; }
 
 /* -- Check cards -------------------------------------------------------------- */
 .check { border: 1px solid var(--border); border-left: 4px solid var(--sev-low-fill); border-radius: var(--radius); padding: 16px 18px; margin-bottom: var(--space-3-5); background: var(--surface); }
@@ -356,6 +371,20 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .staff-bar .who { color: var(--muted); font-weight: 600; }
   .staff-bar .what { color: var(--muted); }
   .staff-bar a { font-weight: 600; text-decoration: underline; }
+  /* Links to each part of a long review, after what it opens with. */
+  .on-page { margin: var(--space-6) 0 0; padding: var(--space-3) 0; border-block: 1px solid var(--border); font-size: var(--fs-sm); }
+  .on-page .who { font-weight: 600; color: var(--muted); }
+  .on-page ol { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0 0; padding: 0; }
+  .on-page :is(.toc-group, li:has(a[href="#decide"])) { display: none; } /* the part just above */
+  .on-page a { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  /* A check opens and closes from its heading; the arrow says so. */
+  :is(details.check, details.tidy-item) > summary { list-style: none; cursor: pointer; }
+  :is(details.check, details.tidy-item) > summary::-webkit-details-marker { display: none; }
+  :is(details.check, details.tidy-item) > summary::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 2px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  :is(details.check, details.tidy-item)[open] > summary::after { transform: rotate(-135deg); }
+  :is(details.check, details.tidy-item) > summary:hover h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+  :is(.check, .tidy-item, .decisions li, .content section) { scroll-margin-top: var(--space-4); }
+  .back-ref { margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
 }
 @media screen and (min-width: 721px) {
   /* A pack has five or six of these: room for a domain in each. */
@@ -370,6 +399,11 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .more-formats .formats { left: var(--space-3); right: var(--space-3); width: auto; }
   .formats a { padding-block: var(--space-2-5); }
   .staff-bar { margin-inline: var(--space-3); }
+  .on-page li { padding: var(--space-1) 0; }
+  /* A closed check is one line with its rating: easy to run down, and big enough to press. */
+  :is(details.check, details.tidy-item) > summary { position: relative; padding-right: var(--space-6); }
+  :is(details.check, details.tidy-item) > summary::after { position: absolute; right: 4px; top: 6px; }
+  details.check:not([open]) { padding-block: var(--space-3); }
 }
 
 /* -- Print and PDF ------------------------------------------------------------ */
@@ -454,6 +488,15 @@ body.pdf .kpi .value { font-size: 17pt; }
 body.pdf .summary-text { margin-top: 0; }
 body.pdf .actions li { padding: 2.6mm 3.5mm 2.6mm 12mm; margin-bottom: 2mm; }
 body.pdf .actions li::before { left: 3.5mm; top: 2.6mm; width: 5.5mm; height: 5.5mm; line-height: 5.5mm; font-size: 8pt; }
+body.pdf .decisions { margin-top: 2mm; }
+body.pdf .decisions li { padding: 2.4mm 0 2.4mm 9mm; margin: 0; }
+body.pdf .decisions li:first-child { padding-top: 0; }
+body.pdf .decisions li::before { left: 0; top: 2.4mm; }
+body.pdf .decisions li:first-child::before { top: 0; }
+body.pdf .decisions .act-title { font-size: 10.5pt; }
+body.pdf .kpis.quiet { gap: 0 6mm; }
+body.pdf .kpis.quiet .kpi { padding: 2mm 0; }
+body.pdf .kpis.quiet .kpi .value { font-size: 13pt; }
 body.pdf .kpi, body.pdf .keep, body.pdf .control, body.pdf .actions li, body.pdf .tidy-item, body.pdf tr, body.pdf .verdict, body.pdf .callout, body.pdf .chart-card { break-inside: avoid; }
 body.pdf .table-wrap { overflow: visible; }
 body.pdf thead { display: table-header-group; }

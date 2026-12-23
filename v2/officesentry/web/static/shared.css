@@ -147,3 +147,169 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
 
 /* A figure that draws its own dot doesn't get a second one for its tone. */
 .tile > .label:has(> .dot)::before { content: none; }
+
+/* Words only a screen reader hears, in a table that scrolls, stay in its box rather than widening the page. */
+.scroll-x { position: relative; }
+/* A menu with no room to its right opens to the left (tables.js). */
+@media (min-width: 640.01px) { .menu-panel.menu-panel.to-left { left: auto; right: 0; } }
+
+/* -- Today (home_today.html) --------------------------------------------------------------------------------- */
+/* The answer, with what can be done about all of it beside it. */
+.lead-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-6); margin-bottom: var(--space-5); }
+.lead-row > .callout.lead-answer { margin: 0; flex: 1 1 auto; min-width: 0; }
+.lead-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); flex: none; }
+.lead-actions form { margin: 0; }
+/* One line per thing: when it happened, then its key (the severity or status, or when it's due), the client and what
+   happened, with a quieter second line, then what to do about it. Lines already seen are in the faint ink. */
+.ledger { list-style: none; margin: 0; padding: 0; }
+.card.flush.ledger-card > .card-head { margin-bottom: 0; padding-block: var(--space-3); }
+.ledger-card .meta > a { margin-left: var(--space-3); }
+:is(.ledger-rest, .ledger-seen) > summary { margin: 0; }
+.card.flush.ledger-card { overflow: visible; }  /* a line's menu may reach past the last line */
+.ledger-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--space-0-5) var(--space-3); padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); align-items: baseline; }
+.ledger-line.plain { grid-template-columns: minmax(0, 1fr) auto; }
+.ledger .when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger .when.same { visibility: hidden; } /* the same time as the line above: shown once, like a timeline */
+.ledger .what { display: grid; gap: 3px; min-width: 0; }
+.ledger .line { display: flex; gap: var(--space-1) var(--space-2-5); align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.ledger .line .sevtext { flex: none; min-width: 72px; justify-content: center; }
+.ledger .line .client { font-weight: 600; color: var(--text); }
+.ledger .line .client:hover { color: var(--accent); }
+.ledger .line .said { min-width: 0; }
+.ledger .detail { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ledger-line.seen :is(.when, .line, .line .client, .detail) { color: var(--muted); }
+.ledger-line.seen .line .client { font-weight: 500; }
+.ledger .held { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-2); }
+.ledger .held .icon { color: var(--decor); }
+.line-do { display: flex; align-items: center; gap: var(--space-1); align-self: start; }
+.line-menu { display: grid; gap: var(--space-3); }
+.line-menu form { display: grid; gap: var(--space-1-5); }
+.line-menu-what { display: none; margin: 0; color: var(--muted); }
+.line-menu form + form { padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.line-menu label { display: grid; gap: var(--space-1); margin: 0; color: var(--muted); }
+.line-menu button { justify-self: start; }
+details.ledger-card[open] > summary.card-head { margin-bottom: 0; }
+details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
+/* The same deadline on several clients, the lines past the first few, and those already seen: folded. */
+.deadline-group { border-top: 1px solid var(--border); }
+.deadline-group summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-2-5); align-items: center; padding: var(--space-2-5) var(--space-5); cursor: pointer; }
+.deadline-group summary > span:last-child { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--fs-sm); }
+:is(.ledger-rest, .ledger-seen) > summary { padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.ledger-rest > summary { color: var(--accent); }
+:is(.ledger-rest, .ledger-seen) > summary::before { content: "\25B8"; margin-right: var(--space-2); color: var(--muted); }
+:is(.ledger-rest, .ledger-seen)[open] > summary::before { content: "\25BE"; }
+@media (max-width: 640px) {
+  .lead-row { flex-direction: column; }
+  .page-head .home-switch { display: none; }  /* the menu has both */
+  .lead-actions { justify-content: flex-start; }
+  .lead-actions .btn { min-height: 44px; }
+  .ledger-line, .ledger-line.plain { grid-template-columns: minmax(0, 1fr); gap: var(--space-1-5); padding: var(--space-3) var(--space-4); }
+  .ledger .when { display: none; }
+  .line-do .btn { min-height: 44px; }
+  .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
+  .deadline-group summary, :is(.ledger-rest, .ledger-seen) > summary { padding-inline: var(--space-4); }
+}
+/* Projects: the statuses beside the kind of project, and a line over each status's rows. */
+.projects-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
+.projects-bar > * { margin: 0; }
+.projects-bar select { max-width: 100%; }
+.projects-list .status-row th { padding-block: var(--space-2-5); background: var(--surface-2); color: var(--text); font-weight: 600; text-align: left; }
+.projects-list tbody:not(:has(tr[data-name]:not([hidden]))) { display: none; }  /* a search left none of its rows */
+.projects-list .sub .sevtext { margin-right: var(--space-1); }
+@media (max-width: 640px) {
+  .projects-list .status-row { padding: 0; }
+  .projects-list .status-row th { display: block; }
+}
+/* The periods and kinds on Coming up: a label, then each with its count. */
+.jump-counts { align-items: baseline; }
+.jump-counts .lead { flex: 0 0 3rem; color: var(--muted); font-size: var(--fs-sm); }
+.jump-counts + .jump-counts { margin-top: calc(-1 * var(--space-2)); }
+.jump-counts strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }
+
+/* -- The Reports page (library.html): where the person left off, questions, then every report by area ----------- */
+.lib-carry { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 var(--space-6); }
+.lib-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.lib-rows li { border-bottom: 1px solid var(--border); }
+.report-group .lib-rows a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-2) 0; color: var(--text); }
+.report-group .lib-rows a:hover { text-decoration: none; }
+.report-group .lib-rows a:hover .title { color: var(--accent); }
+.lib-rows .title { font-weight: 600; }
+.lib-rows .where { color: var(--muted); font-size: var(--fs-sm); }
+.lib-rows .words { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.lib-carry h2 { min-height: 32px; align-items: center; }
+.lib-area h2 .lib-clear { margin-left: auto; font-weight: 400; }
+.lib-more > summary { padding: var(--space-2) 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+details.lib-area > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+details.lib-area > summary::-webkit-details-marker { display: none; }
+details.lib-area > summary h2 { margin: 0; }
+details.lib-area > summary .chev { width: 16px; height: 16px; color: var(--muted); }
+details.lib-area[open] > summary { margin-bottom: var(--space-2); }
+details.lib-area[open] > summary .chev { transform: rotate(180deg); }
+details.lib-area { scroll-margin-top: 4.5rem; }
+.lib-card .needs { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.lib-card.without .title { color: var(--muted); }
+.library.searching :is(.uses, .use-intro, .lib-jump, .lib-clear) { display: none; }
+@media (max-width: 640px) {
+  .lib-jump { display: none; }
+  details.lib-area { margin-bottom: 0; border-top: 1px solid var(--border); }
+  details.lib-area > summary { min-height: 48px; }
+  details.lib-area[open] { padding-bottom: var(--space-4); }
+  .report-group .lib-rows a { min-height: 44px; }
+}
+
+/* -- The saved view a report is on (_views.html), and what a change of report kept ------------------------------- */
+.view-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); padding-left: var(--space-3); border-left: 3px solid var(--accent); }
+.view-line.changed { border-left-color: var(--warn); }
+.view-line p { min-width: 0; overflow-wrap: anywhere; }
+.view-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.view-acts .save-view { margin: 0; padding: 0; border: 0; }
+.view-words { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.carried { margin: 0 0 var(--space-4); }
+@media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
+
+/* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */
+.report-main > .report-notes:not(.verdict-callout) > div { max-width: none; }
+.price-note { margin: calc(-1 * var(--space-1)) 0 var(--space-4); }
+.folded { margin-bottom: var(--space-4); border-top: 1px solid var(--border); }
+.folded > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; list-style: none; cursor: pointer; }
+.folded > summary::-webkit-details-marker { display: none; }
+.folded > summary h2 { margin: 0; font-size: var(--fs-md); }
+.folded > summary .chev { width: 16px; height: 16px; color: var(--muted); }
+.folded[open] > summary .chev { transform: rotate(180deg); }
+.folded .table-card > .card-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.folded .table-card > .card-head { justify-content: flex-end; }
+.ask-opts { flex-direction: column; align-items: stretch; }
+.ask-opts .opt { justify-content: space-between; }
+.menu > summary .chev { width: 14px; height: 14px; }
+
+/* -- The client's home page (client_home.html): what needs a decision, in the review's words ----------------------- */
+.client-asks .rec-title { font-size: var(--fs-md); }
+.client-asks .rec-action { color: var(--text-2); }
+.rec-ask { margin-top: var(--space-1); }
+.rec-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
+
+/* -- A client's data and its review: the header of its pages, its overview, Reviews (_review.html) ---------------- */
+.data-age { white-space: nowrap; }
+.review-steps { display: grid; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+.review-steps li { display: grid; grid-template-columns: 18px 1fr; gap: var(--space-2); align-items: baseline; }
+.review-steps .icon { width: 16px; height: 16px; align-self: center; color: var(--faint); }
+.review-steps .ok svg { color: var(--ok); }
+.review-steps .warn svg { color: var(--warn); }
+.review-steps .bad svg { color: var(--bad); }
+.kv-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.kv-lines dt { color: var(--muted); }
+.kv-lines dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The report editor: what just happened to a block, where it happened, with its Undo. */
+.layout-just { margin: 0; padding: 0 var(--space-3) var(--space-2) 38px; font-size: var(--fs-sm); color: var(--muted); }
+li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-style: none; }
+.layout-just button.link { min-height: 24px; }
+@media (max-width: 760px) {
+  p.layout-just { padding-left: var(--space-3); }
+  .designer-foot .designer-save { flex: 1 1 auto; max-width: 100%; } /* a sentence takes a line of its own */
+  .layout-just button.link { min-height: 36px; padding: 0 var(--space-2); }
+}
+
+/* Reviews: the client and who it goes to are the words to read, so they aren't the columns that give way. */
+@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 8.4em; } }

@@ -9,7 +9,7 @@
     <span class="hint">{{ o.description }}</span></span></label>
 {%- endmacro %}
 {% block content %}
-<div class="crumbs"><a href="{{ url_for('reporting.index') }}">Month-end</a><span>/</span><a href="{{ url_for('reporting.plans') }}">Report plans</a><span>/</span><span>{{ heading }}</span></div>
+<div class="crumbs"><a href="{{ url_for('reporting.index') }}">Reviews</a><span>/</span><a href="{{ url_for('reporting.plans') }}">Report plans</a><span>/</span><span>{{ heading }}</span></div>
 <div class="page-head">
   <div><h1>{{ heading }}</h1>
     <div class="sub">One monthly report for every client you tick. Each gets its own scheduled email, kept in step with this plan.</div></div>
@@ -63,7 +63,7 @@
       {% for key, label in modes.items() %}
       <label class="choice"><input type="radio" name="mode" value="{{ key }}" {% if p.mode == key %}checked{% endif %}>
         <span class="grow"><span class="choice-title">{{ label }}</span>
-        <span class="hint">{% if key == 'auto' %}Sent on the day, as it is. Nobody needs to look first.{% else %}Waits in Month-end until someone reviews it and an admin approves it. Nothing goes out on the timer.{% endif %}</span></span></label>
+        <span class="hint">{% if key == 'auto' %}Sent on the day, as it is. Nobody needs to look first.{% else %}Waits in Reviews until someone reviews it and an admin approves it. Nothing goes out on the timer.{% endif %}</span></span></label>
       {% endfor %}
     </fieldset>
     <fieldset class="choices">

@@ -204,7 +204,7 @@ def reply(tenant_id):
         abort(400)
     # Only reply to a recommendation on this client's approved copy, never a title supplied by a form.
     home = client_home.row(tenant)
-    rec = next((r for r in home["waiting"] + home["recommendations"] if r.item == item), None)
+    rec = next((r for r in home["lead"] + home["recommendations"] if r.item == item), None)
     if rec is None:
         abort(404)
     with transaction(g.db):

@@ -270,6 +270,7 @@
       said = rows.total > rows.rows
         ? 'Copied ' + rows.rows.toLocaleString('en-GB') + ' of ' + rows.total.toLocaleString('en-GB') + ' rows'
         : 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
+      said += ', ' + rows.columns + (rows.columns === 1 ? ' column' : ' columns');
     } else if (text === null) {
       var source = document.querySelector(button.getAttribute('data-copy'));
       if (!source) return;

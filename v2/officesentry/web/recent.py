@@ -107,6 +107,11 @@ def remember(conn, user_id: int, key: str, tenant_id: int | None) -> None:
         )
 
 
+def clear(conn, user_id: int) -> None:
+    """Forget what the person opened."""
+    conn.execute("DELETE FROM recent_reports WHERE user_id = ?", (user_id,))
+
+
 def _rows() -> list[tuple[int | None, str]]:
     """(client or None, report key), newest first (read once per request)."""
     if g.get("db") is None or not keeps():

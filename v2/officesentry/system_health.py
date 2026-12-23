@@ -40,6 +40,7 @@ from . import (
     cert_lifecycle,
     cloud_backups,
     lifecycle,
+    portal_alerts,
     schedule,
     store,
     tenant_keys,
@@ -159,6 +160,8 @@ def check_worker(conn, cfg, now) -> Check:
     seen = worker.last_seen(conn)
     data = {"last_seen": _iso(seen), "age_seconds": int((now - seen).total_seconds()) if seen else None}
     if worker.is_alive(conn, now):
+        if trouble := portal_alerts.trouble(conn):
+            return Check("worker", "Background worker", WARN, "Security alerts aren't working", trouble, data)
         return Check("worker", "Background worker", OK, f"Checked in {_ago(now - seen)}", data=data)
     summary = f"Stopped, last checked in {_ago(now - seen)}" if seen else "Not running"
     return Check(

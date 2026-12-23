@@ -56,8 +56,10 @@ QUOTA_NEAR = 0.9  # a mailbox at this share of its send limit needs attention no
 BASELINE_DAYS = (14, 56)  # the growth forecast compares with a collection this many days old
 
 # Windows, in the order the page and email show them.
-NOW, DAYS_30, DAYS_60, DAYS_90, NO_DATE = "Now", "Next 30 days", "31 to 60 days", "61 to 90 days", "No date"
-WINDOWS = (NOW, DAYS_30, DAYS_60, DAYS_90, NO_DATE)
+NOW, DAYS_7, DAYS_30 = "Now", "This week", "8 to 30 days"
+DAYS_60, DAYS_90, NO_DATE = "31 to 60 days", "61 to 90 days", "No date"
+WINDOWS = (NOW, DAYS_7, DAYS_30, DAYS_60, DAYS_90, NO_DATE)
+MONTH = "Next 30 days"  # This week and 8 to 30 days together: one window before 2.9 (views.RENAMED_VALUES)
 
 # Item types, as the Type column and the email show them.
 SUBSCRIPTION = "Subscription"
@@ -98,6 +100,8 @@ class Item:
             return NOW
         if self.days is None:
             return NO_DATE
+        if self.days <= 7:
+            return DAYS_7
         if self.days <= 30:
             return DAYS_30
         return DAYS_60 if self.days <= 60 else DAYS_90
@@ -139,6 +143,12 @@ class Upcoming:
         for i in self.items:
             out[i.window] += 1
         return out
+
+    @property
+    def in_a_month(self) -> int:
+        """What's due in the next 30 days, apart from what needs attention now."""
+        counts = self.counts()
+        return counts[DAYS_7] + counts[DAYS_30]
 
     def in_window(self, window: str) -> list[Item]:
         return [i for i in self.items if i.window == window]
@@ -703,12 +713,13 @@ def report(up: Upcoming) -> DataReport:
             Rows(TABLE, {WHEN: NOW}),
         ),
         Tile(
-            DAYS_30,
-            counts[DAYS_30],
-            "Due within a month",
-            "warn" if counts[DAYS_30] else "ok",
-            Rows(TABLE, {WHEN: DAYS_30}),
+            DAYS_7,
+            counts[DAYS_7],
+            "Due in the next 7 days",
+            "warn" if counts[DAYS_7] else "ok",
+            Rows(TABLE, {WHEN: DAYS_7}),
         ),
+        Tile(DAYS_30, counts[DAYS_30], "Due within a month", None, Rows(TABLE, {WHEN: DAYS_30})),
         Tile(DAYS_60, counts[DAYS_60], "Due in the second month", None, Rows(TABLE, {WHEN: DAYS_60})),
         Tile(DAYS_90, counts[DAYS_90], "Due in the third month", None, Rows(TABLE, {WHEN: DAYS_90})),
     ]
