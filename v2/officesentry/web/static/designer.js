@@ -1,7 +1,8 @@
 /* The report design editor (web/designs.py, design_editor.html). No dependencies.
  * The document lives in `doc`; every change redraws the layout list, saves after a short pause (JSON,
  * with the CSRF token) and reloads the preview on a real tenant. Blocks are dragged in from the palette
- * and reordered by drag, with buttons for the same (keyboards, phones). Every change can be undone
+ * and reordered by drag, with buttons for the same (keyboards, phones). A small screen shows the layout or the
+ * preview, and on a phone the palette opens as a list for the place a block should go. Every change can be undone
  * (the Undo and Redo buttons, Ctrl+Z and Ctrl+Shift+Z outside a text box). The preview is the report page
  * in an iframe (scaled to fit by app.js); clicking a block there opens its settings here. */
 (function () {
@@ -21,6 +22,9 @@
   var selected = null, moved = null;  // the open block, and the one that was just moved (its card says so)
   var saveTimer = null, saving = false, dirty = false, seq = 0;
   var notice = '';  // said once the change is saved ("Removed Key figures. Undo brings it back.")
+
+  var phone = window.matchMedia('(max-width: 760px)');    // the palette is a list that opens on request
+  var narrow = window.matchMedia('(max-width: 1180px)');  // the layout and the preview take turns
 
   function uid() { seq += 1; return (Date.now().toString(36) + seq.toString(36)).slice(-10); }
   function el(tag, cls, text) {
@@ -64,6 +68,11 @@
     var sub = summary(b);
     if (sub && alike.filter(function (x) { return summary(x) === sub; }).length === 1) return title + ' (' + sub + ')';
     return title + ' ' + (alike.indexOf(b) + 1);
+  }
+  // A place in the order in words: which block it follows, then the position ("After Key figures", ", position 2 of 6").
+  function placeWords(before, after, at, total) {
+    return [before ? 'After ' + blockName(before) : after ? 'Before ' + blockName(after) : 'First block',
+            ', position ' + (at + 1) + ' of ' + total];
   }
 
   // -- Undo and redo ---------------------------------------------------------------------------------
@@ -251,6 +260,16 @@
     return li;
   }
 
+  // On a phone: a button above each block to add one there. Add block, below the list, adds at the end.
+  function addHere(at) {
+    var li = el('li', 'layout-add'), btn = el('button', 'layout-add-btn'), before = doc.blocks[at - 1];
+    btn.type = 'button'; btn.innerHTML = icons.plus;
+    btn.setAttribute('aria-label', 'Add a block ' + (before ? 'after ' + blockName(before) : 'at the start'));
+    btn.addEventListener('click', function () { openChooser(at); });
+    li.appendChild(btn);
+    return li;
+  }
+
   function cardOf(id) { return list.querySelector('.layout-card[data-id="' + id + '"]'); }
   // Puts the focus on a block's button (`act`, an icon's name) while it can be pressed, else on its title. With the
   // block gone, on the one now in its place, or on the empty layout's instructions.
@@ -265,7 +284,7 @@
   // Redrawing replaces every card, so whatever had the focus inside one gets it back.
   function draw() {
     var had = document.activeElement, from = had && list.contains(had) ? had.closest('.layout-card') : null;
-    var was = from ? Array.prototype.indexOf.call(list.children, from) : -1;
+    var was = from ? Array.prototype.indexOf.call(list.querySelectorAll('.layout-card'), from) : -1;
     redraw();
     if (!from) return;
     var field = had.id && document.getElementById(had.id);
@@ -273,7 +292,11 @@
   }
   function redraw() {
     list.innerHTML = '';
-    doc.blocks.forEach(function (b, i) { if (widgets[b.kind]) list.appendChild(card(b, i)); });
+    doc.blocks.forEach(function (b, i) {
+      if (!widgets[b.kind]) return;
+      if (phone.matches) list.appendChild(addHere(i));
+      list.appendChild(card(b, i));
+    });
     empty.hidden = doc.blocks.length > 0;
     countEl.textContent = doc.blocks.length ? doc.blocks.length + (doc.blocks.length === 1 ? ' block' : ' blocks') +
       (doc.blocks.length >= MAX_BLOCKS ? ', the most a design holds' : '') : '';
@@ -322,6 +345,7 @@
   }
 
   // -- Saving and the preview ----------------------------------------------------------------------
+  var saveAgain = document.getElementById('save-again');
   function say(text, cls) { status.textContent = text; status.className = 'designer-status' + (cls ? ' ' + cls : ''); }
   function coverSub() {
     var title = doc.settings.title || document.getElementById('design-name').value;
@@ -337,6 +361,7 @@
   }
   function save() {
     if (saving) { dirty = true; return; }
+    clearTimeout(saveTimer);
     saving = true; dirty = false;
     say('Saving…', 'pending');
     var body = { settings: doc.settings, blocks: doc.blocks, name: document.getElementById('design-name').value,
@@ -352,18 +377,21 @@
         });
       })
       .then(function () {
-        saving = false;
+        saving = false; saveAgain.hidden = true;
         if (dirty) { save(); return; }
         say(notice || 'Saved');
         reloadPreview();
       })
       .catch(function (e) {
-        saving = false;
+        saving = false; dirty = true;  // not stored: leaving the page still asks first
+        saveAgain.hidden = false;
         if (e && e.refused) { say(e.refused, 'failed'); return; }
         say("Couldn't save. Trying again…", 'failed');
         saveTimer = setTimeout(save, 4000);
       });
   }
+
+  saveAgain.addEventListener('click', function () { status.tabIndex = -1; status.focus(); save(); });
 
   // The client picked to preview, as a number: it only ever goes into a URL as one.
   function tenantId() {
@@ -372,18 +400,35 @@
   }
 
   // The preview reloads into a second frame that replaces the first once it has loaded at the same
-  // scroll position, so the page doesn't flash white and jump back to the top on every change.
+  // scroll position, so the page doesn't flash white and jump back to the top on every change. If it can't be
+  // drawn, the last one stays with a note: the design is saved, only its picture is old.
+  var loading = null, slow = null, previewNote = document.getElementById('preview-note'), previewAgain = document.getElementById('preview-again');
+  function notePreview(text, failed) {
+    clearTimeout(slow);
+    if (!previewNote) return;
+    previewNote.textContent = text || previewNote.dataset.ready;
+    previewAgain.hidden = !failed;
+  }
   function reloadPreview() {
     if (!preview || !data.tenant) return;
+    if (loading) loading.remove();  // an older change's preview, still on its way
+    clearTimeout(slow);
+    slow = setTimeout(function () { notePreview('Updating…'); }, 400);
     var y = 0;
     try { y = preview.contentWindow.scrollY; } catch (e) { y = 0; }
     var next = preview.cloneNode(false);
     next.removeAttribute('id');
     next.classList.add('loading');
     next.src = root.dataset.preview + '?tenant=' + tenantId() + '&v=' + Date.now();
+    loading = next;
     next.addEventListener('load', function () {
+      if (loading !== next) return;
+      loading = null;
+      var drawn = false;
+      try { drawn = next.contentDocument.body.classList.contains('report'); } catch (e) {}  // not an error or sign-in page
+      if (!drawn) { next.remove(); notePreview("Saved, but the preview couldn't be refreshed: it's out of date.", true); return; }
+      notePreview('');
       try { next.contentWindow.scrollTo(0, y); } catch (e) {}
-      if (!next.parentNode) return;
       var old = preview;
       next.id = 'preview'; next.classList.remove('loading');
       preview = next;
@@ -392,6 +437,7 @@
     }, { once: true });
     preview.parentNode.appendChild(next);
   }
+  if (previewAgain) previewAgain.addEventListener('click', reloadPreview);
   function previewDoc() { try { return preview.contentDocument; } catch (e) { return null; } }
   function scrollPreviewTo(id) {
     var d = previewDoc(); if (!d || !id) return;
@@ -412,8 +458,8 @@
     d.addEventListener('click', function (e) {
       if (e.target.closest('a')) e.preventDefault();
       var hit = e.target.closest('.block[id], .block-note[id]');
-      if (hit && hit.id.charAt(0) === 'b' && blockAt(hit.id.slice(1)) !== -1) { select(hit.id.slice(1), true); return; }
-      if (e.target.closest('.cover')) openCover(true);
+      if (hit && hit.id.charAt(0) === 'b' && blockAt(hit.id.slice(1)) !== -1) { show('layout'); select(hit.id.slice(1), true); return; }
+      if (e.target.closest('.cover')) { show('layout'); openCover(true); }
     });
     markPreview();
   }
@@ -421,6 +467,49 @@
     preview.addEventListener('load', wirePreview, { once: true });
     if (previewDoc() && previewDoc().readyState === 'complete') wirePreview();
   }
+
+  // -- Small screens ---------------------------------------------------------------------------------
+  // The layout and the preview take turns (CSS reads data-view below 1180px); each comes back where it was left.
+  var views = root.querySelectorAll('[data-show]'), leftAt = {};
+  function show(view) {
+    var from = root.dataset.view;
+    if (view === from) return;
+    leftAt[from] = window.scrollY;
+    root.dataset.view = view;
+    views.forEach(function (v) { v.setAttribute('aria-pressed', v.dataset.show === view ? 'true' : 'false'); });
+    if (narrow.matches) window.scrollTo(0, leftAt[view] || 0);
+  }
+  views.forEach(function (v) { v.addEventListener('click', function () { show(v.dataset.show); }); });
+  // Undo and the save status go in the bar that stays in view.
+  var saveBox = document.getElementById('designer-save'), saveHome = saveBox.nextElementSibling;
+  function placeSaveBox() {
+    if (narrow.matches) document.getElementById('designer-foot').appendChild(saveBox);
+    else saveHome.parentNode.insertBefore(saveBox, saveHome);
+  }
+  narrow.addEventListener('change', placeSaveBox);
+  placeSaveBox();
+
+  // The palette, opened as a list for one place in the order. Cancel goes back to the button that opened it.
+  var chooser = document.getElementById('block-chooser'), palette = document.querySelector('.designer-palette'), chooserAt = 0;
+  function openChooser(at) {
+    if (full()) return;
+    chooserAt = at;
+    document.getElementById('chooser-place').textContent = placeWords(doc.blocks[at - 1], doc.blocks[at], at, doc.blocks.length + 1).join('');
+    search.value = ''; filterPalette();
+    chooser.appendChild(palette);
+    chooser.showModal();
+    palette.scrollTop = 0;
+  }
+  chooser.addEventListener('close', function () { root.querySelector('.designer-body').prepend(palette); });
+  document.getElementById('chooser-close').addEventListener('click', function () { chooser.close(); });
+  document.getElementById('add-end').addEventListener('click', function () { openChooser(doc.blocks.length); });
+  phone.addEventListener('change', function () { if (chooser.open) chooser.close(); draw(); });
+  palette.addEventListener('click', function (e) {
+    var item = e.target.closest('.palette-item');
+    if (chooser.open) {  // the whole row adds, not only its button
+      if (item) { chooser.close(); add(item.dataset.kind, chooserAt); }
+    } else if (item && e.target.closest('.palette-add')) add(item.dataset.kind);
+  });
 
   // -- Drag and drop ---------------------------------------------------------------------------------
   // The cards stay where they are during a drag. The line that shows where the block will go lies over the gap
@@ -455,9 +544,9 @@
     marker.hidden = false;
     if (next === slot) return;
     slot = next;
-    markerName.textContent = stays ? 'Stays here' : before ? 'After ' + blockName(doc.blocks[blockAt(before.dataset.id)])
-      : after ? 'Before ' + blockName(doc.blocks[blockAt(after.dataset.id)]) : 'First block';
-    markerPlace.textContent = ', position ' + (next + 1) + ' of ' + (cards.length + 1);
+    var words = placeWords(before && doc.blocks[blockAt(before.dataset.id)], after && doc.blocks[blockAt(after.dataset.id)], next, cards.length + 1);
+    markerName.textContent = stays ? 'Stays here' : words[0];
+    markerPlace.textContent = words[1];
   }
   function hideMarker() { marker.hidden = true; slot = null; }
   // However a drag ends (dropped, cancelled with Escape, let go elsewhere), nothing of it stays behind.
@@ -472,9 +561,6 @@
       e.dataTransfer.effectAllowed = 'copy';
     });
     item.addEventListener('dragend', endDrag);
-  });
-  document.querySelectorAll('.palette-add').forEach(function (btn) {
-    btn.addEventListener('click', function () { add(btn.dataset.add); });
   });
   // A card is dragged by its head. In its settings, dragging selects text.
   list.addEventListener('mousedown', function (e) {
@@ -509,7 +595,7 @@
 
   // -- Finding a block -------------------------------------------------------------------------------
   var search = document.getElementById('palette-search');
-  if (search) search.addEventListener('input', function () {
+  function filterPalette() {
     var words = search.value.toLowerCase().split(/\s+/).filter(Boolean), any = false;
     document.querySelectorAll('.palette-group').forEach(function (g) {
       var shown = 0;
@@ -521,7 +607,8 @@
       g.hidden = !shown; if (shown) any = true;
     });
     document.getElementById('palette-none').hidden = any;
-  });
+  }
+  search.addEventListener('input', filterPalette);
 
   // -- The cover, the options and the name ------------------------------------------------------------
   var coverToggle = document.getElementById('cover-toggle'), coverSettings = document.getElementById('cover-settings');

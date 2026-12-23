@@ -295,3 +295,103 @@ def test_a_clients_custom_reports_fit_a_small_phone(editor, site):
     for width in (320, 360, 390):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate(ESCAPES) == [], f"at {width} px"
+
+
+# -- Phones and tablets ----------------------------------------------------------------------------------------
+
+
+def _phone(page, width=390):
+    page.set_viewport_size({"width": width, "height": 844})
+
+
+def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
+    """The palette used to come first: 1,700 pixels of it before the first block, and as far back after adding."""
+    opened, stored = editor
+    page = opened([_text(n) for n in "ABCDEF"])
+    _phone(page)
+    assert page.locator("#layout-list > li.layout-card").first.bounding_box()["y"] < 400
+    expect(page.locator(".designer-palette")).to_be_hidden()
+    expect(page.locator("#preview")).to_be_hidden()
+
+    here = page.get_by_role("button", name="Add a block after Text (C)")
+    here.click()
+    chooser = page.locator("#block-chooser")
+    expect(chooser).to_contain_text("After Text (C), position 4 of 7")
+    page.fill("#palette-search", "secure")
+    at = page.evaluate("scrollY")
+    page.click("#chooser-close")
+    expect(chooser).to_be_hidden()
+    expect(here).to_be_focused()  # cancelled: back where it was opened, nothing added
+    assert page.evaluate("scrollY") == at and page.locator("#undo").is_disabled()
+
+    here.click()
+    expect(page.locator('.palette-item[data-kind="findings"]')).to_be_visible()  # the last search is gone
+    page.fill("#palette-search", "secure")
+    page.click('.palette-item[data-kind="secure_score"] .palette-title')  # anywhere on the row
+    expect(chooser).to_be_hidden()
+    _saved(page)
+    assert [b["kind"] for b in stored()["blocks"]] == ["text"] * 3 + ["secure_score"] + ["text"] * 3
+    new = page.locator("#layout-list > li.layout-card").nth(3)
+    expect(new.locator(".layout-open")).to_be_focused()
+    box = new.bounding_box()
+    assert 0 < box["y"] < 844
+    page.get_by_role("button", name="Add block", exact=True).click()
+    page.click('.palette-item[data-kind="contact"]')
+    _saved(page)
+    assert stored()["blocks"][-1]["kind"] == "contact"
+    assert page.evaluate(ESCAPES) == []
+
+    page.set_viewport_size({"width": 1366, "height": 900})  # a wide window has the palette beside the layout again
+    expect(page.locator(".designer-body > .designer-palette")).to_be_visible()
+    assert page.locator(".layout-add").count() == 0
+
+
+@pytest.mark.parametrize("width", [390, 1064])
+def test_layout_and_preview_take_turns_and_keep_their_place(editor, width):
+    opened, stored = editor
+    page = opened([_text(n) for n in "ABCDEFGHIJKLMNOP"])
+    _phone(page, width)
+    frame = page.frame_locator("#preview")
+    page.evaluate("window.scrollTo(0, 500)")
+    page.click('[data-show="preview"]')
+    expect(page.locator(".designer-layout")).to_be_hidden()
+    expect(frame.locator("#ba")).to_be_visible()
+    page.evaluate("document.getElementById('preview').contentWindow.scrollTo(0, 300)")
+    page.click('[data-show="layout"]')
+    expect(page.locator(".designer-layout")).to_be_visible()
+    assert page.evaluate("scrollY") == 500
+    page.click('[data-show="preview"]')
+    assert page.evaluate("document.getElementById('preview').contentWindow.scrollY") == 300
+    frame.locator("#bm").click()  # a block in the preview opens its settings in the layout
+    expect(page.locator("#f-m-heading")).to_be_visible()
+    expect(page.locator('[data-id="m"] .layout-open')).to_be_focused()
+    expect(page.locator("#designer-status")).to_be_in_viewport()
+
+
+# -- What the status says --------------------------------------------------------------------------------------
+
+
+def test_a_failed_save_can_be_tried_again_and_a_stale_preview_says_so(editor):
+    opened, stored = editor
+    page = opened([_text("A")])
+    page.route(page.url, lambda route: route.fulfill(status=500, body="no"))
+    page.locator('[data-id="a"] [data-act="copy"]').click()
+    expect(page.locator("#designer-status")).to_contain_text("Couldn't save")
+    again = page.locator("#save-again")
+    expect(again).to_be_visible()
+    assert len(stored()["blocks"]) == 1
+
+    page.unroute(page.url)
+    page.route("**/reporting/designs/*/preview*", lambda route: route.fulfill(status=500, body="no"))
+    again.click()
+    _saved(page)
+    expect(again).to_be_hidden()
+    assert len(stored()["blocks"]) == 2
+    note = page.locator("#preview-note")
+    expect(note).to_contain_text("out of date")
+    expect(page.frame_locator("#preview").locator("#ba")).to_be_visible()  # the last good one stays
+
+    page.unroute("**/reporting/designs/*/preview*")
+    page.click("#preview-again")
+    expect(note).to_have_text("Click a block to change it")
+    assert page.locator(".paper iframe").count() == 1
