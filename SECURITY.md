@@ -286,8 +286,10 @@ place, but nobody can sign in with the old one.
 - Keep a copy of the worker's `tenant-keys.json` as well, and never mount `/tenant-keys` in the portal's
   container or put `OFFICESENTRY_TENANT_KEYS` in its environment or in `.env`, which both containers are given
   (`v2/DEPLOY.md`, "The worker's own keys"). *Settings → System status* warns if the portal can see them.
-  Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone; once the
-  certificate is replaced and the old one removed from the app registration, those copies are worth nothing.
+  Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone. Once the
+  certificate is replaced and the old one removed from the app registration, the certificate keys in those
+  copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete
+  them as before.
 <!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.

@@ -568,10 +568,11 @@ portal can see it. If it ever could, put that right and then change the keys
 ([Rotating keys](#rotating-keys)).
 
 Backups made before 2.8.0, and the `pre-upgrade-*` copy, still hold the
-certificate keys encrypted with `secrets.json`. If you want those copies to be
-worth nothing to anyone, replace the certificate once you're on 2.8.0
-(*Settings → App connection → Replace this certificate*) and remove the old one
-from the app registration at its last step.
+certificate keys encrypted with `secrets.json`. To make sure those keys can't
+sign in to anything, replace the certificate once you're on 2.8.0 (*Settings →
+App connection → Replace this certificate*) and remove the old one from the app
+registration at its last step. The copies still hold your clients' collected
+data, so protect or delete them as before.
 
 Without Docker, the portal and the worker run as the same user, so a second file
 would keep nothing from the portal. Nothing changes there: `secrets.json`
