@@ -3,6 +3,7 @@
     Each macro gets the Rendered item: item.block.settings, item.data and item.heading. The same macros
     draw the page and the PDF, so a design always prints as it previews. -#}
 {% import "reports/_components.html" as ui with context %}
+{% from "_peers.html" import peer_value, peer_range, peer_standing %}
 {% set WHOLE_ORG = ('Tenant', 'Organisation') %}
 
 {#- True where the page is what the client gets: the PDF (or the browser-made one) and the month-end review's
@@ -52,6 +53,23 @@
 {% macro w_breakdown(item) -%}
 {{ head(item) }}
 {% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars) }}{% else %}<p class="all-clear">{{ item.data.title }}.</p>{% endif %}
+{%- endmacro %}
+
+{% macro w_peers(item) -%}
+{{ head(item) }}
+{% set b, currency = item.data.benchmark, item.data.currency %}
+<p class="section-intro">{{ b.sentence }}</p>
+<div class="table-wrap"><table class="licences">
+  <thead><tr><th>Figure</th><th class="num">You</th><th class="num">Usual range</th><th class="num">Median</th><th>Standing</th></tr></thead>
+  <tbody>
+  {% for f in b.figures %}
+  <tr><td>{{ f.measure.label }}</td><td class="num">{{ peer_value(f, f.value, currency) }}</td>
+    <td class="num">{{ peer_range(f, currency) }}</td><td class="num">{% if f.compared %}{{ peer_value(f, f.median, currency) }}{% else %}–{% endif %}</td>
+    <td>{{ peer_standing(f) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<p class="muted small">Compared with the other organisations {{ brand.display_name }} looks after; about half of them are in the usual range. Their figures are rounded and from {{ b.month|datefmt('%B %Y') }}, and none of them is named.</p>
 {%- endmacro %}
 
 {% macro w_secure_score(item) -%}
@@ -349,7 +367,7 @@
 
 {% set DRAW = {
   'verdict': w_verdict, 'summary_text': w_summary_text, 'commentary': w_commentary, 'kpis': w_kpis,
-  'breakdown': w_breakdown, 'secure_score': w_secure_score, 'actions': w_actions, 'findings': w_findings,
+  'breakdown': w_breakdown, 'peers': w_peers, 'secure_score': w_secure_score, 'actions': w_actions, 'findings': w_findings,
   'passing': w_passing, 'accepted': w_accepted, 'unavailable': w_unavailable, 'changes': w_changes,
   'licences': w_licences, 'data_table': w_data_table, 'doc_topic': w_data_table, 'evidence': w_evidence, 'heading': w_heading,
   'text': w_text, 'contact': w_contact, 'page_break': w_page_break, 'about': w_about,

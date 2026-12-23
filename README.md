@@ -410,6 +410,12 @@ month-ends, and how the client compares with the others you look after of about 
 Secure Score, MFA coverage, open critical and high findings and licence waste per user), without naming any of
 them. Nothing about a client leaves your install. The rules are in [Client grades](v2/docs/client-grades.md).
 
+<!-- since 2.8.0 -->
+You can show a client how they compare, too: their grade and key figures beside the usual range of your other
+clients, as a block in a custom report or on their home page. It's off until you choose it, never names or counts
+another client, and leaves out any figure fewer than five others have.
+<!-- /since -->
+
 ### A view for clients
 
 Client users can sign in too. They see only their own organisation's reports, key numbers and downloads, never

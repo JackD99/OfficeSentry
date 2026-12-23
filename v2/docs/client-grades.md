@@ -66,6 +66,47 @@ The Grade page sets the client beside the other clients you can see, so you can 
   collection and once a day); paused and archived clients are left out.
 - Nothing about any client leaves your install, and no other client is ever named.
 
+<!-- since 2.8.0 -->
+## Showing a client how they compare
+
+The comparison above is for your team. **Peer comparison** is the one you can put in front of a client: their
+grade, Secure Score, users with MFA, privileged accounts, open critical and high findings and licence waste per
+user, each beside the usual range of your other clients, and whether they're ahead of most, in the usual range or
+behind most. It's off until you choose it, in either place or both:
+
+- **In a report.** Add the *Compared with other clients* block to a custom report, then send that report with the
+  report plan of the clients who should get it. No starting design has the block.
+- **On the client's home page.** Tick *How they compare* under **Settings → Client portal**, for every client, a
+  group or one client.
+
+Your team sees the same table on a client's Overview, under *Compared with your other clients*, whether or not the
+client does.
+
+What it says is kept to what can't give another client away:
+
+- Each figure needs **at least five other clients** that have it. With fewer, it says there aren't enough clients
+  to compare; when that's true of every figure, the comparison isn't shown at all.
+- The **usual range** is the middle half of the other clients, with their median. No client is named or counted,
+  and the lowest and highest are never shown.
+- The other clients' figures are rounded: percentages to a whole number, counts to the nearest five from ten up,
+  and waste per user to the nearest half of your currency.
+- They're kept **once a month**, on the first day of the month the worker runs, and stay as they were until the
+  next. The client's own figures are always today's.
+- Every other client counts, whatever its size, unless it's paused or archived or wasn't collected in the 31 days
+  before. A client you archive or delete is left out at once.
+
+A figure stays out for someone who can't open its report area on that client, and for a client whose month-end
+review left it out. The grade is only compared where the client's page or report may show grades.
+
+Two things to know before you switch it on. If you look after only six or seven clients who know each other,
+someone could still guess at the range's ends from what they know of the others. And someone who writes the range
+down each month can see it move when you gain or lose a client. Rounding and the monthly figures blunt both, but
+don't rule them out.
+
+Staff limited to some clients see the same range, which takes in clients they can't open. Like everyone, they only
+get the range.
+<!-- /since -->
+
 ## Who sees it
 
 The grade shows to staff roles that can see **Security findings and reviews** on the client, on the pages

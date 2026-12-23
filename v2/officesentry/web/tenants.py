@@ -15,6 +15,7 @@ from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
 from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
+from ..reports import benchmark
 from ..reports.month_changes import CHANGE_REPORTS
 from ..text import one_line, plural
 from .access import can, is_staff, login_required, manages_groups, needs, opens_on, tenant_or_404, visible_tenants
@@ -291,6 +292,9 @@ def tenant(tenant_id: int):
     grade_row = None
     if can("reports.security", t["id"]):
         grade_row = grades.rows(g.db, [t], graded={t["id"]: grades.grade(report.results)})[t["id"]]
+    peers = benchmark.build(g.db, report)
+    if peers is not None:
+        peers = peers.only(lambda m: can(m.area, t["id"]))
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), -len(r.findings)))
     from .tenant_admin import _check_problem
@@ -313,6 +317,7 @@ def tenant(tenant_id: int):
         attention=attention,
         health=data_health(t, latest),
         grade_row=grade_row,
+        peers=peers if peers is not None and peers.compared else None,
         setup=None if setup.onboarded else setup,
         setup_can_check=_check_problem(t) is None and can("collect", t["id"]),
         cloud_problem=cloud_problem,

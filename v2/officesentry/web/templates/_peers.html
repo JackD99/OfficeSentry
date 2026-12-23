@@ -1,0 +1,33 @@
+{#- Peer comparison (reports/benchmark.py): a client's figures beside the usual range of the MSP's other clients.
+    Drawn from a Benchmark, which holds only the range, so nothing here can name or count another client. The report
+    block (reports/_widgets.html) and the portal's pages share the rows' values. -#}
+{% macro peer_value(f, v, currency) -%}
+{% if f.measure.unit == 'currency' %}{{ v|money(currency, 2) }}{% elif f.measure.unit == 'grade' %}{{ v }}{% else %}{{ '%g'|format(v) }}{{ '%' if f.measure.unit == '%' }}{% endif %}
+{%- endmacro %}
+
+{% macro peer_range(f, currency) -%}
+{% if not f.compared %}–{% elif f.low == f.high %}{{ peer_value(f, f.low, currency) }}{% else %}{{ peer_value(f, f.low, currency) }} to {{ peer_value(f, f.high, currency) }}{% endif %}
+{%- endmacro %}
+
+{% macro peer_standing(f) -%}
+{% if f.compared %}<span class="pill{{ {'ahead': ' ok', 'behind': ' warn'}.get(f.standing, '') }}">{{ f.standing_label }}</span>{% else %}<span class="muted">{{ f.standing_label }}</span>{% endif %}
+{%- endmacro %}
+
+{#- The table and its footnote. ``you`` heads this client's column; ``others`` says who it's compared with. -#}
+{% macro peers_table(b, currency, you, others) -%}
+<table class="stack-sm">
+  <thead><tr><th>Figure</th><th class="num">{{ you }}</th><th class="num">Usual range</th><th class="num">Median</th><th>Standing</th></tr></thead>
+  <tbody>
+  {% for f in b.figures %}
+  <tr>
+    <td>{{ f.measure.label }}</td>
+    <td class="num" data-label="{{ you }}">{{ peer_value(f, f.value, currency) }}</td>
+    <td class="num" data-label="Usual range">{{ peer_range(f, currency) }}</td>
+    <td class="num" data-label="Median">{% if f.compared %}{{ peer_value(f, f.median, currency) }}{% else %}–{% endif %}</td>
+    <td data-label="Standing">{{ peer_standing(f) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="footnote">About half of {{ others }} are in the usual range. Their figures are rounded and from {{ b.month|datefmt('%B %Y') }}; none of them is named.</p>
+{%- endmacro %}

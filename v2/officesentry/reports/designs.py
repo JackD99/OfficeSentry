@@ -22,8 +22,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .. import grades
 from ..db import utcnow
-from . import data_reports, evidence, monthly_review, quarterly, summary
+from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
 
 log = logging.getLogger(__name__)
 
@@ -138,6 +139,7 @@ class Context:
         self._summary = None
         self._evidence = None
         self._quarter = None
+        self._benchmark: tuple | None = None  # (the comparison or None,) once built
         self._reports: dict[str, data_reports.DataReport] = {}
 
     @property
@@ -165,6 +167,12 @@ class Context:
         if self._quarter is None:
             self._quarter = quarterly.build(self.conn, self.tenant, self.review, self.now)
         return self._quarter
+
+    @property
+    def benchmark(self) -> benchmark.Benchmark | None:
+        if self._benchmark is None:
+            self._benchmark = (benchmark.build(self.conn, self.review, self.now),)
+        return self._benchmark[0]
 
     def report(self, key: str) -> data_reports.DataReport:
         if key not in self._reports:
@@ -242,6 +250,19 @@ def b_breakdown(ctx: Context, s: dict) -> dict:
         "title": f"{len(failing)} of {ran} checks need attention" if failing else f"All {ran} checks passed",
         "bars": bars,
     }
+
+
+def b_peers(ctx: Context, s: dict) -> dict:
+    found = ctx.benchmark
+    if found is not None:
+        graded = grades.shown_to_clients(ctx.conn)
+        found = found.only(lambda m: (graded or m.key != "letter") and (not m.report or ctx.opens(m.report)))
+    if found is None or not found.compared:
+        return {
+            "empty": f"A figure needs {benchmark.MIN_OTHERS} other clients that have it, and their figures are kept "
+            "on the first day of each month."
+        }
+    return {"benchmark": found, "currency": ctx.review.currency}
 
 
 def b_secure_score(ctx: Context, s: dict) -> dict:
@@ -596,6 +617,16 @@ WIDGETS: dict[str, Widget] = {
             "Summary",
             (_heading(""),),
             b_breakdown,
+        ),
+        Widget(
+            "peers",
+            "Compared with other clients",
+            "This client's grade and key figures beside the usual range of your other clients. No other client is "
+            f"named, and a figure needs {benchmark.MIN_OTHERS} other clients that have it.",
+            "Summary",
+            (_heading("How you compare"),),
+            b_peers,
+            halfable=False,
         ),
         Widget(
             "secure_score",

@@ -6,6 +6,10 @@ A client's own choice takes precedence. Otherwise, if several groups have choice
 
 New installations start with a short report list. Upgrading an installation with client accounts keeps all existing pages available within their roles. Choosing **All** includes future reports in that category. Choose **Only those selected** for an explicit list. Hiding a live report does not recall a file already sent. Turn off Report history as well to hide those files from the portal.
 
+<!-- since 2.8.0 -->
+**How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home page. It's never on until you tick it, on new and upgraded installs alike. No other client is named, and a figure needs at least five others that have it. [Client grades](client-grades.md#showing-a-client-how-they-compare) says exactly what it shows.
+<!-- /since -->
+
 ## Check the client view
 
 Open a client's **Settings → Client portal → See as this client**. The preview lasts for this browser session until you select **Back to staff**. All tabs in that session share it. The preview uses the Client viewer role, limited by your own permissions on that client. A particular person's overrides may narrow their view further. It blocks changes and does not sign you in as a client.

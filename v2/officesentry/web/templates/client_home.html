@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf with context %}
+{% from "_peers.html" import peers_table %}
 {% block title %}Your reports · Office Sentry{% endblock %}
 {% set VERDICT_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
@@ -111,6 +112,14 @@
       <div class="foot">{% if urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% else %}none critical or high{% endif %}</div></div>
     <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved }}</div><div class="foot">&nbsp;</div></div>{% endif %}
   </div>
+
+  {% if row.benchmark %}
+  <section class="card" id="compare">
+    <h2>How you compare</h2>
+    <p>{{ row.benchmark.sentence }}</p>
+    {{ peers_table(row.benchmark, row.currency, 'You', 'the other organisations ' ~ brand.display_name ~ ' looks after') }}
+  </section>
+  {% endif %}
 
   <div class="report-links">
     {% for endpoint,label,description in [

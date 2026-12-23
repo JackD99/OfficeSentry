@@ -17,11 +17,11 @@ client:
 * **History** is the grade on each month-end for the last twelve months, worked out from the findings open
   then (first seen by then, not resolved, not an accepted risk), with each finding's current severity and
   the parts graded today, from the client's first collection on. Nothing extra is stored for it.
-* The **comparison** sets a client beside this install's other clients of about the same size (``BANDS``
-  by licensed users, or every other client when fewer than ``MIN_PEERS`` are in the band): the median grade
-  and figures, and how many the client is better than. No other client is ever named, and nothing leaves
-  the install. On a staff page the others are the clients that person sees; in a client's monthly review
-  they are the MSP's active clients.
+* The **comparison** on the Grade page (staff only) sets a client beside the other clients that person sees, of
+  about the same size (``BANDS`` by licensed users, or every other client when fewer than ``MIN_PEERS`` are in
+  the band): the median grade and figures, and how many the client is better than. No other client is ever
+  named, and nothing leaves the install. What a client may be shown is ``reports/benchmark.py``, which needs
+  more clients and says less.
 
 ``grade()`` is a pure function of check results with accepted risks set aside; ``assess()`` evaluates a
 tenant's stored snapshot and grades it; ``rows()`` is each tenant's stored grade for the lists (a
@@ -574,6 +574,7 @@ class Peer:
     mfa: float | None = None  # users with MFA, %
     severe: int | None = None  # open critical and high findings
     waste_per_user: float | None = None  # licence waste a month per licensed user
+    admins: float | None = None  # privileged accounts
 
 
 @dataclass
@@ -669,14 +670,20 @@ def peer_of(letter: str | None, kpis: dict, counts: dict) -> Peer:
         value("mfa.registered_pct"),
         None if not counts else int(counts.get("critical", 0) + counts.get("high", 0)),
         round(waste / licensed, 2) if waste is not None and licensed else None,
+        value("admins.privileged_principals"),
     )
 
 
 def peers(conn, tenant_ids: list[int]) -> list[Peer]:
-    """The stored figures of other clients, as last built (the grade rows and the dashboard's rollup rows),
-    in two queries. Clients without a stored grade yet are left out, and nothing is rebuilt here."""
+    """The stored figures of other clients (``peers_by_tenant``), without saying whose each is."""
+    return list(peers_by_tenant(conn, tenant_ids).values())
+
+
+def peers_by_tenant(conn, tenant_ids: list[int]) -> dict[int, Peer]:
+    """Clients' stored figures, as last built (the grade rows and the dashboard's rollup rows), in two queries.
+    Clients without a stored grade yet are left out, and nothing is rebuilt here."""
     if not tenant_ids:
-        return []
+        return {}
     marks = ",".join("?" * len(tenant_ids))
     letters = {
         r["tenant_id"]: json.loads(r["data"]).get("letter")
@@ -684,11 +691,11 @@ def peers(conn, tenant_ids: list[int]) -> list[Peer]:
             f"SELECT tenant_id, data FROM summary_cache WHERE kind = ? AND tenant_id IN ({marks})", (KIND, *tenant_ids)
         )
     }
-    return [
-        _peer_row(letters[r["tenant_id"]], json.loads(r["data"]))
+    return {
+        r["tenant_id"]: _peer_row(letters[r["tenant_id"]], json.loads(r["data"]))
         for r in conn.execute(f"SELECT tenant_id, data FROM rollup_cache WHERE tenant_id IN ({marks})", tenant_ids)
         if r["tenant_id"] in letters
-    ]
+    }
 
 
 def _peer_row(letter: str | None, data: dict) -> Peer:

@@ -225,6 +225,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings table, nothing extra stored) and the comparison with the other
   clients the person sees of about the same size, none of them named. The
   rules are in [docs/client-grades.md](docs/client-grades.md).
+<!-- since 2.8.0 -->
+- **Peer comparison**: a client's grade, Secure Score, MFA coverage, privileged
+  accounts, open critical and high findings and licence waste per user beside
+  the usual range (the middle half) of your other clients. Your team sees it on
+  the client's Overview; a client sees it only where you choose, as a custom
+  report block or on their home page. A figure needs five other clients that
+  have it, and no client is named or counted. See
+  [docs/client-grades.md](docs/client-grades.md#showing-a-client-how-they-compare).
+<!-- /since -->
 - **Since last month**: new and fixed findings, admin role changes, new,
   disabled and deleted accounts, licences people were given or lost, and
   Conditional Access policies added, switched or edited, compared with the
@@ -872,6 +881,11 @@ takes back any change. The cover is a page of its own, or a band on page one for
 from an executive summary, a full security review, a licensing review, a quarterly review (three months
 of Secure Score and findings, what was fixed, the projects on the table and where each stands, licence
 spend, and what's coming up in the next 90 days) or a blank page.
+
+<!-- since 2.8.0 -->
+The *Compared with other clients* block sets the client beside the usual range of your other clients, without
+naming any of them. It's in none of the starting designs, so a client only gets it when you add it.
+<!-- /since -->
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
