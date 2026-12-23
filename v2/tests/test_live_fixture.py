@@ -458,12 +458,12 @@ def test_directory_reports_on_real_data(db, live):
     apps = data_reports.build(db, live, "unused-apps", RECORDED)
     rows = {r[0]: (r, f) for r, f in zip(apps.sections[0].rows, apps.sections[0].flags, strict=True)}
     # Office Sentry's own test app signs in every night and is left out; Entra Connect's app signed in the day
-    # before; two in-house apps (one made that day) and a third party's from an unverified publisher, all
-    # consented for everyone, have never signed in.
+    # before; two in-house apps (one made that day, so it's new rather than unused) and a third party's from an
+    # unverified publisher, all consented for everyone, have never signed in.
     assert len(rows) == 4
     assert sorted((r[1], r[3], f) for r, f in rows.values()) == [
         ("This organisation", "Last 30 days", None),
-        ("This organisation", "No sign-in on record", "medium"),
+        ("This organisation", "New, no sign-in yet", None),
         ("This organisation", "No sign-in on record", "medium"),
         ("Unknown publisher", "No sign-in on record", "medium"),
     ]

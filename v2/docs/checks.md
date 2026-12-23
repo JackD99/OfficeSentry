@@ -275,7 +275,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, and teams nobody has used lately. | `teams` |
 | `tenant-settings` | Tenant settings | What users and guests can do by default, and whether users can ask an admin to approve apps. | `tenant_policies` |
 | `trusted-access` | Trusted organisations and locations | What other organisations' people can do here and whose MFA the tenant accepts (cross-tenant access), and the named locations Conditional Access trusts or blocks, with the policies using each. | `conditional_access`, `tenant_policies` |
-| `unused-apps` | Unused apps | Every app from outside Microsoft with when it last signed in, and those unused for 90 days that still hold permissions. | `app_consents`, `app_sign_ins` |
+| `unused-apps` | Unused apps | Every app from outside Microsoft and every app registered in the tenant, with when it last signed in and what it can reach. Those unused for 90 days that could still get in come first. | `app_consents`, `app_sign_ins` |
 | `usage` | Microsoft 365 usage | Who actually uses email, Teams, OneDrive, SharePoint and the Office apps, and when each person was last active. | `m365_usage`, `users` |
 
 ## Permissions
