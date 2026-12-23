@@ -163,7 +163,7 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
    happened, with a quieter second line, then what to do about it. Lines already seen are in the faint ink. */
 .ledger { list-style: none; margin: 0; padding: 0; }
 .card.flush.ledger-card > .card-head { margin-bottom: 0; padding-block: var(--space-3); }
-.ledger-card .meta > a { margin-left: var(--space-3); }
+.ledger-card .meta > a { margin-left: var(--space-3); text-decoration: underline; }  /* it follows a sentence */
 :is(.ledger-rest, .ledger-seen) > summary { margin: 0; }
 .card.flush.ledger-card { overflow: visible; }  /* a line's menu may reach past the last line */
 .ledger-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--space-0-5) var(--space-3); padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); align-items: baseline; }

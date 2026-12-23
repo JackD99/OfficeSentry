@@ -100,7 +100,8 @@ def test_jobs_take_two_lines_on_a_laptop_and_the_open_one_on_a_phone(page):
     lines = "els => new Set(els.filter(e => e.offsetParent).map(e => e.offsetTop)).size"
     page.set_viewport_size({"width": 800, "height": 700})
     expect(more).to_be_visible()
-    assert page.locator("#uses > *").evaluate_all(lines) == 2
+    # The page lays them out again a moment after its width changes.
+    page.wait_for_function(f"() => ({lines})([...document.querySelectorAll('#uses > *')]) === 2")
     more.click()
     expect(more).to_have_attribute("aria-expanded", "true")
     assert page.locator("#uses a:visible").count() == len(order)
