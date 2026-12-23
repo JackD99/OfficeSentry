@@ -341,13 +341,23 @@ def _from_answer(answer: str, strict: bool) -> str:
     return MANUAL
 
 
+NOT_ALL_CHECKED = (
+    "Office Sentry couldn't check everything this control asks for, so it can't say it's met. Collect what's missing "
+    "(the reason is beside each check), or show it another way: another tool's records, or a review you've done."
+)
+
+
+def _not_checked(r: RuleResult) -> str:
+    return f"Not checked: {_lower(r.title)} ({r.summary.rstrip('.')})."
+
+
 def _describe(r: RuleResult, evidence: list[str], gaps: list[str], named: set[str]) -> None:
     if r.status in ("pass",):
         evidence.append(_sentence(r.summary))
     elif r.status == "accepted":
         evidence.append(f"{r.title}: the exceptions are accepted as a documented risk.")
     elif r.status == "unavailable":
-        evidence.append(f"Not checked: {_lower(r.title)} ({r.summary.rstrip('.')}).")
+        evidence.append(_not_checked(r))
     else:
         gaps.append(_sentence(r.summary))
         for f in r.findings[:GAP_LIMIT]:
@@ -375,11 +385,18 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             out.reason = _sentence(results[0].summary) if results else "The data hasn't been collected yet."
         else:
             failing = [r for r in ran if r.status not in ("pass", "accepted")]
-            missing = [r for r in results if r.status == "unavailable"]
+            # Pass needs every check it rests on to have run, apart from those about something the client doesn't
+            # have. A certification is then Not collected; elsewhere the control is Partly shown by what did run.
+            missing = [r for r in results if r.status == "unavailable" and not r.absent]
             if strict and missing and not failing:
-                # Pass needs every required check to have run. A gap is Not collected, not a Pass.
                 out.verdict = UNKNOWN
                 out.reason = _sentence(missing[0].summary)
+            elif missing and not failing:
+                out.verdict = PARTLY
+                out.gaps = [_not_checked(r) for r in missing]
+                out.evidence = [e for e in out.evidence if e not in out.gaps]
+                out.fix = f"Check by hand: {_lower(missing[0].title)}"
+                out.fix_detail = NOT_ALL_CHECKED
             else:
                 out.verdict = _from_rules(ran, strict)
             if failing:

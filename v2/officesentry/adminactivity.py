@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 
+from .app_access import BROAD, TAKEOVER
 from .devices import parse_ts
 
 WINDOW_DAYS = 30  # how far back we ask for
@@ -189,6 +190,7 @@ def normalise(event: dict) -> dict:
     )
     labels = [t.get("userPrincipalName") or t.get("displayName") for t in targets if t.get("type") != "Role"]
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
+    broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
 
     if kind.startswith("role_"):
         detail = role or ""
@@ -198,8 +200,11 @@ def normalise(event: dict) -> dict:
         resource = targets[0].get("displayName") if targets else None
         labels = [grantee] if grantee else labels[:1]
         detail = " on ".join(p for p in (permission, resource) if p)
+        broad = [permission] if isinstance(permission, str) and permission in BROAD else []
+        app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
-        detail = _consent_detail(props)
+        detail, broad = _consent_detail(props)
+        app_ids = _guids(props.get("TargetId.ServicePrincipalNames"))
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
     elif kind == "ca" and "ConditionalAccessPolicy" in props:
@@ -233,7 +238,20 @@ def normalise(event: dict) -> dict:
         "credential_added": credential_added,
         "ca_disabled": ca_disabled,
         "defaults_off": defaults_off,
+        "broad": broad,
+        "app_ids": app_ids,
     }
+
+
+def _guids(prop: tuple | None) -> list[str]:
+    """The app ids in a changed property's new value."""
+    return sorted({g.lower() for g in re.findall(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", str(prop))})
+
+
+def mark_own(events: list[dict], own_app_ids: set[str]) -> None:
+    """Mark the events about Office Sentry's own apps, whose read-only approval is no cause for a second look."""
+    for e in events:
+        e["own_app"] = bool(own_app_ids.intersection(e.get("app_ids") or ()))
 
 
 def _flag(value) -> bool | None:
@@ -263,13 +281,21 @@ def _defaults_detail(props: dict) -> tuple[str, bool | None]:
     return detail, (None if after is None else (after is False and before is not False))
 
 
-def _consent_detail(props: dict) -> str:
+SCOPES_SHOWN = 6  # as many as fit in the detail kept, so a name is never cut short
+
+
+def _consent_detail(props: dict) -> tuple[str, list[str]]:
+    """(what was approved, the powerful permissions approved for everyone), naming the powerful ones first."""
     perms = str((props.get("ConsentAction.Permissions") or (None, ""))[1] or "")
     scopes = sorted({s for part in re.findall(r"Scope: ([^,\]]+)", perms.split("=>")[-1]) for s in part.split()})
     everyone = str((props.get("ConsentContext.OnBehalfOfAll") or (None, ""))[1]).lower() == "true"
     admin = str((props.get("ConsentContext.IsAdminConsent") or (None, ""))[1]).lower() == "true"
     who = "Admin consent for everyone" if admin and everyone else ("Admin consent" if admin else "User consent")
-    return f"{who}: {' '.join(scopes)}" if scopes else who
+    powerful = [s for s in scopes if s in BROAD]
+    named = powerful + [s for s in scopes if s not in BROAD]
+    more = len(named) - SCOPES_SHOWN
+    listed = " ".join(named[:SCOPES_SHOWN]) + (f" and {more} more" if more > 0 else "")
+    return f"{who}: {listed}" if scopes else who, powerful if everyone else []
 
 
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
@@ -305,6 +331,10 @@ def review(event: dict) -> tuple[str, str] | None:
         return "medium", "Conditional Access policy deleted"
     if kind == "ca" and event.get("ca_disabled"):
         return "medium", "Conditional Access policy no longer enforced"
+    if kind in ("consent", "app_role") and event.get("broad") and not event.get("own_app"):
+        if TAKEOVER.intersection(event["broad"]):
+            return "high", "The app was given permission to change accounts, roles or other apps"
+        return "medium", "The app was given access to mail, files or other data across the organisation"
     if kind == "auth_policy" and event.get("defaults_off"):
         return "medium", "Security defaults turned off"
     return None
@@ -346,12 +376,14 @@ def from_history(conn, tenant_id: int, start, end) -> tuple[list[dict], object] 
     """The changes worth knowing about between ``start`` and ``end`` from the activity history, newest first,
     and the history's coverage; None when the tenant's audit log has never been read into it."""
     from . import events
+    from .snapshot import own_app_ids
 
     cov = events.coverage(conn, tenant_id, "audits")
     if cov.detailed_from is None:
         return None
     keep = lambda category, activity: kind_of({"category": category, "activityDisplayName": activity})  # noqa: E731
     found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep)]
+    mark_own(found, own_app_ids(conn))
     return found, cov
 
 

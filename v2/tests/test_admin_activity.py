@@ -269,6 +269,8 @@ def test_admin_activity_report(db, two_tenants):
     assert got[0] == ("Set domain authentication", "high")
     assert sorted(got[1:]) == sorted(
         [
+            ("Consent to application", "medium"),
+            ("Add app role assignment to service principal", "medium"),
             ("Add service principal credentials", "medium"),
             ("Update application – Certificates and secrets management", "medium"),
             ("Add member to role", "medium"),

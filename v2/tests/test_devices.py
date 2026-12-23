@@ -70,6 +70,7 @@ def test_a_newer_build_shows_as_unknown_rather_than_supported(db, two_tenants, m
     ann = dd.MANAGED_DEVICES[0]
     newer = {**ann, "id": "md-new", "deviceName": "LAPTOP-NEW", "osVersion": "10.0.30000.1"}
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [ann, newer])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", dd.ENTRA_DEVICES[:1])
     seed_tenant(db, alpha)
     result = _results(db, alpha)["supported_windows"]
     assert result.status == "pass" and result.summary == (
@@ -80,6 +81,7 @@ def test_a_newer_build_shows_as_unknown_rather_than_supported(db, two_tenants, m
     name, _, state, meaning = systems["Windows 11 build 30000"]
     assert state == "Unknown" and str(meaning).startswith("Newer than the releases Office Sentry knows")
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [newer])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", [])
     seed_tenant(db, bravo)
     assert _results(db, bravo)["supported_windows"].status == "unavailable"
 
@@ -196,6 +198,7 @@ def test_windows_summary_names_the_computers_reaching_end_of_support_too(client,
     _, bob, phone = dd.MANAGED_DEVICES  # Bob's laptop is on Windows 10
     desks = [{**bob, "id": f"md-desk{n}", "deviceName": f"DESK-{n}", "osVersion": "10.0.26300.1"} for n in (1, 2)]
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [bob, phone, *desks])
+    monkeypatch.setattr(dd, "ENTRA_DEVICES", dd.ENTRA_DEVICES[1:2])
     seed_tenant(db, alpha)
     r = _results(db, alpha)["supported_windows"]
     assert r.summary == "1 of 3 Windows computers past end of support, 2 more reaching it within 90 days"

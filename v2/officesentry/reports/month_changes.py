@@ -30,9 +30,9 @@ from datetime import UTC, datetime, timedelta
 from ..changes import Change, all_changes
 from ..checks import RULES
 from ..collectors import REGISTRY
-from ..findings import resolved_since
+from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
 from ..snapshot import TenantSnapshot
-from ..text import verb
+from ..text import plural, verb
 from . import data_reports
 from .precomputed import Rows
 from .tables import Table
@@ -395,12 +395,12 @@ def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) ->
     or reopened between the two and still open at ``until``)."""
     if until is None:
         return conn.execute(
-            "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+            f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND {IS_NEWS}"
             " AND (first_seen >= ? OR reopened_at >= ?)",
             (tenant_id, since, since),
         ).fetchall()
     return conn.execute(
-        "SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?)"
+        f"SELECT * FROM findings WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at > ?) AND {IS_NEWS}"
         " AND ((first_seen >= ? AND first_seen <= ?) OR (reopened_at >= ? AND reopened_at <= ?))",
         (tenant_id, until, since, until, since, until),
     ).fetchall()
@@ -409,6 +409,27 @@ def _new_findings(conn, tenant_id: int, since: str, until: str | None = None) ->
 def _fixed(conn, tenant_id: int, since: str, until: str | None) -> list:
     rows = resolved_since(conn, tenant_id, since)
     return [r for r in rows if r["resolved_at"] <= until] if until else list(rows)
+
+
+UPDATED_CHECKS = "Office Sentry's checks changed: "
+
+
+def _updated_checks(conn, tenant_id: int, since: str, until: str | None) -> str:
+    """What the period's changed checks opened and closed, as a note, since it isn't counted as new or fixed."""
+    end = until or datetime.now(UTC).strftime(ISO)
+    opened, closed = conn.execute(
+        "SELECT SUM(check_update = ? AND resolved_at IS NULL AND first_seen BETWEEN ? AND ?),"
+        " SUM(check_update = ? AND resolved_at BETWEEN ? AND ?) FROM findings WHERE tenant_id = ?",
+        (OPENED, since, end, CLOSED, since, end, tenant_id),
+    ).fetchone()
+    did = [f"opened {plural(opened, 'finding')}"] if opened else []
+    did += [f"closed {plural(closed, 'finding')}"] if closed else []
+    if not did:
+        return ""
+    return (
+        f"{UPDATED_CHECKS}an update {' and '.join(did)} here without anything changing at the client, so they "
+        "aren't counted as new or fixed."
+    )
 
 
 def build(
@@ -446,6 +467,8 @@ def build(
                 "Collection for this client started during this period, so its findings are on the "
                 "Findings tab rather than counted as new here."
             )
+    elif updated := _updated_checks(conn, tenant["id"], since_iso, until_iso):
+        notes.append(updated)
     order = lambda r: (SEV_RANK.get(r["severity"], 9), r["rule_key"], r["subject"])  # noqa: E731
 
     try:
@@ -508,7 +531,8 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         fixed_findings=tc.fixed_findings if findings else [],
         key_changes=[c for c in tc.key_changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])],
         reports=[r for r in tc.reports if opens(r.key)],
-        notes=[*tc.notes, f"Left out, since you can't open them for this client: {', '.join(left_out)}."],
+        notes=[n for n in tc.notes if findings or not n.startswith(UPDATED_CHECKS)]
+        + [f"Left out, since you can't open them for this client: {', '.join(left_out)}."],
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )

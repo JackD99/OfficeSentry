@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from .. import coverage
@@ -95,10 +96,6 @@ def mfa_enforced(snap: TenantSnapshot, now: datetime):
             detail += f" {plural(n, 'MFA policy')} {verb(n, 'is', 'are')} in report-only mode."
         return ("fail", "MFA is not enforced", [Finding("high", "Tenant", detail)])
     names = _names(snap)
-    roles = {
-        r.get("templateId") or r["_id"]: r.get("displayName")
-        for r in snap.objects("admin_roles", "role_definition") or []
-    }
     # One finding per excluded account, group, role or guests, naming every policy it's excluded from.
     excluded: dict[str, tuple[str, str, list[str]]] = {}
     for p in covering:
@@ -117,17 +114,34 @@ def mfa_enforced(snap: TenantSnapshot, now: datetime):
         Finding("medium", label, f"{what} " + ", ".join(f'"{n}"' for n in pols), oid)
         for oid, (label, what, pols) in excluded.items()
     ]
-    findings += _role_exclusions(snap, covering, policies, roles, names)
+    findings += [
+        Finding(
+            "medium",
+            coverage.policy_name(g.policy),
+            f"Leaves out {', '.join(g.roles)}, so {', '.join(g.people)} "
+            + verb(len(g.people), "isn't", "aren't")
+            + " required to use MFA by any policy",
+            f"roles:{g.policy.get('id')}",
+        )
+        for g in role_gaps(snap, covering, policies, names)
+    ]
     policy_names = ", ".join(coverage.policy_name(p) for p in covering)
     if findings:
         return ("fail", f"Enforced by {policy_names}, with {plural(len(findings), 'exclusion')} to review", findings)
     return ("pass", f"Enforced by {policy_names}", [])
 
 
-def _role_exclusions(
-    snap: TenantSnapshot, covering: list[dict], policies: list[dict], roles: dict, names: dict[str, str]
-) -> list[Finding]:
-    """A finding per MFA policy that leaves out roles whose holders no other policy requires MFA of.
+@dataclass
+class RoleGap:
+    """An MFA policy that leaves out admin roles, and who that leaves without MFA."""
+
+    policy: dict
+    roles: list[str]  # the roles it leaves out that those people hold
+    people: list[str]
+
+
+def role_gaps(snap: TenantSnapshot, covering: list[dict], policies: list[dict], names: dict[str, str]):
+    """The MFA policies that leave out roles whose holders no other policy requires MFA of (``RoleGap``).
 
     Excluding admin roles from the all-users policy is common when a stricter admin policy covers them,
     so a role exclusion is only a gap for the people it actually leaves without MFA.
@@ -144,25 +158,18 @@ def _role_exclusions(
             continue
         by_name = set(spec.get("excludeUsers") or [])  # listed on their own already
         uncovered = sorted(
-            names.get(uid, uid)
+            (names.get(uid, uid), uid)
             for uid, held in d.user_roles.items()
             if held & excluded
+            and (not users or uid in users)  # an app or a group can hold a role too, and neither does MFA
             and uid not in by_name
             and (users.get(uid) or {}).get("accountEnabled") is not False
             and not coverage.coverage_for(uid, names.get(uid, uid), "Member", policies, d).mfa
         )
         if uncovered:
-            left_out = ", ".join(roles.get(r) or f"role {r[:8]}" for r in sorted(excluded))
-            out.append(
-                Finding(
-                    "medium",
-                    coverage.policy_name(p),
-                    f"Leaves out {left_out}, so {', '.join(uncovered)} "
-                    + verb(len(uncovered), "isn't", "aren't")
-                    + " required to use MFA by any policy",
-                    f"roles:{p.get('id')}",
-                )
-            )
+            held = set().union(*(d.user_roles[uid] for _, uid in uncovered)) & excluded
+            named = [d.role_names.get(r) or f"role {r[:8]}" for r in sorted(held)]
+            out.append(RoleGap(p, named, [name for name, _ in uncovered]))
     return out
 
 

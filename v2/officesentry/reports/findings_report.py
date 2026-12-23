@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
+from ..findings import OPENED
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
 from .summary import NOT_CHECKED
@@ -207,6 +208,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     month_ago = since.strftime(_ISO)
     new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
     old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(_ISO))
+    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and (f["first_seen"] or "") >= month_ago)
     checks = len({f["rule_key"] for f in open_rows})
     if not rows and not b.checked():
         # No check could run: "0 open" in green would say the client is clean.
@@ -228,7 +230,11 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
             rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}),
         ),
         Tile(
-            "New in 30 days", new, f"first seen since {since.day} {since:%b}", rows=Rows(OPEN, age=(FIRST_SEEN, "lt30"))
+            "New in 30 days",
+            new,
+            f"first seen since {since.day} {since:%b}"
+            + (f", {updated} because a check changed, not the client" if updated else ""),
+            rows=Rows(OPEN, age=(FIRST_SEEN, "lt30")),
         ),
         Tile("Open over 90 days", old, "", "warn" if old else None, rows=Rows(OPEN, age=(FIRST_SEEN, "gt90"))),
         Tile(ACCEPTED, len(accepted), "left out of the totals"),

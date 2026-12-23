@@ -243,7 +243,7 @@ def test_new_schemes_judge_what_microsoft_365_shows_and_ask_for_the_rest(db, two
     assert _assess(db, alpha, "uk-gdpr").by_key["d1_breaches"].text.count("72 hours") == 1
     assert _assess(db, alpha, "uk-gdpr").by_key["dpia"].verdict == MANUAL
     cis = _assess(db, alpha, "cis-m365")
-    assert all(c.control.rules for c in cis.controls)  # a benchmark of settings: all judged from the data
+    assert all(c.verdict != MANUAL for c in cis.controls)  # a benchmark of settings: all judged from the data
     e8 = _assess(db, alpha, "essential-eight")
     assert e8.scheme.strict and [c.control.ref for c in e8.controls] == [str(n) for n in range(1, 9)]
 

@@ -160,7 +160,7 @@ CORE = (
     Question(
         "devices_managed",
         "Are company devices centrally managed and required to meet security policies?",
-        _checks("intune_enrolled", "device_compliance"),
+        _checks("intune_enrolled", "intune_compliance_coverage", "device_compliance"),
         Source("Devices: managed devices", "devices", "Managed devices"),
         lead(
             "Company devices are enrolled in Microsoft Intune and must meet its compliance policies.",
@@ -176,9 +176,9 @@ CORE = (
         _checks("supported_windows"),
         Source("Devices: operating systems", "devices", "Operating systems"),
         lead(
-            "All managed Windows computers run versions of Windows that still receive security updates.",
-            "Some managed Windows computers run versions of Windows that no longer receive security updates.",
-            "Managed Windows computers run versions of Windows that no longer receive security updates.",
+            "All Windows computers run versions of Windows that still receive security updates.",
+            "Some Windows computers run versions of Windows that no longer receive security updates.",
+            "Windows computers run versions of Windows that no longer receive security updates.",
         ),
         "Covers Windows computers known to Intune or Entra ID. Add servers, macOS, phones, network devices "
         "and other software.",

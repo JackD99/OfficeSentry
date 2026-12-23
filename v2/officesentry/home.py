@@ -323,7 +323,7 @@ def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datet
         f"SELECT id, tenant_id, rule_key, severity, subject, detail, first_seen, reopened_at, handed_to,"
         f" handed_by, snoozed_until FROM findings"
         f" WHERE tenant_id IN ({marks}) AND resolved_at IS NULL AND severity IN ('critical', 'high')"
-        " AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?)"
+        f" AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
         " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
         " ORDER BY rule_key, subject COLLATE NOCASE",
         (*tenants, (now - LOOKBACK).strftime(_ISO), (now - LOOKBACK).strftime(_ISO), now.strftime(_ISO)),
@@ -379,7 +379,8 @@ def _fixed_entries(conn, tenants: dict[int, dict], since: datetime, now: datetim
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
         f"SELECT tenant_id, rule_key, subject, resolved_at FROM findings WHERE tenant_id IN ({marks})"
-        " AND resolved_at >= ? AND severity IN ('critical', 'high') ORDER BY resolved_at DESC, rule_key",
+        f" AND resolved_at >= ? AND severity IN ('critical', 'high') AND {findings.IS_FIXED}"
+        " ORDER BY resolved_at DESC, rule_key",
         (*tenants, since.strftime(_ISO)),
     ).fetchall()
     by_tenant: dict[int, list] = {}

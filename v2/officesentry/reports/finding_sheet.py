@@ -23,7 +23,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..collectors import REGISTRY
-from ..findings import judged_at
+from ..findings import CLOSED, OPENED, judged_at
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -330,11 +330,14 @@ def build(
 
     # History: the finding's own dates, then what the team did with it.
     first_note = " (in the first collection)" if _in_first_collection(conn, tenant["id"], f["first_seen"]) else ""
+    if f["check_update"] == OPENED and not f["reopened_at"]:
+        first_note = ", when an update to Office Sentry changed this check"
     sheet.history.append(("First seen", day(f["first_seen"]) + first_note))
     if f["reopened_at"]:
         sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
     if f["resolved_at"]:
-        sheet.history.append(("Resolved", day(f["resolved_at"])))
+        why = ", when an update to Office Sentry changed this check" if f["check_update"] == CLOSED else ""
+        sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
         sheet.history.append(("Last seen", when(f["last_seen"])))
     if f["accepted_at"]:

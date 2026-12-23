@@ -136,6 +136,41 @@ def objects(snap, kind: str) -> list[dict] | None:
     return None if rows is None else [clean(r) for r in rows if isinstance(r, dict)]
 
 
+def in_use(snap, now: datetime) -> list[dict] | None:
+    """Every device in use, once: those enrolled in Intune, and those that aren't but signed in to Entra ID in the
+    last ``STALE_DAYS`` days. None before devices are collected. Intune's records name their device ``deviceName``
+    and ``osVersion``, Entra ID's ``displayName`` and ``operatingSystemVersion`` (``version``)."""
+    entra = objects(snap, "entra_device")
+    status = objects(snap, "intune_status") or []
+    managed = (objects(snap, "managed_device") or []) if status and status[0].get("available") else []
+    if entra is None and not managed:
+        return None
+    return [*managed, *not_enrolled(entra or [], managed, now)]
+
+
+def not_enrolled(entra: list[dict], managed: list[dict], now: datetime) -> list[dict]:
+    """The Entra ID records of devices Intune doesn't have, leaving out disabled ones and those not seen lately."""
+    ids = {(d.get("azureADDeviceId") or "").lower() for d in managed} - {""}
+    names = {(d.get("deviceName") or "").lower() for d in managed} - {""}
+    return [
+        d
+        for d in entra
+        if d.get("accountEnabled")
+        and (days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= STALE_DAYS
+        and (d.get("deviceId") or "").lower() not in ids
+        and (d.get("displayName") or "").lower() not in names
+    ]
+
+
+def version(device: dict) -> str | None:
+    return device.get("osVersion") or device.get("operatingSystemVersion")
+
+
+def is_personal(device: dict) -> bool:
+    """An Intune device marked as its user's own."""
+    return (device.get("managedDeviceOwnerType") or "").lower() == "personal"
+
+
 def is_server(device: dict) -> bool:
     return "server" in (device.get("operatingSystem") or "").lower()
 
@@ -177,11 +212,11 @@ def days_since(value: str | None, now: datetime) -> int | None:
 
 def os_label(device: dict) -> str:
     os_name = device.get("operatingSystem") or "Unknown"
-    version = device.get("osVersion") or device.get("operatingSystemVersion") or ""
-    release = _release(version) if is_windows(device) else None
+    number = version(device) or ""
+    release = _release(number) if is_windows(device) else None
     if release:
-        return f"{release.name} ({version})"
-    return f"{os_name} {version}".strip()
+        return f"{release.name} ({number})"
+    return f"{os_name} {number}".strip()
 
 
 def bitlocker_state(snap) -> str | None:

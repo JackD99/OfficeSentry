@@ -71,7 +71,7 @@ CONTROLS = (
     Control(
         "devices",
         "Are company devices managed, encrypted and kept on supported operating systems?",
-        ("device_encryption", "device_compliance", "supported_windows"),
+        ("device_encryption", "intune_compliance_coverage", "device_compliance", "supported_windows"),
     ),
     Control(
         "backups",
@@ -119,7 +119,7 @@ def _status(results: list[RuleResult]) -> str:
     if not ran:
         return NOT_ASSESSED
     if all(r.status == "pass" for r in ran):
-        return IN_PLACE if len(ran) == len(results) else PARTLY
+        return IN_PLACE if all(r.status != "unavailable" or r.absent for r in results) else PARTLY
     if any(r.status == "pass" for r in ran):
         return PARTLY
     # Nothing that ran passed. The control is missing when a finding is serious or is about the whole
