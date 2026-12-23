@@ -278,6 +278,10 @@ It shows which copies your server really made, because someone with the storage 
 changes when you change the worker's keys, so save the note again then (*Settings → Backups*, *What to keep with it*). If
 it's lost, press Enter at that question. The copies are then listed as unchecked, with the time each was stored.
 
+Don't do that because no copy fits the check you have: those copies may be somebody else's. Try the check in your other
+notes first. After restoring an unchecked copy, use *Settings → Something's wrong → Reset every sign-in*, and look over
+who has access and where emails and backups go.
+
 ### Opening a copy without Office Sentry
 
 Any age tool opens the files with the recovery key: `age -d -i key.txt officesentry-....db.gz.age > backup.db.gz`.
