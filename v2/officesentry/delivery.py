@@ -444,6 +444,26 @@ def initial_period(frequency: str, day_of_week: int, day_of_month: int, hour: in
     return slot(frequency, day_of_week, day_of_month, hour, tz, now)[0]
 
 
+def count_as_sent(conn, s, default_tz: str, now: datetime | None = None) -> None:
+    """Take a schedule's latest send time as done, so it isn't sent for it. Never moves a schedule back."""
+    fresh, _ = schedule_slot(s, default_tz, now or datetime.now(UTC))
+    if not period_done(s["last_period"], fresh):
+        conn.execute(
+            "UPDATE email_schedules SET last_period = ?, attempts = 0, retry_at = NULL WHERE id = ?", (fresh, s["id"])
+        )
+
+
+def came_due(conn, cfg, now: datetime | None = None) -> list[dict]:
+    """The schedules that would send at the next tick, with whose each is and what it sends."""
+    now, found = now or datetime.now(UTC), []
+    for s in conn.execute("SELECT * FROM email_schedules WHERE enabled = 1 ORDER BY id").fetchall():
+        if _due(conn, s, cfg, now):
+            tenant = store.get_tenant(conn, s["tenant_id"]) if s["tenant_id"] else None
+            what = ", ".join(schedule_titles(s, conn))
+            found.append({**dict(s), "client": tenant["name"] if tenant else None, "what": what})
+    return sorted(found, key=lambda s: ((s["client"] or "").casefold(), s["what"]))
+
+
 def skip_missed(conn, tenant_id: int, default_tz: str, now: datetime | None = None) -> None:
     """A client resumed after a pause: its report emails count their latest send time as done, as resuming one
     schedule does, so what came due while it was paused isn't emailed the moment it's back. A month-end
@@ -451,14 +471,7 @@ def skip_missed(conn, tenant_id: int, default_tz: str, now: datetime | None = No
     now = now or datetime.now(UTC)
     rows = conn.execute("SELECT * FROM email_schedules WHERE tenant_id = ? AND kind = 'report'", (tenant_id,))
     for s in rows.fetchall():
-        fresh = initial_period(
-            s["frequency"], s["day_of_week"], s["day_of_month"], s["hour"], schedule_tz(s, default_tz), now
-        )
-        if not period_done(s["last_period"], fresh):
-            conn.execute(
-                "UPDATE email_schedules SET last_period = ?, attempts = 0, retry_at = NULL WHERE id = ?",
-                (fresh, s["id"]),
-            )
+        count_as_sent(conn, s, default_tz, now)
 
 
 def next_send(s, default_tz: str, now: datetime | None = None) -> datetime | None:

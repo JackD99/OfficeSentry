@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tenant_header with context %}
+{% block title %}Cut off · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'manage', title='Cut off', back=('Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) }}
+
+<p class="intro-line">{% if tenant.archived_at %}Office Sentry no longer collects, sends or shows anything about {{ tenant.name }}, and nothing is deleted.{% else %}{{ tenant.name }} isn't cut off: Office Sentry still collects and shows its data.{% endif %} Our app can still sign in to their Microsoft 365 until their administrator blocks it.</p>
+
+<ol class="setup-steps card">
+  <li>
+    <div class="step-title">Block our app in {{ tenant.name }}'s Microsoft 365</div>
+    <div class="step-body">Office Sentry can't do this itself: it only ever reads. Their Global Administrator, or you if you have that role there, does it in the Microsoft Entra admin centre. It stops new sign-ins; access already given out can last up to about 90 minutes.</div>
+      {% if apps %}
+      <label class="small step-action">Text to send
+        <textarea class="copy-text" rows="{{ 7 + apps|length }}" readonly>Please block our reporting app in your Microsoft 365 while we look into a security problem. It only reads, and this can be undone.
+
+1. Sign in to the Microsoft Entra admin centre ({{ cloud.admin_centre }}) as a Global Administrator.
+2. Go to Enterprise applications and find the app by its application ID:
+{% for name, client_id in apps %}   {{ name }}: {{ client_id }}
+{% endfor %}3. Choose Properties, set "Enabled for users to sign in?" to No, and Save.
+4. Tell us when it's done.</textarea></label>
+      {% else %}<p class="small muted m0">Office Sentry has no app connected for this client, so there's nothing to block.</p>{% endif %}
+  </li>
+  <li>
+    <div class="step-title">Look for a secret that isn't ours</div>
+    <div class="step-body">In their Entra: <em>Enterprise applications</em> → the app → <em>Sign-in logs</em> → <em>Service principal sign-ins</em>. Sign-ins from an address that isn't your Office Sentry server mean someone else has a key to it. They then need to remove the app and approve it again.</div>
+  </li>
+  <li>
+    <div class="step-title">Bring it back when it's safe</div>
+    <div class="step-body">They set the same option back to <strong>Yes</strong>. Then restore the client here and resume collection. Its history and reports are as you left them.
+      {% if tenant.archived_at %}<form method="post" action="{{ url_for('tenant_admin.restore', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button>Restore {{ tenant.name }}</button></form>{% endif %}</div>
+  </li>
+</ol>
+{% endblock %}

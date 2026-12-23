@@ -2,7 +2,7 @@
 leaving a group that has a choice of its own (``client_portal.for_tenant`` works out who sees what).
 
 ``saved`` makes the change, compares what every client with people of its own sees before and after, and takes it
-back if anyone would see more until whoever is making it has agreed to exactly that (``web/confirm.py``). It
+back if anyone would see more until whoever is making it has agreed to exactly that (``web/confirm_change.py``). It
 compares the outcome rather than the form, so every way of showing more is caught, whichever setting it came from.
 """
 
@@ -20,7 +20,7 @@ from ..db import transaction
 from ..reports import data_reports, schemes
 from ..reports.registry import DECLARED
 from ..text import plural
-from . import confirm
+from . import confirm_change
 
 LISTED = 8  # titles named before "and N more"
 ROLES = "Their role still limits what each person can open. Nothing is emailed to them about this."
@@ -89,14 +89,14 @@ def saved(
                     gains[tenant_id] = found
             if gains or always:
                 token = _token(gains)
-                if not confirm.agreed(token):
+                if not confirm_change.agreed(token):
                     names = dict(g.db.execute("SELECT id, name FROM tenants").fetchall())
                     shown = [Gain(names[t], people[t], _words(found)) for t, found in gains.items()]
                     raise _Ask(sorted(shown, key=lambda x: x.tenant.lower()), token)
     except _Ask as asked:
         g.pop("portals", None)
         n = len(asked.gains)
-        return confirm.ask(
+        return confirm_change.ask(
             title,
             token=asked.token,
             button=button,

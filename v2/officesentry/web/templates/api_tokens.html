@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, confirm_identity, ts with context %}
+{% from "_macros.html" import csrf, ts with context %}
 {% from "_scope.html" import scope %}
 {% block title %}API tokens · Office Sentry{% endblock %}
 {% block content %}
@@ -24,7 +24,6 @@
   <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
   <p>Turning it off immediately stops access for everyone, AI assistants included. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
-    {{ confirm_identity() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }} for everyone</button>
   </form>
 </section>
@@ -32,10 +31,7 @@
   <h2>AI assistants are {{ 'on' if assistants else 'off' }}</h2>
   <p>Let staff connect assistants such as Claude or Microsoft Copilot with their API tokens. They can only read. What an assistant reads, including people's names and sign-ins, goes to the company that provides it, so check that suits your clients first.</p>
   {% if enabled %}
-  {#- With no password, confirming leaves the page, so it comes before anything is ticked. -#}
-  {% set confirm_first = no_password and not confirmed_with_microsoft %}
   <form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
-    {% if confirm_first %}{{ confirm_identity() }}{% endif %}
     <div class="card-head"><h3>Which clients may assistants read?</h3><span class="meta" id="member-count">{{ readable|length }} of {{ tenants|length }} ticked</span></div>
     <p>If a client objects, leave it unticked. An assistant can't see it at all, whoever is asking.{% if assistants and not readable %} <strong>No client is ticked, so assistants can't read anything yet.</strong>{% endif %}</p>
     {% if tenants %}
@@ -59,7 +55,6 @@
       <label class="choice"><input type="radio" name="new" value="allowed" required{% if new_clients == 'allowed' %} checked{% endif %}>
         <span>Assistants may read them</span></label>
     </fieldset>
-    {% if not confirm_first %}{{ confirm_identity() }}{% endif %}
     <div class="form-actions">
       <button class="primary" name="enabled" value="on">{{ 'Save' if assistants else 'Turn AI assistants on' }}</button>
       {% if assistants %}<button name="enabled" value="off">Turn AI assistants off</button>{% endif %}
@@ -76,7 +71,6 @@
   <form method="post" action="{{ url_for('api_pages.issue') }}">{{ csrf() }}
     <div class="form-row"><label>Name<input name="name" maxlength="{{ name_max }}" placeholder="Weekly reporting" required></label>
     <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label></div>
-    {{ confirm_identity() }}
     <button class="primary">Create token</button>
   </form>
 </section>

@@ -159,7 +159,7 @@ class Book:
             values = [xlsx_value(v) for v in row]
             flag = (flags[i] if flags and i < len(flags) else None) if flagged else None
             ws.append(([flag.capitalize() if flag else None] if flagged else []) + values)
-            r = ws.max_row
+            r = i + 2  # under the header; ws.max_row looks at every cell so far, each time
             for col, v in enumerate(values, first):
                 cell = ws.cell(r, col)
                 if number_format := _number_format(v, row[col - first]):
@@ -181,9 +181,10 @@ class Book:
         for col, w in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(col)].width = max(MIN_WIDTH, w + 2)
         if wrap and long_cols:
+            wrapped = Alignment(wrap_text=True, vertical="top")
             for col in long_cols:
                 for (cell,) in ws.iter_rows(min_row=2, min_col=col, max_col=col):
-                    cell.alignment = Alignment(wrap_text=True, vertical="top")
+                    cell.alignment = wrapped
         ws.freeze_panes = "A2"
         if rows:
             ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{ws.max_row}"

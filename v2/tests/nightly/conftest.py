@@ -32,7 +32,11 @@ def portal(data_dir: Path, username: str, password: str):
     from officesentry.web import create_app
 
     cfg = load_config(
-        data_dir=data_dir, testing=True, secure_cookies=False, require_mfa="off", extra={"disable_csrf": True}
+        data_dir=data_dir,
+        testing=True,
+        secure_cookies=False,
+        require_mfa="off",
+        extra={"disable_csrf": True, "disable_confirm": True},
     )
     client = create_app(cfg).test_client()
     resp = client.post("/login", data={"username": username, "password": password})

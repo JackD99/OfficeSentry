@@ -30,6 +30,9 @@ from . import charts
 from .data_reports import FLAG_ORDER, DataReport, Many, Rows, Section
 
 PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order")
+# The rows of a table a page draws before "Show all" (?rows=all): thousands more make a page of tens of megabytes
+# that a browser is slow to open. Filters, sorting, counts and downloads always cover every row.
+PAGE_ROWS = 1_000
 TOPS = (10, 25, 50, 100)  # "Show the first N rows" after sorting (``top=<table>:<n>``)
 FLAG = "flag"
 FLAGS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "none": "No flag"}
@@ -771,6 +774,17 @@ class Chip:
     href: str  # the same view without this filter
 
 
+def shares(counts: list[int], limit: int) -> list[int]:
+    """How many of each list to keep so that ``limit`` are kept in all: short lists whole, and what's left
+    shared evenly between the long ones, so one very long list doesn't push the others out."""
+    kept, room = [0] * len(counts), limit
+    order = sorted(range(len(counts)), key=lambda i: counts[i])
+    for n, i in enumerate(order):
+        kept[i] = min(counts[i], room // (len(order) - n))
+        room -= kept[i]
+    return kept
+
+
 @dataclass
 class Group:
     """Rows that share a value of the section's ``group`` column, under one collapsible heading."""
@@ -778,11 +792,18 @@ class Group:
     label: str
     anchor: str
     rows: list[tuple[list, str | None, object]]  # (cells of the shown columns, flag, row key)
+    whole: Group | None = None  # the group these are only the first rows of (TableView.first)
 
     @property
     def flag(self) -> str | None:
-        """The worst flag in the group."""
-        return min((f for _, f, _ in self.rows), key=lambda f: FLAG_ORDER.get(f, 5), default=None)
+        """The worst flag in the group, counting rows the page leaves for "Show all"."""
+        rows = (self.whole or self).rows
+        return min((f for _, f, _ in rows), key=lambda f: FLAG_ORDER.get(f, 5), default=None)
+
+    @property
+    def count(self) -> int:
+        """How many rows the group has, counting those the page leaves for "Show all"."""
+        return len((self.whole or self).rows)
 
     @property
     def words(self) -> str:
@@ -810,6 +831,19 @@ class TableView:
     groups: list[Group] = field(default_factory=list)
     group_column: Column | None = None
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
+
+    def first(self) -> tuple[list[tuple[list, str | None]], list[Group]]:
+        """What the page draws before "Show all": the first ``PAGE_ROWS`` rows, or, under group headings, that many
+        in all with some from every group, so a long group doesn't hide the ones after it."""
+        if len(self.rows) <= PAGE_ROWS:
+            return self.rows, self.groups
+        room = shares([len(group.rows) for group in self.groups], PAGE_ROWS)
+        groups = [
+            Group(group.label, group.anchor, group.rows[:n], whole=group)
+            for group, n in zip(self.groups, room, strict=True)
+            if n
+        ]
+        return self.rows[:PAGE_ROWS], groups
 
     @property
     def visible(self) -> list[Column]:

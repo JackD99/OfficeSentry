@@ -20,12 +20,16 @@ every tenant's report. Nothing here calls Microsoft.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+import zlib
+from base64 import b64decode, b64encode
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 
 from ..changes import Change, all_changes
 from ..checks import RULES
@@ -34,7 +38,7 @@ from ..findings import resolved_since
 from ..snapshot import TenantSnapshot
 from ..text import verb
 from . import data_reports
-from .precomputed import Rows
+from .precomputed import Rows, queue_missing
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -132,10 +136,19 @@ class RowChange:
 
 
 @dataclass
+class KeptChange:
+    """A ``RowChange`` as the pages and downloads show it, read back from the stored report (``report_for``)."""
+
+    kind: str
+    subject: str
+    detail: str
+
+
+@dataclass
 class SectionChanges:
     title: str
     columns: list[str]
-    changes: list[RowChange] = field(default_factory=list)
+    changes: list[RowChange | KeptChange] = field(default_factory=list)
 
 
 @dataclass
@@ -209,7 +222,8 @@ def _volatile(column: str) -> bool:
 
 def _same(value) -> str:
     """A cell as compared: text, with day counts that only move with the clock taken out."""
-    return DAY_COUNT_TEXT.sub(r"\1N\2", str(value))
+    text = str(value)
+    return DAY_COUNT_TEXT.sub(r"\1N\2", text) if "No" in text else text  # every pattern has it; few cells do
 
 
 def _key(row: list, width: int) -> tuple:
@@ -419,10 +433,12 @@ def build(
     since: datetime | None = None,
     until: datetime | None = None,
     current: Current | None = None,
+    kept: list[ReportChanges] | None = None,
 ) -> TenantChanges:
     """What changed over the last ``days``, or between ``since`` and ``until``: any two dates, the end one read
     as the data stood then (``TenantSnapshot(as_of=until)``). ``current`` shares the tenant's data as it stands
-    now, and every report built from it, between calls (``precomputed.refresh``)."""
+    now, and every report built from it, between calls (``precomputed.refresh``). ``kept`` is the reports'
+    changes when they're stored (``report_for``): comparing them is nearly all of the work."""
     now = until or now or datetime.now(UTC)
     since = since or now - timedelta(days=days)
     since_iso = since.strftime(ISO)
@@ -433,6 +449,7 @@ def build(
     old_snap = TenantSnapshot(conn, tenant, as_of=since)
     shared = current if until is None else None
     new_snap = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    old_snap.memo = new_snap.memo  # both read the same history
     finished = [r["finished_at"] for r in old_snap.runs.values() if r["finished_at"]]
     baseline = min(finished) if finished else None
 
@@ -457,7 +474,9 @@ def build(
 
     reports = []
     hide = data_reports.hidden(conn, tenant)  # an add-on's report where the add-on isn't on
-    for key in data_reports.REPORTS:
+    if kept is not None:
+        reports = [r for r in kept if r.key not in hide]
+    for key in data_reports.REPORTS if kept is None else ():
         if key in hide:
             continue
         try:
@@ -485,6 +504,48 @@ def build(
         notes,
         until is not None,
     )
+
+
+def _detail_rows(conn, tenant, days: int, now: datetime) -> tuple[Rows, str]:
+    rows = Rows(conn, f"changes-detail:{days}", [tenant], now)
+    return rows, rows.fingerprint(tenant, now - timedelta(days=days))
+
+
+def _keep(rows: Rows, fingerprint: str, tenant, reports: list[ReportChanges]) -> None:
+    """Store the reports' changes as text, compressed: tens of thousands for a very large client."""
+    data = [
+        [
+            r.key,
+            r.title,
+            r.note,
+            [[s.title, s.columns, [[c.kind, c.subject, c.detail] for c in s.changes]] for s in r.sections],
+        ]
+        for r in reports
+    ]
+    packed = zlib.compress(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
+    rows.save(tenant, fingerprint, b64encode(packed).decode())
+
+
+def _kept(packed: str) -> list[ReportChanges]:
+    return [
+        ReportChanges(
+            key, title, [SectionChanges(t, cols, [KeptChange(*c) for c in changes]) for t, cols, changes in s], note
+        )
+        for key, title, note, s in json.loads(zlib.decompress(b64decode(packed)))
+    ]
+
+
+def report_for(conn, tenant, days: int = DEFAULT_DAYS) -> TenantChanges:
+    """One client's change report as it stands now, for the page and its downloads. The changes in its reports
+    come from the row the worker stored (``precomputed``) while that's current, and are worked out and stored
+    when it isn't. Findings, key changes and figures are always read live."""
+    now = datetime.now(UTC)
+    rows, fingerprint = _detail_rows(conn, tenant, days, now)
+    packed = rows.get(tenant, fingerprint)
+    tc = build(conn, tenant, days, now, kept=None if packed is None else _kept(packed))
+    if packed is None:
+        _keep(rows, fingerprint, tenant, tc.reports)
+    return tc
 
 
 def _left_out(opens: Callable[[str], bool]) -> list[str]:
@@ -617,6 +678,7 @@ class Summary:
     error: str = ""
     area_reports: list[str] = field(default_factory=list)  # the report each of ``areas`` comes from
     by_report: dict[str, int] = field(default_factory=dict)  # changes per report, key changes under theirs
+    pending: bool = False  # the worker is still working out its changes, so ``changes`` and ``areas`` are empty
 
 
 def summarise(tc: TenantChanges) -> Summary:
@@ -671,6 +733,19 @@ class Current:
     reports: dict = field(default_factory=dict)
 
 
+BIG = 1_000  # accounts
+
+
+def _accounts(conn, tenant_id: int) -> int:
+    """How many objects the client's latest Users collection stored: near enough its accounts, for one lookup."""
+    row = conn.execute(
+        "SELECT object_count FROM runs WHERE tenant_id = ? AND collector = 'users' AND status = 'succeeded'"
+        " ORDER BY finished_at DESC LIMIT 1",
+        (tenant_id,),
+    ).fetchone()
+    return row["object_count"] if row else 0
+
+
 def across(
     conn,
     tenants,
@@ -679,6 +754,7 @@ def across(
     rebuild: bool = False,
     opens: Callable[[int], Callable[[str], bool]] | None = None,
     current: Current | None = None,
+    wait: float | None = None,
 ) -> list[Summary]:
     """Every tenant's summary, most important first.
 
@@ -687,30 +763,53 @@ def across(
     isn't (always, with ``rebuild``). New and fixed findings and the key figures are read live.
     ``opens(tenant id)`` says what the person opens on each client (``narrowed``); stored rows hold every
     area's counts, never one person's.
+
+    ``wait`` is how many seconds a page may spend before it stops building rows: after an upgrade every
+    client's is out of date, and building hundreds takes minutes. A client of over ``BIG`` accounts is never
+    built then, since one can take half a minute. The clients left are ``pending``, and queued for the worker.
     """
     live = now is None
+    stop = monotonic() + wait if wait is not None else None
     now = now or datetime.now(UTC)
     stored = Rows(conn, f"changes:{days}", tenants, now, rebuild) if live else None
     out = []
     for t in tenants:
         try:
-            summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None)
+            late = stop is not None and (monotonic() > stop or _accounts(conn, t["id"]) > BIG)
+            summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None, late)
         except Exception as exc:
             logging.getLogger(__name__).exception("Change report failed for tenant %s", t["id"])
             summary = Summary(dict(t), 0, 0, 0, 0, {}, False, [], error=type(exc).__name__)
         out.append(narrowed(summary, opens(t["id"])) if opens else summary)
+    queue_missing(conn, [s.tenant["id"] for s in out if s.pending])
     out.sort(key=lambda s: (-s.new_severe, -s.changes - s.new_findings, s.tenant["name"].lower()))
     return out
 
 
-def _summary(conn, tenant, days: int, now: datetime, stored: Rows | None, current: Current | None = None) -> Summary:
+def _summary(
+    conn,
+    tenant,
+    days: int,
+    now: datetime,
+    stored: Rows | None,
+    current: Current | None = None,
+    late: bool = False,
+) -> Summary:
+    """One tenant's summary. ``late`` leaves its changes to the worker when they aren't stored."""
     if stored is None:
         return summarise(build(conn, tenant, days, now))
     since = now - timedelta(days=days)
     fingerprint = stored.fingerprint(tenant, since)
     data = stored.get(tenant, fingerprint)
+    pending = data is None and late
+    if pending:
+        started = any(r["finished_at"] for r in TenantSnapshot(conn, tenant, as_of=since).runs.values())
+        data = {"changes": 0, "areas": [], "has_baseline": started}
     if data is None:
-        summary = summarise(build(conn, tenant, days, now, current=current))
+        detail = _detail_rows(conn, tenant, days, now)
+        tc = build(conn, tenant, days, now, current=current)
+        _keep(*detail, tenant, tc.reports)
+        summary = summarise(tc)
         stored.save(
             tenant,
             fingerprint,
@@ -736,7 +835,11 @@ def _summary(conn, tenant, days: int, now: datetime, stored: Rows | None, curren
         data["areas"],
         area_reports=data.get("area_reports", []),
         by_report=data.get("by_report", {}),
+        pending=pending,
     )
+
+
+PENDING = "Changes are still being worked out. Download this again in a few minutes."
 
 
 def across_table(summaries: list[Summary], days: int) -> Table:
@@ -747,7 +850,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
             [
                 s.tenant["name"],
                 s.tenant["tenant_ref"],
-                s.changes,
+                None if s.pending else s.changes,
                 s.new_findings,
                 s.new_severe,
                 s.fixed,
@@ -756,7 +859,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
                 mfa.after if mfa else None,
                 mfa.delta if mfa else None,
                 ", ".join(s.areas),
-                "" if s.has_baseline else f"No data from {days} days ago to compare with",
+                PENDING if s.pending else "" if s.has_baseline else f"No data from {days} days ago to compare with",
             ]
         )
     return Table(

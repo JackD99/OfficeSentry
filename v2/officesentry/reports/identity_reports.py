@@ -205,6 +205,7 @@ METHOD_NAMES = {
     "passkey": "Passkey",
     "windowshelloforbusiness": "Windows Hello",
     "email": "Email",
+    "securityquestion": "Security questions",
     "temporaryaccesspass": "Temporary pass",
     "x509certificatemultifactor": "Certificate",
     "x509certificate": "Certificate",

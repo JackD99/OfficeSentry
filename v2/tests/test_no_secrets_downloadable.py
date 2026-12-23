@@ -3,7 +3,8 @@
 One of every kind of secret Office Sentry holds is planted (each app connection's private key and the one
 waiting to replace it, the audit log add-on app's too, the mail app's key, client secret and SMTP password,
 the Microsoft sign-in app's keys, the alert webhook's address and signing secret, the monitoring token, a
-device code in flight, someone else's two-step secret, recovery codes, password hash and session, the session
+device code in flight, someone else's two-step secret, recovery codes, password hash and session, the storage key for
+backups, the session
 and encryption keys, and every encrypted value as stored; private keys as PEM text and as DER). Then every GET
 route in the URL map is opened, each download in every format, as an Administrator, an analyst, a client
 account and a client account signed in with its own Microsoft account, and every byte of every answer is
@@ -26,6 +27,7 @@ from officesentry import (
     alerts,
     autotask,
     cert_lifecycle,
+    cloud_backups,
     logs,
     secret_tokens,
     share_links,
@@ -54,6 +56,7 @@ SIGNING_SECRET = "AlertSigningSecret55aa77bb"
 AUTOTASK_SECRET = "AutotaskApiSecret*9q2Wv7"
 AUTOTASK_CODE = "AUTOTASKTRACKINGID7Q3MZ5Y2"
 DEVICE_CODE = "DAQABAAEAAADeviceCodeSecretZZ0123456789"
+STORAGE_SECRET = "StorageApplicationKeyK004q7Zt"
 OTHER_TOTP = "JBSWY3DPEHPK3PXPVICTIMTOTPAAAAAA"
 OTHER_PENDING_TOTP = "KRSXG5DTNFTW4ZDBMVSXI5DVMVZGKZZA"
 
@@ -145,6 +148,19 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
     )
     secrets |= {"Autotask secret": AUTOTASK_SECRET, "Autotask tracking identifier": AUTOTASK_CODE}
 
+    # Cloud storage for backups, with the key that opens it as the portal keeps it when no worker has published one.
+    recovery_private, recovery_public = cloud_backups.new_identity()
+    storage = {
+        "provider": "other",
+        "endpoint": "https://s3.storage.example",
+        "region": "us-east-1",
+        "bucket": "msp-backups",
+        "key_id": "KEYID123",
+        "recovery_public": recovery_public,
+    }
+    cloud_backups.save(db, vault, storage, STORAGE_SECRET, "x")
+    secrets |= {"storage key": STORAGE_SECRET, "recovery key": recovery_private}
+
     secrets["monitoring token"] = system_health.new_token(db).removeprefix("osh_")
     secrets["monitoring token's hash"] = db.execute(
         "SELECT value FROM settings WHERE key = ?", (system_health.TOKEN_KEY,)
@@ -208,6 +224,7 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         ("users", "totp_secret_enc"),
         ("users", "totp_pending_enc"),
         ("setup_sign_ins", "device_code_enc"),
+        ("backup_destinations", "secret_enc"),
     ):
         for (value,) in db.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != ''"):
             secrets[f"{table}.{column} as stored ({value[-8:]})"] = value[-40:]

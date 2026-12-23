@@ -256,7 +256,7 @@ def template():
 @needs("clients.manage")
 def import_tenants():
     connections = store.list_connections(g.db)
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("onboarding_import.html", parsed=None, text="", connections=connections)
     upload = request.files.get("file")
     if upload and upload.filename:

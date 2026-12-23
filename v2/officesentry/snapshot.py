@@ -24,24 +24,38 @@ class TenantSnapshot:
         # When set, the snapshot is the data as it stood then: runs finished and metrics captured by that time.
         self.as_of = as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of else None
         self._objects: dict[tuple[str, str], list[dict]] = {}
+        # What a report worked out from the tenant's earlier runs, by its own keys. What changed shares one
+        # between the snapshots it compares, so they don't each read the same history.
+        self.memo: dict = {}
 
     @cached_property
     def runs(self) -> dict:
+        latest = """
+            SELECT runs.*{readable} FROM runs JOIN (
+                SELECT collector, MAX(id) AS id FROM runs
+                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
+            ) latest ON latest.id = runs.id
+            """
+        if not self.as_of:
+            rows = self.conn.execute(latest.format(readable="", where=""), (self.tenant["id"],)).fetchall()
+            return {r["collector"]: r for r in rows}
         # An older snapshot skips runs that can't be read: retention removed their objects, and they aren't
-        # in the daily history (state_history.py).
+        # in the daily history (state_history.py). Nearly every latest run can be, so only a collector whose
+        # latest can't looks through its earlier ones: asking it of each run of a year took most of the time
+        # What changed did.
         from . import state_history  # here: it imports the worker's schedule, which imports this
 
-        cutoff = f" AND finished_at <= ? AND {state_history.READABLE}" if self.as_of else ""
+        cutoff = " AND finished_at <= ?"
+        args = (self.tenant["id"], self.as_of)
         rows = self.conn.execute(
-            f"""
-            SELECT r.* FROM runs r JOIN (
-                SELECT collector, MAX(id) AS id FROM runs
-                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){cutoff} GROUP BY collector
-            ) latest ON latest.id = r.id
-            """,
-            (self.tenant["id"], *((self.as_of,) if self.as_of else ())),
+            latest.format(readable=f", {state_history.READABLE} AS readable", where=cutoff), args
         ).fetchall()
-        return {r["collector"]: r for r in rows}
+        out = {r["collector"]: r for r in rows if r["readable"]}
+        earlier = latest.format(readable="", where=f"{cutoff} AND collector = ? AND {state_history.READABLE}")
+        for collector in [r["collector"] for r in rows if not r["readable"]]:
+            if row := self.conn.execute(earlier, (*args, collector)).fetchone():
+                out[collector] = row
+        return out
 
     @cached_property
     def capabilities(self) -> dict:

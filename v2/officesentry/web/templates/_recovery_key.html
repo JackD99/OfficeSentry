@@ -1,0 +1,23 @@
+{# Making a recovery key in the browser, in a form that sends only its public half (static/recovery.js). #}
+{% macro recovery_key(public, sheet) %}
+<div data-recovery>
+  <input type="hidden" name="recovery_public" value="{{ public }}" data-recovery-open autocomplete="off" spellcheck="false">
+  <div data-recovery-auto>
+    <p>If this server is ever lost, this key is the only way to open your cloud copies. Your browser makes it, and the server never sees it, so nobody can recover it for you.</p>
+    <div data-recovery-shown hidden>
+      <p class="secret recovery-key" data-recovery-key id="recovery-key"></p>
+      <textarea class="sr-only" id="recovery-sheet" data-recovery-sheet tabindex="-1" aria-hidden="true" readonly>{{ sheet }}</textarea>
+      <div class="form-actions"><button type="button" data-copy="#recovery-sheet" data-copied="Copied">Copy</button></div>
+      <p class="small muted">Copy also takes where your copies are, so everything you'd need is in one note. Save it in your password manager, not on this server.</p>
+    </div>
+    <p data-recovery-again hidden>Your browser already made a key a moment ago. Paste the one you saved, or <button type="button" class="link" data-recovery-another>make another</button>.</p>
+    <label>Paste it back to show you have it<input type="text" data-recovery-pasted autocomplete="off" spellcheck="false" required>
+      <span class="hint">Checked in your browser. It isn't sent. <output data-recovery-said></output></span></label>
+  </div>
+  <div data-recovery-manual hidden>
+    <p>This browser can't make the key: it needs a page that starts with https, and a browser from 2025 or later. You can also make one on your own computer with <code>age-keygen</code> (age-encryption.org), save the whole of what it prints, and enter its public half here.</p>
+    <label>Public key, which starts with age1</label>
+  </div>
+  <noscript><p>Making the key needs JavaScript.</p></noscript>
+</div>
+{% endmacro %}

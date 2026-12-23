@@ -196,7 +196,6 @@ def today():
     data = home.today(
         g.db,
         scoped_tenants(),
-        now,
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since=since,
         since_label=label,
