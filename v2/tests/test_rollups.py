@@ -184,7 +184,7 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
-    assert "data-compare" in page and "Download table" in page and "Client tools" in page
+    assert "data-compare" in page and "downloads-menu" in page and "Client tools" in page
     assert "Review PDF" in page and "Open findings" in page
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, Checks, Over time, Our work, reports
@@ -192,14 +192,15 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     assert set(hrefs[5:]) == {f"/across/{key}" for key in data_reports.REPORTS}
     assert len(hrefs) == len(data_reports.REPORTS) + 5
     assert re.findall(r'aria-current="page">([^<]+)<', picker) == ["Monthly review"]
-    assert '<span class="report-area">Summaries</span>' in picker and 'data-report-search="report-list"' in picker
+    assert "Change report" in picker and 'data-report-search="report-list"' in picker
     assert '<option value="checks"' in page and '<optgroup label="Identity and access">' in page
     assert client.get("/across?key=checks").headers["Location"].endswith("/across/checks")
 
-    rows = _picker(client.get("/across/mfa/rows", follow_redirects=True).get_data(as_text=True))
+    page = client.get("/across/mfa/rows", follow_redirects=True).get_data(as_text=True)
+    rows = _picker(page)
     assert 'href="/across/inbox-rules/rows"' in rows and 'href="/"' in rows
     assert re.findall(r'aria-current="page">([^<]+)<', rows) == ["MFA coverage"]
-    assert '<span class="report-area">Identity and access</span>' in rows
+    assert "<h1>MFA coverage</h1>" in page and "<span>Identity and access</span></div>" in page
 
 
 def test_all_clients_picker_lists_only_what_the_role_may_open(client, db, two_tenants):

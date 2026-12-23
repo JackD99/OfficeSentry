@@ -46,15 +46,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   views at the top. The search also finds clients and settings.
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
-  collection health and review PDF beside the list. *Full comparison* restores
-  every column. *Download table* covers every client you look after; *Review PDF* is
-  that one client. *Client tools* holds the office board, connection health,
-  prospect check and adding a client.
-  Its *All reports* menu swaps the table to any other report for every client
+  collection health and review PDF beside the list, or under the client on a
+  smaller screen. *Full comparison* restores every column. *Download* covers
+  every client you look after; *Review PDF* is that one client. *Client tools*
+  holds the office board, connection health, prospect check and adding a client.
+  Its *Change report* menu swaps the table to any other report for every client
   (`/across/<report>`): the insurance evidence pack and every detail report
   (its headline figures as the columns), limited to the clients you can see.
-  New detail reports appear automatically, and `/across/review` opens the
-  Clients page.
+  Each says which clients it covers, the date of their data and how the rows are
+  ordered. On a detail report, selecting a client names the first few rows to look
+  at and links to the rest; a client without data says why and when it was last
+  collected. A group with one client shows that client's figures instead of a
+  comparison. New detail reports appear automatically, and `/across/review` opens
+  the Clients page.
   **Every row** (`/across/<report>/rows/<table>`) stacks every client's rows of one table of
   a detail report under a Client column, with the same filters, sorting, saved
   views and PDF, XLSX and CSV downloads (filtered and sorted first, then up to

@@ -39,7 +39,7 @@
 
 {# -- Type ------------------------------------------------------------------------------------------ #}
 <section class="card" id="type">
-  <div class="card-head"><h2>Type</h2><span class="meta">IBM Plex Sans · body 14px · client reports in Source Sans 3</span></div>
+  <div class="card-head"><h2>Type</h2><span class="meta">Source Sans 3 · body 16px · client reports in the same family</span></div>
   {% for g in groups if g.title.startswith('Type') %}
   <ul class="list sg-type">
     {% for t in g.tokens %}{% set family = not t.name.startswith('fs-') %}
@@ -233,7 +233,7 @@
             <td class="tenant-col"><span class="strong">{{ name }}</span><span class="sub">{{ domain }}</span>{% if kind == 'short' and loop.index == 2 %}<span class="pill warn">Partial data</span>{% endif %}</td>
             <td class="num">{{ critical }}</td>
             <td class="num">{{ high }}</td>
-            <td><button type="button" class="btn sm ghost pick" data-pick="{{ kind }}-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ name }}</span></button></td>
+            <td><button type="button" class="btn sm ghost pick" data-pick="{{ kind }}-{{ loop.index }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ icon('chevron') }}<span class="sr-only">Inspect {{ name }}</span></button></td>
           </tr>
           {% endfor %}
           </tbody>

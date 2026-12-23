@@ -30,7 +30,12 @@ def test_client_search_in_both_tables_and_past_show_all(browser, cfg, db, connec
             search.fill(f"{number}   NORTH")
             expect(table.locator("tr[data-inspect]:visible")).to_have_count(1)
             expect(last).to_be_visible()
-            expect(last.locator("[data-pick]")).to_have_attribute("aria-pressed", "true")
+            # On a phone the details open only when someone picks a client.
+            pick = last.locator("[data-pick]")
+            expect(pick).to_have_attribute("aria-pressed", "false")
+            pick.click()
+            expect(pick).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("[data-panel]:visible h2")).to_have_text(name)
             page.locator(".full-comparison summary").click()
             full = page.locator(".full-comparison tbody tr:visible")
             expect(full).to_have_count(1)
@@ -39,30 +44,87 @@ def test_client_search_in_both_tables_and_past_show_all(browser, cfg, db, connec
             expect(page.locator("[data-compare] .no-rows")).to_be_visible()
             expect(page.locator("[data-panel]:visible")).to_have_count(0)
             search.fill("")
-            expect(table.locator("tr.is-selected")).to_be_visible()
+            expect(table.locator("tr.is-selected")).to_have_count(0)
 
 
-def test_across_report_figures_follow_the_selected_client(browser, site):
+def test_across_report_details_follow_the_selected_client(browser, site):
     server, _, passwords = site
     with browser.new_context(viewport={"width": 1366, "height": 768}) as context:
         screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
         page = context.new_page()
         page.goto(server.url + "/across/mfa")
+        expect(page.locator("h1")).to_have_text("MFA coverage")
         table = page.locator("#compare-table")
-        labels = page.locator("#rollup-table thead button").all_text_contents()[1:]
-        assert "Fully protected" in labels
-        expect(table.locator("thead th")).to_have_text(["Client", *labels, "Inspect"])
-        for width, index in ((1366, 1), (390, 0)):
-            page.set_viewport_size({"width": width, "height": 768})
+        expect(table.locator("thead th").nth(2)).to_have_text("Fully protected")
+        for width, index, side in ((1366, 1, True), (390, 0, False)):
+            page.set_viewport_size({"width": width, "height": 900})
             row = table.locator("tbody tr[data-inspect]").nth(index)
             row.locator("[data-pick]").click()
-            values = row.locator("td[data-label]:visible").all_inner_texts()
-            assert len(values) == len(labels)
+            expect(row.locator(".picked")).to_be_visible()
             panel = page.locator("[data-panel]:visible")
             expect(panel.locator("h2")).to_have_text(row.locator("td a").first.inner_text())
-            expect(panel.locator(".inspect-facts div > span")).to_have_text(labels)
-            expect(panel.locator(".inspect-facts strong")).to_have_text(values)
-            expect(page.locator("#rollup-table")).to_be_hidden()
+            expect(panel.locator(".first-rows li")).to_have_count(3)
+            # Beside the table on a laptop, in the row under the client on a phone.
+            expect(page.locator("tr.inspect-slot")).to_have_count(0 if side else 1)
+            flagged = row.locator("td[data-label='To review']").inner_text().strip()
+            expect(panel.locator(".btn.primary")).to_contain_text(f"Open {flagged} to review")
+
+
+def test_a_second_press_closes_the_details_and_the_page_stays_put(browser, site):
+    server, _, passwords = site
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(server.url + "/across/mfa")
+        first, second = (page.locator("#compare-table [data-pick]").nth(i) for i in (0, 1))
+        assert first.bounding_box()["y"] < 600  # the first client's button is on the first screen
+        expect(page.locator("[data-panel]:visible")).to_have_count(0)
+        first.click()
+        second.scroll_into_view_if_needed()
+        before = second.bounding_box()["y"]
+        second.click()  # the first client's details close above it
+        expect(page.locator("[data-panel]:visible")).to_have_count(1)
+        assert abs(second.bounding_box()["y"] - before) < 2
+        # Sorting and turning the phone keep the details under their own row.
+        page.set_viewport_size({"width": 844, "height": 390})
+        row = page.locator("#compare-table tr.is-selected")
+        name = row.get_attribute("data-name-label")
+        expect(row.locator("+ tr.inspect-slot h2")).to_have_text(name)
+        second.click()
+        expect(page.locator("[data-panel]:visible")).to_have_count(0)
+        expect(second).to_have_attribute("aria-pressed", "false")
+
+
+def test_sorting_the_comparison_keeps_the_details_under_their_client(browser, site):
+    server, _, passwords = site
+    with browser.new_context(viewport={"width": 1100, "height": 900}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(server.url + "/across/mfa")
+        rows = page.locator("#compare-table tbody tr[data-inspect]")
+        rows.nth(0).locator("[data-pick]").click()
+        name = rows.nth(0).get_attribute("data-name-label")
+        sort = page.locator("#compare-table button.sort", has_text="To review")
+        sort.click()
+        sort.click()  # fewest first, so the first client moves down
+        expect(rows.nth(0)).not_to_have_attribute("data-name-label", name)
+        expect(page.locator("#compare-table tr.is-selected + tr.inspect-slot h2")).to_have_text(name)
+
+
+@pytest.mark.parametrize("width", [320, 390, 640, 641, 790, 791, 1064, 1279, 1280, 1366])
+def test_comparison_headings_keep_their_words_whole(browser, site, width):
+    server, _, passwords = site
+    with browser.new_context(viewport={"width": width, "height": 900}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        for path in ("/", "/across/mfa", "/across/evidence"):
+            page.goto(server.url + path)
+            page.locator("#compare-table [data-pick]").nth(1).click()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
+            clipped = page.locator("#compare-table thead th:visible").evaluate_all(
+                "cells => cells.filter(c => c.scrollWidth > c.clientWidth + 1).map(c => c.innerText)"
+            )
+            assert clipped == [], (path, width)
 
 
 @pytest.mark.parametrize("width", [390, 1366])
@@ -105,7 +167,7 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
         page.reload()
         expect(page).to_have_url(target)
         expect(page.locator("#compare-table")).to_be_visible()
-        expect(page.locator("#rollup-table")).to_be_hidden()
+        expect(page.locator("#rollup-table")).to_have_count(0)  # one table: it holds every figure already
         # The POST redirects to the same URL. Wait for the new document before reloading.
         with page.expect_navigation():
             bar.get_by_role("button", name="Compact").click()
