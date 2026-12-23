@@ -33,6 +33,7 @@ from .. import (
     tenant_groups,
     throttle,
 )
+from ..api import tokens
 from ..auditlog import addon
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
@@ -230,6 +231,16 @@ _OTHER_ORGANISATION = (
 )
 
 
+def _end_tokens(user, why: str) -> int:
+    """Revoke someone else's API tokens with their sessions, since a token would outlive the reset. Returns how
+    many. Your own stay: Account → API tokens has "Revoke all my tokens"."""
+    return 0 if user["id"] == g.user["id"] else tokens.revoke_all(g.db, user["id"], g.user["username"], why)
+
+
+def _tokens_ended(count: int) -> str:
+    return f" Revoked {plural(count, 'API token')} too." if count else ""
+
+
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @needs("users.manage")
 def edit_user(user_id: int):
@@ -310,17 +321,23 @@ def edit_user(user_id: int):
                 f" disabled={disabled} tenants={sorted(grants)}"
                 + (f" groups={sorted(group_grants)}" if group_grants else ""),
             )
+            # Gone for good, so they don't work again if the account is enabled or made staff again later.
+            ended = _end_tokens(user, "account disabled") if disabled else 0
+            if role.kind == permissions.CLIENT:
+                ended += _end_tokens(user, "now a client account")
         if request.form.get("password"):
             if problem := password_problem(request.form["password"], username=user["username"]):
                 flash(problem, "error")
             else:
-                g.db.execute(
-                    "UPDATE users SET password_hash = ?, session_version = session_version + 1,"
-                    " failed_logins = 0, locked_until = NULL, must_change_password = 1 WHERE id = ?",
-                    (generate_password_hash(request.form["password"]), user_id),
-                )
-                audit(g.db, g.user["username"], "user_password_reset", detail=user["username"])
-        flash("Saved.", "success")
+                with transaction(g.db):
+                    g.db.execute(
+                        "UPDATE users SET password_hash = ?, session_version = session_version + 1,"
+                        " failed_logins = 0, locked_until = NULL, must_change_password = 1 WHERE id = ?",
+                        (generate_password_hash(request.form["password"]), user_id),
+                    )
+                    audit(g.db, g.user["username"], "user_password_reset", detail=user["username"])
+                    ended += _end_tokens(user, "password reset")
+        flash("Saved." + _tokens_ended(ended), "success")
         return redirect(url_for("admin.edit_user", user_id=user_id))
     granted = {r["tenant_id"] for r in g.db.execute("SELECT tenant_id FROM user_tenants WHERE user_id = ?", (user_id,))}
     all_roles = roles.all_roles(g.db)
@@ -424,9 +441,14 @@ def reset_two_step(user_id: int):
         g.db.execute("DELETE FROM user_recovery_codes WHERE user_id = ?", (user_id,))
         g.db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         audit(g.db, g.user["username"], "user_two_step_reset", detail=user["username"])
+        ended = _end_tokens(user, "two-step sign-in reset")
     if user_id == g.user["id"]:
         return redirect(url_for("auth.login"))
-    flash(f"Two-step sign-in reset for {user['username']}. They'll set it up again next time they sign in.", "success")
+    flash(
+        f"Two-step sign-in reset for {user['username']}. They'll set it up again next time they sign in."
+        + _tokens_ended(ended),
+        "success",
+    )
     return redirect(url_for("admin.edit_user", user_id=user_id))
 
 
@@ -439,9 +461,11 @@ def sign_out_user(user_id: int):
         return redirect(url_for("admin.edit_user", user_id=user_id))
     if not _admin_password_ok():
         return redirect(url_for("admin.edit_user", user_id=user_id))
-    ended = sessions.revoke_user(user_id, except_current=user_id == g.user["id"])
-    audit(g.db, g.user["username"], "user_signed_out", detail=f"{user['username']}: {plural(ended, 'session')}")
-    flash(f"Signed {user['username']} out of {ended} browser{'s' if ended != 1 else ''}.", "success")
+    with transaction(g.db):
+        ended = sessions.revoke_user(user_id, except_current=user_id == g.user["id"])
+        audit(g.db, g.user["username"], "user_signed_out", detail=f"{user['username']}: {plural(ended, 'session')}")
+        revoked = _end_tokens(user, "signed out everywhere")
+    flash(f"Signed {user['username']} out of {plural(ended, 'browser')}." + _tokens_ended(revoked), "success")
     return redirect(url_for("admin.edit_user", user_id=user_id))
 
 
