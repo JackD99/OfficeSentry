@@ -6,29 +6,34 @@ management tool for one organisation's Microsoft 365, with MSP support added on.
 read-only reporting tool built for MSPs from the start: every client side by side, history kept every night,
 and reports written for clients.
 
-Checked in October 2026 from AdminDroid's website, licensing FAQ and release notes. If something here is out
-of date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and we'll correct it.
+Checked on 23 December 2026 from AdminDroid's own site, linked under the table. If something here is out of
+date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and we'll correct it.
 
 ## Side by side
 
 | | AdminDroid | Office Sentry |
 |---|---|---|
-| **Cost** | Free edition (around 140 Microsoft 365 reports and 10 dashboards); paid editions priced on request; a 15-day trial of everything | Free, every feature |
+| **Cost** | Free edition (over 140 Microsoft 365 reports and more than 10 dashboards); paid editions priced by licensed users, with managing several tenants as an add-on; a 15-day trial | Free, every feature |
 | **Licence** | Commercial | Open source (AGPL-3.0) |
 | **Runs on** | A Windows server, with PostgreSQL | Two Docker containers on a Linux server, with SQLite, or Windows without Docker |
-| **Reports** | Over 3,500 in the paid editions, plus dashboards | 69 detail reports with filters, saved views, team defaults and exports, 77 checks, and client reports and evidence for 12 schemes |
-| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for up to 10 years, with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity through the optional audit log add-on, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
-| **Changes tenants** | Yes: management actions, bulk changes and workflows | Never: read-only permissions only |
-| **Several clients** | Switch between tenants, group them, connect through GDAP | Every report across every client, worst first, and what changed this month across all of them |
-| **Month-over-month** | Some reports over time | Every report compared with last month, and findings with when they were first seen and fixed |
-| **Reports for clients** | Exports (PDF, Excel, CSV, HTML), scheduled emails, rebranding in paid editions | A branded monthly review you approve before it goes, Cyber Essentials, CE Plus, ISO 27001 and insurance evidence, quarterly reviews and project proposals, emailed on a schedule |
+| **Reports** | Over 3,600 in all, some of them in paid add-ons, plus dashboards | 69 detail reports with filters, saved views, team defaults and exports, 77 checks, and client reports and evidence for 12 schemes |
+| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for as long as you choose, with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity through the optional audit log add-on, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
+| **Changes tenants** | Yes: management actions, bulk changes and workflows | Never: it only reads |
+| **Several clients** | Switch between tenants, run one report across a group of them, connect through GDAP. A central portal for MSPs is listed as upcoming | Every report across every client, worst first, and what changed this month across all of them |
+| **Month-over-month** | Not stated on the pages we checked, beyond audit records over time | Every report compared with last month, and findings with when they were first seen and fixed |
+| **Reports for clients** | Reports with your branding, exported (PDF, Excel, CSV, HTML) or emailed on a schedule | A branded monthly review you approve before it goes, Cyber Essentials, CE Plus, ISO 27001 and insurance evidence, quarterly reviews and project proposals, emailed on a schedule |
+
+Sources: [AdminDroid for MSPs](https://admindroid.com/microsoft-365-management-tool-for-msp),
+[licensing FAQ (PDF)](https://admindroid.com/resources/pdf/product/microsoft365-management/licensing-faq.pdf),
+[general FAQ (PDF)](https://downloads.admindroid.com/resources/pdf/product/microsoft365-management/general-faq.pdf),
+[release notes](https://admindroid.com/office-365-reporter-release-notes).
 
 ## Where AdminDroid is stronger
 
 - **Breadth.** If a report exists for Microsoft 365, AdminDroid probably has a version of it, across more
   services (Power BI, Viva Engage, Stream) and on-premises Active Directory.
-- **Activity auditing.** It reads the unified audit log for every service, Teams included, keeps it for up
-  to 10 years and alerts as it happens. Office Sentry's add-on reads SharePoint, OneDrive and Exchange
+- **Activity auditing.** It reads the unified audit log for every service, Teams included, keeps it for
+  as long as you choose and alerts on it. Office Sentry's add-on reads SharePoint, OneDrive and Exchange
   activity each night.
 - **Making changes.** Its management actions, bulk operations and workflows let you fix what a report finds
   from the same screen.
@@ -44,18 +49,17 @@ of date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) an
   English, carries your branding, and can email itself once you've approved it. Cyber Essentials and insurance
   questionnaires are answered from the data, control by control. A client's own people can sign in to see
   their reports.
-- **Read-only by construction.** It asks clients' tenants for read permissions only and has no code path that
-  writes to them, which makes it an easy yes for clients and insurers.
-- **Free and open.** No editions, no per-user pricing and no telemetry: the only thing it asks the outside
-  world is GitHub's list of releases, once a day, and an admin can turn that off. The source code is public.
+- **Read-only by construction.** It only reads clients' tenants and has no code path that changes their
+  settings, which makes it an easy yes for clients and insurers.
+- **Free and open.** No editions, no per-user pricing and no telemetry. It checks GitHub's list of
+  releases once a day, which an admin can turn off. The source code is public.
 
 [See an example monthly review (PDF)](../../../examples/monthly-security-licensing-review.pdf) ·
 [Every example report](../../../examples/README.md)
 
 ## Which to choose
 
-Choose AdminDroid if you need the widest report catalogue, a file and mailbox audit trail with alerts as it
-happens, or the ability to change things from your reporting tool.
+Choose AdminDroid if you need the widest report catalogue, a file and mailbox audit trail with alerts, or the ability to change things from your reporting tool.
 
 Choose Office Sentry if your job is monthly reporting to many clients, with history, evidence and a view
 across all of them, from a tool that can only read.

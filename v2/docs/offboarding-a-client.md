@@ -44,7 +44,7 @@ If the client has asked for their data to be erased, these are the places to kno
 
 - **Backups.** Copies made before the delete still hold the client until they're replaced by newer ones (the last 7
   are kept unless you changed that). So do any copies you took off the server. Delete those yourself if it can't wait
-  ([Deleted clients stay in backups](../DEPLOY.md#restore-drill)).
+  ([Deleted clients stay in backups](backups.md#deleted-clients-stay-in-backups)).
 - **The activity log.** It still says who did what and when, including who deleted the client. Details that name the
   client's people are removed, and their deleted accounts show as *deleted client account #N*. The offboarding entry
   lists those accounts' usernames, as the record of what was erased.
