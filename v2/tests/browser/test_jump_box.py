@@ -36,8 +36,8 @@ def signed_in(browser, site):
 
 def test_slash_opens_it_and_two_words_find_a_report_for_a_client(signed_in):
     page = signed_in()
-    expect(page.locator(".sidebar .nav-search")).to_be_hidden()  # the form gave way to the button
-    expect(page.locator(".sidebar .nav-search-btn")).to_be_visible()
+    expect(page.locator(".nav-search:visible")).to_have_count(0)  # the form gave way to the button
+    expect(page.locator(".topbar .bar-end .nav-search-btn")).to_be_visible()
     box = page.locator("#jump")
     expect(box).to_be_hidden()
 
@@ -154,7 +154,7 @@ def test_a_late_close_event_leaves_the_box_opened_again_alone(signed_in):
 
 def test_the_menu_button_opens_it_on_a_laptop_and_a_phone(signed_in):
     laptop = signed_in()
-    laptop.locator(".sidebar .nav-search-btn").click()
+    laptop.locator(".topbar .bar-end .nav-search-btn").click()
     expect(laptop.locator("#jump")).to_be_visible()
     expect(laptop.locator("#jump-q")).to_be_focused()
     laptop.locator("#jump .jump-close").click()

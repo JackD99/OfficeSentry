@@ -12,8 +12,10 @@ from tests.seed import seed_tenant
 STATIC = Path(__file__).resolve().parents[1] / "officesentry" / "web" / "static"
 
 
-def _sidebar(page: str) -> str:
-    return page[page.index('<aside class="sidebar"') : page.index("</aside>")]
+def _menu(page: str) -> str:
+    """The phone's menu, which lists every place."""
+    listed = page[page.index('<nav class="nav" aria-label="Main"') :]
+    return listed[: listed.index("</nav>")]
 
 
 def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(client, db, two_tenants):
@@ -21,7 +23,7 @@ def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(cli
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
     assert '<dialog id="keys"' in page and "/static/keys.js" in page
-    letters = re.findall(r'<a href="[^"]+" data-go="([a-z])"', _sidebar(page))
+    letters = re.findall(r'<a href="[^"]+" data-go="([a-z])"', _menu(page))
     assert len(letters) == len(set(letters)) >= 8  # Home, Clients, Reports, ... and Settings
     assert {"h", "c", "r", "s"} <= set(letters)
     assert "data-keys-go" in page  # keys.js fills "Go to" from the menu itself

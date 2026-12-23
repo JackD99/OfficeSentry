@@ -84,6 +84,7 @@ from . import (
     restore_pages,
     saved_views,
     search,
+    settings_pages,
     share,
     site_pages,
     styleguide,
@@ -420,7 +421,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which of Today and Accounts is this person's home page, for the menu's cue.
+        # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
@@ -454,6 +455,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
+            "look_words": appearance.described(user) if user else "",
+            "open_client": g.get("open_client"),
+            "settings_areas": settings_pages.areas() if a else [],
+            "setting_here": settings_pages.here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
             "worker_down": worker_down,
             "expiring_certificates": certificates,
@@ -587,6 +592,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(settings_pages.bp)
     app.register_blueprint(trouble.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)

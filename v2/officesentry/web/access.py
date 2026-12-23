@@ -40,6 +40,7 @@ or scheme its client's set leaves out (``needs``, ``tenant_or_404``, ``can_open`
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import contextmanager
 from functools import cache, wraps
 from urllib.parse import unquote, urlsplit
 
@@ -283,6 +284,23 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
     return known[asked]
 
 
+@contextmanager
+def as_person(user):
+    """Ask the access checks (``can``, ``can_open``) as somebody else, to say what they would be shown. Nothing
+    this request has already worked out for the person at the screen is there while it's asked, and nothing worked
+    out for ``user`` is left behind, so an answer about one is never given for the other. It opens nothing by
+    itself: the caller has checked that whoever is signed in may see the client asked about."""
+    kept = vars(g._get_current_object())
+    mine = dict(kept)
+    kept.clear()
+    g.db, g.public_demo, g.user = mine["db"], mine.get("public_demo", False), user
+    try:
+        yield
+    finally:
+        kept.clear()
+        kept.update(mine)
+
+
 def roles_required(*names: str):
     """Before capabilities, views named roles. Kept so older code keeps working: see the module docstring."""
     for name in names:
@@ -490,6 +508,8 @@ def tenant_or_404(tenant_id: int):
     if status is not None:
         refused(why)
         abort(status)
+    if (request.view_args or {}).get("tenant_id") == tenant_id:
+        g.open_client = tenant  # the client this page is about: the menu names it
     return tenant
 
 

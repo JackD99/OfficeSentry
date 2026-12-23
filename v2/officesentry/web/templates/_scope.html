@@ -4,6 +4,10 @@
 {% macro scope(who, text='', ico='tenants') -%}
 <p class="scope">{{ icon(ico) }}<span><strong>{{ who }}</strong>{% if text %} {{ text }}{% endif %}</span></p>
 {%- endmacro %}
+{#- The same for a settings page that says it in web/settings_pages.py. Import it "with context". -#}
+{% macro scope_here() -%}
+{% if setting_here %}{{ scope(*setting_here.scope) }}{% endif %}
+{%- endmacro %}
 {#- Who sees the words beside it: 'client' or 'staff' (month_end.VISIBILITY), said in words with an icon. -#}
 {% macro seen_by(kind) -%}
 <span class="seen-by {{ kind }}">{{ icon('eye' if kind == 'client' else 'hide') }} {{ 'Visible to client' if kind == 'client' else 'Staff only' }}</span>
