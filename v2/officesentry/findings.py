@@ -14,7 +14,9 @@ A release that changes what a check finds sets the check's ``revised``. The
 first sync of a client with it opens and closes findings although nothing
 changed at the client, so those are marked (``check_update``), counted apart
 as ``updated`` and left out of ``opened``: an upgrade alerts nobody and no
-page counts them as new or fixed.
+page counts them as new or fixed. A check whose data takes several nights to
+be read again says so (``settled``), and stays in that first look until it has
+been.
 """
 
 from __future__ import annotations
@@ -61,10 +63,12 @@ def by_key(findings) -> dict:
 def sync(conn, tenant, now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
-    results = evaluate(TenantSnapshot(conn, tenant), now)
+    snap = TenantSnapshot(conn, tenant)
+    results = evaluate(snap, now)
     stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
+    unsettled = {r.key for r in RULES if r.revised and r.settled and not r.settled(snap)}
     with transaction(conn, immediate=True):
         if not conn.execute("SELECT 1 FROM findings WHERE tenant_id = ? LIMIT 1", (tenant["id"],)).fetchone():
             # A client's first sync: every check starts as it is today, also one that can't run yet.
@@ -76,7 +80,7 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
             if r.status == "unavailable" and r.absent != "none":
                 continue
             quiet = r.key in revised and judged.get(r.key) != revised[r.key]  # the first look with a changed check
-            if quiet:
+            if quiet and r.key not in unsettled:
                 _judged_with(conn, tenant["id"], r.key, revised[r.key])
             current = by_key(r.findings)
             existing = {

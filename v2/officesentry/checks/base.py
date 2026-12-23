@@ -96,14 +96,26 @@ class Rule:
     # The release that added this check or last changed what it finds ("2.9"). The first time a client is judged
     # with it, what opens and closes isn't news about the client (``findings.sync``).
     revised: str = ""
+    # For a changed check whose data takes several nights to be read again: whether this client's has been. Until
+    # then every judgement counts as the first one, or the later nights would read as news about the client.
+    settled: Callable[[TenantSnapshot], bool] | None = None
 
 
 RULES: list[Rule] = []
 
 
-def rule(key: str, title: str, category: str, recommendation: str, *, needs: tuple[str, ...] = (), revised: str = ""):
+def rule(
+    key: str,
+    title: str,
+    category: str,
+    recommendation: str,
+    *,
+    needs: tuple[str, ...] = (),
+    revised: str = "",
+    settled: Callable[[TenantSnapshot], bool] | None = None,
+):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised))
+        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled))
         return fn
 
     return decorator
