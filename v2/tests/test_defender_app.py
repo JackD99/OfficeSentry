@@ -15,6 +15,7 @@ import responses
 
 from officesentry import clouds, defender_app, permission_batch, recovery, store, tasks, worker
 from officesentry.certs import generate_certificate
+from officesentry.collectors import REGISTRY
 from officesentry.collectors.connection import awaiting
 from officesentry.db import connect, utcnow
 from officesentry.defender_api import DefenderAccessDenied, DefenderError
@@ -241,6 +242,19 @@ def test_part_of_it_approved(db, vault, two_tenants):
     assert confirm(db, vault, alpha, roles=["Machine.Read.All", "Something.Else"])[0].ok
     assert state(db, alpha) == "partly"
     assert awaiting(ctx(db, alpha), *LABELS) == list(LABELS[1:])
+
+
+def test_a_new_approval_starts_a_collection_once(db, vault, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    monkeypatch.setitem(REGISTRY, defender_app.COLLECTOR, object)
+    make_app(db, vault)
+    defender_app.mark_sent(db, store.get_tenant(db, alpha), "admin")
+    assert confirm(db, vault, alpha, roles=ALL)[0].ok
+    queued = "SELECT id FROM runs WHERE tenant_id = ? AND collector = ?"
+    assert len(db.execute(queued, (alpha, defender_app.COLLECTOR)).fetchall()) == 1
+    db.execute("UPDATE runs SET status = 'succeeded'")
+    assert confirm(db, vault, alpha, roles=ALL)[0].ok  # the weekly look finds nothing new
+    assert len(db.execute(queued, (alpha, defender_app.COLLECTOR)).fetchall()) == 1
 
 
 def test_when_its_checked(db, vault, two_tenants):

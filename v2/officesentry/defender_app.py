@@ -338,7 +338,8 @@ def confirm(conn, vault, tenant) -> Outcome:
         new = set(roles) - {PERMISSIONS[p] for p in granted(before)}
         if new:
             audit(conn, ACTOR, "defender_app_approved", tenant["id"], ", ".join(roles))
-            _collect(conn, tenant)
+    if new:
+        _collect(conn, tenant)
     return Outcome(True, "The client approved the Defender app.")
 
 
