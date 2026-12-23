@@ -235,7 +235,7 @@ def patient(seconds: float = BACKGROUND_PATIENCE):
 def send(conn, vault, email: Email) -> str:
     """Send ``email`` with the configured transport. Returns the transport used."""
     if not email.urgent and gate.quiet(conn):
-        raise MailError("Office Sentry is locked down, so only security alerts are sent")
+        raise MailError(gate.why_quiet(conn))
     s = mail_settings(conn)
     if not s.get("msp_name"):  # the sender's name falls back to the company name on the Branding page
         row = conn.execute("SELECT value FROM settings WHERE key = 'brand_name'").fetchone()

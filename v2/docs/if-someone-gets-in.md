@@ -43,10 +43,15 @@ webhook, within a minute or two when:
 - data is set to be kept for less time;
 - someone is refused many pages in an hour;
 - someone downloads far more than they usually do;
-- Office Sentry is locked down, or that is lifted.
+- Office Sentry is locked down, or that is lifted;
+- cloud backups are turned on or off, or where they go or their recovery key is
+  changed. For a day nothing goes to the new place, and the email has a **Stop
+  cloud backups** button that works without signing in
+  ([Cloud copies](../DEPLOY.md#cloud-copies));
+- a backup is restored from *Settings → Backups*.
 
-Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown is
-always sent. They need *Email delivery* or a webhook to be set up, and the
+Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
+change to cloud backups and a restore are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
 
 ## An account may be compromised
@@ -69,6 +74,13 @@ worker to be running.
 You can't shut your own account out. Change your password and choose *Sign out
 everywhere else* on your Account page. Either one also ends any copy of your
 browser's sign-in cookie.
+
+If the account changed more than you can put right by hand, an Administrator
+can restore a copy from before it happened: *Settings → Backups → Restore*,
+then **Someone broke in**. That also resets every password, two-step sign-in,
+API token and auditor link, and keeps the activity log as it is today. It works
+during a lockdown, which stays on until you end it
+([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
 
 ## A client, or your app in it, may be compromised
 
@@ -148,7 +160,8 @@ with your recovery sheet.
    evidence. Don't delete it yet.
 3. **Replace the key to your backup storage.**
 4. **Build a new server** and restore a backup from *before* the break-in, from
-   your off-site copy rather than from the old server
+   your off-site copy rather than from the old server. Restoring on the old
+   server, from *Settings → Backups* or otherwise, doesn't make it safe again
    ([Moving to a new server](../DEPLOY.md#moving-to-a-new-server)).
 5. **Make new keys and certificates there.** `rotate-keys --new`
    ([Rotating keys](../DEPLOY.md#rotating-keys)), then a new certificate for

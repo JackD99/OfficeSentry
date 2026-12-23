@@ -665,6 +665,7 @@ FOR_ALL_CLIENTS = {
     ("autotask.py", "test_ticket"),
     ("autotask.py", "retry_due"),  # tickets already decided on: only the connection is read
     ("autotask.py", "retry_one"),
+    ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),

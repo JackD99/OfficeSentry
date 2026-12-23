@@ -34,9 +34,10 @@ def reset_every_sign_in(conn, actor: str, way_in: int | None = None) -> dict[str
             done["tokens"] += tokens.revoke_all(conn, user["id"], actor, "every sign-in reset")
         done["links"] = revoke_every(conn, actor)
         done["passwords"] = conn.execute(
-            "UPDATE users SET password_hash = ?, must_change_password = id IS ? WHERE password_hash != ?",
-            (NO_PASSWORD, way_in, NO_PASSWORD),
+            "UPDATE users SET password_hash = ? WHERE password_hash != ?", (NO_PASSWORD, NO_PASSWORD)
         ).rowcount
+        # Only ``way_in`` may choose a password without one, and an earlier reset's may not any more.
+        conn.execute("UPDATE users SET must_change_password = id IS ?", (way_in,))
         conn.execute(
             "UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_enabled_at = NULL,"
             " totp_last_step = NULL, session_version = session_version + 1"

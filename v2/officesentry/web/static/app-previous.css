@@ -2350,6 +2350,25 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .overrides tr:target > td { background: var(--accent-soft); }
 
 /* Settings > Backups */
-.backup-copies + .footnote.pad { max-width: none; }
+.backup-copies + .footnote.pad, .more-copies + .footnote.pad { max-width: none; }
+@media (min-width: 641px) {
+  .backup-copies td:first-child { min-width: 11em; }
+  .backup-copies td.row-action { min-width: 0; text-align: right; }
+}
+@media (max-width: 1500px) { .grid-main.backups-grid { grid-template-columns: 1fr; } } /* the copies need the width, beside the menu */
 .backup-schedule { margin-top: var(--space-3); }
+.more-copies > summary { padding: var(--space-3) var(--space-5); }
+.recovery-key { text-align: left; letter-spacing: 0; white-space: pre-wrap; }
+.card > .kv + :is(p, .form-actions) { margin-top: var(--space-3); }
+[data-recovery] [hidden] { display: none; }
+[data-recovery] output, [data-recovery-test] output { font-weight: 600; color: var(--text); }
 @media (max-width: 640px) { .backup-copies td[data-label=Version], .backup-copies td[data-label=Clients] { display: none; } }
+
+/* Restoring a backup: its button in the lists, and the page that asks. */
+.row-action { text-align: right; white-space: nowrap; }
+.restore-form fieldset { border: 0; margin: 0 0 var(--space-5); padding: 0; min-width: 0; }
+.restore-form legend { padding: 0; }
+.restore-form .steps { margin-bottom: var(--space-5); }
+.wizard ul.plain { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.auth-card .restore-steps { padding: 0; }
+@media (max-width: 640px) { .row-action { text-align: left; } }

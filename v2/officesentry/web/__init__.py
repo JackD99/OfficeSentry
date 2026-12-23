@@ -6,6 +6,7 @@ import logging
 import secrets
 import sqlite3
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from flask import Flask, g, has_request_context, render_template, request
 from flask.sessions import SecureCookieSessionInterface
@@ -76,6 +77,7 @@ from . import (
     public_demo,
     reporting,
     reports,
+    restore_pages,
     saved_views,
     search,
     share,
@@ -153,6 +155,12 @@ class _DesignCache(dict):
 
     def __contains__(self, key):
         return self._key(key) in self._inner
+
+
+def _all_rows_href() -> str:
+    """This page with every row of its long tables, not only the first (_report_table.html)."""
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k != "rows"]
+    return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
 def _use_previous_templates(app: Flask) -> None:
@@ -365,6 +373,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     # National clouds (clouds.py): the choices for tenant and app connection forms, and a label for any key;
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
+        all_rows_href=_all_rows_href,
         cloud_choices=clouds.CHOICES,
         cloud_label=lambda key: clouds.get(key).label,
         cloud_of=clouds.of,
@@ -420,6 +429,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "current_user": user,
             "current_role": a.role if a else None,
             "locked_down": bool(g.get("closed")),
+            "after_restore": bool(a and a.is_staff and gate.paused()),
             # Light or dark and the colour theme this person chose (Account, Appearance): base.html's <html>.
             "look": appearance.look(user),
             "csp_nonce": g.get("csp_nonce", ""),
@@ -591,6 +601,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)
+    app.register_blueprint(restore_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)

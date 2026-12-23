@@ -27,17 +27,22 @@ FOLDER = "closed"
 LOCKDOWN = "lockdown"  # {"at", "by", "only": account ID or None, "collect": bool}
 RESTORE = "restore"  # {"at", "by"}: nobody gets in until whatever put it there takes it away
 REASONS = (LOCKDOWN, RESTORE)
+# Not closed, but nothing goes out: after a restore, until an Administrator has looked things over (restoring.py).
+# {"at", "by", "restore": its id}. People get in, and clients are collected.
+HOLD = "hold"
+HELD_TASKS = ("approve", "send_schedule")
+HELD_JOBS = ("email_delivery", "autotask_retries")
 # Background work that goes on during a lockdown: it sends nothing to anyone outside, and a copy of the database
 # from now is evidence. With any other reason, none does.
 # Checking a sign-in is how an Administrator puts a replacement certificate to work. It reads only the organisation's
 # name. One for a client that succeeds records the consent and queues a first collection, which runs only while
 # the lockdown still collects.
-OPEN_TASKS = ("backup", "erase", "signin_check")
+OPEN_TASKS = ("backup", "erase", "signin_check", "restore_look")
 OPEN_JOBS = ("portal_alerts", "system_alerts", "nightly_backup", "state_history", "pack_snapshots")
 
 
 def _path(data_dir: Path, reason: str) -> Path:
-    if reason not in REASONS:
+    if reason not in (*REASONS, HOLD):
         raise ValueError(f"unknown reason {reason!r}")
     return Path(data_dir) / FOLDER / f"{reason}.json"
 
@@ -82,6 +87,19 @@ def lift(data_dir: Path, reason: str) -> bool:
     return True
 
 
+def hold(data_dir: Path, by: str, restore: str) -> None:
+    """Keep emails, alerts and tickets back, and delete nothing for being old, until ``let_go``."""
+    close(data_dir, HOLD, by, restore=restore)
+
+
+def let_go(data_dir: Path) -> bool:
+    return lift(data_dir, HOLD)
+
+
+def holding(data_dir: Path) -> bool:
+    return _path(data_dir, HOLD).exists()
+
+
 def _folder_of(conn: sqlite3.Connection) -> Path | None:
     """The data folder of the database ``conn`` is open on."""
     file = conn.execute("PRAGMA database_list").fetchone()[2]
@@ -91,7 +109,14 @@ def _folder_of(conn: sqlite3.Connection) -> Path | None:
 def quiet(conn: sqlite3.Connection) -> bool:
     """Whether nothing may be sent but security and system alerts."""
     folder = _folder_of(conn)
-    return folder is not None and bool(closed(folder))
+    return folder is not None and (bool(closed(folder)) or holding(folder))
+
+
+def why_quiet(conn: sqlite3.Connection) -> str:
+    """For whoever pressed Send while it's ``quiet``."""
+    if closed(_folder_of(conn)):
+        return "Office Sentry is locked down, so only security alerts are sent"
+    return "Emails are paused after a restore, until an Administrator finishes the list under Settings, Backups"
 
 
 def collecting(data_dir: Path) -> bool:
@@ -102,14 +127,24 @@ def collecting(data_dir: Path) -> bool:
 
 def open_tasks(data_dir: Path) -> tuple[str, ...] | None:
     """The kinds of background task that may run now; None for every kind."""
-    found = closed(data_dir)
-    return None if not found else OPEN_TASKS if set(found) == {LOCKDOWN} else ()
+    if found := closed(data_dir):
+        return OPEN_TASKS if set(found) == {LOCKDOWN} else ()
+    if not holding(data_dir):
+        return None
+    from .tasks import HANDLERS  # it needs this module
+
+    return tuple(kind for kind in HANDLERS if kind not in HELD_TASKS)
 
 
 def open_jobs(data_dir: Path) -> tuple[str, ...] | None:
     """The periodic jobs that may run now; None for every one."""
-    found = closed(data_dir)
-    return None if not found else OPEN_JOBS if set(found) == {LOCKDOWN} else ()
+    if found := closed(data_dir):
+        return OPEN_JOBS if set(found) == {LOCKDOWN} else ()
+    if not holding(data_dir):
+        return None
+    from .schedule import PERIODIC
+
+    return tuple(name for name in PERIODIC if name not in HELD_JOBS)
 
 
 def may_enter(conn: sqlite3.Connection, found: dict[str, dict], user) -> bool:

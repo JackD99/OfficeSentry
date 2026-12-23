@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 
 from officesentry import delivery, lifecycle, store, upcoming
 from officesentry.db import utcnow
+from officesentry.reports import precomputed
 from tests import graphdata as gd
 from tests import groupdata as grp
 from tests import licencedata as ld
@@ -271,10 +272,34 @@ def test_odd_data_and_a_failing_part(db, tenant, monkeypatch):
         raise ValueError("bad data")
 
     monkeypatch.setattr(upcoming, "_mailboxes", boom)
+    db.execute("DELETE FROM summary_cache WHERE kind = ?", (upcoming.KIND,))
     up = upcoming.collect(db, [tenant])
     assert [part for _, part in up.without] == ["Mailbox quotas"]  # left out for this tenant, the rest still there
     assert any(i.type == "Trial" for i in up.items)
     assert "Mailbox quotas couldn't be read" in upcoming.report(up).notes[0]
+    # What's kept for the pages is only ever a whole client: with a part missing, the next page tries again.
+    assert not db.execute("SELECT 1 FROM summary_cache WHERE kind = ?", (upcoming.KIND,)).fetchone()
+
+
+def test_the_pages_read_what_the_worker_stored(db, tenant, monkeypatch):
+    live = upcoming.collect(db, [tenant], datetime.now(UTC)).items
+    assert {i.type for i in live} >= {"Trial", "App secret"}
+    precomputed.refresh(db, tenant)
+    with monkeypatch.context() as mp:
+        mp.setattr(upcoming, "COLLECTED", [("Never built", None)])
+        assert upcoming.collect(db, [tenant]).items == live
+        renamed = {**dict(tenant), "name": "Renamed Ltd"}
+        assert {i.tenant_name for i in upcoming.collect(db, [renamed]).items} == {"Renamed Ltd"}
+    # Accepting a risk shows at once, and a new collection is read again.
+    db.execute(
+        "UPDATE findings SET accepted_at = ?, accepted_by = 'jack', accepted_until = ? WHERE id = (SELECT MIN(id)"
+        " FROM findings WHERE tenant_id = ? AND resolved_at IS NULL)",
+        (utcnow(), _in(20), tenant["id"]),
+    )
+    assert any(i.type == "Accepted risk" for i in upcoming.collect(db, [tenant]).items)
+    db.execute("UPDATE runs SET finished_at = ? WHERE collector = 'tenant_profile'", (_in(0.001),))
+    db.execute("DELETE FROM objects WHERE kind = 'company_subscription'")
+    assert not any(i.type == "Trial" for i in upcoming.collect(db, [tenant]).items)
 
 
 # -- The page -------------------------------------------------------------------------------------

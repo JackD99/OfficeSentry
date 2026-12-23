@@ -101,6 +101,9 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
 | Backup signatures | A `.sig` file beside each backup | Signed (Ed25519) by the background worker with a key the portal doesn't have. Each covers the backup's name, when it was made and its SHA-256. | <!-- since 2.9.0 -->
 | Off-site backups (optional) | S3-compatible storage you choose | Encrypted by restic with your password before they leave the server. |
+| Cloud copies of backups (optional) | S3-compatible storage you choose | Encrypted with age before they leave the server, to your recovery key and the worker's own. Signed by the worker. Locked for 30 days if the bucket has Object Lock. `secrets.json` goes with each, encrypted to your recovery key alone. | <!-- since 2.9.0 -->
+| The recovery key for cloud copies | Only where you save it | Made in your browser. Only its public half is sent to Office Sentry, so nobody can recover it for you. | <!-- since 2.9.0 -->
+| The cloud storage's secret key | In the database | Encrypted to the worker's own key, for that address and bucket only. The portal can't read it back. | <!-- since 2.9.0 -->
 
 [v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
 keys.
@@ -282,6 +285,13 @@ step 3. If you don't see the button, delete the certificate from the app
 registration instead: collection stops for every client until a new one is in
 place, but nobody can sign in with the old one.
 
+<!-- since 2.9.0 -->
+**If the recovery key for cloud copies leaks**, make a new one (*Settings → Backups*) and say that someone else may have
+the old one. Change the storage key at your provider too: the copies already there still open with the old recovery key,
+and locked ones can't be deleted early. If someone may have read the bucket as well, treat the database and
+`secrets.json` as leaked, and follow the steps above.
+<!-- /since -->
+
 ## Deployment
 
 - Run it with Docker (`v2/docker-compose.yml`) behind a TLS-terminating
@@ -324,6 +334,16 @@ place, but nobody can sign in with the old one.
   restored unless you insist. A signature says who made a copy and when, not that the data in it was good: after
   a break-in, restore a copy from before it. Someone who controls the portal can still delete backups on the
   server, so keep a copy off it.
+<!-- /since -->
+<!-- since 2.9.0 -->
+- A cloud copy and your recovery key together open everything except the certificates that sign in to your clients, which
+  need the worker's own `tenant-keys.json`. So keep the recovery key and `tenant-keys.json` away from the storage account's
+  password, and never keep all three in one place.
+- Nothing is sent for a day after cloud storage or a recovery key is set or changed, and every Administrator is told. If it
+  wasn't one of you, turn cloud backups off, then lock the portal down and find out who was signed in.
+- When cloud backup storage or its recovery key is changed, the alert to every Administrator has a button that stops
+  cloud backups without signing in, for one day. It can do nothing else. Anyone who can read that alert can press it,
+  so send security alerts only to places your Administrators read.
 <!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.

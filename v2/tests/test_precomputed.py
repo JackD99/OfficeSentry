@@ -5,18 +5,37 @@ never show anyone a tenant they can't open."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import findings, lifecycle, month_end, projects, search_index, store, tasks, tenant_groups, worker
+from officesentry import (
+    client_settings,
+    findings,
+    laptops,
+    lifecycle,
+    month_end,
+    projects,
+    retention,
+    search_index,
+    store,
+    tasks,
+    tenant_groups,
+    upcoming,
+    worker,
+)
 from officesentry.reports import data_reports, month_changes, precomputed, rollups
 from officesentry.reports.identity_reports import Money
+from officesentry.snapshot import TenantSnapshot
+from tests import deadlinesdata as dld
+from tests import devicedata as dd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collection_performance import _plan
 from tests.test_collectors import USERS
+from tests.test_laptops import pc
 from tests.test_rollups import _backdate
 
 NEWCOMER = {
@@ -188,6 +207,80 @@ def test_a_row_built_yesterday_isnt_used_today(db, history):
     assert _change_count(db, alpha) != 4242
 
 
+def test_apple_dates_follow_the_next_collection(db, two_tenants):
+    """A renewed certificate leaves Coming up with the next collection, and a client whose Apple dates couldn't
+    be read is still named when its row comes from the store."""
+
+    def apple():
+        up = upcoming.collect(db, _tenants(db))
+        return [i.title for i in up.items if i.type == upcoming.APPLE], [t["id"] for t, _ in up.without]
+
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, deadlines_kw={"push": dld.push(20), "apps": [], "enrolment": []})
+    failed = {dld.ENROLMENT_URL: (500, {"error": {"code": "InternalServerError", "message": "x"}})}
+    seed_tenant(db, bravo, deadlines_kw={"push": {}, "apps": [], "status": failed})
+    precomputed.warm(db, _tenants(db))
+    assert {t: row["apple"] for t, row in _stored(db, "upcoming").items()} == {
+        alpha: ["read"],
+        bravo: ["failed", "read"],
+    }
+    assert apple() == (["Apple push certificate"], [bravo])
+    seed_tenant(db, alpha, deadlines_kw={"push": dld.push(300), "apps": [], "enrolment": []})
+    assert apple() == ([], [bravo])
+
+
+def test_a_new_laptop_price_or_age_is_used_at_once(db, two_tenants, monkeypatch):
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [pc("md1", "TWO-YEARS", enrolled=700)])
+    seed_tenant(db, two_tenants[0])
+
+    def figures():
+        return _rollup_rows(rollups.data_rollup(db, _tenants(db), "laptop-replacement"))
+
+    before = figures()
+    for key, value in ((laptops.PRICE_KEY, "850"), (laptops.YEARS_KEY, "2")):
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
+        after = figures()
+        assert after != before, key
+        before = after
+
+
+def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
+    alpha, bravo = history
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers')")}
+    assert kinds >= {"changes:30", "changes-detail:30", "projects", "upcoming", "rollup:licences"}
+    db.execute("UPDATE tenants SET price_margin = 40 WHERE id = ?", (alpha,))
+    for kind in kinds:
+        rows = precomputed.Rows(db, kind, _tenants(db), datetime.now(UTC))
+        days = int(kind.rpartition(":")[2]) if kind.startswith("changes") else None
+        since = datetime.now(UTC) - timedelta(days=days) if days else None
+        current = {t["id"]: rows.get(t, rows.fingerprint(t, since)) is not None for t in _tenants(db)}
+        assert current == {alpha: False, bravo: True}, kind
+
+
+def test_one_clients_shorter_history_rebuilds_what_was_worked_out_from_it(cfg, db, history):
+    """Its own retention periods (client_settings) remove the data its What changed compares with."""
+    alpha, _ = history
+    db.execute("UPDATE state_runs SET finished_at = (SELECT finished_at FROM runs WHERE id = run_id)")  # _backdate
+
+    def shorten(**periods):
+        for key, value in periods.items():
+            client_settings.save(db, alpha, f"retention.{key}", retention.stored_value(key, value), "admin")
+        db.execute("DELETE FROM tasks")
+        worker._daily(db, cfg)
+        queued = db.execute("SELECT payload FROM tasks WHERE kind = 'precompute' AND tenant_id = ?", (alpha,))
+        assert json.loads(queued.fetchone()["payload"])["rebuild"], periods
+        precomputed.refresh(db, store.get_tenant(db, alpha), rebuild=True)
+        return next(s for s in month_changes.across(db, _tenants(db), 30) if s.tenant["id"] == alpha)
+
+    before = _change_count(db, alpha)
+    after = shorten(keep_daily=1, keep_monthly=0)  # the recorded states still say how it was
+    assert after.has_baseline and after.changes == before > 0
+    after = shorten(state_months=1)
+    assert not after.has_baseline and after.areas == ["Admin activity"]  # which compares with nothing
+
+
 def test_the_start_of_the_period_is_part_of_the_row(db, two_tenants):
     """A collection moving out past the start of the period changes what the period starts from,
     though the tenant's latest run is the same."""
@@ -240,6 +333,10 @@ def test_the_daily_pass_queues_every_tenant_and_rebuilds_after_pruning(cfg, db, 
     worker._daily(db, cfg)
     rows = db.execute("SELECT tenant_id, payload FROM tasks WHERE kind = 'precompute'").fetchall()
     assert {r["tenant_id"] for r in rows} == {alpha, bravo}
+    # The home pages are ready before those tasks start.
+    for kind in ("checks", "evidence", "review", "projects", "grade", "upcoming", "search"):
+        assert set(_stored(db, kind)) == {alpha, bravo}, kind
+    assert not _stored(db, "changes:30")
     assert all(not json.loads(r["payload"]).get("rebuild") for r in rows)
     monkeypatch.setattr(worker, "prune", lambda conn, cfg: 3)
     worker._daily(db, cfg)  # the queued tasks are reused, now rebuilding
@@ -459,6 +556,130 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     kinds = {r["kind"] for r in db.execute("SELECT kind FROM summary_cache WHERE tenant_id = ?", (alpha,))}
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
+    expected |= {"upcoming"}
+    expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0
     assert alpha in search_index.current(db, _tenants(db))
+
+
+# -- Speed with a long history -------------------------------------------------------------------
+
+
+def test_an_older_snapshot_goes_back_to_the_last_run_it_can_read(db, two_tenants):
+    """The latest run by the date when it can be read, else that collector's last one that can."""
+    alpha, bravo = two_tenants
+
+    def run(tenant, collector, day, objects, *, status="succeeded", held=False):
+        when = f"2026-09-{day:02}T02:00:00Z"
+        rid = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at, object_count)"
+            " VALUES (?, ?, ?, 'schedule', ?, ?, ?)",
+            (tenant, collector, status, when, when, objects),
+        ).lastrowid
+        if held:  # in the daily history, though retention removed its snapshot
+            db.execute("INSERT INTO state_runs VALUES (?, ?, ?, ?, ?)", (rid, tenant, collector, when, objects))
+        return rid
+
+    kept = run(alpha, "users", 1, 5, held=True)
+    run(alpha, "users", 2, 5)  # its objects are gone and the history never had them
+    run(alpha, "users", 3, 0, status="failed")
+    empty = run(alpha, "groups", 2, 0, status="partial")  # it stored nothing, so nothing is missing
+    run(alpha, "devices", 2, 9)  # nothing of this collector can be read
+    run(alpha, "groups", 9, 0)  # after the date
+    run(bravo, "users", 2, 0)
+    tenant = store.get_tenant(db, alpha)
+    runs = TenantSnapshot(db, tenant, as_of=datetime(2026, 9, 5, tzinfo=UTC)).runs
+    assert {k: r["id"] for k, r in runs.items()} == {"users": kept, "groups": empty}
+    assert TenantSnapshot(db, tenant).runs["devices"]["object_count"] == 9  # the latest data needs no such look
+
+
+def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, db, history, monkeypatch):
+    """After an upgrade no row is current: the page says so rather than build every client's while you wait."""
+    from officesentry.web import across
+
+    alpha, bravo = history
+    make_user(db, "admin")
+    login(client, "admin")
+    db.execute("DELETE FROM summary_cache")
+    db.execute("DELETE FROM tasks")
+    live = month_changes.across(db, _tenants(db), 30, now=datetime.now(UTC))
+    monkeypatch.setattr(across, "CHANGES_WAIT", 0)
+    page = client.get("/changes").get_data(as_text=True)
+    assert "2 clients still being worked out." in page and page.count("Not ready yet") == 2
+    csv = client.get("/changes.csv").get_data(as_text=True)
+    assert csv.count(month_changes.PENDING) == 2
+    assert "changes:30" not in {r["kind"] for r in db.execute("SELECT kind FROM summary_cache")}
+    # Findings and scores are read live, so they're right already.
+    late = month_changes.across(db, _tenants(db), 30, wait=0)
+    assert [(s.new_findings, s.fixed, s.has_baseline) for s in late] == [
+        (s.new_findings, s.fixed, s.has_baseline) for s in live
+    ]
+    queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute' ORDER BY tenant_id").fetchall()
+    assert [r["tenant_id"] for r in queued] == [alpha, bravo]  # once each, however often the page is opened
+
+    # With time to spare a page builds what's missing itself, but never a very large client's.
+    db.execute("UPDATE runs SET object_count = 5000 WHERE tenant_id = ? AND collector = 'users'", (alpha,))
+    waited = month_changes.across(db, _tenants(db), 30, wait=60)
+    assert {s.tenant["id"] for s in waited if s.pending} == {alpha}
+
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    page = client.get("/changes").get_data(as_text=True)
+    assert "still being worked out" not in page and "Not ready yet" not in page
+    assert _summaries(month_changes.across(db, _tenants(db), 30, wait=0)) == _summaries(live)
+
+
+def _shown(tc) -> tuple:
+    """What the page, PDF and spreadsheet show of a change report."""
+    rows = [
+        (r.key, r.title, r.note, [(s.title, s.columns[0], [(c.kind, c.subject, c.detail) for c in s.changes])])
+        for r in tc.reports
+        for s in r.sections or [month_changes.SectionChanges("", [""])]
+    ]
+    return rows, tc.key_changes, tc.figures, [dict(f) for f in tc.new_findings], tc.notes, tc.baseline, tc.total
+
+
+@pytest.mark.parametrize("days", month_changes.PERIODS)
+def test_a_clients_change_page_reads_the_changes_the_worker_stored(db, history, days, monkeypatch):
+    tenant = store.get_tenant(db, history[0])
+    live = month_changes.build(db, tenant, days)
+    precomputed.refresh(db, tenant)
+    compared = []
+    monkeypatch.setattr(month_changes, "compare_report", lambda *a: compared.append(a))
+    stored = month_changes.report_for(db, tenant, days)
+    assert not compared and _shown(stored) == _shown(live)
+    if days < 40:
+        assert stored.report_changes
+    assert month_changes.to_tables(stored)[4].rows == month_changes.to_tables(live)[4].rows
+
+
+def test_a_clients_change_page_follows_new_data(db, history):
+    alpha, _ = history
+    tenant = store.get_tenant(db, alpha)
+    before = month_changes.report_for(db, tenant, 30)  # built and stored
+    seed_tenant(db, alpha)
+    after = month_changes.report_for(db, store.get_tenant(db, alpha), 30)
+    live = month_changes.build(db, store.get_tenant(db, alpha), 30)
+    assert _shown(after) == _shown(live) and after.report_changes != before.report_changes
+
+
+def test_the_daily_pass_is_done_even_if_the_database_is_busy_at_the_end(db, cfg, monkeypatch):
+    """The statistics are only a help to the next queries: failing to update them mustn't undo the rest."""
+
+    class Busy:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+        def execute(self, sql, *args):
+            if sql == "PRAGMA optimize":
+                raise sqlite3.OperationalError("database is locked")
+            return self.conn.execute(sql, *args)
+
+    monkeypatch.setattr(
+        worker.retention, "apply", lambda conn, cfg: {"snapshots": 1, "signin_days": 1, "state_months": 1}
+    )
+    assert worker.prune(Busy(db), cfg) == 3

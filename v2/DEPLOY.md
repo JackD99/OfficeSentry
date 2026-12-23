@@ -54,34 +54,37 @@ docker compose start worker
 
 Measured on the same installs, on 4 cores with nothing else running. "Normal" is what people get on
 an ordinary day, after the worker's nightly work; "first" is a page nobody has opened since an
-upgrade or a restore, when the portal builds what the worker hasn't yet.
+upgrade or a restore, when the portal builds what the worker hasn't yet. The 100-client figures are for
+someone who looks after 100 of the 250 clients.
 
 | Page | 25 clients, normal | 25, first | 100 clients, normal | 100, first | 250 clients, normal |
 |---|---|---|---|---|---|
-| Dashboard | 0.2 s | 1.4 s | 0.7 s | 7 s | 1.9 s |
-| Today | 0.3 s | 0.3 s | 0.9 s | 0.8 s | 2.2 s |
-| Accounts | 0.1 s | 2.5 s | 0.5 s | 11 s | 2.2 s |
-| Clients: checks | 0.05 s | 0.6 s | 0.2 s | 4 s | 0.5 s |
-| Clients: insurance evidence | 0.05 s | 1.4 s | 0.2 s | 7 s | 0.4 s |
-| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.3 s | 0.3 s |
-| Clients: every row of a report | 0.3 s | 0.3 s | 1.2 s | 1.5 s | 5 s |
-| What changed, every client | 0.5 s | 11 s | 4 s | 90 s | 10 s |
-| Projects | 0.05 s | 0.05 s | 0.1 s | 0.2 s | 0.3 s |
-| Coming up | 0.2 s | 0.2 s | 0.8 s | 0.8 s | 2.3 s |
-| Month-end queue | 0.1 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s |
-| Search for a name or an IP address | 0.1 to 0.2 s | 0.2 s | 0.9 s | 1 s | 0.6 s |
+| Dashboard | 0.2 s | 1.6 s | 0.6 s | 9 s | 2 s |
+| Today | 0.3 s | 0.5 s | 0.7 s | 1.5 s | 1.8 s |
+| Accounts | 0.1 s | 4 s | 0.5 s | 24 s | 1.6 s |
+| Clients: checks | 0.05 s | 0.7 s | 0.2 s | 6 s | 0.5 s |
+| Clients: insurance evidence | 0.05 s | 1.5 s | 0.2 s | 11 s | 0.3 s |
+| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.9 s | 0.3 s |
+| Clients: every row of a report | 0.3 s | 0.4 s | 1.7 s | 1.8 s | 7 s |
+| What changed, every client | 0.5 s | 4 s | 0.6 s | 4 s | 1.8 s |
+| Projects | 0.05 s | 0.8 s | 0.1 s | 6 s | 0.3 s |
+| Coming up | 0.2 s | 0.3 s | 0.6 s | 1.4 s | 1.1 s |
+| Month-end queue | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
+| Search for a name or an IP address | 0.1 s | 0.3 s | 0.3 s | 1.4 s | 0.7 s |
 
-After an upgrade at 250 clients, give the worker about 20 minutes before opening What changed: until
-it has rebuilt every client, the page can take more than 5 minutes.
+After an upgrade at 250 clients, the worker has the home pages ready in about 3 minutes; before that,
+Accounts can take a minute and a half. What changed takes the worker 15 to 20 minutes to finish. Until
+then the page opens in about 7 seconds (up to 30 on a server that has just restarted), shows new and
+fixed findings and scores for everyone, and says which clients' changes are still being worked out.
 
 A client's own pages depend on that client's size, not on how many clients there are:
 
 | One client | About 100 accounts | 2,000 accounts | 6,000 accounts |
 |---|---|---|---|
 | Overview | 0.1 s | 0.7 s | 2.7 s |
-| Findings | 0.1 s | 1.6 s | 5 s |
-| What changed | 0.8 s | 8 s | 27 s |
-| What changed PDF | 5 s | 33 s | 54 s |
+| Findings | 0.1 s | 0.4 s | 1.1 s |
+| What changed | 0.1 s | 0.5 s | 1.5 s |
+| What changed PDF | 5 s | 23 s | 26 s |
 | Findings PDF | 6 s | 6 s | 9 s |
 | Monthly review PDF | 2.4 s | 6 s | 6 s |
 
@@ -90,7 +93,7 @@ and say how many there are. The spreadsheet has every row.
 
 | Worker job, at 250 clients | Time |
 |---|---|
-| Rebuild of every precomputed row (after each night's collection, and once a day) | 18 minutes in all: 1 to 2 s for most clients, 65 s for one with 6,000 accounts |
+| Rebuild of every precomputed row (after each night's collection, and once a day) | 15 to 20 minutes in all: 1 to 2 s for most clients, about 50 s for one with 6,000 accounts |
 | Retention pass | 8 s |
 | Compressed backup | 6 minutes |
 
@@ -555,6 +558,88 @@ someone who could change the live database could change what the next copy
 holds. After a break-in, pick a copy from before it.
 <!-- /since -->
 
+<!-- since 2.9.0 -->
+### Cloud copies
+
+Office Sentry can send every backup to cloud storage of your own as well, set up
+entirely in the portal: *Settings → Backups → Connect cloud storage*
+(Administrators only). It works with Backblaze B2, Wasabi, Amazon S3, Hetzner
+Object Storage and other S3-compatible storage. Use a different company from the
+one that runs your server, so one account problem can't take both.
+
+Someone who takes over a server usually goes for its backups next. So:
+
+- **Copies are locked.** Make the bucket with *Object Lock* on, and the storage
+  itself refuses to delete or change a copy for 30 days, whoever asks. Most
+  providers can only turn it on when the bucket is made. Without it copies still
+  go up, and the page says they aren't locked.
+- **Copies are encrypted before they leave the server**, with
+  [age](https://age-encryption.org). The storage provider can't read them.
+- **You hold the recovery key.** Your browser makes it when you connect, and only
+  its public half reaches the server. *Copy* takes the key and everything else
+  you'd need on a new server as one note. Save that in your password manager.
+  Nobody can recover it for you.
+
+The page has the steps for each provider. The storage key needs to list, read,
+write and delete files in that one bucket, with their versions, and to read and
+set how long they're locked. When you connect, the worker stores a small locked
+file, reads it back and tries to delete it, so you see at once whether it works.
+From a day later each backup goes up when it's made, and once a week the worker
+downloads the newest cloud copy, opens it and checks the database in it. The team
+gets a system alert when any of that fails.
+
+Someone who has the storage key can't delete or change a locked copy, but can
+store files of their own beside yours. Each night the worker looks for files in
+its folder that say they're backups and that it didn't store. When it finds any,
+the team gets a system alert: make a new key at your provider, delete the old
+one there and enter the new one under *Change*. The alert ends with the next
+backup after that.
+
+**Nothing else goes there for the first day** after storage is connected or
+changed. Someone signed in as an Administrator could otherwise have every client's
+data sent to storage of theirs within a minute. The page says when the first copy
+goes, backups go on being made on the server meanwhile, and every Administrator is
+emailed straight away, whatever alerts are switched on. If it wasn't one of you,
+press **Stop cloud backups** at the top of *Settings → Backups* or in that email,
+then find out who was signed in. The button in the email works without signing in,
+for that one change and until copies go, and does nothing else. Anyone who can read
+the alert can press it, so send security alerts only to places your Administrators
+read; turning cloud backups on again needs the storage key. To send the first copy
+without waiting, run this on the server. It shows where copies would go, and asks:
+
+```bash
+docker compose exec worker python -m officesentry cloud-send-now
+```
+
+**What's in a copy:** the database, the activity history and `secrets.json`,
+encrypted so that only your recovery key opens it. Without that file a new server
+couldn't read the stored passwords and certificates. The worker's own
+`tenant-keys.json` is never in any copy: keep that apart, as in
+[Signed backups](#signed-backups).
+
+**What's kept:** every copy for 30 days, then the first of each month for a year.
+Your provider charges for the space. A deleted client stays in the copies made
+before until they go, and a locked copy can't be deleted sooner.
+
+**A new recovery key** (*Make a new one* on the page) opens the copies made from a
+day after you save it. If you lost the old one, copies go on meanwhile under the
+old key. If somebody else may have it, say so on the page: no new copy opens with
+it, and nothing goes to the cloud until the day is over. Change the storage key at
+your provider too, because the copies already there still open with the old
+recovery key. Keep the old key for a year yourself, for the same reason.
+
+**The worker's own key for these copies**, which the weekly test uses, is added to
+`tenant-keys.json` when you connect, so **save that file again** the day you do.
+Where the worker's keys come from the environment, make one with `age-keygen` and
+give the worker, never the portal, its `AGE-SECRET-KEY-1...` line as
+`OFFICESENTRY_BACKUP_OPENING_KEY`. Without one, copies still go up and aren't
+tested. `rotate-keys --new` in the worker's container changes this key too.
+
+To get a copy back, see [Restoring from the cloud](#restoring-from-the-cloud).
+The restic jobs under [Off-site backups](#off-site-backups) do a similar job from
+the command line; you don't need both.
+<!-- /since -->
+
 **Keep backups off the data volume.** A copy in the same volume is lost with
 the volume. Give the portal and the worker a second folder on the host (or a mounted network
 share) and back up into it. Create the folder for the container's user
@@ -620,6 +705,12 @@ passwords can't be decrypted after losing the server; with it, anyone holding
 a backup can. It only changes when you run `rotate-keys --new`, so save it
 again after that. Running without Docker, it stays in the data folder unless
 `OFFICESENTRY_SECRETS_FILE` names another place.
+
+<!-- since 2.9.0 -->
+[Cloud copies](#cloud-copies) are the one exception: each has the `secrets.json`
+from the same time with it, encrypted to your recovery key alone. The copies on
+the server and the restic ones never do.
+<!-- /since -->
 
 #### The worker's own keys
 
@@ -694,7 +785,7 @@ two-step sign-in again.
 ### Off-site backups
 
 The nightly copies are on the same server as the data. To keep encrypted
-copies somewhere else, Office Sentry uses [restic](https://restic.net) with
+copies somewhere else from the command line, Office Sentry uses [restic](https://restic.net) with
 any S3-compatible storage: Backblaze B2, Wasabi, Cloudflare R2, Hetzner Object
 Storage, AWS S3 or MinIO. Pick a provider other than the one that runs your
 server, so one account problem can't take both. restic encrypts everything
@@ -806,6 +897,70 @@ client asks for their data to be erased.
 
 ## Restoring a backup
 
+<!-- since 2.9.0 -->
+### From the portal
+
+An Administrator restores a copy on *Settings → Backups*, with nothing to type
+on the server. It works for the copies the worker made and signed, on the
+server or in your [cloud storage](#cloud-copies).
+
+1. Press **Restore** beside a copy, then **Look into it**. The worker opens the
+   copy, checks it and tries the whole restore to one side, then lists what
+   you'd lose (clients and accounts added, notes, sent reports and settings
+   changed since) and who could see or do more than they can today. Nothing is
+   changed yet.
+2. Say why. **Something was lost or went wrong** keeps everyone's password,
+   role and clients, and what your clients' own people see, as they are today.
+   **Someone broke in** puts access back to what it was in the copy and resets
+   every password, two-step sign-in, API token and auditor link, so choose a
+   copy from before the break-in. Clients you've deleted since stay deleted
+   unless you tick them.
+3. Type `restore` and give your password. The worker makes a safety copy of
+   today's data, closes Office Sentry for a few minutes (everyone sees a page
+   that says so), puts the copy in place and signs everyone out. After a
+   break-in, the browser you asked from is taken to choose a new password.
+4. Go down the list it shows afterwards. Sign-in to Microsoft 365 is tried for
+   each client, you look over who has access and who gets emails they didn't
+   just before, and you choose which of the emails that came due meanwhile still
+   go. Until you press **Turn them back on**, no email, alert or ticket goes
+   out and nothing is deleted for being old. Clients are collected as usual.
+
+Some things are never put back, because that would undo what you've closed
+since or because the world outside moved on: the activity log, the sign-ins and
+admin activity read from Microsoft, accounts you've disabled or deleted, API
+tokens and auditor links you've ended, clients you've left out of AI assistants,
+and your apps in Entra with their certificates. Where backups go stays as it is
+too, except after a break-in, when it's the copy's. Two-step sign-in is never
+required of fewer people than today, and data and backups are kept for the
+longer of the copy's time and today's, client by client where one has its own. A
+[lockdown](docs/if-someone-gets-in.md) stays on.
+
+The safety copy is listed under *Before a restore* for 30 days, with **Undo**,
+which restores it the same way. Everyone keeps today's password. The API, AI
+assistants, auditor links and Microsoft sign-in stay off if you've turned them
+off meanwhile. A client added since the copy keeps its sign-ins and admin
+activity on disk for those 30 days, in case you undo.
+
+If the restore was made because someone broke in, or you've reset every sign-in
+since, the safety copy may hold what the intruder left. Undoing it then resets
+every sign-in again, keeps everyone's access as it is by then, and disables the
+accounts that come back with it.
+
+If the worker stops part way, nothing is changed, the page says so, and you can
+try again.
+
+A restore doesn't start while Office Sentry is being updated, and an update
+doesn't start during a restore. A copy from an older version is upgraded as
+it's restored. A copy made before the keys in `secrets.json` were last changed
+can't be restored here: use the steps below, with the `secrets.json` from its
+time.
+
+### From the server
+
+When the portal won't start, nobody can sign in, or the copy isn't one the
+worker made:
+<!-- /since -->
+
 1. Stop the portal and the worker (the restore refuses while the worker is
    running):
 
@@ -845,6 +1000,12 @@ client asks for their data to be erased.
    `/data/backups/pre-restore-<time>-damaged.db` with its `-wal` file, and the
    restore goes ahead. If anything goes wrong it says so and names the copy
    of the old database.
+<!-- since 2.9.0 -->
+   Data is kept for the longer of the backup's time and what was set until now,
+   and the command says when that isn't the backup's. The sign-ins and admin
+   activity of clients added since the backup stay on disk for 30 days, in case
+   you restore the `pre-restore` file.
+<!-- /since -->
 3. Put back the `secrets.json` from the same time as the backup if the keys
    changed since: with `secrets.json` in the current folder,
 
@@ -946,6 +1107,75 @@ Office Sentry's own scripts.
 The off-site copies hold every database copy of the last nights too. To
 restore an older one, ask restic for a list in step 4 instead:
 `docker compose --profile offsite run --rm offsite snapshots`.
+
+<!-- since 2.9.0 -->
+### Restoring from the cloud
+
+For [cloud copies](#cloud-copies), when the server is lost. You need the note you
+saved with your recovery key and a key for the storage (a new one from your
+provider is fine). The saved `tenant-keys.json` saves work if you have it.
+
+1. Make a new server and install as in *First start* steps 1 to 4 (without
+   creating an admin). Open a terminal on it in that folder, such as
+   `/opt/officesentry`.
+2. Stop the portal and the worker:
+
+   ```bash
+   docker compose stop web worker
+   ```
+
+3. If you have it, put back the worker's `tenant-keys.json` (`nano
+   tenant-keys.json`, paste the saved line, save), then:
+
+   ```bash
+   docker compose run --rm --no-deps -T --entrypoint sh worker -c 'umask 077 && cat > /tenant-keys/tenant-keys.json' < tenant-keys.json
+   rm tenant-keys.json
+   ```
+
+   Without it everything comes back except the certificates that sign in to your
+   clients, which you replace in step 5.
+4. Fetch and restore a copy:
+
+   ```bash
+   docker compose run --rm --no-deps worker python -m officesentry cloud-restore
+   ```
+
+   It asks for each part of the note, lists the copies, and changes nothing until
+   you've chosen one and it has been downloaded, opened and checked. The database
+   it replaces is kept as `pre-restore-*`. The `secrets.json` from the same time
+   comes back with it.
+5. Without the old `tenant-keys.json`, make new certificates. It says what to do
+   with them in Entra:
+
+   ```bash
+   docker compose run --rm --no-deps worker python -m officesentry tenant-keys --lost --yes
+   ```
+
+6. Start again with `docker compose up -d` and sign in with your usual account.
+   Point your domain at the new server, if you haven't yet.
+7. Look at *Settings → Backups*. If it says the storage key can't be opened,
+   which it will without the old `tenant-keys.json`, enter the storage key again
+   under *Change*. Copies the old server sent stay in the storage until you delete
+   them at your provider.
+
+**The signature check** in the note shows which copies your server really made:
+someone with the storage key could put others in the bucket. It changes when you
+change the worker's keys, so save the note again then (*Settings → Backups*,
+*What to keep with it*). If it's lost, press Enter at that question. The copies
+are then listed as unchecked, with the time each was stored.
+
+**Without Office Sentry**, any age tool opens the files with the recovery key:
+`age -d -i key.txt officesentry-....db.gz.age > backup.db.gz`.
+
+**A known limit:** someone with the storage key can't touch a locked copy, but
+can store files of their own. `cloud-restore` reads the 5,000 files stored first
+and the 5,000 stored last that look like copies, so it finds yours on either
+side of theirs. Past 10 million files in the bucket it can't list them at all.
+Your copies are still intact then: fetch one with your provider's own tools, by
+the date in its name (`officesentry-<id>/copies/officesentry-<date>-<time>.db.gz.age`),
+and open it with age as above. The worker's alert about files it didn't store
+comes the first night, long before that.
+<!-- /since -->
 
 ## Rotating keys
 

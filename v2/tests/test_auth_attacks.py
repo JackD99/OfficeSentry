@@ -496,7 +496,7 @@ def test_the_half_signed_in_cookie_opens_nothing(app, db, two_step):
             "branding.brand_css",
             "branding.logo",
         ), rule.endpoint
-        if resp.status_code == 302:
+        if resp.status_code == 302 and rule.endpoint != "restore.restoring_now":  # it goes to a page that asks
             assert "/login" in resp.headers["Location"], rule.endpoint
         if rule.endpoint == "auth.login":
             login(client, "admin")

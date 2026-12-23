@@ -149,6 +149,9 @@ kubectl -n officesentry patch secret officesentry-tenant-keys \
 kubectl -n officesentry rollout restart deploy/officesentry
 ```
 
+[Cloud copies](../../DEPLOY.md#cloud-copies) need that key. To have the worker test them each week, make a key with
+`age-keygen` and add its `AGE-SECRET-KEY-1...` line to the same Secret as `OFFICESENTRY_BACKUP_OPENING_KEY`.
+
 Before 2.9.0 these files had a CronJob for a nightly backup. The worker's own replaces it:
 `kubectl -n officesentry delete cronjob officesentry-backup`.
 <!-- /since -->
@@ -168,6 +171,8 @@ The old pod stops (a running collection gets two minutes to finish), and the new
 before the worker starts. The portal is down until then: seconds for a small database, minutes for a large one.
 
 ## Restoring a backup
+
+An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../../DEPLOY.md#restoring-a-backup)). When the portal won't start: <!-- since 2.9.0 -->
 
 1. Stop Office Sentry:
 

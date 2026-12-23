@@ -204,10 +204,10 @@ def _continue_sign_in(user, next_url: str | None, code_done: bool = False) -> st
     return _finish_login(user, next_url)
 
 
-def start_again(user_id: int):
+def start_again(user_id: int, next_url: str | None = None):
     """After every sign-in is reset: the Administrator who did it chooses a new password, then sets up two-step
     sign-in, on this browser and within ``PENDING_SECONDS``. Nothing else opens their account."""
-    _set_pending(_user(user_id), enroll=False, next_url=url_for("admin.users"), change=True)
+    _set_pending(_user(user_id), enroll=False, next_url=next_url or url_for("admin.users"), change=True)
     return redirect(url_for("auth.new_password"))
 
 
