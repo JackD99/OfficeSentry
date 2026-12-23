@@ -1,7 +1,8 @@
 """The client portal's home page (``client_portal.py`` says what a client's people see): where they stand first
 (their grade and how it moved, the verdict and their MSP's note), then what needs a decision, the rest of the
 recommendations, which they can mark done on their side or ask about, the figures, their reports and who to
-contact.
+contact. While the month waits for approval, what needs attention takes the place of what needs a decision, and
+nothing is asked of them.
 
 Built from the client's copy of this month's review, as the report page shows it (``reports.tenant_report``):
 less what the month-end reviewer left out, and with the MSP's commentary and recommendations once the month is
@@ -95,7 +96,7 @@ def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]
     report = leave_out(build(g.db, tenant), me["hidden"])
     if "part:next" in me["hidden"]:
         return _from_checks(report), summary.Decisions(""), report, me
-    asked = summary.decisions(report, me["actions"])
+    asked = summary.decisions(report, me["actions"], waiting=me.get("waiting", False))
     recs = [_decided(d, True) for d in asked.lead] + [_decided(d, False) for d in asked.rest]
     if not asked.from_msp:
         said = {r.item for r in recs}

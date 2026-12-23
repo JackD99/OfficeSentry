@@ -85,6 +85,7 @@ recommendation while it's on the client's home page.
 - Other people with access to that client's recommendations can see the conversation. Its author can withdraw a reply you
   haven't answered.
 - Staff-only notes and commentary you haven't approved stay out of the client's copy.
+- While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them. <!-- since 2.9.0 -->
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
 ## Who can change it

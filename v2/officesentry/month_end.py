@@ -854,7 +854,8 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
     ``staff`` False for anything a client sees: their page and every PDF. Staff-only notes are then left out.
     ``approved_only`` (a client opening their live report) shows nothing until the month is approved or sent,
     so work in progress isn't read before it's signed off, and then the copy that was approved
-    (``approved_copy``): a change made since waits until the month is approved again. What the reviewer left
+    (``approved_copy``): a change made since waits until the month is approved again. For a client whose months
+    wait for approval it says so (``waiting``), and nothing asks them for a decision yet. What the reviewer left
     out (``hidden``) is left out either way, and callers drop the checks and figures with
     ``monthly_review.leave_out``.
     """
@@ -869,6 +870,7 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
                     "staff": False,
                     "period": period,
                     "hidden": hidden(conn, tenant_id, period),
+                    "waiting": needs_approval(conn, tenant_id),
                 }
             }
         if (copy := approved_copy(r)) is not None:

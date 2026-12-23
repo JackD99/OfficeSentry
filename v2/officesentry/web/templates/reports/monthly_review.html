@@ -18,7 +18,7 @@
 {#- The summary on its own is the two-page executive summary: the cover is a band on page one, not a page. -#}
 {%- set compact_cover = not with_appendix -%}
 {#- What the month opens with, the same in the PDF, the email and the client's home page. -#}
-{%- set asked = summary.decisions(report, tl_actions, anchors=with_appendix) -%}
+{%- set asked = summary.decisions(report, tl_actions, anchors=with_appendix, waiting=(me.waiting|default(false)) if me else false) -%}
 {%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
@@ -30,6 +30,8 @@
 {%- set glance = 'part:summary' not in off or 'part:kpis' not in off or ('part:breakdown' not in off and report.failing) -%}
 {%- set did_on = 'part:did' not in off -%}
 {%- set asked_on = 'part:next' not in off and (asked.lead or asked.intro) -%}
+{#- What the lower-risk checks are called, once something else has had the first word. -#}
+{%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading == summary.ATTENTION) else 'What needs attention' -%}
 {#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
     in the appendix. With something waiting, the others come under "This month". -#}
 {%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
@@ -41,7 +43,7 @@
 {%- set fold = not pdf and not print_view -%}
 {%- macro back_to(key) -%}
 {%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
-{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else 'the recommendation' }}</a></p>{% endif %}
+{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading == summary.ATTENTION else 'the recommendation') }}</a></p>{% endif %}
 {%- endmacro -%}
 {%- macro tl_notes(key) -%}
 {%- set ns = me.notes.get(key, []) if me else [] -%}
@@ -98,7 +100,7 @@
   <li class="toc-group">Appendix: the detail</li>
   {% if 'part:changes' not in off %}<li><a href="#changes">What changed since {{ since }}</a></li>{% endif %}
   {% if urgent %}<li><a href="#fix-first">Fix first</a></li>{% endif %}
-  {% if other %}<li><a href="#also">{{ 'Also worth fixing' if urgent else 'What needs attention' }}</a></li>{% endif %}
+  {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
   {% if all_on %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
   {% if paid and 'part:licences' not in off %}<li><a href="#licences">Licences</a></li>{% endif %}
   {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">In good shape</a></li>{% endif %}
@@ -266,7 +268,7 @@
 
 {% if other %}
 <section id="also">
-  <h2>{{ 'Also worth fixing' if urgent else 'What needs attention' }} <span class="count">{{ other|length }}</span></h2>
+  <h2>{{ also }} <span class="count">{{ other|length }}</span></h2>
   <p class="section-intro">Lower-risk items. Each one lists the accounts or settings affected; the XLSX export has the full detail.</p>
   <div class="tidy">
   {% for r in other %}

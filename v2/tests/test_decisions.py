@@ -11,6 +11,7 @@ from officesentry.checks import RULES
 from officesentry.reports import asks, monthly_review, summary
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_client_pages import _plan
 from tests.test_email import _row, _schedule
 from tests.test_month_end import this_month
 
@@ -79,6 +80,36 @@ def test_what_waits_on_the_client_leads_and_the_rest_follows(client, db, two_ten
     decide = page[page.index('id="decide"') : page.index('id="summary"')]
     assert "<h2>What needs a decision</h2>" in decide and "Replace two laptops" in decide
     assert "Move old projects" not in decide and page.index('id="next"') < page.index("Move old projects")
+
+
+def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, db, two_tenants):
+    """Where months wait for approval, nobody at the MSP has looked at what the checks found: the client reads what
+    needs attention, with its evidence, and is asked to decide only once the month is approved."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    _plan(db, [alpha])
+    schedule = _row(db, "email_schedules", _schedule(db, alpha, [], reports=()))
+    make_user(db, "client", role="client", tenants=[alpha])
+    login(client, "client")
+    top = summary.decisions(monthly_review.build(db, tenant)).lead[0]
+
+    def copies():
+        email = delivery.build_report_email(app, db, schedule, tenant, [], attach=False, period=this_month()).email
+        yield "home", _text(client.get("/"))
+        yield "review", _text(client.get(f"/tenants/{alpha}/report"))
+        yield "email", unescape(email.html)
+        yield "plain email", email.text
+
+    for name, copy in copies():
+        assert "What needs attention" in copy and top.found.rstrip(".") in copy, name
+        assert "needs a decision" not in copy and "What we need from you" not in copy, name
+        assert top.request not in copy and "the decision</a>" not in copy, name
+        assert name == "plain email" or f"/report#{top.anchor}" in copy or f'href="#{top.anchor}"' in copy, name
+
+    month_end.update_review(db, alpha, this_month(), "admin", state="approved")
+    for name, copy in copies():
+        assert "What needs a decision" in copy and top.title in copy and top.request in copy, name
 
 
 def test_left_out_recommendations_are_left_out_of_every_copy(app, client, db, two_tenants):
