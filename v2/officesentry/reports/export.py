@@ -11,6 +11,7 @@ from urllib.request import url2pathname
 from .. import numerals
 from ..text import subject_label
 from .monthly_review import Report
+from .summary import NOT_CHECKED
 from .workbook import Book, Cover
 
 
@@ -206,7 +207,11 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         facts.append((k.label + (f" ({report.currency})" if k.unit == "currency" else ""), _kpi_value(k), note))
     by_sev = [f"{n} {s}" for s, n in report.counts.items() if n]
     facts += [
-        ("Checks needing attention", len(report.failing), ", ".join(by_sev) + " findings" if by_sev else ""),
+        (
+            "Checks needing attention",
+            len(report.failing) or (NOT_CHECKED if report.checks_note else 0),
+            ". ".join(x for x in (", ".join(by_sev) + " findings" if by_sev else "", report.checks_note) if x),
+        ),
         ("Checks passed", len(report.passing), ""),
         ("Not checked", len(report.unavailable), ""),
     ]
