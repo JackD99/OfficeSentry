@@ -338,7 +338,22 @@ def _checks(*keys: str):
 
 
 def _guests(snap: TenantSnapshot, results: dict[str, RuleResult]):
-    """Evidence that guest access is reviewed: no long-inactive guests and no forgotten invitations."""
+    """Evidence that guest access is reviewed: no long-inactive guests, no forgotten invitations and, where the
+    licence includes access reviews, one that covers guests and is acted on."""
+    answer, why = _guests_kept_up(snap, results)
+    reviewed = results.get("guest_access_reviews")
+    if reviewed is None or reviewed.status not in ("pass", "fail") or not _has_guests(snap):
+        return answer, why
+    if reviewed.status == "fail" and answer == YES:
+        answer = PARTLY
+    return answer, f"{why} {_sentence(reviewed.summary)}"
+
+
+def _has_guests(snap: TenantSnapshot) -> bool:
+    return any(u.get("userType") == "Guest" for u in snap.objects("users", "user") or [])
+
+
+def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
     users = snap.objects("users", "user")
     pending = results.get("pending_guests")
     stale = results.get("stale_users")

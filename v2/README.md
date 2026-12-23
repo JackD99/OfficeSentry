@@ -578,6 +578,13 @@ Each report is listed under its area in the report menu, in menu order.
   an unfamiliar place) with how many are still open, how many accounts it
   touched and what to do about it, then every detection with its place, IP
   address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
+- *Access reviews* (Entra ID P2, or ID Governance): every access review set
+  up in Entra ID, what it covers, who reviews and how often, then each round
+  of the last 13 months with how many decisions were made and how many people
+  are to be removed. It says first whether admin roles and guests are reviewed
+  at all, and which reviews nobody acts on. Two checks and the evidence packs
+  use it; a client without the licence keeps its own written answer. Needs
+  `AccessReview.Read.All`, added in 2.8.
 <!-- /since -->
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
@@ -1233,6 +1240,11 @@ Score and Identity Protection's risky users in China; the Microsoft 365 Apps
 and Copilot usage reports in GCC High, DoD and China), the collection is
 marked *partial* with the reason, and the report or check shows it as
 unavailable instead of failing. The list is `missing` in `officesentry/clouds.py`.
+<!-- since 2.8.0 -->
+
+In China the *Risk detections* report has nothing to read either, for the same
+reason as risky users.
+<!-- /since -->
 
 Report emails are sent from your own mailbox through the commercial cloud,
 whatever cloud the clients are in.

@@ -1,6 +1,7 @@
 """Report builders. Importing a module here declares its detail reports (``registry.report``)."""
 
 from . import (  # noqa: F401
+    access_reviews,
     admin_units,
     agents,
     all_users,

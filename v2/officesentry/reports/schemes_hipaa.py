@@ -73,7 +73,7 @@ ADMINISTRATIVE = Theme(
             "rights are few." + ADDRESSABLE,
             rules=("global_admin_count", "guest_admins", "service_principal_admins"),
             topic="least_privilege",
-            support=("guest_invites", "pending_guests"),
+            support=("guest_invites", "pending_guests", "admin_access_reviews", "guest_access_reviews"),
             report="admins",
             figures=figures_admins,
             scope="Judged from Entra ID admin roles and guest settings. Describe how access is approved.",

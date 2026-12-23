@@ -97,6 +97,7 @@ ACCESS = Theme(
             "Access based on role, removed when not needed",
             "Access follows least privilege and is removed when people leave or change role; admin rights are few.",
             rules=("stale_users", "licensed_disabled", "global_admin_count", "guest_admins"),
+            support=("admin_access_reviews", "guest_access_reviews"),
             topic="least_privilege",
             report="inactive",
             figures=figures_admins,

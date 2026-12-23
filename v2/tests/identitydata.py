@@ -1,5 +1,5 @@
-"""What the 2.8 permission batch reads about identity: Entra ID Protection's risk detections and Intune's own admin
-roles, with dates relative to now, as Graph answers them."""
+"""What the 2.8 permission batch reads about identity: Entra ID Protection's risk detections, Intune's own admin
+roles and access reviews, with dates relative to now, as Graph answers them."""
 
 from __future__ import annotations
 
@@ -97,4 +97,85 @@ GROUP_NAMES = {"ig-helpdesk": "Help desk team", "ig-branch": "Branch IT", "ig-de
 GROUP_PEOPLE = {
     "ig-helpdesk": [_person("u1", "Ann", "ann@x.com"), _person("u5", "Eve", "eve@x.com")],
     "ig-branch": [_person("u3", "Guest", "g#EXT#@x.com", "Guest")],
+}
+
+
+# -- Access reviews ----------------------------------------------------------------------------------
+
+REVIEWS_URL = f"{GRAPH}/identityGovernance/accessReviews/definitions"
+GA_ROLE = "62e90394-69f5-4237-9190-012177145e10"
+ROLE_SCOPE = {
+    "@odata.type": "#microsoft.graph.principalResourceMembershipsScope",
+    "principalScopes": [
+        {
+            "@odata.type": "#microsoft.graph.accessReviewQueryScope",
+            "query": "/v1.0/users",
+            "queryType": "MicrosoftGraph",
+        }
+    ],
+    "resourceScopes": [
+        {
+            "@odata.type": "#microsoft.graph.accessReviewQueryScope",
+            "query": f"/beta/roleManagement/directory/roleDefinitions/{GA_ROLE}",
+            "queryType": "MicrosoftGraph",
+        }
+    ],
+}
+GUEST_SCOPE = {
+    "@odata.type": "#microsoft.graph.accessReviewQueryScope",
+    "query": "./members/microsoft.graph.user/?$count=true&$filter=(userType eq 'Guest')",
+    "queryType": "MicrosoftGraph",
+}
+EVERY_GROUP = {
+    "@odata.type": "#microsoft.graph.accessReviewQueryScope",
+    "query": "/groups?$filter=(groupTypes/any(c:c+eq+'Unified'))&$count=true",
+    "queryType": "MicrosoftGraph",
+}
+
+
+def review(id_, name, scope, every=None, months=3, reviewers=None, status="InProgress"):
+    pattern = {"type": "absoluteMonthly", "interval": months, "dayOfMonth": 0}
+    return {
+        "id": id_,
+        "displayName": name,
+        "status": status,
+        "createdDateTime": days_ago(400),
+        "scope": scope,
+        "instanceEnumerationScope": every,
+        "reviewers": reviewers or [],
+        "settings": {"recurrence": {"pattern": pattern, "range": {"type": "noEnd"}} if months else None},
+    }
+
+
+def ran(id_, start, end, status="Applied"):
+    """One time a review ran, ``start`` and ``end`` in days before today."""
+    return {"id": id_, "startDateTime": days_ago(start), "endDateTime": days_ago(end), "status": status}
+
+
+def decided(**counts) -> list[dict]:
+    """Decisions of one round: ``decided(Approve=2, NotReviewed=1)``."""
+    nobody = {"id": "00000000-0000-0000-0000-000000000000", "displayName": "", "userPrincipalName": ""}
+    ann = {"id": "u1", "displayName": "Ann", "userPrincipalName": "ann@x.com"}
+    return [
+        {"id": f"{d}-{n}", "decision": d, "reviewedBy": nobody if d == "NotReviewed" else ann}
+        for d, count in counts.items()
+        for n in range(count)
+    ]
+
+
+OWNERS = [{"query": "./owners", "queryType": "MicrosoftGraph", "queryRoot": None}]
+ACCESS_REVIEWS = [
+    review("ar-admins", "Global Administrators, quarterly", ROLE_SCOPE, reviewers=[{"query": "/v1.0/users/u1"}]),
+    review("ar-guests", "Guests in every team", GUEST_SCOPE, every=EVERY_GROUP, months=1, reviewers=OWNERS),
+]
+# When each ran. The guests' review runs once in each group.
+REVIEW_ROUNDS = {
+    "ar-admins": [ran("i1", 100, 86), ran("i2", 10, -4, "InProgress")],
+    "ar-guests": [ran("i3", 40, 26), ran("i4", 40, 26)],
+}
+REVIEW_DECISIONS = {
+    "i1": decided(Approve=2, Deny=1),
+    "i2": decided(NotReviewed=3),
+    "i3": decided(Approve=1, NotReviewed=4),
+    "i4": decided(NotReviewed=5),
 }

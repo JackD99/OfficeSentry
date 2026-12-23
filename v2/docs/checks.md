@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-72 checks, 46 data sources (collectors) and 64 detail reports.
+74 checks, 47 data sources (collectors) and 65 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -105,7 +105,9 @@ A check reads only the data its collectors stored. When that data is missing, or
 
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
+| **Admin roles are reviewed regularly**<br>`admin_access_reviews` | `access_reviews`, `admin_roles` |  | Set up an access review of admin roles in the Microsoft Entra admin center (ID Governance, Privileged Identity Management, Microsoft Entra roles, Access reviews): every quarter, for Global Administrator and the other privileged roles, with a named reviewer. Remind reviewers who haven't decided before a round ends. The Access reviews report shows each round. |
 | **No unexpected changes to how domains sign in**<br>`domain_federation_changed` | `admin_activity` |  | Confirm that each change was planned (for example, setting up AD FS or another identity provider). If it wasn't, an attacker with admin rights may have federated the domain to their own identity provider so they can sign in as any user without a password or MFA: switch the domain back to managed sign-in, remove unknown federation settings, reset admin credentials and review the audit log. |
+| **Guest access is reviewed regularly**<br>`guest_access_reviews` | `access_reviews`, `admin_roles`, `users` |  | Set up an access review of guests in the Microsoft Entra admin center (ID Governance, Access reviews): guest users across all Microsoft 365 groups, every quarter, reviewed by the group owners, removing access when nobody answers. The Access reviews report shows each round. |
 | **Legacy authentication is blocked**<br>`legacy_auth_blocked` | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |  | Block legacy authentication (Exchange ActiveSync and other clients) with a Conditional Access policy for all users. Legacy protocols can't do MFA and are the most common password-spray target. |
 | **MFA is enforced for all users**<br>`mfa_enforced` | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |  | Create a Conditional Access policy requiring MFA for all users and all cloud apps, or turn on Security Defaults if the tenant has no Entra ID P1. Keep exclusions to break-glass accounts. |
 | **Nobody relies on a text or call as their only second factor**<br>`phone_only_mfa` | `admin_roles`, `mfa_registration`, `users` |  | Ask these people to set up the Microsoft Authenticator app (the registration campaign in the authentication methods policy prompts them at sign-in), then turn off text message and voice call sign-in, or keep them only as a backup. Texts and calls can be intercepted or moved to an attacker's SIM. |
@@ -162,6 +164,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 
 | Key | Title | What it reads | Permissions |
 |---|---|---|---|
+| `access_reviews` | Access reviews | The access reviews set up in Entra ID, when each ran and what reviewers decided (needs Entra ID P2 or ID Governance). | `AccessReview.Read.All` |
 | `admin_activity` | Admin activity | Admin role, Conditional Access, app credential, consent, domain and account changes from the directory audit log, kept in the activity history (Microsoft keeps 30 days with Entra ID P1, otherwise 7). | `AuditLog.Read.All` |
 | `admin_roles` | Admin roles | Who holds each directory role, active and PIM-eligible, including through groups and people who can activate membership of such a group (PIM for groups), and when a time-limited membership ends. | `RoleManagement.Read.Directory`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `PrivilegedAssignmentSchedule.Read.AzureADGroup` |
 | `admin_units` | Administrative units | Every administrative unit, whether it is assigned or dynamic and restricted, and the users, groups and devices in each. The admins scoped to each unit come from Admin roles. | `Directory.Read.All` |
@@ -215,6 +218,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 
 | Key | Title | Description | Data from |
 |---|---|---|---|
+| `access-reviews` | Access reviews | Which reviews of admins, guests, groups and apps run in Entra ID, how often, and whether reviewers act on them. | `access_reviews`, `admin_roles`, `users` |
 | `admin-activity` | Admin activity | Admin roles, Conditional Access, app credentials, consents, domains and account changes from the directory audit log, and who made them. | `admin_activity` |
 | `admin-units` | Administrative units | Every administrative unit with its members and the admins scoped to it, restricted units, and units with nobody in them or nobody administering them. | `admin_roles`, `admin_units`, `groups`, `users` |
 | `admins` | Admins and roles | Every admin role holder with MFA, PIM and sign-in status, and a break-glass check. | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |
@@ -286,7 +290,7 @@ Every application permission the app requests (all read-only) and the collectors
 
 | Permission | API | Purpose | Used by |
 |---|---|---|---|
-| `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | not used by a collector yet |
+| `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | `access_reviews` |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
 | `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection` |
 | `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | not used by a collector yet |

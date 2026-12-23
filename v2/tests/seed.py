@@ -216,6 +216,7 @@ def mock_tenant(
     deleted_groups=None,
     risky_users=None,
     risk_detections=None,
+    access_reviews=None,
     app_sign_ins=None,
     audits=None,
     admin_units=None,
@@ -299,6 +300,7 @@ def mock_tenant(
     mock_group_eligibility(rsps, gd.GROUP_ELIGIBILITY)
     mock_group_eligibility(rsps, gd.GROUP_ASSIGNMENTS, "assignmentScheduleInstances")
     mock_intune_roles(rsps)
+    mock_access_reviews(rsps, **(access_reviews or {}))
     paged(rsps, f"{V1}/groups", grp.GROUPS if groups is None else groups)
 
     def people(request):  # /v1.0/groups/<id>/owners or /members
@@ -405,6 +407,28 @@ def mock_intune(rsps, *, compliance=None, configurations=None, settings=None, io
             rsps.get(url, status=answer[0], json=answer[1])
         else:
             paged(rsps, url, seeded if items is None else items)
+
+
+def mock_access_reviews(rsps, reviews=None, rounds=None, decisions=None) -> None:
+    """Access reviews, the times each ran and each time's decisions. ``decisions`` maps a round to its list, or
+    to an (HTTP status, body) answer."""
+    ran = idd.REVIEW_ROUNDS if rounds is None else rounds
+    made = idd.REVIEW_DECISIONS if decisions is None else decisions
+    paged(rsps, idd.REVIEWS_URL, idd.ACCESS_REVIEWS if reviews is None else reviews)
+
+    def callback(request):
+        parts = request.path_url.split("?")[0].split("/")[5:]
+        found = made.get(parts[2], []) if len(parts) > 2 else ran.get(parts[0], [])
+        if isinstance(found, tuple):
+            return found[0], {}, json.dumps(found[1])
+        return 200, {}, json.dumps(page_of(request.url, found, _page(request)))
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(idd.REVIEWS_URL) + r"/[^/?]+/instances"),
+        callback=callback,
+        content_type="application/json",
+    )
 
 
 def mock_intune_roles(rsps, roles=None, assignments=None, by_role=None) -> None:

@@ -187,6 +187,8 @@ UNGRADED = frozenset(
         "sharepoint_storage_space",
         "directory_sync_running",
         "blocked_manager",
+        "admin_access_reviews",
+        "guest_access_reviews",
     }
 )
 PART_OF: dict[str, str] = {check: part.key for part in PARTS for check in part.checks}

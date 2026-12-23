@@ -277,6 +277,7 @@ ACCESS = Theme(
             "regularly (A7.9).",
             topic="admin_count",
             rules=("global_admin_count", "guest_admins", "service_principal_admins"),
+            support=("admin_access_reviews",),
             fix="Keep a register of administrator accounts, review it at least quarterly and remove roles nobody "
             "needs.",
             strict=False,
