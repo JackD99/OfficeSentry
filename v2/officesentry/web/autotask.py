@@ -10,6 +10,7 @@ from .. import alerts, autotask, client_settings
 from ..db import audit, transaction
 from . import client_overrides
 from .access import needs, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("autotask", __name__, url_prefix="/admin")
 
@@ -85,6 +86,7 @@ CONNECTION = (
 
 @bp.post("/autotask")
 @needs("settings.manage")
+@confirm_first("change where tickets are created")
 def save():
     vault = _vault()
     current = autotask.settings(g.db)

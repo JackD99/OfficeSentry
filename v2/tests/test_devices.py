@@ -7,7 +7,7 @@ import pytest
 import responses
 from openpyxl import load_workbook
 
-from officesentry import store
+from officesentry import devices, store
 from officesentry.changes import all_changes
 from officesentry.devices import WINDOWS_RELEASES, WindowsRelease, windows_support
 from officesentry.graph import GraphClient
@@ -338,3 +338,15 @@ def test_devices_page_and_xlsx(client, db, two_tenants):
         "Local admin passwords",
         "Entra ID device records",
     ]
+
+
+def test_a_laps_backup_is_found_by_device_id_then_by_name():
+    class Snap:
+        def objects(self, collector, kind):
+            return [{"_id": "AAA", "deviceName": "PC-1"}, {"_id": "BBB", "deviceName": "PC-1"}, {"_id": "CCC"}]
+
+    backups = devices.laps_backups(Snap())
+    assert devices.laps_backup({"deviceId": "bbb", "displayName": "other"}, backups)["_id"] == "BBB"
+    assert devices.laps_backup({"deviceId": "zzz", "displayName": "pc-1"}, backups)["_id"] == "AAA"  # the first
+    assert devices.laps_backup({"deviceId": "ccc"}, backups)["_id"] == "CCC"
+    assert devices.laps_backup({"deviceId": None, "displayName": "PC-9"}, backups) is None

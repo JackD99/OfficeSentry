@@ -17,6 +17,7 @@ from .. import __version__, updates
 from ..db import audit, transaction
 from ..formatting import parse as parse_time
 from .access import needs
+from .confirm import confirm_first
 from .release_notes import render
 
 bp = Blueprint("updates", __name__, url_prefix="/admin")
@@ -169,6 +170,7 @@ def progress():
 
 @bp.post("/updates/start")
 @needs("system.update")
+@confirm_first("install an update")
 def start():
     cfg = _cfg()
     now = datetime.now(UTC)
