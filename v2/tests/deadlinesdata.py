@@ -145,13 +145,15 @@ def member_of_group(gid: str, name: str) -> dict:
 
 def mock_deadlines(rsps, *, push=None, apps=None, enrolment=None, roles=None, priority=None, status=None) -> None:
     """``status`` maps a URL to an (HTTP status, body) answer instead. Like Microsoft, each answers only the fields
-    asked for, so a secret comes back when a collector forgets its ``$select``."""
+    asked for, so a request that forgets its ``$select`` would get a certificate or token back: that fails the run."""
     status = status or {}
     priorities = GROUP_PRIORITY if priority is None else priority
 
     def only(request, row: dict) -> dict:
         fields = parse_qs(urlsplit(request.url).query).get("$select", [""])[0]
-        return {k: v for k, v in row.items() if k in fields.split(",")} if fields else row
+        sent = {k: v for k, v in row.items() if k in fields.split(",")} if fields else row
+        assert "KEEP-ME-OUT" not in str(sent), f"{request.url} asks for a secret"
+        return sent
 
     def add(url: str, rows, one: bool = False) -> None:
         def answer(request):
