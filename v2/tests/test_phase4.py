@@ -2,11 +2,13 @@
 
 import json
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import responses
 
 from officesentry import coverage, projects, store
+from officesentry.checks.apps import app_credentials
 from officesentry.exchange import EXCHANGE_ROOT, ExchangeAccessDenied, ExchangeClient, ExchangeError
 from officesentry.mailflow import inbox_rule_risk, is_external, smtp_address
 from officesentry.reports import month_changes
@@ -677,3 +679,26 @@ def test_an_app_with_one_credential_expiring_and_another_that_lasts(db, two_tena
     assert rows["Both"]["Another lasts until"] and not rows["Only one"]["Another lasts until"]
     tile = next(t for t in report.tiles if t.label == "Credentials expiring")
     assert (tile.value, tile.foot) == (2, "Apps, within 30 days; 1 has another that lasts")
+
+
+def test_the_credentials_check_says_when_one_expires_and_another_lasts():
+    now = datetime.now(UTC)
+
+    def check(**apps):
+        rows = [
+            {
+                "_id": name,
+                "displayName": name,
+                "credentials": [{"endDateTime": (now + timedelta(days=d)).isoformat()} for d in days],
+            }
+            for name, days in apps.items()
+        ]
+        return app_credentials(SimpleNamespace(objects=lambda source, kind: rows), now)
+
+    # The only credential an app has is a finding; one of two isn't, but nobody is told that none expires.
+    assert [f.subject for f in check(both=(10, 300), only=(10,))[2]] == ["only"]
+    assert check(both=(10, 300))[:2] == (
+        "pass",
+        "1 app registration has a credential that expires in the next 30 days and another that lasts",
+    )
+    assert check(fine=(200,))[1] == "No app registration credentials expire in the next 30 days"

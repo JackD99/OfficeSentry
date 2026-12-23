@@ -16,13 +16,13 @@ changed at the client, so those are marked (``check_update``), counted apart
 as ``updated`` and left out of ``opened``: an upgrade alerts nobody and no
 page counts them as new or fixed. A check whose data takes several nights to
 be read again says so (``settled``), and stays in that first look until it has
-been.
+been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
@@ -39,6 +39,11 @@ IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
 # For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
 # tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
 OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
+
+
+# How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
+SETTLE_DAYS = 14
+SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
 
 
 def finding_key(f) -> str:
@@ -80,8 +85,14 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
             if r.status == "unavailable" and r.absent != "none":
                 continue
             quiet = r.key in revised and judged.get(r.key) != revised[r.key]  # the first look with a changed check
-            if quiet and r.key not in unsettled:
-                _judged_with(conn, tenant["id"], r.key, revised[r.key])
+            if quiet:
+                version, _, since = judged.get(r.key, "").partition(SINCE)
+                since = since if version == revised[r.key] else ""
+                if r.key not in unsettled or (since and since <= (now - timedelta(days=SETTLE_DAYS)).strftime(ISO)):
+                    _judged_with(conn, tenant["id"], r.key, revised[r.key])
+                    quiet = r.key not in unsettled
+                elif not since:
+                    _judged_with(conn, tenant["id"], r.key, f"{revised[r.key]}{SINCE}{ts}")
             current = by_key(r.findings)
             existing = {
                 row["object_id"]: row

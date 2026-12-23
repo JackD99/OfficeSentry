@@ -10,6 +10,7 @@ from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
+from ..usage_sites import hidden, usage_sites
 from .base import Finding, _absent, _unavailable, rule
 
 
@@ -62,11 +63,11 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
         return _unavailable("SharePoint usage hasn't been collected yet")
     if not usage.get("available"):
         return _absent("The tenant has no SharePoint licence")
-    sites = [s for s in snap.objects("sharepoint_usage", "site") or [] if s.get("anyoneLinks") and not s.get("deleted")]
+    sites = [s for s in usage_sites(snap) or [] if s.get("anyoneLinks") and not s.get("deleted")]
     findings = [
         Finding(
             "medium",
-            s.get("url") or f"Site with hidden name ({s.get('template')})",
+            s.get("url") or f"Site with {'a hidden name' if hidden(s) else 'no address given'} ({s.get('template')})",
             plural(s["anyoneLinks"], "anyone link"),
             s["_id"],
         )

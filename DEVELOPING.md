@@ -361,7 +361,7 @@ only an empty one, and are tested with simulated data only:
   nobody is alerted, and no page counts it as new or fixed. Without it, an
   upgrade reads as every client getting worse overnight. When the data itself
   has to be read again over several nights, give `settled` too: whether it has
-  been for this client. If a finding's
+  been for this client. It waits 14 days at most. If a finding's
   `object_id` changes for the same thing, give the old one as `former`.
 - **A report**: a builder declared with `@report(...)` in `reports/`. That one
   declaration gives it a page, its menu entry, search, downloads, a

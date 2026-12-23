@@ -97,7 +97,8 @@ class Rule:
     # with it, what opens and closes isn't news about the client (``findings.sync``).
     revised: str = ""
     # For a changed check whose data takes several nights to be read again: whether this client's has been. Until
-    # then every judgement counts as the first one, or the later nights would read as news about the client.
+    # then every judgement counts as the first one, or the later nights would read as news about the client
+    # (``findings.SETTLE_DAYS`` at most).
     settled: Callable[[TenantSnapshot], bool] | None = None
 
 

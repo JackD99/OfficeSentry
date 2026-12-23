@@ -168,7 +168,8 @@ def test_a_check_waits_for_every_library_to_be_read_again(db, two_tenants):
         return _sync(db, alpha)
 
     def judged():
-        return {r["rule_key"] for r in db.execute("SELECT rule_key FROM check_revisions WHERE tenant_id = ?", (alpha,))}
+        rows = db.execute("SELECT rule_key FROM check_revisions WHERE tenant_id = ? AND revised = '2.9'", (alpha,))
+        return {r["rule_key"] for r in rows}
 
     # What 2.8 left, then a night that got part of the way, then the last of them.
     assert scan(["a.docx"])["opened"] == [] and not judged() & set(keys)
@@ -177,3 +178,27 @@ def test_a_check_waits_for_every_library_to_be_read_again(db, two_tenants):
     assert {f["check_update"] for f in _find(db, alpha, "anyone_links")} == {"opened"}
     # From then on a new link is news.
     assert len(scan(["a.docx", "b.docx", "c.docx", "d.docx"], outdated=0)["opened"]) == 1
+
+
+def test_a_check_doesnt_wait_for_ever(db, two_tenants):
+    """While it waits, a link that's really new is quiet too, so a library that never gets read can't hold it up."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    run = store.latest_run(db, alpha, "shared_files")["id"]
+    db.execute("DELETE FROM findings WHERE tenant_id = ? AND rule_key = 'anyone_links'", (alpha,))
+    db.execute("DELETE FROM check_revisions WHERE tenant_id = ?", (alpha,))
+    db.execute("DELETE FROM objects WHERE run_id = ? AND kind IN ('scan_status', 'shared_item')", (run,))
+    store.add_objects(db, run, "scan_status", [("status", {"available": True, "items": 9, "outdated": 1})])
+
+    def look(name, days):
+        item = {"exposure": "anyone", "grants": [], "site": "Finance", "library": "Documents", "path": name}
+        store.add_objects(db, run, "shared_item", [(f"d:{name}", item)])
+        findings.sync(db, store.get_tenant(db, alpha), NOW + timedelta(days=days))
+        return next(f["check_update"] for f in _find(db, alpha, "anyone_links") if f["object_id"] == f"d:{name}")
+
+    assert [look("a.docx", 0), look("b.docx", 13), look("c.docx", 14), look("d.docx", 15)] == [
+        "opened",
+        "opened",
+        None,
+        None,
+    ]
