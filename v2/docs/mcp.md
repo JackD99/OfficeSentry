@@ -1,4 +1,3 @@
-<!-- since 2.8.0 -->
 # Connect an AI assistant
 
 Office Sentry has a read-only MCP server, so your staff can ask an AI assistant such as Claude or Microsoft Copilot about the clients they look after: "Which clients have admins without MFA?", "What changed at Contoso this month?", "What renews in the next 30 days?". The assistant reads the same collected reports as the pages. It can't change anything in Office Sentry or in Microsoft 365.
@@ -121,4 +120,3 @@ Some of what a report holds was written by people outside your team: a display n
 | "Unknown" or "unavailable" in an answer | The data hasn't been collected, or the client's licence doesn't include it. The report's page says which. |
 
 The server speaks MCP versions 2026-07-28, 2025-11-25, 2025-06-18 and 2025-03-26. It offers tools only, keeps no sessions and never asks the assistant for anything.
-<!-- /since -->

@@ -40,16 +40,14 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
   SMB, Azure Files, Amazon EFS): SQLite's documentation says the mode Office Sentry uses
   [doesn't work over a network filesystem](https://www.sqlite.org/wal.html), and the database can be
   damaged. This is why the container services listed at the end aren't supported.
-- **The keys kept apart from the data.** The key that decrypts the stored certificates and passwords is
+- **The keys kept apart from the data.** The key that decrypts the stored passwords and secrets is
   either generated into `secrets.json` in a second volume, `/keys` (the default), or given to both containers as
   two environment variables from a secret store (below). Either way, save a copy somewhere safe, apart from
   the backups ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
-<!-- since 2.8.0 -->
 - **A key only the worker has.** The certificates that sign in to your clients are encrypted to the worker's
   own key: `tenant-keys.json` in a third volume, `/tenant-keys`, or `OFFICESENTRY_TENANT_KEYS` from a secret
   store. Give neither to the portal, and save a copy
   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
-<!-- /since -->
 - **HTTPS in front.** Sign-in cookies only work over HTTPS. Put a reverse proxy, ingress or tunnel in front of
   port 8000, and set `OFFICESENTRY_TRUSTED_PROXIES` to the number of proxies in front (usually 1), so sign-in
   limits and the activity log see each person's real address
@@ -89,7 +87,7 @@ the keys to both containers instead of keeping them in a volume:
 | Variable | What it is |
 |---|---|
 | `OFFICESENTRY_SECRET_KEY` | signs sign-in cookies: any long random text |
-| `OFFICESENTRY_ENCRYPTION_KEYS` | encrypts stored certificates and passwords: a Fernet key (32 random bytes, URL-safe Base64). Several, separated by commas, during a key change; the first encrypts |
+| `OFFICESENTRY_ENCRYPTION_KEYS` | encrypts stored passwords and secrets: a Fernet key (32 random bytes, URL-safe Base64). Several, separated by commas, during a key change; the first encrypts |
 
 Make them on any machine with OpenSSL:
 
@@ -108,13 +106,11 @@ in the portal's container, then remove the old key and restart again
 ([Rotating keys](../../DEPLOY.md#rotating-keys)). An install that already has a `secrets.json` keeps using it
 until both variables are set; to move, copy the two values out of it.
 
-<!-- since 2.8.0 -->
 The worker's own key can come from the secret store as well: set `OFFICESENTRY_TENANT_KEYS` on the worker's
 container only (never in an `.env` file both containers are given), to the output of `openssl rand -base64 32`, and keep a copy. Left unset, the worker makes a
 `tenant-keys.json` in the `/tenant-keys` volume. To change it later, put the new key first (`new,old`),
 restart the worker, and remove the old one once
 `python -m officesentry tenant-keys` in its container says everything is sealed to the new one.
-<!-- /since -->
 
 ## Running commands
 

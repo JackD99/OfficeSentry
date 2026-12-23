@@ -1,4 +1,3 @@
-<!-- since 2.8.0 -->
 # Auditor links
 
 Give an auditor or insurer one client's evidence pack without making them an account. The link opens that pack, as it was when you shared it, and nothing else. It stops by itself after 30 days at most, and you can revoke it sooner.
@@ -40,4 +39,3 @@ Whatever the reason, the page says only that the link doesn't work. An address t
 - Revoking stops the link, not files already downloaded.
 - The portal's address has to be reachable from where the auditor is. If yours is only on your own network or a VPN, send the PDF instead.
 - The link's address is its key. Office Sentry leaves it out of its own logs and the support package, and tells browsers not to pass it on and search engines not to list it. A proxy or firewall in front of it can still log the address. The included Caddy keeps no access log, but when it can't reach the portal, for example while it restarts, it writes the full address of the failed request to its own log. So treat those logs as private until the link ends.
-<!-- /since -->

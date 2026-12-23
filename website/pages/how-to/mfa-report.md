@@ -50,10 +50,8 @@ MFA, who Conditional Access or Security Defaults requires to use it, and where t
   MFA and which ones exclude them, with groups expanded.
 - **Passwords and sign-in methods** goes further: who has a phishing-resistant method, and who relies on a
   text message or call.
-<!-- since 2.8.0 -->
   It counts the people with nothing else for each date Microsoft stops sending those codes (1 February 2027, and
   1 July 2027 for Global Administrators and external users), and **Coming up** lists them for every client.
-<!-- /since -->
 - Checks fail on users without MFA, admins without MFA, admins no MFA policy covers and MFA that isn't
   enforced, and the failures land in the client's monthly review with what to do about them.
 

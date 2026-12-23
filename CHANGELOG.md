@@ -9,9 +9,221 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.8.0] - Unreleased
+## [2.8.0] - 2026-12-23
 
-In progress. What changed is listed here when 2.8.0 is released.
+More reports, a rebuilt Clients page and report pages, links for auditors, an AI assistant connection, and
+certificate keys that only the background worker can open.
+
+### Action required
+
+**Update by hand this once.** 2.8.0 changes `docker-compose.yml` and `deploy/jobs.sh`, and 2.7.0's *Update* button
+doesn't install a release that does. Updates after this one can use the button.
+
+1. Follow [v2/DEPLOY.md, "Updating"](v2/DEPLOY.md#updating), all three steps, including downloading the new
+   `docker-compose.yml`.
+2. Check that the certificate keys moved: `docker compose exec worker python -m officesentry tenant-keys` should say
+   the portal's key opens 0 certificate keys.
+3. Save the worker's new key file in your password manager, beside `secrets.json`:
+   `docker compose exec worker cat /tenant-keys/tenant-keys.json`. Restoring a backup on a new server needs both.
+4. On Kubernetes, create the `officesentry-tenant-keys` Secret first
+   ([v2/docs/deploy/kubernetes.md](v2/docs/deploy/kubernetes.md)). With Portainer or another container manager, use
+   this release's stack file.
+5. After updating, press *Update the app* under *Settings → App connection*, then send each client the approval link
+   from *What's new*, for the permissions below.
+
+Optional: backups made before 2.8.0 still hold the certificate keys under the old encryption. To make sure those keys
+can't sign in to anything, replace the certificate (*Settings → App connection → Replace this certificate*) and remove
+the old one from the app registration.
+
+### New Microsoft permissions
+
+Seven read-only application permissions, released together so each client approves once ([v2/DEPLOY.md, "When a
+release adds permissions"](v2/DEPLOY.md#when-a-release-adds-permissions)). Until a client approves, everything else
+keeps working and the reports that need them say they're waiting for approval. Where Microsoft doesn't offer one in
+a national cloud (risk detections in 21Vianet, Windows 365 in DoD and 21Vianet, attack simulation training outside
+the commercial cloud), apps and clients there aren't asked for it.
+
+| Permission | API | For |
+|---|---|---|
+| `IdentityRiskEvent.Read.All` | Microsoft Graph | Why Entra ID Protection flagged a sign-in or an account |
+| `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided |
+| `PrivilegedAssignmentSchedule.Read.AzureADGroup` | Microsoft Graph | Whether membership of a group holding an admin role is permanent or time-limited |
+| `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune's own admin roles and who holds them |
+| `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training |
+| `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings |
+| `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs |
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.7.0 refuses the upgraded database, so going
+back means restoring that copy.
+
+- Migration 60 deletes the open findings of 2.7.0's managed device check, one for every account, so the monthly
+  review doesn't report them as fixed. Findings someone accepted, noted, handed over or snoozed stay. It also adds an
+  index to the metrics table, which takes a few seconds on a large install.
+- Migration 61 adds the table for auditor links.
+- Migration 62 changes no tables. It marks the database, since an older release can't open the certificate keys.
+
+### Added
+
+- **Links for auditors**: give an auditor or insurer one client's evidence pack without an account. The link opens a
+  copy of the pack as it was when you shared it, with your branding and its downloads, for 7, 14 or 30 days. You can
+  revoke it, and see when and from where it was opened. It's off until an administrator turns it on under
+  *Settings → Clients → Client portal → Auditor links* ([v2/docs/auditor-links.md](v2/docs/auditor-links.md)).
+- **Connect an AI assistant.** Staff can ask an assistant such as Claude or Microsoft Copilot about the clients they
+  look after, through a read-only MCP server at `/mcp`. It uses their API tokens, sees only what the token's owner
+  sees and can't change anything. It's off until an administrator turns it on under *Settings → API*, because what an
+  assistant reads goes to the company that provides it ([v2/docs/mcp.md](v2/docs/mcp.md)).
+- **Leave a client out of AI assistants.** Turning assistants on asks which clients they may read and what happens to
+  clients added later, and nothing is ticked for you. Change it under *Settings → API* or on the client's Manage page;
+  it applies from the next request. It doesn't cover other tools that use the read-only API: for those, make the token
+  from an account that doesn't have the client.
+- **How a client compares with your others**: grade, Secure Score, MFA, privileged accounts, open critical and high
+  findings and licence waste per user, beside the usual range of your other clients. It's on the client's Overview for
+  staff, a block in custom reports, and a part of the client home page that stays off until you tick it. No client is
+  named, and it needs at least 5 other clients ([v2/docs/client-grades.md](v2/docs/client-grades.md)).
+- **Quarantine and threats** report: what Exchange Online quarantined in the last 30 days, the people sent the most
+  phishing and malware, messages waiting for release, and threats that were released. It needs no new permission, and
+  never releases or deletes anything.
+- **Risk detections** report (Entra ID P2): why Microsoft flagged each risky sign-in or account in the last 90 days,
+  how many are still open and what to do about it.
+- **Access reviews** report (Entra ID P2 or ID Governance): every review, who reviews, how often, and what happened in
+  the last 13 months, with two new checks. The evidence packs use it.
+- **Intune admins** report: who can manage devices through Intune's or Entra ID's admin roles, over which devices and
+  people, and whether they have MFA.
+- **Autopilot and enrolment** report: computers registered with Windows Autopilot and whether they were ever set up,
+  who may enrol a device on each platform, and personal devices enrolled now. A new check, "Personal devices can't
+  enrol by default", counts towards the Devices grade.
+- **Windows 365 Cloud PCs** report: who has one, its plan and when it was last used, and what the unused ones cost a
+  month at your prices, with a new check for them.
+- **Phishing simulations and training** report (Defender for Office 365 Plan 2): what each simulation caught, who
+  keeps falling for them and who still has training to finish, with a new check. Regular simulations also answer the
+  staff training question on insurance and compliance forms.
+- **Who loses their text or voice codes, and when.** Microsoft stops sending its own text and voice codes on
+  1 February 2027, and on 1 July 2027 for Global Administrators and external users. *Passwords and sign-in methods*,
+  *Coming up* and each person's page show everyone who has no other second factor, with their date. A client with its
+  own telephony provider isn't affected; Office Sentry can't see whether it has one, and says so.
+- *Admins and roles* shows until when someone holds a role through a group for a limited time (PIM for groups).
+- **Numbers and money** (*Settings → Branding*): write figures as 1,234.56, 1.234,56, 1 234,56 or 1’234.56, with the
+  currency sign before or after the amount, on pages, in emails and in client reports. CSV files and spreadsheets keep
+  plain numbers.
+- Report-ready posts to Teams, Slack or a webhook show the client's grade, open findings by severity, what's new and
+  fixed in four weeks, and Secure Score.
+- Evidence packs open with an index of their sections and what's left in each, and every control and question has its
+  own link. A report opened from a pack shows the way back to the question it was opened from.
+- A row under each trend chart names the day picked and its value, steps a day at a time, and opens the report as it
+  was that day. Storage charts show their history at full width, with a second view that adds the forecast.
+- The arrows in a report table's Columns menu move a column, and "Usual order" puts them back. Views, copied tables
+  and downloads keep the order.
+- Accounts has a "Lapsing now" figure for suspended and lapsed subscriptions, apart from renewals.
+- After saving a view, a link opens its scheduled email with the view already chosen.
+- An appearance choice on *My account* shows on the page before it's saved.
+- API settings, personal API tokens and the client portal page say whose settings a change touches.
+- `python -m officesentry tenant-keys` says how the certificate keys are kept. With `--lost` it makes new certificates
+  after the worker's key file is lost for good.
+
+### Changed
+
+- **The Clients page and reports across clients** lead with the report's name, the clients it covers and when they
+  were last read. A client's details open under the row you picked, or beside a short list on a wide window, and name
+  the first accounts or settings to look at. Detail reports across clients have one table that sorts, with each figure
+  linked to its rows. With one client, the Clients page shows that client's figures and next steps.
+- **A client's report** leads with the report's name and the date of its data. A table wider than its card says how
+  many more columns there are and has buttons to move to them. On a phone, the downloads are one menu, and a row with
+  many fields shows the first four and *More details*.
+- **Report search** knows the short forms people type, such as CA, PIM, MFA, EXO and SPO, puts the best match first,
+  and opens it on Enter. The jobs on the Reports page fold to two lines, and the button above a report says
+  *Change report*.
+- **The Update button installs changes to the server's own files.** From the next release, when `docker-compose.yml`
+  or `Caddyfile` changes, the button installs the new one, keeps the old one beside it as `<file>.before-update`, and
+  puts it back if the new version doesn't start. A file you've edited is never overwritten.
+- **Report data over the API needs *Download files*,** as the same downloads in the portal do. Every built-in staff
+  role has it, so this only affects people it was taken away from and custom roles without it.
+- **Custom report designer.** On a phone it opens on the layout, with a + between blocks and a searchable list. On a
+  tablet the layout and the preview take turns, and each comes back where you left it.
+- **Unused apps** also lists the client's own app registrations, flagging those nobody uses whose secret or
+  certificate still works, and shows each app's delegated permissions. An app registered in the last 90 days that
+  hasn't signed in yet is shown as new.
+- The check "Conditional Access requires a compliant or hybrid-joined device" raises one finding when no policy
+  requires a managed device, instead of one for every account. Guests and break-glass accounts are no longer flagged,
+  and the policy is suggested under "Device management with Intune".
+- **Large PDFs are quicker to make and use much less memory.** Each table keeps 500 rows instead of 2,000 and says how
+  many there are in all; the spreadsheet has every row, or the first 10,000 across clients. A findings PDF that can't
+  hold everything keeps the most severe.
+- Today's first line, and the Today email's subject, count what needs someone now apart from what is only due this
+  week. In the Modern layout, Today and Accounts are both in the menu.
+- On the month-end review, each failing check opens its evidence, and every note says *Staff only* or *Visible to
+  client*. The monthly review has one *Download PDF* button with the other formats beside it.
+- Report tables keep the keyboard's place and the page's position when a filter, sort or column changes, say when
+  results are updating, and offer "Try again" if they can't load. On a phone, "Show next 20" sits beside "Show all".
+- Month-end calls data old after 36 hours, as every other page does (it was 24).
+- *Test sign-in*, saving a client ID and testing a new certificate run in the background worker, and the page shows
+  their progress.
+- API tokens are a table with when each one expires. Refused tokens leave the activity log after 90 days.
+- Starting *See as this client* is recorded in the activity log, and a client account can mark 100 recommendations
+  done in a day.
+- "Not enough history" on Secure Score says when the comparison will be ready.
+- On Kubernetes, the portal and the worker each have their own temporary folder.
+- [The roadmap](ROADMAP.md) leads from 2.8 to 3.0, the long-term support version. The setup guide's disk and speed
+  figures are measured again, with a year of history and up to 250 clients; larger installs need more disk than it
+  said before.
+
+### Fixed
+
+- Overview, Findings, Clients, the grade and the monthly review could show different totals of open findings for the
+  same client. They now all count the findings open at the last collection.
+- A client no check could run for showed 0 open findings, as if it were clean: on the Clients page, the client's home
+  page and Findings page, the comparison with your other clients, the API and to assistants. They now say it isn't
+  checked yet, and the API gives `null` with a note.
+- Licence waste left out the licences on disabled and inactive accounts, without saying so, when a client's users had
+  never been collected. It now has no figure and says why.
+- *Privileged accounts* was two numbers: the Overview, the Clients page and the monthly review counted apps that hold
+  an admin role, and the Admins and roles report counted people only. The report now counts both and says how many of
+  each. *Inactive accounts* opens the report's top, since it counts members and guests.
+- Site permissions couldn't be read with our read-only access, and now shows what can be: who is in each site's
+  groups, guests in an owners group, and the lists, libraries and subsites with permissions of their own. It says what
+  it can't show. No new permission is needed.
+- A site was reported as having no owner, or marked fixed, when its owners couldn't be read. It now shows as not known,
+  and its findings stay open until they can be.
+- A data source that Microsoft refused everything showed as if it had worked. It now shows as failing.
+- An account was treated as break-glass because of its name alone, so leaving "Emergency planning" out of MFA could
+  still answer Yes in an evidence pack. It must hold Global Administrator and have no mailbox.
+- Deleting a client, or pausing one while its collection is queued, could lock the database for minutes on an install
+  with a lot of history.
+- The findings CSV beside the monthly review included checks the reviewer had left out, for clients too.
+- A suspended subscription was counted as a renewal due in the next 30 days.
+- Windows 11 26H1 and 26H2 show their own support dates, and a build newer than the releases Office Sentry knows shows
+  its support as unknown.
+- Trend charts stopped opening past days after a table on the same page was sorted or filtered, and a chart with a
+  long forecast could open a day up to six days later. Small storage sizes no longer read as "0 TB".
+- A link to a place on the same page made the page load itself again, which lost anything typed and not saved, such as
+  the month-end commentary.
+- Custom report designer: a dragged block lands where the line says, the keyboard keeps its place, a save that fails
+  shows *Save again*, and long titles wrap inside their cards.
+- The PDF of every client's rows no longer says the spreadsheet has them all when it is cut at 10,000 rows too.
+- A client whose data couldn't be read says why and what to do, instead of a row of dashes.
+- Pressing Escape in the report picker after a search left it filtered the next time it opened.
+- A saved client portal choice that can't be read now shows the client only the home page.
+- On phones and small windows: comparison headings, activity log details, evidence figures and month-end notes no
+  longer run past their edges, and a field reached with Tab no longer sits behind the buttons at the foot of a form.
+- Each update left unused Docker volumes behind, and an update cut off while restarting Caddy also goes back when
+  Docker itself fails. Removing old nightly backups only ever removes copies Office Sentry made.
+
+### Security
+
+- **The certificates that sign in to your clients can only be used by the background worker.** Their private keys are
+  now encrypted to a key only the worker has, in a volume of its own. The portal, the part that faces the internet, no
+  longer has anything that opens them. *Settings → System status* warns if that ever stops being true.
+- Disabling an account, resetting its password or two-step sign-in, or signing it out everywhere also revokes its API
+  tokens, and they stay revoked if the account is enabled again.
+- The API only returns a finding's team note to someone who may accept risks and annotate on that client.
+- Assistants get a client's text only in fields marked as untrusted data, without hidden characters and cut to a safe
+  length. Requests a browser sends to `/mcp` from another website are refused.
+- The updater reads a release's server files from its signed image, after checking the signature, rather than
+  downloading them from GitHub.
+- The access log leaves out the secret in an auditor link's address. Client replies drop characters nobody can see.
+- Only the portal's log shows the link for creating the first admin, not the worker's as well.
+- The security page says to deactivate the app registration first when a certificate leaks, which can be undone.
 
 ## [2.7.0] - 2026-12-20
 
@@ -2343,7 +2555,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...HEAD
+[2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
 [2.6.4]: https://github.com/JackD99/OfficeSentry/compare/v2.6.3...v2.6.4
