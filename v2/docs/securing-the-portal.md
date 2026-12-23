@@ -24,6 +24,7 @@ The defaults are the secure ones. Nothing below needs switching on.
 | Uploads | Requests over 1 MB are refused, which covers the only uploads: a logo and a tenant list to import. |
 | Activity log | Every sign-in, refused page, change and download, with the address it came from. Admins read and export it under *Settings → Activity log*. |
 | Secrets | The session key and the encryption key for stored certificates, two-step secrets and mail credentials are generated into `secrets.json` (mode `0600`) in a volume of its own, apart from the data and its backups. |
+| Certificate keys | The private keys that sign in to your clients are encrypted to a key only the background worker has, in a volume the portal isn't given. Someone who breaks into the portal can't take them. In Docker and Kubernetes; without Docker the portal and worker share one user, so it doesn't apply. | <!-- since 2.8.0 -->
 | Error pages | The portal's own pages, with no stack traces, versions or server names. |
 | Containers | The portal and worker run read-only, as a non-root user, with every Linux capability dropped, `no-new-privileges` and a process limit. The compose file binds the portal to `127.0.0.1` only. |
 | Logs | The access log records the path, status and timing of each request, never the query string or the referer. |
@@ -52,6 +53,10 @@ The defaults are the secure ones. Nothing below needs switching on.
   the restore drill. Keep a copy of `secrets.json` somewhere safe that isn't
   with the backups: without the encryption key the stored certificate can't be
   read and must be replaced.
+<!-- since 2.8.0 -->
+- **Keep the worker's key file too.** Save `tenant-keys.json` beside `secrets.json`, and never give it to the
+  portal's container ([The worker's own keys](../DEPLOY.md#the-workers-own-keys)).
+<!-- /since -->
 - **Update.** Each release's notes say what changed; a line under *Security* in
   the changelog means update soon. The image is rebuilt with current base
   packages on every release.

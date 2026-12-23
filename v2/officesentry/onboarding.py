@@ -31,7 +31,17 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, connection_check, lifecycle, permission_batch, store, tasks, tenant_groups, tenant_health
+from . import (
+    clouds,
+    connection_check,
+    lifecycle,
+    permission_batch,
+    store,
+    tasks,
+    tenant_groups,
+    tenant_health,
+    tenant_keys,
+)
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
 from .discovery import tenant_id_for_domain
@@ -586,7 +596,7 @@ def confirm(conn, vault, tenant, actor: str = "Onboarding", session=None) -> Out
     result = connection_check.check(
         tenant["tenant_ref"],
         connection["client_id"],
-        vault.decrypt(connection["key_enc"]),
+        tenant_keys.private_key(vault, connection),
         connection["thumbprint"],
         cloud.key,
     )

@@ -90,6 +90,8 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Collected data: snapshots, findings, reports sent to clients, users and settings | The database, `/data/officesentry.db` | Compressed, not encrypted by Office Sentry. Protect the server and its disk, and encrypt the disk if your policy asks for encryption at rest. |
 | Sign-in and directory audit history | A file per month beside the database, `/data/events` | As the database. |
 | The app certificates' private keys, the sign-in app's key, two-step secrets, mail passwords and secrets, the alert webhook and its signing secret, the Autotask API user's secret and tracking identifier | In the database | Encrypted with the encryption key (Fernet: AES with an integrity check). Never written to disk as a file, never sent to a browser; only an app's public `.cer` can be downloaded. |
+| The app certificates' private keys (Docker and Kubernetes) | In the database | Encrypted to the background worker's own key (X25519, HKDF-SHA256 and AES-256-GCM), instead of the encryption key. The portal can encrypt a new one but not open any. Each is tied to its app connection and certificate, so one moved to another row doesn't open. The staff sign-in app's and mail app's keys stay under the encryption key, because the portal uses them. | <!-- since 2.8.0 -->
+| The worker's own key | `tenant-keys.json`, in a volume only the worker is given (`/tenant-keys`) | Never in the data volume, a backup or the portal's container. Keep a copy apart. | <!-- since 2.8.0 -->
 | Passwords, recovery codes, session tokens, staff API tokens | In the database | Only as hashes: scrypt for passwords, an HMAC under an encrypted key for recovery codes, SHA-256 for session and API tokens. An API token is shown once, when it is made. |
 | Session key and encryption key | `secrets.json`, in its own volume (`/keys`), readable only by Office Sentry | Never in the data volume or a backup. Keep a copy apart, in a password manager say. |
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
@@ -291,6 +293,15 @@ place, but nobody can sign in with the old one.
   certificate can't be decrypted and must be replaced. The Docker setup keeps
   `secrets.json` in its own volume (`/keys`), so the data volume and its
   backups never hold it.
+<!-- since 2.8.0 -->
+- Keep a copy of the worker's `tenant-keys.json` as well, and never mount `/tenant-keys` in the portal's
+  container or put `OFFICESENTRY_TENANT_KEYS` in its environment or in `.env`, which both containers are given
+  (`v2/DEPLOY.md`, "The worker's own keys"). *Settings → System status* warns if the portal can see them.
+  Backups from before 2.8.0 hold the certificate keys encrypted with `secrets.json` alone. Once the
+  certificate is replaced and the old one removed from the app registration, the certificate keys in those
+  copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete
+  them as before.
+<!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.
 

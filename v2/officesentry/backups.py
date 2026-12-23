@@ -24,6 +24,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import plainfile, tenant_keys
 from .db import connect, latest_version
 
 log = logging.getLogger(__name__)
@@ -59,12 +60,6 @@ def _stamp() -> str:
     return f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
 
 
-def _private(path: Path) -> None:
-    """Create an empty file only its owner can read, so nothing written into it is ever readable by others."""
-    path.unlink(missing_ok=True)
-    os.close(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600))
-
-
 def database_bytes(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA page_count").fetchone()[0] * conn.execute("PRAGMA page_size").fetchone()[0]
 
@@ -91,7 +86,9 @@ def copy_database(src: sqlite3.Connection, dest: Path) -> Path:
     part = dest.with_name(dest.name + ".part")
     raw = dest.with_name(dest.name + ".raw.part") if compress else part
     try:
-        _private(raw)
+        # Files only their owner can read from the start, and checked to be the same ones each time they're opened
+        # again: the portal writes this folder too (plainfile.py).
+        made = plainfile.create(raw)
         out = sqlite3.connect(raw)
         try:
             with out:
@@ -101,18 +98,19 @@ def copy_database(src: sqlite3.Connection, dest: Path) -> Path:
             out.close()
         if problem != "ok":
             raise sqlite3.DatabaseError(f"the copy failed its integrity check: {problem}")
+        plainfile.same(raw, made)
         if compress:
-            _private(part)
+            made = plainfile.create(part)
             with (
-                open(raw, "rb") as plain,
-                open(part, "r+b") as packed,
+                open(raw, "rb", opener=plainfile.plain) as plain,
+                open(part, "r+b", opener=plainfile.plain) as packed,
                 gzip.GzipFile(
                     filename=dest.name[: -len(COMPRESSED)], mode="wb", fileobj=packed, compresslevel=GZIP_LEVEL
                 ) as zipped,
             ):
                 shutil.copyfileobj(plain, zipped, 2**20)
             raw.unlink()
-        os.chmod(part, 0o600)
+        plainfile.same(part, made)
         os.replace(part, dest)
     except BaseException:
         part.unlink(missing_ok=True)
@@ -220,10 +218,7 @@ def mirror_events(source: Path, dest: Path) -> tuple[int, int]:
     if not files and not dest.exists():
         return 0, 0
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        manifest = json.loads((dest / MANIFEST).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        manifest = {}
+    manifest = _read_manifest(dest)
     copied = removed = 0
     for rel, path in files.items():
         target = dest / f"{rel}{COMPRESSED}"
@@ -248,11 +243,27 @@ def mirror_events(source: Path, dest: Path) -> tuple[int, int]:
     return copied, removed
 
 
+def _read_manifest(dest: Path) -> dict:
+    """What was copied last time: ``<store>/<month>.db``, and nothing else, since a copy whose name is no longer in
+    the history is deleted."""
+    from .events import MONTH, STORES
+
+    try:
+        manifest = json.loads(plainfile.read(dest / MANIFEST))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(manifest, dict):
+        return {}
+
+    def ours(rel: str) -> bool:
+        store, _, file = rel.partition("/")
+        return store in STORES and file.endswith(".db") and bool(MONTH.fullmatch(file.removesuffix(".db")))
+
+    return {rel: stamp for rel, stamp in manifest.items() if ours(rel)}
+
+
 def _write_manifest(dest: Path, manifest: dict) -> None:
-    part = dest / f"{MANIFEST}.part"
-    _private(part)  # 0600 like the copies, whatever the umask (docker compose exec runs with 0000)
-    part.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
-    os.replace(part, dest / MANIFEST)
+    plainfile.replace(dest / MANIFEST, json.dumps(manifest, sort_keys=True), beside=".part")
 
 
 def restore_events(copies: Path, folder: Path) -> int:
@@ -265,8 +276,12 @@ def restore_events(copies: Path, folder: Path) -> int:
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         part = target.with_name(target.name + ".part")
         try:
-            _private(part)
-            with gzip.open(packed, "rb") as zipped, open(part, "r+b") as out:
+            plainfile.create(part)
+            with (
+                open(packed, "rb", opener=plainfile.plain) as copy,
+                gzip.open(copy, "rb") as zipped,
+                open(part, "r+b", opener=plainfile.plain) as out,
+            ):
                 shutil.copyfileobj(zipped, out, 2**20)
             os.replace(part, target)
         except (OSError, EOFError) as exc:
@@ -302,7 +317,7 @@ STATUS_KEYS = ("ok", "last_attempt", "last_success", "detail", "error", "off")
 
 def _raw_status(data_dir: Path) -> dict:
     try:
-        raw = json.loads((Path(data_dir) / STATUS_FILE).read_text(encoding="utf-8"))
+        raw = json.loads(plainfile.read(Path(data_dir) / STATUS_FILE))
     except (OSError, ValueError):
         return {}
     return raw if isinstance(raw, dict) else {}
@@ -347,10 +362,7 @@ def record_status(
         if detail is not None:
             entry["detail"] = str(detail)[:300]
         status[job] = entry
-        part = path.with_name(path.name + ".part")
-        _private(part)
-        part.write_text(json.dumps(status, indent=2), encoding="utf-8")
-        os.replace(part, path)
+        plainfile.replace(path, json.dumps(status, indent=2), beside=".part")
     except OSError:
         log.warning("Could not record the backup's outcome in %s", path, exc_info=True)
 
@@ -506,8 +518,8 @@ def _unpacked(source: Path, folder: Path) -> Iterator[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     plain = folder / f"restore-{_stamp()}.db.part"
     try:
-        _private(plain)
-        with gzip.open(source, "rb") as zipped, open(plain, "r+b") as out:
+        plainfile.create(plain)
+        with gzip.open(source, "rb") as zipped, open(plain, "r+b", opener=plainfile.plain) as out:
             shutil.copyfileobj(zipped, out, 2**20)
     except (OSError, EOFError) as exc:  # a damaged or cut-short .gz, or a full disk
         plain.unlink(missing_ok=True)
@@ -616,18 +628,21 @@ def _save_live(db_path: Path, folder: Path) -> Path:
         live.close()
 
 
-def inspect(source: Path) -> dict:
+def inspect(source: Path, cfg=None) -> dict:
     """The ``check-backup`` command and the restore drill: check that a backup (``.db`` or ``.db.gz``) is a
     sound Office Sentry database without restoring it, and say what's in it. A gzipped one is unpacked next
-    to itself for the check, so that folder needs room for the database."""
+    to itself for the check, so that folder needs room for the database. With ``cfg``, also what its
+    certificate keys need (``tenant_keys.backup_note``)."""
     source = Path(source)
     with _unpacked(source, source.parent) as plain:
         version = check_backup(plain, shown=source)
         conn = _read_only(plain)
+        conn.row_factory = sqlite3.Row
         try:
             tenants = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
             newest = conn.execute("SELECT MAX(finished_at) FROM runs").fetchone()[0]
+            note = tenant_keys.backup_note(conn, cfg) if cfg else None
         finally:
             conn.close()
         size = plain.stat().st_size
-    return {"version": version, "tenants": tenants, "newest_run": newest, "bytes": size}
+    return {"version": version, "tenants": tenants, "newest_run": newest, "bytes": size, "keys_note": note}

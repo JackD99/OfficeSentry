@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
 {% from "_device_code.html" import device_code %}
+{% from "_signin_check.html" import signin_check %}
+{% from "_progress.html" import progress_script with context %}
 {% block title %}App connection · Office Sentry{% endblock %}
 {% block content %}
 {% set ready = connections|selectattr('client_id')|list %}
@@ -128,6 +130,7 @@
   <div class="card-head"><h2>{{ c.name }}{% if not cloud_of(c).is_default %} <span class="pill info">{{ cloud_of(c).label }}</span>{% endif %}</h2>
     <div class="row-actions">{% if e and e.level %}<span class="pill {{ e.tone }}">{{ 'Certificate expired' if e.level == 'expired' else 'Certificate expires soon' }}</span>{% endif %}
     {% if c.client_id %}<span class="pill ok">Ready</span>{% else %}<span class="pill warn">Needs client ID</span>{% endif %}</div></div>
+  {% if checks.get(c.id) %}{{ signin_check(checks[c.id], url_for('admin.signin_progress', conn_id=c.id, check_id=checks[c.id].id)) }}{% endif %}
 
   {% if e and e.level and c.client_id and not c.next_thumbprint %}
   <div class="callout {{ e.tone }}" role="status">{{ icon('alert') }}<div class="grow"><strong>This certificate {{ e.when }}.</strong>
@@ -269,3 +272,4 @@
   <p class="footnote pad">Exchange access only ever runs <code>Get-</code> commands from a fixed list, so it can't change anything.</p>
 </details>
 {% endblock %}
+{% block scripts %}{% if checks.values()|selectattr('pending')|list %}{{ progress_script() }}{% endif %}{% endblock %}

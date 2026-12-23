@@ -159,9 +159,9 @@ drill() {
     fail restore_check "the off-site repository failed its check: $(last_line "$out")"
     return 1
   }
-  # The same image as the portal opens it read-only, runs SQLite's integrity check and counts tenants, and
-  # records the result itself. Nothing touches the live database.
-  if ! file=$(fetch_newest restore_check) || ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" web \
+  # The worker's image opens it read-only, runs SQLite's integrity check and counts tenants, says whether the
+  # worker's key opens its certificate keys, and records the result itself. Nothing touches the live database.
+  if ! file=$(fetch_newest restore_check) || ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker \
       python -m officesentry check-backup "$file" --record; then
     ok=1
   fi
@@ -170,7 +170,7 @@ drill() {
 }
 
 # Disaster recovery (DEPLOY.md, "Restoring from the off-site copy"): replaces the live database with the
-# newest off-site backup. Put back secrets.json first.
+# newest off-site backup. Put back secrets.json and tenant-keys.json first.
 restore_offsite() {
   offsite_on || { echo "Off-site backups aren't set up (no RESTIC_REPOSITORY in .env.backup)."; return 1; }
   open_repository restore_check || return 1
@@ -179,7 +179,7 @@ restore_offsite() {
   docker compose stop web worker
   # restore checks the backup, keeps the database it replaces as backups/pre-restore-*.db.gz (or moves a
   # damaged one aside whole), and refuses a backup from a newer Office Sentry.
-  if ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" web python -m officesentry restore "$file"; then
+  if ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker python -m officesentry restore "$file"; then
     docker volume rm -f "$SCRATCH" > /dev/null
     # Starting now would run the portal on whatever is left, or on a new empty database if the damaged one
     # was moved aside, and the worker would start collecting into it.

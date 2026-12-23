@@ -7,10 +7,10 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from .. import clouds, endpoints, grades, lifecycle, store, tenant_groups, tenant_health
+from .. import clouds, endpoints, grades, signin_checks, store, tenant_groups, tenant_health
 from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
 from ..discovery import tenant_id_for_domain
@@ -402,36 +402,25 @@ def set_connection(tenant_id: int):
 @bp.post("/tenants/<int:tenant_id>/test-connection")
 @needs("collect")
 def test_connection(tenant_id: int):
-    from ..connection_check import check
-
+    """Queue a sign-in to the client, which the worker does; the Manage page shows how it went."""
     t = tenant_or_404(tenant_id)
     connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
     if not connection or not connection["client_id"] or cloud_mismatch(clouds.of(t).key, connection):
         flash(not_connected(t), "error")
         return redirect(url_for("tenant_admin.manage", tenant_id=t["id"]))
-    vault = current_app.extensions["officesentry.vault"]
-    result = check(
-        t["tenant_ref"],
-        connection["client_id"],
-        vault.decrypt(connection["key_enc"]),
-        connection["thumbprint"],
-        clouds.of(t).key,
-    )
-    audit(g.db, g.user["username"], "connection_tested", t["id"], "ok" if result.ok else result.title)
-    if result.ok:
-        g.db.execute("UPDATE tenants SET consented_at = COALESCE(consented_at, ?) WHERE id = ?", (utcnow(), t["id"]))
-        queued = 0
-        if not t["consented_at"] and t["enabled"] and not t["archived_at"]:
-            # Consent was given outside the link: start the first collection now.
-            queued = lifecycle.queue_first_collection(g.db, t["id"], requested_by=g.user["username"])
-        flash(
-            f"{result.title} Office Sentry can sign in and read this tenant."
-            + (" The first collection has been queued." if queued else ""),
-            "success",
-        )
-    else:
-        flash(f"{result.title} {result.fix}", "error")
-    return redirect(url_for("tenant_admin.manage", tenant_id=t["id"]))
+    check = signin_checks.queue_client(g.db, t, connection, g.user["username"])
+    return redirect(url_for("tenant_admin.manage", tenant_id=t["id"], check=check))
+
+
+@bp.get("/tenants/<int:tenant_id>/check/<int:task_id>")
+@needs("collect")
+def signin_progress(tenant_id: int, task_id: int):
+    """How a sign-in check the worker is doing for this client is getting on, for its Manage page."""
+    t = tenant_or_404(tenant_id)
+    check = signin_checks.view(g.db, task_id, signin_checks.client_scope(t["id"]))
+    if check is None:
+        abort(404)
+    return jsonify(pending=int(check["pending"]), finished=not check["pending"], text=check["text"])
 
 
 @bp.get("/consent/callback")

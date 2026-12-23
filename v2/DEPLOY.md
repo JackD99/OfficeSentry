@@ -161,6 +161,11 @@ start from there.
    and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
    prints it ([Where the keys are](#where-the-keys-are)). Without it, a backup can't be used on a new
    server.
+<!-- since 2.8.0 -->
+   The background worker has a key file of its own, for the certificates that sign in to your clients. Save
+   that one too: `docker compose exec worker cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](#the-workers-own-keys)).
+<!-- /since -->
 8. Set up an off-site copy ([Off-site backups](#off-site-backups)), so that losing the server doesn't lose
    the data.
 
@@ -534,6 +539,78 @@ a backup can. It only changes when you run `rotate-keys --new`, so save it
 again after that. Running without Docker, it stays in the data folder unless
 `OFFICESENTRY_SECRETS_FILE` names another place.
 
+<!-- since 2.8.0 -->
+#### The worker's own keys
+
+The certificate that signs in to your clients is different from the other
+secrets: whoever has its private key can read every client that approved the
+app, from anywhere. Only the background worker needs it. So from 2.8.0 it's
+encrypted to a key only the worker has, in a second file,
+`tenant-keys.json`, in a volume only the worker is given
+(`officesentry-tenant-keys`, `/tenant-keys`). Someone who breaks into the
+portal, the part that faces the internet, gets none of these keys from it.
+
+The staff sign-in app and the mail app have certificates of their own. Their
+keys stay under `secrets.json`, because the portal uses them: to sign staff in,
+and to send mail.
+
+The worker makes the file the first time it starts on 2.8.0 and encrypts the
+keys you already have. There's nothing to set up beyond using the release's
+`docker-compose.yml`. *Settings → System status* says if the portal can still
+open them. **Save a copy of this file too**, next to `secrets.json`:
+
+```bash
+docker compose exec worker cat /tenant-keys/tenant-keys.json
+```
+
+A restore needs both files. The worker won't start on a database whose
+certificate keys it can't open: its log (`docker compose logs worker`) then
+names the key it needs. To see how the keys are kept now:
+
+```bash
+docker compose exec worker python -m officesentry tenant-keys
+```
+
+Never give the portal this file, and never put `OFFICESENTRY_TENANT_KEYS` or
+`OFFICESENTRY_TENANT_KEYS_FILE` in `.env`: both containers are given `.env`, so
+the portal would have the key too. *Settings → System status* warns if the
+portal can see it. If it ever could, put that right and then change the keys
+([Rotating keys](#rotating-keys)).
+
+Backups made before 2.8.0, and the `pre-upgrade-*` copy, still hold the
+certificate keys encrypted with `secrets.json`. To make sure those keys can't
+sign in to anything, replace the certificate once you're on 2.8.0 (*Settings →
+App connection → Replace this certificate*) and remove the old one from the app
+registration at its last step. The copies still hold your clients' collected
+data, so protect or delete them as before.
+
+Without Docker, the portal and the worker run as the same user, so a second file
+would keep nothing from the portal. Nothing changes there: `secrets.json`
+opens everything.
+
+#### Lost keys
+
+`tenant-keys.json` gone, with no copy? Nothing collected is lost, but the
+certificates have to be replaced. With the portal running and the worker
+stopped:
+
+```bash
+docker compose stop worker
+docker compose run --rm --no-deps worker python -m officesentry tenant-keys --lost
+```
+
+It says which app connections are affected and changes nothing until you add
+`--yes`. Then it makes each one a new certificate. Download it (*Settings → App
+connection → Download .cer*), add it to the app registration in Entra
+(*Certificates & secrets → Certificates → Upload certificate*), start the worker
+(`docker compose up -d`) and save a copy of the new `tenant-keys.json`. Clients
+don't have to approve anything again.
+
+`secrets.json` gone as well? Mail, alert, Autotask and Microsoft sign-in
+passwords and keys have to be entered or made again too, and everyone sets up
+two-step sign-in again.
+<!-- /since -->
+
 ### Off-site backups
 
 The nightly copies are on the same server as the data. To keep encrypted
@@ -695,6 +772,18 @@ client asks for their data to be erased.
    docker compose run --rm --no-deps -T --entrypoint sh web -c 'umask 077 && cat > /keys/secrets.json' < secrets.json
    ```
 
+<!-- since 2.8.0 -->
+   A backup made on 2.8.0 or later needs the worker's `tenant-keys.json` too,
+   unless it hasn't changed since ([The worker's own keys](#the-workers-own-keys)):
+
+   ```bash
+   docker compose run --rm --no-deps -T --entrypoint sh worker -c 'umask 077 && cat > /tenant-keys/tenant-keys.json' < tenant-keys.json
+   ```
+
+   `docker compose run --rm --no-deps worker python -m officesentry check-backup <file>`
+   says whether the key here opens a backup's certificate keys.
+<!-- /since -->
+
 4. Start again: `docker compose up -d`. A backup from an older version is
    upgraded when the portal starts.
 
@@ -753,6 +842,15 @@ Office Sentry's own scripts.
    rm secrets.json
    ```
 
+<!-- since 2.8.0 -->
+   Then the same with the worker's `tenant-keys.json`:
+
+   ```bash
+   docker compose run --rm --no-deps -T --entrypoint sh worker -c 'umask 077 && cat > /tenant-keys/tenant-keys.json' < tenant-keys.json
+   rm tenant-keys.json
+   ```
+<!-- /since -->
+
 4. Restore the newest off-site copy and start again:
 
    ```bash
@@ -789,6 +887,21 @@ secret), then drops the old key. Everyone signs in again. If the database
 holds an encrypted value the command doesn't recognise, it stops and changes
 nothing. With keys in environment variables instead, put the new key first in
 `OFFICESENTRY_ENCRYPTION_KEYS`, run `rotate-keys`, then remove the old key.
+
+<!-- since 2.8.0 -->
+From 2.8.0, run it in the worker's container, which has both key files, and
+save both again afterwards:
+
+```bash
+docker compose exec worker python -m officesentry rotate-keys --new
+docker compose restart
+```
+
+That also makes a new worker key and encrypts the certificate keys with it. Run
+in the portal's container it changes everything else, leaves those as they are
+and says so. With the worker's keys in `OFFICESENTRY_TENANT_KEYS`, put a new one
+first there, restart the worker, and remove the old one a few minutes later.
+<!-- /since -->
 
 Rotating keys doesn't stop a leaked *certificate* signing in: anyone holding
 its private key can until it's deleted from the app registration in Entra.
@@ -849,6 +962,14 @@ Updated from a release before 2.1.0? `docker compose exec web cat
 `docker-compose.yml` is still the old one, which keeps the key in the data
 volume: download the release's and run `docker compose up -d` again. The
 portal's log then says **Moved the key file**.
+
+<!-- since 2.8.0 -->
+Updated from a release before 2.8.0? `docker compose exec worker python -m
+officesentry tenant-keys` should say that the portal's key opens 0 certificate
+keys. If it says *Worker's keys here: none*, the `docker-compose.yml` is still the
+old one: download the release's and run `docker compose up -d` again. Then save a
+copy of the worker's new key file ([The worker's own keys](#the-workers-own-keys)).
+<!-- /since -->
 
 ### The Update button
 

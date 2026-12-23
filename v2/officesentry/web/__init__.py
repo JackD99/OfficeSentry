@@ -24,6 +24,7 @@ from .. import (
     store,
     system_alerts,
     system_health,
+    tenant_keys,
     totp,
     worker,
 )
@@ -194,7 +195,8 @@ class _Sessions(SecureCookieSessionInterface):
             super().save_session(app, session, response)
 
 
-def create_app(cfg: Config | None = None) -> Flask:
+def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
+    """The Flask app. ``portal`` is false in the worker, which only draws emails and reports with it."""
     cfg = cfg or load_config()
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
@@ -231,12 +233,14 @@ def create_app(cfg: Config | None = None) -> Flask:
     conn = connect(cfg.db_path)
     try:
         migrate(conn)
+        if portal:
+            tenant_keys.note_portal(conn, cfg)
         try:
             if rekeyed := totp.rekey_old_codes(conn, app.extensions["officesentry.vault"]):
                 log.info("Recovery codes stored before 2.2.0 now use the recovery code key (%d).", rekeyed)
         except Exception:  # those codes stop working until it succeeds; the portal still starts
             log.exception("Couldn't re-key recovery codes stored before 2.2.0")
-        if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
+        if portal and conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
             app.logger.warning(
                 "No admin account yet. To create one, open %s/setup?token=%s",
                 cfg.base_url,

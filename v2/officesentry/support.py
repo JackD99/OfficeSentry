@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, logs, system_health
+from . import __version__, logs, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -78,6 +78,8 @@ PLAIN_SETTINGS = (
     "updates.check_error",
     "updates.audited_job",
     "audit_addon",
+    "tenant_keys.public",
+    "tenant_keys.since",
 )
 PLAIN_SETTING_PREFIXES = ("retention.", "state_history.", "system_alert.", "backup.", "display.")
 
@@ -98,6 +100,9 @@ PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
     # A JWT, and the portal's own session cookie (whose middle part, a timestamp, is shorter).
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), "[token removed]"),
     (re.compile(r"\bgAAAAA[A-Za-z0-9_=-]{20,}"), "[encrypted value removed]"),
+    (re.compile(r"\bsealed1:[0-9a-f]+:[A-Za-z0-9_=-]+"), "[encrypted value removed]"),
+    # 32 bytes in base64: an encryption key, or one of the worker's own keys (tenant-keys.json).
+    (re.compile(r"(?<![\w+/-])[\w+/-]{43}=(?![\w=])"), "[key removed]"),
     # A header line, or a header in a printed dict: {'Authorization': 'Bearer …'}.
     (
         re.compile(r"(?i)\b(authorization['\"]?\s*[:=]\s*['\"]?)(?:(?:bearer|basic|negotiate)\s+)?[^\s'\",;]+"),
@@ -483,6 +488,7 @@ def _environment(cfg, redact: Redactor) -> dict:
             "session_hours": cfg.session_hours,
             "public_demo": cfg.public_demo,
             "encryption_keys": len(cfg.encryption_keys),
+            "worker_keys": len(cfg.tenant_keys) or ("in a file" if cfg.tenant_keys_file else 0),
             "secrets_file": redact(cfg.secrets_file) if cfg.secrets_file else "(in the data folder)",
         }
     return {"variables": env, "effective": effective}
@@ -540,6 +546,8 @@ def _database(conn, cfg, redact: Redactor) -> dict:
         "pragma": pragma,
         "tables": tables,
         "settings": settings,
+        # Whether the portal's key still opens the certificate keys, and which worker key the rest are sealed to.
+        "certificate_keys": tenant_keys.counts(conn),
     }
 
 

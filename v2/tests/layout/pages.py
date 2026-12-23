@@ -30,6 +30,8 @@ NOT_PAGES = {
     "branding.brand_css": "a stylesheet",
     "branding.logo": "an image",
     "reporting.progress": "JSON polled by the queue page",
+    "tenants.signin_progress": "JSON polled by the Manage page",
+    "admin.signin_progress": "JSON polled by the App connection page",
     "updates.progress": "JSON polled by the Updates page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",

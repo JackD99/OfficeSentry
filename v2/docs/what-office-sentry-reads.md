@@ -278,6 +278,10 @@ depend on your MSP. Ask them where their server is and who can access it.
   setting, or keeps it in a separate file readable only by Office Sentry. The key never
   leaves Office Sentry and can't be downloaded; only the public half of the
   certificate can be.
+<!-- since 2.8.0 -->
+- **Who can open it.** In Docker and Kubernetes, only the background worker that collects the data has the
+  key that opens the certificate's private key. The web portal people sign in to doesn't have it.
+<!-- /since -->
 - **Email delivery.** If your MSP schedules monthly reports by email, the
   report is sent as PDF and spreadsheet attachments, through your MSP's own
   mail server or Microsoft 365 mailbox, to the addresses they enter.

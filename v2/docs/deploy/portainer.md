@@ -101,6 +101,11 @@ password manager: **Console** on `officesentry-web-1`, then `cat /keys/secrets.j
 `OFFICESENTRY_SECRET_KEY` and `OFFICESENTRY_ENCRYPTION_KEYS` before the first deploy
 ([Keys from a secret store](README.md#keys-from-a-secret-store)).
 
+<!-- since 2.8.0 -->
+The worker has a key file of its own. Save it too: **Console** on `officesentry-worker-1`, then
+`cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+<!-- /since -->
+
 Portainer doesn't schedule commands, so make the nightly backup with the Docker host's own scheduler
 (`crontab -e` as a user who can run Docker):
 
@@ -126,6 +131,11 @@ docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officese
 ```
 
 and **Start** them again ([Restoring a backup](../../DEPLOY.md#restoring-a-backup) explains what it does).
+
+<!-- since 2.8.0 -->
+A backup from another install also needs the `tenant-keys.json` saved with it, in the
+`officesentry_officesentry-tenant-keys` volume, before the worker starts.
+<!-- /since -->
 
 ## Updating
 
