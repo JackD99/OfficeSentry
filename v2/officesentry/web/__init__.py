@@ -62,6 +62,7 @@ from . import (
     saved_views,
     search,
     sessions,
+    share,
     site_pages,
     styleguide,
     support,
@@ -169,15 +170,15 @@ class _Id(IntegerConverter):
 
 
 class _Sessions(SecureCookieSessionInterface):
-    """API requests must neither consume a browser identity nor refresh its cookie."""
+    """API requests and links for auditors must neither consume a browser identity nor refresh its cookie."""
 
     def open_session(self, app, req):
-        if bearer.is_token_path(req.path):
+        if bearer.ignores_session(req.path):
             return self.session_class()
         return super().open_session(app, req)
 
     def save_session(self, app, session, response):
-        if not bearer.is_token_path(request.path):
+        if not bearer.ignores_session(request.path):
             super().save_session(app, session, response)
 
 
@@ -294,6 +295,9 @@ def create_app(cfg: Config | None = None) -> Flask:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "SAMEORIGIN" if override else "DENY"
         resp.headers["Referrer-Policy"] = "same-origin"
+        if bearer.is_link_path(request.path):  # its address is a secret: never sent on, never in a search engine
+            resp.headers["Referrer-Policy"] = "no-referrer"
+            resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         if request_id := g.get("request_id"):
             resp.headers["X-Request-ID"] = request_id
         resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
@@ -402,6 +406,8 @@ def create_app(cfg: Config | None = None) -> Flask:
     def _error(code: int, message: str, detail: str = ""):
         if bearer.is_token_path(request.path):
             return api.error_for(code)
+        if bearer.is_link_path(request.path):
+            return share.closed(code)
         return render_template("error.html", code=code, message=message, detail=detail), code
 
     @app.errorhandler(sqlite3.OperationalError)
@@ -413,6 +419,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         log.warning("The database was locked for %s %s; asked the person to try again", request.method, request.path)
         if bearer.is_token_path(request.path):
             return api.error_for(503, {"Retry-After": "10"})
+        if bearer.is_link_path(request.path):
+            return share.closed(503, {"Retry-After": "10"})
         page = render_template(
             "error.html",
             code=503,
@@ -481,6 +489,8 @@ def create_app(cfg: Config | None = None) -> Flask:
     def _failed(_e):
         if bearer.is_token_path(request.path):
             return api.error_for(500)
+        if bearer.is_link_path(request.path):
+            return share.closed(500)
         # Flask has already logged the traceback with this request's id in its context.
         return render_template(
             "error.html",
@@ -548,6 +558,7 @@ def create_app(cfg: Config | None = None) -> Flask:
     app.register_blueprint(styleguide.bp)
     app.register_blueprint(designs.bp)
     app.register_blueprint(evidence.bp)
+    app.register_blueprint(share.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)

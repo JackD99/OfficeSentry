@@ -22,7 +22,18 @@ import pytest
 from cryptography import x509
 from flask import Response
 
-from officesentry import alerts, autotask, cert_lifecycle, logs, sso, store, system_health, totp
+from officesentry import (
+    alerts,
+    autotask,
+    cert_lifecycle,
+    logs,
+    secret_tokens,
+    share_links,
+    sso,
+    store,
+    system_health,
+    totp,
+)
 from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
 from tests.conftest import PASSWORD, PASSWORD_HASH, login, make_user
@@ -175,6 +186,12 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         "the session key": cfg.secret_key,
         "the encryption key": cfg.encryption_keys[0],
     }
+
+    # A link for an auditor to A's evidence, made by someone else.
+    user = db.execute("SELECT * FROM users WHERE id = ?", (other,)).fetchone()
+    _, ends = share_links.check(db, alpha, "Planted auditor", 7)
+    _, link = share_links.create(db, user, alpha, "cyber-essentials", "CE", "Planted auditor", ends, "<p>Pack</p>", {})
+    secrets |= {"an auditor's link": link, "an auditor's link's hash": secret_tokens.digest(link)}
 
     # Every encrypted value as stored.
     for table, column in (

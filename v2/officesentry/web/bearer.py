@@ -29,6 +29,7 @@ from ..db import audit_counted
 
 PATHS = ("/api/",)
 MCP_PATH = "/mcp"
+LINK_PATH = "/shared/"  # links for auditors (web/share.py), which open on the secret in the address and nothing else
 _PORTS = {"http": 80, "https": 443}
 
 
@@ -53,6 +54,16 @@ def foreign_origin() -> bool:
     sent = request.headers.get("Origin")
     own = _origin(current_app.extensions["officesentry.config"].base_url)
     return sent is not None and (own is None or _origin(sent) != own)
+
+
+def is_link_path(path: str) -> bool:
+    return path.startswith(LINK_PATH)
+
+
+def ignores_session(path: str) -> bool:
+    """Whether requests to this path never read or set the session cookie: the API, the MCP server and links for
+    auditors."""
+    return is_token_path(path) or is_link_path(path)
 
 
 def address() -> str:

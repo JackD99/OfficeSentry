@@ -139,7 +139,7 @@
   <section class="card">
     <h2>Recently sent</h2>
     {% for s in row.sends %}
-    <p>{{ s.period_label or 'Sent by hand' }} &middot; {{ s.titles|join(' + ') }}
+    <p>{{ s.period_label or ('Shared with a link' if s.trigger == 'share' else 'Sent by hand') }} &middot; {{ s.titles|join(' + ') }}
       {% if can('export', t.id) %}{% for f in s.files %}
         <a href="{{ url_for('email.issued_report', tenant_id=t.id, report_id=f.id) }}">{{ f.title }} ({{ f.format }})</a>
       {% endfor %}{% endif %}

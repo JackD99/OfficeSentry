@@ -279,6 +279,7 @@ AUDIT_NOISE = (
     "two_step_setup_failed",
     "consent_link_refused",
     "csrf_failed",
+    "share_link_refused",
 )
 AUDIT_NOISE_DAYS = 90
 COUNTED_WINDOW_MINUTES = 60

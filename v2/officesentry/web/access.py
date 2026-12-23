@@ -6,7 +6,8 @@
   client's administrator reaches through a signed consent link (``/consent/callback``, see
   ``onboarding.client_returned``). On the public demo site (``public_demo.py``) every visitor is the
   read-only demo user, which is never an admin. The read-only API (``api.py``) signs in with a personal
-  access token instead of a session (``bearer.py``), as the person who made it, with the same checks.
+  access token instead of a session (``bearer.py``), as the person who made it, with the same checks. A link
+  for an auditor (``share.py``) opens one frozen evidence pack on the secret in its address, for nobody signed in.
 * Any view that touches a tenant must load it through ``tenant_or_404()``, which returns 404 for tenants
   the user may not see (no existence leak) and 403 when a capability the view declared is taken away from
   them on that one client.
@@ -57,6 +58,11 @@ def load_user() -> None:
     if bearer.is_token_path(request.path):
         g.public_demo = public_demo.active(g.db)
         bearer.sign_in()
+        return
+    # A link for an auditor opens the same page for everyone, so nobody is signed in on it (share.py).
+    if bearer.is_link_path(request.path):
+        g.public_demo = public_demo.active(g.db)
+        g.session_row = g.user = None
         return
     # Sessions live server-side (see sessions.py): a deleted or disabled user, a
     # password, role or two-step change, sign-out and idle time all end them.

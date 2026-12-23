@@ -19,7 +19,7 @@ from .. import client_portal, grades, issued
 from ..reports import benchmark, summary
 from ..reports.monthly_review import build, leave_out
 from .access import can, can_open, portal_of, sees_behind
-from .email import _opens as opens_file
+from .email import opens_file
 from .reporting import report_extras
 
 MAX_RECOMMENDATIONS = 8
