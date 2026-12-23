@@ -73,7 +73,7 @@ def test_products_with_cost_and_what_needs_action_first(db, two_tenants):
     assert by_name["Power Automate Free"][0][7] == "Free"
     figures = {h.label: h for h in report.highlights}
     assert float(figures["Monthly cost"].value) == round(10 * 18.10, 2)  # the Copilot trial costs nothing yet
-    assert figures["Monthly cost"].foot == "Licences bought, at your prices"  # lapsed Visio isn't bought any more
+    assert figures["Monthly cost"].foot == "1 product not priced"  # Visio, which still works in its grace period
     # Suspended Exchange licences aren't in use, and the Copilot trial's aren't paid licences.
     assert figures["Licences in use"].value == "13 of 13"
 

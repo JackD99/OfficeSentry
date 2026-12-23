@@ -494,7 +494,7 @@ def _known_skus() -> list[tuple[str, str]]:
     parts = {p for p in parts if p and isinstance(p, str)}
     parts |= {r["sku_part_number"] for r in g.db.execute("SELECT sku_part_number FROM sku_prices")}
     if parts:  # the cheaper plans right-sizing suggests, so its savings can be priced
-        parts |= set(usage.TARGETS)
+        parts |= usage.targets(parts)
     return sorted(((p, sku_name(p)) for p in parts), key=lambda x: x[1].lower())
 
 
