@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import clouds, lifecycle, roles, sso, store, tenant_groups, tenant_health
+from .. import clouds, lifecycle, roles, signin_checks, sso, store, tenant_groups, tenant_health
 from ..auditlog import addon
 from ..db import audit
 from ..discovery import tenant_id_for_domain
@@ -87,6 +87,7 @@ def manage(tenant_id: int):
         connections=store.list_connections(g.db),
         consent_link=_consent_link(t, connection),
         redirect_uri=_cfg().base_url + url_for("tenants.consent_callback"),
+        check=signin_checks.view(g.db, request.args.get("check", type=int), signin_checks.client_scope(t["id"])),
         can_check=_check_problem(t) is None and can("collect", t["id"]),
         check_problem=_check_problem(t),
         notes_max=NOTES_MAX,

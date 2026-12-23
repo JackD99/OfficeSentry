@@ -181,7 +181,7 @@ def test_a_helper_runs_locked_down_and_is_removed(engine):
     host = created["HostConfig"]
     assert host["SecurityOpt"] == ["no-new-privileges:true"] and host["NetworkMode"] == "none"
     assert host["ReadonlyRootfs"] and host["CapDrop"] == ["ALL"] and not host["AutoRemove"]
-    assert Engine.seen[-1][2] == {"force": "1"}
+    assert Engine.seen[-1][2] == {"force": "1", "v": "1"}
 
 
 def test_a_helper_that_takes_too_long_is_killed(engine):

@@ -45,12 +45,17 @@ from officesentry.reports import designs  # noqa: E402
 from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
+    autopilotdata,
+    cloudpcdata,
     devicedata,
     graphdata,
     groupdata,
     hybriddata,
+    identitydata,
     licencedata,
     mailflowdata,
+    phishingdata,
+    quarantinedata,
     securitydata,
     sharepoint_data,
     tenantsettingsdata,
@@ -63,6 +68,7 @@ FIXTURES = (
     devicedata,
     groupdata,
     hybriddata,
+    identitydata,
     tenantsettingsdata,
     adminactivitydata,
     sharepoint_data,
@@ -208,6 +214,8 @@ GUEST_NAMES = {
 # Where sign-ins from outside the UK come from.
 ABROAD = {"FR": "Paris", "IE": "Dublin", "US": "New York"}
 
+CLOUD_PC = "CPC_B_2C_8GB_128GB"  # the Windows 365 licence
+
 # Monthly prices (GBP) the MSP has entered, so licence waste shows money.
 PRICES = {
     "SPB": 18.10,
@@ -217,6 +225,8 @@ PRICES = {
     "EXCHANGEENTERPRISE": 6.60,
     "ENTERPRISEPACK": 18.10,
     "AAD_PREMIUM_P2": 7.40,
+    CLOUD_PC: 32.90,
+    "THREAT_INTELLIGENCE": 4.10,
 }
 
 TENANTS = [
@@ -258,6 +268,7 @@ TENANTS = [
         storage=(0.84, 0.88),
         sites="dental",
         forwards=2,
+        cloud_pcs=7,  # Windows 365 Cloud PCs for the staff who work between practices
         cities=("Manchester", "Leeds"),
         people={
             "ann": "Anna Kowalski",
@@ -282,6 +293,7 @@ TENANTS = [
         storage=(0.27, 0.28),
         forwards=0,
         cities=("London", "Birmingham"),
+        phishing=True,  # Defender for Office 365 Plan 2, and a simulation every quarter
         p2=True,  # an Entra ID P2 add-on, so Identity Protection (Risky users) has something to show
         people={
             "ann": "Annabel Fraser",
@@ -507,7 +519,14 @@ def mail_apps(active: list[dict]) -> list[dict]:
     return out
 
 
-def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0) -> list[dict]:
+def skus(
+    t: dict,
+    assigned_bp: int,
+    assigned_basic: int,
+    assigned_p2: int = 0,
+    assigned_cpc: int = 0,
+    assigned_defender: int = 0,
+) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
     basic = {
         "skuId": "sku-basic",
@@ -527,7 +546,25 @@ def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0) -
         "consumedUnits": assigned_p2,
         "servicePlans": [{"servicePlanName": "AAD_PREMIUM_P2", "provisioningStatus": "Success"}],
     }
-    return [bp, basic, fixture_users.SKUS[1]] + ([p2] if t.get("p2") else [])
+    cpc = {
+        "skuId": "sku-cpc",
+        "skuPartNumber": CLOUD_PC,
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": assigned_cpc},
+        "consumedUnits": assigned_cpc,
+        "servicePlans": [],
+    }
+    defender = {
+        "skuId": "sku-mdo2",
+        "skuPartNumber": "THREAT_INTELLIGENCE",
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": assigned_defender},
+        "consumedUnits": assigned_defender,
+        "servicePlans": [{"servicePlanName": "THREAT_INTELLIGENCE", "provisioningStatus": "Success"}],
+    }
+    return [bp, basic, fixture_users.SKUS[1], *(sku for sku in (p2, cpc, defender) if sku["consumedUnits"])]
 
 
 def fixture_people(t: dict, now: datetime) -> list[dict]:
@@ -952,7 +989,29 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-DistributionGroupMember": members,
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
+        "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
     }
+
+
+def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
+    """A month of quarantined mail for the quarantine report: mostly spam, phishing aimed at the same few people
+    as the top recipients, two requests nobody has answered and one phishing message somebody released."""
+    rng = random.Random(t["name"] + "quarantine")  # noqa: S311 (its own, so everything drawn after it stays the same)
+    phishers = ["accounts@paypa1-billing.example", "it-desk@passw0rd-reset.example", "ceo@quick-favour.example"]
+    junk = ["offers@deals.example", "win@prizes.example", "seo@rankings.example"]
+    held = []
+    for _ in range(len(staff) * 2):
+        kind = rng.choices(["Spam", "Bulk", "High Confidence Phish", "Phish", "Malware"], [40, 15, 20, 20, 5])[0]
+        spam = kind in ("Spam", "Bulk")
+        who = rng.choice(staff if spam else [t for n, t in enumerate(targets) for _ in range(len(targets) - n)])
+        sender = rng.choice(junk if spam else phishers)
+        held.append(quarantinedata.message(len(held), who, kind, rng.uniform(0.1, 29.5), sender=sender))
+    asked = [("Bulk", "tickets@events.example"), ("Phish", "invoices@supplierhub.example")]
+    for n, (kind, sender) in enumerate(asked):
+        who = rng.choice(staff)
+        held.append(quarantinedata.message(len(held), who, kind, 0.6 + n, "REQUESTED", sender=sender))
+    held.append(quarantinedata.message(len(held), targets[0], "Phish", 6.3, "RELEASED", sender=phishers[0]))
+    return held
 
 
 def mail_protection(t: dict, now: datetime) -> dict:
@@ -1256,6 +1315,43 @@ def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dic
     return entra, managed
 
 
+def autopilot(t: dict, managed: list[dict]) -> dict:
+    """The newer laptops registered with Autopilot, a few of them bought and never set up, and who may enrol.
+    The client that takes security most seriously keeps personal devices out."""
+    rng = random.Random(t["name"] + "autopilot")  # noqa: S311 (demo data, not security)
+
+    def serial() -> str:
+        return "".join(rng.choice("0123456789BCDFGHJKLMNPQRSTVWXYZ") for _ in range(7))
+
+    laptops = [d for d in managed if (d.get("deviceName") or "").startswith("LAPTOP-") and d.get("manufacturer")]
+    computers = [
+        autopilotdata.computer(
+            f"ap-{d['id']}",
+            serial(),
+            "enrolled",
+            managed=d["id"],
+            contact=0,
+            user=d["userPrincipalName"],
+            make=d["manufacturer"],
+            model=d["model"],
+        )
+        for d in laptops[::2]
+    ]
+    for n, (state, contact) in enumerate(
+        [("notContacted", None)] * (4 if t["staff"] > 40 else 2) + [("notContacted", 210), ("failed", 6)]
+    ):
+        computers.append(
+            autopilotdata.computer(
+                f"ap-spare-{n}", serial(), state, contact=contact, make="Dell", model="Latitude 7450"
+            )
+        )
+    default = autopilotdata.DEFAULT
+    if t.get("p2"):
+        closed = {k: {**v, "personalDeviceEnrollmentBlocked": True} for k, v in default.items() if isinstance(v, dict)}
+        default = {**default, **closed}
+    return {"COMPUTERS": computers, "POLICIES": [default, *autopilotdata.POLICIES[1:]]}
+
+
 def _list_item(
     t: dict,
     now: datetime,
@@ -1375,9 +1471,9 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     library grants. Realistic situations: a site whose only owner has left, sites with one owner, guests on
     the client-facing sites, and an intranet open to everyone in the organisation.
 
-    The same people make up each site's SharePoint groups and permission levels on SharePoint's own API, for
-    the Site permissions report: a guest accountant with full control of Finance, libraries and a subsite
-    with their own permissions, and the intranet open to everyone.
+    The same people make up each site's SharePoint groups on SharePoint's own API, for the Site permissions
+    report: a guest accountant in Finance's owners group, a group there that hides its members, libraries and a
+    subsite with their own permissions, and the intranet open to everyone.
 
     Returns the group fixtures to add (``GROUPS``, ``OWNERS``, ``MEMBERS``) and the SharePoint fixtures
     (``USER_INFO``, ``ROOT_PERMISSIONS``, ``SP_REST``)."""
@@ -1496,9 +1592,13 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     def sp_everyone():
         return sp_principal(22, "Everyone except external users", EVERYONE_BUT_GUESTS, 4)
 
-    def assignment(member, *levels):
-        bindings = [{"Name": n, "Hidden": False} for n in levels] or [{"Name": "Limited Access", "Hidden": True}]
-        return {"PrincipalId": member["Id"], "Member": member, "RoleDefinitionBindings": bindings}
+    def sp_site_group(group, owner, users, hidden=False):
+        return {
+            **group,
+            "OwnerTitle": owner["Title"],
+            "OnlyAllowMembersViewMembership": hidden,
+            "Users": users,
+        }
 
     def rows_staff(rows):
         return [u for u in staff if any(r["fields"]["EMail"] == u["userPrincipalName"] for r in rows)][:4]
@@ -1513,8 +1613,8 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
             "RootFolder": {"ServerRelativeUrl": path},
         }
 
-    def site_rest(url, slug, title, groupset, outside):
-        """SharePoint's answers for one site: its three groups, who holds which level, its lists and subsites."""
+    def site_rest(url, slug, title, groupset):
+        """SharePoint's answers for one site: its groups and who is in them, its lists and subsites."""
         g_owners, g_members, g_visitors = (
             sp_principal(n, f"{title} {k}", f"{title} {k}", 8)
             for n, k in ((3, "Owners"), (5, "Members"), (4, "Visitors"))
@@ -1530,52 +1630,32 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
             "AssociatedVisitorGroup": {"Id": 4},
         }
         sitegroups = [
-            {**g, "OwnerTitle": g_owners["Title"], "Users": users}
+            sp_site_group(g, g_owners, users)
             for g, users in zip((g_owners, g_members, g_visitors), groupset, strict=True)
         ]
-        assignments = [
-            assignment(g_owners, "Full Control"),
-            assignment(g_members, "Edit"),
-            assignment(g_visitors, "Read"),
-        ]
-        assignments += [assignment(sp_guest(a), "Read") for a in outside]
         lists = [library(f"l-{slug}-docs", "Documents", f"{path}/Shared Documents", False, 120)]
-        answers = {}
         webs = []
         if slug == "finance":  # the outside accountant was made a site owner to fix a sharing problem
-            assignments.append(assignment(sp_guest(OUTSIDE_GUESTS[0]), "Full Control"))
+            sitegroups[0]["Users"].append(sp_guest(OUTSIDE_GUESTS[0]))
             lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64))
-            answers["/web/lists(guid'l-payroll')/roleassignments"] = [
-                assignment(g_owners, "Full Control"),
-                assignment(sp_person(finance_head), "Edit"),
-            ]
+            readers = sp_principal(7, "Payroll readers", "Payroll readers", 8)
+            sitegroups.append(sp_site_group(readers, g_owners, [sp_person(finance_head)], hidden=True))
         if slug in ("clients", "patient-records"):
             shared = "Engagement letters" if slug == "clients" else "Lab referrals"
             lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38))
-            answers["/web/lists(guid'l-contracts')/roleassignments"] = [
-                assignment(g_owners, "Full Control"),
-                assignment(g_members, "Contribute"),
-                assignment(sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2]), "Read"),
-            ]
-        out = {}
+            readers = sp_principal(7, f"{shared} readers", f"{shared} readers", 8)
+            reader = sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2])
+            sitegroups.append(sp_site_group(readers, g_owners, [reader]))
         if slug == "intranet":  # HR policies kept from the rest of the intranet
-            hr = f"{url}/hr"
-            webs.append({"Title": "HR", "Url": hr, "HasUniqueRoleAssignments": True})
-            out[hr] = {
-                "/web/roleassignments": [
-                    assignment(g_owners, "Full Control"),
-                    assignment(sp_person(finance_head), "Edit"),
-                ]
+            webs.append({"Title": "HR", "Url": f"{url}/hr", "HasUniqueRoleAssignments": True})
+        return {
+            url: {
+                "/web": web,
+                "/web/sitegroups": sitegroups,
+                "/web/lists": lists,
+                "/web/webs": webs,
             }
-        out[url] = {
-            "/web": web,
-            "/web/sitegroups": sitegroups,
-            "/web/roleassignments": assignments,
-            "/web/lists": lists,
-            "/web/webs": webs,
-            **answers,
         }
-        return out
 
     groups, owners, members, user_info, perms, rest = [], {}, {}, {}, {}, {}
     for slug, title, _, _, template in DENTAL_SITES if t.get("sites") == "dental" else OFFICE_SITES:
@@ -1660,12 +1740,10 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         perms[sid] = grants
         if template == "Group":
             groupset = ([sp_claim(f"{gid}_o", title)], [sp_claim(gid, title)], [])
-            outside = [OUTSIDE_GUESTS[3]] if slug == "clients" else []
         else:
             visitors = [sp_everyone()] if slug == "intranet" else []
             groupset = ([sp_person(u) for u in admins], [sp_person(u) for u in rows_staff(rows)], visitors)
-            outside = []
-        rest.update(site_rest(f"{host}/sites/{slug}", slug, title, groupset, outside))
+        rest.update(site_rest(f"{host}/sites/{slug}", slug, title, groupset))
     access = {"USER_INFO": user_info, "ROOT_PERMISSIONS": perms, "SP_REST": rest}
     return {"GROUPS": groups, "OWNERS": owners, "MEMBERS": members}, access
 
@@ -2144,15 +2222,96 @@ def mfa_registration(t: dict, everyone: list[dict], staff_rows: list[dict]) -> l
     return rows + staff_rows
 
 
-def with_p2(u: dict, now: datetime) -> dict:
-    """The account with the Entra ID P2 add-on assigned directly, beside its other licences."""
-    u = dict(u, assignedLicenses=list(u.get("assignedLicenses") or []) + [{"skuId": "sku-p2"}])
+def phishing(t: dict, everyone: list[dict], first: bool) -> dict:
+    """A phishing simulation every quarter for a client with Defender for Office 365 Plan 2: fewer people fall for
+    each and more report it, a couple keep falling for them, and some of the training is still to do."""
+    if not t.get("phishing"):
+        return {"SIMULATIONS": [], "RESULTS": {}, "REPEAT": [], "TRAINING": []}
+    rng = random.Random(t["name"] + "phishing")  # noqa: S311 (demo data, not security)
+    staff = [
+        u
+        for u in everyone
+        if u["userType"] == "Member" and u.get("accountEnabled") is not False and u.get("assignedLicenses")
+    ]
+    people = {u["id"]: phishingdata.who(u["id"], u["userPrincipalName"], u["displayName"]) for u in staff}
+    careless = [u["id"] for u in staff[2::7]][:2]
+    planned = [  # id, name, technique, days ago, share who fall for it and who report it, the training given after
+        ("sim-1", "Missed parcel delivery", "credentialHarvesting", 296, 0.3, 0.15, "Spotting phishing emails"),
+        ("sim-2", "Invoice attached", "attachmentMalware", 204, 0.2, 0.25, "Unsafe attachments"),
+        ("sim-3", "Shared document from HR", "linkInAttachment", 113, 0.14, 0.4, "Links in documents"),
+        ("sim-4", "Your password expires today", "credentialHarvesting", 24, 0.06, 0.55, "Fake sign-in pages"),
+    ][: 3 if first else 4]
+    results, given, caught = {}, {uid: [] for uid in people}, dict.fromkeys(people, 0)
+    for id_, _name, _technique, ago, falls, reports, course in planned:
+        results[id_] = []
+        for uid, person in people.items():
+            fell = uid in careless or rng.random() < falls
+            clicked = fell or rng.random() < falls / 2
+            told = not fell and rng.random() < reports
+            results[id_].append(
+                phishingdata.result(
+                    person,
+                    clicked=clicked,
+                    fell=ago - 1 if fell else None,
+                    reported=ago if told else None,
+                    assigned=int(fell),
+                )
+            )
+            if fell:
+                caught[uid] += 1
+                status = "assigned" if ago < 30 else "overdue" if uid == careless[0] and ago < 200 else "completed"
+                given[uid].append((course, status, ago - 1, ago - 9 if status == "completed" else None))
+    return {
+        "SIMULATIONS": [
+            phishingdata.simulation(id_, name, ago, technique=technique) for id_, name, technique, ago, *_ in planned
+        ],
+        "RESULTS": results,
+        "REPEAT": [
+            {"repeatOffenceCount": n, "attackSimulationUser": people[uid]} for uid, n in caught.items() if n > 1
+        ],
+        "TRAINING": [phishingdata.training(people[uid], *rows) for uid, rows in given.items() if rows],
+    }
+
+
+def with_licence(u: dict, sku: str, now: datetime) -> dict:
+    """The account with another licence assigned directly, beside its others."""
+    u = dict(u, assignedLicenses=list(u.get("assignedLicenses") or []) + [{"skuId": sku}])
     if isinstance(u.get("licenseAssignmentStates"), list):
         u["licenseAssignmentStates"] = [
             *u["licenseAssignmentStates"],
-            {"skuId": "sku-p2", "state": "Active", "lastUpdatedDateTime": _iso(now - timedelta(days=200))},
+            {"skuId": sku, "state": "Active", "lastUpdatedDateTime": _iso(now - timedelta(days=200))},
         ]
     return u
+
+
+def cloud_pc_users(t: dict, everyone: list[dict]) -> list[dict]:
+    """The staff with a Cloud PC: every fifth licensed one, and somebody whose account was blocked since."""
+    licensed = [u for u in everyone if u["userType"] == "Member" and u.get("assignedLicenses")]
+    blocked = [u for u in licensed if u.get("accountEnabled") is False][:1]
+    working = [u for u in licensed if u.get("accountEnabled") is not False][2::5]
+    return (blocked + working)[: t.get("cloud_pcs", 0)]
+
+
+def cloud_pcs(people: list[dict]) -> list[dict]:
+    """Their Cloud PCs: most used this week, two nobody has opened for months and one still being set up."""
+    used = [2, 0, 1, 74, 0, 131]
+    out = []
+    for n, u in enumerate(people):
+        last = used[n] if n < len(used) else None
+        out.append(
+            cloudpcdata.cloud_pc(
+                f"cpc-{u['id']}",
+                f"{u['displayName']}'s Cloud PC",
+                u["userPrincipalName"],
+                "Cloud PC Business 2vCPU/8GB/128GB",
+                status="provisioned" if last is not None else "provisioning",
+                used=last,
+                signed_out=last,
+                product="business",
+                set_up=190 if last is not None else 1,
+            )
+        )
+    return out
 
 
 def shared_accounts(t: dict) -> list[dict]:
@@ -2186,14 +2345,20 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         rng = random.Random(t["name"])  # noqa: S311 (demo data, not security)
         users, registration, active, apps = staff(t, rng, now, t["mfa"][0 if first else 1], joined_recently=not first)
         everyone = fixture_people(t, now) + [breakglass(t, now)] + users
-        if t.get("p2"):  # the P2 add-on on every licensed member
-            everyone = [
-                with_p2(u, now) if u["userType"] == "Member" and u.get("assignedLicenses") else u for u in everyone
-            ]
+        for sku, held in (("sku-p2", t.get("p2")), ("sku-mdo2", t.get("phishing"))):  # on every licensed member
+            if held:
+                everyone = [
+                    with_licence(u, sku, now) if u["userType"] == "Member" and u.get("assignedLicenses") else u
+                    for u in everyone
+                ]
+        remote = cloud_pc_users(t, everyone)
+        cpc_ids = {u["id"] for u in remote}
+        everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
         bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
         basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
         p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
-        tenant_skus = skus(t, bp, basic, p2)
+        defender = sum(1 for u in everyone if {"skuId": "sku-mdo2"} in u.get("assignedLicenses", []))
+        tenant_skus = skus(t, bp, basic, p2, len(remote), defender)
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
         keys = recovery_keys(managed)
@@ -2216,6 +2381,9 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
+            autopilotdata: autopilot(t, managed),
+            cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
+            phishingdata: phishing(t, everyone, first),
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],
@@ -2244,6 +2412,8 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 },
                 inbox_rules=rules,
                 auto_replies=replies(t, everyone, now, first),
+                # Without the licence Microsoft returns no reviews.
+                access_reviews=None if t.get("p2") else {"reviews": []},
                 **seed,
             )
 
@@ -2331,6 +2501,8 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
+    # Newer metrics go last, so the history drawn for the others stays the same.
+    keys.sort(key=lambda k: k.startswith("quarantine."))
     for key in keys:
         rows = db.execute(
             "SELECT value, captured_at FROM metrics WHERE tenant_id = ? AND key = ? ORDER BY captured_at",

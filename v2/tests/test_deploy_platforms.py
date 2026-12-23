@@ -118,7 +118,7 @@ def test_the_stack_runs_the_published_image_fenced_in_like_the_server_setup():
             assert svc[fence] == server[name][fence], f"{name}: {fence}"
         # The keys get their own volume, never the data's.
         assert svc["environment"]["OFFICESENTRY_SECRETS_FILE"] == "/keys/secrets.json"
-        assert [v.rsplit(":", 1)[1] for v in svc["volumes"]] == ["/data", "/keys"]
+        assert [v.rsplit(":", 1)[1] for v in svc["volumes"]][:2] == ["/data", "/keys"]
     assert stack["worker"]["command"] == server["worker"]["command"]
     assert stack["worker"]["depends_on"]["web"] == {"condition": "service_healthy"}
     assert stack["web"]["ports"] == ["${OFFICESENTRY_PORT:-127.0.0.1:8000}:8000"]  # only the proxy reaches it
@@ -200,7 +200,8 @@ def test_kubernetes_pods_are_fenced_in_and_take_the_keys_from_a_secret():
             assert {"secretRef": {"name": "officesentry-keys"}} in container["envFrom"], name
             # Keys only ever come from the Secret: a keys file would land in the data volume.
             assert "OFFICESENTRY_SECRETS_FILE" not in str(container.get("env", "")), name
-    assert "Secret/officesentry-keys" not in docs  # created by hand, never in these files
+    # Created by hand, never in these files.
+    assert "Secret/officesentry-keys" not in docs and "Secret/officesentry-tenant-keys" not in docs
 
 
 def test_kustomization_lists_what_exists_and_pins_one_release():

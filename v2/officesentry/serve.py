@@ -37,6 +37,7 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = 8000, threads: int =
         "timeout": 120,
         "accesslog": "-",
         "access_log_format": ACCESS_LOG_FORMAT,
+        "logger_class": "officesentry.access_log.Logger",
     }
 
     class Gunicorn(BaseApplication):

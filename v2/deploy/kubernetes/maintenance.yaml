@@ -26,6 +26,9 @@ spec:
       envFrom:
         - secretRef:
             name: officesentry-keys
+        - secretRef:
+            name: officesentry-tenant-keys
+            optional: true
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

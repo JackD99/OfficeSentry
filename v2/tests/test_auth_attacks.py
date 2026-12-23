@@ -41,8 +41,17 @@ STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
 COOKIE = "officesentry"
 
 # Tables a page view may write without changing anything a person stored or acts on: when a session was last
-# seen, the activity log (refused pages are counted), rows cached from stored data, and the sign-in limits.
-BOOKKEEPING = {"sessions", "audit_log", "rollup_cache", "summary_cache", "search_index", "login_attempts"}
+# seen, the activity log (refused pages are counted), rows cached from stored data, and the limits on sign-ins and
+# on links for auditors that don't work.
+BOOKKEEPING = {
+    "sessions",
+    "audit_log",
+    "rollup_cache",
+    "summary_cache",
+    "search_index",
+    "login_attempts",
+    "share_refusals",
+}
 # Pages that write when opened, and what. Each is safe to open from a link on another site.
 WRITES_WHEN_OPENED = {
     # Every visit makes a new authenticator secret, so whoever saw the page before can't add the one the
@@ -161,6 +170,10 @@ def test_every_form_refuses_a_request_without_this_browsers_token(cfg, db, world
         if not rule.methods & STATE_CHANGING:
             continue
         url = _walk_url(rule, ids)
+        if rule.endpoint == "mcp.endpoint":  # takes no session at all, only a token (tests/test_mcp.py)
+            resp = victim.post(url)
+            assert resp.status_code == 404 and resp.is_json
+            continue
         for method in sorted(rule.methods & STATE_CHANGING):
             for data, headers in (({}, {}), ({"csrf_token": foreign}, {}), ({}, {"X-CSRFToken": foreign})):
                 resp = victim.open(url, method=method, data=data, headers=headers)

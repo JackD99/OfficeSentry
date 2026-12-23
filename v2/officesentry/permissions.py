@@ -77,7 +77,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         True,
     ),
     Capability("projects.view", "Recommended projects", "Projects and quick fixes worked out from the checks.", "see"),
-    Capability("export", "Download files", "PDF, Excel and CSV downloads of what they can see.", "see", True),
+    Capability(
+        "export",
+        "Download files",
+        "PDF, Excel and CSV downloads of what they can see, and the same report data over the API.",
+        "see",
+        True,
+    ),
     Capability(
         "clients.compare",
         "Across clients",

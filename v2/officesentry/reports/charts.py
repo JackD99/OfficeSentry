@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from html import escape
@@ -26,20 +27,24 @@ def line_chart(
     height: int = 180,
     forecast: list[tuple[date, float]] | None = None,
     limit: tuple[float, str] | None = None,
+    show: Callable[[float], str] | None = None,
 ) -> str:
     """Single-series line chart (no legend: the caller's heading names the series).
 
-    Thin 2px line, recessive grid, a labelled end point, and a <title> on each
-    point for hover. Colours are attributes for PDF rendering; CSS classes
+    Thin 2px line, recessive grid, a labelled end point, and a strip per point
+    with a <title> for hover. Colours are attributes for PDF rendering; CSS classes
     restyle them in the browser (dark mode).
 
     ``forecast`` continues the line, dashed, from the last point (where it's
-    heading at the current rate), and ``limit`` is ``(value, label)`` for a
-    ceiling such as the storage quota, drawn as a labelled line.
+    heading at the current rate) over a tinted, named part of the plot, and
+    ``limit`` is ``(value, label)`` for a ceiling such as the storage quota,
+    drawn as a labelled line. ``show`` words a value ("38.2 GB" on an axis in
+    TB, which would round it to nothing); the axis keeps ``unit``.
     """
     if len(points) < 2:
         return ""
     forecast = [p for p in forecast or [] if p[0] > points[-1][0]]
+    words = show or (lambda v: f"{v:g}{unit}")
     pad_l, pad_r, pad_t, pad_b = 44, 56, 12, 24
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
     xs = [p[0].toordinal() for p in points]
@@ -56,7 +61,7 @@ def line_chart(
         return pad_t + h - h * v / top
 
     parts = [
-        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" '
+        f'<svg class="chart line" viewBox="0 0 {width} {height}" role="img" '
         f'aria-label="{escape(label)}" xmlns="http://www.w3.org/2000/svg">'
     ]
     for frac in (0, 0.5, 1):
@@ -65,6 +70,17 @@ def line_chart(
         parts.append(
             f'<text class="axis" x="{pad_l - 6}" y="{y + 4:.1f}" text-anchor="end" {AXIS}>'
             f"{top * frac:.0f}{escape(unit)}</text>"
+        )
+    if forecast:  # where measuring stops, named, so the projection never reads as history
+        edge, right = px(xs[-1]), px(x1)
+        low = max(values[-1], forecast[-1][1]) < top / 2  # the words go where the dashed line isn't
+        parts.append(
+            f'<rect class="ahead" x="{edge:.1f}" y="{pad_t}" width="{right - edge:.1f}" height="{h}" '
+            f'fill="#5d6676" fill-opacity="0.07"/>'
+            f'<line class="edge" x1="{edge:.1f}" x2="{edge:.1f}" y1="{pad_t}" y2="{pad_t + h}" '
+            f'stroke="#5d6676" stroke-width="1"/>'
+            f'<text class="axis" x="{right - 6:.1f}" y="{pad_t + h * 0.3 if low else pad_t + h - 8:.1f}" '
+            f'text-anchor="end" {AXIS}>Forecast</text>'
         )
     end_day = forecast[-1][0] if forecast else points[-1][0]
     for d, anchor in ((points[0][0], "start"), (end_day, "end")):
@@ -97,26 +113,53 @@ def line_chart(
         d, v = forecast[-1]
         parts.append(
             f'<circle class="hit" cx="{px(d.toordinal()):.1f}" cy="{py(v):.1f}" r="6" fill="#2a78d6" '
-            f'fill-opacity="0"><title>Forecast {d.isoformat()}: {v:g}{escape(unit)}</title></circle>'
+            f'fill-opacity="0"><title>Forecast for {d.day} {d:%b %Y}: {escape(words(v))}</title></circle>'
         )
-    for (d, v), x in zip(points, xs, strict=True):  # data-day: on a page, the point opens that day (app.js)
+    # Each point owns the strip of the plot nearest to it, so strips never overlap however close the days are and
+    # the day named on hover is the day a click opens. The outer strips stop just past the first and last points,
+    # so nothing in a forecast reads as a day that can be opened. data-day: on a page, app.js opens that day.
+    mids = [(px(a) + px(b)) / 2 for a, b in zip(xs, xs[1:], strict=False)]
+    for (d, v), x, left, right in zip(points, xs, [px(x0) - 6, *mids], [*mids, px(xs[-1]) + 6], strict=True):
+        text = escape(words(v))
         parts.append(
-            f'<circle class="hit" cx="{px(x):.1f}" cy="{py(v):.1f}" r="6" fill="#2a78d6" fill-opacity="0" '
-            f'data-day="{d.isoformat()}"><title>{d.isoformat()}: {v:g}{escape(unit)}</title></circle>'
+            f'<rect class="hit" x="{left:.2f}" y="{pad_t}" width="{right - left:.2f}" height="{h}" fill="#000" '
+            f'fill-opacity="0" data-day="{d.isoformat()}" data-at="{px(x):.2f},{py(v):.1f}" data-value="{text}">'
+            f"<title>{d.day} {d:%b %Y}: {text}</title></rect>"
         )
     last_x, last_v = px(xs[-1]), values[-1]
     parts.append(f'<circle class="end" cx="{last_x:.1f}" cy="{py(last_v):.1f}" r="4" {END}/>')
-    if forecast:  # the end label would sit on the dashed line, so it goes above the point
+    if forecast:  # beside the line's end, under the dashed line unless that is too near the bottom, with its day
+        y = py(last_v) + 18
+        y = y if y < base - 4 else py(last_v) - 12
+        x, side = (last_x + 7, "start") if last_x < pad_l + w * 0.6 else (last_x - 7, "end")
+        d = points[-1][0]
         parts.append(
-            f'<text class="value" x="{last_x:.1f}" y="{py(last_v) - 10:.1f}" text-anchor="middle" {VALUE}>'
-            f"{last_v:g}{escape(unit)}</text>"
+            f'<text class="value" x="{x:.1f}" y="{y:.1f}" text-anchor="{side}" {VALUE}>'
+            f"{escape(words(last_v))} on {d.day} {d:%b %Y}</text>"
         )
     else:
         parts.append(
-            f'<text class="value" x="{last_x + 8:.1f}" y="{py(last_v) + 4:.1f}" {VALUE}>{last_v:g}{escape(unit)}</text>'
+            f'<text class="value" x="{last_x + 8:.1f}" y="{py(last_v) + 4:.1f}" {VALUE}>{escape(words(last_v))}</text>'
         )
     parts.append("</svg>")
     return "".join(parts)
+
+
+def chart_views(views: list[tuple[str, str, str]], *, label: str) -> str:
+    """One chart drawn more than one way, ``(key, name, svg)``, with a choice between them (the first to start
+    with). The choice is a row of radio buttons and CSS, so it works without a script; a PDF shows the last
+    view, which carries everything the others do."""
+    name = "view-" + "".join(c if c.isalnum() else "-" for c in label.lower())
+    out = [f'<div class="chart-views"><div class="seg sm" role="radiogroup" aria-label="{escape(label)}">']
+    for i, (key, title, _) in enumerate(views):
+        out.append(
+            f'<label><input type="radio" name="{name}" value="{escape(key)}"{" checked" if not i else ""}>'
+            f"<span>{escape(title)}</span></label>"
+        )
+    out.append("</div>")
+    out += [f'<div class="chart-view view-{escape(key)}">{svg}</div>' for key, _, svg in views]
+    out.append("</div>")
+    return "".join(out)
 
 
 # Status fills shared by severity and answer bars. Mid-tone steps that read on

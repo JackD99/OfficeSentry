@@ -22,8 +22,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import finding_key, lifecycle_map
+from ..checks import RULES, SEVERITY_RANK
+from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import data_reports, evidence, views
@@ -87,6 +87,7 @@ class Rollup:
     # Why the table scrolls sideways on a laptop, when it's a matrix too wide to fit (data-scrolls on the page)
     scrolls: str = ""
     uncut: Rollup | None = None  # every client, when a PDF keeps only the first rows (printing.cap_rollup)
+    cut: str = ""  # and what the PDF says about it
 
     @property
     def with_attention(self) -> int:
@@ -580,6 +581,7 @@ def cap_section(section: Section) -> int:
     """Keep the first ``MAX_ROWS`` rows after filter and sort. Returns how many matched before the cap."""
     matched = len(section.rows)
     if matched > MAX_ROWS:
+        section.matched = matched
         section.rows = section.rows[:MAX_ROWS]
         section.flags = (section.flags or [])[:MAX_ROWS]
         if section.keys:
@@ -740,7 +742,7 @@ def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:
         if not snap.runs:
             row.note = "No data collected yet."
         else:
-            results = evaluate(snap, now)
+            results = standing(snap, now)
             life = lifecycle_map(conn, tenant["id"], now)
     except Exception as exc:  # one broken tenant mustn't blank the page
         logging.getLogger(__name__).exception("Check matrix failed for tenant %s", tenant["id"])

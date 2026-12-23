@@ -4,7 +4,9 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..api import tokens
 from .access import needs
+from .api import portal_path
 from .auth import confirm_password
+from .bearer import MCP_PATH
 
 bp = Blueprint("api_pages", __name__)
 
@@ -16,11 +18,13 @@ def _page(admin=False, secret=None):
         "api_tokens.html",
         admin_page=admin,
         enabled=tokens.enabled(g.db),
+        assistants=tokens.assistants_enabled(g.db),
         items=tokens.everyone(g.db) if admin else tokens.for_user(g.db, g.user["id"]),
         days=tokens.EXPIRY_DAYS,
         default_days=tokens.DEFAULT_DAYS,
         name_max=tokens.NAME_MAX,
         secret=secret,
+        mcp_url=portal_path(MCP_PATH),
     )
 
 
@@ -33,13 +37,23 @@ def settings():
 @bp.post("/admin/api")
 @needs("settings.manage", kind="admin")
 def switch():
+    return _switch(tokens.switch)
+
+
+@bp.post("/admin/api/assistants")
+@needs("settings.manage", kind="admin")
+def switch_assistants():
+    return _switch(tokens.switch_assistants)
+
+
+def _switch(turn):
     if g.public_demo:
         abort(404)
     choice = request.form.get("enabled")
     if choice not in ("on", "off"):
         abort(400)
     if confirm_password():
-        tokens.switch(g.db, choice == "on", g.user["username"])
+        turn(g.db, choice == "on", g.user["username"])
     return redirect(url_for(".settings"))
 
 

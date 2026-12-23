@@ -145,14 +145,54 @@ def test_unused_apps_flags_apps_unused_for_90_days_that_still_hold_permissions(d
     assert "Microsoft Graph" not in apps and "Office Sentry (read-only)" not in apps  # Microsoft's and ours
     row, flag = apps["Mail Sync Pro"]
     assert row[3] == "Over 90 days ago" and row[4].parts == ("On its own",) and flag == "medium"
-    assert row[5].parts == ("Mail.Read",) and row[6] == "1 person"
+    assert row[5].parts == ("Mail.Read",) and row[7] == "1 person"
     assert apps["Survey Tool"][0][3] == "No sign-in on record" and apps["Survey Tool"][1] == "low"
-    assert apps["Zoom"][0][3] == "Last 30 days" and apps["Zoom"][0][6] == "Everyone" and apps["Zoom"][1] is None
+    assert apps["Zoom"][0][3] == "Last 30 days" and apps["Zoom"][0][7] == "Everyone" and apps["Zoom"][1] is None
     assert list(apps)[0] == "Mail Sync Pro"  # what to remove first leads
     tiles = {t.label: t for t in report.tiles}
     assert tiles["Unused for 90+ days"].value == 2 and tiles["Unused for 90+ days"].tone == "warn"
     assert tiles["Unused but still has access"].value == 1 and tiles["Unused but still has access"].tone == "bad"
     assert tiles["No sign-in on record"].value == 1 and tiles["Used in the last 30 days"].value == 1
+
+
+def test_unused_registrations_with_working_credentials_are_flagged(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    now = datetime.now(UTC)
+
+    def registration(n: str, days_old: int, ends: str = "2099-01-01T00:00:00Z") -> dict:
+        return {
+            "id": f"reg-{n}",
+            "appId": f"app-{n}",
+            "displayName": n.title(),
+            "createdDateTime": (now - timedelta(days=days_old)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "passwordCredentials": [{"endDateTime": ends}, {"endDateTime": "2025-01-01T00:00:00Z"}],
+            "keyCredentials": [],
+        }
+
+    regs = [
+        registration("busy", 400),
+        registration("fresh", 5),
+        registration("forgotten", 400),
+        registration("lapsed", 400, "2025-01-01T00:00:00Z"),
+        registration("evil", 400),  # the enterprise app Mail Sync Pro, which holds Mail.Read
+    ]
+    monkeypatch.setattr(gd, "APPLICATIONS", regs)
+    monkeypatch.setattr(gd, "APP_SIGN_INS", [*gd.APP_SIGN_INS, gd._activity("app-busy", delegatedClient=2)])
+    seed_tenant(db, alpha)
+    report = build(db, store.get_tenant(db, alpha), "unused-apps", now)
+    section = _sections(report)["App registrations"]
+    found = {row[0]: (row[3], row[4], flag) for row, flag in zip(section.rows, section.flags, strict=True)}
+    assert found == {
+        "Evil": ("Over 90 days ago", "1 secret", "medium"),  # and it still reaches mail
+        "Forgotten": ("No sign-in on record", "1 secret", "low"),
+        "Busy": ("Last 30 days", "1 secret", None),
+        "Fresh": ("New, no sign-in yet", "1 secret", None),
+        "Lapsed": ("No sign-in on record", "None", None),
+    }
+    assert [r[0] for r in section.rows][:2] == ["Evil", "Forgotten"]
+    assert section.rows[0][6].parts[0] == "Mail.Read" and section.rows[0][5] == "2099-01-01"
+    tile = next(t for t in report.tiles if t.label == "Unused with working credentials")
+    assert (tile.value, tile.foot, tile.tone) == (2, "Of 5 app registrations", "warn")
 
 
 def test_unused_apps_reads_a_collection_from_before_the_status_kind(db, two_tenants):

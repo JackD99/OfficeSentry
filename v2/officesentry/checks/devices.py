@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import coverage, devices, intune
+from .. import coverage, devices, enrolment, intune
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _all_are, _unavailable, rule
@@ -45,14 +45,20 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
     accounts, required, reason = coverage.device_requirements(snap)
     if reason:
         return _unavailable(reason)
-    gaps = [
-        Finding("medium", c.label, "No enforced policy requires a compliant or hybrid-joined device for all apps", c.id)
-        for c in accounts
-        if not required[c.id]
-    ]
-    if gaps:
-        return "fail", f"No device requirement across all apps for {plural(len(gaps), 'account')}", gaps
-    return "pass", "All enabled accounts require a compliant or hybrid-joined device", []
+    staff = coverage.needs_device(snap, accounts)
+    if not staff:
+        return _unavailable("No enabled accounts to assess, leaving out guests and break-glass accounts")
+    detail = "No enforced policy requires a compliant or hybrid-joined device for all apps"
+    missing = [c for c in staff if not required[c.id]]
+    if len(missing) == len(staff):  # one policy to roll out, not a problem with each account
+        return "fail", detail, [Finding("medium", "Tenant", detail)]
+    if missing:
+        return (
+            "fail",
+            f"No device requirement across all apps for {len(missing)} of {plural(len(staff), 'account')}",
+            [Finding("medium", c.label, detail, c.id) for c in missing],
+        )
+    return "pass", "Every account that should sign in from a compliant or hybrid-joined device has to", []
 
 
 @rule(
@@ -147,13 +153,23 @@ def supported_windows(snap: TenantSnapshot, now: datetime):
     if not windows:
         return _unavailable("No active Windows computers found")
     severity = {"ended": "high", "pro_ended": "medium", "ending": "low"}
-    findings = []
+    findings, unknown = [], 0
     for d in windows:
         support = devices.windows_support(d.get(source), now.date())
+        unknown += support.status == "unknown"
         if support.status in severity:
             findings.append(Finding(severity[support.status], _device_label(d), support.detail, d["_id"]))
     unsupported = sum(f.severity != "low" for f in findings)
     soon = len(findings) - unsupported
+    if not findings and unknown == len(windows):
+        return _unavailable("No Windows computer reports a release Office Sentry knows the support dates of")
+    if not findings and unknown:
+        return (
+            "pass",
+            f"{len(windows) - unknown} of {plural(len(windows), 'Windows computer')} on a supported release; "
+            f"{unknown} on a version whose support dates Office Sentry doesn't know",
+            [],
+        )
     if not findings:
         return ("pass", _all_are(len(windows), "Windows computer") + " on a supported release", [])
     if not unsupported:
@@ -438,4 +454,38 @@ def intune_compliance_coverage(snap: TenantSnapshot, now: datetime):
         f"{every(len(enrolled), 'platform', start=True)} in use {verb(len(enrolled), 'has', 'have')} a "
         "compliance policy",
         [],
+    )
+
+
+@rule(
+    "personal_enrolment",
+    "Personal devices can't enrol by default",
+    "Devices",
+    "In Intune (Devices > Enrollment > Device platform restriction), set personally owned devices to Block in the "
+    "default policy for every platform. If some people should enrol their own phone, give their group a policy that "
+    "allows it, or protect company data on personal phones with app protection policies instead, which need no "
+    "enrolment.",
+    needs=("intune",),
+)
+def personal_enrolment(snap: TenantSnapshot, now: datetime):
+    status = enrolment.status(snap)
+    if status is None:
+        return _unavailable("Enrolment restrictions haven't been collected yet")
+    part = status.get(enrolment.RESTRICTIONS)
+    if part == "waiting":
+        return _unavailable(f"Waiting for {enrolment.PERMISSION} to be approved")
+    if part == "unavailable":
+        return _unavailable("The tenant has no Intune licence, or Intune isn't readable")
+    if part != "read":
+        return _unavailable("Enrolment restrictions couldn't be read")
+    default = enrolment.default_policy(snap)
+    if default is None:
+        return _unavailable("Microsoft didn't give the default enrolment restriction")
+    allowed = enrolment.personal_allowed(default["platforms"])
+    if not allowed:
+        return ("pass", "The default policy blocks personal devices", [])
+    return (
+        "fail",
+        f"Anyone can enrol a personal device on {plural(len(allowed), 'platform')}",
+        [Finding("low", "Tenant", f"The default policy allows personal devices on {', '.join(allowed)}")],
     )

@@ -1,4 +1,4 @@
-"""Table views on detail reports: filter rows by value or age, hide columns, sort.
+"""Table views on detail reports: filter rows by value or age, hide and move columns, sort.
 
 A view lives in the query string, so it can be linked to, saved and exported:
 
@@ -7,6 +7,7 @@ A view lives in the query string, so it can be linked to, saved and exported:
     hide=<table>/<column>           hide a column
     show=<table>/<column>           show one of the section's ``optional`` columns, which the page leaves out
     sort=<table>/<column>:asc|desc  sort a table
+    order=<table>:<column>.<column>  the order of a table's columns, by slug (``arranged``)
 
 ``<table>`` and ``<column>`` are slugs of the section title and column name.
 The flag column is ``flag``, with values critical, high, medium, low and none.
@@ -28,7 +29,7 @@ from ..text import fold
 from . import charts
 from .data_reports import FLAG_ORDER, DataReport, Many, Rows, Section
 
-PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit")
+PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order")
 TOPS = (10, 25, 50, 100)  # "Show the first N rows" after sorting (``top=<table>:<n>``)
 FLAG = "flag"
 FLAGS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "none": "No flag"}
@@ -60,6 +61,7 @@ NOTE_COLUMNS = frozenset(
 )
 NOTES_FROM = 6  # columns shown before the notes move under their rows
 MAX_PARAMS = 60
+MAX_COLUMNS = 80  # columns an ``order=`` names; one it leaves out keeps its place beside its usual neighbour
 _SLUG = re.compile(r"^[a-z0-9-]{1,80}$")
 _DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 # "3 Sep 2026", as identity reports write dates; read so their columns get age presets and sort by date.
@@ -121,6 +123,7 @@ class View:
     excluded: dict[Key, list[str]] = field(default_factory=dict)
     tops: dict[str, int] = field(default_factory=dict)
     omitted: list[str] = field(default_factory=list)
+    orders: dict[str, list[str]] = field(default_factory=dict)  # table -> its column slugs, in the order shown
 
     @classmethod
     def parse(cls, args) -> View:
@@ -132,7 +135,7 @@ class View:
         pairs = list(args.items(multi=True)) if hasattr(args, "items") and hasattr(args, "getlist") else list(args)
         view = cls()
         for name, raw in [p for p in pairs if p[0] in PARAMS][:MAX_PARAMS]:
-            if name in ("top", "omit"):  # a whole table: no column
+            if name in ("top", "omit", "order"):  # a whole table: no column
                 table, _, value = str(raw).partition(":")
                 if not _SLUG.match(table):
                     continue
@@ -140,6 +143,10 @@ class View:
                     view.omitted.append(table)
                 elif name == "top" and value.isdigit() and int(value) in TOPS:
                     view.tops[table] = int(value)
+                elif name == "order":
+                    slugs = [RENAMED.get(c, c) for c in value.split(".")[:MAX_COLUMNS] if _SLUG.match(c)]
+                    if slugs:
+                        view.orders[table] = list(dict.fromkeys(slugs))
                 continue
             target, _, value = str(raw).partition(":") if name not in ("hide", "show") else (str(raw), "", "")
             table, _, column = target.partition("/")
@@ -173,6 +180,7 @@ class View:
         out += [("x", f"{t}/{c}:{v}") for (t, c), values in self.excluded.items() for v in values]
         out += [("top", f"{t}:{n}") for t, n in self.tops.items()]
         out += [("omit", t) for t in self.omitted]
+        out += [("order", f"{t}:{'.'.join(slugs)}") for t, slugs in self.orders.items()]
         return out
 
     def query(self) -> str:
@@ -181,11 +189,11 @@ class View:
     def __bool__(self) -> bool:
         return bool(
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
-        ) or bool(self.omitted)
+        ) or bool(self.omitted or self.orders)
 
     def tables(self) -> set[str]:
         keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
-        return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted)
+        return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted) | set(self.orders)
 
     # Each edit returns a new view, so the page can build a link for every option.
 
@@ -199,6 +207,7 @@ class View:
             {k: list(v) for k, v in self.excluded.items()},
             dict(self.tops),
             list(self.omitted),
+            {t: list(slugs) for t, slugs in self.orders.items()},
         )
 
     @staticmethod
@@ -282,6 +291,15 @@ class View:
     def sorted_by(self, table: str, column: str, descending: bool) -> View:
         v = self._copy()
         v.sorts[table] = (column, descending)
+        return v
+
+    def with_order(self, table: str, slugs: list[str] | None) -> View:
+        """``table``'s columns in this order, or in the report's own (None)."""
+        v = self._copy()
+        if slugs:
+            v.orders[table] = list(slugs)
+        else:
+            v.orders.pop(table, None)
         return v
 
     def without(self, key: Key) -> View:
@@ -449,13 +467,28 @@ def left_out(report: DataReport, view: View) -> set[str]:
     return out if len(out) < len(slugs) else set()
 
 
+def arranged(section: Section, table: str, view: View) -> list[int]:
+    """Every column of the section, in the view's order. A column the order names that the table no longer has
+    is passed over, and one it doesn't name (new since the view was saved) follows its usual neighbour, so an
+    old view opens whatever has changed."""
+    index = {s: i for i, s in enumerate(column_slugs(section))}
+    out = [index[s] for s in view.orders.get(table, []) if s in index]
+    for i in range(len(index)):
+        if i not in out:
+            out.insert(out.index(i - 1) + 1 if i else 0, i)
+    return out
+
+
 def _visible(section: Section, table: str, view: View, page: bool = False) -> list[int]:
-    """The columns a view shows: on the page, a section's ``optional`` columns only when the view picks them."""
+    """The columns a view shows, in its order: on the page, a section's ``optional`` columns only when the view
+    picks them."""
     optional = set(section.optional) if page else set()
+    slugs = column_slugs(section)
     shown = [
         i
-        for i, (name, s) in enumerate(zip(section.columns, column_slugs(section), strict=True))
-        if (table, s) not in view.hidden and (name not in optional or view.picks((table, s)))
+        for i in arranged(section, table, view)
+        if (table, slugs[i]) not in view.hidden
+        and (section.columns[i] not in optional or view.picks((table, slugs[i])))
     ]
     return shown or [0]  # never hide every column
 
@@ -705,6 +738,9 @@ class Column:
     hidden: bool = False
     optional: bool = False  # one of the section's optional columns, left out until shown
     toggle_href: str = ""  # show or hide it
+    earlier_href: str = ""  # swap it with the shown column before it, or the one after ("" at either end)
+    later_href: str = ""
+    place: int = 0  # where it comes among the shown columns, from 1
     sort: str | None = None  # asc | desc
     sort_href: str = ""
     options: list[Option] = field(default_factory=list)  # values, or date presets
@@ -764,6 +800,7 @@ class TableView:
     chips: list[Chip]
     clear_href: str
     show_all_href: str
+    default_order_href: str = ""  # the report's own column order; "" when the columns are in it
     keys: list = field(default_factory=list)  # each shown row's key (Section.keys), for row actions
     tops: list[Option] = field(default_factory=list)  # Every row, or the first 10, 25, 50 or 100 after sorting
     omitted: bool = False  # the view leaves the table out: the page says so, with omit_href to put it back
@@ -827,7 +864,7 @@ class TableView:
     @property
     def chosen(self) -> bool:
         """Whether the view picks this table's columns (the section's optional columns aside)."""
-        return any(c.hidden != c.optional for c in self.columns)
+        return bool(self.default_order_href) or any(c.hidden != c.optional for c in self.columns)
 
     @property
     def total(self) -> int:
@@ -899,7 +936,8 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
     today = report.generated_at.date()
     slugs = column_slugs(section)
     rows = _matching_rows(section, table, view, today)
-    shown = set(_visible(section, table, view, page=True))
+    visible = _visible(section, table, view, page=True)
+    shown = set(visible)
     sort = view.sorts.get(table)
     columns = []
     for i, (name, s) in enumerate(zip(section.columns, slugs, strict=True)):
@@ -928,11 +966,9 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         if review:  # one option for everything flagged for review, then each level
             reviewing = sorted(wanted) == sorted(review)
             base = view.without(key)
-            target = (
-                base
-                if reviewing
-                else View({**base.filters, key: review}, base.ages, base.hidden, base.sorts, base.shown)
-            )
+            target = base
+            if not reviewing:
+                target.filters[key] = review
             flag.options.append(
                 Option("To review", sum(counts[f] for f in review), reviewing, link(path, target, anchor(table)))
             )
@@ -968,12 +1004,12 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         n = view.tops[table]
         chips.append(Chip(f"First {n} rows", link(path, view.with_top(table, None), anchor(table))))
     flags = section.flags or [None] * len(section.rows)
-    visible = [i for i in range(len(section.columns)) if i in shown]
     keys = [section.keys[r] for r in rows] if len(section.keys) == len(section.rows) else []
+    arrangement = arranged(section, table, view)
     tv = TableView(
         section,
         table,
-        columns,
+        [columns[i] for i in arrangement],
         flag,
         rows=[([section.rows[r][i] for i in visible], flags[r]) for r in rows],
         chips=chips,
@@ -981,6 +1017,9 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         show_all_href=link(
             path, view.showing_all(table, [(table, c.slug) for c in columns if c.optional]), anchor(table)
         ),
+        default_order_href=link(path, view.with_order(table, None), anchor(table))
+        if visible != sorted(visible)
+        else "",
         keys=keys,
         chart=chart(section, table, rows, view, path),
     )
@@ -1009,7 +1048,35 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
                 groups[label] = Group(label, section.group_ids.get(label) or f"{table}-g-{slug(label)}", [])
             groups[label].rows.append(([section.rows[r][i] for i in cells_of], flags[r], keys[n] if keys else None))
         tv.groups = list(groups.values())
+    _moves(tv, arrangement, view, path)
     return tv
+
+
+def _moves(tv: TableView, arrangement: list[int], view: View, path: str) -> None:
+    """Links that move each shown column one place earlier or later. A column swaps with its neighbour on the
+    page: hidden columns are stepped over, and the lines under a row (``notes``) move among themselves."""
+    slugs = column_slugs(tv.section)
+    notes = set(tv.notes)
+    shown = {c.index for c in tv.visible}
+    for lane in (
+        [c for i, c in enumerate(tv.shown) if i not in notes],
+        [c for i, c in enumerate(tv.shown) if i in notes],
+    ):
+        for n, col in enumerate(lane):
+            col.place = n + 1
+            for step in (-1, 1):
+                if not 0 <= n + step < len(lane):
+                    continue
+                order = [i for i in arrangement if i != col.index]
+                order.insert(order.index(lane[n + step].index) + (step > 0), col.index)
+                seen = [i for i in order if i in shown]
+                # Back in the report's own order, as far as anyone can see: no order to carry.
+                wanted = [slugs[i] for i in order] if seen != sorted(seen) else None
+                href = link(path, view.with_order(tv.slug, wanted), anchor(tv.slug))
+                if step < 0:
+                    col.earlier_href = href
+                else:
+                    col.later_href = href
 
 
 def table_views(report: DataReport, view: View, path: str) -> list[TableView]:

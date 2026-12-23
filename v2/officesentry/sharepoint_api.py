@@ -1,10 +1,9 @@
 """SharePoint's own REST API: app-only, read-only.
 
 Graph lists sites, libraries and the people SharePoint has recorded on a site, but not who is in a
-SharePoint group, which permission level each person or group holds on the site, or which lists and
-subsites break inheritance. Those come from the site's REST API:
+SharePoint group, or which lists and subsites break inheritance. Those come from the site's REST API:
 
-    GET https://<tenant>.sharepoint.com/sites/<site>/_api/web/roleassignments
+    GET https://<tenant>.sharepoint.com/sites/<site>/_api/web/sitegroups
 
 (``*.sharepoint.us``, ``*.sharepoint-mil.us`` or ``*.sharepoint.cn`` in the national clouds, see
 ``clouds.py``). It needs the application permission Sites.Read.All on the "Office 365 SharePoint
@@ -42,6 +41,8 @@ ACCESS_HELP = (
 
 
 class SharePointError(Exception):
+    call = ""  # what was asked for, "/web/sitegroups", when SharePoint answered
+
     def __init__(self, status: int, code: str, message: str):
         super().__init__(f"SharePoint {status} {code}: {message}")
         self.status = status
@@ -152,7 +153,9 @@ class SharePointClient:
                 attempt += 1
                 continue
             if not resp.ok:
-                raise _parse_error(resp)
+                error = _parse_error(resp)
+                error.call = urlsplit(url).path.partition("/_api")[2]
+                raise error
             return resp.json() if resp.content else {}
 
     def get(self, site_url: str, path: str, params: dict | None = None) -> dict:

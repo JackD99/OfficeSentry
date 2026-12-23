@@ -4,6 +4,9 @@
 {% set digest = s.kind == 'digest' %}
 {% set coming_up = digest and 'upcoming' in s.reports %}
 {% set views_email = digest and 'views' in s.reports %}
+{#- A saved view email with no view to send: how to make one, and no form to fill in for nothing. -#}
+{% set rows_page = url_for('across.rows_index', key='all-users') if can_open('across.rows_index', key='all-users') else url_for('tenants.dashboard') %}
+{% set no_views = views_email and not view_options %}
 {% set ledger = digest and 'today' in s.reports %}
 {% set editing = s.id %}
 {% set heading = ('Edit ' if editing else 'New ') ~ ('Coming up email' if coming_up else ('saved view email' if views_email else ("Today's ledger email" if ledger else ('digest' if digest else 'scheduled email')))) %}
@@ -30,10 +33,11 @@
   </div>
   {% endfor %}
 </fieldset>
+<p class="footnote m0">The email follows the view: save it again under the same name and the next email sends it as it is then. If a view is deleted, the email keeps sending the last version.{% if digest %} <a href="{{ rows_page }}">Make another view</a>.{% endif %}</p>
 {% if not pdf_available %}<p class="footnote m0">This server can't make PDFs, so a view chosen as PDF goes as a spreadsheet (XLSX).</p>{% endif %}
 {% else %}
-<div class="empty compact"><p>{% if digest %}You haven't saved a view of a detail report yet.{% else %}You haven't saved any views yet.{% endif %} Open a report, filter, sort or hide columns, then choose <strong>Views</strong> and save it. It can then be sent here.</p>
-  <a class="btn sm" href="{{ url_for('tenants.dashboard') if digest else url_for('reports.data_index', tenant_id=tenant.id) }}">Open {{ 'the Clients page' if digest else 'detail reports' }}</a></div>
+<div class="empty compact"><p>{% if digest %}<strong>Save a view first.</strong> Every row opens on All users, and its list of reports opens any other. Filter, sort or hide columns, then save it under <strong>Views</strong>. The message that says it's saved brings you back here with it chosen.{% else %}You haven't saved any views yet. Open a report, filter, sort or hide columns, then choose <strong>Views</strong> and save it. It can then be sent here.{% endif %}</p>
+  <a class="btn{{ ' primary' if digest else ' sm' }}" href="{{ rows_page if digest else url_for('reports.data_index', tenant_id=tenant.id) }}">{{ 'Choose a report' if digest else 'Open detail reports' }}</a></div>
 {% endif %}
 {%- endmacro %}
 {% block content %}
@@ -49,12 +53,12 @@
 <form method="post" class="schedule-form narrow-lg" id="schedule-form"{% if ledger %} data-cadence="Every weekday"{% endif %}>
   {{ csrf() }}
   <section class="card">
-    <h2><span class="step-no">1</span> What to send</h2>
+    <h2>{% if not no_views %}<span class="step-no">1</span> {% endif %}What to send</h2>
     {% if coming_up %}
     <p class="muted small">What needs attention now, then what's due in the next 30, 60 and 90 days: subscription renewals and trials, app secrets and certificates (Office Sentry's own too), mailboxes filling up, accepted risks to review, and domains whose DMARC is still at p=none. Soonest first. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
     <label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if s.include_xlsx %}checked{% endif %}> Attach a spreadsheet with every item</label>
     {% elif views_email %}
-    {% if groups %}
+    {% if groups and not no_views %}
     <label>Clients
       <select name="group_id">
         <option value="">Every client</option>
@@ -62,7 +66,7 @@
       </select>
       <span class="hint">Each view stacks these clients' rows under a Client column, like Every row on the Clients page.</span></label>
     {% endif %}
-    <div class="label-sm">Your saved views <span class="muted">· PDF and XLSX have the tables the view shapes; CSV is one file per table</span></div>
+    {% if not no_views %}<div class="label-sm">Your saved views <span class="muted">· PDF and XLSX have the tables the view shapes; CSV is one file per table</span></div>{% endif %}
     {{ view_choices(view_options) }}
     {% elif ledger %}
     <p class="muted small">What happened since the last email, worst first: new critical and high findings, collections that failed, clients waiting for access and what's due this week, then what was fixed, with who each line is handed to. Below them, what was seen before and is still open. Monday's covers the weekend. <a href="{{ url_for('home.today') }}">See Today</a>.</p>
@@ -115,6 +119,7 @@
     {% endif %}
   </section>
 
+  {% if not no_views %}
   <section class="card">
     <h2><span class="step-no">2</span> When</h2>
     {% if ledger %}
@@ -178,6 +183,7 @@
     <a class="btn ghost" href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') }}">Cancel</a>
     <span class="muted small summary" id="summary" aria-live="polite"></span>
   </div>
+  {% endif %}
 </form>
 
 {% if editing %}
@@ -192,6 +198,7 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
+{% if not no_views %}
 <script nonce="{{ csp_nonce }}">
 (function () {
   var form = document.getElementById('schedule-form');
@@ -217,4 +224,5 @@
   update();
 })();
 </script>
+{% endif %}
 {% endblock %}

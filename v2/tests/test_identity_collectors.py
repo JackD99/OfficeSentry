@@ -1,29 +1,51 @@
 import json
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import responses
 
 from officesentry import store
+from officesentry.reports import data_reports
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import trustdata as trust
 from tests.test_collectors import V1, _metrics, _run, factory  # noqa: F401
 
 GROUP_ELIGIBILITY = f"{V1}/identityGovernance/privilegedAccess/group/eligibilitySchedules"
+GROUP_ASSIGNMENTS = f"{V1}/identityGovernance/privilegedAccess/group/assignmentScheduleInstances"
 
 
-def mock_group_eligibility(by_group: dict[str, list[dict]], status: int = 200) -> None:
-    """PIM for groups: who can activate membership (or ownership) of each group, answered by the ``groupId`` in
-    the request's ``$filter`` as Microsoft does."""
+def mock_group_eligibility(
+    by_group: dict[str, list[dict]], status: int = 200, members: dict[str, list[dict]] | None = None
+) -> None:
+    """PIM for groups: who can activate membership (or ownership) of each group, and who is a member now and until
+    when (``members``), answered by the ``groupId`` in the request's ``$filter`` as Microsoft does."""
 
-    def callback(request):
-        if status != 200:
-            body = {"error": {"code": "Forbidden", "message": "Missing role permissions on the request."}}
-            return status, {}, json.dumps(body)
-        group = parse_qs(urlsplit(request.url).query)["$filter"][0].split("'")[1]
-        return 200, {}, json.dumps({"value": by_group.get(group, [])})
+    def answer(rows: dict[str, list[dict]]):
+        def callback(request):
+            if status != 200:
+                body = {"error": {"code": "Forbidden", "message": "Missing role permissions on the request."}}
+                return status, {}, json.dumps(body)
+            group = parse_qs(urlsplit(request.url).query)["$filter"][0].split("'")[1]
+            return 200, {}, json.dumps({"value": rows.get(group, [])})
 
-    responses.add_callback(responses.GET, GROUP_ELIGIBILITY, callback=callback, content_type="application/json")
+        return callback
+
+    for url, rows in ((GROUP_ELIGIBILITY, by_group), (GROUP_ASSIGNMENTS, members or {})):
+        responses.add_callback(responses.GET, url, callback=answer(rows), content_type="application/json")
+
+
+def member_until(group: str, uid: str, ends: str | None, how: str = "assigned", access: str = "member") -> dict:
+    return {
+        "id": f"{group}_{uid}_{how}",
+        "groupId": group,
+        "principalId": uid,
+        "accessId": access,
+        "assignmentType": how,
+        "memberType": "direct",
+        "startDateTime": "2026-10-01T08:00:00Z",
+        "endDateTime": ends,
+    }
 
 
 def eligible(sid: str, group: str, uid: str, name: str, upn: str, access: str = "member") -> dict:
@@ -261,6 +283,9 @@ def test_admin_roles_held_through_a_group(db, two_tenants, factory):  # noqa: F8
     assert (standby["assignment"], standby["viaGroup"], standby["viaPim"]) == ("eligible", "Tenant admins", True)
     assert not any(r.endswith(":u12") for r in rows)
     assert {r["state"] for r in store.run_objects(db, run_id, "pim_groups_status")} == {"read"}
+    # Nobody's time in the groups ends, so nobody is marked.
+    assert {r["limits"] for r in store.run_objects(db, run_id, "pim_groups_status")} == {"read"}
+    assert not any("membershipEnds" in r for r in rows.values())
     asked = [c.request.url for c in responses.calls if c.request.url.startswith(GROUP_ELIGIBILITY)]
     assert len(asked) == 2 and all("%24expand=principal" in u for u in asked)  # one call per group holding a role
     hidden = rows["a-grp:member:u9"]
@@ -279,6 +304,63 @@ def test_admin_roles_held_through_a_group(db, two_tenants, factory):  # noqa: F8
 
 
 @responses.activate
+def test_time_limited_members_of_a_role_group(db, two_tenants, factory):  # noqa: F811
+    """PIM for groups can make someone a member until a date, or for the hours they activate: their role ends then,
+    unless they're also a member for good."""
+    alpha, _ = two_tenants
+    people = [("u9", "until@x.com"), ("u10", "hours@x.com"), ("u11", "always@x.com"), ("u12", "both@x.com")]
+    responses.get(f"{V1}/roleManagement/directory/roleDefinitions", json={"value": gd.ROLE_DEFINITIONS})
+    responses.get(f"{V1}/roleManagement/directory/roleAssignments", json={"value": [ROLE_GROUP]})
+    responses.get(f"{V1}/roleManagement/directory/roleEligibilitySchedules", json={"value": []})
+    responses.get(
+        f"{V1}/groups/rg1/members",
+        json={
+            "value": [
+                {
+                    "@odata.type": "#microsoft.graph.user",
+                    "id": uid,
+                    "userPrincipalName": upn,
+                    "accountEnabled": True,
+                    "userType": "Member",
+                }
+                for uid, upn in people
+            ]
+        },
+    )
+    mock_group_eligibility(
+        {},
+        members={
+            "rg1": [
+                member_until("rg1", "u9", "2027-03-31T00:00:00Z"),
+                member_until("rg1", "u10", "2026-12-23T18:00:00Z", how="activated"),
+                member_until("rg1", "u11", "2026-12-24T00:00:00Z", access="owner"),  # owns it until then
+                member_until("rg1", "u12", None),
+                member_until("rg1", "u12", "2026-12-23T18:00:00Z", how="activated"),
+            ]
+        },
+    )
+    run_id, status = _run(db, alpha, "admin_roles", factory)
+    assert status == "succeeded"
+    rows = {r["principalId"]: r for r in store.run_objects(db, run_id, "role_assignment") if r.get("viaGroupId")}
+    ends = {uid: (r.get("membershipEnds"), r.get("activated")) for uid, r in rows.items()}
+    assert ends == {
+        "u9": ("2027-03-31T00:00:00Z", False),
+        "u10": ("2026-12-23T18:00:00Z", True),
+        "u11": (None, None),
+        "u12": (None, None),
+    }
+    report = data_reports.build(db, store.get_tenant(db, alpha), "admins", datetime.now(UTC))
+    section = next(s for s in report.sections if s.title == "Privileged role holders")
+    how = {r[0]: r[section.columns.index("How assigned")] for r in section.rows}
+    assert how["until@x.com"] == "Time-limited until 31 Mar 2027"
+    assert how["hours@x.com"] == "Activated (PIM) until 23 Dec 2026"
+    assert how["always@x.com"] == how["both@x.com"] == "Permanent"
+    assert next(h for h in report.highlights if h.label == "Privileged accounts").foot == (
+        "People who hold an admin role now"
+    )
+
+
+@responses.activate
 def test_pim_for_groups_waits_for_approval(db, two_tenants, factory):  # noqa: F811
     """Until the client approves the new permission, Microsoft refuses the eligibility list: the run still
     succeeds, with the members it could read, and the state says it's waiting."""
@@ -290,7 +372,10 @@ def test_pim_for_groups_waits_for_approval(db, two_tenants, factory):  # noqa: F
     mock_group_eligibility({}, status=403)
     run_id, status = _run(db, alpha, "admin_roles", factory)
     assert status == "succeeded"
-    assert [r["state"] for r in store.run_objects(db, run_id, "pim_groups_status")] == ["waiting"]
+    states = store.run_objects(db, run_id, "pim_groups_status")
+    assert [(r["state"], r["limits"]) for r in states] == [("waiting", "waiting")]
+    report = data_reports.build(db, store.get_tenant(db, alpha), "admins", datetime.now(UTC))
+    assert any("PrivilegedAssignmentSchedule.Read.AzureADGroup" in n for n in report.notes)
 
 
 @responses.activate
@@ -304,6 +389,7 @@ def test_pim_for_groups_needs_p2(db, two_tenants, factory):  # noqa: F811
     run_id, status = _run(db, alpha, "admin_roles", factory)
     assert status == "succeeded"
     assert [r["state"] for r in store.run_objects(db, run_id, "pim_groups_status")] == ["unlicensed"]
+    assert not any(c.request.url.startswith(GROUP_ASSIGNMENTS) for c in responses.calls)
     assert not any(c.request.url.startswith(GROUP_ELIGIBILITY) for c in responses.calls)
 
 

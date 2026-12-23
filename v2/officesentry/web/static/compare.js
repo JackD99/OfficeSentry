@@ -17,7 +17,7 @@
 
   function visible(row) {
     // Clearing a search restores the table's "Show all" limit.
-    return !row.hidden && !row.matches('table.capped:not(.searching) tr.over-cap');
+    return !row.hidden && !row.matches('table.capped tr.over-cap');
   }
 
   function firstVisible(root) {

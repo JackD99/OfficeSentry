@@ -9,6 +9,7 @@ gap is never hidden.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from .text import plural
@@ -219,6 +220,57 @@ def role_ids_readable(snap) -> bool:
             if not all(isinstance(row.get(key), str) for key in ("roleDefinitionId", "principalId")):
                 return False
     return True
+
+
+# How emergency accounts are usually named.
+BREAK_GLASS_NAME = re.compile(r"break.?glass|emergency|\bbg[-_.]?admin|\beaa\b", re.IGNORECASE)
+
+
+def global_admins(snap) -> set[str]:
+    return {
+        a.get("principalId")
+        for a in snap.objects("admin_roles", "role_assignment") or []
+        if a.get("assignment") == "active" and a.get("roleName") == "Global Administrator"
+    }
+
+
+def user_mailboxes(snap) -> set[str]:
+    return {
+        m.get("ExternalDirectoryObjectId")
+        for m in snap.objects("mailboxes", "mailbox") or []
+        if m.get("RecipientTypeDetails") == "UserMailbox"
+    }
+
+
+def licensed(user: dict) -> bool:
+    return bool(user.get("skuIds") or user.get("licensed"))
+
+
+def break_glass(snap, labels: dict[str, str]) -> set[str]:
+    """Which of these accounts (id -> label) are Global Administrators nobody uses day to day: no mailbox, and
+    named like an emergency account or unlicensed.
+
+    A name alone doesn't make one: "Emergency Planning" without the role can't recover the tenant, and a
+    Global Administrator with a mailbox is someone's account. Leaving either out of a policy is a gap, not a
+    design, whatever the policy says."""
+    users = {u["_id"]: u for u in snap.objects("users", "user") or [] if u.get("_id")}
+    usable = global_admins(snap) - user_mailboxes(snap)
+    return {
+        uid
+        for uid, label in labels.items()
+        if uid in usable
+        and (
+            BREAK_GLASS_NAME.search(f"{label} {(users.get(uid) or {}).get('displayName') or ''}")
+            or not licensed(users.get(uid) or {})
+        )
+    }
+
+
+def needs_device(snap, accounts: list[UserCoverage]) -> list[UserCoverage]:
+    """The accounts a device policy is meant for. Guests use their own organisation's devices, and a
+    break-glass account has to work when no managed device does."""
+    glass = break_glass(snap, {c.id: c.label for c in accounts})
+    return [c for c in accounts if c.user_type != "Guest" and c.id not in glass]
 
 
 def device_requirements(snap, accounts=None):

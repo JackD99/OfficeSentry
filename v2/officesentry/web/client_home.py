@@ -16,10 +16,10 @@ from dataclasses import dataclass, field
 from flask import g, render_template
 
 from .. import client_portal, grades, issued
-from ..reports import summary
+from ..reports import benchmark, summary
 from ..reports.monthly_review import build, leave_out
-from .access import can, can_open, portal_of
-from .email import _opens as opens_file
+from .access import can, can_open, portal_of, sees_behind
+from .email import opens_file
 from .reporting import report_extras
 
 MAX_RECOMMENDATIONS = 8
@@ -118,6 +118,19 @@ def _grade_shown(portal, tenant_id: int) -> bool:
     return portal.shows_page("grade") and can("reports.security", tenant_id) and grades.shown_to_clients(g.db)
 
 
+def _benchmark(portal, report, tenant_id: int):
+    """How the client compares with the MSP's others, when its portal shows that and some figure can be compared:
+    the figures of the areas this person sees, with the grade only where the page shows it."""
+    if not portal.shows_page("compare"):
+        return None
+    found = benchmark.build(g.db, report, sees=sees_behind())
+    if found is None:
+        return None
+    graded = _grade_shown(portal, tenant_id)
+    found = found.only(lambda m: can(m.area, tenant_id) and (graded or m.key != "letter"))
+    return found if found.compared else None
+
+
 def row(tenant) -> dict:
     """Everything the home page shows for one client, as this person may see it."""
     portal = portal_of(tenant["id"])
@@ -145,6 +158,8 @@ def row(tenant) -> dict:
         "graded": graded,
         "months": months,
         "trend": trend,
+        "benchmark": _benchmark(portal, report, tid),
+        "currency": report.currency,
         "kpis": {k.key: k for k in report.kpis},
         # By check, as the report counts them: "46 checks, 15 critical or high", not the accounts they affect.
         "counts": {s: sum(1 for r in report.failing if r.severity == s) for s in summary.SEVERITIES},

@@ -48,12 +48,13 @@ def test_old_sign_in_noise_is_pruned_but_changes_are_kept(db):
         [
             (old, "a", "login_failed"),
             (old, None, "login_failed_unknown"),
+            (old, None, "api_token_refused"),
             (old, "a", "user_updated"),
             (old, "a", "account_locked"),
         ],
     )
     audit(db, "a", "login_failed")  # recent
-    assert prune_audit(db) == 2
+    assert prune_audit(db) == 3
     assert sorted(r[0] for r in db.execute("SELECT action FROM audit_log")) == [
         "account_locked",
         "login_failed",

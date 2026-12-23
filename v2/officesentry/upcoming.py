@@ -11,6 +11,8 @@ Each item has a date when it becomes a problem, and is sorted into a window:
   including any that expired in the last 30 days.
 * **Office Sentry's own certificates** (``cert_lifecycle``): each app connection's
   and the mail app's. Only for admins and the MSP team's email.
+* **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
+  sending them, one item for each of its dates.
 * **Mailboxes near their quota**: at 90% of the send limit now, or forecast to
   reach it from their growth since a collection two to eight weeks earlier.
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
@@ -27,10 +29,11 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import cert_lifecycle, dnscheck, mailer, store
+from . import cert_lifecycle, dnscheck, mailer, phone_codes, store
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
+from .reports import auth_methods, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
@@ -42,7 +45,8 @@ KEY = "upcoming"
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
-    "secrets and certificates, teams and groups about to expire, mailboxes filling up, DMARC still at "
+    "secrets and certificates, people whose text or voice codes end, teams and groups about to expire, "
+    "mailboxes filling up, DMARC still at "
     "p=none and accepted risks due for review."
 )
 HORIZON = 90  # days ahead
@@ -64,7 +68,8 @@ QUOTA = "Mailbox quota"
 GROUP = "Team or group expiry"
 DMARC = "DMARC"
 RISK = "Accepted risk"
-TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, GROUP, QUOTA, DMARC, RISK)
+CODES = "Text and voice codes"
+TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, CODES, GROUP, QUOTA, DMARC, RISK)
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 RULE_TITLES = {r.key: r.title for r in RULES}
@@ -303,6 +308,30 @@ def _group_expiry(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     return out
 
 
+def _phone_codes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
+    """People who can only use a text or call when Microsoft stops sending them. Listed for a month after the
+    date too: whoever is left is stopped at sign-in."""
+    out = []
+    found = phone_codes.people(snap) or []
+    for when in phone_codes.DATES:
+        n = sum(p.ends == when for p in found)
+        days = _days(when, today)
+        if not n or days > HORIZON or days < -EXPIRED_DAYS:
+            continue
+        detail = (
+            f"Microsoft {'stopped' if days < 0 else 'stops'} sending these codes on {day(when.isoformat())}. From then "
+            "they have to register a passkey before they can sign in, so set up a passkey or the Authenticator app "
+            f"first. {phone_codes.PROVIDER}"
+        )
+        title = f"{plural(n, 'person', 'people')} with only a text or voice code"
+        view = views.View({(views.slug(auth_methods.CODES), views.slug(auth_methods.CODES_END)): [when.isoformat()]})
+        href = views.link(  # the report's own table, on the same people
+            f"/tenants/{tenant['id']}/data/auth-methods", view, views.anchor(views.slug(auth_methods.CODES))
+        )
+        out.append(Item(tenant, CODES, title, detail, when, days, "high" if days <= 30 else "medium", href=href))
+    return out
+
+
 def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
@@ -506,6 +535,7 @@ PARTS = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
+    ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
     ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, now, today)),
     ("DMARC", lambda snap, t, now, today: _dmarc(snap, t, now)),
     ("Accepted risks", lambda snap, t, now, today: _accepted_risks(snap.conn, t, now, today)),

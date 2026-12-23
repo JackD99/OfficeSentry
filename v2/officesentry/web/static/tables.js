@@ -7,14 +7,28 @@
  * Row groups: <button data-group> in a <tbody class="group"> heading folds that group's rows;
  *   <button data-groups="table-id"> folds or opens every group in the table.
  * Views: <a data-view> links (filters, columns, sort on detail reports) load the next page in place,
- *   keeping the scroll position, open menus and anything typed in a row search. Plain links without JS. */
+ *   keeping the scroll position, open menus, anything typed in a row search and the control in use (by its
+ *   data-focus name). Plain links without JS. */
 (function () {
   /* Every page loads this file (base.html); a page that also loads it gets one copy.
-   * Long tables: a stacked table (table.stack-sm) shows its first rows, with "Show all" under it (capRows). */
+   * Long tables: a stacked table (table.stack-sm) shows its first rows, with "Show next 20" on a phone and
+   * "Show all" under it (capRows). */
   if (window.officeSentryTables) return;
   window.officeSentryTables = true;
-  var CAP = 20, FEW = 5;
+  var CAP = 20, FEW = 5, STEP = 20;
   var phone = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false };
+  /* What changed, for a screen reader: one live region for the page, which an in-place view doesn't replace. */
+  var live = null, saying = null;
+  function say(text, wait) {
+    if (!live) {
+      live = document.createElement('p');
+      live.className = 'sr-only';
+      live.setAttribute('role', 'status');
+      document.body.appendChild(live);
+    }
+    window.clearTimeout(saying);
+    saying = window.setTimeout(function () { live.textContent = text; }, wait || 50);
+  }
   function value(cell) {
     if (!cell) return null;
     var raw = cell.hasAttribute('data-sort') ? cell.getAttribute('data-sort') : cell.textContent.trim();
@@ -54,7 +68,7 @@
             return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1);
           });
           rows.forEach(function (r) { body.appendChild(r); });
-          markCap(table);
+          showCap(table);
         });
       });
     });
@@ -114,9 +128,12 @@
         // Use the same words in any order for both the summary and the full table.
         var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         var shown = tables.map(function (target) { return filterRows(target, words); })[0];
+        // A search starts from the first matches again; cleared, the table is as it was before it.
+        tables.forEach(function (target) { if (target.cap) { target.cap.found = target.cap.first; showCap(target); } });
         if (badge) badge.textContent = words.length ? shown + ' of ' + total : said;
         none.hidden = !words.length || shown > 0;
         none.textContent = 'No rows match “' + input.value.trim() + '”.';
+        if (!input.quiet) say(!words.length ? counted(total, 'row') : shown ? shown + ' of ' + counted(total, 'row') : 'No matching rows', 600);
         if (window.officeSentryCompareSync) window.officeSentryCompareSync();
       });
     });
@@ -285,53 +302,69 @@
     };
   };
 
-  /* Long tables: the first rows of a stacked table, then a "Show all" button. */
+  /* Long tables: the first rows of a stacked table, then "Show next 20" on a phone and "Show all". Both count
+   * the rows a search leaves, and opening every match of a search doesn't open the whole table behind it.
+   * table.cap: rows shown at first, now (shown) and while searching (found), and the buttons under the table. */
+  function counted(n, noun) { return n.toLocaleString('en-GB') + ' ' + noun + (n === 1 ? '' : noun === 'match' ? 'es' : 's'); }
+  function follows(tr) { return tr.classList.contains('row-note') || tr.classList.contains('inspect-slot'); }
   function rows(table) {
-    return Array.prototype.filter.call(table.tBodies[0].rows, function (r) { return !r.classList.contains('group') && !r.classList.contains('row-note'); });
+    return Array.prototype.filter.call(table.tBodies[0].rows, function (r) { return !r.classList.contains('group') && !follows(r); });
   }
-  function markCap(table) {
-    if (!table.classList.contains('capped')) return;
-    var cap = Number(table.getAttribute('data-cap')) || CAP;
-    var shown = 0;  // a group heading goes with the rows under it, a note line with the row above it
+  function searching(table) { return table.classList.contains('searching'); }
+  function showCap(table) {
+    var cap = table.cap;
+    if (!cap) return;
+    var limit = searching(table) ? cap.found : cap.shown, n = 0;
     Array.prototype.forEach.call(table.tBodies[0].rows, function (r) {
-      var note = r.classList.contains('row-note');
-      r.classList.toggle('over-cap', note ? shown > cap : shown >= cap);
-      if (!r.classList.contains('group') && !note) shown++;
+      // A group heading goes with the rows under it; a note line and the inspect slot with the row above.
+      r.classList.toggle('over-cap', follows(r) ? n > limit : n >= limit);
+      if (!r.hidden && !r.classList.contains('group') && !follows(r)) n++;
     });
+    var left = n - limit;
+    // A few rows need no scroll box of their own; the whole of a long table gets its box back.
+    if (cap.box) cap.box.classList.toggle('tall', left <= 0 && n > 12);
+    cap.next.hidden = !phone.matches || left <= STEP;
+    cap.all.hidden = left <= 0;
+    cap.all.textContent = 'Show all ' + counted(n, searching(table) ? 'match' : 'row');
+  }
+  function showMore(table, more) {
+    var cap = table.cap, which = searching(table) ? 'found' : 'shown', from = cap[which];
+    cap[which] = more ? from + more : Infinity;
+    var visible = rows(table).filter(function (r) { return !r.hidden; });
+    showCap(table);
+    say('Showing ' + Math.min(cap[which], visible.length) + ' of ' + counted(visible.length, searching(table) ? 'match' : 'row'));
+    // The keyboard carries on from the first row that appeared.
+    var cell = visible[from] && visible[from].cells[0];
+    if (cell) { cell.tabIndex = -1; cell.focus({ preventScroll: true }); }
   }
   function capRows(root) {
     // Grouped tables (several bodies) fold their groups instead.
     var tables = Array.prototype.filter.call(root.querySelectorAll('table.stack-sm'), function (table) {
-      return table.tBodies.length === 1 && !table.classList.contains('grouped') && !table.hasAttribute('data-cap');
+      return table.tBodies.length === 1 && !table.classList.contains('grouped') && !table.hasAttribute('data-cap') && !table.cap;
     });
     // A page of several long tables shows the first few rows of each, so the page reads as a summary
     // of its tables rather than one endless list: 5 on a phone, 10 on a laptop. One long table on its
     // own keeps 20 rows on a phone and all of them on a laptop.
     var long = tables.filter(function (table) { return rows(table).length > (phone.matches ? 8 : 15); });
     var several = long.length > 1;
-    var cap = phone.matches ? (several ? FEW : CAP) : (several ? 10 : 0);
-    if (!cap) return;
+    var first = phone.matches ? (several ? FEW : CAP) : (several ? 10 : 0);
+    if (!first) return;
     long.forEach(function (table) {
-      var n = rows(table).length;
-      if (n <= cap + Math.max(3, cap / 4)) return;  // hiding a handful saves nothing
-      table.setAttribute('data-cap', cap);
-      table.classList.add('capped');
-      markCap(table);
-      // A few rows need no scroll box of their own; "Show all" gives the long table its box back.
-      var box = table.closest('.table-scroll.tall');
-      if (box) box.classList.remove('tall');
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'show-all';
-      button.textContent = 'Show all ' + n + ' rows';
-      button.addEventListener('click', function () {
-        table.classList.remove('capped');
-        rows(table).forEach(function (r) { r.classList.remove('over-cap'); });
-        if (box) box.classList.add('tall');
-        button.remove();
-      });
+      if (rows(table).length <= first + Math.max(3, first / 4)) return;  // hiding a handful saves nothing
+      function button(text, more) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'show-all';
+        b.textContent = text;
+        b.addEventListener('click', function () { showMore(table, more); });
+        after.parentNode.insertBefore(b, after.nextSibling);
+        return b;
+      }
       var after = table.closest('.table-scroll, .scroll-x') || table;
-      after.parentNode.insertBefore(button, after.nextSibling);
+      var all = button('Show all', 0);
+      table.cap = { first: first, shown: first, found: first, box: table.closest('.table-scroll.tall'), all: all, next: button('Show next ' + STEP, STEP) };
+      table.classList.add('capped');
+      showCap(table);
     });
   }
   capRows(document);
@@ -339,48 +372,168 @@
   /* In-place views: fetch the linked page and swap <main>, keeping where the person was. */
   var main = document.querySelector('main');
   if (!main || !window.fetch || !window.DOMParser || !history.pushState) return;
+  /* The control in use, so it can be found again in the page that replaces this one: by its data-focus name, or
+   * its words, inside the menu, table or card it's in. */
+  function named(el) {
+    return el.getAttribute('data-focus') || (el.matches('input[data-filter]') ? 'search' : (el.getAttribute('aria-label') || el.textContent).replace(/\s+/g, ' ').trim());
+  }
+  function place(el) {
+    if (!el || el === main || !main.contains(el)) return null;
+    var menu = el.closest('details.menu[id]'), table = el.closest('table[id]'), card = el.closest('.table-card[id]');
+    var scope = menu || table || card;
+    return { name: named(el), scope: scope && scope.id, menu: menu && menu.id, card: card && card.id, caret: el.selectionStart };
+  }
+  /* Back and Forward to a #place take the focus off the control before saying so: the last one used stands in. */
+  var used = null, popped = null;
+  main.addEventListener('focusin', function (e) { used = place(e.target); });
+  function heading(card) {
+    var h = card && card.querySelector('h2');
+    if (h) h.tabIndex = -1;
+    return h;
+  }
+  function refocus(was) {
+    if (!was) return;
+    var scope = (was.scope && document.getElementById(was.scope)) || main;
+    var found = Array.prototype.slice.call(scope.querySelectorAll('a[href], button, input, summary, [data-focus]'));
+    function pick(test) { return found.filter(function (el) { return test(el) && el.getClientRects().length; })[0]; }
+    // A column at the end of the list has no arrow that way any more: stay on that column.
+    var column = /^(up|down|col):/.test(was.name) && was.name.replace(/^\w+:/, ':');
+    var filter = was.card && document.getElementById(was.card.replace(/^t-/, 'filter-'));
+    var el = pick(function (x) { return named(x) === was.name; }) ||
+      (column && pick(function (x) { var n = x.getAttribute('data-focus'); return n && n.slice(n.indexOf(':')) === column; })) ||
+      (was.menu && document.querySelector('#' + CSS.escape(was.menu) + ' > summary')) ||
+      (filter && filter.querySelector('summary')) ||
+      heading(was.card && document.getElementById(was.card));
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (was.name === 'search' && el.setSelectionRange) el.setSelectionRange(was.caret, was.caret);
+    var panel = el.closest('.menu-panel');  // an option that moved down a long menu stays in sight
+    if (!panel) return;
+    var a = el.getBoundingClientRect(), b = panel.getBoundingClientRect();
+    if (a.top < b.top) panel.scrollTop -= b.top - a.top + 8;
+    else if (a.bottom > b.bottom) panel.scrollTop += a.bottom - b.bottom + 8;
+  }
   function state() {
-    var s = { scroll: window.scrollY, menus: [], searches: {}, inner: {} };
-    main.querySelectorAll('details.menu[open][id]').forEach(function (d) { s.menus.push(d.id); });
+    var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: document.activeElement === document.body ? popped : place(document.activeElement) };
+    main.querySelectorAll('details.menu[open][id]').forEach(function (d) {
+      var panel = d.querySelector('.menu-panel');
+      s.menus[d.id] = panel ? panel.scrollTop : 0;
+    });
     main.querySelectorAll('input[data-filter]').forEach(function (i) { if (i.value) s.searches[i.getAttribute('data-filter')] = i.value; });
-    main.querySelectorAll('.table-scroll[data-key]').forEach(function (el) { s.inner[el.getAttribute('data-key')] = el.scrollTop; });
+    main.querySelectorAll('.table-scroll[data-key]').forEach(function (el) { s.inner[el.getAttribute('data-key')] = [el.scrollLeft, el.scrollTop]; });
+    main.querySelectorAll('table[id]').forEach(function (t) { if (t.cap) s.caps[t.id] = [t.cap.shown, t.cap.found]; });
     return s;
   }
   function restore(s) {
-    s.menus.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
+    Object.keys(s.menus).forEach(function (id) {
+      var d = document.getElementById(id), panel = d && d.querySelector('.menu-panel');
+      if (d) d.open = true;
+      if (panel) panel.scrollTop = s.menus[id];
+    });
     Object.keys(s.searches).forEach(function (id) {
       var input = main.querySelector('input[data-filter="' + id + '"]');
-      if (input) { input.value = s.searches[id]; input.dispatchEvent(new Event('input')); }
+      if (input) { input.value = s.searches[id]; input.quiet = true; input.dispatchEvent(new Event('input')); input.quiet = false; }
     });
-    Object.keys(s.inner).forEach(function (key) {
-      var el = main.querySelector('.table-scroll[data-key="' + key + '"]');
-      if (el) el.scrollTop = s.inner[key];
+    Object.keys(s.caps).forEach(function (id) {
+      var table = document.getElementById(id);
+      if (table && table.cap) { table.cap.shown = s.caps[id][0]; table.cap.found = s.caps[id][1]; showCap(table); }
     });
+    main.querySelectorAll('.table-scroll[data-key]').forEach(function (el) {
+      var at = s.inner[el.getAttribute('data-key')];
+      if (at) { el.scrollLeft = at[0]; el.scrollTop = at[1]; }
+    });
+    refocus(s.focus);
     window.scrollTo(0, s.scroll);
   }
-  function load(href, push, keep) {
-    var before = keep ? state() : null;
+  /* "Updating results" beside the count, once a change has taken long enough to notice. */
+  function busy(card) {
     main.setAttribute('aria-busy', 'true');
-    return fetch(href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+    return window.setTimeout(function () {
+      var h = card && card.querySelector('h2');
+      if (h && !h.querySelector('.results-state')) {
+        var note = document.createElement('span');
+        note.className = 'results-state';
+        note.textContent = 'Updating results…';
+        h.appendChild(note);
+      }
+      say('Updating results');
+    }, 400);
+  }
+  function settled(timer) {
+    window.clearTimeout(timer);
+    main.removeAttribute('aria-busy');
+    main.querySelectorAll('.results-state').forEach(function (n) { n.remove(); });
+  }
+  /* The rows stay as they were when a change couldn't load, and say so, with a way to try it again. */
+  function failed(card, what, again) {
+    var text = (what ? "Couldn't apply “" + what + '”.' : "Couldn't update these results.") + ' The rows are the ones from before. ';
+    var bar = document.createElement('p');
+    bar.className = 'results-failed';
+    bar.textContent = text;
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn sm';
+    button.textContent = 'Try again';
+    button.addEventListener('click', again);
+    bar.appendChild(button);
+    var head = card && card.querySelector('.card-head');
+    if (head) head.parentNode.insertBefore(bar, head.nextSibling); else main.insertBefore(bar, main.firstChild);
+    say(text);
+  }
+  function words(a) {
+    if (a.hasAttribute('aria-label')) return a.getAttribute('aria-label');
+    var copy = a.cloneNode(true);
+    copy.querySelectorAll('.sr-only, .n, [aria-hidden]').forEach(function (el) { el.remove(); });
+    return copy.textContent.replace(/\s+/g, ' ').trim();
+  }
+  function page(href) { return href.split('#')[0]; }
+  var latest = 0, request = null, showing = page(window.location.href), hash = window.location.hash;
+  /* push: add the page to the history; keep: stay where the person was; from: the table card that asked, and
+   * its words (what), and done: what the change did, for a screen reader. Only the newest request counts: an older one is dropped,
+   * answered or not. */
+  function load(href, push, keep, from, what, done) {
+    var mine = ++latest;
+    if (request) request.abort();
+    request = window.AbortController ? new AbortController() : null;
+    main.querySelectorAll('.results-failed').forEach(function (n) { n.remove(); });
+    if (load.timer) settled(load.timer);
+    var id = from && from.id, card = from || main.querySelector('.table-card');
+    var timer = load.timer = busy(card);
+    return fetch(href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }, signal: request ? request.signal : undefined })
       .then(function (r) {
-        if (!r.ok || r.redirected) throw new Error('reload');
+        if (r.status >= 500) throw new Error('unavailable');
+        if (!r.ok || r.redirected) return null;  // signed out, or a page that says why: go there
         return r.text();
-      })
+      }, function () { throw new Error('unavailable'); })
       .then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        var next = doc.querySelector('main');
-        if (!next) throw new Error('reload');
+        if (mine !== latest) return false;
+        var doc = html && new DOMParser().parseFromString(html, 'text/html');
+        var next = doc && doc.querySelector('main');
+        if (!next) { window.location.href = href; return false; }
+        settled(timer);
+        var before = keep ? state() : null;
         main.innerHTML = next.innerHTML;
         document.title = doc.title;
         if (push) history.pushState({ view: true }, '', href);
+        showing = page(href);
+        hash = window.location.hash;
         init(main);
         capRows(main);
         if (window.officeSentryHead) window.officeSentryHead();
+        if (window.officeSentryCharts) window.officeSentryCharts(main);
         if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
-        main.removeAttribute('aria-busy');
+        var badge = (id && document.getElementById(id) || main).querySelector('.table-card h2 .count-badge, h2 .count-badge');
+        say((done ? done + '. ' : '') + (badge && /^\d/.test(badge.textContent) ? badge.textContent.trim() + ' rows' : done ? '' : 'Updated'));
+        return true;
       })
-      .catch(function () { window.location.href = href; });
+      .catch(function (e) {
+        if (mine !== latest) return false;
+        if (e.message !== 'unavailable') { window.location.href = href; return false; }
+        settled(timer);
+        failed(card, what, function () { load(href, push, keep, from, what, done); });
+        return false;
+      });
   }
   main.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[data-view]');
@@ -390,9 +543,19 @@
     e.preventDefault();
     // A headline figure jumps to its table; everything else stays where it is.
     var jump = a.classList.contains('tile') && url.hash;
-    load(url.href, true, !jump).then(function () {
-      if (jump) { var target = document.getElementById(url.hash.slice(1)); if (target) target.scrollIntoView(); }
+    load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
+      var target = loaded && jump && document.getElementById(url.hash.slice(1));
+      if (!target) return;
+      target.scrollIntoView();
+      var h = heading(target);
+      if (h) h.focus({ preventScroll: true });
     });
   });
-  window.addEventListener('popstate', function () { load(window.location.href, false, false); });
+  window.addEventListener('popstate', function () {
+    var jumped = page(window.location.href) === showing && window.location.hash !== hash;
+    hash = window.location.hash;
+    if (jumped) return;  // a link to a #place on this page changes nothing in it
+    popped = used;
+    load(window.location.href, false, true).then(function () { popped = null; });
+  });
 })();

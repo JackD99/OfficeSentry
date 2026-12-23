@@ -62,7 +62,7 @@
     page has a fixed height and the contents list to fit, they open the page after it. -#}
 {%- macro commentary() -%}
 {%- if me and me.commentary %}
-<div class="tl-commentary"><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
+<div class="tl-commentary" data-verbatim><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
 {%- endif %}
 {%- endmacro -%}
 {% block cover_status %}{{ ui.verdict(es.verdict) }}{% if compact_cover %}{{ commentary() }}{% endif %}{% endblock %}
@@ -324,7 +324,7 @@
   <h2>Not checked <span class="count">{{ report.unavailable|length }}</span></h2>
   <p class="section-intro">These checks need data or a Microsoft licence that isn't available, so they're neither a pass nor a fail.</p>
   <ul class="unavailable">
-    {% for r in report.unavailable %}<li><strong>{{ r.title }}.</strong> <span class="muted">{{ r.summary }}</span></li>{% endfor %}
+    {% for r in report.unavailable %}<li><strong>{{ r.title }}.</strong> <span class="muted">{{ r.summary }}{% if r.findings %} ({{ r.findings|length|plural('earlier finding') }} still open){% endif %}</span></li>{% endfor %}
   </ul>
 </section>
 {% endif %}

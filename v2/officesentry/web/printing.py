@@ -6,10 +6,10 @@ page that opens the browser's print window, where "Save as PDF" gives the same l
 way the PDF button always works.
 
 A table report's PDF keeps the first ``PDF_MAX_ROWS`` rows of each table and says so: WeasyPrint's time
-grows faster than the row count (about 5 s for 1,000 rows, 36 s for 5,000), and a request mustn't run
-into the server's timeout. The same cap applies to a rollup's tenants, a tenant's change report (its
-changes, new and fixed findings) and the cross-tenant change list. The XLSX and CSV downloads always
-have every row.
+and memory grow with the rows (2,000 in each table took a 2,000-account client's change report to 53 s and
+1.2 GB, on a server that may have 4 GB for everything). The same cap applies to a rollup's tenants, a
+tenant's change report (its key and detail changes, new and fixed findings) and the cross-tenant change
+list. The XLSX and CSV downloads always have every row.
 """
 
 from __future__ import annotations
@@ -21,10 +21,11 @@ from flask import Response, render_template, url_for
 
 from ..reports import export
 from ..reports.data_reports import DataReport
-from ..reports.month_changes import TenantChanges
+from ..reports.month_changes import SEV_RANK, TenantChanges
 from ..reports.rollups import Rollup
 
-PDF_MAX_ROWS = 2_000  # per table
+PDF_MAX_ROWS = 500  # per table
+ALL_IN_XLSX = "The spreadsheet (XLSX) has them all."
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -82,68 +83,83 @@ def pdf_response(template: str, filename: str, **context) -> Response:
     )
 
 
+def _cut_note(limit: int, total: int, what: str, rest: str = ALL_IN_XLSX) -> str:
+    return f"This PDF shows the first {limit:,} of {total:,} {what}. {rest}"
+
+
 def cap_rows(report: DataReport, limit: int | None = None) -> DataReport:
-    """The report with at most ``limit`` (``PDF_MAX_ROWS``) rows per table, each cut table saying where the
-    rest are and keeping the whole table as ``uncut`` for its counts."""
+    """The report with at most ``limit`` (``PDF_MAX_ROWS``) rows per table, each cut table saying how many
+    there are and where the rest are (``cut``), and keeping the whole table as ``uncut`` for its counts."""
     limit = limit or PDF_MAX_ROWS
     if all(len(s.rows) <= limit for s in report.sections):
         return report
-    sections = []
+    sections, notice = [], report.notice
     for s in report.sections:
         if len(s.rows) <= limit:
             sections.append(s)
             continue
-        note = (
-            f"This PDF shows the first {limit:,} of {len(s.rows):,} rows. "
-            "Download the spreadsheet (XLSX) for all of them."
-        )
-        sections.append(
-            dataclasses.replace(
-                s, rows=s.rows[:limit], flags=s.flags[:limit], intro=f"{s.intro} {note}".strip(), uncut=s
-            )
-        )
-    return dataclasses.replace(report, sections=sections)
-
-
-def _cut_note(limit: int, total: int, what: str, rest: str) -> str:
-    return f"This PDF shows the first {limit:,} of {total:,} {what}. {rest}"
+        if s.matched:  # every client's rows, already cut to what a spreadsheet holds (rollups.one_table)
+            rest = f"The spreadsheet (XLSX) has the first {len(s.rows):,}, and each client's own report has the rest."
+            note, notice = _cut_note(limit, s.matched, "rows", rest), ""  # the notice says the spreadsheet's part
+        else:
+            note = _cut_note(limit, len(s.rows), "rows")
+        kept = range(limit)
+        if s.group and any(s.flags):  # findings, grouped by check: a long check mustn't push out worse ones
+            kept = sorted(sorted(range(len(s.rows)), key=lambda i: SEV_RANK.get(s.flags[i], 9))[:limit])
+            note = f"This PDF shows the {limit:,} most severe of {len(s.rows):,} rows. {ALL_IN_XLSX}"
+        rows, flags = [s.rows[i] for i in kept], [s.flags[i] for i in kept] if s.flags else []
+        sections.append(dataclasses.replace(s, rows=rows, flags=flags, cut=note, uncut=s))
+    return dataclasses.replace(report, sections=sections, notice=notice)
 
 
 def cap_rollup(rollup: Rollup, limit: int | None = None) -> Rollup:
-    """The rollup with at most ``limit`` tenants, saying so in its footnote."""
+    """The rollup with at most ``limit`` tenants, saying so above its table."""
     limit = limit or PDF_MAX_ROWS
     if len(rollup.rows) <= limit:
         return rollup
-    note = _cut_note(limit, len(rollup.rows), "clients", "Download the spreadsheet (XLSX) for all of them.")
-    return dataclasses.replace(
-        rollup, rows=rollup.rows[:limit], footnote=f"{rollup.footnote} {note}".strip(), uncut=rollup
-    )
+    note = _cut_note(limit, len(rollup.rows), "clients")
+    return dataclasses.replace(rollup, rows=rollup.rows[:limit], cut=note, uncut=rollup)
+
+
+def _shares(counts: list[int], limit: int) -> list[int]:
+    """How many of each list to keep so that ``limit`` are kept in all: short lists whole, and what's left
+    shared evenly between the long ones, so one very long list doesn't push the others out."""
+    kept, room = [0] * len(counts), limit
+    order = sorted(range(len(counts)), key=lambda i: counts[i])
+    for n, i in enumerate(order):
+        kept[i] = min(counts[i], room // (len(order) - n))
+        room -= kept[i]
+    return kept
 
 
 def cap_changes(tc: TenantChanges, limit: int | None = None) -> TenantChanges:
-    """A tenant's change report with at most ``limit`` detail changes, new findings and fixed findings each,
-    each cut list named in the report's notes."""
+    """A tenant's change report with at most ``limit`` key changes, detail changes, new findings and fixed
+    findings each, the cut lists named in one of the report's notes and each cut report saying how many it had."""
     limit = limit or PDF_MAX_ROWS
-    notes = list(tc.notes)
-    more = "Download the spreadsheet (XLSX) for all of them."
-    new, fixed = tc.new_findings, tc.fixed_findings
-    if len(new) > limit:
-        notes.append(_cut_note(limit, len(new), "new findings", more))
-        new = new[:limit]
-    if len(fixed) > limit:
-        notes.append(_cut_note(limit, len(fixed), "fixed findings", more))
-        fixed = fixed[:limit]
+    whole = {"new findings": tc.new_findings, "fixed findings": tc.fixed_findings, "key changes": tc.key_changes}
+    cut = [f"the first {limit:,} of {len(rows):,} {what}" for what, rows in whole.items() if len(rows) > limit]
     reports = tc.reports
     if tc.report_changes > limit:
-        notes.append(_cut_note(limit, tc.report_changes, "changes in detail reports", more))
-        reports, room = [], limit
-        for r in tc.reports:
+        cut.append(f"{limit:,} of {tc.report_changes:,} changes in detail reports, some from each report")
+        reports = []
+        for r, room in zip(tc.reports, _shares([r.count for r in tc.reports], limit), strict=True):
+            if r.count <= room:
+                reports.append(r)
+                continue
             sections = []
             for s in r.sections:
-                kept = s.changes[: max(room, 0)]
+                kept = s.changes[:room]
                 room -= len(kept)
                 sections.append(dataclasses.replace(s, changes=kept))
-            reports.append(dataclasses.replace(r, sections=sections))
-    if notes == tc.notes:
+            reports.append(dataclasses.replace(r, sections=sections, cut_from=r.count))
+    if not cut:
         return tc
-    return dataclasses.replace(tc, new_findings=new, fixed_findings=fixed, reports=reports, notes=notes, uncut=tc)
+    return dataclasses.replace(
+        tc,
+        new_findings=tc.new_findings[:limit],
+        fixed_findings=tc.fixed_findings[:limit],
+        key_changes=tc.key_changes[:limit],
+        reports=reports,
+        notes=[*tc.notes, f"Not everything is here. This PDF shows {'; '.join(cut)}. {ALL_IN_XLSX}"],
+        uncut=tc,
+    )

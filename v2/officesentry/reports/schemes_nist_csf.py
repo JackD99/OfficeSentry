@@ -10,7 +10,7 @@ NIST's; the outcomes are paraphrased.
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "All of this. Answer from the organisation's own records."
 
@@ -121,8 +121,7 @@ PROTECT = Theme(
             "PR.AT",
             "Awareness and training",
             "People are trained to do their work with security in mind.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "pr_ds",

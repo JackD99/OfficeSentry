@@ -4,17 +4,21 @@
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><span>{{ design.name }}</span></div>
 
-<div class="designer" id="designer" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}">
+<div class="designer" id="designer" data-view="layout" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}">
   {{ csrf() }}
   <div class="designer-bar">
     <label class="designer-name"><span class="sr-only">Report name</span>
       <input type="text" id="design-name" value="{{ design.name }}" maxlength="100" aria-label="Report name"></label>
-    <span class="designer-status" id="designer-status" role="status" aria-live="polite">Saved</span>
-    <span class="designer-history">
-      <button type="button" class="sm ghost icon-btn" id="undo" disabled title="Undo (Ctrl+Z)" aria-label="Undo">{{ icon('undo') }}</button>
-      <button type="button" class="sm ghost icon-btn" id="redo" disabled title="Redo (Ctrl+Shift+Z)" aria-label="Redo">{{ icon('redo') }}</button>
-    </span>
-    <span class="spacer"></span>
+    {#- Undo first, so a longer status never pushes it sideways. On a small screen this sits in the bar at the
+        foot of the window instead (designer.js). -#}
+    <div class="designer-save" id="designer-save">
+      <span class="designer-history">
+        <button type="button" class="sm ghost icon-btn" id="undo" disabled title="Undo (Ctrl+Z)" aria-label="Undo">{{ icon('undo') }}</button>
+        <button type="button" class="sm ghost icon-btn" id="redo" disabled title="Redo (Ctrl+Shift+Z)" aria-label="Redo">{{ icon('redo') }}</button>
+      </span>
+      <span class="designer-status" id="designer-status" role="status" aria-live="polite">Saved</span>
+      <button type="button" class="sm" id="save-again" hidden>Save again</button>
+    </div>
     {% if tenants %}
     <label class="designer-tenant">Preview on
       <select id="preview-tenant">
@@ -70,21 +74,39 @@
         </div>
       </div>
       <ol class="layout-list" id="layout-list" aria-label="Blocks in order"></ol>
-      <div class="layout-empty" id="layout-empty" hidden>Nothing here yet. Drag a block in from the left, or press Add on one.</div>
+      <div class="layout-empty" id="layout-empty" tabindex="-1" hidden>Nothing here yet. <span class="on-wide">Drag a block in from the left, or press Add on one.</span><span class="on-phone">Press Add block to start.</span></div>
+      <button type="button" class="layout-add-end" id="add-end">{{ icon('plus') }} Add block</button>
     </section>
 
     <section class="designer-preview" aria-label="Preview">
       <div class="designer-pane-title">Preview
-        {% if tenant %}<span class="muted small">Click a block to change it</span>
+        {% if tenant %}<span class="muted small" id="preview-note" data-ready="Click a block to change it">Click a block to change it</span>
+        <button type="button" class="sm" id="preview-again" hidden>Refresh preview</button>
         <span class="spacer"></span>
         <a class="small" id="open-page" href="{{ url_for('designs.tenant_design', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design', tenant_id=0, design_id=design.id) }}" target="_blank" rel="noopener">Open full size {{ icon('external') }}</a>{% endif %}
       </div>
       <div class="paper" data-paper><iframe id="preview" title="Report preview" src="{{ preview_url }}"></iframe></div>
     </section>
   </div>
+
+  {#- Small screens: one of the layout and the preview at a time, with this bar always in reach. -#}
+  <div class="designer-foot" id="designer-foot">
+    <div class="designer-views" role="group" aria-label="Show">
+      <button type="button" class="sm" data-show="layout" aria-pressed="true">Layout</button>
+      <button type="button" class="sm" data-show="preview" aria-pressed="false">Preview</button>
+    </div>
+  </div>
 </div>
 
-<template id="designer-icons">{% for n in ('up', 'down', 'half', 'copy', 'close') %}<span data-icon="{{ n }}">{{ icon(n) }}</span>{% endfor %}</template>
+{#- Phones: the list of blocks opens in here when it's asked for. -#}
+<dialog class="block-chooser" id="block-chooser" aria-labelledby="chooser-title" aria-describedby="chooser-place">
+  <div class="chooser-head">
+    <div><h2 id="chooser-title" tabindex="-1" autofocus>Add a block</h2><p class="hint m0" id="chooser-place"></p></div>
+    <button type="button" class="ghost" id="chooser-close">Cancel</button>
+  </div>
+</dialog>
+
+<template id="designer-icons">{% for n in ('plus', 'up', 'down', 'half', 'copy', 'close') %}<span data-icon="{{ n }}">{{ icon(n) }}</span>{% endfor %}</template>
 <script type="application/json" id="designer-data">{{ {"doc": doc, "palette": palette, "tenant": tenant.id if tenant else none, "max_blocks": max_blocks}|tojson }}</script>
 {% endblock %}
 {% block scripts %}
