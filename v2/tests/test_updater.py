@@ -32,7 +32,6 @@ OLD_ID = "sha256:" + "1" * 64
 NEW_ID = "sha256:" + "2" * 64
 DIGEST = "sha256:" + "d" * 64
 COMMIT = "c" * 40
-OLD_COMMIT = "b" * 40  # 2.2.0's, the release the install runs
 CADDY_ID = "sha256:" + "c" * 64
 LABEL = "com.docker.compose."
 
@@ -102,6 +101,9 @@ class FakeDocker:
         self.fail: set[str] = set()  # compose verbs that fail ("up", "stop", "run"); "up-new" fails only on 2.4.0
         self.cosign = Result(0, cosign_output(statement()))
         self.registry = {f"{IMAGE}@{DIGEST}": NEW_ID}
+        # The install files each image carries, as its release-files command prints them.
+        same = {"docker-compose.yml": COMPOSE.encode(), "Caddyfile": CADDYFILE.encode()}
+        self.release_files = {OLD_ID: dict(same), NEW_ID: dict(same)}
         self.images = {OLD_ID: {"Id": OLD_ID, "Config": {"Labels": {up.VERSION_LABEL: "2.2.0"}}}}
         self.names = {f"{IMAGE}:2.2.0": OLD_ID}
         self.restarted: list[list[str]] = []
@@ -133,7 +135,7 @@ class FakeDocker:
             "Config": {"Image": f"caddy:2@{OLD_CADDY}", "Labels": {**labels, f"{LABEL}service": "caddy"}},
             "Mounts": [],
         }
-        self.caddy_starts = True
+        self.bad_caddyfile = ""  # one Caddy can't start with
         self.box["updater"]["Mounts"] = [
             {"Destination": up.SOCKET, "Source": "/var/run/docker.sock"},
             {"Destination": str(project), "Source": str(project)},
@@ -183,6 +185,15 @@ class FakeDocker:
         if image == COSIGN_IMAGE:
             self.calls.append(("cosign", cmd[-1]))
             return self.cosign
+        if cmd[-1] == "release-files":
+            assert options["network"] == "none" and options["read_only"] and options["cap_drop"] == ["ALL"]
+            assert "binds" not in options
+            self.calls.append(("release-files", image))
+            files = self.release_files.get(image)
+            if files is None:  # an image from before the command
+                return Result(2, "officesentry: error: argument command: invalid choice: 'release-files'\n")
+            packed = {n: base64.b64encode(data).decode() for n, data in files.items()}
+            return Result(0, json.dumps({"format": 1, "files": packed}) + "\n")
         assert image == COMPOSE_IMAGE
         assert options["network"] == "none" and f"{self.project}:{self.project}" in options["binds"]
         args = cmd[cmd.index("--env-file") + 2 :]
@@ -252,7 +263,7 @@ class FakeDocker:
         self.box["caddy"]["Caddyfile"] = (self.project / "Caddyfile").read_text(encoding="utf-8")
         self.box["caddy"]["State"] = (
             {"Running": True, "Status": "running", "StartedAt": "2026-11-02T09:00:00Z"}
-            if self.caddy_starts
+            if self.box["caddy"]["Caddyfile"] != self.bad_caddyfile
             else {"Running": False, "Status": "exited"}
         )
 
@@ -287,9 +298,6 @@ class FakeGitHub:
         self.digests = {"2.4.0": DIGEST}
         self.commit = COMMIT
         self.merged = True  # the tag's commit is on main
-        self.files = {"v2/docker-compose.yml": COMPOSE.encode(), "v2/Caddyfile": CADDYFILE.encode()}
-        # The same files as 2.2.0 had them, at its tag's commit.
-        self.old_files = dict(self.files)
 
     def release(self, version: Version) -> dict:
         if str(version) not in self.releases:
@@ -300,17 +308,11 @@ class FakeGitHub:
         return self.digests[str(version)]
 
     def tag_commit(self, version: Version) -> str:
-        return OLD_COMMIT if str(version) == "2.2.0" else self.commit
+        return self.commit
 
     def on_main(self, commit: str) -> bool:
         assert commit == self.commit
         return self.merged
-
-    def file(self, path: str, commit: str) -> bytes | None:
-        if commit == OLD_COMMIT:  # what the running release came with, to tell an edit from a release's change
-            return self.old_files.get(path)
-        assert commit == self.commit  # the files of the commit the image is checked against
-        return self.files.get(path)
 
 
 class Clock:
@@ -516,20 +518,6 @@ def test_github_says_whether_the_tags_commit_is_on_main(status, on_main):
 
 
 @responses.activate
-def test_github_file_at_the_release_commit():
-    match = [responses.matchers.query_param_matcher({"ref": COMMIT})]
-    responses.get(f"{GH}/contents/v2/docker-compose.yml", body=COMPOSE, match=match)
-    responses.get(f"{GH}/contents/v2/Caddyfile", status=404, match=match)
-    responses.get(f"{GH}/contents/v2/other", status=502, match=match)
-    gh = up.GitHub()
-    assert gh.file("v2/docker-compose.yml", COMMIT) == COMPOSE.encode()
-    assert responses.calls[0].request.headers["Accept"] == "application/vnd.github.raw+json"
-    assert gh.file("v2/Caddyfile", COMMIT) is None
-    with pytest.raises(Refused, match="GitHub answered 502 when asked for v2/other"):
-        gh.file("v2/other", COMMIT)
-
-
-@responses.activate
 def test_the_digest_is_worked_out_from_the_manifest():
     manifest = json.dumps({"schemaVersion": 2, "manifests": []}).encode()
     digest = "sha256:" + hashlib.sha256(manifest).hexdigest()
@@ -706,52 +694,221 @@ def test_a_signature_for_another_commit_is_refused(server, docker, clock):
     assert job.state == "refused" and "doesn't name the commit" in job.message
 
 
+# -- The files a release comes with ----------------------------------------------------------------------------
+
+
+def project_files(server) -> dict[str, str]:
+    folder = server / "project"
+    return {n: (folder / n).read_text(encoding="utf-8") for n in ("docker-compose.yml", "Caddyfile")}
+
+
+def new_files(docker, compose: str = NEW_COMPOSE, caddyfile: str = NEW_CADDYFILE) -> None:
+    docker.release_files[NEW_ID] = {"docker-compose.yml": compose.encode(), "Caddyfile": caddyfile.encode()}
+
+
+def composed(docker) -> list[tuple]:
+    return [c[1:] for c in docker.calls if c[0] == "compose"]
+
+
+def test_a_releases_new_files_are_installed_with_it(server, docker, clock, caplog):
+    before = project_files(server)
+    (server / "project" / "docker-compose.yml").chmod(0o640)
+    new_files(docker)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "done" and job.files == "docker-compose.yml,Caddyfile"
+    assert next(s for s in job.steps if s.key == "download").detail == (
+        "Downloaded 2.4.0, with a new docker-compose.yml and Caddyfile"
+    )
+    # Exactly what someone who downloaded the release's files would have, with the old ones kept beside them.
+    folder = server / "project"
+    assert project_files(server) == {
+        "docker-compose.yml": NEW_COMPOSE.replace(":-2}", ":-2.4.0}"),
+        "Caddyfile": NEW_CADDYFILE,
+    }
+    assert (folder / "docker-compose.yml").stat().st_mode & 0o777 == 0o640
+    for name, text in before.items():
+        assert (folder / f"{name}.before-update").read_text(encoding="utf-8") == text
+    assert not [p.name for p in folder.iterdir() if p.name.endswith(".tmp")]
+    # Caddy's new image arrives before any downtime; the image is checked before its files are believed.
+    kinds = [c[0] for c in docker.calls]
+    assert kinds.index("cosign") < kinds.index("release-files") < kinds.index("compose")
+    assert docker.calls.index(("ensure", f"caddy:2@{NEW_CADDY}")) < kinds.index("compose")
+    up_never = ("--no-build", "--pull", "never")
+    assert composed(docker) == [
+        ("up", "-d", *up_never, "web", "worker"),
+        ("up", "-d", "--no-deps", *up_never, "caddy"),
+        ("restart", "caddy"),
+    ]
+    assert docker.box["caddy"]["Caddyfile"] == NEW_CADDYFILE
+    assert "OFFICESENTRY_BASE_URL" not in caplog.text  # nothing from .env in the log
+
+
+def test_only_the_file_that_changed_is_replaced(server, docker, clock):
+    new_files(docker, caddyfile=CADDYFILE)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    assert updates.status(server / "data").job.files == "docker-compose.yml"
+    assert not (server / "project" / "Caddyfile.before-update").exists()
+    assert ("restart", "caddy") not in composed(docker)  # compose recreates it when its settings changed
+
+
+def test_a_release_with_the_same_files_leaves_caddy_and_the_files_alone(server, docker, clock):
+    before = project_files(server)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    assert project_files(server) == before and updates.status(server / "data").job.files == ""
+    assert [c[0] for c in composed(docker)] == ["up"]
+    assert not list((server / "project").glob("docker-compose.yml.*"))
+
+
+def test_an_edited_file_the_release_doesnt_change_is_kept(server, docker, clock):
+    mine = COMPOSE + "  # mine\n"
+    (server / "project" / "docker-compose.yml").write_text(mine, encoding="utf-8")
+    new_files(docker, compose=COMPOSE)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    assert project_files(server) == {"docker-compose.yml": mine, "Caddyfile": NEW_CADDYFILE}
+
+
+def _edit(name: str):
+    def change(docker, project):
+        path = project / name
+        path.write_text(path.read_text(encoding="utf-8") + "# mine\n", encoding="utf-8")
+
+    return change
+
+
+def _link(docker, project):
+    (project / "docker-compose.yml").rename(project / "real.yml")
+    (project / "docker-compose.yml").symlink_to(project / "real.yml")
+
+
 @pytest.mark.parametrize(
     ("change", "said"),
     [
+        (_edit("docker-compose.yml"), "2.4.0 changes docker-compose.yml, and the one on this server isn't the one 2.2"),
+        (_edit("Caddyfile"), "2.4.0 changes Caddyfile, and the one on this server isn't the one 2.2.0 came with"),
+        (lambda d, p: (p / "Caddyfile").unlink(), "2.4.0 changes Caddyfile, and the one"),
+        (_link, "2.4.0 changes docker-compose.yml, and the one"),
+        # Running a release from before the images carried their files: nothing to compare with.
         (
-            lambda gh, s: gh.files.update({"v2/docker-compose.yml": COMPOSE.encode() + b"    pids_limit: 512\n"}),
-            "2.4.0 comes with a docker-compose.yml that isn't the same as yours",
+            lambda d, p: d.release_files.pop(OLD_ID),
+            "2.4.0 changes docker-compose.yml and Caddyfile, and the ones on this server aren't the ones 2.2.0",
         ),
-        (lambda gh, s: gh.files.update({"v2/Caddyfile": b"{\n\tadmin off\n}\n"}), "a Caddyfile that isn't"),
-        (lambda gh, s: gh.files.pop("v2/Caddyfile"), "a Caddyfile that isn't"),
-        # A file edited here is told apart from the release's the same way.
-        (
-            lambda gh, s: (s / "project" / "docker-compose.yml").write_text(COMPOSE + "  # mine\n", encoding="utf-8"),
-            "a docker-compose.yml that isn't",
-        ),
-        (
-            lambda gh, s: (gh.files.clear(), (s / "project" / "Caddyfile").write_text("{}\n", encoding="utf-8")),
-            "a docker-compose.yml and Caddyfile that aren't the same as yours",
-        ),
+        (lambda d, p: d.release_files.pop(NEW_ID), "couldn't be read from its image"),
+        (lambda d, p: d.release_files[NEW_ID].pop("Caddyfile"), "couldn't be read from its image"),
+        (lambda d, p: d.release_files[NEW_ID].update(Caddyfile=b"#" * (up.MAX_FILE_BYTES + 1)), "couldn't be read"),
     ],
 )
-def test_a_release_with_other_install_files_is_left_to_a_hand_update(server, docker, clock, change, said):
-    github = FakeGitHub()
-    change(github, server)
-    u = make(server, docker, clock, github)
+def test_files_it_wont_replace_are_left_to_a_hand_update(server, docker, clock, change, said):
+    new_files(docker)
+    project = server / "project"
+    change(docker, project)
+    before = {p.name: p.read_bytes() for p in project.iterdir()}
+    u = make(server, docker, clock)
     ask(server)
     u.tick()
     job = updates.status(server / "data").job
     assert job.state == "refused" and said in job.message
-    assert 'Update by hand this time, with the files attached to the release (DEPLOY.md, "Updating").' in job.message
-    assert steps(job)["check"] == "failed" and steps(job)["verify"] == "skipped"
-    assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n")
-    assert not [c for c in docker.calls if c[0] in ("cosign", "pull", "compose")]
+    assert "Update by hand this time" in job.message and 'DEPLOY.md, "Updating"' in job.message
+    assert steps(job)["download"] == "failed" and steps(job)["switch"] == "skipped"
+    assert {p.name: p.read_bytes() for p in project.iterdir()} == before
+    assert not composed(docker)
 
 
 def test_line_endings_the_default_version_and_no_caddy_dont_count(server, docker, clock):
-    compose = server / "project" / "docker-compose.yml"
+    project = server / "project"
+    compose = project / "docker-compose.yml"
     compose.write_bytes(compose.read_bytes().replace(b"\n", b"\r\n"))
+    (project / "Caddyfile").write_text("# not used here\n", encoding="utf-8")
     docker.box.pop("caddy")  # a server behind a reverse proxy of its own: its Caddyfile isn't used
-    github = FakeGitHub()
-    github.files["v2/Caddyfile"] = b"{\n\tadmin off\n}\n"
-    u = make(server, docker, clock, github)
+    new_files(docker, compose=COMPOSE)
+    u = make(server, docker, clock)
     ask(server)
     with pytest.raises(Killed):
         u.tick()
     assert updates.status(server / "data").job.state == "done"
+    assert (project / "Caddyfile").read_text(encoding="utf-8") == "# not used here\n"
     assert up.comparable(b"image: x:${OFFICESENTRY_VERSION:-2.4.0}\r\n") == "image: x:${OFFICESENTRY_VERSION}"
+
+
+@pytest.mark.parametrize("broken", ["portal", "caddy"])
+def test_going_back_puts_the_files_back(server, docker, clock, broken):
+    before = project_files(server)
+    new_files(docker)
+    if broken == "portal":
+        docker.health[NEW_ID] = "unhealthy"
+    else:  # a Caddyfile Caddy can't read: the portal is healthy, but nobody can reach it
+        docker.bad_caddyfile = NEW_CADDYFILE
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back", job.message
+    assert ("Caddy" in job.message) == (broken == "caddy")
+    assert project_files(server) == before
+    assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n") and "@" not in env(server)
+    assert docker.box["web"]["Image"] == OLD_ID and docker.box["caddy"]["Caddyfile"] == CADDYFILE
+    assert docker.box["caddy"]["Config"]["Image"] == f"caddy:2@{OLD_CADDY}"
+    assert [c[0] for c in composed(docker)] == ["up", "up", "restart", "stop", "up", "up", "restart"]
+
+
+def test_cut_off_part_way_the_files_go_back_too(server, docker, clock):
+    """The updater restarted between writing the files and starting the new version."""
+    before = project_files(server)
+    new_files(docker)
+    u = make(server, docker, clock)
+    ask(server)
+
+    def cut(install, args, timeout=0):
+        raise Killed
+
+    u.compose = cut
+    with pytest.raises(Killed):
+        u.tick()
+    assert project_files(server) != before
+    again = make(server, docker, clock)
+    again.resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and project_files(server) == before
+
+
+def test_a_release_carries_its_own_files(tmp_path):
+    """The Dockerfile puts them where ``release-files`` looks, and what it prints reads back the same."""
+    v2 = Path(__file__).parents[1]
+    dockerfile = (v2 / "Dockerfile").read_text(encoding="utf-8")
+    assert "WORKDIR /app\n" in dockerfile and "\nCOPY docker-compose.yml Caddyfile ./release/\n" in dockerfile
+    assert up.RELEASE_DIR == Path("/app/release")
+    printed = up.release_files(v2)
+    assert "\n" not in printed
+    files = up.read_release_files(f"a warning\n{printed}\n")
+    assert files == {n: (v2 / n).read_bytes() for n in up.RELEASE_FILES}
+    # The installed compose file is the one release.yml attaches.
+    attached = up.release_copy("docker-compose.yml", files["docker-compose.yml"], Version.parse("2.9.0")).decode()
+    assert "officesentry:${OFFICESENTRY_VERSION:-2.9.0}" in attached and ":-2}" not in attached
+    # Caddy's pin is found, so its image is downloaded before the switch.
+    assert "caddy" in {up.repository(ref) for ref in up.pinned_images(attached)}
+
+
+@pytest.mark.parametrize("output", ["", "no json", "{}", '{"files": {"Caddyfile": "not base64!"}}', '{"files": []}'])
+def test_odd_release_files_are_no_files(output):
+    assert up.read_release_files(output) == {}
+
+
+def test_image_names():
+    assert up.repository(f"caddy:2@{OLD_CADDY}") == "caddy"
+    assert up.repository("docker.io/library/caddy:2") == "caddy"
+    assert up.repository("registry.example:5000/x/y:1") == "registry.example:5000/x/y"
 
 
 def test_no_room_for_the_database_copy_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
