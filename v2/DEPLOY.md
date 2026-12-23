@@ -685,13 +685,17 @@ until you do.
   Say so in your own privacy notice if you turn it on.
 
 Every Administrator is told when it's turned on or off. When it's turned off, the
-entries up to that one still go. They're also told when entries that were already
-copied are gone from the log on the server, or the last file is gone from the
-storage, and the team gets a system alert when nothing could be sent for three
+entries up to that one still go. They're told within a minute when entries that were
+already copied were changed or are gone from the log on the server, when an entry
+has a number Office Sentry never gives, and when something in the database keeps the
+copy from being made. They're told within a day when the last file is gone from the
+storage. The team gets a system alert when the storage couldn't be reached for three
 hours. New entries wait on the server meanwhile.
 
 **What it can't do:** someone in control of the server can stop new entries, or have
-false ones sent, from then on. What had gone before stays as it was.
+false ones sent, from then on. An entry they take out within the minute, before it's
+copied, may leave no trace: if it was the newest, its number is used again. What had
+gone before stays as it was.
 
 To read it, use any computer with Docker, not a server that may have been broken
 into. Have the note you saved with your recovery key to hand:
@@ -704,8 +708,8 @@ docker rm -v activity-log
 
 It asks for each part of the note and how many days back to look, and saves one file
 that opens in Excel. It says when files are missing, were replaced or don't come
-from your server, and when entries were gone from the log before they could be
-copied. The last thing it can't know: whether more happened after the last file. If
+from your server, and when numbers are missing because entries were gone from the log
+before they could be copied. The last thing it can't know: whether more happened after the last file. If
 the worker's keys or the recovery key were changed in that time, it asks for the
 ones from the older note too.
 <!-- /since -->

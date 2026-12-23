@@ -5,7 +5,8 @@ server that was broken into.
 It asks for what it needs, as ``cloud_restore.py`` does, and believes no more of what's in the storage: a file counts
 when the worker's key signed it, checked with the *signature check* from the note. Anyone with the storage key can
 encrypt a false log to the recovery key, since its public half is no secret. It looks at every version of every file, so
-one that somebody hid or put another in front of is found.
+one that somebody hid or put another in front of is found, and keeps only what's signed, one file at a time: that person
+can fill the storage too.
 
 It writes one CSV, and says what isn't there: files missing from a chain, files that don't follow on from the one
 before, and entries that were gone from the log before they could be sent.
@@ -93,7 +94,8 @@ def _run(cfg, out: Path, ask, ask_hidden, say, now: datetime) -> None:
     checker = cloud_restore.ask_for_checker(own, ask)
     since = now - timedelta(days=_days(ask))
     say("Looking in the storage")
-    opened, shut = _open(store, _listed(store, iso(since), say), identity, say)
+    look = Look(store, checker, [identity], say)
+    shut = look.at(_listed(store, iso(since), say))
     while shut:
         say(
             f"{plural(len(shut), 'file doesn', 'files don')}'t open with that recovery key. If it was changed in that "
@@ -104,11 +106,11 @@ def _run(cfg, out: Path, ask, ask_hidden, say, now: datetime) -> None:
             break
         another = _another(typed, say)
         if another:
-            more, shut = _decrypt(shut, another)
-            opened += more
-    if not opened:
+            look.identities.append(another)
+            shut = look.at(shut)
+    if not look.signed and not look.others:
         raise Stop("There's no copy of an activity log from then in that bucket that the key opens.")
-    chains = _signed(opened, checker, checker is own, ask, say)
+    chains = _signed(look, checker is own, ask)
     if not chains:
         raise Stop("None of the files there can be used, so nothing was written.")
     for chain in chains:
@@ -148,79 +150,97 @@ def _listed(store: s3.Bucket, since: str, say) -> list[s3.Version]:
     return found
 
 
-def _open(store: s3.Bucket, found: list[s3.Version], identity, say) -> tuple[list[tuple], list[tuple]]:
-    """What ``identity`` opens, as (key, hash, text), and what it doesn't, as (key, hash, sealed)."""
-    say(f"Reading {plural(len(found), 'file')}")
-    sealed, seen, refused = [], set(), 0
-    for number, v in enumerate(found, 1):
-        if number % 500 == 0:
-            say(f"  {number:,} of {len(found):,}")
+@dataclass
+class Look:
+    """Reading files one at a time, and what came of it."""
+
+    store: s3.Bucket
+    checker: backup_signing.Checker | None
+    identities: list[pyrage.x25519.Identity]
+    say: Callable[[str], None]
+    signed: list[tuple[str, File]] = field(default_factory=list)  # with its key in the storage
+    others: list[s3.Version] = field(default_factory=list)  # open, and not signed by a key ``checker`` accepts
+    seen: set[tuple[str, str]] = field(default_factory=set)
+
+    def at(self, found: list[s3.Version], unchecked: bool = False) -> list[s3.Version]:
+        """Read ``found``, and return what none of ``identities`` opens. ``unchecked``: take a file's own word that it's
+        a log's."""
+        self.say(f"Reading {plural(len(found), 'file')}")
+        shut, refused = [], 0
+        for number, v in enumerate(found, 1):
+            if number % 500 == 0:
+                self.say(f"  {number:,} of {len(found):,}")
+            data = self._data(v)
+            if not data:
+                refused += 1
+                continue
+            sha256 = hashlib.sha256(data).hexdigest()
+            if (v.key, sha256) in self.seen:  # the same file stored again
+                continue
+            try:
+                text = pyrage.decrypt(data, self.identities).decode("utf-8", "replace")
+            except pyrage.DecryptError:
+                shut.append(v)
+                continue
+            if unchecked:
+                facts = cloud_backups._unchecked(text)
+            else:
+                facts = self.checker.read(text, backup_signing.LOG) if self.checker else None
+            if file := _whole(facts, v.key, sha256):
+                self.seen.add((v.key, sha256))
+                self.signed.append((v.key, file))
+            elif not unchecked:
+                self.others.append(v)
+        if refused:
+            self.say(f"{plural(refused, 'file')} there can't be read, or too big to be a log's.")
+        return shut
+
+    def again(self, checker: backup_signing.Checker | None = None) -> None:
+        """Look at ``others`` once more with another ``checker``, or with none."""
+        others, self.others, self.checker = self.others, [], checker
+        self.at(others, unchecked=checker is None)
+
+    def _data(self, v: s3.Version) -> bytes:
         try:
-            data = store.read(v.key, v.id, FILE_LIMIT) if v.size <= FILE_LIMIT else b""
+            return self.store.read(v.key, v.id, FILE_LIMIT) if v.size <= FILE_LIMIT else b""
         except s3.StorageError as exc:
             if not 400 <= exc.status < 500:
                 raise
-            data = b""  # one that can't be read is never why the others aren't
-        if not data:
-            refused += 1
-            continue
-        mark = (v.key, hashlib.sha256(data).hexdigest())
-        if mark not in seen:  # the same file stored again
-            seen.add(mark)
-            sealed.append((*mark, data))
-    if refused:
-        say(f"{plural(refused, 'file')} there can't be read, or too big to be a log's.")
-    return _decrypt(sealed, identity)
-
-
-def _decrypt(sealed: list[tuple], identity) -> tuple[list[tuple], list[tuple]]:
-    opened, shut = [], []
-    for key, sha256, data in sealed:
-        try:
-            opened.append((key, sha256, pyrage.decrypt(data, [identity]).decode("utf-8", "replace")))
-        except pyrage.DecryptError:
-            shut.append((key, sha256, data))
-    return opened, shut
+            return b""  # one that can't be read is never why the others aren't
 
 
 # -- Which are the worker's ---------------------------------------------------------------------------------------
 
 
-def _signed(opened: list[tuple], checker, only_own: bool, ask, say) -> list[Chain]:
+def _signed(look: Look, only_own: bool, ask) -> list[Chain]:
     """The files an accepted key signed, as chains, oldest first."""
-    while checker:
-        accepted, others = [], 0
-        for key, sha256, text in opened:
-            facts = checker.read(text, backup_signing.LOG)
-            if file := _whole(facts, key, sha256):
-                accepted.append((key, file))
-            else:
-                others += 1
-        if others and not accepted and only_own:  # a new server's own key, and no signature check to go by
+    while look.checker:
+        others = len(look.others)
+        if others and not look.signed and only_own:  # a new server's own key, and no signature check to go by
             break
         if not others:
-            return _chains(accepted)
-        say(
+            return _chains(look.signed)
+        look.say(
             f"{plural(others, 'file there isn', 'files there aren')}'t signed by the key that signature check is for. "
             "That's expected if the worker's keys were changed. Otherwise somebody else put "
             f"{'it' if others == 1 else 'them'} there."
         )
         typed = ask("The signature check from an older note (or Enter to leave them out): ")
         if not typed.strip():
-            return _chains(accepted)
+            return _chains(look.signed)
         try:
-            checker = cloud_restore.ask_for_checker(checker, lambda _, typed=typed: typed)
+            look.again(cloud_restore.ask_for_checker(look.checker, lambda _, typed=typed: typed))
         except Stop as exc:
-            say(str(exc))
+            look.say(str(exc))
         only_own = False
-    say(
+    look.say(
         "Without the signature check nothing shows that these files came from your server: anyone who could write to "
         "the bucket may have put a false log there."
     )
     if ask("Type yes to read them anyway: ").strip().lower() != "yes":
         raise Stop("Nothing was written.")
-    unchecked = [(key, _whole(cloud_backups._unchecked(text), key, sha256)) for key, sha256, text in opened]
-    return _chains([(key, file) for key, file in unchecked if file])
+    look.again()
+    return _chains(look.signed)
 
 
 def _whole(facts: dict | None, key: str, sha256: str) -> File | None:

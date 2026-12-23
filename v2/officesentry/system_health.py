@@ -458,13 +458,16 @@ def _log_not_copied(cloud: dict) -> tuple[int, str, str] | None:
     copied = cloud.get("log") or {}
     fails = copied.get("fails") or 0
     going = copied.get("on") or copied.get("ending") is not None
-    if not cloud.get("for") or not going or type(fails) is not int or fails < cloud_backups.FAILS_TOLD:
+    if not cloud.get("for") or not going or type(fails) is not int:
+        return None
+    if fails < cloud_backups.FAILS_TOLD and not copied.get("broke"):
         return None
     return (
         2,
         "The activity log isn't being copied to the cloud",
-        f"The last {fails} tries didn't work. {str(copied.get('error') or '').rstrip('.')}. New entries wait on this "
-        "server, and it's tried again every hour. Check the storage on Settings > Backups.",
+        f"{plural(max(fails, 1), 'try', 'tries')} in a row didn't work. "
+        f"{str(copied.get('error') or '').rstrip('.')}. New entries wait on this server, and "
+        "it's tried again every hour. Check the storage on Settings > Backups.",
     )
 
 

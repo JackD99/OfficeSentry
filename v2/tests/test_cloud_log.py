@@ -6,6 +6,7 @@ import getpass
 import io
 import json
 import shutil
+import sqlite3
 
 import pyrage
 import pytest
@@ -19,6 +20,7 @@ from officesentry import (
     cloud_log_reader,
     gate,
     portal_alerts,
+    s3,
     schedule,
     tasks,
 )
@@ -290,9 +292,9 @@ def test_entries_taken_out_of_the_log_are_told_and_the_copy_still_has_them(log):
     log.write("innocent")  # with the number the other had
     Clock.at += HOUR
     log.minute()
-    assert "already copied to the cloud are gone" in log.told()
+    assert "already copied to the cloud were changed" in log.told()
     log.minute()
-    assert log.told().count("already copied to the cloud are gone") == 1
+    assert log.told().count("already copied to the cloud were changed") == 1
     rows, said = log.read()
     assert actions(rows) == ["backup_cloud_log_on", "bad_thing", "innocent"]
     assert [r["Copy"] for r in rows] == ["1", "1", "2"] and "A new copy starts" in said
@@ -308,18 +310,170 @@ def test_its_told_once_even_if_the_storage_is_down(log):
         log.minute(HOUR)
     log.storage.down = False
     log.minute(HOUR)
-    assert log.told().count("already copied to the cloud are gone") == 1 and log.state["fails"] == 0
+    assert log.told().count("already copied to the cloud were changed") == 1 and log.state["fails"] == 0
     assert [a for a, _ in log.sent()].count("backup_cloud_log_on") == 2
 
 
-def test_nobody_can_have_months_sent_again_every_minute(log):
+def test_nobody_can_have_months_sent_again_every_minute_or_an_hour_with_nothing_sent(log):
     log.minute(HOUR)
     for n in range(5):
         log.write(f"n{n}")
         log.minute()
         log.db.execute("DELETE FROM audit_log WHERE action = ?", (f"n{n}",))
     log.minute()
-    assert len({k.split("/")[2] for k in log.files}) == 2
+    sent = [a for a, _ in log.sent()]
+    assert set(sent) == {"backup_cloud_log_on", *(f"n{n}" for n in range(5))}
+    assert sent.count("backup_cloud_log_on") == 2  # everything went again once
+    assert log.told().count("already copied to the cloud were changed") == 5
+    log.minute(HOUR)  # and what's owed goes when the hour is over
+    assert [a for a, _ in log.sent()].count("backup_cloud_log_on") == 3 and not log.state["owed"]
+
+
+def numbered(log, number, action="planted", ts=None, who="boss", detail=""):
+    log.db.execute(
+        "INSERT INTO audit_log (id, ts, username, action, detail) VALUES (?, ?, ?, ?, ?)",
+        (number, ts or schedule.iso(Clock.at), who, action, detail),
+    )
+
+
+@pytest.mark.parametrize("number", [2**63 - 1, 5_000_000])
+def test_an_entry_with_a_number_far_above_doesnt_stop_the_copy(log, number):
+    after = log.state["after"]
+    numbered(log, number)
+    log.write("same_minute")
+    log.minute()
+    assert "numbers Office Sentry never gives" in log.told() and str(number) in log.told()
+    for n in range(3):
+        log.write(f"later{n}")
+        log.minute()
+    assert log.minute() == [] and log.state["after"] == after
+    assert sorted(a for a, _ in log.sent()) == sorted(
+        ["backup_cloud_log_on", "planted", "same_minute", "later0", "later1", "later2"]
+    )
+    assert log.told().count("numbers Office Sentry never gives") == 1
+    # Once they're taken out it goes on from where it was.
+    log.db.execute("DELETE FROM audit_log WHERE id > ?", (after,))
+    log.write("normal")
+    log.minute()
+    assert log.sent()[-1] == ("normal", "") and log.state["after"] == after + 1
+    _, said = log.read()
+    assert "Saved 7 entries" in said
+
+
+def test_a_limit_to_the_numbers_far_above_is_told_too(log, monkeypatch):
+    monkeypatch.setattr(cloud_log, "FAR", 3)
+    for n in range(5):
+        numbered(log, 5_000_000 + n, f"far{n}")
+    log.minute()
+    log.minute()
+    assert [a for a, _ in log.sent()][1:] == ["far0", "far1", "far2"]
+    assert log.told().count("no more will until those are gone") == 1
+
+
+@pytest.mark.parametrize("number", [-5, 0])
+def test_an_entry_written_under_the_place_the_copy_has_got_to_is_seen(log, number):
+    log.write("before")
+    log.minute()
+    numbered(log, number)
+    log.minute()
+    assert "already copied to the cloud were changed" in log.told() and ("planted", "") in log.sent()
+    log.write("after")
+    log.minute()
+    assert ("after", "") in log.sent()
+    assert log.told().count("already copied to the cloud were changed") == 1
+
+
+@pytest.mark.parametrize("bad", ["x'fffe'", "CAST(x'fffe' AS TEXT)", "CAST(zeroblob(3000000) AS TEXT)", "12", "NULL"])
+def test_an_entry_with_anything_in_it_goes_and_so_do_the_others(log, bad):
+    log.db.execute("PRAGMA ignore_check_constraints = ON")
+    log.db.execute(
+        f"INSERT INTO audit_log (ts, username, action, detail, ip) VALUES (?, {bad}, 'planted', {bad}, {bad})",
+        (schedule.iso(Clock.at),),
+    )
+    log.write("bad_thing")
+    assert log.minute() == [] and [a for a, _ in log.sent()][1:] == ["planted", "bad_thing"]
+    assert all(len(log.storage.objects[k][0]["data"]) < 200_000 for k in log.files)
+    rows, _ = log.read()
+    assert actions(rows)[1:] == ["planted", "bad_thing"]
+
+
+def test_a_time_or_an_action_that_isnt_one_doesnt_stop_it(log):
+    log.db.execute("INSERT INTO audit_log (ts, username, action) VALUES (x'ff', 'boss', x'ff')")
+    log.write("bad_thing")
+    assert log.minute() == [] and log.sent()[-1][0] == "bad_thing"
+    log.write("next")
+    assert log.minute() == [] and log.sent()[-1][0] == "next" and "were changed" not in log.told()
+
+
+def test_a_damaged_entry_goes_as_its_number(log, monkeypatch):
+    log.write("lost")
+    log.write("bad_thing")
+    number = log.db.execute("SELECT id FROM audit_log WHERE action = 'lost'").fetchone()[0]
+
+    class Damaged:
+        def __getattr__(self, name):
+            return getattr(log.db, name)
+
+        def execute(self, sql, params=()):
+            if "FROM audit_log WHERE id = ?" in sql and params == (number,):
+                exc = sqlite3.DatabaseError("database disk image is malformed")
+                exc.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
+                raise exc
+            return log.db.execute(sql, params)
+
+    row = cloud_log._row(Damaged(), number)
+    assert cloud_log._entry(row, {}) == [number, "", "", cloud_log.UNREADABLE, "", "", ""]
+    entries, _ = cloud_log._next(Damaged(), log.state, Clock.at)
+    assert [e[3] for e in entries] == [cloud_log.UNREADABLE, "bad_thing"]
+
+
+def test_a_name_that_cant_be_read_doesnt_hide_who_turned_it_off(log):
+    log.db.execute(
+        "INSERT INTO audit_log (ts, username, action) VALUES (?, CAST(x'ff' AS TEXT), 'backup_cloud_log_off')",
+        (schedule.iso(Clock.at),),
+    )
+    cloud_log.switch(log.db, False)
+    log.minute()
+    assert "copy of the activity log in cloud storage was turned off" in log.told()
+
+
+def test_what_nobody_foresaw_is_told_at_once_and_once(log):
+    log.db.execute("UPDATE settings SET value = CAST(x'ff' AS TEXT) WHERE key = ?", (cloud_log.SETTING,))
+    log.write("bad_thing")
+    for _ in range(3):
+        log.minute()
+    assert log.told().count("isn't being copied to the cloud any more") == 1
+    assert "activity log isn't being copied" in log.cloud.health().summary
+    cloud_log.switch(log.db, True)
+    log.minute()
+    assert log.sent()[-1][0] == "bad_thing" and not log.state["broke"]
+
+
+def test_a_task_that_isnt_running_doesnt_keep_the_copy_waiting(log):
+    log.db.execute(
+        "INSERT INTO tasks (kind, key, payload, status, lease_until, created_at) VALUES"
+        " ('digest', 'cloud_log', '{}', 'running', '2999-01-01T00:00:00Z', ?)",
+        (schedule.iso(Clock.at),),
+    )
+    log.write("bad_thing")
+    log.minute()
+    assert log.sent()[-1][0] == "bad_thing"
+
+
+def test_an_entry_from_the_future_isnt_counted_for_ever(log):
+    numbered(log, log.state["after"] + 1, "csrf_failed", "2999-01-01T00:00:00Z", detail="3 attempts")
+    log.minute()
+    assert log.state["counted"] == []
+
+
+def test_a_folder_somebody_filled_doesnt_stop_the_copy(log, monkeypatch):
+    def full(*_):
+        raise s3.TooMany("There are too many files in the bucket to look through.")
+
+    monkeypatch.setattr(cloud_log, "_tidy", full)
+    log.write("bad_thing")
+    assert log.minute(DAY) == [] and log.sent()[-1][0] == "bad_thing"
+    assert log.state["looked_at"] >= schedule.iso(Clock.at - MINUTE)
 
 
 def test_entries_gone_before_they_were_copied_show(log):

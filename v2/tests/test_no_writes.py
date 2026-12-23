@@ -49,6 +49,7 @@ ALLOWED = {
     "s3.py": "stores, locks and deletes the encrypted copies of Office Sentry's own backups in the MSP's own cloud "
     "storage, never anything at Microsoft",
     "cloud_backups.py": "calls s3.py's put and delete, for the same copies",
+    "cloud_log.py": "calls s3.py's put and delete, for the copy of the activity log in the same storage",
     "recording.py": "live-test's recording session passes on whatever method the caller used (GET)",
     "docker_api.py": "the updater container's calls to this server's own Docker engine (pull a checked release, "
     "restart the portal and worker), never to Microsoft",

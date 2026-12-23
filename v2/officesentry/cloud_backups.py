@@ -45,6 +45,7 @@ import pyrage
 from . import backup_copies, backup_signing, backups, gate, plainfile, s3, tenant_keys
 from .db import transaction, utcnow
 from .schedule import iso
+from .text import readable
 
 log = logging.getLogger(__name__)
 
@@ -501,13 +502,14 @@ CHANGES = """(action LIKE 'backup\\_cloud\\_%' ESCAPE '\\' AND action NOT LIKE '
 def _who(conn, changes: str = CHANGES) -> str:
     """Who the activity log says did it, in words. ``changes`` is SQL for the entries it could be."""
     row = conn.execute(
-        f"SELECT username, ip FROM audit_log WHERE ts >= ? AND {changes} ORDER BY id DESC LIMIT 1",
+        "SELECT CAST(username AS BLOB) AS username, CAST(ip AS BLOB) AS ip FROM audit_log"
+        f" WHERE ts >= ? AND {changes} ORDER BY id DESC LIMIT 1",
         (iso(datetime.now(UTC) - timedelta(minutes=15)),),
     ).fetchone()
     if row is None:
         return "the activity log doesn't say who did it"
-    who = row["username"] or "someone, with the button in an alert"
-    return f"by {who}, from {row['ip']}" if row["ip"] else f"by {who}, on the server's command line"
+    who = readable(row["username"], 256) or "someone, with the button in an alert"
+    return f"by {who}, from {readable(row['ip'], 64)}" if row["ip"] else f"by {who}, on the server's command line"
 
 
 def due(conn, cfg, now: datetime) -> str | None:

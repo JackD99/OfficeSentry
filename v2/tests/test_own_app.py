@@ -56,6 +56,16 @@ def secret(key="s-1", **more) -> dict:
     return {"keyId": key, "displayName": "test", "startDateTime": when(5), "endDateTime": when(-999), **more}
 
 
+class Clock(datetime):
+    """The collector's clock, where a test says what time it is."""
+
+    at = NOW
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.at
+
+
 class Tenant:
     """What Microsoft answers about the app in one client."""
 
@@ -287,19 +297,29 @@ def test_access_nobody_asked_for_is_one_alert(db, alpha, result, sign, severity)
     assert told(db, NOW + timedelta(days=1)) == []
 
 
-def test_after_a_restore_on_the_command_line_the_next_look_reads_all_there_is(db, alpha):
+def test_after_a_restore_on_the_command_line_the_next_look_reads_all_there_is(db, alpha, monkeypatch):
     def since(t):
         [found] = [p for p in t.asked if p.path.endswith("/signIns")]
         return re.search(r"createdDateTime ge (\S+)", parse_qs(found.query)["$filter"][0]).group(1)
 
+    monkeypatch.setattr("officesentry.collectors.own_app.datetime", Clock)
     look(db, alpha, before := Tenant())
     assert since(before) > iso(NOW - timedelta(days=8))
     db.execute("INSERT INTO settings VALUES (?, ?)", (own_app.RESTORED, iso(NOW + timedelta(minutes=1))))
+    Clock.at = NOW + timedelta(minutes=2)
     look(db, alpha, after := Tenant())
-    assert since(after)[:10] == iso(NOW - timedelta(days=30))[:10]
-    db.execute("UPDATE settings SET value = ? WHERE key = ?", (iso(NOW - timedelta(minutes=1)), own_app.RESTORED))
+    assert since(after) == iso(Clock.at - timedelta(days=30))
+    Clock.at = NOW + timedelta(minutes=3)
     look(db, alpha, third := Tenant())  # only once: that look was after it
     assert since(third) > iso(NOW - timedelta(days=8))
+
+
+def test_after_a_restore_a_client_the_backup_has_no_look_for_is_read_as_far_back(db, alpha):
+    db.execute("INSERT INTO settings VALUES (?, ?)", (own_app.RESTORED, iso(NOW - timedelta(minutes=1))))
+    look(db, alpha, first := Tenant())
+    [found] = [p for p in first.asked if p.path.endswith("/signIns")]
+    asked = re.search(r"createdDateTime ge (\S+)", parse_qs(found.query)["$filter"][0]).group(1)
+    assert iso(NOW - timedelta(days=31)) < asked < iso(NOW - timedelta(days=29))
 
 
 def _through_a_group(name, template="x"):

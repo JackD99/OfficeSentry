@@ -147,11 +147,11 @@
   {% if current_user.role == 'admin' and not public_demo %}<div class="form-actions"><a class="btn sm" href="{{ url_for('backups.recovery_key') }}">Make a new one</a></div>{% endif %}
 </section>
 <section class="card" id="activity-log">
-  <div class="card-head"><h2>Copy of the activity log</h2>{% if log_wanted and log_copied.fails %}<span class="pill bad">Not working</span>{% elif log_wanted %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+  <div class="card-head"><h2>Copy of the activity log</h2>{% if log_wanted and (log_copied.fails or log_copied.broke) %}<span class="pill bad">Not working</span>{% elif log_wanted %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
   {% if log_wanted %}
   <p class="muted small">New entries go to {{ provider }} every minute, so somebody who takes over this server can't take back what has gone.</p>
   <dl class="kv"><dt>Last sent</dt><dd>{% if log_copied.sent_at %}{{ log_copied.sent_at|ago }}{% elif waits and not cloud.reader %}From {{ waits|when }}{% else %}Nothing yet{% endif %}</dd></dl>
-  {% if log_copied.fails %}<p class="small"><span class="pill bad">Last try failed</span> {{ log_copied.error }} It's tried again every hour, and nothing is lost meanwhile.</p>{% endif %}
+  {% if (log_copied.fails or log_copied.broke) %}<p class="small"><span class="pill bad">Last try failed</span> {{ log_copied.error }} It's tried again every hour, and nothing is lost meanwhile.</p>{% endif %}
   {% else %}
   <p class="muted small">Send every entry of the activity log to {{ provider }} within a minute, so somebody who takes over this server can't take back what has gone.</p>
   {% endif %}

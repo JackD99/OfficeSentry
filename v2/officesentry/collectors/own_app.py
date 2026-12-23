@@ -198,7 +198,7 @@ class OwnApp(Collector):
         last = parse_ts(before.get("through"))
         since = max(now - LOOK_BACK, last - OVERLAP) if last else now - LOOK_BACK
         restored = own_app.restored_at(ctx.conn)
-        if restored and restored > max(last or restored, now - KEPT_THERE):
+        if restored and restored > now - KEPT_THERE and (last is None or restored > last):
             since = now - KEPT_THERE  # what was found since the backup went with the database it replaced
         status["through"] = before.get("through")  # until read again, how far earlier looks got
         if ctx.capabilities.get("entra_p1") is False:

@@ -34,6 +34,13 @@ def nouns(n: int, noun: str, many: str | None = None) -> str:
     return lead + last + "s"
 
 
+def readable(value: bytes | None, length: int) -> str:
+    """A column read as ``CAST(... AS BLOB)`` as text of ``length`` bytes at most, whatever is in it. SQLite keeps
+    anything in any column, and reading text that isn't UTF-8 as it is fails."""
+    text = (value or b"")[:length].decode("utf-8", "replace")
+    return text + "…" if len(value or b"") > length else text
+
+
 def plural(n: int, noun: str, many: str | None = None) -> str:
     """``plural(3, "admin")`` is "3 admins"; ``plural(1, "admin")`` is "1 admin"."""
     return f"{n} {nouns(n, noun, many)}"

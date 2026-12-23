@@ -259,7 +259,8 @@ def _shown_cloud(cloud: dict) -> dict:
         for c in in_cloud(cloud)
     ]
     log = cloud.get("log") or {}
-    log = {k: log.get(k) for k in ("on", "ending", "since", "sent_at", "tried_at", "fails", "error")} if log else None
+    said = ("on", "ending", "since", "sent_at", "tried_at", "fails", "broke", "error")
+    log = {k: log.get(k) for k in said} if log else None
     shown = (
         "for",
         "since",
