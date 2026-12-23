@@ -555,6 +555,14 @@ def cmd_updater(args, cfg):
     run_updater()
 
 
+def cmd_release_files(args, cfg):
+    """The docker-compose.yml and Caddyfile this release came with, for the updater to read out of an image.
+    Needs no configuration either."""
+    from .updater import release_files
+
+    print(release_files())
+
+
 def cmd_support_package(args, cfg, config_error: str | None = None):
     """Write the support package (support.py): a zip of versions, settings, health, failures and logs with
     secrets and client data taken out, to attach to a bug report. Works when the portal won't start: a
@@ -755,6 +763,9 @@ def main(argv=None):
     )
     updater.set_defaults(func=cmd_updater)
 
+    files = sub.add_parser("release-files", help="print the files this release came with (for the updater)")
+    files.set_defaults(func=cmd_release_files)
+
     live = sub.add_parser("live-test", help="collect from a test tenant using OFFICESENTRY_TEST_* variables")
     live.add_argument("--collector", action="append", help="only run this collector (repeatable)")
     live.add_argument("--out", help="also write XLSX exports to this folder")
@@ -787,9 +798,9 @@ def main(argv=None):
             return
         cmd_support_package(args, cfg)
         return
-    if args.command == "updater":
-        # It reads no settings and decrypts nothing, so it gets no keys (and makes none).
-        cmd_updater(args, None)
+    if args.command in ("updater", "release-files"):
+        # They read no settings and decrypt nothing, so they get no keys (and make none).
+        args.func(args, None)
         return
     args.func(args, load_config())
 

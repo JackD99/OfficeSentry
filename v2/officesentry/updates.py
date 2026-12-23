@@ -421,11 +421,14 @@ class Job:
     finished_at: str = ""
     steps: list[Step] = field(default_factory=list)
     restarted_updater: str = ""  # "", "pending", "done" or "failed"
-    # What going back needs if the updater itself restarts part way: the images before and after, and the
-    # database's version before the switch.
+    # What going back needs if the updater itself restarts part way: the images before and after, the
+    # database's version before the switch, and the files it replaced.
     image: str = ""
     previous_image: str = ""
     schema: str = ""
+    # The release's files it installs besides the image ("docker-compose.yml,Caddyfile"), each kept as
+    # <file>.before-update to go back to.
+    files: str = ""
 
     @property
     def finished(self) -> bool:
