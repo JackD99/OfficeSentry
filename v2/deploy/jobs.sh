@@ -7,7 +7,8 @@
 #                      backup usually was), then the off-site copy
 #   jobs.sh now        a database copy now, then the off-site copy
 #   jobs.sh drill      restore the newest off-site copy into a scratch volume and check it opens
-#   jobs.sh restore    put the newest off-site backup in place of the live database (disaster recovery)
+#   jobs.sh restore    put the newest off-site backup in place of the live database (disaster recovery), or with
+#                      --unsigned, the one with the newest name when none was signed by this worker
 #   jobs.sh uptime     tell the uptime monitor the portal answers (every 5 minutes, when set up)
 #   jobs.sh schedule   install the cron lines for the above
 #
@@ -18,6 +19,8 @@ set -uo pipefail
 # The folder with docker-compose.yml: the one this script's deploy folder is in, unless OFFICESENTRY_DIR says.
 cd "${OFFICESENTRY_DIR:-$(dirname "${BASH_SOURCE[0]}")/..}" || exit 1
 action=${1:-}
+UNSIGNED=
+[ "${2:-}" = --unsigned ] && UNSIGNED=--unsigned
 SCRATCH=officesentry-restore-drill
 # Copies kept off-site: one a day for two weeks, one a week for two months, one a month for a year.
 KEEP=(--keep-daily 14 --keep-weekly 8 --keep-monthly 12)
@@ -91,13 +94,12 @@ local_copy() {  # force?
     sleep 10
     waited=$((waited + 10))
   done
-  if [ "${1:-}" != force ] && docker compose exec -T web \
-      find /data/backups -maxdepth 1 -name 'officesentry-*.db.gz' -mmin -60 2>/dev/null | grep -q .; then
-    echo "A database copy was made in the last hour; the off-site copy takes that one."
-    return 0
-  fi
-  # The command records its own result.
-  docker compose exec -T web python -m officesentry backup --keep 14
+  # With the worker's volumes, so the copy is signed: a name and a time in this folder prove nothing, as the portal
+  # can write it too. So the command itself says whether the worker's own copy from the last hour will do. In a
+  # container of its own, so there's a backup even while the worker is down. It records its own result.
+  local recent=(--unless-recent 60)
+  [ "${1:-}" = force ] && recent=()
+  docker compose run --rm --no-deps -T worker python -m officesentry backup "${recent[@]}"
 }
 
 offsite_copy() {
@@ -125,21 +127,51 @@ offsite_copy() {
 }
 
 # Restores the newest database backup in the newest off-site copy into the scratch volume, at
-# /restore/data/backups/<name>; prints that path. With "history", the activity history copies come too, in
-# /restore/data/backups/events beside it, where restore looks for them. Records failures under "part".
+# /restore/data/backups/<name>; prints that path. The newest is what the worker's signatures say, not the names:
+# a file with next week's date could have been left in the folder by anyone who got into the portal. One is picked
+# by name only when none of them is signed and this worker has no key, or for "restore --unsigned", and that's said.
+# With "history", the activity history copies come too, in /restore/data/backups/events beside it, where restore
+# looks for them. Records failures under "part".
 fetch_newest() {  # part [history]
-  local out newest
-  newest=$(restic -- ls latest --tag officesentry 2>/dev/null \
-    | grep -E '^/data/backups/officesentry-[0-9]{8}-[0-9]{6}\.db\.gz$' | sort | tail -n 1)
+  local out newest names code=0
+  names=$(restic -- ls latest --tag officesentry 2>/dev/null \
+    | grep -E '^/data/backups/officesentry-[0-9]{8}-[0-9]{6}\.db\.gz(\.sig)?$' | sort)
+  newest=$(grep '\.gz$' <<<"$names" | tail -n 1)
   if [ -z "$newest" ]; then
     fail "$1" "the newest off-site copy holds no database backup" >&2
     return 1
   fi
-  local include=(--include "$newest")
-  [ "${2:-}" = history ] && include+=(--include /data/backups/events)
-  echo "Restoring $newest from the newest off-site copy into a scratch volume." >&2
   docker volume rm -f "$SCRATCH" > /dev/null 2>&1
   docker volume create "$SCRATCH" > /dev/null
+  if grep -q '\.sig$' <<<"$names"; then
+    if ! out=$(restic -v "$SCRATCH:/restore" -- restore latest --tag officesentry --target /restore \
+        --include '/data/backups/officesentry-*.sig' 2>&1); then
+      fail "$1" "reading the backups' signatures from the off-site copy failed: $(last_line "$out")" >&2
+      return 1
+    fi
+  fi
+  out=$(docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker \
+    python -m officesentry newest-backup /restore/data/backups 2>/dev/null) || code=$?
+  if [ "$code" = 0 ]; then
+    newest="/data/backups/$(last_line "$out")"
+    if ! grep -qxF "$newest" <<<"$names"; then
+      fail "$1" "the newest signed backup, $(basename "$newest"), is missing from the off-site copy" >&2
+      return 1
+    fi
+  elif [ "$UNSIGNED" = --unsigned ] || { [ "$code" = 3 ] && ! grep -q '\.sig$' <<<"$names"; }; then
+    echo "Nothing says which of these backups the worker made, so the newest is picked by its name: $(basename "$newest")." >&2
+  elif [ "$code" = 3 ]; then
+    fail "$1" "the backups are signed, and this worker has no key to check them with. Put back the newest \
+tenant-keys.json you saved, or see \"Restoring from the off-site copy\" in DEPLOY.md to restore one anyway" >&2
+    return 1
+  else
+    fail "$1" "no backup in the newest off-site copy is signed by this worker. Put back its own tenant-keys.json, \
+or see \"Restoring from the off-site copy\" in DEPLOY.md to restore one anyway" >&2
+    return 1
+  fi
+  local include=(--include "$newest" --include "$newest.sig")
+  [ "${2:-}" = history ] && include+=(--include /data/backups/events)
+  echo "Restoring $newest from the newest off-site copy into a scratch volume." >&2
   if ! out=$(restic -v "$SCRATCH:/restore" -- restore latest --tag officesentry --target /restore "${include[@]}" 2>&1); then
     fail "$1" "restoring $newest from the off-site copy failed: $(last_line "$out")" >&2
     return 1
@@ -179,7 +211,7 @@ restore_offsite() {
   docker compose stop web worker
   # restore checks the backup, keeps the database it replaces as backups/pre-restore-*.db.gz (or moves a
   # damaged one aside whole), and refuses a backup from a newer Office Sentry.
-  if ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker python -m officesentry restore "$file"; then
+  if ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker python -m officesentry restore "$file" ${UNSIGNED:+"$UNSIGNED"}; then
     docker volume rm -f "$SCRATCH" > /dev/null
     # Starting now would run the portal on whatever is left, or on a new empty database if the damaged one
     # was moved aside, and the worker would start collecting into it.
@@ -244,7 +276,7 @@ case "$action" in
   uptime) uptime_ping ;;
   schedule) schedule ;;
   *)
-    echo "Usage: $0 nightly|now|drill|restore|uptime|schedule" >&2
+    echo "Usage: $0 nightly|now|drill|restore [--unsigned]|uptime|schedule" >&2
     exit 2
     ;;
 esac

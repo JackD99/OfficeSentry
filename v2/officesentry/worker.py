@@ -22,6 +22,7 @@ import sqlite3
 import threading
 import time
 import traceback
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -782,6 +783,7 @@ def run_worker(
     stop: threading.Event | None = None,
     feed_factory=None,
 ) -> None:
+    cfg = replace(cfg, is_worker=True)
     conn = connect(cfg.db_path)
     migrate(conn)
     try:

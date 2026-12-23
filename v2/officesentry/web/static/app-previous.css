@@ -2330,3 +2330,8 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 /* A DNS record or another long value without spaces in a table cell (the prospect check): it breaks anywhere
    rather than widening the page. */
 .record { overflow-wrap: anywhere; }
+
+/* Settings > Backups */
+.backup-copies + .footnote.pad { max-width: none; }
+.backup-schedule { margin-top: var(--space-3); }
+@media (max-width: 640px) { .backup-copies td[data-label=Version], .backup-copies td[data-label=Clients] { display: none; } }

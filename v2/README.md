@@ -343,6 +343,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   over 85% full or most clients fail to collect; once when it starts, daily
   while it lasts and when it's fixed. `/health/ready` answers 503 for uptime
   monitors when the portal can't do its job (DEPLOY.md, "Is it working?").
+<!-- since 2.9.0 -->
+- **Backups** (Settings → Backups): whether they're working, every copy on the
+  server, **Back up now**, and when and how many to keep. The worker signs each
+  copy with a key the portal never has, so a file someone else left there, or a
+  copy that was changed, is spotted and never counts as a backup (DEPLOY.md,
+  "Signed backups").
+<!-- /since -->
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and

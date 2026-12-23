@@ -12,7 +12,7 @@ from contextlib import closing
 
 from werkzeug.security import generate_password_hash
 
-from . import alerts, autotask, logs, mailer, sso, store, tenant_keys, totp
+from . import alerts, autotask, backup_signing, logs, mailer, sso, store, tenant_keys, totp
 from .config import clear_setup_token, load_config, new_secrets, setup_token, write_private
 from .crypto import Vault
 from .db import audit, connect, migrate, transaction, utcnow
@@ -260,14 +260,16 @@ def cmd_rotate_keys(args, cfg):
                 "Restart the web and worker processes; everyone will need to sign in again."
             )
             # Last, so that if it can't, what did change is done, recorded and said.
-            _rotate_tenant_keys(conn, Vault(fresh["encryption_keys"]), cfg, new=True)
+            _rotate_tenant_keys(
+                conn, Vault(fresh["encryption_keys"]), cfg, new=True, distrust=args.distrust_old_backups
+            )
             return
         audit(conn, "cli", "keys_reencrypted", detail=plural(count, "value"))
         print(f"Re-encrypted {plural(count, 'value')}. Old keys can now be removed from the configuration.")
         _rotate_tenant_keys(conn, Vault(keys), cfg, new=False)
 
 
-def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
+def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> None:
     """Seal every certificate key to the worker's first key, a new one with ``new``."""
     held = tenant_keys.counts(conn)
     try:
@@ -290,6 +292,8 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
             )
         if new and not cfg.tenant_keys:
             changed = tenant_keys.rotate(conn, vault, cfg)
+            with transaction(conn):
+                backup_signing.rotate(cfg, distrust_old=distrust)
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:
@@ -349,15 +353,34 @@ def cmd_healthcheck(args, cfg):
 
 
 def cmd_backup(args, cfg):
-    """Write a consistent copy of the database, safe while the portal is running."""
+    """Write a consistent copy of the database, safe while the portal is running. In the worker's container it's
+    signed and listed with the copies the worker makes itself (``backup_copies.py``)."""
+    from datetime import timedelta
     from pathlib import Path
 
+    from . import backup_copies
     from .backups import BackupFailed, backup_and_record
 
-    # The outcome goes in backup-status.json for the health check and the "backup failed" alert.
-    folder = Path(args.dir) if args.dir else cfg.data_dir / "backups"
+    folder = Path(args.dir) if args.dir else backup_copies.folder(cfg)
+    own = folder.resolve() == backup_copies.folder(cfg).resolve()
+    signing = backup_signing.signer(cfg) is not None or bool(cfg.tenant_keys_file and cfg.tenant_keys_file.exists())
+    if args.unless_recent and own and (last := backup_copies.recent(cfg, timedelta(minutes=args.unless_recent))):
+        print(
+            f"{last['name']} was made in the last {plural(args.unless_recent, 'minute')}, so there's no need for one."
+        )
+        return
     try:
-        dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, args.keep)
+        with closing(connect(cfg.db_path)) as conn:
+            if own and signing:
+                dest, old = backup_copies.make(conn, cfg, "command", limit=args.keep)
+            else:
+                # The outcome goes in backup-status.json for the health check and the "backup failed" alert.
+                workers = {c["name"] for c in (backup_copies.current(conn, cfg) or {"copies": []})["copies"]}
+                keep = 7 if args.keep is None else args.keep
+                made = {}
+                dest, old = backup_and_record(cfg.data_dir, cfg.db_path, folder, keep, spare=workers, made=made)
+                if keys := backup_signing.signer(cfg):
+                    backup_copies.sign(conn, dest, made, keys)
     except BackupFailed as exc:
         sys.exit(str(exc))
     print(f"Saved {dest}" + (f" (removed {plural(len(old), 'older backup')})" if old else ""))
@@ -372,7 +395,8 @@ def cmd_restore(args, cfg):
     import sqlite3
     from pathlib import Path
 
-    from .backups import RestoreError, restore
+    from . import backup_copies
+    from .backups import PRE_RESTORE_PREFIX, PRE_UPGRADE_PREFIX, RestoreError, restore
     from .db import latest_version
     from .worker import is_alive
 
@@ -385,8 +409,22 @@ def cmd_restore(args, cfg):
             running = False
         finally:
             conn.close()
+    genuine, why = backup_copies.verdict(Path(args.file), cfg)
+    # Copies made before an update or a restore are never signed: those are made by whichever process is starting.
+    ours = Path(args.file).name.startswith((PRE_UPGRADE_PREFIX, PRE_RESTORE_PREFIX))
+    signs = backup_signing.signer(cfg) is not None
+    if not args.unsigned and not ours and not signs and backup_signing.beside(Path(args.file)).exists():
+        sys.exit(
+            "Not restored: this copy is signed, and there's no key here to check it with. Put back the newest "
+            f"{tenant_keys.FILE_NAME} you saved, and run this in the worker's container (docker compose run ... "
+            "worker), not the portal's (web). Add --unsigned to restore it unchecked, if you know where it came from."
+        )
+    if not args.unsigned and not ours and (genuine is False or genuine is None and signs):
+        sys.exit(f"Not restored: {why} Add --unsigned to restore it anyway, if you know where it came from.")
+    print(why)
+    events = None if args.unsigned or ours else backup_copies.signed_events(Path(args.file), cfg)
     try:
-        result = restore(cfg.db_path, Path(args.file), worker_running=running, force=args.force)
+        result = restore(cfg.db_path, Path(args.file), worker_running=running, force=args.force, events=events)
     except RestoreError as exc:
         sys.exit(f"Not restored: {exc}")
     with closing(connect(cfg.db_path)) as conn:
@@ -453,10 +491,16 @@ def cmd_check_backup(args, cfg):
     import sqlite3
     from pathlib import Path
 
+    from . import backup_copies
     from .backups import RestoreError, inspect, record_status
 
     source = Path(args.file)
     try:
+        genuine, why = backup_copies.verdict(source, cfg)
+        if genuine is False:  # unsigned is said, not refused: copies from before 2.9 are
+            raise RestoreError(why)
+        if genuine is None and args.record and backup_signing.signer(cfg):  # the drill, on a server that signs them
+            raise RestoreError(why)
         found = inspect(source, cfg)
     except (RestoreError, OSError, sqlite3.Error) as exc:
         if args.record:
@@ -470,8 +514,24 @@ def cmd_check_backup(args, cfg):
         f"OK: {source.name} opens and passes SQLite's integrity check; {summary}, "
         f"{found['bytes'] / 2**20:,.1f} MB unpacked."
     )
+    print(why)
     if found["keys_note"]:
         print(found["keys_note"])
+
+
+def cmd_newest_backup(args, cfg):
+    """The newest copy in a folder by what its signatures say, for deploy/jobs.sh: names and file times prove
+    nothing."""
+    from pathlib import Path
+
+    from .backup_copies import newest_signed
+
+    if backup_signing.signer(cfg) is None:
+        print("This worker has no key to check signatures with.", file=sys.stderr)
+        sys.exit(3)
+    if (newest := newest_signed(Path(args.folder), cfg)) is None:
+        sys.exit("No copy there is signed by this worker.")
+    print(newest.name)
 
 
 def cmd_compact(args, cfg):
@@ -748,6 +808,11 @@ def main(argv=None):
         action="store_true",
         help="make new keys (in the worker's container, the worker's own too); signs everyone out",
     )
+    rotate.add_argument(
+        "--distrust-old-backups",
+        action="store_true",
+        help="with --new, in the worker's container: stop accepting backups signed with the old key (it was stolen)",
+    )
     rotate.set_defaults(func=cmd_rotate_keys)
 
     own = sub.add_parser(
@@ -774,7 +839,15 @@ def main(argv=None):
 
     backup = sub.add_parser("backup", help="save a consistent copy of the database")
     backup.add_argument("--dir", help="folder for backups (default: <data dir>/backups)")
-    backup.add_argument("--keep", type=int, default=7, help="how many backups to keep (0 = all)")
+    backup.add_argument(
+        "--keep", type=int, help="how many backups to keep (0 = all; default: as on Settings > Backups)"
+    )
+    backup.add_argument(
+        "--unless-recent",
+        type=int,
+        metavar="MINUTES",
+        help="do nothing when the worker made a copy this recently, and it's still unchanged",
+    )
     backup.set_defaults(func=cmd_backup)
 
     status = sub.add_parser("backup-status", help="show what each backup job last did")
@@ -794,9 +867,16 @@ def main(argv=None):
     check.add_argument("--record", action="store_true", help="record the result as the restore check")
     check.set_defaults(func=cmd_check_backup)
 
+    newest = sub.add_parser("newest-backup", help="name the newest backup in a folder that this worker signed")
+    newest.add_argument("folder", help="the folder; the .sig files are enough")
+    newest.set_defaults(func=cmd_newest_backup)
+
     restore = sub.add_parser("restore", help="replace the database with a backup (stop the portal and worker first)")
     restore.add_argument("file", help="the backup to restore, e.g. /data/backups/officesentry-20261005-033000.db.gz")
     restore.add_argument("--force", action="store_true", help="restore even if the worker seems to be running")
+    restore.add_argument(
+        "--unsigned", action="store_true", help="restore a copy the worker didn't sign, or that was changed since"
+    )
     restore.set_defaults(func=cmd_restore)
 
     compact = sub.add_parser(

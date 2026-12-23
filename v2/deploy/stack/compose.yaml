@@ -67,6 +67,7 @@ services:
     environment:
       <<: *settings
       OFFICESENTRY_TENANT_KEYS: ${OFFICESENTRY_TENANT_KEYS:-}
+      OFFICESENTRY_BACKUP_SIGNING_KEY: ${OFFICESENTRY_BACKUP_SIGNING_KEY:-}
       OFFICESENTRY_TENANT_KEYS_FILE: /tenant-keys/tenant-keys.json
     volumes:
       - ${OFFICESENTRY_DATA:-officesentry-data}:/data

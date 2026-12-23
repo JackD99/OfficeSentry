@@ -7,7 +7,7 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
 
 > **Tested:** the start-up file the server runs ([`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml)):
 > its install script, run against the published release, brings up a healthy portal, worker and Caddy, and
-> its nightly backup command works. The AWS console steps: not yet. If a screen differs, please
+> its nightly backup works. The AWS console steps: not yet. If a screen differs, please
 > [open an issue](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 Already run EKS? Use the [Kubernetes](kubernetes.md) guide with the EBS CSI driver add-on and a `gp3` storage
@@ -71,7 +71,7 @@ The same steps, with EC2's names for them:
   ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
 - **The worker's key.** Run `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json` on the server
   and save that line too ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
-- **Nightly backups** run at 03:45 UTC, into `/data/backups` in the data volume, and *Settings → System
+- **Nightly backups** run at 03:30 in the timezone you set, into `/data/backups` in the data volume, and *Settings → System
   status* alerts when one fails or is overdue. Snapshots copy the whole server, keys included, so keep access
   to them as tight as access to the server. For copies with another provider, add
   [Off-site backups](../../DEPLOY.md#off-site-backups).
