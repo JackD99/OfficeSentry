@@ -25,6 +25,7 @@ import threading
 import time
 import traceback
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -638,23 +639,32 @@ def _load_modules() -> None:
         importlib.import_module(module)
 
 
+def _step(conn, what: str, do: Callable):
+    """What ``do`` returns, or None when it fails: one step of the minute never keeps the ones after it from
+    running."""
+    try:
+        return do()
+    except Exception:
+        log.exception("Couldn't %s; trying again in a minute", what)
+        _rollback(conn)
+        return None
+
+
 def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> None:
     """The once-a-minute work: queue scheduled collections, then run the periodic jobs."""
     _load_modules()
     now = now or datetime.now(UTC)
     if vault.tenant_keys and gate.RESTORE not in gate.closed(cfg.data_dir):  # not into a database being replaced
-        try:
-            tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
-        except Exception:  # the key file gone, say: collections go on with the keys already read
-            log.exception("Couldn't check the certificate keys; trying again in a minute")
-            _rollback(conn)
-    collecting = gate.collecting(cfg.data_dir)
-    queued = schedule_tick(conn, cfg, now) if collecting else 0
-    if queued:
-        log.info("Queued %s", plural(queued, "scheduled run"))
-    if collecting and (retries := store.queue_retries(conn, now)):
-        log.info("Queued %s of runs that failed for a passing reason", plural(retries, "retry", "retries"))
-    with formatting.using(formatting.display_for(conn, cfg.timezone)):
+        # Any stored before the portal had the worker's public key. With the key file gone, say, collections go on
+        # with the keys already read.
+        _step(conn, "check the certificate keys", lambda: tenant_keys.seal_everything(conn, vault))
+    if gate.collecting(cfg.data_dir):
+        if queued := _step(conn, "queue the scheduled runs", lambda: schedule_tick(conn, cfg, now)):
+            log.info("Queued %s", plural(queued, "scheduled run"))
+        if retries := _step(conn, "queue the retries", lambda: store.queue_retries(conn, now)):
+            log.info("Queued %s of runs that failed for a passing reason", plural(retries, "retry", "retries"))
+    display = _step(conn, "read how dates are shown", lambda: formatting.display_for(conn, cfg.timezone))
+    with formatting.using(display or formatting.Display()):
         ctx = schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now)
         schedule.run_periodic(ctx, gate.open_jobs(cfg.data_dir))
 
@@ -801,8 +811,8 @@ def _task_thread(app, vault, cfg: Config, number: int, stop: threading.Event, li
 
 
 def _housekeeping(app, conn, vault, cfg: Config, liveness: Liveness | None = None) -> None:
+    _step(conn, "take back the work a stopped worker left", lambda: expire_leases(conn, liveness))
     try:
-        expire_leases(conn, liveness)  # take back work a stopped worker left
         housekeeping(app, conn, vault, cfg)
     except Exception:  # say "database is locked": try again next minute rather than exit
         log.exception("Housekeeping failed; trying again in a minute")

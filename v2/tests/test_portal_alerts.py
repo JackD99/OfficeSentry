@@ -4,7 +4,9 @@ and the rest of alerts.PORTAL_ALERTS (portal_alerts.py)."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 import responses
@@ -608,3 +610,43 @@ def test_a_subject_is_one_line(app, db, vault, cfg, channels, alex):  # noqa: F8
     _pass(app, db, vault, cfg)
     [mail] = _calls(responses, SEND_MAIL)
     assert json.loads(mail.request.body)["message"]["subject"] == "Security alert: alex made an API token: night ly"
+
+
+def _a_minute(app, db, vault, cfg) -> list[str]:
+    """What the worker's minute adds to what is waiting, when nothing can be sent."""
+    make_user(db, "mallory")
+    audit(db, "mallory", "api_turned_on")
+    with patch.object(portal_alerts, "send", return_value=False):
+        worker._housekeeping(app, db, vault, cfg)
+    return [i["subject"] for i in _state(db)["pending"]]
+
+
+def test_a_client_whose_name_cant_be_read_doesnt_stop_them(app, db, vault, cfg, alex, two_tenants):
+    db.execute("UPDATE tenants SET name = CAST(x'ff' AS TEXT), consented_at = ?", (_iso(NOW),))
+    with pytest.raises(sqlite3.OperationalError):
+        db.execute("SELECT * FROM tenants").fetchall()
+    said = _a_minute(app, db, vault, cfg)
+    assert "mallory is now an Administrator" in said and "mallory turned the API on" in said
+
+
+@pytest.mark.parametrize(
+    "where", ["worker.expire_leases", "worker.schedule_tick", "store.queue_retries", "formatting.display_for"]
+)
+def test_an_earlier_step_of_the_minute_that_fails_doesnt_stop_them(app, db, vault, cfg, alex, monkeypatch, where):
+    def fail(*_, **__):
+        db.execute("BEGIN IMMEDIATE")
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(f"officesentry.{where}", fail)
+    said = _a_minute(app, db, vault, cfg)
+    assert "mallory is now an Administrator" in said and "mallory turned the API on" in said
+
+
+def test_a_job_that_fails_in_a_transaction_doesnt_stop_them(app, db, vault, cfg, alex, monkeypatch):
+    def fail(ctx):
+        ctx.conn.execute("BEGIN IMMEDIATE")
+        raise RuntimeError("no")
+
+    worker._load_modules()
+    monkeypatch.setattr(schedule, "PERIODIC", {"first": fail, "portal_alerts": portal_alerts._job})
+    assert "mallory is now an Administrator" in _a_minute(app, db, vault, cfg)
