@@ -1607,7 +1607,7 @@ class World:
         clients have never turned Endpoint analytics on."""
         states, found, starts, ready = {}, {t["id"]: [] for t in laptopdata.THREATS}, [], []
         trojan, unwanted = found
-        measured = self.c.p1 and self.c.chance("endpoint analytics") > 0.15
+        measured = self.c.p1 and self.c.chance("startup figures") > 0.15
         pcs = [d for d in self.devices["MANAGED_DEVICES"] if d["operatingSystem"] == "Windows"]
         infected = min(pcs, key=lambda d: self.c.chance("infected", d["id"]), default={}).get("id")
         for d in pcs:

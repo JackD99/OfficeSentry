@@ -381,6 +381,7 @@ def test_the_newest_settings_pages_make_up_what_they_say_about_the_server(demo_a
     alpha, _ = two_tenants
     page = client.get(f"/tenants/{alpha}/overrides").get_data(as_text=True)
     assert "follows the settings for all clients" in page and "Change for this client" not in page
+    assert f"/tenants/{alpha}/sign-in" not in page  # no tab for a page that stays shut
 
 
 def test_every_settings_page_is_opened_or_kept_shut_on_purpose(demo_app):
