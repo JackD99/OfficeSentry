@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -27,6 +28,11 @@ from pathlib import Path
 
 from . import plainfile, tenant_keys
 from .db import connect, latest_version
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +46,9 @@ COMPRESSED = ".gz"
 GZIP_LEVEL = 6
 # Room to leave on the disk besides the copy itself, so a backup never fills it.
 SPARE_BYTES = 64 * 2**20
+LOCK = ".backup.lock"  # in the data folder
+LOCK_WAIT = 15 * 60  # seconds. The portal can write that file too, so it can hold a backup up, never stop it
+UNFINISHED = 24 * 3600  # seconds: no copy takes this long, so whatever was writing one this old was stopped
 # Tables every Office Sentry database has had since the first migration.
 CORE_TABLES = {"users", "tenants", "runs", "objects", "settings"}
 # Files SQLite keeps beside a database.
@@ -61,6 +70,53 @@ class BackupIncomplete(Exception):
 
 def _stamp() -> str:
     return f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
+
+
+@contextmanager
+def one_at_a_time(data_dir: Path) -> Iterator[None]:
+    """Wait for a backup another process is making (the worker's, and the ``backup`` command). Two in the same second
+    have the same name, and two at once write the same copies of the activity history."""
+    if fcntl is None:
+        yield
+        return
+    try:
+        lock = open(data_dir / LOCK, "ab", opener=plainfile.plain)
+    except OSError as exc:
+        log.warning("Not waiting for other backups: %s", exc)
+        yield
+        return
+    with lock:
+        until = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EAGAIN, errno.EACCES) or time.monotonic() > until:
+                    log.warning("Not waiting any longer for another backup: %s", exc)
+                    break
+            time.sleep(0.5)
+        yield
+
+
+def clear_unfinished(folder: Path) -> None:
+    """Remove what copies that were stopped part way (a power cut, say) left behind. They can be as big as the
+    database."""
+    from .events import STORES
+
+    ours = (BACKUP_PREFIX, PRE_UPGRADE_PREFIX, PRE_RESTORE_PREFIX, "restore-")
+    left = [p for p in folder.glob("*.db*.part*") if p.name.startswith(ours)]
+    for store in STORES:
+        home = folder / EVENTS / store
+        if not any(p.is_symlink() for p in (home, home.parent)):
+            left += home.glob("*.db*.part*")
+    for path in left:
+        try:
+            if path.lstat().st_mtime < time.time() - UNFINISHED:
+                path.unlink()
+                log.info("Removed %s, a copy that was never finished", path.name)
+        except OSError as exc:  # never why there's no backup
+            log.warning("Couldn't remove %s, a copy that was never finished: %s", path.name, exc)
 
 
 def database_bytes(conn: sqlite3.Connection) -> int:
@@ -157,6 +213,7 @@ def backup(
     """The ``backup`` command: a timestamped copy, keeping the newest ``keep`` (and every one of ``spare``), and
     the activity history brought up to date in ``<folder>/events`` (``mirror_events``, which has ``events``).
     ``made`` is as for ``copy_database``."""
+    clear_unfinished(folder)
     src = connect(db_path)
     try:
         dest = copy_database(src, folder / f"{BACKUP_PREFIX}{_stamp()}.db{COMPRESSED}", made)
