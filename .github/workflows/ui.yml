@@ -41,7 +41,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ui-${{ github.event.pull_request.number || github.ref }}
+  # A run for a pull request started by refresh-baselines.yml is in that pull request's group, so a push
+  # that comes after it takes its place rather than running the same checks beside it.
+  group: ui-${{ github.event.pull_request.number || inputs.pull_request || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
