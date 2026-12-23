@@ -23,9 +23,9 @@ The two calls that aren't reads, and the only ones in Office Sentry that aren't 
 
 Neither changes anything in the client's tenant: no user, mailbox, file, policy or setting, and the audit log
 itself is untouched. The rules match ``graph.py``: a token only ever goes to the feed's own host for this
-tenant (a ``contentUri`` or ``NextPageUri`` anywhere else is refused), 429 and 5xx are retried after
-``Retry-After``, and every request is counted in ``telemetry`` and, with the worker's ``limiter``, paced
-against the tenant's feed limit (``endpoints.MANAGEMENT``).
+tenant (a ``contentUri`` or ``NextPageUri`` anywhere else is refused), too many requests (a 429, or this feed's
+own 403 with ``AF429``) and 5xx are retried after ``Retry-After``, and every request is counted in ``telemetry``
+and, with the worker's ``limiter``, paced against the tenant's feed limit (``endpoints.MANAGEMENT``).
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ GUID = re.compile(r"^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$")
 NOT_APPROVED = {"AF10001"}  # the token doesn't carry ActivityFeed.Read: the client hasn't approved the add-on
 NOT_STARTED = {"AF20022", "AF20023"}  # no subscription for that content type, or a tenant admin disabled it
 EXPIRED = {"AF20050", "AF20051"}  # the batch is gone (Microsoft keeps them 7 days)
+THROTTLED = "AF429"  # too many requests, which Microsoft documents as a 403 on this feed rather than a 429
 
 
 class FeedError(Exception):
@@ -82,6 +83,19 @@ class FeedExpired(FeedError):
     """A batch of records that Microsoft no longer keeps."""
 
 
+def _throttled(resp: requests.Response) -> bool:
+    """Whether Microsoft refused this for too many requests: a 429, or a 403 whose code is ``AF429``. Read as any
+    other 403 it would mean the client had removed the add-on (``addon.removed``)."""
+    if resp.status_code == 429:
+        return True
+    if resp.status_code != 403:
+        return False
+    try:
+        return str((resp.json().get("error") or {}).get("code")) == THROTTLED
+    except (ValueError, AttributeError):
+        return False
+
+
 def _parse_error(resp: requests.Response) -> FeedError:
     code, message = str(resp.status_code), resp.text[:300] or resp.reason or ""
     try:
@@ -90,6 +104,8 @@ def _parse_error(resp: requests.Response) -> FeedError:
         message = str(err.get("message") or message)
     except (ValueError, AttributeError):
         pass
+    if _throttled(resp):
+        return FeedError(429, code, message)  # passes by itself, whichever status it came with
     if code in NOT_STARTED:
         return FeedNotStarted(resp.status_code, code, message)
     if code in EXPIRED:
@@ -177,17 +193,23 @@ class FeedClient:
                 self._sleep(delay)
                 attempt += 1
                 continue
-            retry = resp.status_code in RETRY_STATUSES and attempt < self._max_retries
+            throttled = _throttled(resp)
+            retry = (throttled or resp.status_code in RETRY_STATUSES) and attempt < self._max_retries
             delay = 0.0
             if retry:
                 value = resp.headers.get("Retry-After", "").strip()
                 delay = min(float(value), MAX_RETRY_AFTER) if value.isdigit() else float(min(2**attempt, 60))
             self.telemetry.request(
-                key, endpoint, status=resp.status_code, limiter_wait=waited, retry_wait=delay, headers=resp.headers
+                key,
+                endpoint,
+                status=429 if throttled else resp.status_code,
+                limiter_wait=waited,
+                retry_wait=delay,
+                headers=resp.headers,
             )
             if retry:
                 log.info("Audit feed %s on %s; retrying in %ss", resp.status_code, key, delay)
-                if resp.status_code == 429 and self.limiter:
+                if throttled and self.limiter:
                     self.limiter.pause(to_pause(taken), delay)
                 self._sleep(delay)
                 attempt += 1
