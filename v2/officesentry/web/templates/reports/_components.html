@@ -28,9 +28,10 @@
 {%- endmacro %}
 
 {# Bar plus text legend. items: [(label, count, status)] #}
-{% macro breakdown(title, items) -%}
+{% macro breakdown(title, items, note='') -%}
 <div class="breakdown keep">
   <div class="breakdown-title">{{ title }}</div>
+  {% if note %}<p class="breakdown-note">{{ note }}</p>{% endif %}
   {{ stacked_bar(items, label=title)|safe }}
   <div class="legend">{% for label, n, status in items %}<span class="k-{{ status }}"><b>{{ n }}</b> {{ label }}</span>{% endfor %}</div>
 </div>

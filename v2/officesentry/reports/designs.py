@@ -248,9 +248,11 @@ def b_breakdown(ctx: Context, s: dict) -> dict:
     ran = len(ctx.review.results) - len(ctx.review.unavailable)
     if not ran:
         return {"empty": "No checks have run for this client yet."}
+    title, note = summary.tally(ctx.review)
     bars = [(label, n, key) for key, label in SEVERITIES if (n := sum(1 for r in failing if r.severity == key))]
     return {
-        "title": f"{len(failing)} of {ran} checks need attention" if failing else f"All {ran} checks passed",
+        "title": title,
+        "note": note,
         "bars": bars,
     }
 

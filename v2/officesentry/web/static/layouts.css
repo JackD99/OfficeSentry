@@ -189,6 +189,7 @@
   .compare-head h2 { white-space: nowrap; }
   .compare-head p.muted { display: none; }
 }
+@media (max-width: 370px) { .compare-head h2 { white-space: normal; } }
 /* The counts above a comparison, on one low line. */
 [data-design] .count-strip { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-2); }
 .count-strip strong { color: var(--text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }

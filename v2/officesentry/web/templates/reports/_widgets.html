@@ -52,7 +52,7 @@
 
 {% macro w_breakdown(item) -%}
 {{ head(item) }}
-{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars) }}{% else %}<p class="all-clear">{{ item.data.title }}.</p>{% endif %}
+{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars, item.data.note) }}{% else %}<p class="all-clear">{{ item.data.title }}.{% if item.data.note %} {{ item.data.note }}.{% endif %}</p>{% endif %}
 {%- endmacro %}
 
 {% macro w_peers(item) -%}
