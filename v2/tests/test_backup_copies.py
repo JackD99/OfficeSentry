@@ -455,6 +455,14 @@ def test_a_copy_on_the_workers_list_is_known_without_its_signature(worker, cfg, 
     assert genuine is True and why.startswith("In this worker's own list of the copies it made, at 2026-12-23T03:31")
 
 
+def test_two_backups_in_one_second_are_one_copy(worker, cfg, db, monkeypatch):
+    monkeypatch.setattr(backups, "_stamp", lambda: "20261223-033100")
+    for _ in range(2):
+        backup_copies.make(db, worker, "asked")
+    (copy,) = backup_copies.record(worker)["copies"]
+    assert names(cfg) == [copy["name"]] and copy["state"] == "ok"
+
+
 def test_losing_the_workers_list_is_told_for_a_day(worker, cfg, db):
     night(worker, db)
     (worker.tenant_keys_file.parent / backup_copies.RECORD).unlink()

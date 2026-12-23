@@ -23,6 +23,7 @@ from ..reports import export
 from ..reports.data_reports import DataReport
 from ..reports.month_changes import SEV_RANK, TenantChanges
 from ..reports.rollups import Rollup
+from ..reports.views import shares
 
 PDF_MAX_ROWS = 500  # per table
 ALL_IN_XLSX = "The spreadsheet (XLSX) has them all."
@@ -121,17 +122,6 @@ def cap_rollup(rollup: Rollup, limit: int | None = None) -> Rollup:
     return dataclasses.replace(rollup, rows=rollup.rows[:limit], cut=note, uncut=rollup)
 
 
-def _shares(counts: list[int], limit: int) -> list[int]:
-    """How many of each list to keep so that ``limit`` are kept in all: short lists whole, and what's left
-    shared evenly between the long ones, so one very long list doesn't push the others out."""
-    kept, room = [0] * len(counts), limit
-    order = sorted(range(len(counts)), key=lambda i: counts[i])
-    for n, i in enumerate(order):
-        kept[i] = min(counts[i], room // (len(order) - n))
-        room -= kept[i]
-    return kept
-
-
 def cap_changes(tc: TenantChanges, limit: int | None = None) -> TenantChanges:
     """A tenant's change report with at most ``limit`` key changes, detail changes, new findings and fixed
     findings each, the cut lists named in one of the report's notes and each cut report saying how many it had."""
@@ -142,7 +132,7 @@ def cap_changes(tc: TenantChanges, limit: int | None = None) -> TenantChanges:
     if tc.report_changes > limit:
         cut.append(f"{limit:,} of {tc.report_changes:,} changes in detail reports, some from each report")
         reports = []
-        for r, room in zip(tc.reports, _shares([r.count for r in tc.reports], limit), strict=True):
+        for r, room in zip(tc.reports, shares([r.count for r in tc.reports], limit), strict=True):
             if r.count <= room:
                 reports.append(r)
                 continue

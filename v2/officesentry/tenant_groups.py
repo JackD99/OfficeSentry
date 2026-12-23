@@ -163,6 +163,20 @@ def usage(conn, group_id: int) -> dict:
     }
 
 
+def shared(conn, group_ids) -> bool:
+    """Whether someone gets clients through one of these groups: a person granted it, or a scheduled email about it.
+    Adding a client to such a group shows them that client."""
+    ids = list(group_ids)
+    marks = ",".join("?" * len(ids))
+    return bool(
+        conn.execute(
+            f"SELECT EXISTS (SELECT 1 FROM user_tenant_groups WHERE group_id IN ({marks}))"
+            f" OR EXISTS (SELECT 1 FROM email_schedules WHERE group_id IN ({marks}))",
+            (*ids, *ids),
+        ).fetchone()[0]
+    )
+
+
 def remove(conn, group_id: int) -> None:
     """Remove a group. Its tenants stay; analysts granted it lose those tenants; digests on it cover everyone."""
     conn.execute("DELETE FROM tenant_groups WHERE id = ?", (group_id,))

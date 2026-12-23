@@ -101,6 +101,9 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
 | Backup signatures | A `.sig` file beside each backup | Signed (Ed25519) by the background worker with a key the portal doesn't have. Each covers the backup's name, when it was made and its SHA-256. | <!-- since 2.9.0 -->
 | Off-site backups (optional) | S3-compatible storage you choose | Encrypted by restic with your password before they leave the server. |
+| Cloud copies of backups (optional) | S3-compatible storage you choose | Encrypted with age before they leave the server, to your recovery key and the worker's own. Signed by the worker. Locked for 30 days if the bucket has Object Lock. `secrets.json` goes with each, encrypted to your recovery key alone. | <!-- since 2.9.0 -->
+| The recovery key for cloud copies | Only where you save it | Made in your browser. Only its public half is sent to Office Sentry, so nobody can recover it for you. | <!-- since 2.9.0 -->
+| The cloud storage's secret key | In the database | Encrypted to the worker's own key, for that address and bucket only. The portal can't read it back. | <!-- since 2.9.0 -->
 
 [v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
 keys.
@@ -173,6 +176,9 @@ keys.
 | Passwords | At least 12 characters, not one of the 20,000 most commonly used passwords of that length (from the public list of 10 million leaked passwords), and not containing the username or the product's name; scrypt hash (Werkzeug). A password an admin set (new user or reset) has to be replaced at the next sign-in. |
 | Sign-in limits | Wrong passwords never lock an account. They slow down the address they come from: 5 per username or 20 in all per 15 minutes, counted before the password is checked so parallel requests can't get past them. A spread-out attack on one account slows only addresses that haven't signed in to it before. Five wrong two-step codes lock that step for 15 minutes. Five wrong passwords where a signed-in browser is asked for it again sign that browser out, and never lock the account, so a stolen session can't keep its owner from signing in to end it. The client address comes from `X-Forwarded-For` only behind `OFFICESENTRY_TRUSTED_PROXIES`. |
 | Sessions | Server-side: the cookie holds a random token, stored as a hash. 2 hours idle and 8 hours in total by default (`OFFICESENTRY_SESSION_IDLE_MINUTES`, `OFFICESENTRY_SESSION_HOURS`); ended on sign-out, disable, delete, role, password or two-step change. `__Host-` cookie, HttpOnly, SameSite=Lax, Secure over HTTPS. Same-site redirects only. |
+| Confirm it's you | A signed-in browser alone can't make the changes an intruder would want: accounts, roles, who can see a client, email and alert recipients, API tokens, which clients AI assistants may read, auditor links, sign-in settings, app connections and certificates, retention, updates, deleting a client, a lockdown. They ask for the password and two-step code again (or a fresh Microsoft sign-in), once every ten minutes per browser. Confirming gives that browser a new session cookie, so a copy taken earlier stops working. A test walks every form and fails when a new one neither asks nor says why not. | <!-- since 2.9.0 -->
+| Security alerts | Administrators are emailed, and the alert webhook posted to, about sign-ins from new addresses, Administrators added or removed, resets, API tokens, shorter retention, many refused pages and unusual downloads. A change to where alerts go is sent the old way first, and someone who stops getting them is told. They need the worker running, and email or a webhook set up. | <!-- since 2.9.0 -->
+| Lockdown | Signs everyone out and lets only Administrators (or one) in; downloads, the API, AI assistants, auditor links and everything sent but security alerts stop. Its state is a file in the data folder, so a restored database can't lift it and an unreadable file keeps it on. It falls back to every Administrator if the one it names can't sign in, and `lockdown --off` on the server always lifts it. | <!-- since 2.9.0 -->
 | Read-only API | Off until an Administrator turns it on, and never on the public demo. A staff member's personal token stands for them: every request is checked against their role, clients and overrides as they are then, and a client account can't have one. Tokens are 256-bit random values, sent only in the `Authorization` header, stored as SHA-256 hashes, shown once, and expire within a year. Making one asks for the password again. An address that sends 20 bad tokens in 15 minutes is refused for the rest of that time, each token gets 120 requests a minute, and every bad token gets the same answer. Only GET is answered, with no cookies, no CORS and `no-store`. Report data also needs *Download files*. An admin resetting someone's password or two-step sign-in, signing them out everywhere or disabling them revokes their tokens for good. |
 | Client portal | A client account opens only the pages, reports and evidence schemes its MSP chose for that client, and only where its role and grants allow them; the choice narrows access and never adds to it. A page that isn't named as a client page is refused, so a new page is staff only until someone lists it. *See as this client* is read-only and limited to what the staff member may open on that client themselves. A client's replies are kept as plain text in Office Sentry and change nothing in Microsoft 365. |
 | CSRF | Flask-WTF on every form. |
@@ -279,6 +285,13 @@ step 3. If you don't see the button, delete the certificate from the app
 registration instead: collection stops for every client until a new one is in
 place, but nobody can sign in with the old one.
 
+<!-- since 2.9.0 -->
+**If the recovery key for cloud copies leaks**, make a new one (*Settings → Backups*) and say that someone else may have
+the old one. Change the storage key at your provider too: the copies already there still open with the old recovery key,
+and locked ones can't be deleted early. If someone may have read the bucket as well, treat the database and
+`secrets.json` as leaked, and follow the steps above.
+<!-- /since -->
+
 ## Deployment
 
 - Run it with Docker (`v2/docker-compose.yml`) behind a TLS-terminating
@@ -321,6 +334,16 @@ place, but nobody can sign in with the old one.
   restored unless you insist. A signature says who made a copy and when, not that the data in it was good: after
   a break-in, restore a copy from before it. Someone who controls the portal can still delete backups on the
   server, so keep a copy off it.
+<!-- /since -->
+<!-- since 2.9.0 -->
+- A cloud copy and your recovery key together open everything except the certificates that sign in to your clients, which
+  need the worker's own `tenant-keys.json`. So keep the recovery key and `tenant-keys.json` away from the storage account's
+  password, and never keep all three in one place.
+- Nothing is sent for a day after cloud storage or a recovery key is set or changed, and every Administrator is told. If it
+  wasn't one of you, turn cloud backups off, then lock the portal down and find out who was signed in.
+- When cloud backup storage or its recovery key is changed, the alert to every Administrator has a button that stops
+  cloud backups without signing in, for one day. It can do nothing else. Anyone who can read that alert can press it,
+  so send security alerts only to places your Administrators read.
 <!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.

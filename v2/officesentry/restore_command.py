@@ -1,16 +1,25 @@
-"""What ``restore`` on the server's command line keeps of the database it replaces: how far its numbers had got. The
-activity history (``events.py``) isn't in the database, so a restore leaves what was stored since the backup on disk.
-Each client's rows there carry its key, and a key, like a client's number, only ever means one client."""
+"""What ``restore`` on the server's command line keeps of the database it replaces. That database goes, and with it the
+activity log and everyone's access: it's for when the portal can't be used (``carry_over.py`` keeps far more). But the
+activity history (``events.py``) isn't in the database, so what was stored since the backup is still on disk:
+
+* no new client gets a number, or an activity history key, that another one had;
+* the history of clients the backup doesn't have stays for as long as a safety copy would, since restoring the
+  ``pre-restore`` file brings them back and no backup holds it;
+* data is kept for the longer of the backup's time and what was set before it, as after a restore from the portal.
+"""
 
 from __future__ import annotations
 
+import json
 import sqlite3
-from contextlib import closing
-from dataclasses import dataclass
-from pathlib import Path
+from contextlib import closing, suppress
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
-from . import events, store
+from . import backup_copies, backups, carry_over, events, store
 from .db import transaction
+from .restoring import KEEP_SAFETY
+from .schedule import iso
 
 
 @dataclass(frozen=True)
@@ -19,26 +28,47 @@ class Before:
 
     last_client: int = 0
     last_key: int = 0  # of the activity history
+    keys: frozenset[int] = frozenset()  # ...and those clients have
+    left_out: dict[int, str] = field(default_factory=dict)  # by an earlier restore
+    kept_for: carry_over.KeptFor | None = None  # None: nobody has used it, or it can't be read
 
 
-def look(db_path: Path) -> Before:
+def look(cfg) -> Before:
     """Called before the restore."""
-    if not db_path.exists():
+    if not cfg.db_path.exists():
         return Before()
     try:
-        with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
-            return Before(_last_client(conn), events.last_key(conn))
-    except sqlite3.Error:  # damaged, which is what a restore is often for: ``events.tenant_key`` looks on disk too
-        return Before()
+        with closing(sqlite3.connect(f"{cfg.db_path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+            conn.row_factory = sqlite3.Row
+            used = conn.execute("SELECT 1 FROM tenants").fetchone()
+            return Before(
+                _last_client(conn),
+                events.last_key(conn),
+                _keys(conn),
+                backup_copies.left_out(conn),
+                carry_over.kept_for(conn, cfg) if used else None,
+            )
+    except sqlite3.Error:  # damaged, which is what a restore is often for: go by what's on disk
+        keys = frozenset()
+        with suppress(sqlite3.Error, OSError):
+            keys = frozenset(events.keys_on_disk(cfg.db_path.parent / backups.EVENTS))
+        return Before(last_key=max(keys, default=0), keys=keys)
 
 
-def keep(conn, before: Before) -> None:
+def keep(conn, cfg, before: Before) -> carry_over.Longer:
     """Called on the restored database, which can be of any older version."""
+    until = iso(datetime.now(UTC) + KEEP_SAFETY)
+    left = {**backup_copies.left_out(conn), **before.left_out, **dict.fromkeys(before.keys, until)}
+    here = _keys(conn)
     with transaction(conn):
         if before.last_client > _last_client(conn):
-            _store(conn, store.LAST_TENANT_ID, before.last_client)
+            backup_copies.store_setting(conn, store.LAST_TENANT_ID, str(before.last_client))
         if before.last_key > events.last_key(conn):
-            _store(conn, events.LAST_KEY, before.last_key)
+            backup_copies.store_setting(conn, events.LAST_KEY, str(before.last_key))
+        backup_copies.store_setting(
+            conn, backup_copies.LEFT_OUT, json.dumps({k: v for k, v in left.items() if k not in here})
+        )
+    return carry_over.keep_longer(conn, cfg, before.kept_for) if before.kept_for else carry_over.Longer()
 
 
 def _last_client(conn) -> int:
@@ -51,8 +81,7 @@ def _last_client(conn) -> int:
     ).fetchone()[0]
 
 
-def _store(conn, key: str, value: int) -> None:
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (key, str(value)),
-    )
+def _keys(conn) -> frozenset[int]:
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'event_tenants'").fetchone():
+        return frozenset()  # from before the activity history
+    return frozenset(r[0] for r in conn.execute("SELECT id FROM event_tenants"))

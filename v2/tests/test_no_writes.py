@@ -45,6 +45,9 @@ ALLOWED = {
     "sso.py": "sign-in with Microsoft for staff and clients' people: the OpenID Connect token request, creating "
     "the sign-in app in the MSP's own tenant from the setup wizard, and letting that same app accept other "
     "organisations' accounts for client sign-in (its supported account types, in the MSP's tenant only)",
+    "s3.py": "stores, locks and deletes the encrypted copies of Office Sentry's own backups in the MSP's own cloud "
+    "storage, never anything at Microsoft",
+    "cloud_backups.py": "calls s3.py's put and delete, for the same copies",
     "recording.py": "live-test's recording session passes on whatever method the caller used (GET)",
     "docker_api.py": "the updater container's calls to this server's own Docker engine (pull a checked release, "
     "restart the portal and worker), never to Microsoft",

@@ -90,7 +90,8 @@ def test_someone_with_no_password_confirms_with_microsoft_and_makes_the_change(p
     server, _ = portal
     _sign_in_with_microsoft(page, server)
     page.goto(f"{server.url}/admin/api")
-    page.get_by_role("button", name="Confirm with Microsoft").first.click()
+    page.get_by_role("button", name="Turn API on for everyone").click()
+    page.get_by_role("button", name="Confirm with Microsoft").click()
     _through_microsoft(page)
 
     assert page.sent[-1]["prompt"] == "login"  # Microsoft asks again, whatever its own session says
@@ -100,12 +101,31 @@ def test_someone_with_no_password_confirms_with_microsoft_and_makes_the_change(p
     expect(page.get_by_role("heading", name="API access is on")).to_be_visible()
 
 
+def test_someone_with_no_password_locks_down_and_lifts_it(page, portal):
+    server, db = portal
+    _sign_in_with_microsoft(page, server)
+    page.goto(f"{server.url}/admin/trouble")
+    for button, said in (
+        ("Lock down", "Office Sentry is locked down"),
+        ("Lift the lockdown", "The lockdown is lifted"),
+    ):
+        db.execute("UPDATE sessions SET confirmed_at = NULL")
+        db.commit()
+        page.get_by_role("button", name=button).click()
+        page.get_by_role("button", name="Confirm with Microsoft").click()
+        _through_microsoft(page)
+        expect(page).to_have_url(f"{server.url}/admin/trouble")
+        page.get_by_role("button", name=button).click()
+        expect(page.get_by_text(said).first).to_be_visible()
+
+
 def test_back_from_microsoft_is_the_page_the_change_is_on(page, portal):
     """Not the page that sends the browser on, which would send it straight to Microsoft again."""
     server, _ = portal
     _sign_in_with_microsoft(page, server)
     page.goto(f"{server.url}/admin/api")
-    page.get_by_role("button", name="Confirm with Microsoft").first.click()
+    page.get_by_role("button", name="Turn API on for everyone").click()
+    page.get_by_role("button", name="Confirm with Microsoft").click()
     expect(page.get_by_role("heading", name="Microsoft", exact=True)).to_be_visible()
     page.go_back()
 
@@ -121,8 +141,9 @@ def test_someone_with_a_password_connects_their_microsoft_account(page, portal):
     screenshots.sign_in(page.context, server.url, "amy", PASSWORD)
     page.goto(f"{server.url}/account")
     card = page.locator("#microsoft")
-    card.get_by_label("Your password").fill(PASSWORD)
     card.get_by_role("button", name="Connect my Microsoft account").click()
+    page.get_by_label("Your password").fill(PASSWORD)
+    page.get_by_role("button", name="Confirm and continue").click()
     _through_microsoft(page)
 
     expect(page).to_have_url(f"{server.url}/account")

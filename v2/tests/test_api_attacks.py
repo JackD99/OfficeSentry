@@ -26,7 +26,7 @@ def _role_id(db, key):
 
 
 @pytest.mark.parametrize("action", ["password", "reset-two-step", "sign-out", "disabled", "client"])
-def test_securing_an_account_ends_its_tokens_for_good(app, client, db, action):
+def test_securing_an_account_ends_its_tokens_for_good(app, client, db, confirming, action):
     make_user(db, "owner")
     uid = role_user(db, "engineer", "second_line")
     other = role_user(db, "colleague", "second_line")
@@ -38,16 +38,20 @@ def test_securing_an_account_ends_its_tokens_for_good(app, client, db, action):
     staff = {"role": _role_id(db, "second_line")}
     # The admin's own password comes first: without it nothing is reset and the token still works.
     if action in ("reset-two-step", "sign-out"):
-        client.post(f"{page}/{action}", data={"admin_password": "wrong"})
+        client.post(f"{page}/{action}", data={"confirm_password": "wrong"})
         assert client.get(BASE + "/me", headers=header).status_code == 200
-        client.post(f"{page}/{action}", data={"admin_password": PASSWORD})
-    elif action == "password":
-        client.post(page, data=staff | {"password": "a-brand-new-passphrase-42", "admin_password": PASSWORD})
+        client.post(f"{page}/{action}", data={"confirm_password": PASSWORD})
+    else:
+        client.post(page, data=staff | {"disabled": "1", "confirm_password": "wrong"})
+        assert client.get(BASE + "/me", headers=header).status_code == 200
+        client.post(page, data=staff | {"confirm_password": PASSWORD})  # and the browser isn't asked again
+    if action == "password":
+        client.post(page, data=staff | {"password": "a-brand-new-passphrase-42"})
     elif action == "disabled":
         client.post(page, data=staff | {"disabled": "1"})
         client.post(page, data=staff)
         assert not store_user(db, uid)["disabled"]
-    else:
+    elif action == "client":
         client.post(page, data={"role": _role_id(db, "client_viewer")})
         client.post(page, data=staff)
         assert store_user(db, uid)["role"] != "client"
@@ -64,7 +68,7 @@ def test_saving_an_account_keeps_its_tokens_and_so_does_signing_yourself_out(cli
     _, mine = issue(db, owner)
     login(client, "owner")
     client.post(f"/admin/users/{uid}", data={"role": _role_id(db, "auditor")})
-    client.post(f"/admin/users/{owner}/sign-out", data={"admin_password": PASSWORD})
+    client.post(f"/admin/users/{owner}/sign-out")
     assert client.get(BASE + "/me", headers=header).json["data"]["role"]["key"] == "auditor"
     assert client.get(BASE + "/me", headers=mine).status_code == 200
 
