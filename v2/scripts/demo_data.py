@@ -953,13 +953,14 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-DistributionGroupMember": members,
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
-        "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(staff, targets, rng)),
+        "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
     }
 
 
-def quarantined(staff: list[str], targets: list[str], rng: random.Random) -> list[dict]:
+def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
     """A month of quarantined mail for the quarantine report: mostly spam, phishing aimed at the same few people
     as the top recipients, two requests nobody has answered and one phishing message somebody released."""
+    rng = random.Random(t["name"] + "quarantine")  # noqa: S311 (its own, so everything drawn after it stays the same)
     phishers = ["accounts@paypa1-billing.example", "it-desk@passw0rd-reset.example", "ceo@quick-favour.example"]
     junk = ["offers@deals.example", "win@prizes.example", "seo@rankings.example"]
     held = []
@@ -2353,6 +2354,8 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
+    # Newer metrics go last, so the history drawn for the others stays the same.
+    keys.sort(key=lambda k: k.startswith("quarantine."))
     for key in keys:
         rows = db.execute(
             "SELECT value, captured_at FROM metrics WHERE tenant_id = ? AND key = ? ORDER BY captured_at",
