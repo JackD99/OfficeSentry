@@ -56,11 +56,11 @@ def test_an_admin_sets_a_default_that_the_page_and_downloads_follow(client, db, 
     assert "Make this the team's default" in page
     assert _set(client).status_code == 302
     page = unescape(client.get(base).get_data(as_text=True))
-    assert "1 of 3" in page and "Team default" in page and "Make this the team's default" not in page
+    assert ">1 of 3<" in page and "Team default" in page and "Make this the team's default" not in page
     # The tables' links say "not the default", so the last filter off shows every row.
     assert "default=off" in page
     assert "3" in unescape(client.get(f"{base}?default=off").get_data(as_text=True))
-    assert "1 of 3" not in unescape(client.get(f"{base}?default=off").get_data(as_text=True))
+    assert ">1 of 3<" not in unescape(client.get(f"{base}?default=off").get_data(as_text=True))
     # Downloads without a view of their own follow the default; with default=off, every row.
     wb = load_workbook(io.BytesIO(client.get(f"{base}.xlsx").data))
     assert wb["Forwarding"].max_row == 2
@@ -70,7 +70,7 @@ def test_an_admin_sets_a_default_that_the_page_and_downloads_follow(client, db, 
     assert len(list(csv.reader(io.StringIO(body)))) == 2
     # A saved view or a link that names its own view isn't touched by it.
     page = unescape(client.get(f"{base}?sort=forwarding/mailbox:asc").get_data(as_text=True))
-    assert "1 of 3" not in page
+    assert ">1 of 3<" not in page
     # Settings → Report defaults lists it, and removing it opens the report on every row again.
     listing = unescape(client.get("/admin/report-defaults").get_data(as_text=True))
     assert "Mail forwarding" in listing and "1 value left out" in listing
@@ -78,7 +78,7 @@ def test_an_admin_sets_a_default_that_the_page_and_downloads_follow(client, db, 
     resp = client.post(f"/admin/report-defaults/{KEY}/remove")
     assert resp.headers["Location"].endswith("/admin/report-defaults")
     assert not defaults.query(db, KEY)
-    assert "1 of 3" not in unescape(client.get(base).get_data(as_text=True))
+    assert ">1 of 3<" not in unescape(client.get(base).get_data(as_text=True))
 
 
 def test_every_row_follows_the_default_without_its_row_limit(client, db, two_tenants):
