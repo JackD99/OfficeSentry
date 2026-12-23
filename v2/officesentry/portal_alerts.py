@@ -1,12 +1,13 @@
 """Security alerts about Office Sentry itself: signs that someone has got into an account or the portal.
 
-Three ways of noticing, all in the worker's once-a-minute ``portal_alerts`` job:
+Four ways of noticing, all in the worker's once-a-minute ``portal_alerts`` job:
 
 * the activity log, read from where the last pass stopped (``_from_log``): a team member signing in from an address
   they haven't used in ``KNOWN_FOR``, two-step sign-in reset or turned off, the API turned on or a token made, data
   set to be kept for less time;
 * who holds an Administrator's powers (``_holders``), compared with the last pass, so it's noticed whichever way
   they got them: the user pages, a role, Microsoft sign-in, the command line or the database itself;
+* what the nightly look at Office Sentry's own Microsoft app found (``own_app.to_tell``);
 * counts (``_refusals``, ``_downloads``): many refused pages in an hour, or far more downloads in a day than that
   person's own busiest day.
 
@@ -32,7 +33,7 @@ import logging
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, delivery, mailer, roles
+from . import alerts, delivery, mailer, own_app, roles
 from .db import audit, transaction
 from .devices import parse_ts
 from .schedule import iso, periodic
@@ -43,6 +44,7 @@ log = logging.getLogger(__name__)
 EVENT = "security.portal"
 STATE_KEY = "portal_alerts.state"
 HELP_PATH = "/admin/trouble"
+APP_PATH = "/admin/trouble/our-app"
 KNOWN_FOR = timedelta(days=90)  # an address someone signed in from this recently is theirs
 RETRY = timedelta(minutes=15)  # after a message no channel took
 MAX_PENDING = 100
@@ -62,6 +64,7 @@ LABELS = {
     "retention": "Data kept",
     "refused": "Refused pages",
     "downloads": "Downloads",
+    "our_app": "Our Microsoft app",
     "lockdown": "Lockdown",
 }
 ALWAYS = frozenset({"lockdown"})  # sent whatever is ticked: everyone who can lift one has to know
@@ -190,6 +193,9 @@ _ACTIONS = {
     "locked_down": ("lockdown", "critical", "{who} locked Office Sentry down: {detail}"),
     "lockdown_lifted": ("lockdown", "high", "{who} lifted the lockdown"),
     "every_sign_in_reset": ("lockdown", "critical", "{who} reset every sign-in: {detail}"),
+    "own_app_sign_known": ("our_app", "high", "{who} said they know about this: {detail}"),
+    "own_app_address_confirmed": ("our_app", "high", "{who} said {detail} is this server's own address"),
+    "own_app_address_forgotten": ("our_app", "high", "{who} said {detail} isn't this server's address any more"),
     "retention_shortened": ("retention", "high", "{who} set data to be kept for less time: {detail}"),
 }
 # Actions that can change what someone may do: they make the pass compare who holds POWERS.
@@ -453,6 +459,9 @@ def look(conn, now: datetime) -> list[alerts.Item]:
                 found += _gained(conn, state.get("holders", {}), holders, since)
             state["holders"] = holders
         found += _dropped(conn, state, wanted, since, now)
+        for t in own_app.to_tell(conn, now):  # marked told whatever is ticked, as the counts below are
+            if "our_app" in wanted:
+                found.append(item("our_app", t.severity, t.subject, t.detail, t.key))
         refused, downloads = _refusals(conn, state, now), _downloads(conn, state, now)
         found += (refused if "refused" in wanted else []) + (downloads if "downloads" in wanted else [])
         state["cursor"] = rows[-1]["id"] if rows else since
@@ -494,6 +503,17 @@ def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
 def message(base_url: str, items: list[alerts.Item]) -> alerts.Message:
     ranked = sorted(items, key=lambda i: alerts.SEVERITY_RANK.get(i.severity, 9))
     title = ranked[0].subject if len(ranked) == 1 else f"{len(ranked)} security alerts from Office Sentry"
+    if all(i.data.get("kind") == "our_app" for i in ranked):
+        return alerts.Message(
+            EVENT,
+            title,
+            "Office Sentry reads every client as one Microsoft app, so somebody else signing in as it could read them "
+            "too. Our app, under Something's wrong, has every client it was seen in and what to do.",
+            base_url.rstrip("/") + APP_PATH,
+            items=ranked,
+            button="Open Our app",
+            noun="alert",
+        )
     return alerts.Message(
         EVENT,
         title,

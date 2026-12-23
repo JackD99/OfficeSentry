@@ -193,6 +193,8 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/directory/administrativeUnits", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/directory/administrativeUnits/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/applications", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/applications/{id}/federatedIdentityCredentials", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/applications/{id}/owners", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory",)),
     # AI agents (permission added in 2.6; skipped while the client hasn't approved it). Before the entry below,
     # which its path would match too.
@@ -293,8 +295,9 @@ GRAPH: tuple[Endpoint, ...] = (
         "AuditLog.Read.All",
         ("identity_reports_tenant", "identity_reports"),
         fallback="Timeouts split into one-day windows",
-        beta="authenticationRequirement (MFA or password only) is only in beta; asks for events.SIGNIN_FIELDS "
-        "only, since returning every field brings Microsoft's Deprecation and Sunset headers",
+        beta="authenticationRequirement (MFA or password only) is only in beta, as are sign-ins by apps "
+        "(collectors/own_app.py); asks for events.SIGNIN_FIELDS only, since returning every field brings "
+        "Microsoft's Deprecation and Sunset headers",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
     Endpoint(

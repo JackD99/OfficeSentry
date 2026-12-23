@@ -178,6 +178,18 @@ def add(db, ids: list[int]) -> dict:
         db, tenant, "Practice and Finance Director (Audit, Tax & Advisory)", "finance.director.northern@" + _domain()
     )
 
+    db.execute(
+        "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
+        " VALUES (?1, ?2, 'secret', ?4, ?5, ?3, ?3)",
+        (
+            tenant,
+            graphdata.OUR_APP,
+            utcnow(),
+            "8f1c2d3e-4b5a-6789-90ab-cdef01234567",
+            json.dumps({"place": "client", "name": "Northern Mutual security operations centre (temporary access)"}),
+        ),
+    )
+
     group = tenant_groups.create(
         db,
         {

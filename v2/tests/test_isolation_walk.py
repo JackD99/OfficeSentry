@@ -85,6 +85,7 @@ TENANT_ARGS = {
     "action_id",
     "note_id",
     "link_id",
+    "sign_id",
     "task_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
@@ -206,6 +207,7 @@ FORMS = {
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
     "tenant_admin.edit": lambda ids: {"name": "Bravo Inc", "tenant_ref": "bravo.onmicrosoft.com", "notes": "VIP"},
+    "own_app.known": lambda ids: {"note": "Theirs"},
     "tenant_admin.set_groups": lambda ids: {"groups": str(ids["Bravo group"])},
     "tenants.set_connection": lambda ids: {"connection_id": str(ids["connection_id"])},
 }
@@ -290,6 +292,11 @@ def _objects(db, tenant: int, word: str) -> dict:
         "INSERT INTO share_links (tenant_id, scheme, title, name, token_hash, page, created_by, created_at, expires_at)"
         " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
         (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
+    ).lastrowid
+    ids["sign_id"] = db.execute(
+        "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'app', 'secret', 's-1', ?, ?, ?)",
+        (tenant, json.dumps({"place": "client", "name": f"{word} secret"}), now, now),
     ).lastrowid
     return ids
 

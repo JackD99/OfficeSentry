@@ -160,6 +160,7 @@ RESOLVERS = {
     "prospect_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM prospect_assessments ORDER BY id LIMIT 1"
     ),
+    "sign_id": lambda site, browser, page, tenant: site.query("SELECT id FROM own_app_signs ORDER BY id LIMIT 1"),
     "period": _period,
     "secret": _shared_link,
 }

@@ -34,7 +34,7 @@
   ('Team', [('admin.users', 'Users', ['admin.edit_user', 'roles.index', 'roles.edit'], 'users.manage'),
             ('api_pages.settings', 'API', [], 'settings.manage'), ('sso.settings_page', 'Microsoft sign-in', [], 'settings.manage'), ('activity.index', 'Activity log', [], 'activity_log.read')]),
   ('System', [('system.status', 'System status', [], 'system.manage'), ('backups.index', 'Backups', [], 'system.manage'), ('retention.settings', 'Data retention', [], 'settings.manage'),
-              ('trouble.index', "Something's wrong", ['trouble.account'], 'admin'), ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
+              ('trouble.index', "Something's wrong", ['trouble.account', 'own_app.index', 'own_app.sign'], 'admin'), ('updates.index', 'Updates', [], 'system.update'), ('support.index', 'Support', [], 'system.manage')]),
 ] %}
 {% set SETTINGS = [] %}
 {% set SETTINGS_AREAS = [] %}

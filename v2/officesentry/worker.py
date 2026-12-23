@@ -48,6 +48,7 @@ from . import (
     tasks,
     tenant_keys,
     throttle,
+    token_ids,
 )
 from .auditlog import addon
 from .auditlog.feed import FeedClient, FeedError
@@ -225,6 +226,10 @@ def _collect(conn, run, graph_factory, exchange_factory, client_id: str | None, 
             ratelimit.save(conn, run["id"], telemetry)
         except Exception:  # counting must never fail a collection
             log.exception("Storing request telemetry for run %s failed", run["id"])
+        try:
+            token_ids.keep(conn)  # the IDs of the tokens it got, so tomorrow its sign-ins are known to be ours
+        except Exception:  # kept in memory for the next one
+            log.warning("Storing the IDs of new tokens failed", exc_info=True)
 
 
 def _run_collector(
@@ -618,6 +623,7 @@ def prune(conn, cfg: Config) -> int:
     throttle.prune(conn)
     tasks.prune(conn)
     app_setup.prune(conn)
+    token_ids.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current

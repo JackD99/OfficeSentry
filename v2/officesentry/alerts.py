@@ -85,6 +85,7 @@ PORTAL_ALERTS = {
     "retention": "Data is set to be kept for less time",
     "refused": "Someone is refused many pages in an hour",
     "downloads": "Someone downloads far more than they usually do",
+    "our_app": "Someone else can sign in as Office Sentry's own Microsoft app, or did",
 }
 # Alerts about changes and audit records (not findings, failures or reports) that also go to the team contacts by
 # email when the admin ticks it, for a team without a webhook.
