@@ -7,43 +7,57 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.7
+## Now: 2.8
 
-2.7.0 is the current release. It added a read-only API for staff, a client portal where you
-choose what each client sees and they can reply to recommendations, and reports on Conditional
-Access changes and session controls, Message centre revisions, mailbox auditing and PIM role
-activations.
+2.8 is the current release. It finishes the work that was already started:
 
-## Next: 2.8
-
-2.8 finishes the work already started. Nothing else is being added to it.
-
-- **Numbers that agree.** The same client shows the same totals on every page, PDF, spreadsheet
-  and chart. The findings spreadsheet follows what you left out at month-end, an emergency account
-  isn't recognised by its name alone, and every page agrees on when data is out of date.
+- **Numbers that agree.** A client's open findings are counted the same way on every page, PDF,
+  spreadsheet and chart, and every page agrees on when data is out of date.
 - **Clearer pages.** Report pages, the client comparison, the report catalogue, evidence and
-  settings get a design pass. The custom report designer's drag and drop becomes predictable, and
-  it works on a phone.
-- **New identity and device reports.** Risk detections, access reviews, PIM for groups
-  assignments, Intune admins, phishing simulations and training, Autopilot and enrolment, and
-  Windows 365 Cloud PCs. These need new read-only permissions, which each client approves once.
-- **More from data already collected.** More on unused apps, quarantined mail, number and
-  currency formats, and scheduled report cards in Teams.
-- **MCP tools for staff**, with the same read-only access as the API.
-- **Peer comparison**, so a client can see how it compares with your others without naming them,
-  and **time-limited links for auditors**.
-- **A safer server.** Only the background worker can use the keys to your clients' tenants, and
-  the Update button can install changes to the server files too.
+  settings had a design pass. The custom report designer's drag and drop is predictable, and it
+  works on a phone.
+- **New identity and device reports.** Risk detections, access reviews, Intune admins, phishing
+  simulations and training, Autopilot and enrolment, and Windows 365 Cloud PCs. They need new
+  read-only permissions, which each client approves once.
+- **A warning for people who lose text and voice codes.** When Microsoft stops sending its own
+  sign-in codes, you'll already know who has no other second factor.
+- **More from data already collected.** Quarantined mail and threats, more on unused apps, a choice
+  of number and currency formats, and key figures in the report posts to Teams.
+- **AI assistants, if you want them.** Staff can ask an assistant about the clients they look
+  after. It's read-only and off until you turn it on, and you choose which clients assistants may
+  read.
+- **Peer comparison**, which shows how a client compares with your others without naming them, and
+  **time-limited links for auditors**.
+- **Safer keys and easier updates.** Only the background worker can use the keys to your clients'
+  tenants, and from this release on the Update button can install changes to the server files too.
 
-## Then: deeper reports, from 2.9
+## Next: 2.9
 
-The next few releases add the report depth that's still missing, above all from the higher-end parts of Microsoft
-365 such as Purview and Microsoft Defender. The aim isn't the longest list. It's reports you'll
-use, and that you can put in front of a client.
+2.9 brings the first of the deeper reports, using permissions your clients have already approved,
+and makes Office Sentry easier to run and protect.
+
+- **Backups in the app.** See that backups work, make one and restore one from a page, without a
+  command line. Copies can also go to cloud storage you choose, encrypted before they leave your
+  server and locked so they can't be deleted early.
+- **Help if someone breaks in.** Alerts about security events in Office Sentry itself, and one page
+  to act from: lock everything down, shut out one account, or cut off one client. These controls
+  act on Office Sentry only, and never change anything in a client's tenant.
+- **Settings that can differ per client.** How long data is kept, alerts, support contact and more
+  keep one default for everyone, with an exception for the client that needs one.
+- **Faster pages for large MSPs**, starting with What changed.
+- **A fuller demo**, with a few dozen varied made-up clients and about a year of history.
+
+## Then: 2.10 and deeper reports
+
+The releases after that add the report depth that's still missing, above all from the higher-end
+parts of Microsoft 365 such as Purview and Microsoft Defender. The aim isn't the longest list. It's
+reports you'll use, and that you can put in front of a client.
 
 New read-only permissions come in as few batches as possible, so your clients aren't asked often,
-and 3.0 won't ask for any. A list of the reports you opened last will sit beside your
-favourites.
+and 3.0 won't ask for any. A list of the reports you opened last will sit beside your favourites.
+
+2.10 also finishes the backups, with more places to keep the copies and a guided restore onto a new
+server.
 
 If there's a report you miss, now is the time to
 [ask for it](https://github.com/JackD99/OfficeSentry/issues/new/choose).
@@ -52,9 +66,11 @@ If there's a report you miss, now is the time to
 
 No new features. It makes Office Sentry dependable enough to stay on.
 
-- **Tested at size.** Up to 250 made-up clients with more than 50,000 accounts and a year of
-  history, very large tenants, failed collections and several people using it at once. The
-  results, and the server each size needs, will be in the
+- **Tested at size, again.** The first load test is done: 250 made-up clients with 84,000 accounts
+  and a year of history, with some collections failing and a dozen people using it at once. Nothing
+  crashed, and most pages opened in about two seconds. The slowest ones, mostly for very large
+  clients, are being made faster in 2.9. This release repeats the test with every report added
+  since. The results, and the server each size needs, will be in the
   [install guide](v2/DEPLOY.md#how-fast).
 - **Reporting fixes.** Partly collected data says so on every review, PDF and spreadsheet, and
   comparing evidence with an earlier day uses that day's accepted risks and licences.
@@ -82,6 +98,7 @@ Some of these may make it in before 3.0. What other MSPs ask for decides which:
 - tickets in ConnectWise and HaloPSA, and pushes to Hudu and IT Glue;
 - audit log alerts through the day instead of once a night;
 - API access for client accounts;
+- backup copies to a NAS or over SFTP;
 - encrypting collected data inside Office Sentry, on top of your server's disk encryption.
 
 If you run Office Sentry for real clients, tell me what's missing in
