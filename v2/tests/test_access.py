@@ -267,3 +267,10 @@ def test_server_errors_show_the_portals_page(cfg, db):
     assert resp.status_code == 500
     assert "Something went wrong" in page and "error-page" in page
     assert "deliberate" not in page and "Traceback" not in page
+
+
+def test_a_report_this_version_doesnt_know_needs_managing_settings():
+    from officesentry.web.access import report_capability
+
+    assert report_capability("mfa") == "reports.identity"
+    assert report_capability("made-by-a-newer-version") == "settings.manage"

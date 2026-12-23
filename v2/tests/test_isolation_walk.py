@@ -46,6 +46,7 @@ import pytest
 import responses
 
 from officesentry import (
+    defender_app,
     delivery,
     issued,
     month_end,
@@ -59,6 +60,7 @@ from officesentry import (
     store,
     tenant_groups,
 )
+from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
 from officesentry.projects import CATALOG
 from officesentry.reports import data_reports, designs, evidence_answers, export, views
@@ -189,6 +191,7 @@ FORMS = {
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
     "onboarding.mark_sent": lambda ids: {"sent": "1"},
+    "defender_app.mark_sent": lambda ids: {"sent": "1"},
     "audit_addon.mark_sent": lambda ids: {"sent": "1"},
     "audit_addon.switch_off": lambda ids: {"delete": "1"},
     "projects.set_status": lambda ids: {"status": next(iter(projects.STATUSES)), "note": "Agreed by phone"},
@@ -224,6 +227,7 @@ BUTTONS = {
     "client_portal.preview",
     "audit_addon.check",
     "audit_addon.switch_on",
+    "defender_app.check",
     "email.delete_alert",
     "email.delete_contact",
     "email.delete_schedule",
@@ -338,6 +342,9 @@ def world(app, db, vault, connection_id):
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
     auditdata.collect(db, alpha, auditdata.sample(now), now)
     auditdata.collect(db, bravo, _marked(auditdata.sample(now), B_MARK), now)
+    # The Defender app too, so each client's page for it is there to walk.
+    cert = generate_certificate("defender")
+    store.create_connection(db, vault, defender_app.NAME, cert, client_id="defender", kind=store.DEFENDER)
     share_links.switch(db, True, "test")
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open

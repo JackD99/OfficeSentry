@@ -114,10 +114,11 @@ def need_also(*capabilities: str, tenant_id: int | None = None) -> None:
 
 
 def report_capability(key: str) -> str:
-    """The capability a detail report needs: its own when it declares one, else its menu group's."""
+    """The capability a detail report needs: its own when it declares one, else its menu group's. One this version
+    doesn't know (made by a newer one, say) could hold anything, so it takes managing settings."""
     declared = DECLARED.get(key)
     if declared is None:
-        return permissions.area_capability(None)
+        return "settings.manage"
     return declared.capability or permissions.area_capability(declared.group)
 
 
