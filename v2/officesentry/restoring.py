@@ -42,6 +42,7 @@ from . import (
     carry_over,
     cloud_backups,
     gate,
+    own_schema,
     plainfile,
     reset_access,
     s3,
@@ -216,6 +217,11 @@ def _ready(cfg, vault, plain: Path, asked: carry_over.Asked, made_at: str, ident
     what there is to say about it. Raises ``Problem`` when it couldn't be used."""
     with closing(connect(plain)) as copy, closing(connect(cfg.db_path)) as live:
         copy.execute("PRAGMA secure_delete = ON")
+        try:
+            with transaction(copy):
+                own_schema.keep_only_ours(copy)
+        except own_schema.Altered as exc:
+            raise Problem(f"{exc} Choose another copy, from before that.") from exc
         migrate(copy)
         copy.row_factory = sqlite3.Row
         with carry_over.beside(copy, cfg.db_path):

@@ -113,18 +113,27 @@ def cmd_lockdown(args, cfg):
         gate.close(cfg.data_dir, gate.LOCKDOWN, "the server", only=None, collect=not args.stop_collecting)
     lifted = args.off and gate.lift(cfg.data_dir, gate.LOCKDOWN)
     if args.on or lifted:
+        from . import own_schema
+        from .db import DatabaseTooNew
         from .reset_access import end_sessions
 
-        with closing(connect(cfg.db_path)) as conn:
-            migrate(conn)
+        try:
+            with closing(connect(cfg.db_path)) as conn:
+                migrate(conn)
+                if args.on:
+                    if found := own_schema.clear_out(conn):
+                        print(found)
+                    end_sessions(conn, "cli")
+                audit(
+                    conn,
+                    "cli",
+                    "locked_down" if args.on else "lockdown_lifted",
+                    detail="only Administrators can sign in" if args.on else "",
+                )
+        except (sqlite3.DatabaseError, DatabaseTooNew) as exc:
+            print(f"The database can't be used ({exc}), so this isn't in the activity log.")
             if args.on:
-                end_sessions(conn, "cli")
-            audit(
-                conn,
-                "cli",
-                "locked_down" if args.on else "lockdown_lifted",
-                detail="only Administrators can sign in" if args.on else "",
-            )
+                print(f"If nobody updated or changed it, somebody may have got into the server. {own_schema.WHAT_NOW}")
     found = gate.closed(cfg.data_dir)
     if gate.LOCKDOWN in found:
         lock = found[gate.LOCKDOWN]

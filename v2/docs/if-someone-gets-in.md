@@ -129,6 +129,12 @@ If you tick *Let only me sign in* and that account is later disabled or loses
 its Administrator role, every Administrator can sign in again, so a lockdown
 never locks out everyone.
 
+A lockdown is for an account, a client or data on its way out. Someone who got
+into the server itself can get round it, so then close the server's firewall and
+follow [the steps below](#the-server-may-be-compromised). Locking down also takes
+out anything in the database that Office Sentry didn't put there, and says so:
+that's a sign of someone on the server too.
+
 ### Locked out
 
 Someone with a shell on the server can always lift it, without signing in. In
@@ -174,8 +180,13 @@ with your recovery sheet.
    up two-step sign-in. Finish it there and then. If you close it, make a new
    Administrator on the server with
    `docker compose exec web python -m officesentry create-admin NAME`. Then set
-   a password for each person who has one. People who sign in with Microsoft
-   carry on as before.
+   a password for each person who has one. Microsoft sign-in is turned off:
+   under *Settings → Microsoft sign-in*, check that the tenant and the app are
+   yours, then turn it on again. Look through *Settings → Users* for an
+   account nobody knows, and through email contacts, scheduled emails, alerts
+   and cloud storage for an address that isn't yours. If it says that nothing
+   was reset, the backup you restored was made after the database had been
+   changed: close the firewall again and go back to step 4 with an earlier one.
 7. **Reactivate the apps**, at least 90 minutes after step 1. Test one client,
    then the rest.
 8. **Replace what the old server knew**: the mail and webhook details, and the

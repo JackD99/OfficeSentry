@@ -65,8 +65,8 @@
     <li><strong>Close the server's firewall</strong> and take a snapshot of it. Don't delete it yet.</li>
     <li><strong>Build a new server</strong> and restore a backup from <em>before</em> the break-in.</li>
     <li><strong>Make new keys and certificates there</strong>, delete the old certificates in Entra, then reactivate the apps.</li>
-    <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again.
-      <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. {{ 'You choose a new one straight away, on the next page, then set one' if has_password else 'You sign in with Microsoft again, then set one' }} for each person who has one, other Administrators included." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
+    <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again. Microsoft sign-in is turned off until you've checked its settings.
+      <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. You choose a new one straight away, on the next page, then set one for each person, other Administrators included. Microsoft sign-in is turned off." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
     <li><strong>Tell your clients, insurer and legal adviser.</strong> Data protection deadlines are short, often 72 hours.</li>
   </ol>
 </section>
