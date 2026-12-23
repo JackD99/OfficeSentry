@@ -878,7 +878,7 @@ report, or nobody to send it to, with a fix for each.
 The **queue** (`/reporting/<yyyy-mm>`) lists every client on a plan for the
 month as Draft, In review, Approved or Sent, with filters for your own, those
 needing review and those ready to approve. It flags new critical findings
-since the last report, data older than 24 hours, a data source not collected,
+since the last report, data more than 36 hours old, a data source not collected,
 checks that couldn't run and nobody to email. A client's **review** screen has the month's verdict and commentary,
 *What we recommend next* (kept from month to month), notes on failing checks
 (for the client or for staff only), who is reviewing it, what's in the report

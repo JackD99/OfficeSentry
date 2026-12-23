@@ -27,11 +27,13 @@ from ..reports import (
     workbook,
 )
 from ..reports.monthly_review import build as build_review
+from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
 from . import as_of
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
+from .reporting import report_extras
 from .reports import exists, hidden_reports, report_capability
 from .saved_views import MAX_VIEWS, saved_note
 from .saved_views import store as store_view
@@ -722,9 +724,11 @@ def data_report_csv(tenant_id: int, key: str):
 @bp.get("/tenants/<int:tenant_id>/report.csv")
 @needs("reports.security", "export")
 def review_csv(tenant_id: int):
-    """The monthly review's findings, one row per affected account or object."""
+    """The monthly review's findings, one row per affected account or object, less what the month-end reviewer
+    left out, as its page, PDF and workbook are."""
     t = tenant_or_404(tenant_id)
-    report = build_review(g.db, t)
+    hidden = report_extras(t, page=False)["month_end"]["hidden"]
+    report = leave_out(build_review(g.db, t), hidden)
     table = tables.Table(
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],

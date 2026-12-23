@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from . import client_portal, findings, store, tenant_health, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
+from .reports.monthly_review import STALE_AFTER
 from .rules import RULES
 from .text import plural, subject_label, verb
 
@@ -49,7 +50,6 @@ LOOKBACK = timedelta(days=7)  # critical and high findings this recent stay on T
 DUE_WITHIN = 7  # days: Coming up items that make Today
 RENEWAL_WITHIN = 30  # days: renewals on Clients
 RENEWAL_TYPES = (upcoming.SUBSCRIPTION, upcoming.TRIAL)
-STALE_AFTER = timedelta(hours=36)  # matches monthly_review.STALE_AFTER and the tenants list
 NAMED = 3  # accounts or items named on a line before "and N more"
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
 _RULE_TITLES = {r.key: r.title for r in RULES}
