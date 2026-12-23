@@ -11,7 +11,7 @@ Auditor links are off until an administrator turns them on: open **Settings → 
 1. Open the client's **Reports → Questionnaires and evidence** and the scheme you want, such as Cyber Essentials.
 2. Read the pack through first: the person you share it with sees every verdict, gap and answer in it, with the names of accounts and policies behind them and of whoever on your team set an answer.
 3. Choose **Share with an auditor**, say who it's for and pick 7, 14 or 30 days.
-4. Copy the link and send it to them. It's shown once and isn't kept, so if it gets lost, revoke it and make another.
+4. Copy the link and send it to them. It's shown once and isn't kept, so if it gets lost, revoke it and make another. Refreshing the page doesn't make a second link.
 
 You need to be staff who can open the client's security findings and download reports. Client accounts can't make links.
 
