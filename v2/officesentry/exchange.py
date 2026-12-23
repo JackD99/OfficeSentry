@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from typing import ClassVar
 
 import requests
 
@@ -91,8 +92,10 @@ ACCESS_HELP = (
 
 
 class ExchangeError(Exception):
+    service = "Exchange"
+
     def __init__(self, status: int, code: str, message: str):
-        super().__init__(f"Exchange {status} {code}: {message}")
+        super().__init__(f"{self.service} {status} {code}: {message}")
         self.status = status
         self.code = code
         self.message = message
@@ -102,7 +105,7 @@ class ExchangeAccessDenied(ExchangeError):
     """No Exchange.ManageAsApp consent, or no Exchange role for the app in this tenant."""
 
 
-def _parse_error(resp: requests.Response) -> ExchangeError:
+def _parse_error(resp: requests.Response, client: type[ExchangeClient]) -> ExchangeError:
     code, message = "unknown", resp.text[:300] or resp.reason or ""
     try:
         err = resp.json().get("error", {})
@@ -112,11 +115,21 @@ def _parse_error(resp: requests.Response) -> ExchangeError:
     except (ValueError, AttributeError):
         pass
     if resp.status_code in (401, 403):
-        return ExchangeAccessDenied(resp.status_code, code, f"{message} {ACCESS_HELP}".strip())
-    return ExchangeError(resp.status_code, code, message)
+        return client.denied(resp.status_code, code, f"{message} {client.access_help}".strip())
+    return client.error(resp.status_code, code, message)
 
 
 class ExchangeClient:
+    """Exchange Online's commands. ``purview.PurviewClient`` is the same for Purview's, with a list of commands, a host
+    and errors of its own: what one may run or reach says nothing about the other."""
+
+    service = "Exchange"
+    cmdlets: ClassVar[frozenset[str]] = READ_ONLY_CMDLETS
+    error: ClassVar[type[ExchangeError]] = ExchangeError
+    denied: ClassVar[type[ExchangeError]] = ExchangeAccessDenied
+    access_help = ACCESS_HELP
+    follow_redirects = True  # requests takes the token off when the host changes
+
     def __init__(
         self,
         tenant_id: str,
@@ -177,10 +190,26 @@ class ExchangeClient:
     def url(self) -> str:
         return f"{self.root}/adminapi/beta/{self.tenant_id}/InvokeCommand"
 
+    def accepts(self, url: str) -> bool:
+        """Whether this client's token may be sent to ``url`` (a next page's address comes from an answer)."""
+        return url.startswith(f"{self.root}/adminapi/")
+
+    def endpoint(self, cmdlet: str) -> endpoints.Endpoint | None:
+        return endpoints.exchange(cmdlet)
+
+    def anchor(self) -> str:
+        """Which tenant the command is for, for Microsoft to route it by."""
+        return f"APP:SystemMailbox{{bb558c35-97f1-4cb9-8ff7-d53741dc928c}}@{self.tenant_id}"
+
+    def _send(self, url: str, body: dict, headers: dict) -> requests.Response:
+        return self._session.post(
+            url, json=body, headers=headers, timeout=self._timeout, allow_redirects=self.follow_redirects
+        )
+
     def _post(self, url: str, body: dict) -> dict:
         cmdlet = body["CmdletInput"]["CmdletName"]
-        endpoint = endpoints.exchange(cmdlet)
-        key = f"Exchange {cmdlet}"
+        endpoint = self.endpoint(cmdlet)
+        key = f"{self.service} {cmdlet}"
         taken = claims(endpoint, self.app, self.tenant_id, graph=False) if self.limiter else []
         attempt = 0
         while True:
@@ -190,17 +219,17 @@ class ExchangeClient:
                 "Authorization": f"Bearer {self._token()}",
                 "Accept": "application/json",
                 "Content-Type": "application/json",
-                "X-AnchorMailbox": f"APP:SystemMailbox{{bb558c35-97f1-4cb9-8ff7-d53741dc928c}}@{self.tenant_id}",
+                "X-AnchorMailbox": self.anchor(),
                 "Prefer": "odata.maxpagesize=1000",
             }
             try:
-                resp = self._session.post(url, json=body, headers=headers, timeout=self._timeout)
+                resp = self._send(url, body, headers)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 retry = attempt < self._max_retries
                 delay = float(min(2**attempt, 60)) if retry else 0.0
                 self.telemetry.request(key, endpoint, status=0, limiter_wait=waited, retry_wait=delay)
                 if not retry:
-                    raise ExchangeError(0, "network_error", str(exc)) from exc
+                    raise self.error(0, "network_error", str(exc)) from exc
                 self._sleep(delay)
                 attempt += 1
                 continue
@@ -213,30 +242,30 @@ class ExchangeClient:
                 key, endpoint, status=resp.status_code, limiter_wait=waited, retry_wait=delay, headers=resp.headers
             )
             if retry:
-                log.info("Exchange %s; retrying in %ss", resp.status_code, delay)
+                log.info("%s %s; retrying in %ss", self.service, resp.status_code, delay)
                 if resp.status_code == 429 and self.limiter:
                     self.limiter.pause(to_pause(taken), delay)
                 self._sleep(delay)
                 attempt += 1
                 continue
             if not resp.ok:
-                raise _parse_error(resp)
+                raise _parse_error(resp, type(self))
             return resp.json() if resp.content else {}
 
     def invoke(self, cmdlet: str, parameters: dict | None = None, *, max_pages: int | None = None) -> list[dict]:
         """Run a read-only cmdlet and return every result, following paging. An answer longer than
         ``max_pages`` (``MAX_PAGES``) pages is cut there and noted in ``truncated`` (the run becomes partial
         and says so), rather than failing the whole collection over one huge list."""
-        if cmdlet not in READ_ONLY_CMDLETS:
-            raise ValueError(f"{cmdlet} is not an allowed read-only Exchange cmdlet")
+        if cmdlet not in self.cmdlets:
+            raise ValueError(f"{cmdlet} is not an allowed read-only {self.service} cmdlet")
         max_pages = MAX_PAGES if max_pages is None else max_pages
         body = {"CmdletInput": {"CmdletName": cmdlet, "Parameters": parameters or {}}}
         url: str | None = self.url
         items: list[dict] = []
         pages = 0
         while url:
-            if not url.startswith(f"{self.root}/adminapi/"):
-                raise ValueError(f"refusing to send an Exchange token to {url.split('/')[2]}")
+            if not self.accepts(url):
+                raise ValueError(f"refusing to send a token for {self.service} to {url.split('/')[2]}")
             if pages >= max_pages:
                 log.warning("Stopped paging %s after %s pages", cmdlet, max_pages)
                 self.truncated[cmdlet] = max_pages

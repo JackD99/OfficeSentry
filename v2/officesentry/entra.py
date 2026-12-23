@@ -3,7 +3,12 @@
 The app is multi-tenant and read-only. Each client tenant is added by an admin
 of that tenant opening the admin-consent link; no per-tenant app is created.
 The audit log add-on (``auditlog/``) is a second app made the same way, with
-only ActivityFeed.Read (``AUDIT_PERMISSIONS``).
+only ActivityFeed.Read (``AUDIT_PERMISSIONS``). So is the Defender app
+(``defender_app.py``), with four read permissions on Defender for Endpoint
+(``DEFENDER_PERMISSIONS``): Microsoft's consent page always asks for everything
+an app lists, for every API, and refuses the lot in a tenant that has never had
+one of them. In the shared app they would stop a client without Defender for
+Endpoint approving anything at all.
 
 Each national cloud (GCC High, DoD, China; see ``clouds.py``) is a separate
 Entra ID: an app registered in one can't sign in to another, so a tenant in one
@@ -35,6 +40,7 @@ from .certs import key_credential
 GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
 EXCHANGE_APP_ID = "00000002-0000-0ff1-ce00-000000000000"  # Office 365 Exchange Online
 SHAREPOINT_APP_ID = "00000003-0000-0ff1-ce00-000000000000"  # Office 365 SharePoint Online
+PURVIEW_APP_ID = "00000007-0000-0ff1-ce00-000000000000"  # Microsoft Exchange Online Protection
 DEFENDER_APP_ID = "fc780465-2017-40d4-a0c5-307022471b92"  # WindowsDefenderATP (Defender for Endpoint)
 GRAPH_CLI_CLIENT_ID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"
 
@@ -85,6 +91,11 @@ GRAPH_PERMISSIONS: dict[str, str] = {
     "AttackSimulation.Read.All": "Phishing simulations and training (Attack simulation training)",
     "DeviceManagementServiceConfig.Read.All": "Windows Autopilot devices and Intune enrolment settings",
     "CloudPC.Read.All": "Windows 365 Cloud PCs",
+    # Added in 2.10 (permission_batch.BATCHES)
+    "TeamsTelephoneNumber.Read.All": "Teams phone numbers and who has each one",
+    # Microsoft's page for the call logs names only CallRecords.Read.All, which reads every call and meeting record.
+    # Never ask for that one: this is the narrow permission for the same logs.
+    "CallRecord-PstnCalls.Read.All": "Teams call logs: calls to and from outside phone numbers, for monthly totals",
 }
 
 # Exchange Online admin API (read-only cmdlets only; see exchange.py). Each
@@ -100,6 +111,18 @@ SHAREPOINT_PERMISSIONS: dict[str, str] = {
 }
 
 
+# Microsoft Purview's commands (Security & Compliance PowerShell's), on "Microsoft Exchange Online Protection".
+# Microsoft offers nothing narrower: what keeps it read-only is the app's Global Reader role and
+# ``purview.READ_ONLY_CMDLETS``.
+PURVIEW_PERMISSIONS: dict[str, str] = {
+    "Exchange.ManageAsApp": "Data loss, sensitivity label, retention and alert rules in Microsoft Purview "
+    "(read-only commands)",
+}
+# Its ID, from Microsoft's documentation ("App-only authentication in Exchange Online PowerShell and Security &
+# Compliance PowerShell"): the same in every tenant and cloud, for an MSP whose own tenant doesn't have the service.
+PURVIEW_ROLE_ID = "455e5cd2-84e8-4751-8344-5672145dfa17"
+
+
 @dataclass(frozen=True)
 class Resource:
     app_id: str
@@ -112,6 +135,7 @@ RESOURCES = (
     Resource(GRAPH_APP_ID, "Microsoft Graph", "", GRAPH_PERMISSIONS),
     Resource(EXCHANGE_APP_ID, "Office 365 Exchange Online", "", EXCHANGE_PERMISSIONS),
     Resource(SHAREPOINT_APP_ID, "Office 365 SharePoint Online", "SharePoint ", SHAREPOINT_PERMISSIONS),
+    Resource(PURVIEW_APP_ID, "Microsoft Exchange Online Protection", "Purview ", PURVIEW_PERMISSIONS),
 )
 
 # The audit log add-on (auditlog/) is a separate app with exactly one permission, approved per client. It isn't
@@ -123,11 +147,22 @@ AUDIT_PERMISSIONS: dict[str, str] = {
 }
 AUDIT_RESOURCE = Resource(MANAGEMENT_APP_ID, "Office 365 Management APIs", "", AUDIT_PERMISSIONS)
 
+# The Defender app (defender_app.py) is separate too, so not in RESOURCES either: only clients with Defender for
+# Endpoint are asked to approve it.
+DEFENDER_PERMISSIONS: dict[str, str] = {
+    "Machine.Read.All": "Devices in Defender for Endpoint",
+    "Software.Read.All": "The software on each device, and when support for it ends",
+    "Vulnerability.Read.All": "Known weaknesses in that software",
+    "SecurityRecommendation.Read.All": "What Defender recommends updating",
+}
+DEFENDER_RESOURCE = Resource(DEFENDER_APP_ID, "WindowsDefenderATP", "Defender ", DEFENDER_PERMISSIONS)
+
 
 def label(app_id: str, name: str) -> str:
     """How Office Sentry names a permission: Graph's and Exchange's by their own name, SharePoint's as
-    "SharePoint Sites.Read.All" so it isn't mistaken for Graph's permission of the same name."""
-    resource = next((r for r in RESOURCES if r.app_id == (app_id or "").lower()), None)
+    "SharePoint Sites.Read.All" so it isn't mistaken for Graph's permission of the same name, and Purview's and
+    Defender for Endpoint's the same way ("Purview Exchange.ManageAsApp", "Defender Machine.Read.All")."""
+    resource = next((r for r in (*RESOURCES, DEFENDER_RESOURCE) if r.app_id == (app_id or "").lower()), None)
     return f"{resource.short}{name}" if resource else name
 
 
@@ -176,7 +211,7 @@ def _resource(sp: dict, app_id: str, wanted: dict[str, str]) -> dict:
 
 
 def required_resource_access(
-    graph_sp: dict, exchange_sp: dict | None = None, sharepoint_sp: dict | None = None
+    graph_sp: dict, exchange_sp: dict | None = None, sharepoint_sp: dict | None = None, purview_sp: dict | None = None
 ) -> list[dict]:
     """Build ``requiredResourceAccess`` from the resource service principals' app roles."""
     access = [_resource(graph_sp, GRAPH_APP_ID, GRAPH_PERMISSIONS)]
@@ -184,6 +219,8 @@ def required_resource_access(
         access.append(_resource(exchange_sp, EXCHANGE_APP_ID, EXCHANGE_PERMISSIONS))
     if sharepoint_sp is not None:
         access.append(_resource(sharepoint_sp, SHAREPOINT_APP_ID, SHAREPOINT_PERMISSIONS))
+    if purview_sp is not None:
+        access.append(_resource(purview_sp, PURVIEW_APP_ID, PURVIEW_PERMISSIONS))
     return access
 
 
@@ -248,10 +285,11 @@ def create_app_registration(
     display_name: str = "Office Sentry (read-only)",
     session: requests.Session | None = None,
     cloud: str | None = None,
-    audit: bool = False,
+    kind: str = "main",
 ) -> dict:
-    """Create the multi-tenant app in the MSP's own tenant (in ``cloud``). Returns the application. With
-    ``audit``, the audit log add-on's app instead, asking only for ActivityFeed.Read."""
+    """Create the multi-tenant app in the MSP's own tenant (in ``cloud``). Returns the application. ``kind``
+    (``app_connections.kind``) "audit" makes the audit log add-on's app instead, asking only for ActivityFeed.Read,
+    and "defender" the Defender app, asking only for ``DEFENDER_PERMISSIONS``."""
     http = session or requests.Session()
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     base = f"{clouds.get(cloud).graph}/v1.0"
@@ -259,7 +297,7 @@ def create_app_registration(
         "displayName": display_name,
         "signInAudience": "AzureADMultipleOrgs",
         "web": {"redirectUris": [redirect_uri]},
-        "requiredResourceAccess": _audit_access(http, headers, base) if audit else _wanted_access(http, headers, base),
+        "requiredResourceAccess": ACCESS_FOR[kind](http, headers, base),
         "keyCredentials": [key_credential(cert_pem)],
     }
     resp = http.post(f"{base}/applications", headers=headers, json=body, timeout=60)
@@ -288,12 +326,31 @@ def _wanted_access(http: requests.Session, headers: dict, base: str) -> list[dic
         _resource_sp(http, headers, base, GRAPH_APP_ID),
         _resource_sp(http, headers, base, EXCHANGE_APP_ID),
         _resource_sp(http, headers, base, SHAREPOINT_APP_ID),
+        _purview_sp(http, headers, base),
     )
+
+
+def _purview_sp(http: requests.Session, headers: dict, base: str) -> dict:
+    """Purview's app roles in the signed-in tenant, or its one documented role when the MSP's own tenant doesn't have
+    the service (no Exchange, say): that says nothing about its clients, and mustn't stop the app being made."""
+    try:
+        return _resource_sp(http, headers, base, PURVIEW_APP_ID)
+    except ValueError:
+        role = {"id": PURVIEW_ROLE_ID, "value": "Exchange.ManageAsApp", "allowedMemberTypes": ["Application"]}
+        return {"appRoles": [role]}
 
 
 def _audit_access(http: requests.Session, headers: dict, base: str) -> list[dict]:
     """The add-on's one permission, ActivityFeed.Read on the Office 365 Management APIs."""
     return [_resource(_resource_sp(http, headers, base, MANAGEMENT_APP_ID), MANAGEMENT_APP_ID, AUDIT_PERMISSIONS)]
+
+
+def _defender_access(http: requests.Session, headers: dict, base: str) -> list[dict]:
+    """The Defender app's permissions, all on Defender for Endpoint's own API."""
+    return [_resource(_resource_sp(http, headers, base, DEFENDER_APP_ID), DEFENDER_APP_ID, DEFENDER_PERMISSIONS)]
+
+
+ACCESS_FOR = {"main": _wanted_access, "audit": _audit_access, "defender": _defender_access}
 
 
 @dataclass(frozen=True)

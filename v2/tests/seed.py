@@ -12,6 +12,7 @@ from officesentry import store
 from officesentry.collectors import core
 from officesentry.exchange import EXCHANGE_ROOT, ExchangeClient
 from officesentry.graph import GRAPH_ROOT, GraphClient
+from officesentry.purview import PURVIEW_ROOT
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
 from tests import agentdata as agd
@@ -95,7 +96,7 @@ def exchange_callback(data):
 def mock_exchange(rsps, data=None):
     rsps.add_callback(
         responses.POST,
-        re.compile(re.escape(EXCHANGE_ROOT) + r"/adminapi/beta/[^/]+/InvokeCommand"),
+        re.compile(rf"({re.escape(EXCHANGE_ROOT)}|{re.escape(PURVIEW_ROOT)})" + r"/adminapi/beta/[^/]+/InvokeCommand"),
         callback=exchange_callback(gd.EXCHANGE if data is None else data),
         content_type="application/json",
     )

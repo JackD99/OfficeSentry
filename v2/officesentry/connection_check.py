@@ -72,6 +72,13 @@ KNOWN = {
         "Ask the client's admin to exclude Office Sentry's app from the blocking policy (Conditional Access "
         "for workload identities), or allow the server's location.",
     ),
+    "650052": (
+        "This tenant has never had one of the Microsoft services the app asks to read, so Microsoft refused the "
+        "whole approval.",
+        "The code Microsoft shows after this one names the service. If it's WindowsDefenderATP, the client doesn't "
+        "have Defender for Endpoint: only send the Defender approval link to clients that do. If it's Exchange or "
+        "SharePoint, a licence that includes it adds the service, and the client can approve after that.",
+    ),
     "7000112": (
         "The app is disabled in this tenant.",
         "In the tenant's Enterprise applications, open the app's Properties and set "

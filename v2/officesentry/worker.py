@@ -82,7 +82,7 @@ PASSING_STATUSES = {0, 429, 500, 502, 503, 504}
 def passing(exc: BaseException) -> bool:
     """Whether a run that failed with ``exc`` may work if tried again later, with nobody changing anything
     (``store.plan_retry``). A permission, a licence, a sign-in Microsoft refused or a bug needs someone first."""
-    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError):
+    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError | DefenderError):
         return exc.status in PASSING_STATUSES
     if isinstance(exc, sqlite3.OperationalError):  # the database stayed locked past the busy timeout
         return any(word in str(exc) for word in ("locked", "busy"))

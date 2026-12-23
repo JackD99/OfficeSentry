@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 from . import store
 from .db import audit, utcnow
-from .entra import PERMISSIONS, SHAREPOINT_APP_ID, canonical, label
+from .entra import PERMISSIONS, PURVIEW_APP_ID, SHAREPOINT_APP_ID, canonical, label
 
 
 @dataclass(frozen=True)
@@ -74,7 +74,25 @@ BATCHES: tuple[Batch, ...] = (
             "CloudPC.Read.All",
         ),
     ),
+    Batch(
+        "2.10",
+        "Data protection rules in Microsoft Purview, and Teams phone numbers and calls",
+        (
+            label(PURVIEW_APP_ID, "Exchange.ManageAsApp"),
+            "TeamsTelephoneNumber.Read.All",
+            "CallRecord-PstnCalls.Read.All",
+        ),
+    ),
 )
+# Permissions nobody has yet seen work in a real tenant -> the live test each one waits for. The batch isn't settled
+# until this is empty: ``tests/test_permission_batch.py`` fails a 2.10.0 release that still has one. A permission that
+# fails its test comes out of entra.py, its batch, ADDS and onboarding.CLIENT_WORDS; nothing treats the batch as all or
+# nothing.
+PROVISIONAL: dict[str, str] = {
+    label(PURVIEW_APP_ID, "Exchange.ManageAsApp"): "Purview's Get- commands answer the app with only Global Reader",
+    "TeamsTelephoneNumber.Read.All": "the list of phone numbers answers with it",
+    "CallRecord-PstnCalls.Read.All": "both call logs answer with it, without CallRecords.Read.All",
+}
 CURRENT = BATCHES[-1]
 BATCH_OF: dict[str, Batch] = {p: b for b in BATCHES for p in b.permissions}
 
@@ -125,6 +143,13 @@ ADDS: dict[str, str] = {
     "Autopilot but never set up, and whether personal devices may enrol in Intune.",
     "CloudPC.Read.All": "A Windows 365 report: who has a Cloud PC, its plan and when it was last used, so ones "
     "nobody uses show as licence waste.",
+    label(PURVIEW_APP_ID, "Exchange.ManageAsApp"): "A data protection report: which rules stop sensitive information "
+    "leaving, what's labelled, how long things are kept, and which rules are only being tested. A second report uses "
+    "it to say how ready you are for Copilot.",
+    "TeamsTelephoneNumber.Read.All": "A phone numbers report: your Teams phone numbers, who has each one, and the "
+    "ones nobody has.",
+    "CallRecord-PstnCalls.Read.All": "A phone calls report: what calls to and from outside phone numbers cost, by "
+    "month and by person. Office Sentry keeps totals only, never who was called.",
 }
 
 

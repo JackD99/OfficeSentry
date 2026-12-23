@@ -124,7 +124,7 @@ def register_app(
             display_name=name,
             session=session,
             cloud=cloud,
-            audit=kind == store.AUDIT,
+            kind=kind,
         )
     except requests.RequestException as exc:
         raise entra.SignInError(entra.create_problem(exc)) from exc

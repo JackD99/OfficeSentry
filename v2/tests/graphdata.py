@@ -484,7 +484,14 @@ def _role_id(permission: str) -> str:
 
 
 def _resource_roles():
-    from officesentry.entra import EXCHANGE_APP_ID, GRAPH_APP_ID, GRAPH_PERMISSIONS, SHAREPOINT_APP_ID
+    from officesentry.entra import (
+        EXCHANGE_APP_ID,
+        GRAPH_APP_ID,
+        GRAPH_PERMISSIONS,
+        PURVIEW_APP_ID,
+        PURVIEW_ROLE_ID,
+        SHAREPOINT_APP_ID,
+    )
 
     graph = [{"id": "r-mailread", "value": "Mail.Read"}] + [{"id": _role_id(p), "value": p} for p in GRAPH_PERMISSIONS]
     return {
@@ -504,6 +511,11 @@ def _resource_roles():
                 {"id": "r-spo-sites", "value": "Sites.Read.All"},
                 {"id": "r-spo-full", "value": "Sites.FullControl.All"},
             ],
+        },
+        "sp-purview": {
+            "id": "sp-purview",
+            "appId": PURVIEW_APP_ID,
+            "appRoles": [{"id": PURVIEW_ROLE_ID, "value": "Exchange.ManageAsApp"}],
         },
     }
 
@@ -543,6 +555,16 @@ def our_assignments(missing=()) -> list[dict]:
                 "resourceId": "sp-sharepoint",
                 "resourceDisplayName": "Office 365 SharePoint Online",
                 "appRoleId": "r-spo-sites",
+                "principalId": OUR_SP["id"],
+            }
+        )
+    if "Purview Exchange.ManageAsApp" not in missing:
+        rows.append(
+            {
+                "id": "our-purview",
+                "resourceId": "sp-purview",
+                "resourceDisplayName": "Microsoft Exchange Online Protection",
+                "appRoleId": RESOURCE_APP_ROLES["sp-purview"]["appRoles"][0]["id"],
                 "principalId": OUR_SP["id"],
             }
         )

@@ -24,10 +24,12 @@ from ..text import plural
 from .base import Collector, RunContext, register
 
 GLOBAL_READER = "f2ef992c-3afb-46b9-b7cf-a126ee74c451"  # built-in role template IDs are the same in every tenant
-# Roles that also let Exchange answer, but give the app far more than reporting needs.
+# Roles that also let Exchange or Purview answer, but let the app change things, which reporting never needs.
 TOO_POWERFUL = {
     "62e90394-69f5-4237-9190-012177145e10": "Global Administrator",
     "29232cdf-9323-42fd-ade2-1d097af3e4de": "Exchange Administrator",
+    "17315797-102d-40b4-93e0-432062caca18": "Compliance Administrator",
+    "194ae4cb-b126-40b2-bd5b-6091b380977d": "Security Administrator",
 }
 KNOWN_ROLES = {GLOBAL_READER: "Global Reader", **TOO_POWERFUL}
 
