@@ -141,6 +141,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     def least(value, over) -> object:
         return f"At least {value}" if any(m in cut for m in over) else value
 
+    charted = "Cost" if len(priced) == 1 else "Minutes"
     history = Section(
         MONTHS,
         ["Month", "Calls made", "Calls received", "Minutes", "Calls abroad", "Cost"],
@@ -148,7 +149,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         + ("" if priced or not months else " Your phone company bills these calls, so Microsoft has no cost for them."),
         empty="No calls yet.",
         compare=False,
-        chart=Chart("Month", ("Cost",) if len(priced) == 1 else ("Minutes",), ranked=False, top=13),
+        chart=Chart("Month", (charted,), title=f"{charted} by month", ranked=False, top=13),
     )
     for month in sorted(months, reverse=True):
         row = months[month]
@@ -176,7 +177,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         intro=f"Calls made since {since}. Microsoft doesn't say which country a Direct Routing call went to.",
         empty="No calls made in this time." if traced else "Microsoft doesn't say where Direct Routing calls went.",
         compare=False,
-        chart=Chart("Country", ("Minutes",)),
+        chart=Chart("Country", ("Minutes",), title="Minutes by country"),
     )
     for name, rows in sorted(_grouped(covered, "countries").items(), key=lambda kv: (-_minutes(kv[1]), kv[0])):
         cost = [_money(_cost(rows), usual)] if priced else []
@@ -281,7 +282,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
         costs = ([by_month.get(last)], [by_month.get(this)], rows)
         lines.append(
             (
-                (-sum(cost.values()), -_sum(rows, "minutes"), str(name)),
+                (nobody, -sum(cost.values()), -_sum(rows, "minutes"), str(name)),
                 [
                     upn,
                     name,
