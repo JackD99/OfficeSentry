@@ -7,6 +7,7 @@ import getpass
 import json
 import logging
 import os
+import re
 import sys
 from contextlib import closing
 
@@ -15,7 +16,7 @@ from werkzeug.security import generate_password_hash
 from . import alerts, autotask, logs, mailer, sso, store, tenant_keys, totp
 from .config import clear_setup_token, load_config, new_secrets, setup_token, write_private
 from .crypto import Vault
-from .db import audit, connect, migrate, transaction, utcnow
+from .db import audit, connect, migrate, transaction, upgrade, utcnow
 from .text import plural
 
 
@@ -346,6 +347,24 @@ def cmd_healthcheck(args, cfg):
     with closing(connect(cfg.db_path)) as conn:
         if not is_alive(conn):
             sys.exit(f"worker: last seen {last_seen(conn) or 'never'}")
+
+
+def cmd_upgrade_database(args, cfg):
+    """Upgrade the database to this version while the portal and worker are stopped, and say, for the updater to
+    read, which copy was made first (``updater.py``). The updater of an older release runs this one's command, so
+    its arguments and its answer only ever gain optional parts."""
+    token = args.token or ""
+    if token and not re.fullmatch(r"[0-9a-f]{16}", token):
+        sys.exit("--token takes 16 hexadecimal digits")
+    if not cfg.db_path.exists():
+        print(json.dumps({"format": 1, "from": 0, "to": 0, "copy": ""}))
+        return
+    with closing(connect(cfg.db_path)) as conn:
+        try:
+            before, now, copy = upgrade(conn, token)
+        except RuntimeError as exc:  # no room for the copy, say, or a database from a newer version
+            sys.exit(str(exc))
+    print(json.dumps({"format": 1, "from": before, "to": now, "copy": copy.name if copy else ""}))
 
 
 def cmd_backup(args, cfg):
@@ -771,6 +790,10 @@ def main(argv=None):
     health.add_argument("service", choices=["web", "worker"])
     health.add_argument("--port", type=int, default=8000)
     health.set_defaults(func=cmd_healthcheck)
+
+    up = sub.add_parser("upgrade-database", help="copy and upgrade the database, with the portal and worker stopped")
+    up.add_argument("--token", help="put this in the copy's name (the updater's, to find its copy again)")
+    up.set_defaults(func=cmd_upgrade_database)
 
     backup = sub.add_parser("backup", help="save a consistent copy of the database")
     backup.add_argument("--dir", help="folder for backups (default: <data dir>/backups)")

@@ -9,7 +9,7 @@ from contextlib import closing
 
 import pytest
 
-from officesentry import backups, store, worker
+from officesentry import backups, store, updater, worker
 from officesentry import db as db_module
 from officesentry.__main__ import main
 from officesentry.config import SETUP_TOKEN_FILE, setup_token
@@ -309,6 +309,76 @@ def test_a_retry_after_going_back_gets_a_copy_of_its_own(cfg, monkeypatch):
     with closing(sqlite3.connect(second)) as copy:
         assert copy.execute("SELECT value FROM settings WHERE key = 'written_after_going_back'").fetchone() == ("1",)
     conn.close()
+
+
+def _older(cfg, monkeypatch) -> tuple[int, int]:
+    """A database one version behind the code. Returns both versions."""
+    every = db_module.migration_files()
+    monkeypatch.setattr(db_module, "migration_files", lambda: every[:-1])
+    with closing(connect(cfg.db_path)) as conn:
+        migrate(conn)
+    monkeypatch.setattr(db_module, "migration_files", lambda: every)
+    return every[-2][0], every[-1][0]
+
+
+def test_the_updaters_upgrade_always_makes_its_own_copy(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    folder = env.data_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    others = [folder / f"pre-upgrade-v{old}-to-v{new}-{day}-000000.db" for day in (20990101, 20990102, 20990103)]
+    for path in others:
+        path.write_bytes(b"not a copy of this database")
+        os.utime(path, (4e9, 4e9))
+    main(["upgrade-database"])
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    copy = folder / said.pop("copy")
+    assert said == {"format": 1, "from": old, "to": new}
+    assert copy not in others and backups.copy_version(copy) == old  # kept, though the others claim to be newer
+    assert len(list(folder.glob("pre-upgrade-*.db"))) == backups.KEEP_PRE_UPGRADE
+    with closing(connect(env.db_path)) as conn:
+        assert db_module.schema_version(conn) == new
+    main(["upgrade-database"])  # nothing left to do, and so no copy
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"format": 1, "from": new, "to": new, "copy": ""}
+
+
+def test_the_updaters_copy_has_its_token_in_its_name(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    with pytest.raises(SystemExit, match="16 hexadecimal digits"):
+        main(["upgrade-database", "--token", "../../elsewhere"])
+    monkeypatch.setattr(backups, "_stamp", lambda: "20261102-090000")
+    main(["upgrade-database", "--token", "0123456789abcdef"])
+    name = json.loads(capsys.readouterr().out.splitlines()[-1])["copy"]
+    assert name.startswith(f"pre-upgrade-v{old}-to-v{new}-20261102-090000-0123456789abcdef-from-")
+    assert updater.is_copy(name, "0123456789abcdef") and not updater.is_copy(name, "f" * 16)
+    assert not updater.is_copy(name, "")
+
+
+def test_an_old_copy_that_wont_go_doesnt_stop_the_upgrade(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    folder = env.data_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    for day in range(1, 5):
+        (folder / f"pre-upgrade-v{old}-to-v{new}-2026010{day}-000000.db").mkdir()
+    main(["upgrade-database"])
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert said["to"] == new and (folder / said["copy"]).is_file()
+
+
+def test_the_updaters_upgrade_wont_copy_through_a_link(env, monkeypatch, tmp_path):
+    old, _new = _older(env, monkeypatch)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (env.data_dir / "backups").symlink_to(elsewhere)
+    with pytest.raises(SystemExit, match="wasn't upgraded: .*the backups folder is a link"):
+        main(["upgrade-database"])
+    assert not list(elsewhere.iterdir())
+    with closing(connect(env.db_path)) as conn:
+        assert db_module.schema_version(conn) == old
+
+
+def test_the_updaters_upgrade_of_no_database_makes_none(env, capsys):
+    main(["upgrade-database"])
+    assert json.loads(capsys.readouterr().out)["copy"] == "" and not env.db_path.exists()
 
 
 def test_no_copy_once_another_process_has_upgraded(cfg, monkeypatch):

@@ -1013,6 +1013,19 @@ An update cut off part way, by the server restarting, is finished or gone back t
 updater starts again. If going back fails too, the page says so: follow [Rolling back an
 update](#rolling-back-an-update).
 
+<!-- since 2.9.0 -->
+From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade
+the database while nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the
+portal can't write, and going back only restores a copy that still matches it. The copy's name also has 16
+random letters and digits after the time. The portal is down for a few seconds longer than before, about ten
+more for each 3 GB of database.
+
+If the page says the copy *has changed since or is gone*, the updater restored nothing and Office Sentry
+stays stopped. Follow [Rolling back an update](#rolling-back-an-update), but in step 4 restore your newest
+backup from before the update instead: an [off-site](#off-site-backups) one if you keep them, or else the
+newest `officesentry-*.db.gz` in the backups folder.
+<!-- /since -->
+
 It won't install:
 
 - **a new major version** (3.0.0 on 2.x): read its notes and update by hand, since a major version
@@ -1020,6 +1033,7 @@ It won't install:
 - **a release that changes a `docker-compose.yml` or `Caddyfile` you've edited**: update to that one by
   hand with the files attached to the release, and keep your changes in `docker-compose.override.yml`;
 - **an older version**: going back is [Rolling back an update](#rolling-back-an-update);
+- anything **while a backup is being restored from the app**: press Update again once it's done. If it keeps saying so and no backup is being restored, update by hand; <!-- since 2.9.0 -->
 - anything on a server that **builds Office Sentry from source** (`docker-compose.build.yml`) or runs
   another image, or that doesn't run Office Sentry in Docker.
 

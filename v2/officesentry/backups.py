@@ -403,33 +403,44 @@ def copy_version(path: Path) -> int | None:
         return None
 
 
-def before_upgrade(db_file: Path, current: int, target: int, release: str | None = None) -> Path | None:
+def before_upgrade(
+    db_file: Path, current: int, target: int, release: str | None = None, reuse: bool = True, token: str = ""
+) -> Path | None:
     """Copy the database before migrations change it, into ``<data dir>/backups``, named
-    ``pre-upgrade-v<old>-to-v<new>-<time>[-from-<release>].db``: the database versions, and the Office Sentry
-    release to go back to with this copy, when the database knows it (``db.stored_app_version``).
+    ``pre-upgrade-v<old>-to-v<new>-<time>[-<token>][-from-<release>].db``: the database versions, and the Office
+    Sentry release to go back to with this copy, when the database knows it (``db.stored_app_version``). ``token``
+    is the updater's, which finds its copy by it after being cut off (``updater.py``).
 
     ``db.migrate`` calls this before it takes the write lock, so the portal and worker keep working while a
     large database is copied. Two processes starting at once would both copy, so a copy of the same upgrade
     made in the last hour, since the database last changed, counts and returns None. An older one doesn't:
     after an upgrade that was rolled back, a retry must not reuse the copy from the first attempt, or going
     back again would lose everything written in between. A process that finds another has upgraded the
-    database already returns None too, since that one made the copy.
+    database already returns None too, since that one made the copy. Without ``reuse`` it always makes its own,
+    whatever is in the folder.
     """
     folder = db_file.parent / "backups"
     name = f"{PRE_UPGRADE_PREFIX}v{current}-to-v{target}-"
     since = max(datetime.now(UTC).timestamp() - 3600, _last_written(db_file))
-    if folder.is_dir() and any(p.stat().st_mtime > since for p in backup_files(folder, name)):
+    if reuse and folder.is_dir() and any(p.stat().st_mtime > since for p in backup_files(folder, name)):
         return None
+    if not reuse and folder.is_symlink():  # the updater won't read a copy through one either
+        raise OSError(errno.ELOOP, "the backups folder is a link", str(folder))
     suffix = f"-from-{tag}" if release and (tag := re.sub(r"[^0-9A-Za-z.+-]", "", release)[:40]) else ""
     src = sqlite3.connect(db_file, timeout=30)
     try:
         src.execute("BEGIN")  # the version read here and the copy are one snapshot, whatever others commit
         if src.execute("PRAGMA user_version").fetchone()[0] != current:
             return None
-        dest = copy_database(src, folder / f"{name}{_stamp()}{suffix}.db")
+        dest = copy_database(src, folder / f"{name}{_stamp()}{'-' + token if token else ''}{suffix}.db")
     finally:
         src.close()
-    rotate(folder, PRE_UPGRADE_PREFIX, KEEP_PRE_UPGRADE)
+    others = [p for p in backup_files(folder, PRE_UPGRADE_PREFIX) if p != dest]  # whatever dates they claim
+    for path in others[: 1 - KEEP_PRE_UPGRADE]:
+        try:
+            path.unlink()
+        except OSError as exc:  # the copy is made: an old one that won't go doesn't stop the upgrade
+            log.warning("Couldn't remove the old copy %s: %s", path.name, exc)
     log.info("Backed up the database to %s before upgrading it from version %s to %s", dest, current, target)
     return dest
 
