@@ -433,6 +433,19 @@ def test_an_approved_month_interrupted_while_sending_waits_for_a_person(client, 
     assert tuple(schedule) == (period, "sent")
 
 
+def test_the_history_names_who_the_unconfirmed_email_was_for(client, db, two_tenants, dies_sending):
+    alpha, _ = two_tenants
+    period = _interrupted_approval(client, db, alpha, dies_sending)
+    failed = dict(db.execute("SELECT * FROM email_deliveries WHERE status = 'failed'").fetchone())
+    later = failed | {"id": None, "recipients": "someone.else@alpha.com", "error": "connection refused"}
+    db.execute(  # another of the client's schedules fails afterwards
+        f"INSERT INTO email_deliveries ({', '.join(later)}) VALUES ({', '.join('?' * len(later))})", [*later.values()]
+    )
+    client.post(f"/reporting/{period}/{alpha}/arrived")
+    assert month_end.state_of(db, alpha, period) == "sent"
+    assert {f["recipients"] for f in db.execute("SELECT recipients FROM issued_reports")} == {"it@alpha.com"}
+
+
 def test_a_person_can_send_the_month_again(client, db, two_tenants, dies_sending):
     alpha, _ = two_tenants
     period = _interrupted_approval(client, db, alpha, dies_sending)
