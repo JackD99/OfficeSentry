@@ -171,6 +171,18 @@ Rules:
     *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
   - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
     browser title and back links.
+- **Settings pages** (`web/settings_pages.py`, `settings.css`): *Settings* opens one list of every page, each with the
+  question it answers and who a change there reaches. Add a page to `SETTINGS` once: the list, the links beside each
+  page and the jump box all read it.
+  - Under its title a page says who a change reaches (`scope_here()`, or `scope()` for one client or group). It then
+    shows how things stand now, before the form.
+  - A long form carries `data-changes` (`changes.js`): once something is edited, its own Save stays in view with a
+    count and *Undo changes*. A short form keeps its ordinary button.
+  - A preview changes nothing and uses the made-up client Northwind Traders. A test that reaches somebody says whom, in
+    a `sends()` line above its button.
+  - A change to who sees what, or one that deletes history, asks first (`confirm_change`): before and after, who it
+    touches and a way back to the field. Colours and wording don't ask.
+  - What can't be undone sits last, apart from the routine settings.
 - **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Renewals and costs, Coming up) is at
   `--fs-md` and 600, with one icon in the tone of the worst thing it counts and a line of detail under it in
   `--muted`. It sits on the page itself, never boxed or tinted. The figures under it carry the numbers, so it doesn't repeat them in

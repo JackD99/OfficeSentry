@@ -118,7 +118,7 @@ sign-in app there.
 
 ### People in your tenant with no Office Sentry role
 
-The **Settings** card on **Settings → Microsoft sign-in** says what happens to someone in your own tenant who
+The **Your team's settings** card on **Settings → Microsoft sign-in** says what happens to someone in your own tenant who
 signs in with Microsoft but holds no app role on the sign-in app, under *People in your tenant with no Office
 Sentry role*:
 

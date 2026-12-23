@@ -41,11 +41,15 @@ New installations start with the first five pages, every evidence scheme and ten
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
 
 <!-- since 2.9.0 -->
-## Before anyone sees more
+## What their people see now
 
-A change that would show a client's people something they can't see now isn't saved straight away. Office Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted.
+A client's **Settings → Client portal** opens with what each of its people is really shown, worked out from their role, their own access and how they sign in, not from the ticked boxes. People who see the same are one line. It says when a role keeps back something you've ticked, and when a report is ticked but the add-on it comes from is off. Names show to people who manage users; everyone else sees how many.
 
-It also asks once when you change the default or a group's choice, or drop a saved choice, even if nobody would see more. Showing one client less saves straight away.
+## Before anyone sees more, or less
+
+A change that would show a client's people something new, or take something away, isn't saved straight away. Office Sentry lists each client affected and what it would newly show or take away, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted.
+
+It also asks once when you change the default or a group's choice, or drop a saved choice, even if nobody would see anything different.
 
 The default page lists the clients and groups with a choice of their own.
 

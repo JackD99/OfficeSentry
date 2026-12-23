@@ -243,7 +243,7 @@ isn't sent again by itself.
 1. Look in the sending mailbox's *Sent Items* (Microsoft 365), or your mail server's log (SMTP), or ask someone it
    was for.
 2. If it didn't arrive, press **Retry** beside it under the client's *Emails*.
-3. For a month-end report, open the client's review under *Month-end*. Press **It arrived** to mark the month as
+3. For a month-end report, open the client's review under *Reviews*. Press **It arrived** to mark the month as
    sent, or **Send again** to send the same files.
 
 If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test

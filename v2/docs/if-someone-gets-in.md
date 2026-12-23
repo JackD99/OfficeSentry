@@ -15,7 +15,7 @@ Everything here is under *Settings → Something's wrong*, for Administrators.
 
 Ten minutes on a quiet day:
 
-1. **Add your email address** on your *Account* page, under *Security alerts*.
+1. **Add your email address** on your *My account* page, under *Security alerts*.
    Every Administrator should.
 2. **Save the recovery sheet** (*Something's wrong → Recovery sheet*). Print
    it or keep it in your password manager, never only on the server. It has
@@ -72,7 +72,7 @@ worker to be running.
    Microsoft, secure that account in Entra first.
 
 You can't shut your own account out. Change your password and choose *Sign out
-everywhere else* on your Account page. Either one also ends any copy of your
+everywhere else* on your My account page. Either one also ends any copy of your
 browser's sign-in cookie.
 
 If the account changed more than you can put right by hand, an Administrator

@@ -83,7 +83,7 @@ with a 12-hour clock, or 2026-10-16) under *Settings → Branding*, and pages, e
 
 ![This month: findings found and fixed each month, what was done and what to do next](docs/screenshots/review-attention.png)
 
-Before a month's reports go out, **Month-end** lists every client to review. On each one you write the commentary,
+Before a month's reports go out, **Reviews** lists every client to review. On each one you write the commentary,
 pick what you recommend next, add notes to findings and leave out anything that client shouldn't get this month (a
 check, a key figure, a whole part of the report), with a preview of the client's copy beside you. Then approve
 one client or many: each is frozen as it is and emailed or published to the client's portal.

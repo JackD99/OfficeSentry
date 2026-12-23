@@ -80,6 +80,12 @@ your server's outbound traffic is limited, allow it as well as the others in
 as *Not asked*, each opening its page. The **App connection** page says whether the add-on is on and how many
 clients it's on for, and each client's Settings tab shows where that client has got beside **Audit log add-on**.
 
+<!-- since 2.9.0 -->
+A client's page also lists what has to be in place first (the add-on's app, the client's approval and nightly
+collection) and what its reports are missing until then. **Your team's add-on setup** opens the settings page, with a
+button back to that client.
+<!-- /since -->
+
 1. Open the client, then **Settings → Audit log add-on**. The page says why if the client can't be asked yet:
    it isn't connected to the main app, or no add-on app is set up for its Microsoft cloud.
 2. Send their Global Administrator the add-on link, with the email text and the **Add-on pack PDF** from the

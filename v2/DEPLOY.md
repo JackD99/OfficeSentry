@@ -69,7 +69,7 @@ someone who looks after 100 of the 250 clients.
 | What changed, every client | 0.5 s | 4 s | 0.6 s | 4 s | 1.8 s |
 | Projects | 0.05 s | 0.8 s | 0.1 s | 6 s | 0.3 s |
 | Coming up | 0.2 s | 0.3 s | 0.6 s | 1.4 s | 1.1 s |
-| Month-end queue | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
+| Reviews | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
 | Search for a name or an IP address | 0.1 s | 0.3 s | 0.3 s | 1.4 s | 0.7 s |
 
 After an upgrade at 250 clients, the worker has the home pages ready in about 3 minutes; before that,

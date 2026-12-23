@@ -12,7 +12,7 @@ The **Manage** page has one line for each thing that can go wrong, with the fix 
 
 | Line | If it isn't OK |
 |---|---|
-| App connection | Choose one under *Settings* on the same page, or finish it under *Settings → App connection*. |
+| App connection | Choose one under *Name and connection* on the same page, or finish it under *Settings → App connection*. |
 | Admin consent | [Get admin consent](onboarding-a-client.md#2-get-admin-consent). |
 | Sign-in | Usually the certificate or the client's approval. The line says which ([Errors on failed runs](#errors-on-failed-runs)). |
 | Permissions | A Global Administrator of the client opens the consent link again. It grants everything at once. |
