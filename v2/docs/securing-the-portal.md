@@ -94,6 +94,8 @@ The portal expects a proxy in front of it that ends TLS and passes two headers:
 `X-Forwarded-For` with the visitor's address and `X-Forwarded-Proto` with
 `https`. With `OFFICESENTRY_TRUSTED_PROXIES=1` the portal trusts the last hop
 of those headers and ignores anything the visitor put there themselves.
+If you use the [read-only API](api.md), the proxy must also pass the `Authorization` header on, as each of the ones
+below does unless you tell it not to.
 The portal always runs at the root of its address, so it never takes a path
 prefix from `X-Forwarded-Prefix`.
 

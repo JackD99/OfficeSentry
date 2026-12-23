@@ -768,8 +768,23 @@ svg.chart .value { fill: var(--text); }
 svg.chart.bars .good { fill: var(--accent); }
 svg.chart.bars .bad { fill: var(--bad); }
 svg.chart.bars .nodata { fill: var(--border-strong); }
-svg.chart.bars .hit:hover { fill: var(--text); fill-opacity: .07; }
+svg.chart:is(.bars, .line) rect.hit:hover { fill: var(--text); fill-opacity: .07; }
 svg.chart .hit.go { cursor: pointer; }
+/* The day picked on a line (app.js), the row under it that names and opens it, and where a forecast starts. */
+svg.chart.line rect.hit.go:hover { fill-opacity: 0; }
+svg.chart .picked-line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+svg.chart .picked { fill: var(--surface); stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+svg.chart .ahead { fill: var(--text); fill-opacity: .04; }
+svg.chart .edge { stroke: var(--border-strong); }
+.chart-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--fs-sm); }
+.chart-day output { min-width: 11.5rem; text-align: center; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.chart-day button { margin: 0; }
+.chart-day button[aria-label] { min-width: 36px; font-size: var(--fs-base); }
+@media (max-width: 640px) { .chart-day output { flex: 1; min-width: 0; } }
+.chart-day button[aria-disabled=true] { opacity: .45; }
+.chart-view { display: none; }
+.chart-views:has(input[value=history]:checked) .view-history, .chart-views:has(input[value=forecast]:checked) .view-forecast { display: block; }
+.chart-views > .seg { margin-bottom: var(--space-2); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: .8125rem; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .sw { width: 10px; height: 10px; border-radius: var(--radius-xs); display: inline-block; }
@@ -1726,9 +1741,9 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .designer-name input { margin: 0; font-weight: 600; font-size: var(--fs-lg); }
 .designer-tenant { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .designer-tenant select { margin: 0; width: auto; max-width: 260px; font-size: var(--fs-sm); padding: 5px 9px; }
-.designer-status { font-size: var(--fs-sm); color: var(--ok); white-space: nowrap; }
+.designer-status { font-size: var(--fs-sm); color: var(--ok); } /* some are a sentence: they wrap on a phone */
 .designer-status.pending { color: var(--muted); }
-.designer-status.failed { color: var(--bad); white-space: normal; } /* a refusal is a sentence: it wraps on a phone */
+.designer-status.failed { color: var(--bad); }
 .designer-body { display: grid; grid-template-columns: 250px minmax(300px, 380px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .designer-pane-title { font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--space-2); display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
 .designer-pane-title .spacer { flex: 1; }
@@ -1743,6 +1758,7 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .palette-search .icon { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
 .palette-search input[type=search] { margin: 0; padding: 6px 9px 6px 30px; font-size: var(--fs-sm); }
 .palette-group[hidden], .palette-item[hidden] { display: none; }
+.designer-layout { position: relative; } /* the drop marker is placed in it */
 .designer-palette, .designer-layout { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3) var(--space-3-5); box-shadow: var(--shadow); }
 .designer-palette { position: sticky; top: var(--space-3); max-height: calc(100vh - var(--space-6)); overflow-y: auto; }
 .designer-palette > .hint { font-size: var(--fs-xs); color: var(--muted); margin: 0 0 var(--space-2); }
@@ -1757,19 +1773,21 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .palette-desc { font-size: var(--fs-xs); color: var(--muted); display: none; }
 .palette-item:hover .palette-desc, .palette-item:focus-within .palette-desc { display: block; }
 .palette-add { flex: none; padding: 2px 8px; font-size: var(--fs-xs); }
-.layout-list { list-style: none; padding: 0; margin: 0; min-height: 40px; }
+.layout-list { list-style: none; padding: 0; margin: 0; container-type: inline-size; }
 .layout-card { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); margin-bottom: var(--space-2); transition: border-color .15s, box-shadow .15s; }
 .layout-card.half { margin-left: var(--space-4); border-left: 3px solid var(--decor); }
 .layout-card.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.layout-card.moved { border-color: var(--accent); } /* just moved: marked until the next change, without opening it */
 .layout-card.dragging { opacity: .4; }
 .layout-head { display: flex; align-items: center; gap: var(--space-1); padding: 4px 6px 4px 4px; }
 .layout-grip { color: var(--decor); cursor: grab; display: inline-flex; padding: 4px 2px; }
 .layout-grip:active { cursor: grabbing; }
-.layout-open, button.layout-head { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: none; border: 0; padding: 6px 4px; color: var(--text); font: inherit; cursor: pointer; border-radius: var(--radius-sm); }
-button.layout-head { padding: 8px 10px; }
+.layout-open, button.layout-head { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; background: none; border: 0; padding: 6px 4px; color: var(--text); font: inherit; white-space: normal; cursor: pointer; border-radius: var(--radius-sm); }
+button.layout-head { padding: 8px 10px; width: 100%; }
 .layout-open:hover, button.layout-head:hover { background: var(--surface-2); }
-.layout-title { font-weight: 600; font-size: var(--fs-sm); }
-.layout-sub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.layout-title { font-weight: 600; font-size: var(--fs-sm); max-width: 100%; overflow-wrap: break-word; }
+/* What a block is set to, in full: it tells two blocks of one kind apart. */
+.layout-sub { font-size: var(--fs-xs); color: var(--muted); max-width: 100%; overflow-wrap: break-word; }
 .layout-width { font-size: var(--fs-xs); color: var(--accent); }
 .layout-actions { display: flex; gap: 0; flex: none; }
 .layout-actions .icon-btn { min-width: 26px; min-height: 26px; padding: 3px; color: var(--muted); }
@@ -1788,7 +1806,23 @@ button.layout-head { padding: 8px 10px; }
 .layout-settings .seg-field .hint { display: block; margin-top: var(--space-1); }
 .layout-settings label.check { flex-wrap: wrap; row-gap: 2px; }
 .layout-settings label.check .hint { flex-basis: 100%; padding-left: 22px; font-weight: 400; }
-.layout-placeholder { height: 0; border-top: 3px solid var(--accent); border-radius: 2px; margin: 0 0 var(--space-2); list-style: none; }
+/* A narrow layout: a block's buttons go under its name rather than squeezing it. */
+@container (max-width: 300px) {
+  .layout-head { flex-wrap: wrap; }
+  .layout-open { flex-basis: calc(100% - 32px); }
+  .layout-actions { flex-basis: 100%; justify-content: flex-end; }
+}
+/* Where a dragged block will go: a line with end caps over the gap, and the place in words. It lies on top of the
+   cards and moves none of them (designer.js, "Drag and drop"). */
+.layout-marker { position: absolute; left: var(--space-3-5); right: var(--space-3-5); height: 0; border-top: 2px solid var(--accent); margin-top: -1px; pointer-events: none; z-index: 2; }
+.layout-marker::before, .layout-marker::after { content: ""; position: absolute; top: -5px; width: 2px; height: 8px; background: var(--accent); }
+.layout-marker::before { left: 0; }
+.layout-marker::after { right: 0; }
+.layout-marker.stays { border-top-color: transparent; }
+.layout-marker.stays::before, .layout-marker.stays::after { content: none; }
+.layout-marker-text { position: absolute; right: var(--space-2); top: -12px; max-width: calc(100% - var(--space-4)); display: flex; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--accent); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 500; }
+.layout-marker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-marker-place { flex: none; white-space: pre; }
 .layout-empty { font-size: var(--fs-sm); color: var(--muted); border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); padding: var(--space-4); text-align: center; }
 .cover-card { margin-bottom: var(--space-3); background: var(--surface-2); }
 .designer-preview { min-width: 0; position: sticky; top: var(--space-3); }
@@ -1807,6 +1841,8 @@ button.layout-head { padding: 8px 10px; }
   .palette-item { cursor: default; }
   .paper { height: 70vh; }
 }
+/* A client's custom reports (tenant_designs.html): stacked on a phone, a report's buttons wrap in its card. */
+@media (max-width: 640px) { .designs-table .row-actions { flex-wrap: wrap; justify-content: flex-end; } }
 
 /* -- Onboarding many clients (web/onboarding.py): tracker, import, send page ---------------- */
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
