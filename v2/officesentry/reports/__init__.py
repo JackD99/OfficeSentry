@@ -55,6 +55,7 @@ from . import (  # noqa: F401
     site_access,
     site_page,
     site_permissions,
+    software_weaknesses,
     subscriptions,
     teams,
     trusted_access,

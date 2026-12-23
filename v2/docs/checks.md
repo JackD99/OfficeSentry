@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 55 data sources (collectors) and 75 detail reports.
+77 checks, 56 data sources (collectors) and 76 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -217,6 +217,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `sign_ins` | Sign-in activity | Interactive sign-ins in the last 7 days, summarised by account, country, app and failure reason (needs Entra ID P1; sign-in risk needs P2). | `AuditLog.Read.All` |
 | `site_access` | Site access | Who owns, administers and can reach each SharePoint site: group owners and site admins, guests, what the default library grants, and sites open to everyone. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `site_permissions` | Site permissions | Each SharePoint site's groups and their members, and the lists, libraries and subsites with permissions of their own. Needs Sites.Read.All on SharePoint (not Graph). | `SharePoint Sites.Read.All` |
+| `software_weaknesses` | Software weaknesses | Known weaknesses in the software on each device, the updates that fix them, and software that is out of support, from Microsoft Defender for Endpoint (needs Defender for Business or Defender for Endpoint Plan 2). | `Defender Machine.Read.All`, `Defender Software.Read.All`, `Defender Vulnerability.Read.All`, `Defender SecurityRecommendation.Read.All` |
 | `teams` | Teams | Each team's channels, the guests and people from other organisations in private and shared channels, the apps added to each team, and when each team was last used. | `Directory.Read.All`, `Reports.Read.All`, `Channel.ReadBasic.All`, `ChannelMember.Read.All`, `TeamsAppInstallation.ReadForTeam.All` |
 | `tenant_policies` | Sharing and consent settings | Guest invitations, user consent to apps, default user permissions, admin consent requests, cross-tenant access settings, and SharePoint external sharing. | `Policy.Read.All`, `SharePointTenantSettings.Read.All` |
 | `tenant_profile` | Tenant profile and licences | Organization details, verified domains, subscriptions with renewal dates and licence capabilities. | `Organization.Read.All`, `Directory.Read.All` |
@@ -298,6 +299,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `sign-ins` | Sign-in activity | Failed and successful sign-ins over the last week by account, country and app: password guessing, unusual countries, sign-ins without MFA and risky sign-ins. | `sign_ins`, `tenant_profile` |
 | `site-access` | Site access | Who owns, administers and can reach each SharePoint site: ownerless sites, guests, and sites open to everyone in the organisation. | `groups`, `sharepoint_usage`, `site_access`, `users` |
 | `site-permissions` | Site permissions | Who is in each SharePoint site's owners, members, visitors and other groups, and the lists, libraries and subsites with permissions of their own. | `groups`, `site_permissions`, `users` |
+| `software-weaknesses` | Software weaknesses | Which updates would close the most known weaknesses, which have a published attack, and which software is no longer supported. | `devices`, `software_weaknesses` |
 | `subscriptions` | Licences and subscriptions | Every subscription with licences bought, assigned and available, its cost and renewal date, trials and lapsing subscriptions, and who has which licence, directly or by group. | `groups`, `tenant_profile`, `users` |
 | `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, and teams nobody has used lately. | `teams` |
 | `tenant-settings` | Tenant settings | What users and guests can do by default, and whether users can ask an admin to approve apps. | `tenant_policies` |
@@ -321,6 +323,10 @@ Every application permission the app requests (all read-only) and the collectors
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
 | `ChannelMember.Read.All` | Microsoft Graph | Who is in each private and shared channel, guests included | `teams` |
 | `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | `cloud_pcs` |
+| `Machine.Read.All` | Defender for Endpoint (the Defender app) | Devices in Defender for Endpoint | `software_weaknesses` |
+| `SecurityRecommendation.Read.All` | Defender for Endpoint (the Defender app) | What Defender recommends updating | `software_weaknesses` |
+| `Software.Read.All` | Defender for Endpoint (the Defender app) | The software on each device, and when support for it ends | `software_weaknesses` |
+| `Vulnerability.Read.All` | Defender for Endpoint (the Defender app) | Known weaknesses in that software | `software_weaknesses` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `intune_policies` |

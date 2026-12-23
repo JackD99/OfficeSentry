@@ -29,7 +29,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import emailthreatsdata, laptopdata, replay
+from tests import emailthreatsdata, laptopdata, replay, weaknessdata
 from tests.conftest import login, make_user
 
 FIXTURE = replay.load()
@@ -194,6 +194,8 @@ def live(db):
         missing = replay.mock(rsps, FIXTURE, STAND_INS, NEW_FIELDS)
         # The test tenant hasn't approved the SharePoint permission, so SharePoint's own API refuses the app.
         rsps.get(re.compile(r"https://[a-z0-9-]+\.sharepoint\.com(/.*)?/_api/.*"), status=401, json={})
+        # Nor has it approved Defender for Endpoint's.
+        rsps.get(re.compile(re.escape(weaknessdata.HOST) + r"/api/.*"), status=403, json=weaknessdata.REFUSED[1])
         statuses = {}
         for key in core():  # the test tenant has no audit log add-on
             store.enqueue_run(db, tenant_id, key)
@@ -334,7 +336,14 @@ def test_detail_reports_and_exports(db, live, key):
         assert "Defender for Office 365 Plan 2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key in ("agents", "autopilot", "cloud-pcs", "data-protection", "intune-admins"):  # nor the later batches'
+    elif key in (  # nor the later batches'
+        "agents",
+        "autopilot",
+        "cloud-pcs",
+        "data-protection",
+        "intune-admins",
+        "software-weaknesses",
+    ):
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections

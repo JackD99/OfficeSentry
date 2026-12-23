@@ -32,6 +32,7 @@ from tests import phishingdata as phd
 from tests import securitydata as sec
 from tests import tenantsettingsdata as tsd
 from tests import trustdata as trust
+from tests import weaknessdata as wkd
 from tests.sharepoint_data import mock_sharepoint
 from tests.teamsdata import mock_teams
 from tests.test_collectors import SKUS, USERS
@@ -241,6 +242,7 @@ def mock_tenant(
     laptops_kw=None,
     deadlines_kw=None,
     phishing_kw=None,
+    weaknesses_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -377,6 +379,7 @@ def mock_tenant(
     lap.mock_laptops(rsps, **(laptops_kw or {}))
     dld.mock_deadlines(rsps, **(deadlines_kw or {}))
     mock_phishing(rsps, **(phishing_kw or {}))
+    wkd.mock_weaknesses(rsps, **(weaknesses_kw or {}))
 
 
 def mock_security(rsps, *, alerts=None, incidents=None, health=None, issues=None, messages=None, status=None) -> None:

@@ -44,6 +44,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
+from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
@@ -66,6 +67,7 @@ from tests import (  # noqa: E402
     sharepoint_data,
     tenantsettingsdata,
     usagedata,
+    weaknessdata,
 )
 from tests import test_collectors as fixture_users  # noqa: E402
 
@@ -2657,6 +2659,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             laptopdata: health,
+            weaknessdata: weaknesses(t, managed, first),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             deadlinesdata: deadlines(t),
             phishingdata: phishing(t, everyone, first),

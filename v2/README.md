@@ -916,6 +916,19 @@ Each report is listed under its area in the report menu, in menu order.
   antivirus, so one that's off may have another product: the report says to
   check.
 <!-- /since -->
+<!-- since 2.10.0 -->
+- *Software weaknesses*: which updates would close the most known weaknesses
+  (CVEs) across a client's devices, which weaknesses have a published attack,
+  which software is no longer supported or soon won't be, and what each
+  device needs. It opens with a few plain answers a client can read, such as
+  how much updating the first three programs would close. It reads Microsoft
+  Defender for Endpoint, which Microsoft includes with Defender for Business
+  (part of Microsoft 365 Business Premium) and Defender for Endpoint Plan 2,
+  not Plan 1. One weakness is one CVE in one program on one device, so the
+  tables add up; Microsoft's portal counts each CVE once. A device Defender
+  has no software for is *Not known*, never clear, and a client without the
+  licence, or that hasn't approved access to Defender yet, is told so.
+<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration

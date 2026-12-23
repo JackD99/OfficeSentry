@@ -21,6 +21,7 @@ from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
 from . import detected_apps, intune_roles  # noqa: F401
 from . import device_health  # noqa: F401  (its reports join the devices snapshot)
+from . import software_weaknesses  # noqa: F401  (its report joins the devices snapshot)
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
 from . import apple_tokens  # noqa: F401
 from . import directory_sync  # noqa: F401

@@ -244,6 +244,10 @@ New in 2.10: **Data protection** shows whether anything stops sensitive data fro
 can use which sensitivity label, and how long things are kept. **Ready for Copilot** shows what people could suddenly
 find if Copilot were switched on: sites and files open to everyone, sites nobody looks after, and what keeps sensitive
 files out of its answers.
+
+New in 2.10: **Software weaknesses** shows which updates would close the most known weaknesses on a client's devices,
+which ones already have a published attack, and which software is no longer supported, with a short summary the client
+can read. It needs Defender for Business or Defender for Endpoint Plan 2.
 <!-- /since -->
 
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
