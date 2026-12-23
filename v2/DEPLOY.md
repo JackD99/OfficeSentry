@@ -413,6 +413,7 @@ are overwritten in the database file where that costs no extra I/O
 | Activity history: daily sign-in summaries | **25 months** | 1 to 120 months, or forever |
 | Activity history: directory audit events | **7 years** | 1 year or more, or forever |
 | Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
+| Phone call totals per person and per number, by month <!-- since 2.10.0 --> | **3 months**, counting this one | 2 to 13 months |
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
@@ -437,6 +438,16 @@ daily pass applies each client's own. A change that would delete anything not
 due to go already isn't saved until you've seen what would go and agreed,
 whether it's for one client or for all of them. If a stored period can't be
 read, nothing is deleted under it and the worker's log says so.
+<!-- /since -->
+
+<!-- since 2.10.0 -->
+**Phone calls** are only ever stored as monthly totals. Those about people and
+about each number are in the latest collection alone, never in older snapshots
+or the daily history. A client's own totals, with no names in them, are kept
+for 13 months; at a client where only one person makes calls, they still say
+what that person spent. Restoring a backup keeps the shorter of its period and
+today's, and deletes what has run out from the restored copy straight away.
+Backups themselves keep the totals until they rotate out.
 <!-- /since -->
 
 The **daily history** keeps every collection, not one a day or a month, at a

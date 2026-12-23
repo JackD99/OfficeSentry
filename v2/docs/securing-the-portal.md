@@ -86,6 +86,14 @@ The defaults are the secure ones. Nothing below needs switching on.
   giving them a bigger role; taking away always wins. Grant a client group to
   someone who looks after several clients rather than all of them. Remove
   accounts the day someone leaves: disabling one ends their sessions at once.
+<!-- since 2.10.0 -->
+- **Keep phone calls to those who need them.** *Phone calls* shows what each
+  person's calls cost, so it's a capability apart from the other reports.
+  Administrator, Team leader and Account manager have it to start with; Second
+  line, First line and Auditor don't, and neither does a role you made. *Settings
+  → Data retention* sets how long totals per person are kept and whether phone
+  numbers show in full; the activity log notes when either changes.
+<!-- /since -->
 - **Limited roles stay limited.** A custom role that sees only some clients
   can still manage clients, users or the activity log, but only within those
   clients: its holders don't see other clients' names, accounts or activity,

@@ -200,6 +200,7 @@ retention*. By default:
 - the activity history: every sign-in for 180 days, daily sign-in summaries
   for 25 months and directory audit events for 7 years;
 - the audit log add-on's file and mailbox events: 2 years;
+- phone call totals per person: 3 months; <!-- since 2.10.0 -->
 - run logs: 90 days, after which only their warnings and errors stay;
 - resolved findings, the activity log and issued reports: until an admin
   sets a period.

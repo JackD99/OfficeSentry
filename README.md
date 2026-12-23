@@ -239,6 +239,13 @@ New in 2.9: **What email protection stopped** shows the phishing, malware and sp
 dangerous links people clicked, and the email settings weaker than Microsoft recommends.
 <!-- /since -->
 
+<!-- since 2.10.0 -->
+New in 2.10: **Teams phone numbers** lists every number a client has in Teams, the ones nobody uses, and the people
+paying for a Calling Plan without a number. **Teams phone calls** shows what calls cost each month, who made them, where
+they went and which numbers nobody rings. It keeps monthly totals only, never a call or the number at the other end, and
+opens only for the roles you choose.
+<!-- /since -->
+
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
 [read-only connection](v2/docs/mcp.md) that sees only what they see, off until an administrator turns it on, with a
 choice of which clients it may read. Figures are written the way you choose, such as 1,234.56 or 1.234,56, with the

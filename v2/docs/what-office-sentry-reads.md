@@ -329,6 +329,16 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
+<!-- since 2.10.0 -->
+- **Phone calls** are never stored one by one, only as monthly totals: how many
+  calls each person made and took, for how long, how many went abroad and what
+  they cost, and how many calls each of your numbers had. Never the number at
+  the other end, or the day or time of a call. Totals about people are kept
+  for **3 months**, counting the current one, and only in the latest
+  collection. Your organisation's totals, with no names in them, are kept for
+  **13 months**; if only one person makes calls, those still say what that
+  person spent.
+<!-- /since -->
 - **Numbers** used for trends (counts, scores and percentages) are kept
   indefinitely.
 - **Collection logs** (what each collection did) are kept for 90 days; after
@@ -364,6 +374,14 @@ which clients they see:
 
 Your MSP can also give or take away single capabilities for one person, on
 every client or on one; taking away always wins.
+
+<!-- since 2.10.0 -->
+Who made phone calls and what they cost is a capability of its own. To start
+with, only Administrators, Team leaders and Account managers have it, and
+emailed reports leave out the tables about people. Phone numbers show only
+their country code and last three digits unless your MSP chooses to show them
+in full.
+<!-- /since -->
 
 If your MSP turns on Office Sentry's read-only API, its staff can also read these
 reports from their own tools, each with a personal key that opens only what that

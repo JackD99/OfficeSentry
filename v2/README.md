@@ -562,6 +562,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   history, resolved findings, run logs, the activity log and issued reports are
   kept, with a count of what the next daily pass would delete. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
+<!-- since 2.10.0 -->
+  Phone call totals per person have a period of their own, and the same page
+  says whether phone numbers show in full.
+<!-- /since -->
 <!-- since 2.9.0 -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that
@@ -1008,6 +1012,27 @@ Each report is listed under its area in the report menu, in menu order.
   unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
   in 2.8; until a client approves it the report says it's waiting. Not
   offered in the US DoD cloud or in China.
+<!-- since 2.10.0 -->
+- *Teams phone numbers*: every number, what it's used for and who provides it
+  (a Calling Plan, Operator Connect or Direct Routing); the ones nobody uses,
+  because they aren't assigned or their user is blocked or gone; and Calling
+  Plan licences whose holder has no number, with what they cost at your
+  prices. Numbers show the country code and last three digits unless *Settings
+  → Data retention* says to show them in full. Needs
+  `TeamsTelephoneNumber.Read.All`, added in 2.10. Not offered in GCC High, the
+  US DoD cloud or China.
+- *Teams phone calls*: what calls to and from outside numbers cost each month,
+  who made them, which countries they went to, and which numbers had no calls
+  in the months kept. Microsoft only prices calls on its own Calling Plans:
+  where a phone company bills the calls, the report says so rather than
+  showing a cost of zero, and it can't say where Direct Routing calls went.
+  The collector adds calls up as it reads them, so a call, its time and the
+  outside number are never stored. The tables about people are left out of
+  emailed and approved copies. It opens only with the *Phone calls* capability
+  (Administrator, Team leader and Account manager to start with). Needs
+  `CallRecord-PstnCalls.Read.All`, added in 2.10, never the permission that
+  reads every call record. Not offered in China.
+<!-- /since -->
 - *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
   the Office apps in the last 30 days (share of licensed people per
   service, and a trend from Office Sentry's own history), when each person
