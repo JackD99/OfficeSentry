@@ -117,6 +117,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   still at p=none, and accepted risks whose review date comes up. Office
   Sentry's own certificates are added for admins. It filters and downloads
   (PDF, XLSX, CSV) like a report table, and comes as a weekly email too (below).
+<!-- since 2.8.0 -->
+  People who can only use a text or voice code are listed too, with the day
+  Microsoft stops sending them.
+<!-- /since -->
 - **Search all clients** (the box at the top of the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
@@ -509,6 +513,15 @@ Each report is listed under its area in the report menu, in menu order.
   expire, accounts that never signed in with a password set long ago, and
   each domain's password expiry policy. Who hasn't set up MFA at all stays
   in *MFA coverage*.
+<!-- since 2.8.0 -->
+
+  Microsoft stops sending text and voice codes on 1 February 2027, and on
+  1 July 2027 for Global Administrators and external users. The report starts
+  with everyone who has nothing else, each with their own date, since from then
+  they must register a passkey before they can sign in. A client with its own
+  telephony provider isn't affected, and Office Sentry can't see whether it has
+  one.
+<!-- /since -->
 - *Admins and roles*: every admin role holder with MFA, PIM and sign-in
   status, privileged roles apart from the rest, and a break-glass check.
 - *Administrative units*: every unit with its membership (assigned or
