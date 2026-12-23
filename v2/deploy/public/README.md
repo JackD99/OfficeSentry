@@ -82,7 +82,6 @@ The steps for the project's server, in order. Each takes a minute or two.
 7. Run the Deploy workflow once more with action **restart**, so Caddy gets the new certificates straight
    away, then open the three addresses.
 
-<!-- since 2.9.0 -->
 ## Letting an AI assistant in
 
 With `PORTAL_ALLOWED_IPS` set, an assistant that connects from its provider's servers, such as Claude on the
@@ -105,7 +104,6 @@ A provider's addresses are shared by all its customers, so this isn't what keeps
 data: the assistant's token is, with AI assistants turned on in *Settings → AI assistants* and the clients
 ticked there. Leave the variable empty to close it again. Assistants that run on your own computers, such
 as Claude Code or VS Code, connect from addresses already in `PORTAL_ALLOWED_IPS` and need none of this.
-<!-- /since -->
 
 ## Keeping them up to date
 

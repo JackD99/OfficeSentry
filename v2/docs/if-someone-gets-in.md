@@ -1,4 +1,3 @@
-<!-- since 2.9.0 -->
 # If someone gets in
 
 What to do when an account, a client or the server may have been broken into,
@@ -208,4 +207,3 @@ sign it out, without locking your account. Confirming also gives your browser a
 new sign-in cookie, so a copy someone took earlier stops working. Taking access
 away never asks, so nothing holds it up: revoking a token or an auditor link,
 leaving a client out of AI assistants, or cutting a client off.
-<!-- /since -->

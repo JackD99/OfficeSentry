@@ -6,9 +6,7 @@ a domain controller:** only the people who run it get a shell, and nothing else 
 Most of the protection is on from the start. Your part is the checklist below.
 
 Found a vulnerability, or want the security model? See [SECURITY.md](../../SECURITY.md).
-<!-- since 2.9.0 -->
 Think someone has got in? Go to [If someone gets in](if-someone-gets-in.md).
-<!-- /since -->
 
 ## What you have to do
 
@@ -37,10 +35,8 @@ From then on:
 - **Look at the activity log** now and then. *Settings → Activity log*, filtered by action, shows failed sign-ins, refused
   pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry tells you about signs of a
   break-in and its own problems, but not about failed sign-ins ([If someone gets in](if-someone-gets-in.md)).
-<!-- since 2.9.0 -->
 - **Look at *Settings → Backups* after anything odd.** A copy marked *Changed* or *Gone*, or a file you don't recognise in
   the backups folder, can mean somebody got into the server.
-<!-- /since -->
 
 ## Giving out the least access
 
@@ -166,8 +162,8 @@ The defaults are the secure ones. Nothing here needs switching on.
 | Sign-in | Passwords hashed with scrypt; 12 characters at least, and the 20,000 most common long passwords, the username and the product name are refused. Two-step codes from an authenticator app, required for everyone on a new install. Wrong passwords slow down the address they come from, never lock the account ([Sign-in protection](../DEPLOY.md#sign-in-protection)). Once an admin sets it up, staff can sign in with Microsoft instead, under your own Conditional Access and MFA ([Staff sign-in with Microsoft](staff-sign-in.md)), and so can your clients' people, from their own company's tenant only ([Client sign-in with Microsoft](client-sign-in.md)). |
 | Sessions | Kept on the server: the cookie holds a random token. Two hours idle and eight in total, ended on sign-out and on any change to the account. `__Host-` cookie, HttpOnly, SameSite, Secure over HTTPS. |
 | Who sees what | Every page and download checks on the server what the signed-in person's role and capabilities allow, and on which clients. Clients see their own organisation only. Certificates, private keys and the encryption key can't be downloaded by anyone. |
-| Signs of a break-in | Every Administrator with an address, and the alert webhook, hear about a sign-in from a new address, a new Administrator, a changed alert address, unusual downloads and more. *Settings → Something's wrong* shuts out an account, cuts off a client or locks Office Sentry down ([If someone gets in](if-someone-gets-in.md)). | <!-- since 2.9.0 -->
-| Confirm it's you | The changes an intruder would want ask for the password and code again, so a stolen browser session can't make them. | <!-- since 2.9.0 -->
+| Signs of a break-in | Every Administrator with an address, and the alert webhook, hear about a sign-in from a new address, a new Administrator, a changed alert address, unusual downloads and more. *Settings → Something's wrong* shuts out an account, cuts off a client or locks Office Sentry down ([If someone gets in](if-someone-gets-in.md)). |
+| Confirm it's you | The changes an intruder would want ask for the password and code again, so a stolen browser session can't make them. |
 | Forms | Every form and autosave carries an anti-forgery token. A missing or stale one is refused, explained, and counted in the activity log. |
 | Browser headers | A nonce-based Content-Security-Policy with no external scripts, styles or fonts, HSTS over HTTPS, `X-Frame-Options: DENY`, nosniff, `Referrer-Policy: same-origin`, a Permissions-Policy, cross-origin opener and resource policies of `same-origin`, `X-Permitted-Cross-Domain-Policies: none`, and `Cache-Control: no-store` on every page and download. |
 | Uploads | Requests over 1 MB are refused, which covers the only uploads: a logo and a tenant list to import. |
@@ -180,5 +176,5 @@ The defaults are the secure ones. Nothing here needs switching on.
 | Auditor link addresses | Left out of the access log, which says `[os_link removed]` instead. A reverse proxy's own log can still have them: the included Caddy logs the full address of a request that fails while the portal is down or restarting. Treat those logs as private until the links end. |
 | PDFs | Rendered on the server from the app's own templates, with a fetcher that loads only the app's static files: no other files, no network. |
 | Microsoft 365 | Read-only Graph permissions and `Get-` Exchange cmdlets only; the certificate's private key never leaves the server. [What Office Sentry reads](what-office-sentry-reads.md) lists every permission. Emailing reports through Microsoft 365 uses a separate app in your own tenant, with `Mail.Send` only. |
-| Restoring a backup | For Administrators only. It asks for the password and code again, is in the activity log, which a restore never rewinds, and every Administrator is emailed ([Restoring a backup](restoring.md)). | <!-- since 2.9.0 -->
+| Restoring a backup | For Administrators only. It asks for the password and code again, is in the activity log, which a restore never rewinds, and every Administrator is emailed ([Restoring a backup](restoring.md)). |
 | Audit log add-on | A second app with one permission, `ActivityFeed.Read`, that only clients you ask approve. Its only calls that aren't reads start and stop that client's activity feed. |

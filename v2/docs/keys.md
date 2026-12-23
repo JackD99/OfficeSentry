@@ -14,10 +14,8 @@ Run each command in the folder with `docker-compose.yml` and save the line it pr
 
 - after `rotate-keys --new`, which changes both;
 - after updating to 2.8.0, which makes `tenant-keys.json`.
-<!-- since 2.9.0 -->
 - after updating to 2.9.0, once the first backup is made: it adds the key that signs backups to `tenant-keys.json`;
 - on the day you connect cloud storage for backups, which adds a key to `tenant-keys.json` too.
-<!-- /since -->
 
 **Keep them apart from the backups.** Anyone with a backup and the keys can read what's in it. Without the keys, they
 can't read the passwords and certificates, though your clients' collected data is still readable.
@@ -33,10 +31,8 @@ Each file is in a Docker volume of its own, so the data volume and the backups o
 An install from before 2.1.0 kept `secrets.json` in the data volume. The portal moves it the first time it starts on a
 newer version, and logs **Moved the key file**.
 
-<!-- since 2.9.0 -->
 [Cloud copies](backups.md#cloud-copies) are the one exception. Each has the `secrets.json` from the same time with it,
 encrypted so that only your recovery key opens it. The copies on the server and the restic ones never have it.
-<!-- /since -->
 
 **Without Docker**, `secrets.json` stays in the data folder unless `OFFICESENTRY_SECRETS_FILE` names another place. The
 portal and the worker run as the same user there, so a second file would hide nothing from the portal, and `secrets.json`
@@ -111,11 +107,9 @@ encrypted value the command doesn't recognise, it stops and changes nothing. Thr
 - **In the portal's container it does half the job.** Run with `web` in place of `worker`, it changes everything except
   the clients' certificate keys, and says so. Before 2.8.0 there was only the one key file, and `web` was right.
 
-<!-- since 2.9.0 -->
 It also changes the key that signs backups and the one the weekly test of cloud copies uses. Copies signed with the old
 key are still accepted. If that key may have been stolen, add `--distrust-old-backups`:
 [Signed backups](backups.md#signed-backups) says what that does.
-<!-- /since -->
 
 **Keys in environment variables?** Put the new key first in `OFFICESENTRY_ENCRYPTION_KEYS`, run `rotate-keys` without
 `--new`, then remove the old key. For the worker's keys, put a new one first in `OFFICESENTRY_TENANT_KEYS`, restart the

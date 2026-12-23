@@ -230,7 +230,6 @@ five minutes from your clock. In Python:
 ```python
 import hashlib, hmac, time
 
-
 def genuine(headers, body: bytes, secret: str) -> bool:
     stamp = headers.get("X-OfficeSentry-Timestamp", "")
     if not stamp.isdigit() or abs(time.time() - int(stamp)) > 300:
@@ -273,7 +272,6 @@ that comes with Office Sentry or a proxy of your own. At `0`, everyone appears t
 and the portal logs a warning. Don't set it higher than the number you really have, or visitors could choose their own
 address.
 
-<!-- since 2.9.0 -->
 **Locked out by a lockdown?** Whoever has a shell on the server can lift it without signing in:
 `docker compose exec web python -m officesentry lockdown --off`.
 
@@ -281,7 +279,6 @@ address.
 `docker compose exec web python -m officesentry create-admin NAME` (a name no account has), sign in as it and set your own
 account's password. [If someone gets in](docs/if-someone-gets-in.md) has the rest of what to do when someone may have got
 in.
-<!-- /since -->
 
 **Microsoft sign-in broken, and passwords off?** Turn passwords back on from the server:
 `docker compose exec web python -m officesentry staff-sign-in --passwords on`.
@@ -353,12 +350,10 @@ delete. The worker applies it once a day, and every change goes in the activity 
 
 The settings page overrides the environment variables once saved.
 
-<!-- since 2.9.0 -->
 **One client can have its own periods**, on its *Settings → Defaults and overrides* page, for everything kept about it (all
 of the table except run logs, the activity log and API tokens). The rest of its periods follow this page. A change that
 would delete anything not due to go already isn't saved until you've seen what would go and agreed, whether it's for one
 client or for all of them. If a stored period can't be read, nothing is deleted under it and the worker's log says so.
-<!-- /since -->
 
 **Never deleted by these settings:**
 
@@ -403,7 +398,6 @@ Encrypted copies in storage of your own, sent every night by a job on the server
 backups](docs/backups.md#off-site-backups). Every Sunday the job also checks that the newest copy restores: [Restore
 drill](docs/backups.md#restore-drill).
 
-<!-- since 2.9.0 -->
 ### Cloud copies
 
 The same idea, set up in the portal and locked so that nobody can delete them: [Cloud
@@ -413,7 +407,6 @@ copies](docs/backups.md#cloud-copies).
 
 The worker signs each copy, so a file someone else left in the backups folder isn't restored by mistake: [Signed
 backups](docs/backups.md#signed-backups).
-<!-- /since -->
 
 ## Restoring a backup
 
@@ -422,14 +415,12 @@ backups](docs/backups.md#signed-backups).
 - [On the server you have](docs/restoring.md#from-the-server)
 - <a id="moving-to-a-new-server"></a>[Moving to a new server](docs/restoring.md#moving-to-a-new-server)
 - <a id="restoring-from-the-off-site-copy"></a>[Restoring from the off-site copy](docs/restoring.md#restoring-from-the-off-site-copy)
-- <a id="from-the-portal"></a>[From the portal](docs/restoring.md#from-the-portal) <!-- since 2.9.0 -->
-- <a id="restoring-from-the-cloud"></a>[Restoring from the cloud](docs/restoring.md#restoring-from-the-cloud) <!-- since 2.9.0 -->
+- <a id="from-the-portal"></a>[From the portal](docs/restoring.md#from-the-portal)
+- <a id="restoring-from-the-cloud"></a>[Restoring from the cloud](docs/restoring.md#restoring-from-the-cloud)
 
-<!-- since 2.9.0 -->
 Restoring from the off-site copy, and the job says the backups aren't signed by this worker, or that it has no key to check
 them? Put back the `tenant-keys.json` you saved, or see [Signed backups](docs/backups.md#signed-backups) to restore one
 anyway.
-<!-- /since -->
 
 ## Rotating keys
 
@@ -461,7 +452,6 @@ The Update button does this by itself. By hand: [Rolling back an update](docs/up
 
 **Never use `down -v`** unless you mean to delete all data, keys and backups in the volumes.
 
-<!-- since 2.9.0 -->
 ### If it stopped without warning
 
 After a power cut, a crash or a full disk, start it again and leave it. It picks up where it was within about
@@ -474,7 +464,6 @@ five minutes:
   again, since it may have arrived: it shows as *Not confirmed*
   ([what to do](docs/troubleshooting.md#an-email-says-not-confirmed)).
 - A clean-up of old data that was cut off is finished, and the figures worked out from it are made again.
-<!-- /since -->
 
 ## Removing Office Sentry
 

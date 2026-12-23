@@ -1,4 +1,3 @@
-<!-- since 2.9.0 -->
 # Defaults and overrides
 
 Most settings under **Settings** apply to all clients. When one client needs something else, give it its own value and leave the rest on the default.
@@ -36,4 +35,3 @@ The data goes at the next daily clean-up, within a day. Changing the setting bac
 | Change what its people can see | *Manage clients* and *Security findings and reviews* on that client |
 
 Every change is in the activity log, with the client, the setting and its new value. For the contact it says which lines were filled in, not whose details they are.
-<!-- /since -->

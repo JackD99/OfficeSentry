@@ -161,7 +161,6 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-<!-- since 2.9.0 -->
 New in 2.9:
 
 - **People to look at first** shows whose account would worry you most if it were stolen, and why.
@@ -172,7 +171,6 @@ New in 2.9:
   do before the day.
 - **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, and the email settings
   weaker than Microsoft recommends.
-<!-- /since -->
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
@@ -559,14 +557,14 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Keys](v2/docs/keys.md): where they are, and why to save a copy
 - [Server size](v2/docs/server-size.md): how much disk, memory and time
 - [Securing the portal](v2/docs/securing-the-portal.md): what's already done, what you have to do, reverse proxies
-- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server <!-- since 2.9.0 -->
+- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server
 
 **Set up more**
 
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Defaults and overrides](v2/docs/client-overrides.md): settings for one client <!-- since 2.9.0 -->
+- [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and

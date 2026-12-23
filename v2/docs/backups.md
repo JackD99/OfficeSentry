@@ -27,13 +27,11 @@ It only ever deletes copies it made itself, and makes its own copy whatever else
 `docker compose exec web python -m officesentry backup-status` says the same on the server. Your team gets a system
 alert when a backup fails or is overdue.
 
-<!-- since 2.9.0 -->
 *Settings → Backups* shows each copy on the server and when the next one is due. An Administrator can change how often it
 backs up, when, and how many copies to keep. What's saved there is used instead of the two settings in `.env`.
 
 The team also gets an alert when a copy is less than half the size of the one before, or when the newest copy is changed
 or goes missing. After an unusually small copy, the worker deletes no older ones until a copy is its usual size again.
-<!-- /since -->
 
 ### What's in a backup
 
@@ -46,13 +44,11 @@ about one and a half times the database's size, the backup stops and says so.
 
 ## Make one now
 
-<!-- since 2.9.0 -->
 Press **Back up now** on *Settings → Backups*. Anyone whose role includes *System* can. The last 3 of these are kept
 beside the nightly ones, so pressing it never pushes a nightly copy out. Copies can't be downloaded in the portal,
 because each holds every client's data.
 
 Or, on the server:
-<!-- /since -->
 
 ```bash
 docker compose exec worker python -m officesentry backup
@@ -65,13 +61,10 @@ It's safe while Office Sentry is running. The command keeps the last 7 copies; `
 Pick one of these. For the first two, use a different company from the one that runs your server, so one account problem
 can't take both.
 
-<!-- since 2.9.0 -->
 - **[Cloud copies](#cloud-copies)**: set up in the portal, and locked so that nobody can delete them. Start here.
-<!-- /since -->
 - **[Off-site backups](#off-site-backups)**: encrypted copies sent by a job on the server, set up on the command line.
 - **[Another folder or disk](#another-folder-or-disk)**: a folder on the server or a network share, such as a NAS.
 
-<!-- since 2.9.0 -->
 ## Cloud copies
 
 Every backup also goes to cloud storage of your own: Backblaze B2, Wasabi, Amazon S3, Hetzner Object Storage or other
@@ -154,7 +147,6 @@ Where the worker's keys come from the environment (Kubernetes, a container manag
 Without one, copies still go up and aren't tested. `rotate-keys --new` in the worker's container changes this key too.
 
 To get a copy back: [Restoring from the cloud](restoring.md#restoring-from-the-cloud).
-<!-- /since -->
 
 ## Off-site backups
 
@@ -278,7 +270,6 @@ replaced: nightly copies after as many as you keep, `pre-upgrade-*` and `pre-res
 replace them. It also stays in any copies you took off the server. If the client asks for their data to be erased, delete
 those copies too.
 
-<!-- since 2.9.0 -->
 ## Signed backups
 
 The portal and the worker share the data volume, so someone who got into the portal could leave a file of their own in the
@@ -315,7 +306,6 @@ straight away. Two kinds of copy stay, because the worker has its own record of 
 stored, and the safety copy from a restore. Cloud copies it knew only by their signature can't be restored from the portal
 either. Those are ones it found in the storage after cloud backups were turned off and on again, or sent from a file put
 back in the backups folder.
-<!-- /since -->
 
 ## The copy made before an upgrade
 

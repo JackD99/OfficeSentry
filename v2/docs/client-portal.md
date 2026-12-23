@@ -37,14 +37,12 @@ page. It's off until you tick it. No other client is named, and a figure needs a
 **Hiding a report doesn't recall a file you already sent.** Turn off Report history as well to hide those files from the
 portal.
 
-<!-- since 2.9.0 -->
 A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, of
 their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
 they agree with their home page and review. Your team's own pages still list it.
 
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
-<!-- /since -->
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
@@ -59,7 +57,6 @@ share. A client in no such group gets the default.
 If a saved choice can't be read, after a damaged restore for example, the client sees only the home page until you save it
 again.
 
-<!-- since 2.9.0 -->
 ## What their people see now
 
 A client's **Settings → Client portal** opens with what each of its people is really shown, not just what's ticked. That
@@ -77,8 +74,6 @@ It also asks once when you change the default or a group's choice, or drop a sav
 different.
 
 The default page lists the clients and groups with a choice of their own.
-
-<!-- /since -->
 
 ## Check the client view
 
@@ -100,7 +95,7 @@ recommendation while it's on the client's home page.
 - Other people with access to that client's recommendations can see the conversation. Its author can withdraw a reply you
   haven't answered.
 - Staff-only notes and commentary you haven't approved stay out of the client's copy.
-- While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them. <!-- since 2.9.0 -->
+- While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them.
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
 ## Who can change it

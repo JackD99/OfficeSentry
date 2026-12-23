@@ -46,7 +46,7 @@ own data as an assessor would: any gap is a Fail.
 
 - Every control is Pass, Fail, Partly or **Your evidence**, with the figures behind it, the fix, and text to
   paste. What Microsoft 365 can't show is marked as yours to answer, with a text to complete.
-- A control is never a Pass while a check it rests on couldn't run: it shows **Not collected**, and why. <!-- since 2.9.0 -->
+- A control is never a Pass while a check it rests on couldn't run: it shows **Not collected**, and why.
 - The answers for the IASME portal come by question number, ready to copy.
 - For CE Plus, each of the assessor's tests says what Office Sentry can see and what to have ready.
 - "What changed since" a date shows the fixes made before applying, and the whole thing downloads as a PDF

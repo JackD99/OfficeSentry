@@ -66,9 +66,7 @@ The Grade page sets the client beside the other clients you can see, so you can 
 - The figures are the median grade, Secure Score, users with MFA, open critical and high findings, and
   licence waste per licensed user a month, each marked better, worse or the same as the median. You only see
   the figures of the report areas you can open on the client.
-  <!-- since 2.9.0 -->
   Open critical and high findings are only compared for clients where at least half of the checks could run.
-  <!-- /since -->
 - The others' figures are what was last worked out for the Clients list (they're refreshed after each
   collection and once a day); paused and archived clients are left out.
 - Nothing about any client leaves your install, and no other client is ever named.

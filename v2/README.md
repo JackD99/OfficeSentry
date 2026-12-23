@@ -95,12 +95,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Access, forwarding, app, device and group changes, and a row-by-row
   comparison of every detail report. Each person sees the changes in the
   report areas they open on that client, and findings only with findings.
-  <!-- since 2.9.0 -->
   Across every client it opens with one sentence, names the clients that
   couldn't be compared and why, and says "No net change" where nothing differs
   between the two dates: a setting changed and put back in between shows in
   *Activity history*, not here. A client's own page names both dates.
-  <!-- /since -->
 - **Downloads**: the reports above have CSV and XLSX. Values from clients can
   never become spreadsheet formulas.
 - **Copy**: a report table's *Copy* button puts the rows shown (after its
@@ -133,11 +131,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   still at p=none, and accepted risks whose review date comes up. Office
   Sentry's own certificates are added for admins. It filters and downloads
   (PDF, XLSX, CSV) like a report table, and comes as a weekly email too (below).
-  <!-- since 2.9.0 -->
   It also lists Apple's push certificate, app purchase tokens and enrolment
   tokens in Intune: once the push certificate runs out, no iPhone, iPad or Mac
   can be managed until it's renewed.
-  <!-- /since -->
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
 - **Search all clients** (*Search* in the menu, `/search`, for
@@ -181,13 +177,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one is under *More*. Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
-  <!-- since 2.9.0 -->
 - **New to you**: a line on Today is marked *New* until you open it, press *Mark
   as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
   page doesn't use anything up, so you can leave and come back. What you've seen
   is yours alone: it changes nothing for your colleagues and never changes the
   finding. A line you've seen is new again if the finding is fixed and comes back.
-  <!-- /since -->
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
   sentence. A client's Findings tab has a *Handed to me* view of the open
@@ -223,11 +217,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   discount. A client with a different reseller or a discount can have **its own
   margin**, which replaces yours on its licences. Priced reports tell the team
   where their prices came from; clients and downloads never see the margin.
-<!-- since 2.9.0 -->
 - **Laptops** (at the foot of *Settings → Licence prices*): what you'd quote
   for a new laptop and the age you replace one at, for every client. The
   *Laptop replacement plan* uses both. With no price it leaves the cost out.
-<!-- /since -->
 - **Import a price list** (*Settings → Licence prices → Import a price list*):
   paste or upload whatever your reseller exports, in any currency. The columns
   don't have to be in any order: the headings on the first row say which holds
@@ -241,7 +233,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   leader and Administrator by default) can accept one with a reason and an
   optional review date after today, when it comes back for review; accepted
   risks leave the totals and get their own section.
-  <!-- since 2.9.0 -->
   When an Office Sentry update changes what a check looks for, the findings it
   opens or closes the first time it runs say so in their history. They aren't
   alerted, emailed or made into tickets, and no page or report counts them as
@@ -251,7 +242,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   date, and ranks below the ones that were. For an account that looks like an
   emergency, directory sync or service account, the finding says what to do
   instead when the usual advice would lock someone out or stop something.
-  <!-- /since -->
 - **A finding's sheet** (`/tenants/<id>/findings/<finding id>`, or Open on any
   row of the Findings tab, in place beside the table): the evidence behind the
   finding (for an account, the facts from its page), its history, where else
@@ -314,10 +304,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     They name the findings, so choosing who gets them needs security findings.
   - Preview (desktop and phone width), Send now, pause, and a delivery history
     with failures, automatic retries (5 min, 30 min, 2 h) and a Retry button.
-  <!-- since 2.9.0 -->
   - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
     handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
-  <!-- /since -->
   - Sent over SMTP or Microsoft 365 (Graph `sendMail` from a mailbox in your own
     tenant, through a separate send-only app), under Settings → Email delivery.
   - Every file a client was sent is kept as it was sent, in the client's
@@ -384,7 +372,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   over 85% full or most clients fail to collect; once when it starts, daily
   while it lasts and when it's fixed. `/health/ready` answers 503 for uptime
   monitors when the portal can't do its job (DEPLOY.md, "Is it working?").
-<!-- since 2.9.0 -->
 - **Backups** (Settings → Backups): whether they're working, every copy on the
   server, **Back up now**, and when and how many to keep. The worker signs each
   copy with a key the portal never has, so a file someone else left there, or a
@@ -398,7 +385,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   never reopens what was closed since (disabled accounts, ended tokens, deleted
   clients), and holds emails, alerts and tickets until someone has looked
   things over (DEPLOY.md, "Restoring a backup").
-<!-- /since -->
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and
@@ -438,11 +424,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The busiest tables have a bar chart that follows the filters (click a bar for
   its rows), and headline figures carry a line of their last 90 days.
   Every headline number opens the rows behind it, here and on the Clients page.
-  <!-- since 2.9.0 -->
   When a figure relies on data that was never collected for that client, it says
   *Not checked* instead of 0, or that it may be wrong, and a note at the top of
   the report names what to refresh.
-  <!-- /since -->
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
@@ -464,13 +448,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   On a phone a long table shows its first rows with *Show next 20* and *Show all*.
   A search looks through every row and counts what it finds. If a filter or sort
   can't load, the rows on screen stay and *Try again* asks once more.
-  <!-- since 2.9.0 -->
   A table of more than 1,000 rows draws its first 1,000 (under group headings,
   some from every group, each heading keeping its own count) and says how many
   there are, with *Show them all* under it. A search, the filters, sorting, the
   counts and every download still cover all the rows: typing in the search box
   loads the rest first.
-  <!-- /since -->
 - **Team default views**: someone who can manage settings can make the view on
   screen a report's default for the whole team with *Views → Make this the team's
   default*. The report then opens on it for every client, and its downloads,
@@ -483,7 +465,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   of every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
-<!-- since 2.9.0 -->
 - **Recently viewed** (staff): the last five reports you opened, on any computer.
   The jump box (`/`) lists them while it's empty, with the client each was for:
   `/` then Enter goes back to the one before. They're also near the top of the
@@ -502,7 +483,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Long reports**: a table comes before its chart unless change over time is the
   question, a filtered table says which rows it has ("2 of 56 accounts") with a
   way back to all of them, and sorting puts rows without a value last either way.
-<!-- /since -->
 - **Evidence and certifications** (`/tenants/<id>/evidence`): the client's
   schemes, each judged from the data. **Cyber Essentials** and **CE Plus**
   (`/tenants/<id>/evidence/cyber-essentials`, PDF, Word, text, XLSX, CSV)
@@ -516,12 +496,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   data and date behind each. Questions Microsoft 365 can't answer carry a
   text to complete. Staff can override any answer with a note, which fills
   every form and scheme.
-  <!-- since 2.9.0 -->
   A control is only Pass when every check it rests on has run. If one
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
-  <!-- /since -->
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
   A** (by control number) and **UK GDPR** (the ICO's security outcomes and
   the accountability records) are packs on the same page, with the
@@ -629,7 +607,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   kept, with a count of what the next daily pass would delete and the date each
   goes back to. A shorter period lists what it would delete before it saves. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
-<!-- since 2.9.0 -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that
   apply to all clients, as this client has them. Any of them can be given a
@@ -638,7 +615,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   portal) and put back on the default. Each all-clients page lists the clients
   that differ. A change that would delete history, or show a client's people
   more than they see now, says exactly what and asks before it saves.
-<!-- /since -->
 
 ### Detail reports by area
 
@@ -679,12 +655,10 @@ Each report is listed under its area in the report menu, in menu order.
   Someone who holds a role through a group for a limited time (PIM for groups)
   shows until when. Needs `PrivilegedAssignmentSchedule.Read.AzureADGroup`,
   added in 2.8.
-  <!-- since 2.9.0 -->
   With Entra ID P2 it also shows what each privileged role asks for when someone
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
-  <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -714,7 +688,6 @@ Each report is listed under its area in the report menu, in menu order.
   first), guest invitations still unaccepted after 30 days, and disabled
   accounts still holding licences or admin roles. Sign-in dates need Entra ID
   P1.
-<!-- since 2.9.0 -->
 - *People to look at first*: whose account would worry you most if it were
   stolen, for a review call. Each person has their reasons in words, never a
   score: an account Microsoft says is at risk, mail sent outside, a dangerous
@@ -735,7 +708,6 @@ Each report is listed under its area in the report menu, in menu order.
   Both draw on other reports, and follow each person's access to them: what
   comes from a report you can't open is left out, and the page says so.
   Emailing one, or opening a copy that was emailed, needs access to all of them.
-<!-- /since -->
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing
@@ -790,10 +762,8 @@ Each report is listed under its area in the report menu, in menu order.
 - *Mailbox auditing*: the Exchange organisation default beside the auditing
   flag returned for each mailbox. Off and unknown values stay visible even
   when the organisation check passes.
-  <!-- since 2.9.0 -->
   Mailboxes Exchange keeps for itself, such as the Discovery Search Mailbox,
   are left out.
-  <!-- /since -->
 - *Shared mailboxes*: shared, room and equipment mailboxes whose account can
   be signed in to, their last sign-in, who has access, and their size.
 - *Mailbox size*: each mailbox's size against its send quota
@@ -822,7 +792,6 @@ Each report is listed under its area in the report menu, in menu order.
   most phishing and malware, messages people asked to have released that
   nobody has answered, and phishing or malware that was released
   (`Get-QuarantineMessage`; subjects are never kept).
-<!-- since 2.9.0 -->
 - *What email protection stopped*: phishing, malware and spam caught each day
   for 90 days and by which kind of check, dangerous links people clicked and
   whether any may have opened, settings weaker than Microsoft's Standard and
@@ -831,7 +800,6 @@ Each report is listed under its area in the report menu, in menu order.
   days, so Office Sentry adds each night's to its own 90-day history. Days
   Microsoft gave no figures for, and parts that couldn't be read or aren't in
   the client's licence, are named as such and never shown as 0.
-<!-- /since -->
 - *Mailbox holds and archiving*: which mailboxes are on litigation hold or
   have an online archive, leavers' mailboxes (blocked or converted) that
   aren't on hold, and large mailboxes without an archive that are close to
@@ -916,11 +884,9 @@ Each report is listed under its area in the report menu, in menu order.
   quota with their largest files. Sizes come from SharePoint's own storage
   figures (`SMTotalSize`), which include every version. Needs
   `Sites.Read.All`.
-  <!-- since 2.9.0 -->
   A file saved once has no older versions, and where SharePoint doesn't say
   how much of a file is older versions the report says so. Microsoft's own
   sites, such as the search centre, are left out.
-  <!-- /since -->
 - *OneDrive*: the OneDrives of people who've left, what each person shares
   from their OneDrive with anyone, the whole organisation or people outside,
   and every OneDrive with its storage against its quota, files and last
@@ -936,12 +902,10 @@ Each report is listed under its area in the report menu, in menu order.
   first. After a library's first walk, each night asks Microsoft only for
   what changed in it and re-reads those items' permissions; every library
   is walked whole again after 30 days. Needs `Sites.Read.All`.
-  <!-- since 2.9.0 -->
   What an item inherits from its library or folder isn't counted as its own,
   even where SharePoint has copied the site's groups to it. Something shared
   before a library was first read has no shared date unless Microsoft gives
   one, and isn't counted as newly shared.
-  <!-- /since -->
 - *Groups and Teams*: who can create teams and groups, whether guests are
   allowed and unused groups expire, teams and Microsoft 365 groups with no
   enabled owner or a single one, every team and group with its owners,
@@ -960,12 +924,10 @@ Each report is listed under its area in the report menu, in menu order.
   levels deep), dynamic groups with their rule, flagging paused ones, teams
   and groups about to expire (and whether an owner can renew them),
   role-assignable groups, and blocked accounts still in groups.
-  <!-- since 2.9.0 -->
   Shared, room and equipment mailboxes aren't counted as blocked accounts,
   because sign-in is meant to be blocked for them.
   Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
   3 November 2026, are flagged until they're moved to its replacement.
-  <!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Devices and apps
@@ -976,12 +938,10 @@ Each report is listed under its area in the report menu, in menu order.
   their BitLocker recovery key saved there (never the key itself), and
   every Entra ID device record by last activity. Tenants without Intune
   still get the Entra records and Windows versions.
-  <!-- since 2.9.0 -->
   Windows versions cover every computer in use, whether it's in Intune or
   only known to Entra ID. Computers marked as personal in Intune aren't
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
-  <!-- /since -->
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
 - *Autopilot and enrolment*: every computer registered with Windows
   Autopilot by serial number, and whether it's set up, never was (still in
@@ -992,11 +952,8 @@ Each report is listed under its area in the report menu, in menu order.
   lets personal devices in. Needs Intune and
   `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
   approves it the report says it's waiting.
-  <!-- since 2.9.0 -->
   It also lists Intune's Apple push certificate, app purchase tokens and
   enrolment tokens, when each runs out and the Apple account it was made with.
-  <!-- /since -->
-<!-- since 2.9.0 -->
 - *Laptop replacement plan*: which of a client's laptops to replace now,
   within 12 months and in each year after, with why, and what to budget when
   you've set a price. A laptop is due when it reaches the age you replace them
@@ -1015,7 +972,6 @@ Each report is listed under its area in the report menu, in menu order.
   is *Not known*, never *Protected*. Intune only knows about Microsoft's
   antivirus, so one that's off may have another product: the report says to
   check.
-<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration
@@ -1050,11 +1006,8 @@ Each report is listed under its area in the report menu, in menu order.
   are: each control's points now against the most possible, with its user
   impact and effort.
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
-  <!-- since 2.9.0 -->
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
-  <!-- /since -->
-<!-- since 2.9.0 -->
 - *Microsoft deadlines*: the changes Microsoft has given a date for, and which
   ones affect this client: text and voice codes, security questions, email sent
   with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
@@ -1064,7 +1017,6 @@ Each report is listed under its area in the report menu, in menu order.
   with a link to Microsoft's page. A change that couldn't be checked is listed
   as that, with the reason, never as fine. The dates come with each version of
   Office Sentry; the report says when they were last checked.
-<!-- /since -->
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1161,9 +1113,7 @@ Each report is listed under its area in the report menu, in menu order.
   turned off are listed first, then every change and who made them.
 - *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
 - *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
-  <!-- since 2.9.0 -->
   It also lists the collections that couldn't be compared, and why.
-  <!-- /since -->
 
 ### Checks
 
@@ -1213,23 +1163,19 @@ Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
 
-<!-- since 2.9.0 -->
 When nobody can say whether a month's email arrived (the server stopped, or the
 mail server didn't answer, just as it was handed over), the month stays Approved
 and says *Not confirmed*. Its review has two buttons: **It arrived**, which marks
 it Sent, and **Send again**, which emails the same files. Approving many at once
 leaves it for you to look at.
-<!-- /since -->
 
 On the review screen each failing check opens its evidence and keeps your team's
 discussion apart from your commentary for the client. Every note says *Staff
 only* or *Visible to client* beside it, and so does the finding's own page.
 
-<!-- since 2.9.0 -->
 **Where it's got to** on the review screen, and *Review for this client* on the client's overview, follow the month
 from preparing to approving to sending, with who and when. An email that's queued never reads as sent. Both say who
 the report goes to, when the next one goes (in the plan's timezone) and what became of the last one.
-<!-- /since -->
 
 ### Custom reports: your own client reports
 
@@ -1282,12 +1228,10 @@ same for one check or recommendation. The custom report and other clients stay a
 it shows the client's copy, and the sent PDFs, spreadsheet, email and portal copy never have what was left
 out.
 
-<!-- since 2.9.0 -->
 A check you leave out is also left out of that client's Findings and What changed pages, its lists of people,
 mailboxes, groups and sites and the page for each one, and their downloads, for the month. Your team's pages still
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
-<!-- /since -->
 
 ### Exchange data
 
@@ -1328,14 +1272,14 @@ work without it.
 - [Securing the portal](docs/securing-the-portal.md): what the portal does
   by itself, what the person running it has to do, and reverse proxy setups
   for Caddy, nginx, Traefik and a CDN.
-- [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server. <!-- since 2.9.0 -->
+- [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
-- [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients. <!-- since 2.9.0 -->
+- [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
 ## Sign-in security
 
@@ -1426,7 +1370,6 @@ work without it.
   *Settings → Data retention* sets a period (never under a year). A custom
   role given the activity log that only sees some clients reads only the
   entries about those clients.
-<!-- since 2.9.0 -->
 - **Confirm it's you:** the changes an intruder would want (accounts, roles,
   where emails and alerts go, API tokens, sign-in settings, app connections,
   retention, updates) ask for the password and code again, or for Microsoft
@@ -1447,7 +1390,6 @@ work without it.
   (`restoring.py`). What's been closed since the copy stays closed, and the
   activity log is always today's. The portal never reads a backup file, and
   none can be downloaded or uploaded.
-<!-- /since -->
 - **Cookies** are `Secure`, `HttpOnly`, `SameSite=Lax` and use the `__Host-`
   prefix. Behind a reverse proxy, set `OFFICESENTRY_TRUSTED_PROXIES=1` so the
   real client IP and scheme are used.
