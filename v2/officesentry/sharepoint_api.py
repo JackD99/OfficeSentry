@@ -42,6 +42,8 @@ ACCESS_HELP = (
 
 
 class SharePointError(Exception):
+    call = ""  # what was asked for, "/web/roleassignments", when SharePoint answered
+
     def __init__(self, status: int, code: str, message: str):
         super().__init__(f"SharePoint {status} {code}: {message}")
         self.status = status
@@ -152,7 +154,9 @@ class SharePointClient:
                 attempt += 1
                 continue
             if not resp.ok:
-                raise _parse_error(resp)
+                error = _parse_error(resp)
+                error.call = urlsplit(url).path.partition("/_api")[2]
+                raise error
             return resp.json() if resp.content else {}
 
     def get(self, site_url: str, path: str, params: dict | None = None) -> dict:
