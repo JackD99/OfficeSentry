@@ -10,7 +10,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from ..devices import BITLOCKER, LAPS, NO_SYNC_DAYS, STALE_DAYS, days_since, is_computer, windows_support
+from ..devices import (
+    BITLOCKER,
+    LAPS,
+    NO_SYNC_DAYS,
+    STALE_DAYS,
+    days_since,
+    is_computer,
+    is_windows,
+    not_enrolled,
+    version,
+    windows_support,
+)
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from .base import Collector, RunContext, register
 from .connection import awaiting
@@ -82,6 +93,14 @@ class Devices(Collector):
         )
 
         managed = self._managed(ctx)
+        ctx.metric(
+            "devices.unsupported_windows",
+            sum(
+                windows_support(version(d), now.date()).status in ("ended", "pro_ended")
+                for d in [*(managed or []), *not_enrolled(entra, managed or [], now)]
+                if is_windows(d)
+            ),
+        )
         if managed is None:
             return
         ctx.objects("managed_device", [(d["id"], {k: d.get(k) for k in MANAGED_FIELDS.split(",")}) for d in managed])
@@ -92,15 +111,6 @@ class Devices(Collector):
         ctx.metric("devices.unencrypted_computers", sum(d.get("isEncrypted") is False for d in computers))
         ctx.metric(
             "devices.not_synced", sum((days_since(d.get("lastSyncDateTime"), now) or 0) > NO_SYNC_DAYS for d in managed)
-        )
-        today = now.date()
-        ctx.metric(
-            "devices.unsupported_windows",
-            sum(
-                windows_support(d.get("osVersion"), today).status in ("ended", "pro_ended")
-                for d in managed
-                if (d.get("operatingSystem") or "").lower() == "windows"
-            ),
         )
 
     @staticmethod

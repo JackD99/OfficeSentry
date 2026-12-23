@@ -734,12 +734,14 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 "tenant's audit log"
             )
     events = sorted(events, key=lambda e: e.get("time") or "", reverse=True)
+    adminactivity.mark_own(events, snap.own_app_ids)
 
     review = Section(
         "Changes to review",
         ["When (UTC)", "Change", "By", "Target", "Detail", "Why it matters"],
         compare=False,
-        intro="Domain sign-in (federation) changes, new app secrets and certificates, admin roles granted, and "
+        intro="Domain sign-in (federation) changes, new app secrets and certificates, powerful permissions approved "
+        "for an app across the whole organisation, admin roles granted, and "
         f"Conditional Access policies deleted or switched off, in {covered}. Each is worth confirming with the "
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",
@@ -1640,22 +1642,12 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     key_state = devices.bitlocker_state(snap)
     keys = devices.recovery_keys(snap) if key_state == "read" else None
 
-    # Operating systems: Intune's view when there is one, otherwise devices active in Entra.
-    if managed:
-        population, version_key = managed, "osVersion"
-    else:
-        population = [
-            d
-            for d in entra
-            if d.get("accountEnabled")
-            and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-        ]
-        version_key = "operatingSystemVersion"
+    population = devices.in_use(snap, now) or []
     counts: dict[tuple[str, str], int] = {}
     advice: dict[tuple[str, str], str] = {}
     for d in population:
         if devices.is_windows(d):
-            support = devices.windows_support(d.get(version_key), now.date())
+            support = devices.windows_support(devices.version(d), now.date())
             key = (support.release, support.status)
             advice[key] = _support_advice(support)
         else:
@@ -1665,7 +1657,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         "Operating systems",
         ["Operating system", "Devices", "Security updates", "What it means"],
         intro=(
-            "Devices enrolled in Intune."
+            f"Devices enrolled in Intune, and others that signed in to Entra ID in the last {devices.STALE_DAYS} days."
             if managed
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),

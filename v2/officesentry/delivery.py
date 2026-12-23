@@ -40,6 +40,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from . import alerts, grades, home, issued, mailer, numerals, schedule, store, tasks, tenant_groups, upcoming
 from .checks import RULES
 from .db import utcnow
+from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
 from .mailer import Email, MailError
 from .reports import (
@@ -863,9 +864,9 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         counts = conn.execute(
             "SELECT"
             " SUM(resolved_at IS NULL AND severity IN ('critical', 'high')"
-            "     AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since)"
+            f"     AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}"
             f"     AND {NOT_ACCEPTED}) AS new_severe,"
-            " SUM(resolved_at >= :since) AS fixed"
+            f" SUM(resolved_at >= :since AND {IS_FIXED}) AS fixed"
             " FROM findings WHERE tenant_id = :tid",
             {"since": since, "tid": t["id"], "now": now.strftime(ISO)},
         ).fetchone()
@@ -881,7 +882,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         " WHERE t.enabled = 1 AND t.archived_at IS NULL"
         + (" AND t.id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group else "")
         + " AND f.resolved_at IS NULL AND f.severity IN ('critical', 'high')"
-        " AND (f.first_seen >= :since OR IFNULL(f.reopened_at, '') >= :since)"
+        f" AND (f.first_seen >= :since OR IFNULL(f.reopened_at, '') >= :since) AND {IS_NEWS}"
         f" AND {NOT_ACCEPTED}"
         " ORDER BY CASE f.severity WHEN 'critical' THEN 0 ELSE 1 END, t.name COLLATE NOCASE, f.rule_key"
         " LIMIT 10",

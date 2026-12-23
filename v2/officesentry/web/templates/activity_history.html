@@ -77,7 +77,7 @@
       {% endfor %}
       {% if page.review_total > page.review|length %}<li class="muted small">…and {{ page.review_total - page.review|length }} more in Admin activity.</li>{% endif %}
     </ul>
-    {% elif a.since %}<div class="empty compact"><p>Nothing to review in the last 90 days: no admin roles granted, app secrets added, Conditional Access policies switched off or deleted, or domain federation changed.</p></div>
+    {% elif a.since %}<div class="empty compact"><p>Nothing to review in the last 90 days: no admin roles granted, app secrets added, powerful app permissions approved, Conditional Access policies switched off or deleted, or domain federation changed.</p></div>
     {% else %}<div class="empty compact"><p>No admin changes kept yet. They're read with the Admin activity collection.</p></div>{% endif %}
   </section>
 </div>

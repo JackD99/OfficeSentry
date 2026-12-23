@@ -231,8 +231,8 @@ def seeded(tmp_path_factory):
 
 
 def check_rule(result) -> list[str]:
-    if not (isinstance(result, tuple) and len(result) in (3, 4, 5)):
-        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep]])"]
+    if not (isinstance(result, tuple) and len(result) in (3, 4, 5, 6)):
+        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep[, absent]]])"]
     status, summary, found, *extra = result
     problems = [f"advice {extra[0]!r}"] if extra and not isinstance(extra[0], (str, type(None))) else []
     if len(extra) > 1 and not (isinstance(extra[1], list) and all(isinstance(k, str) for k in extra[1])):

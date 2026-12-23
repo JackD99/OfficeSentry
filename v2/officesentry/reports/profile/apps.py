@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...checks.apps import SENSITIVE_DELEGATED
+from ...app_access import SENSITIVE_DELEGATED
 from ...text import plural as _plural
 from ..data_reports import Section
 from .base import Part, Person, part

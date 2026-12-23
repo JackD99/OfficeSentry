@@ -350,8 +350,17 @@ only an empty one, and are tested with simulated data only:
   so raise it in an issue first.
 - **A check**: a function decorated `@rule(...)` in its area's module in
   `checks/`. It reads the snapshot only and returns "not checked", with the
-  reason, when data or a licence is missing. Then regenerate the catalogue:
+  reason, when data or a licence is missing: `_unavailable` when the data
+  couldn't be read, `_absent` when the client has none of what it's about (no
+  licence, no teams), and `_nothing` when that also means its earlier findings
+  no longer apply. Then regenerate the catalogue:
   `PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md`.
+- **A change to what a check finds**: set `revised="X.Y"` on its `@rule`, with
+  the release it ships in (a new check has it too). The first time each client
+  is judged with it, what it opens and closes is marked as the update's doing:
+  nobody is alerted, and no page counts it as new or fixed. Without it, an
+  upgrade reads as every client getting worse overnight. If a finding's
+  `object_id` changes for the same thing, give the old one as `former`.
 - **A report**: a builder declared with `@report(...)` in `reports/`. That one
   declaration gives it a page, its menu entry, search, downloads, a
   cross-tenant view and month-over-month changes.
