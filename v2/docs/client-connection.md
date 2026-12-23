@@ -1,80 +1,57 @@
 # Connection health and data collection
 
-What a client's **Manage** and **Data collection** pages say, and what to do about each warning or error.
+Something red on a client? This page explains what their **Manage** and **Data collection** pages say, and how to fix
+it. Both are under the client's **Settings**.
 
-## 5. Connection health: the Manage page
+To see every client at once, with the ones that need fixing first, open *Settings → Client settings*.
 
-Every client's **Manage** page (under **Settings**, for your team, not client accounts) has a **Connection
-health** list, one line per thing that can go wrong, each with what to do:
+## Connection health
 
-| Line | What it checks | Typical fix |
-|---|---|---|
-| App connection | The client has an app connection with a client ID. | Choose it under *Settings*, or add the client ID under *Settings → App connection*. |
-| Admin consent | Consent is recorded. | [Get admin consent](onboarding-a-client.md#2-get-admin-consent). |
-| Sign-in | Office Sentry can sign in to the tenant. Failures are explained in plain words ([Errors on failed runs](#errors-on-failed-runs)). | Usually the certificate or consent. |
-| Permissions | Which of the app's permissions the tenant actually granted, read from the app's own enterprise app in the tenant. Missing ones are listed by name. | A Global Administrator opens the consent link again; it grants every permission at once. |
-| Global Reader role | Whether the app holds Global Reader (and nothing more powerful). | [Assign Global Reader](onboarding-a-client.md#3-assign-global-reader-for-mailbox-data). |
-| App enabled | Shown only when the client disabled the app. | *Enterprise applications → (the app) → Properties → Enabled for users to sign in: Yes*. |
-| Licences found | The licence features the tenant profile found. | Nothing to fix; unlicensed checks show as not checked. |
-| Collection | Every data source has been collected, and none is older than 36 hours. | Check the worker is running. |
-| Data sources | Data sources whose latest run failed, with the first error explained. | See *Data collection* for each one. |
+The **Manage** page has one line for each thing that can go wrong, with the fix beside it. After fixing something, press
+**Check connection now** and reload the page in a minute.
 
-Permissions and Global Reader are read by the **Connection and permissions**
-data source (`connection`), which runs with every collection using only GET
-requests and the permissions the app already has (`Application.Read.All`,
-`RoleManagement.Read.Directory`). **Check connection now** queues it on its
-own; the result appears within a minute or so (reload the page).
-
-The client's overall status is one of:
-
-| Status | Meaning |
+| Line | If it isn't OK |
 |---|---|
-| Onboarding | Consent isn't recorded yet, or the first full collection isn't done. The checklist says what's next. |
-| Healthy | Every line is fine. |
-| Needs attention | Something needs fixing: the first line marked *Fix* or *Check* says what. |
-| Paused | Collection and emailed reports are paused ([Pausing and archiving](offboarding-a-client.md#pausing-and-archiving)). |
-| Archived | Hidden from lists and reports until restored. |
+| App connection | Choose one under *Settings* on the same page, or finish it under *Settings → App connection*. |
+| Admin consent | [Get admin consent](onboarding-a-client.md#2-get-admin-consent). |
+| Sign-in | Usually the certificate or the client's approval. The line says which ([Errors on failed runs](#errors-on-failed-runs)). |
+| Permissions | A Global Administrator of the client opens the consent link again. It grants everything at once. |
+| Extra permissions | The app can do more than Office Sentry needs. Remove the ones it names, in your own app registration and in the client's tenant. |
+| Global Reader role | [Assign Global Reader](onboarding-a-client.md#3-assign-global-reader-for-mailbox-data), or remove any stronger role it names. |
+| App enabled | The client switched the app off. In their Entra admin centre: *Enterprise applications → (the app) → Properties → Enabled for users to sign in: Yes*. |
+| Licences found | Nothing to fix. It lists what the client's licences include. |
+| Collection | Some data is missing or more than 36 hours old. Check the [worker is running](troubleshooting.md#the-background-worker-isnt-running). |
+| Data sources | Some failed last time. Open **Data collection** to see which. |
 
-**Every client at once**: *Settings → Client settings* (also *Connection
-health* on the Clients page) lists every client with its status, consent,
-missing permissions, Global Reader, last good collection and failing data
-sources, the ones that need fixing first. Click a client to open its Manage
-page.
+The client's overall status is **Healthy**, **Needs attention**, **Onboarding** (approval or the first collection isn't
+done), **Paused** or **Archived** ([Pausing and archiving](offboarding-a-client.md#pausing-and-archiving)).
 
-People who can manage clients also edit it in the **Settings** card on the Manage page: its name, notes for the
-team, its app connection (moving to an app with a different client ID needs consent again), its **Microsoft
-cloud** (changing it needs an app connection in the new cloud and consent again, since consent in one cloud says
-nothing about another), and its tenant ID or domain. The tenant ID can't change once
-data has been collected, except from a domain to the tenant ID it stands for
-(checked against Microsoft's public sign-in metadata for that domain):
-to report on a different tenant, add it as a new client. *Test sign-in* there
-signs in straight away without checking permissions.
+### Changing a client's details
 
-## 6. Read the Data collection page
+People who can manage clients can edit these in the **Settings** card on the same page. Two changes need care:
 
-The **Data collection** page (under **Settings**, for anyone who can *Refresh data*) has four parts:
+- **A different app or Microsoft cloud** means the client has to approve again.
+- **The tenant ID** can't change once data has been collected, except from a domain to that domain's own ID. To report
+  on a different tenant, add it as a new client.
 
-- **Connection**: tenant ID, app, whether consent is recorded, the status
-  and the top problems from the Manage page, with a link to it.
-- **Licences found**: the licence features the tenant profile found (Entra ID
-  P1 and P2, Intune, Defender for Office 365 P1 and P2, Exchange Online,
-  SharePoint Online). Unlicensed features are greyed out.
-- **Data sources**: every collector with its latest status, when it last
-  finished, the error or warnings, and a *Refresh* button for that source.
-- **Recent runs**: the last 50 runs. Click one to see its log, the numbers it
-  recorded and the raw items it collected.
+**Test sign-in** only checks that Office Sentry can sign in. It doesn't check permissions or roles.
 
-Run statuses:
+## Data collection
 
-| Status | Meaning |
+This page lists every data source, with the ones that need a look first. **Refresh** collects one again, and **Refresh
+all data** collects everything. Click a run to see its log and what it collected.
+
+| Status | What it means |
 |---|---|
-| Queued / Running | Waiting for, or being processed by, the worker. |
+| Queued or Running | Waiting for the worker, or being collected now. |
 | Succeeded | Everything was collected. |
-| Partial | Collected, but part was skipped or limited. The warnings say what. Reports use the data. |
-| Failed | The run didn't finish. Reports ignore it and keep using the last successful run, if there is one. |
-| Truncated (on the run page) | A list was longer than the paging limit, so not every item was read. |
+| Partial | Most of it was collected. The warning says what's missing. Reports use what's there. |
+| Failed | Nothing new was stored. Reports keep using the last good collection. |
+| Truncated (on a run's own page) | A list was too long to read to the end, so some items are missing. |
 
 ### Warnings on partial runs
+
+Most of these are about licences or very large clients, and need nothing from you.
 
 | Warning | What it means |
 |---|---|
@@ -90,85 +67,60 @@ Run statuses:
 | `Could not read permissions on N mailboxes` / `Could not read inbox rules for N of M mailboxes` | Some mailboxes didn't answer, usually because they aren't set up yet or are on-premises. |
 | `Intune managed devices need an Intune licence` | Entra ID device records were collected; Intune devices weren't. |
 | `Intune managed devices weren't readable (…)` | `DeviceManagementManagedDevices.Read.All` isn't consented, or Intune isn't set up in the tenant. |
-| `Result was truncated by the page limit` | Very large list; see *Truncated* above. |
-| `Get-Mailbox returned more than 200 pages of results; the rest were left out` (or another `Get-` command) | An exceptionally large Exchange answer. Office Sentry keeps the first 200 pages (Exchange sends up to 1,000 results a page) and leaves out the rest; see *Truncated* above. |
+| `Result was truncated by the page limit` | Very large list; see *Truncated* under [Data collection](#data-collection). |
+| `Get-Mailbox returned more than 200 pages of results; the rest were left out` (or another `Get-` command) | An exceptionally large Exchange answer. Office Sentry keeps the first 200 pages (Exchange sends up to 1,000 results a page) and leaves out the rest; see *Truncated* under [Data collection](#data-collection). |
 
 ### Errors on failed runs
 
-Errors start with the service, the HTTP status and Microsoft's error code, for
-example `Graph 403 Authorization_RequestDenied: …`. Where the text below comes
-from Microsoft rather than Office Sentry, it is marked *typically*.
+If Microsoft was busy or out of reach (`429`, `503`, `network_error`), or the worker restarted, there's nothing to do.
+Office Sentry tries again after about 20 minutes, and once more two hours later. The page says when.
 
-A run that failed because Microsoft was busy or out of reach (`Graph 429`, `503`,
-`network_error` and the like), or because the worker was restarted mid-run, is
-tried again by itself about 20 minutes later, and once more two hours after that.
-The *Data collection* page says when, and there is nothing to do unless the last
-try fails too.
+For anything else, find the error here:
 
-| Error | Cause and fix |
+| Error | Fix |
 |---|---|
-| `client has no app connection with a client ID` | The app connection is missing its client ID. Add it under *Settings → App connection*. |
-| `Graph 401 …` with `AADSTS700016` (typically *Application … was not found in the directory*) | No consent in this tenant yet, or the tenant ID or domain is wrong. [Get consent](onboarding-a-client.md#2-get-admin-consent). |
-| `Graph 401 …` with `AADSTS700027` (typically about the client assertion or certificate) | The certificate isn't on the app registration, or it has expired. Check *Settings → App connection* for the expiry date, and that the `.cer` is uploaded to the app. |
-| `Graph 403 Authorization_RequestDenied: …` | A permission isn't consented in this tenant, usually after the app gained a permission. [Re-consent](#re-consent-when-permissions-change). |
-| `Graph 403 Authorization_RequestDenied: Reading inbox rules was refused for every mailbox; check MailboxSettings.Read consent and any Exchange application access policy` | Inbox rules only. Re-consent, or, if the client restricts apps to certain mailboxes with an Exchange application access policy, ask them to include the mailboxes Office Sentry should read. |
-| `Exchange 401 …` or `Exchange 403 …` ending *Exchange refused access. In this tenant, assign the Global Reader role to the Office Sentry app …* | Only the data sources that read Exchange Online. [Assign Global Reader](onboarding-a-client.md#3-assign-global-reader-for-mailbox-data), and make sure consent included `Exchange.ManageAsApp`. |
-| `Graph 0 network_error: …` / `Exchange 0 network_error: …` | The Office Sentry server couldn't reach Microsoft after several retries. Check its internet access, proxy and DNS. |
-| `worker stopped before the run finished` | The worker was stopped or restarted mid-run. Refresh that data source. |
-| `The worker stopped before the run finished (a restart or an update).` | The worker was stopped or restarted mid-run. It's tried again by itself; Refresh the data source if you'd rather not wait. |
-| `unknown client or collector` | The run refers to a data source that no longer exists, usually after an upgrade. Safe to ignore. |
-| Any other `SomeError: …` | An unexpected error in Office Sentry. The run's log has the full details; report it with that log. |
+| `client has no app connection with a client ID` | Finish the app under *Settings → App connection*. |
+| `AADSTS700016` | The client hasn't approved yet, or the tenant ID or domain is wrong. [Get consent](onboarding-a-client.md#2-get-admin-consent). |
+| `AADSTS700027` | The certificate has expired or isn't on your app registration. *Settings → App connection* shows its expiry date and has the `.cer` file to upload. |
+| `Graph 403 Authorization_RequestDenied` | The client hasn't approved a permission, usually a new one. [Ask them to approve](#re-consent-when-permissions-change). |
+| `Reading inbox rules was refused for every mailbox` | Ask the client to approve again. If they limit apps to certain mailboxes with an Exchange application access policy, ask them to include the ones to report on. |
+| `Exchange refused access` (`Exchange 401` or `403`) | [Assign Global Reader](onboarding-a-client.md#3-assign-global-reader-for-mailbox-data), and make sure they approved `Exchange.ManageAsApp`. |
+| `network_error` that keeps coming back | The server can't reach Microsoft. Check its internet access, proxy and DNS. |
+| `The worker stopped before the run finished` | It tries again by itself. Press **Refresh** if you'd rather not wait. |
+| `unknown client or collector` | Left over from an older version. Safe to ignore. |
+| Anything else | Open the run's log, and [report it](getting-help.md) with what it says. |
 
 ## Checks that show "not checked"
 
-A check that can't be evaluated isn't passed or failed: it appears under *Not
-checked* in the monthly review, with the reason. Two kinds of reason:
+It means Office Sentry couldn't tell, so the check neither passes nor fails. The reason is always beside it. Either the
+data hasn't been collected yet, which the next collection fixes, or the client's licence doesn't include it:
 
-- **The data hasn't been collected yet**, for example *Conditional Access data
-  hasn't been collected yet*. Refresh the data source, or wait for the nightly
-  run.
-- **The tenant's licence doesn't include the feature.** Office Sentry reads
-  the licences first and doesn't ask Microsoft for what the tenant can't have:
-
-| Missing licence | Effect |
+| Without | What you won't see |
 |---|---|
-| Entra ID P1 | No last sign-in dates, so *No inactive accounts* is not checked and the inactive accounts figure says *Needs Entra ID P1*. No Conditional Access policies, so MFA enforcement and legacy sign-in blocking are judged by Security Defaults alone. MFA registration is read user by user instead of from Microsoft's report. |
-| Entra ID P2 | Admin roles show active assignments only, not PIM-eligible ones. |
-| Intune | Device compliance, encryption, check-in and enrolment checks are not checked. Entra ID device records and Windows versions still are. |
-| Exchange Online | Mailboxes and inbox rules aren't collected, and the email checks that need them are not checked. |
-| SharePoint Online | SharePoint sharing settings aren't read, so the anonymous links check is not checked. |
+| Entra ID P1 | Last sign-in dates, so no inactive accounts. No Conditional Access policies, so MFA enforcement and legacy sign-in blocking are judged by Security Defaults alone. |
+| Entra ID P2 | Admins who can activate a role when they need it. Only active roles show. |
+| Intune | Device compliance, encryption, check-in and enrolment. Windows versions still show. |
+| Exchange Online | Mailboxes, inbox rules and the email checks that need them. |
+| SharePoint Online | SharePoint sharing settings, so no check for anonymous links. |
 
-The [check catalogue](checks.md) lists the licence note for each check.
+The [check catalogue](checks.md) says which licence each check needs.
 
 ## Re-consent when permissions change
 
-A release that adds permissions adds them together (a batch, listed in the
-release notes under **New Microsoft permissions**), so each client approves
-once. Until a client does, its Manage page shows the new permissions as *To
-do*, reports that need them say they're waiting for the client's approval, and
-the client stays *Healthy*; everything else keeps working. *Settings → Client
-settings* shows "N new to approve" next to each such client.
+Some releases ask for new read-only permissions. The release notes list them under **New Microsoft permissions**, and
+each client approves them once. Until then, only the reports that need them wait. Everything else keeps working and the
+client stays *Healthy*.
 
-1. **Update the app registration** in your own (MSP) tenant, once: *Settings
-   → App connection → Update the app*, and sign in as a Global Administrator,
-   Application Administrator or Cloud Application Administrator. Office
-   Sentry adds the new permissions and keeps everything else
-   (`python -m officesentry update-app` does the same). Or add them by hand:
-   *App registrations → (the app) → API permissions → Add a permission*,
-   application permissions (*Permissions the app asks for* on the same page
-   lists them, marked *New*), then press *I've added them*. Don't create
-   the app again (with *Sign in to Microsoft* or `create-app`): that makes a
-   second app, and existing clients stay on the first. Office Sentry refuses
-   a second app for a cloud that already has one from the App connection page.
-2. **Ask each client to approve**: *Settings → Client settings → Onboarding*
-   lists them under *New permissions*. Each client's *What's new* page has the
-   email to send, the approval link (the same one as before) and a PDF saying
-   what each new permission reads and adds. Mark it sent; when the client
-   comes back from Microsoft's page, Office Sentry re-reads its permissions.
-3. Reports that were waiting fill in with the next collection, or press
-   **Refresh all data** on the Data collection page.
+1. **Update your own app, once.** Open *Settings → App connection*, press **Update the app** and sign in as a Global
+   Administrator, Application Administrator or Cloud Application Administrator of your own tenant.
+2. **Ask each client.** *Settings → Client settings → Onboarding* lists them under *New permissions*. Each one's *What's
+   new* page has the email, the link and a PDF that says what each permission reads. Press **Mark as sent**.
+3. **Wait for the next collection**, or press **Refresh all data**, and the waiting reports fill in.
 
-A permission from before the batch that a client removed is still a problem,
-not a *To do*: re-consent with *Re-grant consent (after new permissions)* on
-the Manage page.
+> Don't create the app again. That makes a second app, and your existing clients stay on the first one.
 
+Can't use the button? `python -m officesentry update-app` on the server does the same, or add the permissions by hand:
+**Add them by hand instead** on the page lists them, and **I've added them** finishes it.
+
+If a client removes a permission they had already approved, that's a problem to fix rather than something new. Use
+**Re-grant consent (after new permissions)** on their **Manage** page.

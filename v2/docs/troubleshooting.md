@@ -7,7 +7,7 @@ install and run in the folder with `docker-compose.yml` on the server (such as
 part in the virtual environment.
 
 For a failed collection, the run's own error message is usually the quickest
-guide: [Onboarding a client](client-connection.md#errors-on-failed-runs)
+guide: [Errors on failed runs](client-connection.md#errors-on-failed-runs)
 explains each one. A client's **Manage** page (under **Settings**) also says
 in plain words what's wrong with its connection and where to fix it. For
 staff signing in with Microsoft, [Staff sign-in](staff-sign-in.md#common-errors)
@@ -181,7 +181,7 @@ Microsoft but not recorded.
 
 Press **Check connection now** on the client's checklist or Manage page. When
 Office Sentry can sign in and read the tenant, it records the consent itself
-and starts the first collection. [Onboarding a client](onboarding-a-client.md#2-get-admin-consent)
+and starts the first collection. [Adding a client](onboarding-a-client.md#if-it-didnt-work)
 explains each message you can see on the way back.
 
 ## Mailboxes fail: Global Reader is missing

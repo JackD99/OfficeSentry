@@ -1,79 +1,64 @@
 # Pausing, archiving and offboarding a client
 
+Everything here is on the client's **Manage** page (open the client, then **Settings → Manage**), for people who can
+manage clients.
+
+| You want to | Use | What happens to their data |
+|---|---|---|
+| Stop collecting for a while | **Pause collection** | Kept |
+| Hide a client who may come back | **Archive** | Kept |
+| Remove a client for good | **Offboard…** | Deleted, and can't be undone |
+
 ## Pausing and archiving
 
-On the **Manage** page, people who can manage clients can:
+**Pause collection** suits a contract on hold. Nothing is collected, and no reports or alert emails go out. The client
+still shows in lists, marked *Paused*, and their own people can still sign in to see their reports.
 
-- **Pause collection**, for example while a client's contract is on hold.
-  Nothing is collected (scheduled or manual), no emailed reports or alert
-  emails go out, and the client drops out of the team digest. Its data, reports
-  and findings stay, and the client still shows (marked *Paused*) in lists and
-  to its client users. Month-end names it under the queue instead, since
-  nothing goes out for it. **Resume** picks up at the next nightly collection.
-- An emailed report that came due while the client was paused isn't sent the moment you resume it; the next one goes as usual, and a month-end month can still be approved and sent from **Month-end**.
-- **Archive** a client you've stopped working with but who may come back. An
-  archived client is also paused, and is hidden from the Clients page, All
-  clients, What changed, the Reports page, digests and its client users.
-  It's under *Settings → Client settings → Archived*, where
-  **Restore** brings it back (still paused, so resume it when ready). Grants
-  for your team and client users are kept.
+**Resume** picks up at the next nightly collection. An emailed report that came due in the meantime isn't sent late; the
+next one goes as usual. You can still approve and send a month from **Month-end**.
+
+**Archive** also pauses the client, and hides them from your lists, reports and digests and from their own people. Find
+them again under *Settings → Client settings → Archived*. **Restore** brings them back still paused, so press **Resume**
+when you're ready. Everyone's access is kept.
 
 ## Offboarding a client
 
-On the client's **Manage** page, choose **Offboard…** (needs *Manage clients*). The page
-walks through it:
+Press **Offboard…** and work down the page:
 
-1. **Download a final copy**: the monthly review and insurance evidence pack
-   as PDF and XLSX. Detail reports download from their own pages.
-2. **Remove Office Sentry from the client's Microsoft 365.** Office Sentry
-   can't do this itself; it only reads the tenant. A Global Administrator of
-   the client's tenant removes the Global Reader assignment and deletes the
-   Office Sentry enterprise app (*Enterprise applications → (the app) →
-   Properties → Delete*). The page has the steps, with the app's name in their
-   tenant, as text to send the client; they're also in
-   [What Office Sentry reads](what-office-sentry-reads.md#how-to-remove-access).
-   The steps also name the client sign-in app and the audit log add-on, deleted the same way, when the client may have approved them.
-3. **Check what will be deleted**: collection runs and stored data, findings
-   (including accepted risks), emailed reports, alert emails, client contacts,
-   email history, the files in the client's **Report history** (the reports
-   as they were sent or published, linked so you can download them first),
-   and which Office Sentry users lose access, with their roles.
-4. **Delete permanently**: tick any client accounts that had access to this
-   client only, if they should go too (they'd see nothing afterwards), type the
-   client's name and press *Delete … permanently*.
+1. **Download a final copy** of the monthly review and the insurance evidence. Detail reports download from their own
+   pages, and past reports from the client's **Report history**. None of these can be made again afterwards.
+2. **Remove Office Sentry from the client's Microsoft 365.** Office Sentry can't do this for you, because it only reads.
+   A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
+   under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
+   the audit log add-on, those apps are deleted the same way.
+3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
+   history, and which of your team lose access to this client.
+4. **Delete permanently.** Tick any of the client's own accounts that should go too, type the client's name and press
+   *Delete … permanently*.
 
-Everything is removed in one transaction, and Office Sentry checks that
-nothing tenant-scoped is left before it commits; if anything would be, nothing
-is deleted. Other users keep their accounts and just lose this client. The
-activity log keeps an entry saying who deleted the client, when, and what was
-removed.
+It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 
-Erasure, for a client's data-protection request:
+### What's left afterwards
 
-- **Activity log**: entries about the client keep who did what and when, but
-  details that name the client's people (accepted findings, which hold a
-  user's sign-in name; contacts' email addresses; alert errors) are replaced
-  with *(removed when the client was deleted)*. Client accounts deleted with
-  the client are renamed *deleted client account #N* in the log and their
-  addresses are cleared; the offboarding entry lists their usernames as the
-  record of what was erased.
-- **Database file**: the delete overwrites the removed rows
-  (`secure_delete`), then compacts the file and empties the write-ahead log,
-  so nothing can be read back from free space.
-- **Backups**: copies made by the `backup` command before the
-  delete still contain the client until they rotate out (the last 7 are
-  kept), and so do any copies you took off the server. Delete those yourself
-  if the client needs erasure sooner.
+If the client has asked for their data to be erased, these are the places to know about:
 
-Whoever runs the server can do the same without the portal. With Docker, from
-the `v2` folder on the server (back up first):
+- **Backups.** Copies made before the delete still hold the client until they're replaced by newer ones (the last 7
+  nightly copies are kept by default). So do any copies you took off the server. Delete those yourself if it can't wait
+  ([Deleted clients stay in backups](../DEPLOY.md#restore-drill)).
+- **The activity log.** It still says who did what and when, including who deleted the client. Details that name the
+  client's people are removed, and their deleted accounts show as *deleted client account #N*. The offboarding entry
+  lists those accounts' usernames, as the record of what was erased.
+- **The database.** Deleted data is overwritten, not just hidden.
+
+### From the command line
+
+Whoever runs the server can delete a client without the portal. Make a backup first. In the folder with
+`docker-compose.yml`:
 
 ```bash
 docker compose exec web python -m officesentry backup
 docker compose exec web python -m officesentry delete-tenant <number>   # asks you to type the client's name
-docker compose exec web python -m officesentry delete-tenant <number> --delete-client-users
 ```
 
-Without Docker, run the same `python -m officesentry ...` commands in the
-virtual environment. The number is the one in the client's address
-(`/tenants/<number>`).
+Add `--delete-client-users` to delete the client accounts that can't see any other client too. The number is the one in the client's address,
+`/tenants/<number>`. Without Docker, run the same `python -m officesentry ...` commands in the virtual environment.
