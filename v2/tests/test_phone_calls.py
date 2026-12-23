@@ -507,8 +507,8 @@ def test_a_client_can_have_its_own_period(cfg, db, two_tenants):
     retention.apply(db, cfg)
     assert phone_calls.PERSON not in _stored(db, _run(db, alpha)["id"])
     assert phone_calls.PERSON in _stored(db, _run(db, bravo)["id"])
-    assert retention.first_call_month(db, alpha) == month_back(THIS, 2)
-    assert retention.first_call_month(db, bravo) == month_back(THIS, 5)
+    assert phone_calls.first_month_kept(db, alpha) == month_back(THIS, 2)
+    assert phone_calls.first_month_kept(db, bravo) == month_back(THIS, 5)
 
 
 def test_the_daily_history_never_has_people(db, alpha):

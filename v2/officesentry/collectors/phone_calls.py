@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 from .. import phone_calls as calls
-from .. import phone_numbers, retention, store
+from .. import phone_numbers, store
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..phone_calls import PERMISSION
 from .base import Collector, RunContext, register
@@ -104,7 +104,7 @@ class PhoneCalls(Collector):
         now = _now()
         first = {
             calls.MONTH: calls.month_back(f"{now:%Y-%m}", calls.MONTHS_KEPT - 1),
-            **dict.fromkeys(retention.CALL_KINDS, retention.first_call_month(ctx.conn, ctx.tenant["id"], now)),
+            **dict.fromkeys(calls.ABOUT_PEOPLE, calls.first_month_kept(ctx.conn, ctx.tenant["id"], now)),
         }
         for kind, rows in totals.items():
             ctx.objects(kind, [(k, v) for k, v in rows.items() if not calls.expired(k, first[kind])])

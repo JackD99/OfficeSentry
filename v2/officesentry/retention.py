@@ -87,7 +87,7 @@ SIGNIN_KINDS = (
     "legacy_signin_status",
 )
 # Totals about one person's phone calls, or one number's. Only the latest collection keeps any.
-CALL_KINDS = (phone_calls.PERSON, phone_calls.NUMBER)
+CALL_KINDS = phone_calls.ABOUT_PEOPLE
 
 # key: (label, minimum, maximum, what "keep" means). None as a value means forever (or follow snapshots).
 LIMITS = {
@@ -103,7 +103,7 @@ LIMITS = {
     "history_audit_years": (1, 100),
     "history_activity_months": (6, 84),
     "state_months": (1, 1200),
-    "call_months": (2, 13),  # last month's bill can always be explained, and nothing is kept forever
+    "call_months": phone_calls.PEOPLE_LIMITS,
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -136,7 +136,7 @@ class Policy:
     history_audit_years: int | None = 7  # None: directory audit events kept forever
     history_activity_months: int | None = 24  # the audit log add-on's file and mailbox events; None: forever
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
-    call_months: int = 3  # phone call totals per person (phone_calls.py), counting the month it is
+    call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
 
 
 def defaults(cfg) -> Policy:
@@ -299,9 +299,10 @@ def _kept(value: int | None) -> float:
 
 
 def longest(a: Policy, b: Policy) -> Policy:
-    """Each setting as long as the longer of the two keeps it."""
+    """Each setting as long as the longer of the two keeps it, for a restore. Phone call totals per person go by the
+    shorter: they only ever run out, so a copy mustn't bring back what has."""
     a, b = asdict(a), asdict(b)
-    return Policy(**{k: max(a[k], b[k], key=_kept) for k in a})
+    return Policy(**{k: (min if k == "call_months" else max)(a[k], b[k], key=_kept) for k in a})
 
 
 def lengthened(old: Policy, new: Policy) -> list[str]:
@@ -486,22 +487,6 @@ def prune_state(
     return state_history.prune(conn, before, dry_run=dry_run, whose=whose)
 
 
-def _first_call_month(months: int, now: datetime | None) -> str:
-    return phone_calls.month_back(f"{now or datetime.now(UTC):%Y-%m}", months - 1)
-
-
-def first_call_month(conn, tenant_id: int, now: datetime | None = None) -> str:
-    """The earliest month whose phone call totals per person are kept for one client ("2026-10"): the collector stores
-    none from before it, so nothing waits for the daily prune to go."""
-    months = Policy.call_months
-    stored = conn.execute("SELECT value FROM settings WHERE key = ?", (PREFIX + "call_months",)).fetchone()
-    if stored:
-        months = _parse("call_months", stored["value"], "The")
-    if own := client_settings.own(conn, tenant_id, (PREFIX + "call_months",)):
-        months = _parse("call_months", own[PREFIX + "call_months"], f"Client {tenant_id}'s own")
-    return _first_call_month(months, now)
-
-
 _CALL_MARKS = ",".join("?" * len(CALL_KINDS))
 
 
@@ -509,7 +494,7 @@ def prune_calls(conn, months: int, now: datetime | None = None, dry_run: bool = 
     """Delete (or count) phone call totals about people: every one of a collection that isn't the client's latest, and
     those of months that have run out in the latest. It goes by the calendar, not by collections, so a paused client's
     go too. Returns totals deleted."""
-    first = _first_call_month(months, now)
+    first = phone_calls.first_month(months, now)
     runs = conn.execute(
         f"SELECT id, tenant_id FROM runs WHERE collector = ? AND finished_at IS NOT NULL AND {whose.sql}"
         f" AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id AND o.kind IN ({_CALL_MARKS})) ORDER BY id",
@@ -674,7 +659,7 @@ def _begins(key: str, policy: Policy, now: datetime) -> datetime | None:
     if key == "state_months":
         return _months_ago(now, value)
     if key == "call_months":
-        return datetime.fromisoformat(f"{_first_call_month(value, now)}-01").replace(tzinfo=UTC)
+        return datetime.fromisoformat(f"{phone_calls.first_month(value, now)}-01").replace(tzinfo=UTC)
     return now - timedelta(
         days=max(value, {"audit_days": AUDIT_FLOOR_DAYS, "issued_days": ISSUED_FLOOR_DAYS}.get(key, 0))
     )
