@@ -15,6 +15,7 @@ from officesentry.reports import data_reports, evidence
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
+from tests import intunedata as idata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import SKUS, V1, _metrics, _run
@@ -350,3 +351,47 @@ def test_a_laps_backup_is_found_by_device_id_then_by_name():
     assert devices.laps_backup({"deviceId": "zzz", "displayName": "pc-1"}, backups)["_id"] == "AAA"  # the first
     assert devices.laps_backup({"deviceId": "ccc"}, backups)["_id"] == "CCC"
     assert devices.laps_backup({"deviceId": None, "displayName": "PC-9"}, backups) is None
+
+
+# -- What Intune says, and what it doesn't ---------------------------------------------------
+
+
+def test_old_windows_is_counted_from_entra_id_and_intune_together(db, two_tenants, monkeypatch):
+    """One computer enrolling in Intune doesn't make the ones only Entra ID knows go away."""
+    alpha, _ = two_tenants
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [dd.MANAGED_DEVICES[0]])  # Bob's old PC is only in Entra ID
+    seed_tenant(db, alpha)
+    result = _results(db, alpha)["supported_windows"]
+    assert [f.object_id for f in result.findings] == ["ed2"]  # once, and not OLD-PC, unseen for 200 days
+    assert result.summary.startswith("1 of 3 Windows computers")
+    metric = db.execute("SELECT value FROM metrics WHERE key = 'devices.unsupported_windows'").fetchone()
+    assert metric["value"] == 1
+
+
+def test_compliant_without_a_policy_is_not_compliant(db, two_tenants, monkeypatch):
+    """Intune calls a device compliant when no compliance policy asks anything of it."""
+    alpha, bravo = two_tenants
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [dd.MANAGED_DEVICES[0], dd.MANAGED_DEVICES[2]])  # both "compliant"
+    windows, ios = idata.COMPLIANCE_POLICIES
+    seed_tenant(db, alpha, intune_kw={"compliance": []})
+    result = _results(db, alpha)["device_compliance"]
+    assert (result.status, result.absent) == ("unavailable", "none")
+    assert "no compliance policy asks anything of them" in result.summary
+    seed_tenant(
+        db, bravo, intune_kw={"compliance": [{**windows, "assignments": [idata.ALL_USERS]}, {**ios, "assignments": []}]}
+    )
+    result = _results(db, bravo)["device_compliance"]
+    assert result.status == "pass"
+    assert result.summary == (
+        "1 of 2 managed devices compliant; 1 has no compliance policy, so nothing was checked on it"
+    )
+
+
+def test_personal_computers_arent_counted_for_encryption(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    ann, bob, phone = dd.MANAGED_DEVICES
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [ann, {**bob, "managedDeviceOwnerType": "personal"}, phone])
+    seed_tenant(db, alpha)
+    result = _results(db, alpha)["device_encryption"]
+    assert result.status == "pass"
+    assert result.summary.endswith("; 1 computer in Intune marked as personal isn't counted")

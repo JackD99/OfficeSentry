@@ -225,6 +225,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   leader and Administrator by default) can accept one with a reason and an
   optional review date after today, when it comes back for review; accepted
   risks leave the totals and get their own section.
+  <!-- since 2.9.0 -->
+  When an Office Sentry update changes what a check looks for, the findings it
+  opens or closes the first time it runs say so in their history. They aren't
+  alerted, emailed or made into tickets, and no page or report counts them as
+  new or fixed, because nothing changed at the client.
+  <!-- /since -->
 - **A finding's sheet** (`/tenants/<id>/findings/<finding id>`, or Open on any
   row of the Findings tab, in place beside the table): the evidence behind the
   finding (for an account, the facts from its page), its history, where else
@@ -459,7 +465,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   in each form's wording with text to copy and paste, and the Microsoft 365
   data and date behind each. Questions Microsoft 365 can't answer carry a
   text to complete. Staff can override any answer with a note, which fills
-  every form and scheme. **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
+  every form and scheme.
+  <!-- since 2.9.0 -->
+  A control is only Pass when every check it rests on has run. If one
+  couldn't, a certification shows Not collected and every other scheme shows
+  Partly, with what wasn't checked and why. Something the client doesn't have
+  (no SharePoint licence, no teams) doesn't count against it.
+  <!-- /since -->
+  **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
   A** (by control number) and **UK GDPR** (the ICO's security outcomes and
   the accountability records) are packs on the same page, with the
   governance and data protection answers to complete, as are the **CIS
@@ -870,6 +883,12 @@ Each report is listed under its area in the report menu, in menu order.
   their BitLocker recovery key saved there (never the key itself), and
   every Entra ID device record by last activity. Tenants without Intune
   still get the Entra records and Windows versions.
+  <!-- since 2.9.0 -->
+  Windows versions cover every computer in use, whether it's in Intune or
+  only known to Entra ID. Computers marked as personal in Intune aren't
+  checked for encryption, and a device Intune calls compliant with no
+  compliance policy behind it isn't counted as compliant.
+  <!-- /since -->
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
 - *Autopilot and enrolment*: every computer registered with Windows
   Autopilot by serial number, and whether it's set up, never was (still in
@@ -1043,9 +1062,10 @@ Each report is listed under its area in the report menu, in menu order.
   secrets and certificates added to apps, domain and federation changes,
   admin password resets, deleted users, security info changed by admins or
   removed by its owner, and security defaults turned on or off. Federation
-  changes, new app credentials, role grants, Conditional Access policies
-  deleted or switched off and security defaults turned off are listed first,
-  then every change and who made them.
+  changes, new app credentials, powerful permissions approved for an app
+  across the whole organisation (Office Sentry's own aside), role grants,
+  Conditional Access policies deleted or switched off and security defaults
+  turned off are listed first, then every change and who made them.
 - *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
 - *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
 

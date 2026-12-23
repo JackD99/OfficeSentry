@@ -5,15 +5,19 @@ import csv
 import io
 from io import BytesIO
 
+import pytest
 from openpyxl import load_workbook
 
 from officesentry import store
+from officesentry.checks import RuleResult, evaluate
 from officesentry.db import MIGRATIONS_DIR
-from officesentry.reports import evidence, evidence_answers, export
+from officesentry.reports import evidence, evidence_answers, evidence_base, evidence_topics, export
 from officesentry.reports.evidence_base import NO, NOT_KNOWN, PARTLY, YES
+from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
+from tests import tenantsettingsdata as tsd
 from tests.conftest import login, make_user
-from tests.seed import seed_tenant
+from tests.seed import SKUS, seed_tenant
 from tests.test_collectors import USERS
 
 
@@ -210,3 +214,44 @@ def test_overrides_go_with_the_tenant(db, two_tenants):
     evidence_answers.set_override(db, alpha, "backups", YES, "Daily to a separate provider.", NOT_KNOWN, "jack")
     lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "jack")
     assert db.execute("SELECT COUNT(*) FROM evidence_answer_overrides").fetchone()[0] == 0
+
+
+def test_a_free_licence_doesnt_stop_an_account_being_break_glass(db, two_tenants):
+    """Anyone can give themselves Power Automate Free; an emergency account that holds it still has no mailbox."""
+    alpha, bravo = two_tenants
+    flow = dict(SKUS[0], skuId="sku-flow", skuPartNumber="FLOW_FREE", prepaidUnits={"enabled": 10000})
+    for tenant, sku in ((alpha, "sku-flow"), (bravo, SKUS[0]["skuId"])):
+        glass = dict(USERS[0], id="u4", displayName="Cloud owner", userPrincipalName="bg@x.com")
+        people = [*USERS, dict(glass, assignedLicenses=[{"skuId": sku}])]
+        seed_tenant(db, tenant, ca=[gd.CA_MFA_ALL], users=people, skus=[*SKUS, flow])
+    assert "(break-glass)" in _answers(db, alpha)["mfa_remote"].why
+    assert "(break-glass)" not in _answers(db, bravo)["mfa_remote"].why
+
+
+def test_an_answer_isnt_yes_while_part_of_it_is_unchecked():
+    def result(key, status, summary, absent=""):
+        return RuleResult(key, key.capitalize(), "Email", status, summary, "", [], [], absent)
+
+    ran, unread = result("dkim", "pass", "Fine"), result("dmarc", "unavailable", "Couldn't be read")
+    answer, why = evidence_base._from_checks({"dkim": ran, "dmarc": unread}, ("dkim", "dmarc"))
+    assert answer == NOT_KNOWN and "Not checked" in why
+    absent = result("dmarc", "unavailable", "The tenant has no Exchange Online licence", "kept")
+    assert evidence_base._from_checks({"dkim": ran, "dmarc": absent}, ("dkim", "dmarc"))[0] == YES
+
+
+@pytest.mark.parametrize(
+    ("policy", "answer"),
+    [
+        ({"isEnabled": True, "reviewers": [{"query": "/users/u1"}]}, YES),
+        ({"isEnabled": True, "reviewers": []}, PARTLY),
+        ({"isEnabled": False, "reviewers": []}, NO),
+    ],
+)
+def test_app_approval_is_about_the_request_process_itself(db, two_tenants, monkeypatch, policy, answer):
+    """The check passes when people can't approve apps at all; the control asks for the way to request one."""
+    alpha, _ = two_tenants
+    monkeypatch.setattr(tsd, "ADMIN_CONSENT_POLICY", {**tsd.ADMIN_CONSENT_POLICY, **policy})
+    seed_tenant(db, alpha)
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    results = {r.key: r for r in evaluate(snap)}
+    assert evidence_topics._app_approval(snap, results)[0] == answer

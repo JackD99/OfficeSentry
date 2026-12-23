@@ -185,3 +185,20 @@ def test_damaged_role_or_intune_data_does_not_grade_as_covered(db, two_tenants, 
     assert ("role data" if available else "Intune") in result.summary
     part = next(p for p in grades.grade([result]).parts if p.key == "devices")
     assert part.grade is None and part.ran == 0 and not part.pulls
+
+
+def store_policy(db, tenant):
+    return dict(TenantSnapshot(db, store.get_tenant(db, tenant)).objects("conditional_access", "ca_policy")[0])
+
+
+def test_a_policy_for_some_platforms_only_is_named(db, two_tenants):
+    """It isn't enough, but saying there's no policy at all would be wrong."""
+    alpha, _ = two_tenants
+    setup(db, alpha, ["compliantDevice"])
+    policy = store_policy(db, alpha)
+    policy["conditions"]["platforms"] = {"includePlatforms": ["windows", "macOS"], "excludePlatforms": []}
+    collect(db, alpha, {"ca_policy": [("policy", policy)]})
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    result = evaluate(snap, only={CHECK})[0]
+    assert result.status == "fail"
+    assert '"Staff devices" asks only on Windows and macOS' in result.findings[0].detail
