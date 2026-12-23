@@ -37,9 +37,11 @@ def test_copy_puts_the_rows_shown_on_the_clipboard_under_their_headings(findings
     assert rows > 8
 
     button.click()
-    expect(button).to_have_text(f"Copied {rows} rows")
+    expect(button).to_have_text(re.compile(rf"^Copied {rows} rows, \d+ columns$"))
+    said = button.inner_text()
     lines = findings.evaluate("navigator.clipboard.readText()").split("\n")
     headings = lines[0].split("\t")
+    assert said.endswith(f", {len(headings)} columns")
     # Grouped by check, so each row gets its group's check first; the row's own Open and Undo stay behind.
     assert headings[:3] == ["Check", "Severity", "Account or item"] and "Details" not in headings
     assert len(lines) == rows + 1 and all(len(line.split("\t")) == len(headings) for line in lines)
@@ -57,7 +59,7 @@ def test_copy_puts_the_rows_shown_on_the_clipboard_under_their_headings(findings
     expect(badge).to_have_text(f"{left} of {rows}")
     findings.wait_for_timeout(2500)  # "Copied" gives way to the button's own label
     button.click()
-    expect(button).to_have_text(f"Copied {left} row" + ("" if left == 1 else "s"))
+    expect(button).to_contain_text(f"Copied {left} row{'' if left == 1 else 's'}, ")
     assert len(findings.evaluate("navigator.clipboard.readText()").split("\n")) == left + 1
 
     card.locator("input[data-filter]").fill("zzz nothing like this")
