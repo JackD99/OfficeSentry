@@ -34,6 +34,11 @@ def _site_cell(row: dict):
     return Link(name, url) if isinstance(url, str) and url else name
 
 
+def _admins(r: dict) -> list[str] | str:
+    """A site's administrators: people, then the groups and Entra roles that administer it."""
+    return [*_names(r.get("admins") or []), *(r.get("adminGroups") or [])] or "None recorded"
+
+
 def _names(people: list, key: str = "name") -> list[str]:
     return [p.get(key) or p.get("upn") or "?" for p in people if isinstance(p, dict)]
 
@@ -257,7 +262,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 kind(r),
                 _problem(r),
                 _owners(r) or "None",
-                _names(r.get("admins") or []) or "None",
+                _admins(r),
                 activity(r),
             ],
             "high" if _problem(r) == "No owner" else "low",
@@ -289,7 +294,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 _site_cell(r),
                 kind(r),
                 _owners(r) or ("Unknown" if r.get("ownerCount") is None else "None"),
-                _names(r.get("admins") or []) or "None",
+                _admins(r),
                 _members(r),
                 r.get("guestCount") or 0,
                 everyone,
@@ -350,12 +355,18 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             who = a.get("upn") or a.get("email") or a.get("name") or "?"
             entry = by_admin.setdefault(who, {"name": a.get("name") or who, "sites": []})
             entry["sites"].append(r.get("name") or r.get("url") or "?")
+        for name in r.get("adminGroups") or []:
+            entry = by_admin.setdefault(name, {"name": name, "sites": []})
+            entry["sites"].append(r.get("name") or r.get("url") or "?")
     admins = Section(
         "Site administrators",
-        ["Person", "Sites", "Which sites"],
+        ["Person or group", "Sites", "Which sites"],
         intro="Site collection administrators have full control of everything on the site, whatever its groups "
-        "say. People who administer many sites are usually IT staff; check anyone else.",
-        empty="No site administrators recorded.",
+        "say. People who administer many sites are usually IT staff; check anyone else. Microsoft adds the Global "
+        "Administrator and SharePoint Administrator roles to some sites itself. From each site's user list, which "
+        "doesn't always mark every administrator.",
+        empty="No site's user list marks an administrator. SharePoint doesn't always mark them there, so this doesn't "
+        "mean there are none.",
     )
     for who, entry in sorted(by_admin.items(), key=lambda kv: (-len(kv[1]["sites"]), kv[0])):
         sites = sorted(entry["sites"])

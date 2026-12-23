@@ -60,6 +60,8 @@ def test_support_is_told_by_the_year_in_the_name():
     assert usage.outlook_support_ends("Outlook 2024") == date(2029, 10, 9)
     assert usage.outlook_support_ends("Outlook M365") is None
     assert usage.outlook_support_ends("Undetermined") is None
+    assert usage.microsoft_365_outlook("Outlook M365") and usage.microsoft_365_outlook("ProPlus")
+    assert not usage.microsoft_365_outlook("Outlook 2016") and not usage.microsoft_365_outlook("Undetermined")
     row = {"mailApps": {"windows": ["Outlook 2021", "Outlook M365"], "mac": ["Outlook 2016"]}}
     assert usage.old_outlook(row, date(2026, 10, 1)) == ["Outlook 2016"]
     assert usage.old_outlook(row, date(2026, 10, 13)) == ["Outlook 2016", "Outlook 2021"]
@@ -165,3 +167,12 @@ def test_nobody_on_desktop_outlook(db, two_tenants):
     assert tiles["Desktop Outlook"][:2] == (0, "Nobody on Windows or Mac")
     assert tiles["Unsupported Outlook"] == (0, "People on an Outlook Microsoft no longer supports", "ok")
     assert list(_table(report, "Everyone's mail apps")) == ["ann@x.com"]
+
+
+def test_microsofts_old_name_for_microsoft_365_outlook_is_the_same_outlook(db, two_tenants):
+    alpha, _ = two_tenants
+    detail = [ud.mail_app_user("ann@x.com", outlookForWindows=["ProPlus", "Outlook M365"])]
+    seed_tenant(db, alpha, usage_kw={"mail_apps": detail})
+    report = _report(db, alpha)
+    assert _section(report, "Outlook versions").rows == [["Outlook M365", "Windows", 1, "Supported, kept up to date"]]
+    assert str(_table(report, "Everyone's mail apps")["ann@x.com"]["Outlook for Windows"]) == "Outlook M365"

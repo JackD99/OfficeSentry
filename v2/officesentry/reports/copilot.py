@@ -121,7 +121,7 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     hidden = bool(status.get("concealed"))
     known = read.get("copilot") is True  # Copilot's report was read, so who uses Copilot is known
     week = status.get("copilotWeek") if isinstance(status.get("copilotWeek"), dict) else None
-    report.parts = {"copilot": "read" if known else "failed"}
+    report.parts["copilot"] = "read" if known else "failed"
     if "copilot_week" in read:  # the daily counts are only asked for once someone in Copilot's report holds it
         report.parts["week"] = "read" if week else "failed"
     if not known:

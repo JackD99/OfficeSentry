@@ -322,3 +322,10 @@ def test_an_active_state_for_a_licence_no_longer_assigned_is_left_out():
     no_teams = "Microsoft_365_ Business_ Premium_(no Teams)"  # Microsoft's own part number, spaces included
     assert licences.sku_name(no_teams) == "Microsoft 365 Business Premium (no Teams)"
     assert licences.sku_name("FLOW_FREE") == "Power Automate Free"
+
+
+def test_one_licence_stops_working(db, two_tenants):
+    alpha, _ = two_tenants
+    lapsed = ld.subscription("s-visio", "sku-visio", "VISIOCLIENT", total=1, ends_in=-3, status="Warning")
+    results = _results(db, _licensing(db, alpha, subscriptions=[lapsed]))
+    assert "1 licence stops working" in results["subscriptions_lapsing"].findings[0].detail

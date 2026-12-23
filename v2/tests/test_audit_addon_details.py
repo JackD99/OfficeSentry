@@ -252,3 +252,42 @@ def test_a_name_ending_in_s_reads_properly(client, db, vault, connection_id):
     assert "Traders's" not in page
     assert "Northwind Traders' Microsoft 365 reports" in page  # the email to the client
     assert "the rest of Northwind Traders' data" in page and "read Northwind Traders' feed settings" in page
+
+
+def test_people_are_spelled_one_way_and_site_setup_isnt_sharing(db, vault, two_tenants):
+    """The log gives whichever capitals somebody signed in with, a mailbox by its ID, and SharePoint's own steps
+    in setting up a site or a list, which aren't anybody sharing."""
+    alpha, _ = two_tenants
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    addon_on(db, vault, [alpha], started_at=iso(now - timedelta(hours=3)))
+    run = store.enqueue_run(db, alpha, "users")
+    store.add_objects(db, run, "user", [("u-jo", {"userPrincipalName": "jo@contoso.com"})])
+    store.finish_run(db, run, "succeeded")
+    run = store.enqueue_run(db, alpha, "mailboxes")
+    box = {"Guid": "77777777-aaaa-bbbb-cccc-dddddddddddd", "PrimarySmtpAddress": "info@contoso.com"}
+    store.add_objects(db, run, "mailbox", [("info", box)])
+    store.finish_run(db, run, "succeeded")
+    at = (now - timedelta(hours=1)).replace(tzinfo=None)
+    sharepoint = [
+        _sp(1, at, "FileDeleted", "Jo@Contoso.com"),
+        _sp(2, at, "CompanyLinkCreated", "jo@contoso.com"),
+        _sp(3, at, "SharingInheritanceBroken", "JO@contoso.com"),
+        _sp(4, at, "SiteCollectionAdminAdded", "SHAREPOINT\\system"),
+    ]
+    rights = _params(Identity=box["Guid"], User="jo@contoso.com", AccessRights="FullAccess")
+    exchange = [_ex(1, at, "Add-MailboxPermission", "jo@contoso.com", ObjectId=box["Guid"], Parameters=rights)]
+    batches = {
+        "Audit.SharePoint": [(at + timedelta(minutes=20), sharepoint)],
+        "Audit.Exchange": [(at + timedelta(minutes=20), exchange)],
+    }
+    assert collect(db, alpha, batches, now)[0] == "succeeded"
+    report = data_reports.build(db, store.get_tenant(db, alpha), KEY)
+    s = {x.title: x for x in report.sections}
+    who = {str(r[0]): dict(zip(s["Who did most"].columns, r, strict=True)) for r in s["Who did most"].rows}
+    assert set(who) == {"jo@contoso.com", "SharePoint itself"}
+    jo = who["jo@contoso.com"]
+    assert (jo["Deleted"], jo["Shared"], jo["Rules and permissions"]) == (1, 1, 2)
+    assert who["SharePoint itself"]["Shared"] in ("", 0, None)
+    everything = " ".join(str(r) for x in report.sections for r in x.rows)
+    assert "Full access" in everything and "info@contoso.com" in everything
+    assert "FullAccess" not in everything and box["Guid"] not in everything
