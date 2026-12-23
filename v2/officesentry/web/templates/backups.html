@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, csrf, ts, confirm_identity with context %}
+{% from "_macros.html" import icon, csrf, ts with context %}
 {% block title %}Backups · Office Sentry{% endblock %}
 {% set worker_ok = worker.status == 'ok' %}
 {% block content %}
@@ -78,7 +78,6 @@
     <label>Time<input type="time" name="first" value="{{ first }}" required><span class="hint">The first of the day, in {{ timezone }}. Pick a time after the night's collection.</span></label>
     <label>Copies to keep on this server<select name="keep">{% for n in keep_choices %}<option value="{{ n }}"{% if n == keep %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
       <span class="hint">{% if newest %}Each takes about {{ size(newest.bytes) }}.{% endif %} Older ones go a couple at a time.</span></label>
-    {{ confirm_identity() }}
     <div class="form-actions"><button class="primary">Save</button></div>
   </form></details>
   {% else %}<p class="muted small">An Administrator can change this.</p>{% endif %}

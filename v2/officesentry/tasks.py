@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import formatting, store
+from . import formatting, gate, store
 from .db import transaction, utcnow
 
 log = logging.getLogger(__name__)
@@ -133,12 +133,15 @@ def latest(conn, key: str):
     return conn.execute("SELECT * FROM tasks WHERE key = ? ORDER BY id DESC LIMIT 1", (key,)).fetchone()
 
 
-def claim_next(conn):
-    """Atomically move the next queued task to 'running' with a fresh lease, and return it."""
+def claim_next(conn, kinds: tuple[str, ...] | None = None):
+    """Atomically move the next queued task (of ``kinds``, or of any) to 'running' with a fresh lease, and return
+    it."""
+    of_kind = f" AND kind IN ({','.join('?' * len(kinds))})" if kinds is not None else ""
     with transaction(conn, immediate=True):
         row = conn.execute(
-            "SELECT id FROM tasks INDEXED BY idx_tasks_status WHERE status = 'queued'"
-            " ORDER BY priority DESC, created_at, id LIMIT 1"
+            f"SELECT id FROM tasks INDEXED BY idx_tasks_status WHERE status = 'queued'{of_kind}"
+            " ORDER BY priority DESC, created_at, id LIMIT 1",
+            kinds or (),
         ).fetchone()
         if row is None:
             return None
@@ -225,7 +228,7 @@ def run(app, conn, vault, cfg, task) -> str:
 def drain(app, conn, vault, cfg, limit: int | None = None) -> int:
     """Run queued tasks in this thread until none are left (``worker --once``, tests). Returns how many ran."""
     count = 0
-    while (limit is None or count < limit) and (task := claim_next(conn)) is not None:
+    while (limit is None or count < limit) and (task := claim_next(conn, gate.open_tasks(cfg.data_dir))) is not None:
         run(app, conn, vault, cfg, task)
         count += 1
     return count

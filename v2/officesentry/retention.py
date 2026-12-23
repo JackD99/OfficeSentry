@@ -281,6 +281,17 @@ def changes(old: Policy, new: Policy) -> list[str]:
     return [f"{LABELS[k]}: {describe(k, a[k])} → {describe(k, b[k])}" for k in a if a[k] != b[k]]
 
 
+def _kept(value: int | None) -> float:
+    """How long a setting keeps something, to compare two. None is the longest it can be kept."""
+    return float("inf") if value is None else value
+
+
+def shortened(old: Policy, new: Policy) -> list[str]:
+    """The ``changes`` that keep something for less time than before."""
+    a, b = asdict(old), asdict(new)
+    return [f"{LABELS[k]}: {describe(k, a[k])} → {describe(k, b[k])}" for k in a if _kept(b[k]) < _kept(a[k])]
+
+
 # -- Pruning ---------------------------------------------------------------------------------------
 
 

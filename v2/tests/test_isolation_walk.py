@@ -234,6 +234,7 @@ BUTTONS = {
     "reports.unaccept_finding",
     "share.revoke",
     "tenant_admin.archive",
+    "tenant_admin.cut_off",
     "tenant_admin.check_connection",
     "tenant_admin.pause",
     "tenant_admin.restore",
@@ -505,6 +506,7 @@ def test_every_form_is_accepted_from_an_authorised_person(app, client, db, world
         key=lambda r: (
             r.endpoint != "client_portal.preview",
             r.endpoint == "tenant_admin.delete",
+            r.endpoint == "tenant_admin.cut_off",  # which revokes B's links for auditors
             "delete" in r.endpoint,
             r.rule,
         )

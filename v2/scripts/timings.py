@@ -81,7 +81,11 @@ def _portal(data_dir: Path):
     from officesentry.web import create_app
 
     cfg = load_config(
-        data_dir=data_dir, testing=True, secure_cookies=False, require_mfa="off", extra={"disable_csrf": True}
+        data_dir=data_dir,
+        testing=True,
+        secure_cookies=False,
+        require_mfa="off",
+        extra={"disable_csrf": True, "disable_confirm": True},
     )
     db = connect(cfg.db_path)
     db.execute(

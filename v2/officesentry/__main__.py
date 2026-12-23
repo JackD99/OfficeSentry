@@ -87,6 +87,38 @@ def cmd_staff_sign_in(args, cfg):
     print(f"Microsoft sign-in: {state}. Staff signing in with a password: {break_glass}.")
 
 
+def cmd_lockdown(args, cfg):
+    """Lock Office Sentry down or lift it from the server, without signing in: the way back in when no Administrator
+    can. Lifting works even while the database can't be opened."""
+    from . import gate
+
+    if args.on:
+        gate.close(cfg.data_dir, gate.LOCKDOWN, "the server", only=None, collect=not args.stop_collecting)
+    lifted = args.off and gate.lift(cfg.data_dir, gate.LOCKDOWN)
+    if args.on or lifted:
+        from .reset_access import end_sessions
+
+        with closing(connect(cfg.db_path)) as conn:
+            migrate(conn)
+            if args.on:
+                end_sessions(conn, "cli")
+            audit(
+                conn,
+                "cli",
+                "locked_down" if args.on else "lockdown_lifted",
+                detail="only Administrators can sign in" if args.on else "",
+            )
+    found = gate.closed(cfg.data_dir)
+    if gate.LOCKDOWN in found:
+        lock = found[gate.LOCKDOWN]
+        print(f"Office Sentry is locked down (since {lock.get('at', 'an unknown time')}, by {lock.get('by', '?')}).")
+        print("Lift it with: python -m officesentry lockdown --off")
+    else:
+        print("Office Sentry isn't locked down.")
+    if gate.RESTORE in found:
+        print("It's closed while a backup is restored.")
+
+
 def cmd_setup_link(args, cfg):
     """Print the one-time link for creating the first admin in the browser."""
     with closing(connect(cfg.db_path)) as conn:
@@ -852,6 +884,13 @@ def main(argv=None):
     staff.add_argument("--passwords", choices=("on", "off"), help="let staff sign in with passwords again (on), or not")
     staff.add_argument("--off", action="store_true", help="turn Microsoft sign-in off (passwords come back on)")
     staff.set_defaults(func=cmd_staff_sign_in)
+
+    lock = sub.add_parser("lockdown", help="lock Office Sentry down, or lift a lockdown, without signing in")
+    which = lock.add_mutually_exclusive_group()
+    which.add_argument("--on", action="store_true", help="sign everyone out and let only Administrators in")
+    which.add_argument("--off", action="store_true", help="lift the lockdown")
+    lock.add_argument("--stop-collecting", action="store_true", help="with --on, stop reading clients too")
+    lock.set_defaults(func=cmd_lockdown)
 
     health = sub.add_parser("healthcheck", help="exit 0 if the web portal or worker is healthy (for Docker)")
     health.add_argument("service", choices=["web", "worker"])

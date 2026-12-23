@@ -1172,6 +1172,7 @@ work without it.
 - [Securing the portal](docs/securing-the-portal.md): what the portal does
   by itself, what the person running it has to do, and reverse proxy setups
   for Caddy, nginx, Traefik and a CDN.
+- [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server. <!-- since 2.9.0 -->
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
@@ -1268,6 +1269,22 @@ work without it.
   *Settings → Data retention* sets a period (never under a year). A custom
   role given the activity log that only sees some clients reads only the
   entries about those clients.
+<!-- since 2.9.0 -->
+- **Confirm it's you:** the changes an intruder would want (accounts, roles,
+  where emails and alerts go, API tokens, sign-in settings, app connections,
+  retention, updates) ask for the password and code again, or for Microsoft
+  sign-in, once every ten minutes per browser (`web/confirm.confirm_first`).
+  Confirming gives the browser a new cookie (`sessions.renew`), so a copy taken
+  earlier stops working.
+  `tests/test_confirm_first.py` lists every form that doesn't ask, and why.
+- **Signs of a break-in** are emailed to every Administrator and posted to the
+  alert webhook (`portal_alerts.py`), and *Settings → Something's wrong* can
+  shut out an account, cut off a client or lock Office Sentry down
+  (`account_review.py`, `lifecycle.cut_off`, `gate.py`). A lockdown lives in a
+  file in the data folder, not the database, and
+  `python -m officesentry lockdown --off` lifts it from the server
+  ([docs/if-someone-gets-in.md](docs/if-someone-gets-in.md)).
+<!-- /since -->
 - **Cookies** are `Secure`, `HttpOnly`, `SameSite=Lax` and use the `__Host-`
   prefix. Behind a reverse proxy, set `OFFICESENTRY_TRUSTED_PROXIES=1` so the
   real client IP and scheme are used.

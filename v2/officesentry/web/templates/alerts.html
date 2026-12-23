@@ -42,6 +42,15 @@
   {% endif %}
   <label class="check"><input type="checkbox" name="email" value="1" {% if s['alerts.email'] == '1' %}checked{% endif %}> Email these changes{{ ' and alerts' if addon_on }} to the team contacts too</label>
   <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} get one email per client each time there's something new, with or without a webhook.{% endif %}</p>
+  <h2 id="security">Signs of a break-in</h2>
+  <p class="muted small">“alex signed in from 203.0.113.7, an address they haven't used in the last 90 days”. About Office Sentry's own accounts and settings, within a minute or two.</p>
+  {% for key, label in portal.items() %}<label class="check"><input type="checkbox" name="portal" value="{{ key }}" {% if key in portal_chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}<p class="footnote">These go to the webhook above and by email to
+    {% set reached = administrators|selectattr(1)|list %}{% set unreached = administrators|rejectattr(1)|list %}
+    {% if reached %}{% for name, address in reached %}{{ address }}{{ ', ' if not loop.last }}{% endfor %}.{% if unreached %} No address yet for {{ unreached|map(attribute=0)|join(', ') }}: each Administrator adds their own on their <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.{% endif %}
+    {% elif team %}your {{ team|plural('team contact') }}, until an Administrator adds an address on their <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.
+    {% else %}nobody yet: add your address on your <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.{% endif %}{% if not mail_ready %} Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% endif %}
+    A change to where alerts go is sent the old way first.</p>
   <h2>Problems with Office Sentry</h2>
   <label class="check"><input type="checkbox" name="system" value="1" {% if s['alerts.system'] == '1' %}checked{% endif %}> The worker stops, a backup fails, the disk is over 85% full or most clients fail to collect</label>
   <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed. See <a href="{{ url_for('system.status') }}">System status</a>.</p>
@@ -56,6 +65,7 @@
     <button name="sample" value="report" {% if not url_hint %}disabled{% endif %}>Send a sample report</button>
     <button name="sample" value="activity" {% if not url_hint %}disabled{% endif %}>Send a sample change</button>
     {% if addon_on %}<button name="sample" value="audit" {% if not url_hint %}disabled{% endif %}>Send a sample audit log alert</button>{% endif %}
+    <button name="sample" value="portal" {% if not url_hint %}disabled{% endif %}>Send a sample security alert</button>
     <button name="sample" value="email" {% if not team or not mail_ready %}disabled{% endif %} title="Email a sample change to the team contacts">Email a sample change</button></div>
 </form>
 {{ differing_list(differing, 'alerts') }}

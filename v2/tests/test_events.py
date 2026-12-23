@@ -290,7 +290,7 @@ def test_directory_audits_are_kept_compressed_and_read_back_as_microsoft_sent_th
 
 
 @responses.activate
-def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tenants):
+def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tenants, cfg):
     alpha, bravo = two_tenants
     a_rows, b_rows = _signins(20, prefix="a"), _signins(15, upns=("zed@y.com",), prefix="b")
     _fake_log(a_rows)
@@ -307,7 +307,7 @@ def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tena
     removed = lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "test")
     assert removed["history_signins"] == len(a_rows)
     # The files are cleaned by the erase task the delete queues, in the background.
-    assert tasks.drain(None, db, None, None) == 1
+    assert tasks.drain(None, db, None, cfg) == 1
     assert events.counts(db, bravo)["signins"] == len(b_rows)
     on_disk = b"".join(p.read_bytes() for p in events.root(db).rglob("*.db*"))
     assert b"ann@x.com" not in on_disk and b"zed@y.com" in on_disk

@@ -314,6 +314,19 @@ wrong passwords come from (15-minute sliding window):
   out. They don't lock the account, so a stolen session can't keep its owner
   from signing in and ending it.
 
+<!-- since 2.9.0 -->
+**Locked out by a lockdown?** Whoever has a shell on the server can lift it
+without signing in:
+`docker compose exec web python -m officesentry lockdown --off`.
+
+**Closed the page after *Reset every sign-in*?** Nobody's old password works,
+so make a new Administrator with
+`docker compose exec web python -m officesentry create-admin NAME` (a name no
+account has), sign in as it and set your own account's password. The rest of
+what to do when someone may have got in is in
+[docs/if-someone-gets-in.md](docs/if-someone-gets-in.md).
+<!-- /since -->
+
 **Two-step sign-in** is required for everyone on a new install, client
 accounts included. An install that was already in use before this release
 keeps requiring it for staff only (everyone but client accounts), so client users aren't

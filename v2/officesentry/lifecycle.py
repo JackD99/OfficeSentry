@@ -24,7 +24,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import events, packing, schedule, tasks
+from . import events, packing, schedule, share_links, tasks
 from .api import assistants
 from .auditlog import addon
 from .backups import database_file
@@ -93,6 +93,19 @@ def archive(conn, tenant, user: str) -> None:
         )
         _drop_queued(conn, tenant["id"])
         audit(conn, user, "tenant_archived", tenant["id"], tenant["name"])
+
+
+def cut_off(conn, tenant, user: str) -> int:
+    """Stop everything about a client whose own Microsoft 365, or our app in it, may be compromised: archive it (no
+    collection, emails or client access), sign out the people who only see it and revoke its auditor links. Nothing is
+    deleted. Returns how many browsers were signed out. ``restore`` undoes all but the links."""
+    if not tenant["archived_at"]:
+        archive(conn, tenant, user)
+    share_links.revoke_every(conn, user, tenant_id=tenant["id"])
+    people = [u["id"] for u in client_only_users(conn, tenant["id"])]
+    ended = conn.execute(f"DELETE FROM sessions WHERE user_id IN ({','.join('?' * len(people))})", people).rowcount
+    audit(conn, user, "tenant_cut_off", tenant["id"], tenant["name"])
+    return ended
 
 
 def restore(conn, tenant, user: str) -> None:

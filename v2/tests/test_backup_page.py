@@ -6,7 +6,7 @@ import json
 import pytest
 
 from officesentry import backup_copies, permissions, roles, tasks, tenant_keys
-from tests.conftest import PASSWORD, login, make_user
+from tests.conftest import login, make_user
 
 
 @pytest.fixture
@@ -56,20 +56,19 @@ def test_the_page_says_what_was_changed_or_not_made_by_the_worker(worker, client
     assert client.get("/admin/backups").status_code == 200
 
 
-def test_an_administrator_changes_the_schedule_with_their_password(worker, client, db, cfg):
+def test_an_administrator_changes_the_schedule(worker, client, db, cfg):
     make_user(db, "admin")
     login(client, "admin")
     form = {"times": "2", "first": "14:15", "keep": "14"}
-    client.post("/admin/backups/schedule", data={**form, "password": "wrong"})
     assert backup_copies.cron(db, cfg) == "30 3 * * *"
-    client.post("/admin/backups/schedule", data={**form, "password": PASSWORD})
+    client.post("/admin/backups/schedule", data=form)
     assert backup_copies.cron(db, worker) == "15 2,14 * * *" and backup_copies.keep(db, worker) == 14
     detail = db.execute("SELECT detail FROM audit_log WHERE action = 'backup_schedule_updated'").fetchone()[0]
     assert detail == "backs up every day at 02:15 and 14:15; keeps 14 copies (was 7)"
     page = _page(client)
     assert "Every day at 02:15 and 14:15" in page and 'value="02:15"' in page
     for bad in ({"times": "3"}, {"first": "25:00"}, {"keep": "0"}, {"keep": "1"}, {"times": ""}):
-        client.post("/admin/backups/schedule", data={**form, **bad, "password": PASSWORD})
+        client.post("/admin/backups/schedule", data={**form, **bad})
         assert backup_copies.cron(db, cfg) == "15 2,14 * * *" and backup_copies.keep(db, cfg) == 14
 
 

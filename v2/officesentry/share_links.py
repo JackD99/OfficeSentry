@@ -224,6 +224,17 @@ def revoke(conn, tenant_id: int, link_id: int, actor: str, now: datetime | None 
     return get(conn, tenant_id, link_id)
 
 
+def revoke_every(conn, actor: str, *, made_by: int | None = None, tenant_id: int | None = None) -> int:
+    """Stop every working link at once, or only one person's or one client's: when an account, a client or the server
+    may have been broken into. Returns how many."""
+    where, values = "revoked_at IS NULL AND expires_at > ?", [_iso(datetime.now(UTC))]
+    for column, value in (("created_by_id", made_by), ("tenant_id", tenant_id)):
+        if value is not None:
+            where, values = f"{where} AND {column} = ?", [*values, value]
+    rows = conn.execute(f"SELECT id, tenant_id FROM share_links WHERE {where}", values).fetchall()
+    return sum(revoke(conn, r["tenant_id"], r["id"], actor) is not None for r in rows)
+
+
 def find(conn, raw: str | None, now: datetime | None = None) -> Link | None:
     """The link this secret opens now, or None: a link's shape, a stored digest, not revoked or expired, and a
     client that's still here and not archived."""

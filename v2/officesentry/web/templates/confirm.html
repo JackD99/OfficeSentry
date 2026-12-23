@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, microsoft_logo with context %}
+{% block title %}Confirm it's you · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Confirm it's you</h1>
+  <div class="sub">To {{ what }}. Nothing has changed yet.</div></div></div>
+{% if has_password %}
+<form method="post" class="card narrow">{{ csrf() }}
+  {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  <label>Your password <input type="password" name="confirm_password" autocomplete="current-password" required autofocus></label>
+  {% if two_step %}<label>Code from your authenticator app <input class="code" name="confirm_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required>
+    <span class="hint">Lost your phone? Enter a recovery code.</span></label>{% endif %}
+  <div class="form-actions"><button class="primary">Confirm and continue</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
+  <p class="footnote">You won't be asked again on this browser for {{ minutes }} minutes.</p>
+</form>
+{% else %}
+<form method="post" action="{{ url_for('sso.confirm', next=back) }}" class="card narrow">{{ csrf() }}
+  <p>You have no password here, so sign in to Microsoft again. You'll come back to the page you were on; make the change again there within {{ minutes }} minutes.</p>
+  <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
+</form>
+{% endif %}
+{% endblock %}

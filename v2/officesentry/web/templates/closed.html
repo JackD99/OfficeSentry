@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Closed for now · Office Sentry{% endblock %}
+{% block auth %}
+{% if restoring %}
+<h1>A backup is being restored</h1>
+<p class="sub">Office Sentry is closed until it's done. Try again in a few minutes.</p>
+{% else %}
+<h1>Closed for now</h1>
+<p class="sub">{{ brand.display_name }} has closed Office Sentry while something is looked into. You'll be able to sign in again when it's done.</p>
+<p class="small muted">Administrators can still <a href="{{ url_for('auth.login') }}">sign in</a>.</p>
+{% endif %}
+{% endblock %}

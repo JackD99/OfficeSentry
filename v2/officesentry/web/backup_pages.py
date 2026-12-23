@@ -14,7 +14,7 @@ from .. import backup_copies, backups, nightly_backup, schedule, system_health
 from ..db import audit, transaction
 from ..text import plural
 from .access import needs
-from .auth import confirm_password
+from .confirm import confirm_first
 
 bp = Blueprint("backups", __name__, url_prefix="/admin")
 
@@ -120,6 +120,7 @@ def progress():
 
 @bp.post("/backups/schedule")
 @needs("system.manage", kind="admin")
+@confirm_first("change when backups are made")
 def save():
     if g.public_demo:
         abort(404)
@@ -131,8 +132,6 @@ def save():
     if expr is None or keep is None:
         flash("Choose how often, a time and how many copies to keep.", "error")
         return redirect(url_for("backups.index"))
-    if not confirm_password():
-        return redirect(url_for("backups.index") if g.user else url_for("auth.login"))
     changed = []
     if not old_expr or expr != _tidy_or(old_expr):
         changed.append(f"backs up {backup_copies.when(expr)}")
