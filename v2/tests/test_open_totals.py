@@ -1,6 +1,7 @@
 """One client's open findings add up to the same total on every page, whenever it's opened."""
 
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -102,3 +103,49 @@ def test_the_pages_say_the_same_number(client, db, two_tenants):
     assert f"{total} open findings" in client.get("/").get_data(as_text=True)
     rows = client.get(f"/tenants/{alpha}/report.csv").get_data(as_text=True)
     assert rows.count("\n") >= total
+
+
+def _say_the_same(client, db, tenant_id: int, expected: set) -> None:
+    """Clients (its stored row and its page), the client's Findings page and the findings table agree."""
+    tenant, total = store.get_tenant(db, tenant_id), len(expected)
+    assert _table(db, tenant, NOW) == expected
+    counts = monthly_review.rollup_row(db, tenant, cached=True)["counts"]
+    assert {s: n for s, n in counts.items() if n} == Counter(severity for _, _, severity in expected)
+    assert f"{total} open findings" in client.get("/").get_data(as_text=True)
+    listed = client.get(f"/tenants/{tenant_id}/findings").get_data(as_text=True)
+    assert f'Open <span class="n">{total}</span>' in listed
+
+
+def test_sites_with_no_owner_still_count_once_no_sites_owners_can_be_read(client, db, two_tenants):
+    """A live client had 28 open findings on Clients and 31 on its Findings page. The three between them were
+    sites found with no owner before SharePoint stopped saying who is in their groups: the check could no longer
+    run, so Clients left them out, although nobody had fixed them."""
+    alpha = two_tenants[0]
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    before = _table(db, store.get_tenant(db, alpha), NOW)
+    assert ("site_owners", "site-old", "high") in before
+    _say_the_same(client, db, alpha, before)
+    run = store.latest_run(db, alpha, "site_access")
+    unknown = {"owners": [], "ownerSource": None, "ownerCount": None}
+    sites = [
+        (s["_id"], {k: v for k, v in s.items() if k not in ("_id", "_kind")} | unknown)
+        for s in store.run_objects(db, run["id"], "site")
+    ]
+    store.add_objects(db, run["id"], "site", sites)
+    findings.sync(db, store.get_tenant(db, alpha))
+    db.execute("DELETE FROM rollup_cache")
+    _say_the_same(client, db, alpha, before)
+
+
+def test_a_site_whose_owners_cant_be_read_isnt_fixed(client, db, two_tenants):
+    """The same with another site still readable: the check runs, and closed the unread site's finding as fixed."""
+    alpha = two_tenants[0]
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    seed_tenant(db, alpha, sharepoint_kw={"rest": "consent"}, our_app={"missing": ("SharePoint Sites.Read.All",)})
+    now_open = _table(db, store.get_tenant(db, alpha), NOW)
+    assert ("site_owners", "site-old", "high") in now_open
+    _say_the_same(client, db, alpha, now_open)
