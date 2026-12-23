@@ -18,7 +18,7 @@ from .. import usage
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import counted, plural, verb
-from .copilot import _holders, _licence
+from .copilot import _holders
 from .data_protection import labels_in_use
 from .data_reports import Chart, DataReport, Rows, Section, Tile, _date, metric_trend
 from .registry import report
@@ -29,7 +29,6 @@ FIRST = "Before you switch it on"
 SITES = "Sites anyone here can open"
 FILES = "Files shared with everyone"
 OWNERLESS = "Sites nobody looks after"
-PEOPLE = "People with Copilot"
 
 NOW, LINK = "Straight away", "Once they open the link"
 NOT_KNOWN = "Not known"
@@ -194,19 +193,6 @@ def _nobody(rows: list[dict], public: set[str], read: bool) -> Section:
     return table
 
 
-def _people(holders, why: str) -> Section:
-    table = Section(
-        PEOPLE,
-        ["Person", "Licence"],
-        intro="Who already has a Copilot licence, so what's above can already be found for them. The Microsoft 365 "
-        "Copilot report shows who uses it.",
-        empty=why or "Nobody here has a Copilot licence yet.",
-    )
-    for h in holders or []:
-        table.add([h.label, _licence(h)])
-    return table
-
-
 def _have_copilot(snap: TenantSnapshot) -> list | None:
     """Everyone with a Copilot licence, as the Microsoft 365 Copilot report counts them; None when it isn't known."""
     licences = snap.objects("tenant_profile", "subscribed_sku")
@@ -295,9 +281,11 @@ def _first(snap: TenantSnapshot, counts: dict, holders: list | None) -> Section:
     if holders is None:
         table.add(["Copilot licences", NOT_KNOWN, "Refresh Users, and Tenant profile and licences, on the client page"])
     else:
-        already = f"{len(holders):,} already given out" if holders else "None given out yet"
+        # A count only. Who they are is in the Microsoft 365 Copilot report, which not everyone who opens this one may.
         table.add(
-            ["Copilot licences", already, "Start with a few people who know what to look for" if not holders else ""]
+            ["Copilot licences", f"{len(holders):,} already given out", "See who in the Microsoft 365 Copilot report"]
+            if holders
+            else ["Copilot licences", "None given out yet", "Start with a few people who know what to look for"]
         )
     return table
 
@@ -370,7 +358,6 @@ def copilot_ready(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         open_table,
         files_table,
         nobody,
-        _people(holders, "" if holders is not None else "Not known until accounts and licences are collected."),
     ]
     out.tiles = _tiles(snap, now, counts, holders)
     protection = dp.status(snap) or {}
@@ -421,6 +408,5 @@ def _tiles(snap: TenantSnapshot, now: datetime, counts: dict, holders: list | No
             "Copilot licences",
             len(holders) if holders is not None else NOT_KNOWN,
             "People who already have Copilot" if holders is not None else "Accounts haven't been collected",
-            rows=Rows(PEOPLE),
         ),
     ]
