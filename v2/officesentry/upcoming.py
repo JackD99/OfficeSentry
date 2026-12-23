@@ -30,7 +30,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, store
+from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, state_history, store
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
@@ -450,13 +450,27 @@ def _mailboxes(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
     return out
 
 
+def _monitor_only_since(conn, tenant_id: int, domain: str) -> tuple[str | None, bool]:
+    """When Office Sentry first saw the domain's DMARC policy as none, going back without a break, and whether it
+    saw a different one, or no record, before that. False means it was already monitor-only at the first look, so
+    the real date is earlier. The finding's own date won't do: it opens when the domain has no record at all."""
+    since = None
+    for at, row in reversed(state_history.object_copies(conn, tenant_id, "domain_health", "domain", domain)):
+        h = dnscheck.DomainHealth.from_dict(row)
+        if h.dmarc_policy == "none":
+            since = at
+        elif "DMARC" not in h.failed:  # a lookup that failed says nothing either way
+            return since, True
+    return since, False
+
+
 def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
     rows = snap.objects("domain_health", "domain") or []
     href = f"/tenants/{tenant['id']}/data/domains"
-    since = {
+    findings = {
         r["object_id"]: r
         for r in snap.conn.execute(
-            "SELECT object_id, first_seen, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
+            "SELECT object_id, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
             " AND rule_key = 'dmarc_policy' AND resolved_at IS NULL",
             (tenant["id"],),
         )
@@ -466,18 +480,20 @@ def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
         h = dnscheck.DomainHealth.from_dict(row)
         if not h.sends_mail or h.dmarc_policy != "none":
             continue
-        finding = since.get(f"{h.domain}:DMARC")
+        finding = findings.get(f"{h.domain}:DMARC")
         if (
             finding
             and finding["accepted_at"]
             and (finding["accepted_until"] is None or finding["accepted_until"] > now.strftime(_ISO))
         ):
             continue  # accepted as it is; its review date, if any, is listed as an accepted risk
-        start = parse_ts(finding["first_seen"]) if finding else None
+        seen, changed = _monitor_only_since(snap.conn, tenant["id"], h.domain)
+        start = parse_ts(seen)
         detail = "Monitor-only: spoofed mail from the domain is still delivered."
         if start:
             detail = (
-                f"Monitor-only since {day(finding['first_seen'])} ({plural((now - start).days, 'day')}): "
+                f"Monitor-only since {'' if changed else 'at least '}{day(seen)} "
+                f"({plural((now - start).days, 'day')}): "
                 "spoofed mail from the domain is still delivered."
             )
         out.append(

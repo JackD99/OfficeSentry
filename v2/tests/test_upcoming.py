@@ -8,7 +8,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import delivery, lifecycle, store, upcoming
+from officesentry import delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
 from tests import graphdata as gd
 from tests import groupdata as grp
@@ -196,6 +196,34 @@ def test_dmarc_monitor_only(db, tenant):
         (utcnow(), tenant["id"]),
     )
     assert "x.com DMARC is p=none" not in _items(db, [tenant])
+
+
+def _older_domain(db, tenant_id: int, days_ago: int, **health) -> None:
+    run = store.enqueue_run(db, tenant_id, "domain_health")
+    finished = (datetime.now(UTC) - timedelta(days=days_ago)).strftime(ISO)
+    db.execute(
+        "UPDATE runs SET status = 'succeeded', started_at = ?, finished_at = ? WHERE id = ?", (finished, finished, run)
+    )
+    health = dnscheck.DomainHealth("x.com", mx=["mx.x.com"], **health).to_dict()
+    store.add_objects(db, run, "domain", [("x.com", health)])
+
+
+def test_dmarc_monitor_only_counts_from_when_the_policy_was_set(db, tenant):
+    """Not from when the finding opened: a domain without a DMARC record at first has an older finding."""
+    detail = lambda: _items(db, [tenant])["x.com DMARC is p=none"].detail  # noqa: E731
+    today = f"{datetime.now(UTC):%-d %b %Y}"
+    assert f"Monitor-only since at least {today}" in detail()  # it was the first time it was looked at
+    db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'domain_health'", (tenant["id"],))
+    _older_domain(db, tenant["id"], 60)
+    _older_domain(db, tenant["id"], 20, dmarc="v=DMARC1; p=none", dmarc_policy="none")
+    _older_domain(db, tenant["id"], 10, failed=["DMARC"])
+    _older_domain(db, tenant["id"], 1, dmarc="v=DMARC1; p=none", dmarc_policy="none")
+    db.execute(
+        "UPDATE findings SET first_seen = ? WHERE tenant_id = ? AND object_id = 'x.com:DMARC'",
+        ((datetime.now(UTC) - timedelta(days=60)).strftime(ISO), tenant["id"]),
+    )
+    since = datetime.now(UTC) - timedelta(days=20)
+    assert f"Monitor-only since {since:%-d %b %Y} (20 days)" in detail()
 
 
 def test_accepted_risks_due_for_review(db, tenant):

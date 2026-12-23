@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..changes import Change, all_changes
 from ..checks import RULES
+from ..checks.apps import app_risks
 from ..collectors import REGISTRY
 from ..findings import resolved_since
 from ..snapshot import TenantSnapshot
@@ -372,7 +373,15 @@ def compare_report(
     return result
 
 
-def _figures(conn, tenant_id: int, since: str, until: str | None = None) -> list[Figure]:
+def _third_party_apps(snap: TenantSnapshot) -> int | None:
+    """Third-party apps with access, as the Apps report counts them (not Office Sentry's own, nor one that holds
+    nothing), from what was collected: the stored metric counts those too."""
+    risks = app_risks(snap)
+    return None if risks is None else len(risks)
+
+
+def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: bool = True) -> list[Figure]:
+    """The key figures then and now. Without ``apps``, the one read from every app collected is left out."""
     tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
     if tenant is None:
         return []
@@ -382,10 +391,14 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None) -> list
     then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
     out = []
     for key, label, unit, better in FIGURES:
-        latest = now_snap.metric(key)
+        if key == "apps.third_party":
+            if not apps:
+                continue
+            latest, before = _third_party_apps(now_snap), _third_party_apps(then_snap)
+        else:
+            latest, before = now_snap.metric(key), then_snap.metric(key)
         if latest is None:
             continue
-        before = then_snap.metric(key)
         out.append(Figure(key, label, unit, better, before, latest))
     return out
 
@@ -728,7 +741,7 @@ def _summary(conn, tenant, days: int, now: datetime, stored: Rows | None, curren
         len(new),
         sum(1 for r in new if r["severity"] in ("critical", "high")),
         len(resolved_since(conn, tenant["id"], since_iso)),
-        {f.key: f for f in _figures(conn, tenant["id"], since_iso)},
+        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},  # the page doesn't show apps
         data["has_baseline"],
         data["areas"],
         area_reports=data.get("area_reports", []),
