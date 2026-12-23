@@ -2,6 +2,7 @@
 way back to a field from the page that asks first, and what differs in a client's portal."""
 
 import pytest
+from playwright.sync_api import expect
 
 from .test_pages import _axe, _check_width
 
@@ -31,7 +32,8 @@ def test_the_save_bar_only_shows_after_an_edit(site, contexts, viewport):
     field, bar = page.locator("#issued_days").bounding_box(), page.locator(".change-bar").bounding_box()
     assert field["y"] + field["height"] <= bar["y"]
     undo.click()
-    assert box.input_value() == was and not undo.is_visible()
+    expect(undo).to_be_hidden()  # a moment after the form is put back
+    assert box.input_value() == was
     page.close()
 
 
