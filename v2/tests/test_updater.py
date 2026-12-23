@@ -1666,6 +1666,89 @@ def test_cut_off_during_the_health_check_goes_back_when_not(server, docker, cloc
     assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n")
 
 
+NEVER_STARTED = {"Running": False, "Status": "created", "StartedAt": "0001-01-01T00:00:00Z"}
+
+
+def _power_cut_as_it_started(server, docker, clock) -> int:
+    """Cut off with the new portal running and its worker only created, with something done in the portal since.
+    Returns how many calls Docker had by then."""
+    docker.migrates = True
+    _cut_off(server, docker, clock, "health")
+    docker.box["worker"]["State"] = dict(NEVER_STARTED)
+    with sqlite3.connect(docker.db) as conn:
+        conn.execute("CREATE TABLE since (x)")
+    conn.close()
+    return len(docker.calls)
+
+
+def _has_what_was_done_since(docker) -> bool:
+    conn = sqlite3.connect(docker.db)
+    try:
+        return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'since'").fetchone())
+    finally:
+        conn.close()
+
+
+def test_a_worker_a_power_cut_left_unstarted_is_started(server, docker, clock):
+    before = _power_cut_as_it_started(server, docker, clock)
+    docker.box["helper"] = {
+        "Id": "helper",
+        "Created": 2,
+        "Image": "cli",
+        "State": {"Running": False, "Status": "exited"},
+        "Config": {"Labels": {"officesentry.updater": "compose", "officesentry.updater.project": "officesentry"}},
+    }
+    began = clock()
+    with pytest.raises(Killed):
+        make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "done" and steps(job)["health"] == "done" and "rollback" not in steps(job)
+    assert docker.calls[before:] == [
+        ("remove", "helper"),  # first, so two of them never start things at once
+        ("compose", "up", "-d", "--no-build", "--pull", "never", "web", "worker"),
+    ]
+    assert docker.box["worker"]["State"]["Running"] and docker.box["worker"]["Image"] == NEW_ID
+    assert _has_what_was_done_since(docker) and clock() - began < timedelta(minutes=1)
+
+
+def test_a_worker_that_wont_start_after_a_power_cut_goes_back(server, docker, clock):
+    _power_cut_as_it_started(server, docker, clock)
+    docker.fail.add("up-new")
+    began = clock()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and "2.4.0 didn't start" in job.message and clock() - began < up.HEALTHY_WITHIN
+    assert schema(docker.db) == 41 and docker.box["worker"]["Image"] == OLD_ID
+
+
+def test_docker_failing_as_the_worker_is_started_goes_back(server, docker, clock, monkeypatch):
+    _power_cut_as_it_started(server, docker, clock)
+    u, compose = make(server, docker, clock), docker.run
+
+    def once(*args, **kwargs):
+        monkeypatch.setattr(docker, "run", compose)
+        raise DockerError(500, "busy")
+
+    monkeypatch.setattr(docker, "run", once)
+    u.resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and "went wrong starting 2.4.0" in job.message
+
+
+@pytest.mark.parametrize("left", ["an old worker", "no worker", "the database step not over"])
+def test_only_a_new_version_that_was_starting_is_started(server, docker, clock, left):
+    before = _power_cut_as_it_started(server, docker, clock)
+    if left == "an old worker":
+        docker.box["worker"]["Image"] = OLD_ID
+    elif left == "no worker":
+        del docker.box["worker"]
+    u = make(server, docker, clock)
+    if left == "the database step not over":
+        u.job.copy = ""
+    u.start_the_rest(u.install)
+    assert docker.calls[before:] == []
+
+
 def test_its_record_is_its_own_not_the_portals(server, docker, clock):
     """The copy in the data folder is for the portal to show; a portal that changed it changes nothing."""
     _cut_off(server, docker, clock, "health")

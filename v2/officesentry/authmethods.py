@@ -61,6 +61,8 @@ NOT_METHODS = {"password", "apppassword", "none", ""}
 # Default and system-preferred methods (registration report), lower-cased.
 PREFERRED = {
     "push": "Authenticator app",
+    "phoneappnotification": "Authenticator app",
+    "phoneappotp": "Authenticator code",
     "oath": "Authenticator code",
     "sms": "Text message (SMS)",
     "voicemobile": "Voice call",

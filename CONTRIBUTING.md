@@ -41,7 +41,7 @@ copy instead, add the build file:
 
 ```bash
 cd v2
-cp .env.example .env    # with OFFICESENTRY_INSECURE_COOKIES=1 for plain http://localhost
+cp .env.example .env    # set COMPOSE_PROFILES= and OFFICESENTRY_BASE_URL=http://localhost:8000
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 

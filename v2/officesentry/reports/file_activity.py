@@ -10,6 +10,7 @@ day. Its headline figures carry the trends the collector stores as metrics.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlsplit
 
@@ -42,7 +43,8 @@ TABLES = {  # operations.GROUPS key: (table title, columns, intro)
     "sharing": (
         "Sharing",
         ["When (UTC)", "What", "Who", "With", "Item", "Detail"],
-        "Links created, used and removed, and people given or refused access to files and sites.",
+        "Links created, used and removed, and people given or refused access to files and sites. SharePoint records "
+        "some of these itself, under the person's name, when they set up a site or a list.",
     ),
     "mailbox": (
         "Mailboxes opened by someone else",
@@ -66,6 +68,32 @@ TABLES = {  # operations.GROUPS key: (table title, columns, intro)
         "Changes to the audit log's own settings.",
     ),
 }
+
+
+SHAREPOINT_ITSELF = "SharePoint itself"  # which it records under an account called SHAREPOINT\system
+RIGHTS = {"fullaccess": "Full access", "sendas": "Send As", "readpermission": "Read permissions"}
+
+
+def _names(snap: TenantSnapshot) -> dict[str, str]:
+    """Each account's and mailbox's address as Microsoft 365 spells it, by its IDs and its address in lower case.
+    The audit log can give either, and spells an address with whichever capitals the person signed in with."""
+    out = {"sharepoint\\system": SHAREPOINT_ITSELF}
+    for m in snap.objects("mailboxes", "mailbox") or []:
+        address = m.get("PrimarySmtpAddress") or m.get("UserPrincipalName")
+        if isinstance(address, str) and address:
+            for known in (m.get("Guid"), m.get("ExternalDirectoryObjectId"), m.get("UserPrincipalName"), address):
+                if isinstance(known, str) and known:
+                    out.setdefault(known.lower(), address)
+    for u in snap.objects("users", "user") or []:
+        if isinstance(upn := u.get("userPrincipalName"), str) and upn:
+            out[upn.lower()] = upn
+            out.setdefault(str(u.get("_id")).lower(), upn)
+    return out
+
+
+def _rights(text: str) -> str:
+    """Mailbox rights in words: "FullAccess, SendAs" as "Full access, Send As"."""
+    return ", ".join(RIGHTS.get(part.strip().lower(), part.strip()) for part in text.split(","))
 
 
 def _shown(conn, tenant) -> bool:
@@ -149,7 +177,24 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     covered = f"the last {DAYS} days"
     if since and since > start:
         covered = f"the time since {since:%d %b %Y}, when Office Sentry started reading the audit log"
-    activities = list(events.activity_between(conn, tenant["id"], start, end))
+    names, spelled = _names(snap), {}
+
+    def named(who: str) -> str:
+        """One spelling for each person, whatever capitals the log used, and an address instead of an ID."""
+        return names.get(who.lower()) or spelled.setdefault(who.lower(), who)
+
+    activities = []
+    for a in events.activity_between(conn, tenant["id"], start, end):
+        permissions = operations.group(a.operation) == "permissions"
+        activities.append(
+            replace(
+                a,
+                actor=named(a.actor),
+                owner=named(a.owner),
+                object=named(a.object) if permissions else a.object,
+                summary=_rights(a.summary) if permissions else a.summary,
+            )
+        )
     for content_type, lo, hi in feed.get("lost") or []:
         report.notes.append(
             f"{content_type} records from {lo[:16].replace('T', ' ')} to {hi[:16].replace('T', ' ')} UTC couldn't be "
@@ -210,14 +255,16 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     for day, who, operation, n in reversed(
         events.activity_counts(conn, tenant["id"], start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
     ):
+        who = named(who)
         sync.add([day, who, operations.label(operation), n])
         people[who or "Unknown"]["Synced"] += n
 
     who = Section(
         "Who did most",
-        ["Who", "Deleted", "Downloaded", "Synced", "Shared", "Mailboxes", "Rules and permissions"],
+        ["Who", "Deleted", "Downloaded", "Synced", "Shared", "Mailboxes", "Rules and permissions", "Other"],
         compare=False,
-        intro="Everyone who appears above, most active first.",
+        intro="Everyone who appears above, most active first. Shared counts links created and people given access; "
+        "a change to who administers a site, or to a site or list's permissions, is under Rules and permissions.",
         empty="Nobody in the window.",
     )
     columns = who.columns[1:]
@@ -261,8 +308,10 @@ def _column(a: events.Activity) -> str:
     name, group = a.operation.lower(), operations.group(a.operation)
     if name == "filedownloaded":
         return "Downloaded"
-    if group == "sharing":
+    if name in operations.SHARES:
         return "Shared"
+    if name in operations.SITE_PERMISSIONS:
+        return "Rules and permissions"
     if group == "mailbox":
         return "Mailboxes"
     if group in ("rules", "permissions", "audit"):

@@ -36,6 +36,7 @@ class ExecSummary:
     verdict: Verdict
     paragraphs: list[str] = field(default_factory=list)
     actions: list[Action] = field(default_factory=list)
+    tally: tuple[str, str] = ("", "")  # the monthly review's counts (``tally``)
 
 
 def plural(n: int | float, word: str, words: str | None = None) -> str:
@@ -60,6 +61,23 @@ def _sentence(text: str) -> str:
 
 def _fmt(value: float, unit: str) -> str:
     return f"{value:g}{unit}"
+
+
+def tally(report) -> tuple[str, str]:
+    """How the review's checks came out, in counts that add up: ("66 assessed: 49 need attention, 17 passed",
+    "11 more couldn't be assessed"). The second is empty when every check could be."""
+    accepted = sum(1 for r in report.results if getattr(r, "status", None) == "accepted")
+    failing, missing = len(report.failing), len(report.unavailable)
+    ran = len(report.results) - missing
+    passed = ran - failing - accepted
+    parts = []
+    if failing:
+        parts.append(f"{failing} {'needs' if failing == 1 else 'need'} attention")
+    if passed or not parts:
+        parts.append(f"{passed} passed")
+    if accepted:
+        parts.append(plural(accepted, "accepted risk"))
+    return f"{ran} assessed: {', '.join(parts)}", f"{missing} more couldn't be assessed" if missing else ""
 
 
 def monthly(report) -> ExecSummary:
@@ -115,30 +133,28 @@ def monthly(report) -> ExecSummary:
         verdict.detail = f"Most urgent: {_sentence(top.summary)}"
 
     paragraphs = []
+    # The counts first, so they add up at a glance; the checks that couldn't be assessed are directly under them.
+    if ran and not failing and not accepted:
+        every = "it" if ran == 1 else "all of them"
+        paragraphs.append(f"We assessed {plural(ran, 'security check')} and {every} passed.")
+    elif ran:
+        outcomes = []
+        if failing:
+            outcomes.append(f"{len(failing)} {'needs' if len(failing) == 1 else 'need'} attention")
+        if passed := ran - len(failing) - len(accepted):
+            outcomes.append(f"{passed} passed")
+        if accepted:
+            outcomes.append(f"{len(accepted)} {'is an accepted risk' if len(accepted) == 1 else 'are accepted risks'}")
+        paragraphs.append(f"We assessed {plural(ran, 'security check')}: {_join(outcomes)}.")
+    if report.unavailable:
+        more = f"{len(report.unavailable)} more" if ran else plural(len(report.unavailable), "check")
+        paragraphs.append(f"{more} couldn't be assessed, because the data or a licence they need is missing.")
     if failing:
         parts = [f"{len(by_sev[s])} {s}" for s in SEVERITIES if by_sev[s]]
-        need = "needs" if len(failing) == 1 else "need"
-        paragraphs.append(
-            f"We ran {ran} security checks and {len(failing)} {need} attention ({_join(parts)} priority)."
-        )
-        passing = report.passing
-        if passing:
+        paragraphs.append(f"Of the checks that need attention, by priority: {_join(parts)}.")
+        if passing := report.passing:
             named = _join([f"“{r.title}”" for r in passing[:3]])
-            paragraphs.append(
-                f"On the positive side, {plural(len(passing), 'check')} passed"
-                f"{', including ' + named if len(passing) > 1 else ': ' + named}."
-            )
-    elif ran:
-        if accepted:
-            paragraphs.append(
-                f"We ran {plural(ran, 'security check')}: {plural(len(passing), 'check')} passed and "
-                f"{plural(len(accepted), 'accepted risk')} {'was' if len(accepted) == 1 else 'were'} accepted, "
-                "not counted as a pass."
-            )
-        else:
-            paragraphs.append(
-                f"We ran {plural(ran, 'security check')} and {'it' if ran == 1 else 'all of them'} passed."
-            )
+            paragraphs.append(f"Those that passed include {named}." if len(passing) > 1 else f"{named} passed.")
 
     kpis = {k.key: k for k in report.kpis}
     progress = []
@@ -186,18 +202,13 @@ def monthly(report) -> ExecSummary:
                 f"{'is' if report.licences.wasted_units == 1 else 'are'} not priced, so the monthly waste "
                 "isn't shown as zero."
             )
-    if report.unavailable:
-        paragraphs.append(
-            f"{plural(len(report.unavailable), 'check', 'checks')} couldn't run because the data or "
-            "a licence they need is missing."
-        )
 
     actions = [
         Action(r.action, r.summary, r.severity or "info", f"check-{r.key}")
         for r in failing
         if r.severity in ("critical", "high")
     ][:3]
-    return ExecSummary(verdict, paragraphs, actions)
+    return ExecSummary(verdict, paragraphs, actions, tally(report))
 
 
 def next_steps(report, limit: int = 3, anchors: bool = True) -> list[Action]:

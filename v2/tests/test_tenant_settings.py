@@ -219,7 +219,8 @@ def test_tenant_settings_report(db, two_tenants, monkeypatch):
     assert rows["Guest access to the directory"] == (["Same as members", "Limited or most restrictive"], "medium")
     assert rows["People can join by verifying an email address"][1] == "low"
     assert rows["Users can look up other users in the directory"] == (["Yes", "Yes"], None)
-    assert rows["Legacy MSOnline PowerShell blocked"] == (["No", "Yes"], None)
+    # Whatever isn't as recommended is flagged, so the headline and the table agree.
+    assert rows["Legacy MSOnline PowerShell blocked"] == (["No", "Yes"], "low")
     assert settings.flagged == 1
     consent = {row[0]: row[1] for row in sections["Admin consent requests"].rows}
     assert consent == {

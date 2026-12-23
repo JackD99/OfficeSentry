@@ -761,6 +761,10 @@ Each report is listed under its area in the report menu, in menu order.
 - *Mailbox auditing*: the Exchange organisation default beside the auditing
   flag returned for each mailbox. Off and unknown values stay visible even
   when the organisation check passes.
+  <!-- since 2.9.0 -->
+  Mailboxes Exchange keeps for itself, such as the Discovery Search Mailbox,
+  are left out.
+  <!-- /since -->
 - *Shared mailboxes*: shared, room and equipment mailboxes whose account can
   be signed in to, their last sign-in, who has access, and their size.
 - *Mailbox size*: each mailbox's size against its send quota
@@ -928,6 +932,8 @@ Each report is listed under its area in the report menu, in menu order.
   and groups about to expire (and whether an owner can renew them),
   role-assignable groups, and blocked accounts still in groups.
   <!-- since 2.9.0 -->
+  Shared, room and equipment mailboxes aren't counted as blocked accounts,
+  because sign-in is meant to be blocked for them.
   Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
   3 November 2026, are flagged until they're moved to its replacement.
   <!-- /since -->
@@ -1126,6 +1132,9 @@ Each report is listed under its area in the report menu, in menu order.
   turned off are listed first, then every change and who made them.
 - *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
 - *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
+  <!-- since 2.9.0 -->
+  It also lists the collections that couldn't be compared, and why.
+  <!-- /since -->
 
 ### Checks
 

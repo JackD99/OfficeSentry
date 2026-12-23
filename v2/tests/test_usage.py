@@ -3,13 +3,13 @@
 import copy
 import hashlib
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from openpyxl import load_workbook
 
 from officesentry import licences, store, usage
-from officesentry.reports import data_reports, rollups, views
+from officesentry.reports import data_reports, month_changes, rollups, views
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests import graphdata as gd
@@ -431,3 +431,16 @@ def test_rollup_and_pages(client, db, two_tenants, ann_unmanaged):
     assert "Exchange Online (Plan 1)" in page and "Licensed but not used" in page
     prices = client.get("/admin/prices").get_data(as_text=True)
     assert "EXCHANGESTANDARD" in prices  # cheaper plans can be priced before any tenant holds them
+
+
+def test_what_changed_doesnt_match_people_across_hidden_names(db, two_tenants):
+    """A code for somebody at the start and their name now would read as one person gone and another arrived."""
+    alpha, _ = two_tenants
+    hidden = dict(ud.active_user(HASH, ["MICROSOFT 365 BUSINESS STANDARD"], exchange=1), displayName="A" * 32)
+    seed_tenant(db, alpha, usage_kw={"active": [hidden], "apps": []})
+    old = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE runs SET finished_at = ?", (old,))
+    seed_tenant(db, alpha)
+    changed = month_changes.build(db, store.get_tenant(db, alpha), 30)
+    notes = {r.key: r.note for r in changed.reports if "hid names" in (r.note or "")}
+    assert "usage" in notes and "mail-apps" in notes

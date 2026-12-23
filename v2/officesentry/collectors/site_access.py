@@ -108,6 +108,7 @@ class _Site:
         self.site = site
         self.group_id: str | None = None
         self.admins: list[dict] = []
+        self.admin_groups: list[str] = []  # groups and Entra roles that administer it, by name
         self.people = 0
         self.guests: list[str] = []
         self.sp_groups: list[str] = []
@@ -144,6 +145,8 @@ class _Site:
             self.people += 1
         if f.get("IsSiteAdmin") is True and kind in ("person", "guest"):
             self.admins.append({"name": f.get("Title") or value, "upn": value, "email": (f.get("EMail") or "").lower()})
+        elif f.get("IsSiteAdmin") is True and (name := f.get("Title") or value) not in self.admin_groups:
+            self.admin_groups.append(name)
 
 
 def owners_of(
@@ -318,6 +321,7 @@ class SiteAccess(Collector):
                         "ownerCount": sum(o["enabled"] for o in owners) if source else None,
                         "admins": found.admins[:ADMINS_KEPT],
                         "adminCount": len(found.admins),
+                        "adminGroups": found.admin_groups[:ADMINS_KEPT],
                         "people": found.people,
                         "memberCount": group.get("memberCount") if group and group.get("examined") else None,
                         "guests": sorted(guests)[:GUESTS_KEPT],

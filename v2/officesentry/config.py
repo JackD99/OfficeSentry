@@ -23,10 +23,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
 import stat
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NoReturn
 
 from cryptography.fernet import Fernet
 
@@ -36,6 +39,8 @@ ENV_PREFIX = "OFFICESENTRY_"
 SECRETS_FILE = "secrets.json"
 SETUP_TOKEN_FILE = "setup-token"  # noqa: S105 (a file name, not a secret)
 MFA_POLICIES = ("staff", "all", "off")
+DEFAULT_BASE_URL = "http://localhost:8000"
+HOST_RE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]")
 
 log = logging.getLogger(__name__)
 
@@ -211,6 +216,34 @@ def clear_setup_token(data_dir: Path) -> None:
     (data_dir / SETUP_TOKEN_FILE).unlink(missing_ok=True)
 
 
+def _number(name: str, default: str, cast: type = int):
+    """A number from the settings, or a message naming the setting that isn't one."""
+    value = _env(name, default).strip()
+    try:
+        return cast(value)
+    except ValueError:
+        raise ValueError(f"Configuration problem: {ENV_PREFIX}{name} is {value!r}, which isn't a number") from None
+
+
+def _base_url() -> str:
+    """The address people open the portal on: ``OFFICESENTRY_BASE_URL``, else https on ``OFFICESENTRY_DOMAIN``
+    (which Caddy gets its certificate for), so a new install types its domain once.
+
+    An address typed without ``https://`` gets it: links in emails and the address Microsoft sends people back to
+    never work without one."""
+    if url := _env("BASE_URL").strip().rstrip("/"):
+        return url if "://" in url else f"https://{url}"
+    domain = _env("DOMAIN").strip().rstrip("/").removeprefix("https://")
+    return f"https://{domain}" if HOST_RE.fullmatch(domain) else DEFAULT_BASE_URL
+
+
+def cant_start(exc: ValueError) -> NoReturn:
+    """Stop a program whose settings don't load with one plain message, which is then the last line of its log
+    rather than the end of a traceback."""
+    why = str(exc).removeprefix("Configuration problem: ").rstrip(".")
+    sys.exit(f"Office Sentry can't start. {why}. Settings are in the .env file.")
+
+
 def load_config(**overrides) -> Config:
     data_dir = Path(overrides.pop("data_dir", None) or _env("DATA_DIR", "data")).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -233,23 +266,23 @@ def load_config(**overrides) -> Config:
         data_dir=data_dir,
         secret_key=secret_key,
         encryption_keys=keys,
-        base_url=_env("BASE_URL", "http://localhost:8000").rstrip("/"),
+        base_url=_base_url(),
         timezone=_env("TIMEZONE", "UTC"),
         collect_cron=_collect_cron(),
-        max_age_hours=float(_env("MAX_AGE_HOURS", "12")),
-        keep_daily=int(_env("KEEP_DAILY", "30")),
-        keep_monthly=int(_env("KEEP_MONTHLY", "12")),
-        worker_concurrency=int(_env("WORKER_CONCURRENCY", "4")),
+        max_age_hours=_number("MAX_AGE_HOURS", "12", float),
+        keep_daily=_number("KEEP_DAILY", "30"),
+        keep_monthly=_number("KEEP_MONTHLY", "12"),
+        worker_concurrency=_number("WORKER_CONCURRENCY", "4"),
         backup_cron=_backup_cron(),
-        backup_keep=int(_env("BACKUP_KEEP", "7")),
+        backup_keep=_number("BACKUP_KEEP", "7"),
         secure_cookies=_env("INSECURE_COOKIES", "") != "1",
         require_mfa=_env("REQUIRE_MFA", "staff").strip().lower(),
         require_mfa_explicit=bool(_env("REQUIRE_MFA").strip()) or "require_mfa" in overrides,
-        trusted_proxies=int(_env("TRUSTED_PROXIES", "0")),
+        trusted_proxies=_number("TRUSTED_PROXIES", "0"),
         portal_ips=" ".join(_env("PORTAL_IPS").split()),
         assistant_ips=" ".join(_env("ASSISTANT_IPS").split()),
-        session_idle_minutes=int(_env("SESSION_IDLE_MINUTES", "120")),
-        session_hours=int(_env("SESSION_HOURS", "8")),
+        session_idle_minutes=_number("SESSION_IDLE_MINUTES", "120"),
+        session_hours=_number("SESSION_HOURS", "8"),
         public_demo=_env("PUBLIC_DEMO", "") == "1",
         public_demo_link=_env("PUBLIC_DEMO_LINK", "").strip(),
         secrets_file=secrets_file,
@@ -270,7 +303,7 @@ def _collect_cron() -> str:
     if cron := _env("COLLECT_CRON").strip():
         return cron
     # OFFICESENTRY_NIGHTLY_HOUR is the older, simpler setting.
-    return f"0 {int(_env('NIGHTLY_HOUR', '2'))} * * *"
+    return f"0 {_number('NIGHTLY_HOUR', '2')} * * *"
 
 
 def _backup_cron() -> str:
