@@ -298,7 +298,12 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
         **look,
     )
     email = mailer.Email(
-        to=team, subject=subject, html=html, inline=inline, text=f"{message.title}\n\n{message.text}\n\n{message.link}"
+        to=team,
+        subject=subject,
+        html=html,
+        inline=inline,
+        text=f"{message.title}\n\n{message.text}\n\n{message.link}",
+        urgent=True,
     )
     try:
         used, error = mailer.send(conn, vault, email), None

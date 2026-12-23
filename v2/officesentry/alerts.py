@@ -18,6 +18,9 @@ Sent by the worker when:
 Nothing goes out about a client that is paused or archived, even one paused while its collection ran
 (``alerted_tenant`` reads the tenant again).
 
+Signs that someone has got into Office Sentry itself (``portal_alerts.py``) go out here too, and by email to the
+Administrators.
+
 Every alert goes out through ``deliver``, to each destination that is set up: the webhook, and any other a
 module adds with ``register`` (a ticketing system, or the team contacts' email for changes, ``alert_email.py``).
 Each message says how bad it is (``severity``) and carries a ``key`` that stays the same for the same problem,
@@ -48,7 +51,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import issued, numerals, outbound
+from . import gate, issued, numerals, outbound
 from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
@@ -72,6 +75,17 @@ ACTIVITY_ALERTS = {
 # What the audit log add-on reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
 # add-on is switched on.
 AUDIT_ALERTS = watch.KINDS
+# Signs that someone has got into Office Sentry itself (portal_alerts.py), as the settings page offers them.
+PORTAL_ALERTS = {
+    "new_address": "Someone on your team signs in from a new address",
+    "powers": "Someone becomes an Administrator, or can now manage users or settings",
+    "sign_in": "Two-step sign-in is reset or turned off, a password is set for someone, or a recovery code is used",
+    "tokens": "The API, AI assistants or auditor links are turned on, or a token or link is made",
+    "channels": "Where alerts go changes: email delivery, the webhook, an Administrator's address or this list",
+    "retention": "Data is set to be kept for less time",
+    "refused": "Someone is refused many pages in an hour",
+    "downloads": "Someone downloads far more than they usually do",
+}
 # Alerts about changes and audit records (not findings, failures or reports) that also go to the team contacts by
 # email when the admin ticks it, for a team without a webhook.
 EMAILED = ("activity.changes", "audit.activity")
@@ -92,6 +106,8 @@ DEFAULTS = {
     "alerts.email": "0",
     # Problems with Office Sentry itself (system_alerts.py), by email to the team contacts and here.
     "alerts.system": "1",
+    # Comma-separated PORTAL_ALERTS keys; empty sends none.
+    "alerts.portal": ",".join(PORTAL_ALERTS),
 }
 # Settings encrypted with the vault; rotate-keys re-encrypts them (__main__.ENCRYPTED_SETTINGS).
 ENCRYPTED_KEYS = ("alerts.url_enc", "alerts.secret_enc")
@@ -129,7 +145,7 @@ class Item:
 @dataclass
 class Message:
     event: str  # findings.new | collection.failed | collection.recovered | report.ready | certificate.expiry
-    #             | activity.changes | system.* | test
+    #             | activity.changes | system.* | security.portal | test
     title: str
     text: str
     link: str
@@ -182,6 +198,11 @@ def activity_kinds(s: dict) -> set[str]:
 def audit_kinds(s: dict) -> set[str]:
     """What the audit log add-on reads that the admin chose to be alerted about."""
     return {k for k in (s.get("alerts.audit") or "").split(",") if k in AUDIT_ALERTS}
+
+
+def portal_kinds(s: dict) -> set[str]:
+    """The signs of a break-in the admin chose to be alerted about."""
+    return {k for k in (s.get("alerts.portal") or "").split(",") if k in PORTAL_ALERTS}
 
 
 def url_problem(url: str) -> str | None:
@@ -342,6 +363,8 @@ def deliver(
     Every alert goes out through here. Never raises. Returns True when one took it, False when every one tried
     failed, and None when none is set up or each left it out."""
     try:
+        if not message.event.startswith(("security.", "system.")) and gate.quiet(conn):
+            return None
         s = s or settings(conn)
         ready = destinations(conn, s)
     except Exception:

@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, r
 from .. import retention
 from ..db import audit, transaction
 from .access import needs
+from .confirm import confirm_first
 
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
@@ -34,6 +35,7 @@ def settings():
 
 @bp.post("/retention")
 @needs("settings.manage")
+@confirm_first("change how long data is kept")
 def save():
     policy, problem = retention.validate(request.form)
     if problem:
@@ -45,6 +47,8 @@ def save():
         retention.save(g.db, policy)
         if changed:
             audit(g.db, g.user["username"], "retention_updated", detail="; ".join(changed))
+        if less := retention.shortened(old, policy):
+            audit(g.db, g.user["username"], "retention_shortened", detail="; ".join(less))
     flash(
         "Retention saved. The worker applies it in its next daily pass." if changed else "Nothing changed.", "success"
     )

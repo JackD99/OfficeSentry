@@ -36,6 +36,7 @@ from . import (
     clouds,
     findings,
     formatting,
+    gate,
     lifecycle,
     logs,
     ratelimit,
@@ -561,6 +562,7 @@ JOB_MODULES = (
     "officesentry.packing",
     "officesentry.state_history",
     "officesentry.system_alerts",
+    "officesentry.portal_alerts",
     "officesentry.onboarding",
     "officesentry.lifecycle",
     "officesentry.updates",
@@ -590,19 +592,21 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
     """The once-a-minute work: queue scheduled collections, then run the periodic jobs."""
     _load_modules()
     now = now or datetime.now(UTC)
-    if vault.tenant_keys:
+    if vault.tenant_keys and gate.RESTORE not in gate.closed(cfg.data_dir):  # not into a database being replaced
         try:
             tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
         except Exception:  # the key file gone, say: collections go on with the keys already read
             log.exception("Couldn't check the certificate keys; trying again in a minute")
             _rollback(conn)
-    queued = schedule_tick(conn, cfg, now)
+    collecting = gate.collecting(cfg.data_dir)
+    queued = schedule_tick(conn, cfg, now) if collecting else 0
     if queued:
         log.info("Queued %s", plural(queued, "scheduled run"))
-    if retries := store.queue_retries(conn, now):
+    if collecting and (retries := store.queue_retries(conn, now)):
         log.info("Queued %s of runs that failed for a passing reason", plural(retries, "retry", "retries"))
     with formatting.using(formatting.display_for(conn, cfg.timezone)):
-        schedule.run_periodic(schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now))
+        ctx = schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now)
+        schedule.run_periodic(ctx, gate.open_jobs(cfg.data_dir))
 
 
 def prune(conn, cfg: Config) -> int:
@@ -645,7 +649,9 @@ def _execute(conn, run, graph_factory, exchange_factory, alerting, liveness: Liv
             liveness.end_run()
 
 
-def _claim(conn):
+def _claim(conn, cfg: Config):
+    if not gate.collecting(cfg.data_dir):
+        return None
     try:
         return store.claim_next_run(conn)
     except sqlite3.OperationalError:
@@ -671,7 +677,7 @@ def _collector_thread(
         conn = connect(cfg.db_path)
         try:
             while not stop.is_set():
-                run = _claim(conn)
+                run = _claim(conn, cfg)
                 if run is None:
                     stop.wait(IDLE_WAIT)
                     continue
@@ -698,7 +704,7 @@ def _task_thread(app, vault, cfg: Config, number: int, stop: threading.Event, li
         try:
             while not stop.is_set():
                 try:
-                    task = tasks.claim_next(conn)
+                    task = tasks.claim_next(conn, gate.open_tasks(cfg.data_dir))
                 except sqlite3.OperationalError:
                     log.exception("Could not claim the next task; trying again shortly")
                     _rollback(conn)
@@ -734,6 +740,8 @@ def _housekeeping(app, conn, vault, cfg: Config, liveness: Liveness | None = Non
 
 
 def _daily(conn, cfg: Config) -> None:
+    if gate.closed(cfg.data_dir):
+        return  # nothing old is deleted while someone may be looking into a break-in; tomorrow's pass does it
     removed = 0
     try:
         removed = prune(conn, cfg)
@@ -807,7 +815,7 @@ def run_worker(
         try:
             _housekeeping(app, conn, vault, cfg)
             _daily(conn, cfg)
-            while (run := _claim(conn)) is not None:
+            while (run := _claim(conn, cfg)) is not None:
                 _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
             tasks.drain(app, conn, vault, cfg)
         finally:

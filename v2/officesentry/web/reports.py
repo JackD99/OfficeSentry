@@ -605,7 +605,7 @@ def prices():
 @needs("settings.manage")
 def import_prices():
     """Your reseller's price list, read and shown before any price changes."""
-    if request.method == "GET":
+    if request.method != "POST":
         return render_template("price_import.html", parsed=None, text="", currency=licences.currency(g.db))
     upload = request.files.get("file")
     if upload and upload.filename:

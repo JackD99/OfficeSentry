@@ -1,0 +1,72 @@
+{#- The recovery sheet (recovery.py, web/trouble.py): kept outside Office Sentry for when it can't be opened or
+    trusted. For the MSP's own Administrators. Never a key, password, webhook URL or token. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+
+{% block doc_title %}Recovery sheet{% endblock %}
+{% block client %}{{ brand.display_name }}{% endblock %}
+{% block cover_subtitle %}<p class="cover-sub">If Office Sentry has been broken into, or can't be opened</p>{% endblock %}
+{% block toolbar %}<a class="back" href="{{ url_for('trouble.index') }}">&larr; Something's wrong</a>{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Office Sentry', base_url) }}
+  {{ ui.meta('Date', today.day ~ ' ' ~ today.strftime('%B %Y')) }}
+{% endblock %}
+{% block footer_note %}Keep outside Office Sentry{% endblock %}
+
+{% block body %}
+<p class="lede">Work from a computer that isn't the server. No password or key is on this sheet. Save a new one when an app, a certificate or a client changes.</p>
+
+<section class="doc-section">
+  <h2>1. Cut the server off from every client</h2>
+  <p class="section-intro">In your own Microsoft Entra admin centre, as an Application Administrator, Cloud Application Administrator or Global Administrator: <strong>App registrations</strong>, open each app below, <strong>Deactivate</strong>. If the app has owners you don't trust, remove them first: an owner can turn it back on. It can be undone. Access already given out can last up to about 90 minutes.</p>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>App</th><th>Application (client) ID</th><th>Certificate thumbprint</th></tr></thead>
+    <tbody>
+    {% for a in apps %}<tr><td><strong>{{ a.name }}</strong><br><span class="muted">{{ a.why }}<br>{{ a.admin_centre.split('//')[-1] }}</span></td><td><code>{{ a.client_id }}</code></td><td>{% if a.thumbprint %}<code>{{ a.thumbprint|breakable }}</code>{% if a.expires %}<br><span class="muted">expires {{ a.expires[:10] }}</span>{% endif %}{% else %}Uses a client secret{% endif %}</td></tr>
+    {% else %}<tr><td colspan="3">No app was connected when this was saved.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="doc-section keep">
+  <h2>2. Then, in this order</h2>
+  <ol class="pack-steps">
+    <li>At your hosting company, close the server's firewall to everyone and take a snapshot as evidence. Don't delete the server yet.</li>
+    <li>Replace the key to your backup storage.</li>
+    <li>Build a new server with the latest release, and restore a backup from <strong>before</strong> the break-in.</li>
+    <li>On the new server only, make new encryption keys, then a new certificate for each app. Upload the new certificates in Entra and delete the old ones there.</li>
+    <li>On the new server: <em>Settings</em>, <em>Something's wrong</em>, <em>Reset every sign-in</em>.</li>
+    <li>In Entra, choose <strong>Reactivate</strong> for each app, at least 90 minutes after you deactivated them. Test one client, then the rest.</li>
+    <li>In clients' Entra sign-in logs, look for service principal sign-ins by the app from an address that isn't your server's.</li>
+    <li>Tell the clients affected, your insurer and your legal adviser. Data protection deadlines are short, often 72 hours.</li>
+  </ol>
+</section>
+
+<section class="doc-section keep">
+  <h2>3. Replace what the old server knew</h2>
+  <ul class="pack-list">{% for line in replace %}<li>{{ line }}</li>{% endfor %}</ul>
+</section>
+
+<section class="doc-section keep">
+  <h2>Locked out, but the server is fine?</h2>
+  <p class="section-intro">In the folder Office Sentry runs from, on the server:</p>
+  <ul class="pack-list">
+    <li>Lift a lockdown: <code>docker compose exec web python -m officesentry lockdown --off</code></li>
+    <li>Make a new Administrator: <code>docker compose exec web python -m officesentry create-admin NAME</code></li>
+    <li>Let staff use passwords when Microsoft sign-in fails: <code>docker compose exec web python -m officesentry staff-sign-in --passwords on</code></li>
+  </ul>
+</section>
+
+<section class="doc-section">
+  <h2>Who to call</h2>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Client</th><th>Contact</th><th>Tenant</th></tr></thead>
+    <tbody>
+    {% for c in clients %}<tr><td>{{ c.name }}{% if c.archived_at %} <span class="muted">(archived)</span>{% endif %}</td><td>{{ [c.contact_name, c.contact_email]|select|join(', ') or 'No contact saved' }}</td><td>{{ c.tenant_ref }}</td></tr>
+    {% else %}<tr><td colspan="3">No clients yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

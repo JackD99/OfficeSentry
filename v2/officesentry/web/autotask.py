@@ -9,6 +9,7 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 from .. import alerts, autotask
 from ..db import audit, transaction
 from .access import needs, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("autotask", __name__, url_prefix="/admin")
 
@@ -83,6 +84,7 @@ CONNECTION = (
 
 @bp.post("/autotask")
 @needs("settings.manage")
+@confirm_first("change where tickets are created")
 def save():
     vault = _vault()
     current = autotask.settings(g.db)

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% block title %}Something's wrong · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Something's wrong</h2>
+  <div class="sub">If someone may have got in: stop it first, then work out what happened. Office Sentry only reads your clients' Microsoft 365, so nobody can change anything there through it.</div></div>
+  {% if lock is not none %}<span class="pill bad">Locked down</span>{% endif %}</div>
+
+<div class="grid-main">
+<div class="stack">
+<section class="card danger-zone" id="lockdown">
+  {% if lock is not none %}
+  <h2>{{ icon('shield') }} Locked down</h2>
+  <p>{{ lock.by or 'Someone' }} locked Office Sentry down {{ ts(lock.at, 'some time ago') }}. {% if lock.only %}Only they can sign in.{% else %}Only Administrators can sign in: {{ administrators|join(', ') }}.{% endif %} Client collection is {{ 'off' if lock.collect is false else 'still running' }}. Downloads, the API, AI assistants, auditor links, and every email and webhook post but security alerts are off.</p>
+  <form method="post" action="{{ url_for('trouble.lift') }}" class="form-actions">{{ csrf() }}<button class="primary">Lift the lockdown</button></form>
+  <p class="footnote">Emails that came due meanwhile go out once when you lift it. Nothing old is deleted until then either.</p>
+  {% else %}
+  <h2>{{ icon('shield') }} Lock Office Sentry down</h2>
+  <p>Signs everyone else out now and lets only Administrators back in. Turns off downloads, the API, AI assistants, auditor links, and every email and webhook post but security alerts. You can lift it at any time.</p>
+  <form method="post" action="{{ url_for('trouble.lock') }}">{{ csrf() }}
+    <label class="check"><input type="checkbox" name="only" value="1"> Let only me sign in <span class="faint small">(if another Administrator's account may be the problem)</span></label>
+    <label class="check"><input type="checkbox" name="stop_collecting" value="1"> Stop reading clients too <span class="faint small">(leaves a gap in their history)</span></label>
+    <div class="form-actions"><button class="danger">Lock down</button></div>
+  </form>
+  <p class="footnote">{% if administrators|length == 1 %}You're the only Administrator, so you're the only one who can get back in.{% else %}Every Administrator is told: {{ administrators|join(', ') }}.{% endif %}{% if not told %} No security alert can be emailed yet: set that up on <a href="{{ url_for('alerts.settings') }}#security">Alerts</a>.{% elif not worker_running %} The worker isn't running, so that email waits until it is.{% endif %} Locked out? On the server: <span class="mono">docker compose exec web python -m officesentry lockdown --off</span></p>
+  {% endif %}
+</section>
+
+<section class="card" id="account">
+  <h2>{{ icon('person') }} An account may be compromised</h2>
+  <ol class="steps">
+    <li><strong>Shut it out.</strong> One button disables the account and ends its browsers, API tokens, auditor links, password and two-step sign-in.
+      <form method="get" action="{{ url_for('trouble.account') }}" class="inline-fields"><label class="grow"><span class="sr-only">Person</span><select name="user">{% for u in people %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}</select></label><button class="sm">Open the account</button></form></li>
+    <li><strong>Undo what it left.</strong> The same page lists the accounts, contacts, emails and settings it made or changed, which keep working after it's shut out, and what it downloaded.</li>
+    <li><strong>Let them back in.</strong> Set a new password and untick <em>Disable</em>. If they sign in with Microsoft, secure that account in Entra first.</li>
+  </ol>
+</section>
+
+<section class="card" id="client">
+  <h2>{{ icon('tenants') }} A client, or our app in it, may be compromised</h2>
+  <ol class="steps">
+    <li><strong>Cut the client off.</strong> On its settings page, under <em>Cut off, archive or offboard</em>. You then get the steps to send its administrator.
+      <form method="get" action="{{ url_for('trouble.client') }}" class="inline-fields"><label class="grow"><span class="sr-only">Client</span><select name="tenant">{% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label><button class="sm">Open its settings</button></form></li>
+    <li><strong>If our certificate may have been copied, it's every client.</strong> Deactivate the app in <a href="#deactivate">your own Entra</a>, then <a href="{{ url_for('admin.connections') }}">replace the certificate</a>.</li>
+    <li>If only the client's own Microsoft 365 was broken into, keep collecting: the history shows what changed.</li>
+  </ol>
+</section>
+
+<section class="card" id="data">
+  <h2>{{ icon('download') }} Someone may be taking data out</h2>
+  <ol class="steps">
+    <li><strong>Stop downloads now</strong> with the lockdown above, or for one person take <em>Download files</em> away on their page under <a href="{{ url_for('admin.users') }}">Users</a>.</li>
+    <li><strong>Turn the API off</strong> if a token may be used: <a href="{{ url_for('api_pages.settings') }}">API</a>. AI assistants use the same tokens. Links for auditors have their own switch: <a href="{{ url_for('share.settings') }}">Auditor links</a>.</li>
+    <li><strong>See what left.</strong> The <a href="{{ url_for('activity.index', action='report_downloaded') }}">activity log</a> has every download, by whom, about which client and from where. It doesn't record pages someone only read.</li>
+  </ol>
+</section>
+
+<section class="card" id="server">
+  <h2>{{ icon('alert') }} The server may be compromised</h2>
+  <p class="muted small">Then nothing Office Sentry shows can be trusted, this page included. Work from another computer, with your recovery sheet.</p>
+  <ol class="steps">
+    <li><strong>Deactivate the apps</strong> in <a href="#deactivate">your own Entra</a>. That cuts the server off from every client.</li>
+    <li><strong>Close the server's firewall</strong> and take a snapshot of it. Don't delete it yet.</li>
+    <li><strong>Build a new server</strong> and restore a backup from <em>before</em> the break-in.</li>
+    <li><strong>Make new keys and certificates there</strong>, delete the old certificates in Entra, then reactivate the apps.</li>
+    <li><strong>Reset every sign-in</strong> on the new server. It signs everyone out, ends every API token, auditor link and password, and has everyone set up two-step sign-in again.
+      <form method="post" action="{{ url_for('trouble.reset_sign_ins') }}" class="form-actions" data-confirm="Reset every sign-in? Everyone is signed out, and nobody's password works again. You choose a new one straight away, on the next page, then set one for each person who has one, other Administrators included." data-danger>{{ csrf() }}<button class="sm danger">Reset every sign-in</button></form></li>
+    <li><strong>Tell your clients, insurer and legal adviser.</strong> Data protection deadlines are short, often 72 hours.</li>
+  </ol>
+</section>
+</div>
+
+<div class="stack">
+<section class="card" id="sheet">
+  <h2>{{ icon('doc') }} Recovery sheet</h2>
+  <p>The steps, app IDs and client contacts on paper, for when Office Sentry can't be opened. No passwords or keys are on it.</p>
+  {% if sheet == 'never' %}<p><span class="pill warn">Not saved yet</span></p>
+  {% elif sheet == 'changed' %}<p><span class="pill warn">Out of date</span> Something on it has changed since {{ saved.by }} saved it {{ ts(saved.at) }}.</p>
+  {% else %}<p><span class="pill ok">Up to date</span> Saved by {{ saved.by }} {{ ts(saved.at) }}.</p>{% endif %}
+  <form method="post" action="{{ url_for('trouble.sheet') }}" class="form-actions" data-no-busy>{{ csrf() }}<button{% if sheet != 'current' %} class="primary"{% endif %}>{{ icon('download') }} Download PDF</button></form>
+  <p class="footnote">Print it, or keep it in your password manager.</p>
+</section>
+<section class="card" id="deactivate">
+  <h2>{{ icon('shield') }} Your apps in Entra</h2>
+  <p>In your own tenant: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It stops new sign-ins for every client at once and can be undone. Access already given out can last up to about 90 minutes.</p>
+  {% if apps %}<dl class="kv stacked">{% for a in apps %}<dt>{{ a.name }}</dt><dd><span class="small muted">{{ a.why }}</span><br><span class="mono small">{{ a.client_id }}</span></dd>{% endfor %}</dl>
+  {% else %}<p class="muted small">No app is connected yet.</p>{% endif %}
+</section>
+</div>
+</div>
+{% endblock %}

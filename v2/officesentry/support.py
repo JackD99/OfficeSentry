@@ -71,6 +71,7 @@ PLAIN_SETTINGS = (
     "alerts.on_failures",
     "alerts.on_recovery",
     "alerts.on_reports",
+    "alerts.portal",
     "public_demo",
     "worker_seen_at",
     "updates.check",

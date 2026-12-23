@@ -3,15 +3,17 @@
 The signed Flask cookie only carries a random token. The ``sessions`` table holds
 its SHA-256 hash, so deleting a row signs that browser out at once (sign-out,
 "sign out everywhere", an admin resetting someone's access), and a copied cookie
-is useless after sign-out.
+is useless after sign-out. It's the same session until then, so the browser gets a
+new token (``renew``) whenever the person proves who they are or ends their other
+sessions: a copy taken earlier is then a token nobody has.
 
 A session ends when it is deleted, after ``session_idle_minutes`` without a
 request, after ``session_hours`` in total, or when the user's
 ``session_version`` changes (password, role, access or two-step changes).
 
-``confirmed_at`` notes when someone without a password last confirmed it's
-them with Microsoft (``confirm``), which stands in for retyping a password
-before a security change for a few minutes (``recently_confirmed``).
+``confirmed_at`` notes when the person last confirmed it's them on this browser
+(``confirm``), with their password and code or with Microsoft. It counts for a
+few minutes (``recently_confirmed``), so a run of security changes asks once.
 """
 
 from __future__ import annotations
@@ -77,7 +79,8 @@ def current():
         return None, None
     row = g.db.execute("SELECT * FROM sessions WHERE token_hash = ?", (_hash(token),)).fetchone()
     if row is None:
-        session.clear()
+        # The cookie is left alone. It may be this browser's token from a moment ago, on a request sent just before
+        # ``renew``, and clearing it in this answer would throw away the new one.
         return None, None
     user = g.db.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
     now = datetime.now(UTC)
@@ -101,8 +104,20 @@ def current():
     return row, user
 
 
+def renew() -> None:
+    """Give this browser a new token for the session it has, so a copy of its cookie stops working."""
+    token = session.get("sid")
+    if not token:
+        return
+    fresh = secrets.token_urlsafe(32)
+    # Only the browser that sends the answer gets the new token. Of two requests with the same one, the first wins.
+    if g.db.execute("UPDATE sessions SET token_hash = ? WHERE token_hash = ?", (_hash(fresh), _hash(token))).rowcount:
+        session["sid"] = fresh
+
+
 def confirm() -> None:
-    """Note that the person just confirmed it's them with Microsoft (sso.py), on this browser's session."""
+    """Note that the person just confirmed it's them, on this browser and not on a copy of its cookie."""
+    renew()
     token = session.get("sid")
     if token:
         g.db.execute(
@@ -111,8 +126,8 @@ def confirm() -> None:
 
 
 def recently_confirmed(row, minutes: int, now: datetime | None = None) -> bool:
-    """Did this Microsoft session confirm it's them with Microsoft in the last ``minutes``?"""
-    if row is None or row["method"] != "microsoft" or not row["confirmed_at"]:
+    """Did the person confirm it's them on this browser in the last ``minutes``?"""
+    if row is None or not row["confirmed_at"]:
         return False
     return _parse(row["confirmed_at"]) + timedelta(minutes=minutes) > (now or datetime.now(UTC))
 
@@ -126,7 +141,8 @@ def end() -> None:
 
 
 def keep_current(user_id: int, version: int) -> None:
-    """After the user's session_version changes, keep this browser signed in (others end)."""
+    """After the user's session_version changes, keep this browser signed in (others end, and copies of its cookie)."""
+    renew()
     token = session.get("sid")
     if token:
         g.db.execute(
@@ -137,7 +153,10 @@ def keep_current(user_id: int, version: int) -> None:
 
 
 def revoke_user(user_id: int, except_current: bool = False) -> int:
-    """Sign a user out everywhere (optionally not on this browser). Returns how many ended."""
+    """Sign a user out everywhere (optionally not on this browser, whose cookie's copies end). Returns how many
+    ended."""
+    if except_current:
+        renew()
     keep = _hash(session.get("sid", "")) if except_current else ""
     return g.db.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (user_id, keep)).rowcount
 

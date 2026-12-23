@@ -30,7 +30,7 @@ from ..db import audit, audit_counted, transaction, utcnow
 from . import sessions
 from .access import login_required, needs, out_of_reach, safe_next, visible_tenants
 from .admin import _user_or_404
-from .auth import confirm_password
+from .confirm import confirm_first
 from .home import home_url
 
 bp = Blueprint("sso", __name__)
@@ -312,23 +312,21 @@ def _approval_returned(t):
 
 @bp.post("/account/microsoft/connect")
 @login_required
+@confirm_first("connect a Microsoft account")
 def connect():
     s = sso.settings(g.db)
     if not sso.enabled(s) or g.user["role"] == "client" or g.get("public_demo"):
         abort(404)
-    if not confirm_password():  # a stolen session can't attach the thief's Microsoft account
-        return redirect(url_for("auth.account") + "#microsoft")
     hint = g.user["username"] if "@" in g.user["username"] else None
     return _begin(sso.Flow.new(link_user_id=g.user["id"]), s, login_hint=hint, prompt="select_account")
 
 
 @bp.post("/account/microsoft/disconnect")
 @login_required
+@confirm_first("disconnect your Microsoft account")
 def disconnect():
     if not g.user["entra_oid"]:
         return redirect(url_for("auth.account"))
-    if not confirm_password():
-        return redirect(url_for("auth.account") + "#microsoft")
     if sso.unlink(g.db, g.user["id"]):
         audit(g.db, g.user["username"], "microsoft_disconnected")
         flash("Your Microsoft account is disconnected. You sign in with your password from now on.", "success")
@@ -342,6 +340,7 @@ def disconnect():
 
 @bp.post("/admin/users/<int:user_id>/microsoft/disconnect")
 @needs("users.manage")
+@confirm_first("disconnect someone's Microsoft account")
 def admin_disconnect(user_id: int):
     user = _user_or_404(user_id)
     if problem := out_of_reach(user):
@@ -443,6 +442,7 @@ def _custom_roles(s: dict) -> list[tuple[roles.Role, str]]:
 
 @bp.post("/admin/sign-in/roles")
 @needs("settings.manage")
+@confirm_first("change how people sign in")
 def save_role_values():
     """The app role value in Entra that gives each custom role, one form field per role (``value-<id>``)."""
     s = sso.settings(g.db)
@@ -480,6 +480,7 @@ def save_role_values():
 
 @bp.post("/admin/sign-in")
 @needs("settings.manage")
+@confirm_first("change how people sign in")
 def save_settings():
     s = sso.settings(g.db)
     if not sso.is_configured(s):
@@ -522,6 +523,7 @@ def _to_clients():
 
 @bp.post("/admin/sign-in/clients")
 @needs("settings.manage")
+@confirm_first("change how people sign in")
 def save_clients():
     s = sso.settings(g.db)
     if not sso.is_configured(s):
@@ -545,6 +547,7 @@ def save_clients():
 
 @bp.post("/admin/sign-in/clients/by-hand")
 @needs("settings.manage")
+@confirm_first("change how people sign in")
 def clients_by_hand():
     """The admin changed the app's supported account types in Entra themselves."""
     s = sso.settings(g.db)
@@ -564,6 +567,7 @@ def clients_by_hand():
 
 @bp.post("/admin/sign-in/clients/setup")
 @needs("settings.manage")
+@confirm_first("change the sign-in app")
 def start_update():
     s = sso.settings(g.db)
     if not sso.is_configured(s):
@@ -621,6 +625,7 @@ def _to_setup():
 
 @bp.post("/admin/sign-in/setup")
 @needs("settings.manage")
+@confirm_first("create the sign-in app in your Entra")
 def start_setup():
     cloud = request.form.get("cloud", clouds.DEFAULT)
     if not clouds.valid(cloud):
@@ -676,6 +681,7 @@ def cancel_setup():
 
 @bp.post("/admin/sign-in/manual")
 @needs("settings.manage")
+@confirm_first("change how people sign in")
 def save_manual():
     s = sso.settings(g.db)
     tenant = request.form.get("tenant", "").strip().lower()
@@ -703,6 +709,7 @@ def save_manual():
 
 @bp.post("/admin/sign-in/certificate")
 @needs("settings.manage")
+@confirm_first("make a new sign-in certificate")
 def make_certificate():
     """The first certificate (for the hand-made path), or a replacement to switch to later."""
     s = sso.settings(g.db)
@@ -725,6 +732,7 @@ def make_certificate():
 
 @bp.post("/admin/sign-in/certificate/switch")
 @needs("settings.manage")
+@confirm_first("switch to the new sign-in certificate")
 def switch_certificate():
     if sso.switch_certificate(g.db):
         audit(g.db, g.user["username"], "sign_in_certificate_switched")
@@ -762,6 +770,7 @@ def download_certificate():
 
 @bp.post("/admin/sign-in/remove")
 @needs("settings.manage")
+@confirm_first("remove Microsoft sign-in")
 def remove():
     with transaction(g.db):
         sso.forget(g.db)

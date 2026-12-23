@@ -769,7 +769,11 @@ def main() -> None:
     from officesentry.crypto import Vault
 
     cfg = load_config(
-        data_dir=args.data_dir, testing=True, secure_cookies=False, require_mfa="off", extra={"disable_csrf": True}
+        data_dir=args.data_dir,
+        testing=True,
+        secure_cookies=False,
+        require_mfa="off",
+        extra={"disable_csrf": True, "disable_confirm": True},
     )
     vault = Vault(cfg.encryption_keys)
     db = connect(cfg.db_path)

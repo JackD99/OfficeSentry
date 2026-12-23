@@ -455,7 +455,7 @@ def set_company(conn, tenant_id: int, company: dict | None, by: str) -> bool:
 
 def kind(event: str) -> str | None:
     """Which EVENTS choice an alert falls under."""
-    if event.startswith("system.") or event == "certificate.expiry":
+    if event.startswith(("system.", "security.")) or event == "certificate.expiry":
         return "system"
     if event == "collection.recovered":
         return "collection.failed"

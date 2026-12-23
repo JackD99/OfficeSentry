@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import confirm_identity with context %}
 {% block title %}{{ user.username }} · Users{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('admin.users') }}">&larr; Users</a></div>
@@ -42,8 +41,7 @@
   </fieldset>
   {% endif %}
   <label>{{ 'Password' if user.password_hash == '!' else 'New password' }} <span class="faint">(optional)</span><input type="password" name="password" minlength="12" autocomplete="new-password">
-    <span class="hint">{% if user.password_hash == '!' %}This account signs in with Microsoft and has no password. Set one only as a fallback; they choose their own at their first password sign-in.{% else %}Leave blank to keep the current password. Setting one signs them out, and they choose their own at their next sign-in.{% endif %}</span></label>
-  {{ confirm_identity('admin_password', optional='only to set a new password', hint="Your own password, asked again before you change someone's password.", why="To set a password, confirm it's you first") }}
+    <span class="hint">{% if user.password_hash == '!' and not user.entra_oid %}This account has no password, so it only opens with a Microsoft sign-in. Set one to let them use a password; they choose their own when they first sign in.{% elif user.password_hash == '!' %}This account signs in with Microsoft and has no password. Set one only as a fallback; they choose their own at their first password sign-in.{% else %}Leave blank to keep the current password. Setting one signs them out, and they choose their own at their next sign-in.{% endif %}</span></label>
   <label class="check"><input type="checkbox" name="disabled" value="1" {% if user.disabled %}checked{% endif %}> Disable this account (they can't sign in)</label>
   <div class="form-actions"><button class="primary">Save changes</button><a class="btn ghost" href="{{ url_for('admin.users') }}">Cancel</a></div>
 </form>
@@ -117,7 +115,7 @@
   <dl class="kv">
     {% if user.entra_oid %}<dt>Microsoft account</dt><dd><span class="pill ok">Connected</span> <span class="mono small">{{ user.entra_upn }}</span></dd>{% endif %}
     <dt>Two-step sign-in</dt>
-    <dd>{% if user.totp_enabled_at %}<span class="pill ok">On</span>{% elif user.password_hash == '!' %}<span class="muted small">Not needed: they have no password and sign in with Microsoft, which asks for their organisation's MFA.</span>{% elif two_step_required %}<span class="pill warn">Not set up</span> <span class="muted small">They'll be asked to set it up at their next sign-in.</span>{% else %}<span class="pill">Off</span>{% endif %}</dd>
+    <dd>{% if user.totp_enabled_at %}<span class="pill ok">On</span>{% elif user.password_hash == '!' and not user.entra_oid %}<span class="muted small">Not set up. This account has no password.</span>{% elif user.password_hash == '!' %}<span class="muted small">Not needed: they have no password and sign in with Microsoft, which asks for their organisation's MFA.</span>{% elif two_step_required %}<span class="pill warn">Not set up</span> <span class="muted small">They'll be asked to set it up at their next sign-in.</span>{% else %}<span class="pill">Off</span>{% endif %}</dd>
     <dt>Signed in on</dt>
     <dd>{{ sessions|length }} browser{{ '' if sessions|length == 1 else 's' }}</dd>
     {% if locked %}<dt>Status</dt><dd><span class="pill warn">Two-step locked</span> <span class="muted small">Too many wrong two-step codes, which needs their password. Unlocks by itself {{ user.locked_until|ago }}; consider resetting their password.</span></dd>{% endif %}
@@ -129,7 +127,6 @@
   {% if sessions or user.totp_enabled_at %}
   <form method="post" action="{{ url_for('admin.sign_out_user' if sessions else 'admin.reset_two_step', user_id=user.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ confirm_identity('admin_password', hint="Your own password, asked again before you sign " ~ ('yourself' if user.id == current_user.id else user.username) ~ " out or reset two-step sign-in.", why="Before you sign " ~ ('yourself' if user.id == current_user.id else user.username) ~ " out or reset two-step sign-in, confirm it's you") }}
     <div class="form-actions wrap">
       {% if unlock %}<button form="unlock-user">Unlock now</button>{% endif %}
       {% if sessions %}<button formaction="{{ url_for('admin.sign_out_user', user_id=user.id) }}">Sign out everywhere{{ ' else' if user.id == current_user.id else '' }}</button>{% endif %}
@@ -146,7 +143,10 @@
 {% endif %}
 {% if user.id != current_user.id and not out_of_reach %}
 <section class="card narrow-lg danger-zone">
-  <h2>Delete user</h2>
+  {% if current_user.role == 'admin' %}<h2>Broken into?</h2>
+  <p class="muted small">Shut the account out in one step, then see what it did and what it left behind.</p>
+  <p><a class="btn" href="{{ url_for('trouble.account', user=user.id) }}">Check or shut out this account</a></p>
+  {% endif %}<h2>Delete user</h2>
   <p class="muted small">Removes the account for good. Disabling is usually better, as it keeps their name in the activity history.</p>
   <form method="post" action="{{ url_for('admin.delete_user', user_id=user.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

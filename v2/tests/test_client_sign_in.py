@@ -351,7 +351,7 @@ def test_staff_limited_to_one_client_cant_change_an_account_holding_another(clie
     db.commit()
     login(client, "manager")
     before = tuple(user(db, "jo@alpha.example"))
-    new = {"tenants": [str(alpha)], "password": "Kettle-Drum-Orchard-42", "admin_password": PASSWORD}
+    new = {"tenants": [str(alpha)], "password": "Kettle-Drum-Orchard-42"}
     client.post(f"/admin/users/{jo}", data=new)
     resp = client.post(f"/admin/users/{jo}/microsoft/disconnect")
     assert "only an Administrator can change their account" in page(client, resp.headers["Location"])
@@ -822,7 +822,7 @@ def test_client_sign_in_is_turned_on_after_the_app_and_off_again(client, db, wor
 
 
 @responses.activate
-def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
+def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world, confirming):
     amy = make_user(db, "amy", role="analyst")
     db.commit()
     login(client, "amy")  # Amy is signed in somewhere
@@ -830,10 +830,8 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
     assert sign_in(other, JACK, roles=["Admin"]).status_code == 302
     assert signed_in_as(other) == "jack@msp.example"
 
-    text = page(other, f"/admin/users/{amy}")
-    assert "Confirm with Microsoft" in text and 'name="admin_password"' not in text
-    other.post(f"/admin/users/{amy}/sign-out")
-    assert "Confirm it's you with Microsoft first" in page(other, f"/admin/users/{amy}")
+    text = other.post(f"/admin/users/{amy}/sign-out").get_data(as_text=True)
+    assert "Confirm with Microsoft" in text and 'name="confirm_password"' not in text
     assert db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (amy,)).fetchone()[0] == 1
 
     def confirm(person):
@@ -854,8 +852,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
 
     resp = confirm(JACK)
     assert resp.headers["Location"] == f"/admin/users/{amy}"
-    text = page(other, f"/admin/users/{amy}")
-    assert "Confirmed" in text and "Confirm with Microsoft" not in text
+    assert "Confirmed" in page(other, f"/admin/users/{amy}")
     other.post(f"/admin/users/{amy}/sign-out")
     assert db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (amy,)).fetchone()[0] == 0
     actions = [r["action"] for r in db.execute("SELECT action FROM audit_log")]
@@ -864,7 +861,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
     # Ten minutes later it no longer counts.
     db.execute("UPDATE sessions SET confirmed_at = '2020-01-01T00:00:00Z' WHERE method = 'microsoft'")
     db.commit()
-    assert "Confirm with Microsoft" in page(other, f"/admin/users/{amy}")
+    assert "Confirm with Microsoft" in other.post(f"/admin/users/{amy}/sign-out").get_data(as_text=True)
     # Someone with a password confirms with it, never with Microsoft.
     login(client, "amy")
     assert client.post("/account/microsoft/confirm").status_code == 404

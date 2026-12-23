@@ -129,6 +129,11 @@ SECTIONS = [
                 blurb="Where to look first, the support package to attach to a bug report, and what it leaves out.",
             ),
             Doc(
+                "v2/docs/if-someone-gets-in.md",
+                "if-someone-gets-in",
+                blurb="What to do about a compromised account, client or server, and what to set up before it happens.",
+            ),
+            Doc(
                 "v2/docs/securing-the-portal.md",
                 "securing",
                 blurb="What the portal does by itself, what you have to do, and reverse proxy setups.",
