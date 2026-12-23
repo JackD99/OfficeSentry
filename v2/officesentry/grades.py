@@ -582,6 +582,11 @@ class Peer:
     waste_per_user: float | None = None  # licence waste a month per licensed user
     admins: float | None = None  # privileged accounts
 
+    @property
+    def has_figures(self) -> bool:
+        """Whether there is anything to compare with (a client nothing was collected from has nothing)."""
+        return any(v is not None for v in (self.letter, self.score, self.mfa, self.severe, self.waste_per_user))
+
 
 @dataclass
 class Figure:
@@ -628,6 +633,7 @@ def _median(values: list) -> float | None:
 def compare(mine: Peer, others: list[Peer]) -> Comparison | None:
     """Set a client beside ``others`` (never named): the ones in its size band when at least ``MIN_PEERS`` are,
     else every other client, and none when there are still too few."""
+    others = [p for p in others if p.has_figures]  # one with nothing collected is no peer, and isn't counted
     band = band_of(mine.licensed)
     label = ""
     if band is not None:

@@ -154,6 +154,29 @@ def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
     return "reports.security" if target in ("findings", "changes") else report_capability(target)
 
 
+# The monthly review's figures as its description names them (rollups.review_rollup), by their column.
+_REVIEW_WORDS = {
+    "open": "findings",
+    "secure_score.pct": "Secure Score",
+    "mfa.registered_pct": "MFA",
+    "admins.privileged_principals": "admins",
+    "waste": "licence waste",
+}
+
+
+def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
+    """The line under the table's heading: for someone who sees only some of the monthly review's figures (first
+    line has no findings or licences), it names those and not the rest."""
+    if data.key != "review" or len(columns) == len(data.columns):
+        return data.description
+    shown = {c.key for c in columns}
+    words = [word for key, word in _REVIEW_WORDS.items() if key in shown]
+    if not words:
+        return "Every client you look after."
+    named = f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
+    return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
+
+
 def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
     """The Clients page for one rollup: the columns this person opens somewhere, the capability each cell
     needs on its client, and the total row only over columns nobody listed is denied (``tenants``, when
@@ -161,6 +184,7 @@ def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
     already left those clients out)."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
+    data.description = _describe(data, columns)
     total = data.total_row()
     if total is not None and tenants is not None:
         for c in columns:

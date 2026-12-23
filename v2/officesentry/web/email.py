@@ -15,7 +15,7 @@ from ..mailer import Email, MailError
 from ..reports import designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
-from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
+from .access import can, can_open, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
 from .filters import _strftime as datefmt
 from .reports import hidden_reports, report_capability
 
@@ -129,6 +129,10 @@ def _alert_or_404(alert_id: int):
 
 
 def _back(tenant_id: int | None):
+    """To the list the change was made from, or the client's overview for someone who sets emails up without
+    seeing the list (``emails.manage`` without ``emails.view``)."""
+    if tenant_id and not can_open("email.tenant_emails", tenant_id=tenant_id):
+        return redirect(url_for("tenants.tenant", tenant_id=tenant_id))
     return redirect(url_for("email.tenant_emails", tenant_id=tenant_id) if tenant_id else url_for("email.overview"))
 
 

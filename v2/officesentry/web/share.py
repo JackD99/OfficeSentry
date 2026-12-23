@@ -115,8 +115,20 @@ def _staff_page(tenant, scheme: schemes.Scheme, made: str | None = None):
         links=_listed(share_links.for_tenant(g.db, tenant["id"])),
         days=share_links.DAYS,
         default_days=share_links.DEFAULT_DAYS,
+        newest=max((link.id for link in share_links.for_tenant(g.db, tenant["id"])), default=0),
         name_max=share_links.NAME_MAX,
         made=made,
+    )
+
+
+def _sent_again(tenant_id: int, scheme: str, name: str) -> bool:
+    """Whether this form already made its link: the page with the link was refreshed, which sends the form once
+    more. The form says which of the client's links was the newest when it was drawn (``newest``), so making a
+    second link for the same person on purpose, from a fresh form, still works."""
+    newest = request.form.get("newest", type=int)
+    return newest is not None and any(
+        link.id > newest and link.created_by_id == g.user["id"] and (link.scheme, link.name) == (scheme, name)
+        for link in share_links.for_tenant(g.db, tenant_id)
     )
 
 
@@ -144,6 +156,13 @@ def create(tenant_id: int, scheme: str):
         name, expires_at = share_links.check(
             g.db, t["id"], request.form.get("name"), request.form.get("days", type=int)
         )
+        if _sent_again(t["id"], found.key, name):
+            flash(
+                f"You've already made this link for {name}, and it's only shown once. If you didn't copy it, revoke"
+                " it below and make another.",
+                "error",
+            )
+            return redirect(url_for(".manage", tenant_id=t["id"], scheme=found.key))
         r = schemes.assess(g.db, t, found.key)
         files = _files(r)
         _, secret = share_links.create(

@@ -20,12 +20,12 @@
     area's pages under it, as a client's tabs have. Each page is (endpoint, label, other endpoints that
     belong to the page, the capability that opens it; '' means any staff role). -#}
 {% set SETTINGS_GROUPS = [
-  ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
+  ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send', 'onboarding.approve', 'onboarding.partner_customers'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
                ('client_portal.settings', 'Client portal', ['share.settings'], 'settings.manage'),
                ('admin.connections', 'App connection', [], 'settings.manage'),
                ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
-  ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
+  ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', ['reports.import_prices'], 'settings.manage'),
                          ('views.defaults_page', 'Report defaults', [], 'settings.manage'),
                          ('email.settings', 'Email delivery', [], 'settings.manage'), ('alerts.settings', 'Alerts', [], 'settings.manage'),
                          ('autotask.settings', 'Autotask PSA', [], 'settings.manage')]),
@@ -37,7 +37,7 @@
 {% set SETTINGS = [] %}
 {% set SETTINGS_AREAS = [] %}
 {% for area, entries in SETTINGS_GROUPS %}{% set shown = [] %}
-  {%- for entry in entries %}{% if current_user and (not entry[3] or can(entry[3])) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
+  {%- for entry in entries %}{% if current_user and can_open(entry[0]) and (not entry[3] or can(entry[3])) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
   {%- if shown %}{% set _ = SETTINGS_AREAS.append((area, shown)) %}{% endif %}
 {%- endfor %}
 {% set SETTINGS_ENDPOINTS = SETTINGS|map(attribute=0)|list + SETTINGS|map(attribute=2)|sum(start=[]) %}

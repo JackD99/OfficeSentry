@@ -12,13 +12,17 @@
   <li>
     <div class="step-title">Download a final copy</div>
     <div class="step-body">Keep the last reports for your records, or send them to the client. Once deleted, they can't be made again.
+      {% if can('export', tenant.id) and can('reports.security', tenant.id) %}
       <div class="step-action">
         {{ downloads([('Monthly review PDF', url_for('reports.tenant_report_pdf', tenant_id=tenant.id), ''),
                       ('Monthly review XLSX', url_for('reports.tenant_report_xlsx', tenant_id=tenant.id), ''),
                       ('Cyber insurance evidence PDF', url_for('evidence.scheme_pdf', tenant_id=tenant.id, scheme='insurance'), ''),
                       ('Cyber insurance evidence XLSX', url_for('evidence.scheme_xlsx', tenant_id=tenant.id, scheme='insurance'), '')]) }}
       </div>
-      <p class="small muted m0">Detail reports download from their own pages under <a href="{{ url_for('reports.data_index', tenant_id=tenant.id) }}">Detail reports</a>.</p>
+      {% else %}
+      <p class="m0">Your account can't download the reports. Ask someone who can before you delete anything.</p>
+      {% endif %}
+      {% if can('export', tenant.id) and report_areas_open(tenant.id) %}<p class="small muted m0">Detail reports download from their own pages under <a href="{{ url_for('reports.data_index', tenant_id=tenant.id) }}">Detail reports</a>.</p>{% endif %}
     </div>
   </li>
   <li>

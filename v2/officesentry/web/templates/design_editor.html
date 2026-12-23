@@ -24,7 +24,7 @@
       <select id="preview-tenant">
         {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
       </select></label>
-    {% if pdf_available and tenant %}<a class="btn sm" id="open-pdf" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design_pdf', tenant_id=0, design_id=design.id) }}">{{ icon('download') }} PDF</a>{% endif %}
+    {% if pdf_available and tenant and can_open('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) %}<a class="btn sm" id="open-pdf" href="{{ url_for('designs.tenant_design_pdf', tenant_id=tenant.id, design_id=design.id) }}" data-pattern="{{ url_for('designs.tenant_design_pdf', tenant_id=0, design_id=design.id) }}">{{ icon('download') }} PDF</a>{% endif %}
     {% endif %}
     <a class="btn sm ghost" href="{{ url_for('designs.index') }}">Done</a>
   </div>

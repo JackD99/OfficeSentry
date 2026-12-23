@@ -226,7 +226,7 @@
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report
     does under its picker. -#}
-{% if back %}<div class="crumbs"><a href="{{ back[1] }}">&larr; {{ back[0] }}</a></div>{% endif %}
+{% if back and can_open(back[1]) %}<div class="crumbs"><a href="{{ back[1] }}">&larr; {{ back[0] }}</a></div>{% endif %}
 {% if title %}<h2 class="section-title page-title">{{ title }}</h2>{% endif %}
 {%- endmacro %}
 

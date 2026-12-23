@@ -16,7 +16,9 @@ from .access import current, needs, out_of_reach
 
 bp = Blueprint("roles", __name__, url_prefix="/admin/roles")
 
-# What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview.
+EVERY = "every-client"  # in MENU: opens only for someone who sees every client
+# What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview. A
+# capability in permissions.EVERY_CLIENT brings EVERY with it (_menu).
 MENU = (
     ("Today and Accounts home pages", ("clients.compare",)),
     ("All clients, What changed and search", ("clients.compare",)),
@@ -25,7 +27,8 @@ MENU = (
     ("Month-end", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
     ("Client settings and connection health", ()),
-    ("Client groups and onboarding", ("clients.manage",)),
+    ("Onboarding", ("clients.manage",)),
+    ("Client groups", ("clients.manage", EVERY)),
     ("Users and roles", ("users.manage",)),
     ("App connection, email delivery, alerts, branding, licence prices, data retention", ("settings.manage",)),
     ("Activity log", ("activity_log.read",)),
@@ -41,6 +44,13 @@ TABS = (
     ("Emails", ("emails.view",)),
     ("Settings (data collection)", ("collect",)),
 )
+
+
+def _menu() -> list[tuple[str, tuple[str, ...]]]:
+    """``MENU`` with ``EVERY`` on each entry that needs a capability which only works on every client."""
+    return [
+        (label, (*needs, EVERY) if permissions.EVERY_CLIENT.intersection(needs) else needs) for label, needs in MENU
+    ]
 
 
 def _grantable() -> frozenset[str]:
@@ -191,7 +201,7 @@ def edit(role_id: int):
         groups=permissions.GROUPS,
         capabilities=_capabilities(role.kind),
         holders=_holders(role_id),
-        menu=MENU if role.kind != permissions.CLIENT else (),
+        menu=_menu() if role.kind != permissions.CLIENT else (),
         grantable=_grantable(),
         scope_fixed=_beyond((), permissions.ALL_CLIENTS, role.kind),
         tabs=TABS,

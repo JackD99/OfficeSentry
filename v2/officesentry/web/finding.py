@@ -17,7 +17,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import delivery, findings
 from ..db import audit
 from ..reports import finding_sheet
-from .access import access_of, can, can_see_tenant, is_staff, needs, tenant_or_404, visible_tenants
+from .access import access_of, can, can_open, can_see_tenant, is_staff, needs, tenant_or_404, visible_tenants
 
 bp = Blueprint("finding", __name__)
 
@@ -60,7 +60,9 @@ def sheet_for(tenant, row) -> dict:
         "manages": manages,
         "contacts": [(c, sheet.email(c)) for c in contacts],
         "holders": holders(tenant["id"]) if manages else [],
-        "adds_contacts": staff and can("emails.manage", tenant["id"]),
+        "adds_contacts": staff
+        and can("emails.manage", tenant["id"])
+        and can_open("email.tenant_emails", tenant_id=tenant["id"]),
         "first_review_day": first_review_day(),
     }
 
