@@ -61,7 +61,7 @@ def build(db, tenant_id: int, now=None) -> dict:
             "sources": [name for name, _ in sheet.sources],
             # The other accounts under the same check: an administrator whose registration couldn't be read.
             "unknown": [[_address(f["subject"]), f["detail"].split(":")[0]] for f in found if f["severity"] == "low"],
-            # The MFA report filtered to its critical rows, not the finding's own page: its number changes with the data.
+            # The MFA report's critical rows: the finding's own page has a number that changes with the data.
             "demo": f"/tenants/{tenant_id}/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap",
         },
         "clients": [_client(db, t, now) for t in clients if _collected(db, t["id"])],

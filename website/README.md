@@ -67,9 +67,10 @@ To see the site as it will look once the next release is out, build it with `SIT
 `templates/home.html` is the front page, `templates/base.html` the header and footer, and
 `assets/site.css` the styles: Source Sans 3, a navy masthead, teal actions, mint on dark slate, light and
 dark, with the app's own fonts, which the build copies from `v2/officesentry/web/static/fonts/` into
-`assets/fonts/`. The front page leads with the branded monthly review, then a client comparison that
-uses fictional figures from the same client. Keep the text in `templates/_review.html` in sync
-with the fictional PDF when the example changes. The full-size client overview and phone view come from `docs/screenshots/` (made by
+`assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
+engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
+figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
+example reports (`v2/scripts/website_example.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
 stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`. Release
