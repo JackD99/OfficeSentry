@@ -10,7 +10,7 @@ a call, an outside number, a time of day or who rang which country. Three kinds 
 * ``phone_number_use``: how many calls one of the client's own numbers had in a month.
 
 The last two are about people. They're only kept in the latest collection, for as long as ``retention``'s
-``call_months`` says (``retention.CALL_KINDS``), and never in the daily history.
+``call_months`` says (``first_month_kept``), and never in the daily history.
 """
 
 from __future__ import annotations
@@ -19,14 +19,19 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
+from . import client_settings
 from .snapshot import TenantSnapshot
 
 COLLECTOR = "phone_calls"
 PERMISSION = "CallRecord-PstnCalls.Read.All"  # added in 2.10
 STATUS, MONTH, PERSON, NUMBER = "phone_calls_status", "phone_call_month", "phone_call_person", "phone_number_use"
 CALL_KINDS = (MONTH, PERSON, NUMBER)  # who may open Phone calls may see these, nobody else
+ABOUT_PEOPLE = (PERSON, NUMBER)
 MONTHS_KEPT = 13  # the client's own totals: a year, and the same month last year
+PEOPLE_MONTHS = 3  # those about people, counting the month it is, unless the retention settings say otherwise
+PEOPLE_LIMITS = (2, 13)  # last month's bill can always be explained, and nothing is kept forever
 
 CALLING_PLAN, OPERATOR, DIRECT = "Calling Plan", "Operator Connect", "Direct Routing"
 UNKNOWN = "Not known"
@@ -45,6 +50,27 @@ def month_back(month: str, n: int) -> str:
 def expired(object_id: str, first: str) -> bool:
     """Whether a total (its ID starts with its month) is from before the ``first`` month kept."""
     return object_id[:7] < first
+
+
+def first_month(months: int, now: datetime | None = None) -> str:
+    """The earliest of the last ``months`` months, counting this one."""
+    return month_back(f"{now or datetime.now(UTC):%Y-%m}", months - 1)
+
+
+def first_month_kept(conn, tenant_id: int, now: datetime | None = None) -> str:
+    """The earliest month whose totals about people are kept for one client: the collector stores none from before
+    it, so nothing waits for the daily prune to go. ``retention`` reads the same setting for the prune (it can't be
+    asked here, because it needs the collectors)."""
+    key = client_settings.RETENTION + "call_months"
+    raw = client_settings.own(conn, tenant_id, (key,)).get(key)
+    if raw is None:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        raw = row["value"] if row else PEOPLE_MONTHS
+    low, high = PEOPLE_LIMITS
+    try:
+        return first_month(min(max(int(raw), low), high), now)
+    except ValueError:  # as in retention, one that can't be read deletes nothing early
+        return first_month(high, now)
 
 
 # -- Adding calls up ------------------------------------------------------------------------------------

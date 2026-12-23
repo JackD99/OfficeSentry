@@ -14,7 +14,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   disabled (``Asked.over_break_in``).
 * A client left out of AI assistants stays out.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
-  a shorter time that came back would cut it, and the activity history no copy holds, the next night.
+  a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
+  totals per person are kept for the shorter, and what has run out goes from the copy at once.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
 
@@ -609,7 +610,8 @@ class Longer:
 
 def keep_longer(copy, cfg, today: KeptFor) -> Longer:
     """Keep each kind of data, and backups, as long as the longer of the two says, client by client. By what applies,
-    so a time that isn't set counts as the default."""
+    so a time that isn't set counts as the default. Phone call totals per person go by the shorter
+    (``retention.longest``), and those that ran out since the copy are deleted from it here."""
     was = kept_for(copy, cfg)
     if today.backups > was.backups:
         backup_copies.store_setting(copy, backup_copies.KEEP, str(today.backups))
@@ -631,6 +633,8 @@ def keep_longer(copy, cfg, today: KeptFor) -> Longer:
                 if getattr(policy, name) != getattr(now.policy(t), name):
                     value = retention.stored_value(name, getattr(policy, name))
                     client_settings.save(copy, t, key, value, "a restore")
+    for policy, whose in kept_for(copy, cfg).plan.groups("call_months"):
+        retention.prune_calls(copy, policy.call_months, whose=whose)
 
     def than(before: retention.Plan) -> list[str]:
         for_all = retention.lengthened(before.default, default)

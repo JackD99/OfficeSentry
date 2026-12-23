@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime
 
-from .. import clouds, retention
+from .. import clouds
 from .. import phone_calls as calls
 from .. import phone_numbers as phones
 from ..permission_batch import waiting_text
@@ -119,7 +119,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     used = calls.by_month(snap, calls.NUMBER)
     this = f"{now:%Y-%m}"
     # The months people's totals are held for, which every table but the month by month one covers.
-    recent = _held(months, people, retention.first_call_month(snap.conn, snap.tenant["id"], now))
+    recent = _held(months, people, calls.first_month_kept(snap.conn, snap.tenant["id"], now))
     held = bool(recent)
     recent = recent or sorted(months)[-1:]
     covered = [months[m] for m in recent]

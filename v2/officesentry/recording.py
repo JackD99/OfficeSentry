@@ -338,6 +338,8 @@ class Scrubber:
             return "redacted"
         if key.lower() in REDACTED_KEYS and isinstance(value, str) and value:
             return "redacted"
+        if key.lower() == "correlationid" and isinstance(value, str) and "@" in value:
+            return "redacted"  # a phone call's can be its callId; everything else's is a GUID
         if key.lower() in ANCHOR_KEYS and isinstance(value, str) and value:
             return self.anchor(value)
         if key.lower() in PHONE_KEYS and isinstance(value, str | list):
