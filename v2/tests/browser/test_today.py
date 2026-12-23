@@ -10,8 +10,8 @@ from playwright.sync_api import expect
 
 from officesentry import store
 from officesentry.checks import RULES
+from officesentry.db import utcnow
 from tests.conftest import PASSWORD, make_user
-from tests.test_home import _finding
 
 CLIENTS, CHECKS = 80, 17
 TIMING = "() => performance.getEntriesByType('navigation')[0].toJSON()"
@@ -24,7 +24,11 @@ def _portal(cfg, db, connection_id, clients):
     for i in range(clients):
         tenant_id = store.create_tenant(db, f"Client {i:03}", f"client{i}.onmicrosoft.com", connection_id)
         for rule in RULES[:CHECKS]:
-            _finding(db, tenant_id, rule.key, "high")
+            db.execute(
+                "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+                " VALUES (?, ?, ?, 'high', 'someone', '', ?, ?)",
+                (tenant_id, rule.key, f"obj-{rule.key}", utcnow(), utcnow()),
+            )
     make_user(db, "admin")
     for i in range(12):
         make_user(db, f"analyst{i}", role="analyst", all_tenants=True)
