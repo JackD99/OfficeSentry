@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
+from .devices import parse_ts
 from .snapshot import TenantSnapshot
-from .text import plural, verb
+from .text import day, plural, verb
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -185,27 +186,51 @@ def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:
     return min(datetime.strptime(row[0], ISO).replace(tzinfo=UTC), now) if row[0] else now
 
 
+RECHECK_AFTER = timedelta(days=2)
+
+
+def not_rechecked(last_seen: str | None, judged: datetime) -> str:
+    """ "Not re-checked since 4 Oct 2026" for an open finding later collections couldn't check again; "" for one
+    they did. ``judged`` is ``judged_at``'s answer."""
+    seen = parse_ts(last_seen)
+    return f"Not re-checked since {day(last_seen)}" if seen and judged - seen > RECHECK_AFTER else ""
+
+
+def with_note(detail: str | None, note: str) -> str:
+    return ". ".join(t for t in ((detail or "").rstrip("."), note) if t) if note else detail or ""
+
+
 def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResult]:
     """Every check's result with the findings the Findings page lists under it, so a total means the same on
     every page: judged when the findings were last synced, one finding per account or item (``by_key``), and
     with those ``sync`` leaves open because they couldn't be checked again (a check that couldn't run, or an
     object in ``keep``). Accepted risks are still in them; ``lifecycle_map`` says which they are."""
     conn, tenant_id = snap.conn, snap.tenant["id"]
-    results = evaluate(snap, judged_at(conn, tenant_id, now))
+    judged = judged_at(conn, tenant_id, now)
+    results = evaluate(snap, judged)
     stored: dict[str, list] = {}
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)
     for r in results:
         found = by_key(r.findings)
         waiting = [
-            Finding(row["severity"], row["subject"], row["detail"] or "", row["object_id"])
+            Finding(
+                row["severity"],
+                row["subject"],
+                with_note(row["detail"], not_rechecked(row["last_seen"], judged)),
+                row["object_id"],
+            )
             for row in stored.get(r.key, ())
             if row["object_id"] not in found
             and ((r.status == "unavailable" and r.absent != "none") or r.keeps(row["object_id"]))
         ]
+        late = {row["object_id"] for row in stored.get(r.key, ()) if not_rechecked(row["last_seen"], judged)}
+        late -= set(found)
         r.findings = sorted(
-            [*found.values(), *waiting], key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.subject.lower())
+            [*found.values(), *waiting],
+            key=lambda f, late=late: (SEVERITY_RANK.get(f.severity, 9), f.object_id in late, f.subject.lower()),
         )
+        r.unconfirmed = bool(waiting) and not found and all(f.object_id in late for f in waiting)
         if waiting and r.status == "pass":
             r.status = "fail"
             n = len(waiting)

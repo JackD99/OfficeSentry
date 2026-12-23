@@ -56,10 +56,14 @@ def test_modes_and_policy_states(db, two_tenants):
             ]
         },
     )
-    rows = build(db, tenant).sections[0].rows
+    report = build(db, tenant)
+    rows = report.sections[0].rows
     assert rows[0] == ["Applications", "Report-only", "Every time", "Never", "On", "Block downloads", "Off"]
     assert rows[1] == ["Browser", "On", "Every 1 hour", "Off", "Not set", "Not set", "On"]
-    assert rows[2] == ["Clients", "Off", *(["Not set"] * 5)]
+    assert len(rows) == 2 and report.sections[1].rows == [["Clients", "Off"]]
+    assert (report.highlights[0].label, report.highlights[0].value) == ("Policies that control sessions", 2)
+    assert report.highlights[0].foot == "of 3"
+    assert [h.value for h in report.highlights[1:]] == [1, 1, 0]  # On, Report-only, Off: of those two
     assert build(db, other).unavailable
 
 

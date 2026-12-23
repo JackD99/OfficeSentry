@@ -65,6 +65,9 @@ class RuleResult:
     # read, so evidence doesn't count it as something left unchecked. What was found before stays as it is for
     # "kept", and is gone for "none".
     absent: str = ""
+    # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
+    # checks of the same severity that were.
+    unconfirmed: bool = False
 
     def keeps(self, object_id: str) -> bool:
         return object_id in self.keep or object_id.split("|", 1)[0] in self.keep

@@ -254,6 +254,40 @@ def role_ids_readable(snap) -> bool:
 
 # How emergency accounts are usually named.
 BREAK_GLASS_NAME = re.compile(r"break.?glass|emergency|\bbg[-_.]?admin|\beaa\b", re.IGNORECASE)
+SYNC_NAME = re.compile(r"^(sync_|adtoaadsync)|directory synchroni[sz]ation service account", re.IGNORECASE)
+SERVICE_NAME = re.compile(r"\bsvc\b|^svc|service.?account", re.IGNORECASE)
+# What the usual advice for a person would break, by the kind of account it looks like. It's a guess from the name,
+# so the finding stays: only what to do about it changes.
+CARE = {
+    "emergency": {
+        "inactive": "Looks like an emergency account, so don't block it: check it still signs in",
+        "mfa": "Looks like an emergency account: give it a security key kept somewhere safe, not an app on a phone",
+        "excluded": "Looks like an emergency account, which is usually left out on purpose: accept the risk if so",
+    },
+    "sync": {
+        "inactive": "Looks like the account directory sync uses, so don't block it while sync is on",
+        "mfa": "Looks like the account directory sync uses, which can't do MFA: limit where it can sign in from",
+        "excluded": "Looks like the account directory sync uses, which can't do MFA: keep it out, and limit where it "
+        "can sign in from",
+    },
+    "service": {
+        "inactive": "Looks like a service account: find out what uses it before blocking it",
+        "mfa": "Looks like a service account, which can't answer an MFA prompt: move what uses it to an app of its own",
+        "excluded": "Looks like a service account: move what uses it to an app of its own, then remove the exclusion",
+    },
+}
+
+
+def care(user: dict, advice: str) -> str:
+    """ " Looks like an emergency account, ..." to end a finding's detail with, when the usual advice (``advice``: a
+    key of ``CARE``'s) could lock someone out or stop something; "" for an ordinary account."""
+    if str(user.get("userType") or "Member").lower() != "member":
+        return ""
+    names = [str(user.get(k) or "") for k in ("userPrincipalName", "displayName", "userDisplayName")]
+    for kind, pattern in (("sync", SYNC_NAME), ("emergency", BREAK_GLASS_NAME), ("service", SERVICE_NAME)):
+        if any(pattern.search(n) for n in names):
+            return f". {CARE[kind][advice]}"
+    return ""
 
 
 def global_admins(snap) -> set[str]:

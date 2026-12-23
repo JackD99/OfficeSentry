@@ -33,6 +33,9 @@ INTERRUPTS = {
     50125: "Interrupted by a password reset or registration prompt",
     50140: 'Interrupted by the "Stay signed in?" prompt',
     50199: "Interrupted by a security confirmation prompt",
+    65001: "Asked to approve the app",
+    70043: "Asked to sign in again (a sign-in frequency policy, or the session was too old)",
+    70044: "Asked to sign in again (a sign-in frequency policy)",
     81010: "Seamless single sign-on didn't work; the person was asked to sign in",
 }
 FAILURES = {
@@ -61,8 +64,6 @@ FAILURES = {
     53002: "Blocked by Conditional Access: the app isn't approved",
     53003: "Blocked by Conditional Access",
     53004: "Can't register for MFA because the sign-in looks risky",
-    65001: "The app needs consent first",
-    70043: "Session expired under a sign-in frequency policy",
     90072: "The account isn't a guest in this tenant",
     90094: "The app needs admin consent",
     90095: "The app needs admin consent",

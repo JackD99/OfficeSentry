@@ -9,7 +9,7 @@ import pytest
 import responses
 from openpyxl import load_workbook
 
-from officesentry import store
+from officesentry import coverage, store
 from officesentry.db import utcnow
 from officesentry.graph import GRAPH_ROOT
 from officesentry.reports import views
@@ -583,3 +583,45 @@ def test_an_account_only_named_like_break_glass_isnt_counted_as_one(db, two_tena
     assert [r[0] for r in glass.rows] == ["planning@x.com"] and "can't recover the tenant" in glass.rows[0][-1]
     tile = next(h for h in report.highlights if h.label == "Break-glass accounts")
     assert tile.value == "None found" and tile.tone == "warn" and "1 account named like one" in tile.foot
+
+
+def test_an_admin_without_the_kind_of_mfa_required_has_a_gap(db, two_tenants):
+    """The policy lets in passkeys only and the account has an app: it's set up and required, and still locked out."""
+    alpha, bravo = two_tenants
+    policy = copy.deepcopy(gd.CA_MFA_ALL)
+    policy["conditions"]["users"]["excludeUsers"] = []
+    seed_tenant(db, alpha, ca=[policy], users=USERS)
+    before = _gap_rows(db, alpha)
+    policy["grantControls"] = {
+        "operator": "OR",
+        "builtInControls": [],
+        "authenticationStrength": {
+            "id": "00000000-0000-0000-0000-000000000004",
+            "displayName": "Phishing-resistant MFA",
+            "allowedCombinations": ["windowsHelloForBusiness", "fido2", "x509CertificateMultiFactor"],
+        },
+    }
+    seed_tenant(db, bravo, ca=[policy], users=USERS)
+    after = _gap_rows(db, bravo)
+    changed = {name for name, gap in after.items() if gap == "Set up, but not the kind required"}
+    assert changed and not changed & set(before)  # protected until the policy asked for more
+
+
+def _gap_rows(db, tenant_id):
+    section = sections(build(db, store.get_tenant(db, tenant_id), "mfa", NOW))["Accounts with a gap"]
+    return {str(row[0]): row[2] for row in section.rows}
+
+
+@pytest.mark.parametrize(
+    ("user", "advice", "text"),
+    [
+        ({"displayName": "Emergency access 1"}, "inactive", "don't block it: check it still signs in"),
+        ({"userPrincipalName": "Sync_DC01_0a1b2c@x.onmicrosoft.com"}, "mfa", "can't do MFA"),
+        ({"userPrincipalName": "svc-backup@x.com"}, "inactive", "find out what uses it"),
+        ({"displayName": "Ann", "userPrincipalName": "ann@x.com"}, "mfa", ""),
+        ({"displayName": "Emergency access 1", "userType": "Guest"}, "mfa", ""),
+    ],
+)
+def test_advice_that_would_lock_out_an_emergency_or_sync_account_is_changed(user, advice, text):
+    found = coverage.care(user, advice)
+    assert text in found if text else found == ""

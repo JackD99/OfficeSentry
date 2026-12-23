@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
-from ..authmethods import mfa_set_up
+from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
 from ..licences import (
@@ -292,6 +292,16 @@ class Enforcement:
             sources.append(f"Per-user MFA ({self.per_user[uid]})")
         return sources, excluded
 
+    def phishing_resistant_only(self, uid: str, label: str, user_type: str) -> bool:
+        """Whether an enforced policy lets the account in only with a phishing-resistant method."""
+        cov = self.coverage(uid, label, user_type)
+        return bool(cov and cov.mfa_policies) and any(
+            coverage.policy_name(p) in cov.mfa_policies
+            and p.get("state") == "enabled"
+            and strength_is_phishing_resistant((p.get("grantControls") or {}).get("authenticationStrength") or {})
+            for p in self.policies or []
+        )
+
     def unread(self, uid: str) -> bool:
         """Per-user MFA is the only way this tenant can require MFA, and this account's setting wasn't read
         (a failed read, a new account or over the limit), so whether MFA is required is unknown."""
@@ -355,6 +365,11 @@ GAP_TEXT = {
         "Will be asked to set up MFA at next sign-in. Until then, anyone "
         "with the password can set it up in their place.",
     ),
+    "wrong_method": (
+        "Set up, but not the kind required",
+        "A policy asks for a passkey, a security key or Windows Hello and the account has none, so it can't sign in "
+        "until one is set up (unless it uses a certificate, which Microsoft's figures don't show).",
+    ),
     "unknown": ("Unknown", ""),
 }
 
@@ -393,7 +408,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     gaps = Section(
         "Accounts with a gap",
         ["Account", "Admin roles", "Gap", "MFA set up", "Required by", "Excluded from", "What it means"],
-        intro="Enabled members who either haven't set up MFA or aren't required to use it. Admins first.",
+        intro="Enabled members who haven't set up MFA, aren't required to use it, or don't have the kind a policy "
+        "asks for. Admins first.",
         empty="Every enabled member has MFA set up and is required to use it.",
     )
     gaps.chart = Chart("Gap")
@@ -410,7 +426,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown.",
         empty="No enabled guest accounts.",
     )
-    counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "unknown": 0}
+    counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "wrong_method": 0, "unknown": 0}
     admin_gaps = 0
     gap_rows = []
     members = 0
@@ -429,11 +445,20 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         members += 1
         registered = reg.registered(uid)
         admin = uid in privileged
-        if registered and required:
+        cant_sign_in = (
+            registered
+            and required
+            and (reg.get(uid) or {}).get("methodsRegistered")
+            and not _phishing_resistant(reg.get(uid))
+            and enf.phishing_resistant_only(uid, label, user_type)
+        )
+        if registered and required and not cant_sign_in:
             counts["protected"] += 1
             protected.add([label, roles.get(uid), _methods(reg.get(uid)), required_text])
             continue
-        if required is False:
+        if cant_sign_in:
+            kind = "wrong_method"
+        elif required is False:
             kind = "none" if registered is False else "not_required"
         elif required and registered is False:
             kind = "not_registered"
@@ -445,6 +470,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "none": "critical" if admin else "high",
             "not_required": "high" if admin else "medium",
             "not_registered": "high" if admin else "medium",
+            "wrong_method": "medium",
         }.get(kind)
         title, meaning = GAP_TEXT[kind]
         if kind == "not_required" and registered is None:
@@ -508,7 +534,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 "Accounts with a gap",
                 {
                     "Admin roles": _privileged_names((held[pid] for pid in privileged), eligible=True),
-                    "Gap": [GAP_TEXT[k][0] for k in ("none", "not_required", "not_registered")] + ["Not required"],
+                    "Gap": [GAP_TEXT[k][0] for k in ("none", "not_required", "not_registered", "wrong_method")]
+                    + ["Not required"],
                 },
             ),
             needs=("admin_roles",),
