@@ -964,7 +964,7 @@ Each report is listed under its area in the report menu, in menu order.
 
 ### Checks
 
-72 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
+77 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
 Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
 settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
