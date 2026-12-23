@@ -1,49 +1,119 @@
 # Running Office Sentry on your own server
 
-This is the full guide to installing Office Sentry with Docker and looking after it. In a hurry? The
-[quick start](../README.md#quick-start) has the short version. On Portainer, a NAS, Kubernetes, Azure, AWS or another
-cloud, start from [its own guide](docs/deploy/README.md).
-
-| You want to | Go to |
-|---|---|
-| Install it | [First start](#first-start) |
-| Check it's working, and hear when it isn't | [Is it working?](#is-it-working) |
-| Change when it collects, or how long data is kept | [When things run](#when-things-run), [How long data is kept](#how-long-data-is-kept) |
-| Protect your data | [Backups](#backups), [Where the keys are](#where-the-keys-are), [Off-site backups](#off-site-backups) |
-| Recover, or move to another server | [Restoring a backup](#restoring-a-backup), [Moving to a new server](#moving-to-a-new-server) |
-| Update it | [Updating](#updating) |
-
-Office Sentry is two containers. The **portal** is the website you sign in to. The **worker** collects from your
-clients, sends scheduled emails and makes the nightly backup.
+Office Sentry runs as two containers from one image: the **portal** (the
+website) and the **worker** (collects from clients, sends scheduled emails,
+tidies old data). Everything it stores lives in one Docker volume, and the
+keys that decrypt its stored certificates and passwords in two others
+([Where the keys are](#where-the-keys-are)).
 
 ## What you need
 
-- A Linux server with [Docker](https://docs.docker.com/engine/install/), at least 2 CPUs and 4 GB of memory.
-- A domain name for it, such as `sentry.yourmsp.com`, if you want HTTPS set up for you.
+- A Linux server or VM with [Docker](https://docs.docker.com/engine/install/)
+  installed, with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
+  number of clients and users (see [How much disk](#how-much-disk)); page
+  times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
+- A domain name for the portal, such as `sentry.yourmsp.com`, with its DNS
+  pointing at the server, if you want the built-in HTTPS.
 
 ### How much disk
 
-It depends on how many accounts your clients have in all:
+Measured on fictional data after a year of nightly collection, with the default
+*Data retention* settings:
 
-| Accounts | Clients in our test | Disk to plan for |
-|---|---|---|
-| 2,800 | 25 | 20 GB |
-| 19,000 | 100 | 60 GB |
-| 84,000 | 250 | 150 GB |
+| Clients | Accounts in all | Database | Sign-in history | One nightly backup | Disk to plan for |
+|---|---|---|---|---|---|
+| 25 | 2,800 | 0.5 GB | about 0.3 GB | 0.2 GB | 20 GB |
+| 100 | 19,000 | 3.9 GB | 1.6 GB | about 2 GB | 60 GB |
+| 250 | 84,000 | 12 GB | 7.5 GB | 6.5 GB (6 minutes) | 150 GB |
 
-That covers a year of history and the 7 nightly backups on the server. [What size server?](docs/server-size.md) has the
-detail.
+The number of accounts matters more than the number of clients: use the row
+nearest your total. The figures with "about" are worked out from the other
+rows. "Disk to plan for" covers the operating system and Docker, the database,
+the sign-in history and its own compressed copy, the 7 nightly backups the
+[worker keeps](#backups), the room a backup needs while it's being made (about
+one and a half times the database's size), and some room to grow. If you keep
+more backups, add one backup's size for each.
+
+Run history and trend figures are kept for good and grow by about 1.5 MB per
+client a month, and the sign-in history grows with the number of sign-ins.
+
+Early versions stored collected data uncompressed. An install that began on
+one compresses its older data a few seconds a minute in the background after
+updating; the file then stops growing for a long while but doesn't shrink by
+itself. To get the space back
+at once, run this at a quiet time (it pauses collections while it runs; on a
+large database expect several minutes):
+
+```bash
+docker compose stop worker
+docker compose run --rm --no-deps worker python -m officesentry compact
+docker compose start worker
+```
 
 ### How fast
 
-With 100 clients, most pages open in under a second. With 250, most take around two seconds or less, and
-*What changed* across every client takes about ten. [The full timings](docs/server-size.md#how-fast) cover each page,
-large clients and the nightly collection.
+Measured on the same installs, on 4 cores with nothing else running. "Normal" is what people get on
+an ordinary day, after the worker's nightly work; "first" is a page nobody has opened since an
+upgrade or a restore, when the portal builds what the worker hasn't yet.
+
+| Page | 25 clients, normal | 25, first | 100 clients, normal | 100, first | 250 clients, normal |
+|---|---|---|---|---|---|
+| Dashboard | 0.2 s | 1.4 s | 0.7 s | 7 s | 1.9 s |
+| Today | 0.3 s | 0.3 s | 0.9 s | 0.8 s | 2.2 s |
+| Accounts | 0.1 s | 2.5 s | 0.5 s | 11 s | 2.2 s |
+| Clients: checks | 0.05 s | 0.6 s | 0.2 s | 4 s | 0.5 s |
+| Clients: insurance evidence | 0.05 s | 1.4 s | 0.2 s | 7 s | 0.4 s |
+| Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.3 s | 0.3 s |
+| Clients: every row of a report | 0.3 s | 0.3 s | 1.2 s | 1.5 s | 5 s |
+| What changed, every client | 0.5 s | 11 s | 4 s | 90 s | 10 s |
+| Projects | 0.05 s | 0.05 s | 0.1 s | 0.2 s | 0.3 s |
+| Coming up | 0.2 s | 0.2 s | 0.8 s | 0.8 s | 2.3 s |
+| Month-end queue | 0.1 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s |
+| Search for a name or an IP address | 0.1 to 0.2 s | 0.2 s | 0.9 s | 1 s | 0.6 s |
+
+After an upgrade at 250 clients, give the worker about 20 minutes before opening What changed: until
+it has rebuilt every client, the page can take more than 5 minutes.
+
+A client's own pages depend on that client's size, not on how many clients there are:
+
+| One client | About 100 accounts | 2,000 accounts | 6,000 accounts |
+|---|---|---|---|
+| Overview | 0.1 s | 0.7 s | 2.7 s |
+| Findings | 0.1 s | 1.6 s | 5 s |
+| What changed | 0.8 s | 8 s | 27 s |
+| What changed PDF | 5 s | 33 s | 54 s |
+| Findings PDF | 6 s | 6 s | 9 s |
+| Monthly review PDF | 2.4 s | 6 s | 6 s |
+
+A PDF's time and memory are in the rendering, which is why PDFs keep 500 rows of a table
+and say how many there are. The spreadsheet has every row.
+
+| Worker job, at 250 clients | Time |
+|---|---|
+| Rebuild of every precomputed row (after each night's collection, and once a day) | 18 minutes in all: 1 to 2 s for most clients, 65 s for one with 6,000 accounts |
+| Retention pass | 8 s |
+| Compressed backup | 6 minutes |
+
+How long the night's collection takes depends on Microsoft's rate limits and each client's size, not
+on the server: see `OFFICESENTRY_WORKER_CONCURRENCY` below.
+
+**The night's collection** is set by how fast Microsoft answers, its limits and the size of each
+client. In a simulated night for 200 small clients (`scripts/month_end_dry_run.py`, with Microsoft's
+documented limits enforced as 429s and its random 429s and 503s thrown in), the worker made about
+58,000 requests, roughly 290 a client. About 1,100 of them were throttled, and every one was retried
+and recovered. Most of the throttling is on the sign-in log, under Microsoft's per-tenant limit on
+identity reports, so clients with many sign-ins take longest. Each run's page (a client's *Data
+collection*, then a data source) shows its requests, how many Microsoft throttled and how long it
+waited; if the night isn't finished by morning, raise `OFFICESENTRY_WORKER_CONCURRENCY`.
 
 ## First start
 
-1. Make a folder on the server and download the newest [release](https://github.com/JackD99/OfficeSentry/releases)
-   into it. Run this as a user who can run `docker`:
+Running Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](docs/deploy/README.md)
+start from there.
+
+1. Make a folder on the server for Office Sentry, and download the newest
+   [release](https://github.com/JackD99/OfficeSentry/releases)'s `docker-compose.yml`, `Caddyfile` and
+   `env.example` into it, as a user who can run `docker`:
 
    ```bash
    sudo mkdir -p /opt/officesentry && sudo chown "$USER" /opt/officesentry && cd /opt/officesentry
@@ -54,58 +124,62 @@ large clients and the nightly collection.
    done
    ```
 
-   It works on Intel and AMD servers, and on arm64 ones such as Ampere or a Raspberry Pi 4 or 5.
+   They run that release: the image `ghcr.io/jackd99/officesentry`, built, tested and scanned by GitHub
+   Actions, for amd64 (Intel and AMD) and arm64 (such as Ampere and Raspberry Pi 4 or 5) servers.
 2. Create your settings file: `cp env.example .env`
-3. Open it with `nano .env` and set:
-   - `OFFICESENTRY_BASE_URL`: the address people will use, such as `https://sentry.yourmsp.com`
-   - `OFFICESENTRY_DOMAIN`: the domain alone, such as `sentry.yourmsp.com`
-   - `OFFICESENTRY_TIMEZONE`: your timezone, such as `Europe/London`
+3. Open `.env` in an editor (`nano .env`) and set at least:
+   - `OFFICESENTRY_BASE_URL` to the address people will use, e.g. `https://sentry.yourmsp.com`
+   - `OFFICESENTRY_DOMAIN` to the domain alone, e.g. `sentry.yourmsp.com`
+   - `OFFICESENTRY_TIMEZONE` to your timezone, e.g. `Europe/London`
 
-   Then add this line, which turns on Caddy to get and renew the HTTPS certificate:
+   and add this line, so that every `docker compose` command in this folder includes Caddy, which gets and
+   renews the HTTPS certificate:
 
    ```
    COMPOSE_PROFILES=https
    ```
 
-   Already have a reverse proxy, such as nginx or Traefik? Leave that line out and point the proxy at
-   `http://127.0.0.1:8000` ([Behind a reverse proxy](docs/securing-the-portal.md#behind-a-reverse-proxy)).
-4. Point your domain at the server and open ports 80 and 443 in its firewall. The certificate check uses port 80. Then
-   start it:
+   Already have a reverse proxy (nginx, Traefik)? Leave that line out and point the proxy at
+   `http://127.0.0.1:8000`. `OFFICESENTRY_VERSION` is already set to the release you downloaded.
+4. Point your domain's DNS at the server and open ports 80 and 443 in its firewall (Let's Encrypt checks
+   the domain on port 80), then start it:
 
    ```bash
    docker compose up -d
    ```
 
-5. Create the first admin account. Run `docker compose logs web` and open the link on the line starting **No admin
-   account yet**. Choose a username and password, scan the QR code with an authenticator app and save the recovery
-   codes. Lost the link? `docker compose exec web python -m officesentry setup-link` prints it again.
-6. Follow the **Get started** checklist on your home page. Press **Set up the app connection**, then **Sign in to
-   Microsoft**, and enter the code on Microsoft's page. Sign in as an admin of **your own** tenant who can create app
-   registrations. Office Sentry creates its read-only app and offers to add your first client
-   ([Adding a client](docs/onboarding-a-client.md)).
-7. **Save your two key files** in your password manager, away from the server and its backups. Without them, a backup
-   can't be used on a new server:
+5. Create the first admin account. Run `docker compose logs web`, find the line
+   starting **No admin account yet** and open the link on it (`docker compose exec
+   web python -m officesentry setup-link` prints it again). Choose a username and
+   password, scan the QR code with an authenticator app and save the recovery codes.
+6. Your home page now shows a **Get started** checklist: the app connection, your first client, its
+   consent and its first collection, each ticking itself off as it happens. Press **Set up the app
+   connection** (or open **Settings → App connection**) and press **Sign in to Microsoft**. Enter the code it
+   shows on Microsoft's page and sign in as an admin of your own tenant who can create app registrations.
+   Office Sentry creates its read-only app and then offers to add your first client. No command needed.
+7. Save the key that decrypts the stored passwords and secrets somewhere safe, away from the server
+   and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
+   prints it ([Where the keys are](#where-the-keys-are)). Without it, a backup can't be used on a new
+   server.
+   The background worker has a key file of its own, for the certificates that sign in to your clients. Save
+   that one too: `docker compose exec worker cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](#the-workers-own-keys)).
+8. Set up an off-site copy ([Off-site backups](#off-site-backups)), so that losing the server doesn't lose
+   the data.
 
-   ```bash
-   docker compose exec web cat /keys/secrets.json
-   docker compose exec worker cat /tenant-keys/tenant-keys.json
-   ```
-
-   The first unlocks stored passwords and secrets. The second unlocks the certificates that sign in to your clients
-   ([Where the keys are](#where-the-keys-are)).
-8. **Set up an off-site copy** ([Off-site backups](#off-site-backups)). The nightly backups are on the same server as
-   the data, so on their own they're lost with it.
-
-Something not working? [Troubleshooting](docs/troubleshooting.md) covers the usual causes, and
+When something doesn't work, [Troubleshooting](docs/troubleshooting.md) covers the usual causes, and
 [Getting help](docs/getting-help.md) says where to ask.
 
 ## Is it working?
 
-Run `docker compose ps`. Both `web` and `worker` should say **healthy**.
+`docker compose ps` should show `web` and `worker` as **healthy**. If the
+worker stops, admins see a yellow notice at the top of every page.
 
-**Settings → System status** shows the rest: the last collection, the last backup, disk space and certificates, with
-problems first and what to do about each. If the worker stops, admins also see a yellow notice on every page. To watch
-what it's doing, run `docker compose logs -f worker`.
+To see what the worker is doing: `docker compose logs -f worker`
+
+**Settings → System status** shows the whole picture, problems first: the
+worker, the last collection, the last backup, disk space, the database and the
+app certificates, each with what to do about it.
 
 ### Hear about problems without signing in
 

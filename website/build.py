@@ -170,11 +170,6 @@ SECTIONS = [
                 blurb="Which guide to follow, what every platform needs, and keys from a secret store.",
             ),
             Doc(
-                "v2/docs/server-size.md",
-                "server-size",
-                blurb="How much disk to plan for, and how fast pages are with 25, 100 and 250 clients.",
-            ),
-            Doc(
                 "v2/docs/deploy/portainer.md",
                 "deploy/portainer",
                 blurb="One stack with HTTPS, behind your own proxy, backups and updates.",

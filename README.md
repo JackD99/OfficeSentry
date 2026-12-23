@@ -555,72 +555,48 @@ kept and how to remove access. Send it with the consent link.
 
 ## Quick start
 
-You need a Linux server with [Docker](https://docs.docker.com/engine/install/), at least 2 CPUs and 4 GB of memory, and
-a domain name such as `sentry.yourmsp.com`. Using Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? Start from
-[its own guide](v2/docs/deploy/README.md) instead.
+Office Sentry runs as two containers (the portal and a worker) from one image, with everything stored in one
+Docker volume.
 
-### 1. Start Office Sentry
-
-Point the domain at the server and open ports 80 and 443, so it can get its HTTPS certificate. Then download
-`docker-compose.yml`, `Caddyfile` and `env.example` from the newest
-[release](https://github.com/JackD99/OfficeSentry/releases) into a folder on the server, and in that folder run:
+Download `docker-compose.yml`, `Caddyfile` and `env.example` from the newest
+[release](https://github.com/JackD99/OfficeSentry/releases) into a folder on a Linux server with Docker, then:
 
 ```bash
-cp env.example .env
-echo COMPOSE_PROFILES=https >> .env
-nano .env
-```
-
-Set these three in `.env`:
-
-| Setting | Example |
-|---|---|
-| `OFFICESENTRY_BASE_URL` | `https://sentry.yourmsp.com` |
-| `OFFICESENTRY_DOMAIN` | `sentry.yourmsp.com` |
-| `OFFICESENTRY_TIMEZONE` | `Europe/London` |
-
-Then start it:
-
-```bash
+cp env.example .env           # set OFFICESENTRY_BASE_URL, OFFICESENTRY_DOMAIN and OFFICESENTRY_TIMEZONE
+echo COMPOSE_PROFILES=https >> .env    # Caddy, for HTTPS with a certificate from Let's Encrypt
 docker compose up -d
 ```
 
-Already have a reverse proxy? Take the `COMPOSE_PROFILES` line out again and point your proxy at `http://127.0.0.1:8000`.
+The image is [`ghcr.io/jackd99/officesentry`](https://github.com/JackD99/OfficeSentry/pkgs/container/officesentry),
+public, for amd64 (Intel and AMD) and arm64 servers. It is built and
+scanned by GitHub Actions from a tagged release, with a signed build provenance you can check
+([SECURITY.md, "Checking a release"](SECURITY.md#checking-a-release)). Each release lists what changed,
+and anything to do before updating, in [CHANGELOG.md](CHANGELOG.md). **Settings → Updates** shows those notes for
+every newer release, and an optional **Update** button installs one: it checks the release's signature, restarts
+Office Sentry on it and goes back by itself if it doesn't start ([The Update button](v2/DEPLOY.md#the-update-button)).
 
-### 2. Create your admin account
+Leave out the `COMPOSE_PROFILES` line if you already have a reverse proxy, and point it at
+`http://127.0.0.1:8000`. Then:
 
-Run `docker compose logs web` and open the link on the line starting **No admin account yet**. Choose a password, then
-scan the QR code with an authenticator app and save the recovery codes.
+1. Run `docker compose logs web` and open the link on the line starting **No admin account yet** to create the
+   first admin (with two-step sign-in). Your home page then shows a **Get started** checklist (the app connection,
+   your first client, its consent and its first collection), which ticks itself off as you go.
+2. Open **Settings → App connection** and press **Sign in to Microsoft**. The page shows a code and Microsoft's
+   link: enter the code there and sign in as an admin of **your own** (MSP) tenant who can create app
+   registrations. Office Sentry then creates its multi-tenant, read-only app with a certificate and saves it, with
+   nothing to type on the server. (`docker compose run --rm worker python -m officesentry create-app` does the
+   same from the command line.)
+3. Add your first client on the same page and follow its checklist: a Global Administrator of the client's
+   tenant grants consent, you assign Global Reader, and the first collection runs.
 
-### 3. Connect it to Microsoft 365
+Stuck? [Troubleshooting](v2/docs/troubleshooting.md) covers the common errors, such as `AADSTS50011` on the
+consent page, mailboxes failing without Global Reader and the worker not running. For anything else,
+**Settings → Support** makes a support package to attach to a bug report, with secrets and client names taken
+out ([Getting help](v2/docs/getting-help.md)).
 
-Open **Settings → App connection** and press **Sign in to Microsoft**. Enter the code it shows on Microsoft's page, and
-sign in as an admin of **your own** tenant who can create app registrations. Office Sentry creates its read-only app for
-you. You only do this once, for all your clients.
-
-### 4. Add your first client
-
-Type the client's name and domain on the same page, then follow the checklist. A Global Administrator of the client's
-tenant approves the app, you assign it one role, and the first collection runs.
-[Adding a client](v2/docs/onboarding-a-client.md) goes through each step.
-
-### 5. Save your keys
-
-Do this before you rely on it. Two files unlock the passwords and certificates Office Sentry stores, and **a backup is no
-use on a new server without them**. Print each one and save it in your password manager, away from the server and its
-backups:
-
-```bash
-docker compose exec web cat /keys/secrets.json
-docker compose exec worker cat /tenant-keys/tenant-keys.json
-```
-
-Next, set up [a copy of your backups somewhere else](v2/DEPLOY.md#off-site-backups). The nightly ones stay on the same
-server.
-
-**Stuck?** [Troubleshooting](v2/docs/troubleshooting.md) covers the usual causes. The
-[install guide](v2/DEPLOY.md) covers everything else, including [updating](v2/DEPLOY.md#updating) and
-[checking a release's signature](SECURITY.md#checking-a-release).
+[v2/DEPLOY.md](v2/DEPLOY.md) covers HTTPS, the collection schedule, retention, backups and updating. Running
+Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](v2/docs/deploy/README.md) start
+from there.
 
 ## Documentation
 
