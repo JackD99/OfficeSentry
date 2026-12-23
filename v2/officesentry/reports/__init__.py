@@ -1,6 +1,7 @@
 """Report builders. Importing a module here declares its detail reports (``registry.report``)."""
 
 from . import (  # noqa: F401
+    access_reviews,
     admin_units,
     agents,
     all_users,
@@ -21,6 +22,7 @@ from . import (  # noqa: F401
     group_structure,
     identity_reports,
     installed_apps,
+    intune_admins,
     intune_policies,
     licence_changes,
     licence_features,
@@ -37,6 +39,7 @@ from . import (  # noqa: F401
     phishing_training,
     pim_activations,
     quarantine,
+    risk_detections,
     risky_users,
     security_alerts,
     service_health,

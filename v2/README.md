@@ -562,6 +562,16 @@ Each report is listed under its area in the report menu, in menu order.
 <!-- /since -->
 - *Admins and roles*: every admin role holder with MFA, PIM and sign-in
   status, privileged roles apart from the rest, and a break-glass check.
+<!-- since 2.8.0 -->
+  Someone who holds a role through a group for a limited time (PIM for groups)
+  shows until when. Needs `PrivilegedAssignmentSchedule.Read.AzureADGroup`,
+  added in 2.8.
+- *Intune admins*: who can manage devices through Intune's own admin roles,
+  which Admins and roles doesn't show, or through an Entra ID role that covers
+  Intune: through which group, over which devices and people, and whether they
+  have MFA. Then each Intune role in use, built in or custom, with the groups
+  that hold it. Needs Intune and `DeviceManagementRBAC.Read.All`, added in 2.8.
+<!-- /since -->
 - *Administrative units*: every unit with its membership (assigned or
   dynamic, and whether the rule is paused), restricted management units, how
   many users, groups and devices are in each and which admins are scoped to
@@ -600,6 +610,20 @@ Each report is listed under its area in the report menu, in menu order.
   or confirmed compromised, with the risk level and why, then the risk
   remediated, dismissed or confirmed safe in the last 90 days and how. A
   check fails while any account is at risk, and the account's page flags it.
+<!-- since 2.8.0 -->
+- *Risk detections* (Entra ID P2): why each of those accounts was flagged, for
+  the last 90 days. Each kind of risk (a leaked password, password spraying,
+  an unfamiliar place) with how many are still open, how many accounts it
+  touched and what to do about it, then every detection with its place, IP
+  address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
+- *Access reviews* (Entra ID P2, or ID Governance): every access review set
+  up in Entra ID, what it covers, who reviews and how often, then each round
+  of the last 13 months with how many decisions were made and how many people
+  are to be removed. It says first whether admin roles and guests are reviewed
+  at all, and which reviews nobody acts on. Two checks and the evidence packs
+  use it; a client without the licence keeps its own written answer. Needs
+  `AccessReview.Read.All`, added in 2.8.
+<!-- /since -->
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
@@ -1309,6 +1333,11 @@ Score and Identity Protection's risky users in China; the Microsoft 365 Apps
 and Copilot usage reports in GCC High, DoD and China), the collection is
 marked *partial* with the reason, and the report or check shows it as
 unavailable instead of failing. The list is `missing` in `officesentry/clouds.py`.
+<!-- since 2.8.0 -->
+
+In China the *Risk detections* report has nothing to read either, for the same
+reason as risky users.
+<!-- /since -->
 
 Report emails are sent from your own mailbox through the commercial cloud,
 whatever cloud the clients are in.

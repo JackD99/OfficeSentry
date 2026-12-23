@@ -51,6 +51,7 @@ from tests import (  # noqa: E402
     graphdata,
     groupdata,
     hybriddata,
+    identitydata,
     licencedata,
     mailflowdata,
     phishingdata,
@@ -67,6 +68,7 @@ FIXTURES = (
     devicedata,
     groupdata,
     hybriddata,
+    identitydata,
     tenantsettingsdata,
     adminactivitydata,
     sharepoint_data,
@@ -2428,6 +2430,8 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 },
                 inbox_rules=rules,
                 auto_replies=replies(t, everyone, now, first),
+                # Without the licence Microsoft returns no reviews.
+                access_reviews=None if t.get("p2") else {"reviews": []},
                 **seed,
             )
 

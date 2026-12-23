@@ -141,6 +141,7 @@ CLOUDS: dict[str, Cloud] = {
         missing={
             "secure_score": f"Microsoft doesn't offer the Secure Score API in {_CHINA}.",
             "risky_users": f"Microsoft doesn't offer Entra ID Protection (risky users) in {_CHINA}.",
+            "risk_detections": f"Microsoft doesn't offer Entra ID Protection (risk detections) in {_CHINA}.",
             "usage.apps": f"Microsoft doesn't offer the Microsoft 365 Apps usage report in {_CHINA}.",
             "usage.copilot": f"Microsoft doesn't offer Copilot in {_CHINA}.",
             "audit_activity": f"Microsoft doesn't document its audit log feed for {_CHINA}, so the audit log "

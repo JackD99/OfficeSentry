@@ -22,6 +22,7 @@ from tests import exchangedata as xd
 from tests import graphdata as gd
 from tests import groupdata as grp
 from tests import hybriddata as hd
+from tests import identitydata as idd
 from tests import intunedata as idata
 from tests import licencedata as ld
 from tests import phishingdata as phd
@@ -217,6 +218,8 @@ def mock_tenant(
     deleted_users=None,
     deleted_groups=None,
     risky_users=None,
+    risk_detections=None,
+    access_reviews=None,
     app_sign_ins=None,
     audits=None,
     admin_units=None,
@@ -275,10 +278,19 @@ def mock_tenant(
         content_type="application/json",
     )
     rsps.get(re.compile(re.escape(V1) + r"/users/[^/]+/authentication/methods"), json={"value": []})
-    rsps.get(re.compile(re.escape(V1) + r"/groups/[^/?]+(\?.*)?$"), json={"displayName": "Break glass"})
-    rsps.get(
-        re.compile(re.escape(V1) + r"/groups/[^/]+/transitiveMembers"),
-        json={"value": [{"@odata.type": "#microsoft.graph.user", "id": "u4"}]},
+
+    def group(request):  # its name, or everyone in it; a group no fixture names is Conditional Access's exclusion
+        gid, *members = request.path_url.split("?")[0].split("/")[3:]
+        if members:
+            people = idd.GROUP_PEOPLE.get(gid, [{"@odata.type": "#microsoft.graph.user", "id": "u4"}])
+            return 200, {}, json.dumps({"value": people})
+        return 200, {}, json.dumps({"displayName": idd.GROUP_NAMES.get(gid, "Break glass")})
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(V1) + r"/groups/[^/?]+(/transitiveMembers)?(\?.*)?$"),
+        callback=group,
+        content_type="application/json",
     )
     paged(rsps, f"{V1}/devices", dd.ENTRA_DEVICES)
     paged(rsps, f"{V1}/deviceManagement/managedDevices", dd.MANAGED_DEVICES)
@@ -292,6 +304,9 @@ def mock_tenant(
     mock_intune(rsps, **(intune_kw or {}))
     mock_security(rsps, **(security_kw or {}))
     mock_group_eligibility(rsps, gd.GROUP_ELIGIBILITY)
+    mock_group_eligibility(rsps, gd.GROUP_ASSIGNMENTS, "assignmentScheduleInstances")
+    mock_intune_roles(rsps)
+    mock_access_reviews(rsps, **(access_reviews or {}))
     paged(rsps, f"{V1}/groups", grp.GROUPS if groups is None else groups)
 
     def people(request):  # /v1.0/groups/<id>/owners or /members
@@ -346,6 +361,7 @@ def mock_tenant(
         gd.APP_SIGN_INS if app_sign_ins is None else app_sign_ins,
     )
     paged(rsps, f"{V1}/identityProtection/riskyUsers", gd.RISKY_USERS if risky_users is None else risky_users)
+    paged(rsps, idd.DETECTIONS_URL, idd.RISK_DETECTIONS if risk_detections is None else risk_detections)
     mock_phase4(rsps, **phase4)
     mock_sharepoint(rsps, **(sharepoint_kw or {}))
     mock_usage(rsps, **(usage_kw or {}))
@@ -448,8 +464,51 @@ def mock_intune(rsps, *, compliance=None, configurations=None, settings=None, io
             paged(rsps, url, seeded if items is None else items)
 
 
-def mock_group_eligibility(rsps, by_group: dict[str, list[dict]]) -> None:
-    """PIM for groups: who can activate membership of each group, by the ``groupId`` in the ``$filter``."""
+def mock_access_reviews(rsps, reviews=None, rounds=None, decisions=None) -> None:
+    """Access reviews, the times each ran and each time's decisions. ``decisions`` maps a round to its list, or
+    to an (HTTP status, body) answer."""
+    ran = idd.REVIEW_ROUNDS if rounds is None else rounds
+    made = idd.REVIEW_DECISIONS if decisions is None else decisions
+    paged(rsps, idd.REVIEWS_URL, idd.ACCESS_REVIEWS if reviews is None else reviews)
+
+    def callback(request):
+        parts = request.path_url.split("?")[0].split("/")[5:]
+        found = made.get(parts[2], []) if len(parts) > 2 else ran.get(parts[0], [])
+        if isinstance(found, tuple):
+            return found[0], {}, json.dumps(found[1])
+        return 200, {}, json.dumps(page_of(request.url, found, _page(request)))
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(idd.REVIEWS_URL) + r"/[^/?]+/instances"),
+        callback=callback,
+        content_type="application/json",
+    )
+
+
+def mock_intune_roles(rsps, roles=None, assignments=None, by_role=None) -> None:
+    """Intune's own admin roles, who they're given to, and which assignments Microsoft lists under each role."""
+    given = idd.INTUNE_ASSIGNMENTS if assignments is None else assignments
+    under = idd.INTUNE_ROLE_ASSIGNMENTS if by_role is None else by_role
+    paged(rsps, idd.INTUNE_ROLES_URL, idd.INTUNE_ROLES if roles is None else roles)
+    paged(rsps, idd.INTUNE_ASSIGNMENTS_URL, given)
+
+    def callback(request):  # as Microsoft documents it: the assignment, without who holds it
+        ids = under.get(request.path_url.split("/")[4], [])
+        rows = [{k: a[k] for k in ("id", "displayName", "resourceScopes")} for a in given if a["id"] in ids]
+        return 200, {}, json.dumps({"value": rows})
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(idd.INTUNE_ROLES_URL) + r"/[^/?]+/roleAssignments"),
+        callback=callback,
+        content_type="application/json",
+    )
+
+
+def mock_group_eligibility(rsps, by_group: dict[str, list[dict]], kind: str = "eligibilitySchedules") -> None:
+    """PIM for groups: who can activate membership of each group (or, for ``assignmentScheduleInstances``, who
+    is a member and until when), by the ``groupId`` in the ``$filter``."""
 
     def callback(request):
         group = parse_qs(urlsplit(request.url).query).get("$filter", ["''"])[0].split("'")[1]
@@ -457,7 +516,7 @@ def mock_group_eligibility(rsps, by_group: dict[str, list[dict]]) -> None:
 
     rsps.add_callback(
         responses.GET,
-        f"{V1}/identityGovernance/privilegedAccess/group/eligibilitySchedules",
+        f"{V1}/identityGovernance/privilegedAccess/group/{kind}",
         callback=callback,
         content_type="application/json",
     )

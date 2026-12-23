@@ -80,6 +80,7 @@ ACCESS = Theme(
             "Administrator access is limited to a small number of named internal people: no guests, no "
             "unnecessary Global Administrators, no apps with admin roles.",
             rules=("global_admin_count", "guest_admins", "service_principal_admins", "cloud_only_admins"),
+            support=("admin_access_reviews",),
             topic="admin_count",
             report="admins",
             figures=figures_admins,
@@ -415,6 +416,7 @@ S_ACCESS = Theme(
             "Privileged access restricted and tracked",
             "Few named administrators, no guests or apps with admin roles, and the list is reviewed.",
             rules=("global_admin_count", "guest_admins", "service_principal_admins", "cloud_only_admins"),
+            support=("admin_access_reviews",),
             topic="admin_count",
             report="admins",
             figures=figures_admins,
@@ -455,9 +457,11 @@ S_ACCESS = Theme(
             "Guest access reviewed",
             "Guests and external users are reviewed and pending invitations cleared.",
             rules=("pending_guests", "guest_access_level"),
+            licensed=("guest_access_reviews",),
             topic="guest_review",
             report="guests",
-            scope="Judged from guest accounts and the external collaboration settings.",
+            scope="Judged from guest accounts, the external collaboration settings and, with Entra ID P2, access "
+            "reviews.",
         ),
     ),
 )

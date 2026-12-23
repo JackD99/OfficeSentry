@@ -244,6 +244,8 @@ def test_every_check_runs_on_real_data(db, live):
         "device_checkin",
         "risky_sign_ins",
         "risky_users",
+        # Access reviews need the 2.8 permission, and Entra ID P2 or Governance. It has no guests to review.
+        "admin_access_reviews",
     }
     assert {k for k, r in results.items() if r.status == "unavailable"} == nothing_to_check
     assert results["legacy_auth_blocked"].status == "pass"
@@ -322,13 +324,13 @@ def test_first_collection_is_a_baseline(db, live):
 @pytest.mark.parametrize("key", list(data_reports.REPORTS))
 def test_detail_reports_and_exports(db, live, key):
     report = data_reports.build(db, live, key, RECORDED)
-    if key == "risky-users":  # the test tenant has no Entra ID P2
+    if key in ("risky-users", "risk-detections", "access-reviews"):  # the test tenant has no Entra ID P2
         assert "Entra ID P2" in report.unavailable and not report.sections
     elif key == "phishing-training":  # nor Defender for Office 365 Plan 2
         assert "Defender for Office 365 Plan 2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key in ("agents", "autopilot", "cloud-pcs"):  # nor the 2.6 and 2.8 batches'
+    elif key in ("agents", "autopilot", "cloud-pcs", "intune-admins"):  # nor the 2.6 and 2.8 batches'
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections

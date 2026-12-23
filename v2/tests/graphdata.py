@@ -142,6 +142,8 @@ ROLE_ELIGIBILITY = [
 
 # PIM for groups: who can activate membership of each group that holds a role (none in the seed hold one).
 GROUP_ELIGIBILITY: dict[str, list[dict]] = {}
+# And who is a member of one now, and until when.
+GROUP_ASSIGNMENTS: dict[str, list[dict]] = {}
 
 CA_MFA_ALL = {
     "id": "ca1",

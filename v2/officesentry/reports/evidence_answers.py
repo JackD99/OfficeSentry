@@ -208,7 +208,7 @@ CORE = (
             "Guest and external user accounts are not reviewed regularly.",
         ),
         "Say how often guest access is reviewed, and by whom.",
-        collectors=("users",),
+        collectors=("users", "access_reviews"),
     ),
     Question(
         "external_sharing",

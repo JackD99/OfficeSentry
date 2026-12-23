@@ -305,9 +305,10 @@ SHAREPOINT = Theme(
             "Guest users reviewed",
             "Guest accounts are reviewed, and invitations nobody accepted are removed.",
             rules=("pending_guests",),
+            licensed=("guest_access_reviews",),
             topic="guest_review",
             report="guests",
-            scope="Judged from Entra ID guests and their invitation state.",
+            scope="Judged from Entra ID guests, their invitation state and, with Entra ID P2, access reviews.",
         ),
         Control(
             "group_owners",

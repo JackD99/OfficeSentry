@@ -14,12 +14,12 @@ from . import groups  # noqa: F401
 from . import deleted_items  # noqa: F401
 from . import exchange, mail_rules, mail_usage  # noqa: F401, I001  (these reuse the mailbox snapshot)
 from . import mobile_devices, auto_replies, distribution_lists  # noqa: F401, I001  (these too)
-from . import sign_ins, risky_users  # noqa: F401, I001
+from . import sign_ins, risky_users, risk_detections  # noqa: F401, I001
 from . import security_alerts  # noqa: F401
 from . import domains  # noqa: F401
 from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
-from . import detected_apps  # noqa: F401
+from . import detected_apps, intune_roles  # noqa: F401
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
 from . import directory_sync  # noqa: F401
 from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant profile snapshots)
@@ -32,6 +32,7 @@ from . import mail_flow, quarantine  # noqa: F401
 from . import mail_protection  # noqa: F401  (its report tells outside addresses by the mailbox snapshot's domains)
 from . import app_sign_ins, group_nesting, user_details  # noqa: F401  (their reports join Apps, Groups and Users)
 from . import admin_units  # noqa: F401  (its report joins Admin roles, Users and Groups)
+from . import access_reviews  # noqa: F401  (its report joins Admin roles and Users)
 from . import service_health  # noqa: F401
 from . import agents  # noqa: F401  (its report joins Apps and consents and Admin roles)
 from . import phishing_training  # noqa: F401  (its report joins Users)
