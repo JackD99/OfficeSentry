@@ -10,7 +10,7 @@ import responses
 from officesentry import clouds, connection_check, discovery, msauth, store
 from officesentry.certs import generate_certificate
 from officesentry.entra import admin_consent_url
-from officesentry.exchange import EXCHANGE_ROOT, ExchangeClient
+from officesentry.exchange import EXCHANGE_ROOT, ExchangeClient, ExchangeError
 from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.worker import NotConnected, connection_cloud, execute_run
 from tests.conftest import login, make_user
@@ -136,7 +136,7 @@ def test_exchange_root_per_cloud(key):
         responses.post("https://outlook.office365.com/adminapi/beta/tid/x?p=2", json={"value": []})
         assert exo.invoke("Get-Mailbox") == [{"Name": "a"}]
     else:
-        with pytest.raises(ValueError, match="refusing"):
+        with pytest.raises(ExchangeError, match="isn't its own"):
             exo.invoke("Get-Mailbox")
 
 

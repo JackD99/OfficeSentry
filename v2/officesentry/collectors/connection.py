@@ -158,7 +158,7 @@ def permissions_held(ctx: RunContext, sp_id: str) -> set[str]:
 
 
 def roles_held(ctx: RunContext, sp_id: str) -> list[str]:
-    """The directory roles assigned to an app here, by name."""
+    """The directory roles assigned to an app here, or to a group, by name."""
     assignments = ctx.paged(
         ctx.graph.get_all(
             "/roleManagement/directory/roleAssignments", params={"$filter": f"principalId eq '{_quote(sp_id)}'"}
@@ -183,14 +183,15 @@ def roles_held(ctx: RunContext, sp_id: str) -> list[str]:
 
 
 def roles_by_group(ctx: RunContext, sp_id: str) -> set[str]:
-    """The directory roles an app has here, by name, with the ones it only has as a member of a group. They're always
-    Microsoft's own: a role a client made isn't listed here."""
+    """The directory roles an app has here, by name, with the ones it only has as a member of a group. Only
+    Microsoft's own are listed there, so a role the client made is looked for on each group that can hold one."""
     held = ctx.paged(ctx.graph.get_all(f"/servicePrincipals/{sp_id}/transitiveMemberOf"))
-    return {
+    found = {
         KNOWN_ROLES.get(r.get("roleTemplateId")) or r.get("displayName") or "Another admin role"
         for r in held
         if r.get("@odata.type") == "#microsoft.graph.directoryRole"
     }
+    return found.union(*(roles_held(ctx, r["id"]) for r in held if r.get("isAssignableToRole") is True))
 
 
 def last_result(ctx: RunContext) -> dict:

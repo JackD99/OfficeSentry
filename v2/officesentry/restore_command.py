@@ -5,7 +5,8 @@ activity history (``events.py``) isn't in the database, so what was stored since
 * no new client gets a number, or an activity history key, that another one had;
 * the history of clients the backup doesn't have stays for as long as a safety copy would, since restoring the
   ``pre-restore`` file brings them back and no backup holds it;
-* no address counts as this server's until it's proven again: after a break-in the old server may still be running;
+* no address counts as this server's until it's proven again: after a break-in the old server may still be running.
+  What was found since the backup goes with the database, so each client's sign-ins by our app are read again;
 * data is kept for the longer of the backup's time and what was set before it, as after a restore from the portal.
 """
 
@@ -63,6 +64,7 @@ def keep(conn, cfg, before: Before) -> carry_over.Longer:
     here = _keys(conn)
     with transaction(conn):
         own_app.start_again(conn)
+        backup_copies.store_setting(conn, own_app.RESTORED, iso(datetime.now(UTC)))
         if before.last_client > _last_client(conn):
             backup_copies.store_setting(conn, store.LAST_TENANT_ID, str(before.last_client))
         if before.last_key > events.last_key(conn):

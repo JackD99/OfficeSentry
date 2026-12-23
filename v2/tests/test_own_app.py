@@ -63,6 +63,7 @@ class Tenant:
         self.sp = {"id": "sp-us", "appId": APP, "keyCredentials": [], "passwordCredentials": []}
         self.registration = None
         self.federated, self.owners, self.groups = [], [], []
+        self.assignments, self.definitions = [], []
         self.sign_ins = []
         self.fails = {}  # a part of the path -> (status, body)
         self.asked = []
@@ -83,6 +84,10 @@ class Tenant:
             rows = self.owners
         elif parts.path.endswith("/transitiveMemberOf"):
             rows = self.groups
+        elif parts.path.endswith("/roleAssignments"):
+            rows = self.assignments
+        elif parts.path.endswith("/roleDefinitions"):
+            rows = self.definitions
         else:
             since = re.search(r"createdDateTime ge (\S+)", parse_qs(parts.query)["$filter"][0]).group(1)
             rows = [r for r in self.sign_ins if r["createdDateTime"] >= since]
@@ -282,6 +287,21 @@ def test_access_nobody_asked_for_is_one_alert(db, alpha, result, sign, severity)
     assert told(db, NOW + timedelta(days=1)) == []
 
 
+def test_after_a_restore_on_the_command_line_the_next_look_reads_all_there_is(db, alpha):
+    def since(t):
+        [found] = [p for p in t.asked if p.path.endswith("/signIns")]
+        return re.search(r"createdDateTime ge (\S+)", parse_qs(found.query)["$filter"][0]).group(1)
+
+    look(db, alpha, before := Tenant())
+    assert since(before) > iso(NOW - timedelta(days=8))
+    db.execute("INSERT INTO settings VALUES (?, ?)", (own_app.RESTORED, iso(NOW + timedelta(minutes=1))))
+    look(db, alpha, after := Tenant())
+    assert since(after)[:10] == iso(NOW - timedelta(days=30))[:10]
+    db.execute("UPDATE settings SET value = ? WHERE key = ?", (iso(NOW - timedelta(minutes=1)), own_app.RESTORED))
+    look(db, alpha, third := Tenant())  # only once: that look was after it
+    assert since(third) > iso(NOW - timedelta(days=8))
+
+
 def _through_a_group(name, template="x"):
     return {"@odata.type": "#microsoft.graph.directoryRole", "displayName": name, "roleTemplateId": template}
 
@@ -304,6 +324,21 @@ def test_a_role_through_a_group_is_a_sign_too(db, alpha):
     t.fails, t.groups = {}, []
     look(db, alpha, t)
     assert signs(db) == []
+
+
+def test_a_role_a_client_made_is_found_through_a_group(db, alpha):
+    _connection(db, alpha, roles=["Global Reader"])
+    t = Tenant()
+    t.groups = [
+        {"@odata.type": "#microsoft.graph.group", "id": "g-1", "displayName": "Tools", "isAssignableToRole": True},
+        {"@odata.type": "#microsoft.graph.group", "id": "g-2", "displayName": "Everyone", "isAssignableToRole": False},
+    ]
+    t.assignments = [{"principalId": "g-1", "roleDefinitionId": "made-here"}]
+    t.definitions = [{"id": "made-here", "displayName": "Security Reader", "isBuiltIn": False}]
+    look(db, alpha, t)
+    assert signs(db) == [("role", "Security Reader (custom role)")]
+    asked = [parse_qs(p.query)["$filter"][0] for p in t.asked if p.path.endswith("/roleAssignments")]
+    assert asked == ["principalId eq 'g-1'"]
 
 
 def test_a_permission_office_sentry_used_to_ask_for_isnt_a_sign(db, alpha, monkeypatch):

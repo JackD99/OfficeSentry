@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from operator import attrgetter
 from urllib.parse import quote
 
 from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid
@@ -2182,8 +2183,8 @@ def usable(key: str, opens: Opens | None) -> frozenset[str]:
     """The reports ``key`` draws on that ``opens`` allows. Without one, only those in its own area, which whoever
     opens the report can open: a caller that doesn't say who is reading never shows more than that."""
     if opens is None:
-        area = (DECLARED[key].group, DECLARED[key].capability)
-        return frozenset(k for k in _draws_on(key) if (DECLARED[k].group, DECLARED[k].capability) == area)
+        area = attrgetter("group", "capability")
+        return frozenset(k for k in _draws_on(key) if area(DECLARED[k]) == area(DECLARED[key]))
     return frozenset(k for k in _draws_on(key) if opens(k))
 
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from officesentry import __main__ as cli
-from officesentry import backups, events, store
+from officesentry import backups, download_limits, events, own_app, store
 from officesentry import db as db_module
 from officesentry.db import connect
 from tests import graphdata as gd
@@ -182,3 +182,14 @@ def test_a_restore_on_a_new_server_doesnt_trust_the_old_ones_address(cfg, db, op
     conn = opened(cfg)
     for table in ("own_app_addresses", "own_app_tokens"):
         assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+    assert own_app.restored_at(conn)  # so each client's sign-ins are read again
+
+
+def test_the_download_limits_it_brings_back_are_said(cfg, db, capsys):
+    download_limits.save(db, download_limits.Limits(ask=0, stop=1200))
+    db.commit()
+    copy = _back_up(cfg)
+    download_limits.save(db, download_limits.Limits(ask=25, stop=300))
+    db.commit()
+    _restore(cfg, copy)
+    assert "never asks, stops at 1200 files" in capsys.readouterr().out

@@ -341,6 +341,16 @@ def start_again(conn) -> None:
             conn.execute(f"DELETE FROM {table}")
 
 
+# When a backup was last restored on the command line, which keeps nothing found since it was made: each client's next
+# look reads every sign-in Microsoft still has.
+RESTORED = "own_app.restored_at"
+
+
+def restored_at(conn) -> datetime | None:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (RESTORED,)).fetchone()
+    return parse_ts(row[0]) if row else None
+
+
 # -- Keeping what was found ------------------------------------------------------------------------------------------
 
 

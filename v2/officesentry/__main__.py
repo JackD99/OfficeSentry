@@ -539,7 +539,7 @@ def _worker_running(cfg) -> bool:
 def _restore(cfg, source, events, force: bool) -> None:
     """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
     ``backups.restore_events``."""
-    from . import history_check, restore_command, restoring
+    from . import download_limits, history_check, restore_command, restoring
     from .backups import RestoreError, restore
     from .db import latest_version
 
@@ -555,6 +555,7 @@ def _restore(cfg, source, events, force: bool) -> None:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             clear_setup_token(cfg.data_dir)  # made while the new server had no admin; the backup has one
         longer = restore_command.keep(conn, cfg, before)
+        limits = download_limits.described(download_limits.limits(conn))
     if result.get("damaged"):
         print(
             f"The database it replaced was damaged, so it couldn't be copied: it was moved aside whole as "
@@ -583,6 +584,7 @@ def _restore(cfg, source, events, force: bool) -> None:
         print("Shorter just before the restore, now as in the backup: " + "; ".join(longer.than_today) + ".")
     if longer.than_copy or longer.than_today:
         print("To delete sooner, change that in Settings > Data retention, or for one client in its Settings tab.")
+    print(f"Downloads are limited as in the backup (Settings > Alerts): Office Sentry {limits}.")
     if result["version"] < latest_version():
         print(f"It's upgraded to version {latest_version()} when the portal starts.")
     with closing(connect(cfg.db_path)) as conn:

@@ -30,6 +30,7 @@ from .base import Collector, RunContext, register
 from .connection import GLOBAL_READER, KNOWN_ROLES, last_result, permissions_held, roles_by_group, roles_held
 
 LOOK_BACK = timedelta(days=7)  # at most, and the first time
+KEPT_THERE = timedelta(days=30)  # how long Microsoft keeps sign-ins
 OVERLAP = timedelta(hours=12)  # Microsoft can take hours to put a sign-in in the log
 MAX_PAGES = 10
 CREDENTIAL_FIELDS = "id,appId,displayName,keyCredentials,passwordCredentials"
@@ -196,6 +197,9 @@ class OwnApp(Collector):
         """The app's sign-ins since the last look, noting in ``status`` how that went and what it covers."""
         last = parse_ts(before.get("through"))
         since = max(now - LOOK_BACK, last - OVERLAP) if last else now - LOOK_BACK
+        restored = own_app.restored_at(ctx.conn)
+        if restored and restored > max(last or restored, now - KEPT_THERE):
+            since = now - KEPT_THERE  # what was found since the backup went with the database it replaced
         status["through"] = before.get("through")  # until read again, how far earlier looks got
         if ctx.capabilities.get("entra_p1") is False:
             ctx.log("Tenant has no Entra ID P1, so its sign-in log can't be read")

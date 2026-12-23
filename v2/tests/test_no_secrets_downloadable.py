@@ -1,16 +1,15 @@
 """No secret or private key reaches a browser, whoever asks.
 
 One of every kind of secret Office Sentry holds is planted (each app connection's private key and the one
-waiting to replace it, the audit log add-on app's too, the mail app's key, client secret and SMTP password,
-the Microsoft sign-in app's keys, the alert webhook's address and signing secret, the monitoring token, a
-device code in flight, someone else's two-step secret, recovery codes, password hash and session, the storage key for
-backups, the session
-and encryption keys, and every encrypted value as stored; private keys as PEM text and as DER). Then every GET
-route in the URL map is opened, each download in every format, as an Administrator, an analyst, a client
-account and a client account signed in with its own Microsoft account, and every byte of every answer is
-searched: the page, its
-headers, each file inside a spreadsheet, Word file or zip, and the page a PDF is made from. So are the log
-files the crawl wrote. The support package has its own test of this (``test_support.py``).
+waiting to replace it, the audit log add-on app's and the Defender app's too, the mail app's key, client secret
+and SMTP password, the Microsoft sign-in app's keys, the alert webhook's address and signing secret, the
+monitoring token, a device code in flight, someone else's two-step secret, recovery codes, password hash and
+session, the storage key for backups, the session and encryption keys, and every encrypted value as stored;
+private keys as PEM text and as DER). Then every GET route in the URL map is opened, each download in every
+format, as an Administrator, an analyst, a client account and a client account signed in with its own Microsoft
+account, and every byte of every answer is searched: the page, its headers, each file inside a spreadsheet, Word
+file or zip, and the page a PDF is made from. So are the log files the crawl wrote. The support package has its
+own test of this (``test_support.py``).
 """
 
 from __future__ import annotations
@@ -90,6 +89,11 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
     [addon_app] = db.execute("SELECT * FROM app_connections WHERE kind = ?", (store.AUDIT,)).fetchall()
     secrets |= _key("add-on app key", vault.decrypt(addon_app["key_enc"]))
     secrets |= _key("add-on app's next key", cert_lifecycle.start(db, vault, addon_app["id"], "x").key_pem)
+
+    # The Defender app's, which the walk's world has too.
+    [defender] = db.execute("SELECT * FROM app_connections WHERE kind = ?", (store.DEFENDER,)).fetchall()
+    secrets |= _key("Defender app key", vault.decrypt(defender["key_enc"]))
+    secrets |= _key("Defender app's next key", cert_lifecycle.start(db, vault, defender["id"], "x").key_pem)
 
     mail = generate_certificate("mail")
     for key, value in {
@@ -214,7 +218,7 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
 
     # The worker's own key, and the certificate keys sealed to it, as they are once the worker has started.
     worker_keys = tenant_keys.TenantKeys([tenant_keys.new_key()])
-    assert tenant_keys.reseal(db, Vault(cfg.encryption_keys, worker_keys)) == 4
+    assert tenant_keys.reseal(db, Vault(cfg.encryption_keys, worker_keys)) == 6
     secrets["the worker's own key"] = worker_keys.stored()[0]
 
     # Every encrypted value as stored.
