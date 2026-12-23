@@ -507,6 +507,24 @@ def test_a_copy_from_an_older_version_is_upgraded_as_its_restored(install, db, m
     assert install.value("PRAGMA user_version") == 9999
 
 
+def test_a_restore_from_the_cloud_names_the_history_that_didnt_come_back(cloud, db):  # noqa: F811
+    make_user(db, "boss")
+    assert cloud.night() == []
+    (copy,) = cloud.state["copies"]
+    (backup_copies.folder(cloud.cfg) / copy["name"]).unlink()
+    files = cloud.cfg.data_dir / "events" / "signins"
+    # The copy has November. The logs were read from September, and the server has lost October.
+    shutil.copy(files / "2026-11.db", files / "2026-09.db")
+    since, to = (int(datetime(2026, m, 1, tzinfo=UTC).timestamp()) for m in (9, 12))
+    tenant = db.execute("SELECT id FROM tenants").fetchone()[0]
+    events.save_coverage(db, tenant, events.Coverage("signins", since, to))
+    restoring.ask(cloud.cfg, copy["name"], carry_over.LOST, "boss")
+    with closing(connect(cloud.cfg.db_path)) as conn:
+        assert restoring.at_start(conn, cloud.own, cloud.vault) is True
+    said = restoring.read(cloud.cfg.data_dir)["said"]
+    assert said["history_missing"] == "sign-ins for October 2026"
+
+
 def test_a_copy_thats_only_in_the_cloud_is_fetched_and_restored(cloud, db):  # noqa: F811
     make_user(db, "boss")
     db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Before')")

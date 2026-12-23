@@ -42,6 +42,7 @@ from . import (
     carry_over,
     cloud_backups,
     gate,
+    history_check,
     plainfile,
     reset_access,
     s3,
@@ -208,6 +209,14 @@ def _history(cfg, facts: dict, folder: Path) -> dict[str, str] | None:
     return backup_copies.signed_events(folder / facts["name"], cfg)
 
 
+def _not_back(cfg, plain: Path, facts: dict, folder: Path, *also: Path) -> str:
+    """The months of activity history that the restored database (``plain``) has no files for on this server, or in
+    ``also``, in words, or ""."""
+    listed = _history(cfg, facts, folder) or backups._read_manifest(folder / backups.EVENTS)
+    with closing(connect(plain)) as conn:
+        return history_check.named(history_check.not_back(conn, listed, cfg.data_dir / backups.EVENTS, *also))
+
+
 # -- Getting it ready ----------------------------------------------------------------------------------------------
 
 
@@ -322,12 +331,13 @@ def _look(ctx) -> dict:
         with _work_folder(ctx.cfg) as work:
             ctx.progress("Opening the copy")
             opened = _opened(ctx.cfg, ctx.conn, ctx.vault, ctx.payload["name"], work, ctx.progress)
-            with opened as (plain, facts, _):
+            with opened as (plain, facts, folder):
                 version = backups.check_backup(plain)
                 ctx.progress("Trying the restore to one side")
                 asked = _asked(ctx.conn, ctx.payload["why"], ctx.task["requested_by"], facts)
                 said = _ready(ctx.cfg, ctx.vault, plain, asked, facts["made_at"], None)
                 said.pop("history")
+                said["history_missing"] = _not_back(ctx.cfg, plain, facts, folder, folder / backups.EVENTS)
             return {**said, "version": version, "at": iso(datetime.now(UTC))}
     except (Problem, backups.RestoreError, cloud_backups.CloudError, s3.StorageError) as exc:
         raise tasks.TaskFailed(str(exc)) from exc
@@ -426,6 +436,8 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
                 backups.restore_events(
                     folder / backups.EVENTS, cfg.data_dir / backups.EVENTS, _history(cfg, facts, folder)
                 )
+                said["history_missing"] = _not_back(cfg, plain, facts, folder)
+                _write(cfg.data_dir, said=said)
                 step("swap")
                 if not gate.holding(cfg.data_dir):  # an earlier restore's, still to be looked over, stays its own
                     gate.hold(cfg.data_dir, asked.by, found["id"])

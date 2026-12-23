@@ -33,6 +33,8 @@
     {% if worked and not came_back and not said.regained %}<p>{{ 'Otherwise, nobody' if said.came_back else 'Nobody' }} can see or do more than before the restore.</p>{% endif %}
     <div class="form-actions"><a class="btn sm" href="{{ url_for('admin.users') }}">Review accounts</a></div>
     {% if holding %}<label class="check"><input type="checkbox" name="access" value="1" required><span>I've looked over who has access{% if reset %}, and where emails, backups and alerts go{% endif %}</span></label>{% endif %}</div></li>
+  {% if said.history_missing %}<li class="done"><div class="step-title">Missing activity history</div><div class="step-body">
+    <p>There's nothing for {{ said.history_missing }}. An older copy may still have it.</p></div></li>{% endif %}
   {% if said.kept_longer or said.was_shorter %}<li class="done"><div class="step-title">How long data is kept</div><div class="step-body">
     {% for lead, lines in [("Longer today than in the copy, so today's was kept:", said.kept_longer), ('Shorter just before the restore, now as in the copy:', said.was_shorter)] if lines %}
     <p>{{ lead }}</p><ul class="plain">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}

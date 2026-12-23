@@ -763,15 +763,13 @@ def _end_team_connections(db_path: Path) -> int:
 
 
 def _history_missing(db_path: Path, source: Path, hashes: dict[str, str] | None) -> tuple:
-    """The months of activity history a restored database should have beside it and doesn't
-    (``history_check.py``): files the backup lists, and months its clients' logs were read for."""
+    """The months of activity history that didn't come back (``history_check.not_back``)."""
     from . import history_check  # it reads this module
 
-    there = history_check.on_disk(db_path.parent / EVENTS)
-    listed = history_check.months_in(hashes or _read_manifest(source.parent / EVENTS))
+    listed = hashes or _read_manifest(source.parent / EVENTS)
     conn = connect(db_path)
     try:
-        return tuple(sorted((listed - there) | history_check.unexplained(conn, there)))
+        return history_check.not_back(conn, listed, db_path.parent / EVENTS)
     finally:
         conn.close()
 

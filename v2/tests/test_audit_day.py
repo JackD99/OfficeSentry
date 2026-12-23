@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,7 +17,7 @@ import requests
 import responses
 
 from officesentry import alerts, audit_alerts, client_settings, events, gate, lifecycle, retention, store, worker
-from officesentry.auditlog import addon, day, feed, ledger, reading, watch
+from officesentry.auditlog import addon, day, feed, ledger, operations, reading, watch
 from officesentry.auditlog.feed import FeedClient
 from officesentry.reports import rollups
 from tests.auditdata import FEED, SITE, TENANT, _ex, _params, _sp, addon_on, collect, iso, mock_feed
@@ -114,6 +115,14 @@ def forwards(n: int, at: datetime, to: str = "smtp:drop@mailbox.example", mailbo
         ObjectId=mailbox,
         Parameters=_params(Identity=mailbox, ForwardingSmtpAddress=to),
     )
+
+
+def test_a_very_long_list_of_addresses_is_quick_and_counts_as_going_anywhere():
+    inside = "sam@contoso.com"
+    record = {"Parameters": _params(ForwardingSmtpAddress=f"{inside};" + "a" * 32_000)}
+    began = time.monotonic()
+    assert set(operations.sends_to(record)) == {inside, ""}  # "": it can't be told, so the alert goes at once
+    assert time.monotonic() - began < 0.5
 
 
 def rule(n: int, at: datetime, name: str = "Newsletters", operation: str = "New-InboxRule", **values) -> dict:

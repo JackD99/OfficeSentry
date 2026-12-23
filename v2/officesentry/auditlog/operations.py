@@ -54,6 +54,7 @@ RULE_DELETES = ("DeleteMessage", "SoftDeleteMessage", "PermanentDelete")
 # Microsoft's UserType for what isn't one of the client's people: its own operators (3), system accounts, apps,
 # service principals and policies.
 SYSTEM_TYPES = (3, 4, 5, 6, 7, 8)
+LONGEST_TO = 4000  # characters of a list of addresses that are read: far more than anyone forwards to
 EMPTY = {"", "$null", "null", "none", "false"}
 
 
@@ -420,6 +421,9 @@ def sends_to(record: dict) -> list[str]:
                 who = action.get("Recipients")
                 values += [str(w) for w in who] if isinstance(who, list) and who else [""]
     for value in values:
+        if len(value) > LONGEST_TO:  # the rest could be anywhere
+            value = value[:LONGEST_TO]
+            out.append("")
         for part in re.split(r"[;,\n]", value):
             if part.strip() or not value.strip():
                 out += [a.lower() for a in _ADDRESS.findall(part)] or [""]  # every one: a name may look like an address

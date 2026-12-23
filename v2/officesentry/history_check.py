@@ -9,9 +9,11 @@ the copy, or was gone from the server already when the copy was made, and the co
   check fails.
 * The database, which says how far each client's logs were read (``event_cursors``). A whole month that was read,
   with files for months on both sides of it and none of its own, is ``unexplained``. A very small install can have
-  had a month without one event, so that's said, and doesn't fail the check.
+  had a month without one event, so that's said, and doesn't fail the check. In the restore drill, though, a copy with
+  no history at all, or without the worker's list of it, is ``gone`` when any client's log was read: that is what
+  somebody who deleted it from the off-site storage would leave.
 
-``check-backup`` (the restore drill's last step) and ``restore`` use it.
+``check-backup`` (the restore drill's last step) and every kind of restore use it.
 """
 
 from __future__ import annotations
@@ -44,10 +46,17 @@ class Found:
     missing: tuple[Month, ...] = ()
     changed: tuple[Month, ...] = ()
     unexplained: tuple[Month, ...] = ()
+    gone: bool = False  # the drill found none of it, or no list to check it with
 
     @property
     def problem(self) -> str | None:
         """Why the history isn't whole, or None."""
+        if self.gone:
+            what = "the worker's list of the activity history" if self.files else "any activity history"
+            return (
+                f"The off-site copy doesn't have {what}, though the database says Microsoft's logs were read. "
+                "If nobody took it out of the backups on purpose, find out who could have deleted it"
+            )
         parts = []
         if self.missing:
             parts.append(f"The activity history isn't all there. Missing: {named(self.missing)}")
@@ -96,7 +105,9 @@ def check(conn, copy: Path, cfg, names: Iterable[str] | None = None) -> Found:
             path = folder / store / f"{month}.db{backups.COMPRESSED}"
             if backups.digest(path) != signed.get(f"{store}/{month}.db"):
                 changed.add((store, month))
+    unlisted = not listed or signed == {}  # {}: this worker signs its lists, and this one isn't there or isn't its own
     return Found(
+        gone=names is not None and (not there or unlisted) and _was_read(conn),
         files=len(there),
         listed=bool(listed),
         missing=tuple(sorted(listed - there)),
@@ -105,15 +116,35 @@ def check(conn, copy: Path, cfg, names: Iterable[str] | None = None) -> Found:
     )
 
 
+def not_back(conn, listed: Iterable[str], *folders: Path) -> tuple[Month, ...]:
+    """The months of activity history a restored database (``conn``) should have beside it and doesn't: those the
+    backup lists, and those its clients' logs were read for, that none of ``folders`` has a file for."""
+    there = set().union(*(on_disk(f) for f in folders))
+    return tuple(sorted((months_in(listed) - there) | unexplained(conn, there)))
+
+
 def on_disk(folder: Path) -> set[Month]:
     """The months a history folder has files for, live (``.db``) or in a backup (``.db.gz``)."""
     return months_in(f"{p.parent.name}/{p.name}" for p in folder.glob("*/*.db*")) if folder.is_dir() else set()
 
 
+def _has_cursors(conn) -> bool:
+    """Whether the database is from since the activity history."""
+    return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'event_cursors'").fetchone())
+
+
+def _was_read(conn) -> bool:
+    if not _has_cursors(conn):
+        return False
+    marks = ", ".join("?" * len(READ))
+    rows = conn.execute(f"SELECT tenant_id, source FROM event_cursors WHERE source IN ({marks})", READ).fetchall()
+    return any(events.coverage(conn, tenant_id, source).read_to is not None for tenant_id, source in rows)
+
+
 def unexplained(conn, there: set[Month]) -> set[Month]:
     """Whole months some client's log was read for, with files before and after but none of their own."""
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'event_cursors'").fetchone():
-        return set()  # from before the activity history
+    if not _has_cursors(conn):
+        return set()
     out = set()
     for store in READ:
         have = sorted(month for s, month in there if s == store)

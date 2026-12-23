@@ -161,10 +161,46 @@ def test_the_weekly_drill_notices_a_month_gone_from_the_off_site_storage(signed,
     assert not any(c.endswith("--include /data/backups/events") for c in calls)  # the months stay where they are
 
     shutil.rmtree(server / "restore")
+    shutil.copytree(offsite / "events", server / "events-before")
+    shutil.rmtree(offsite / "events")
+    done, _ = _restore_job(server, job="drill")
+    assert done.returncode == 1 and "doesn't have any activity history" in done.stderr
+    shutil.copytree(server / "events-before", offsite / "events")
+
+    shutil.rmtree(server / "restore")
     (offsite / "events" / "signins" / "2026-08.db.gz").unlink()
     done, _ = _restore_job(server, job="drill")
     assert done.returncode == 1 and "Missing: sign-ins for August 2026" in done.stderr
     assert backups.read_status(cfg.data_dir)["restore_check"]["ok"] is False
+
+
+@pytest.mark.parametrize("left", ["nothing", "the files", "the unsigned list", "somebody else's list"])
+def test_the_drill_fails_when_the_whole_history_is_gone(signed, tmp_path, capsys, db, left):
+    """Its lists included, which is what somebody who deleted it from the storage would leave."""
+    away = tmp_path / "scratch" / "data" / "backups"
+    (away / "events").mkdir(parents=True)
+    for name in (signed.name, f"{signed.name}.sig"):
+        (away / name).write_bytes((signed.parent / name).read_bytes())
+    every = [f"/data/backups/events/signins/2026-{m:02}.db.gz" for m in (6, 7, 8, 9)]
+    if left == "the unsigned list":
+        (away / "events" / "manifest.json").write_bytes((signed.parent / "events" / "manifest.json").read_bytes())
+    if left == "somebody else's list":
+        (away / "events" / "signed.json").write_text('{"files": {}}', encoding="utf-8")
+    listing = away / "history.txt"
+    listing.write_text("" if left == "nothing" else "\n".join(every), encoding="utf-8")
+    what = "any activity history" if left == "nothing" else "the worker's list of the activity history"
+    with pytest.raises(SystemExit, match=f"The off-site copy doesn't have {what}"):
+        main(["check-backup", str(away / signed.name), "--record", "--history", str(listing)])
+
+
+def test_the_drill_passes_when_nothing_was_ever_read(worker, cfg, db, two_tenants, monkeypatch, tmp_path, capsys):  # noqa: F811
+    monkeypatch.setenv("OFFICESENTRY_DATA_DIR", str(cfg.data_dir))
+    monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(worker.tenant_keys_file))
+    night(worker, db)
+    (made,) = folder(cfg).glob("officesentry-*.db.gz")
+    (tmp_path / "history.txt").write_text("", encoding="utf-8")
+    main(["check-backup", str(made), "--history", str(tmp_path / "history.txt")])
+    assert "only the database was checked" in capsys.readouterr().out
 
 
 def test_the_manifest_is_only_read_for_real_months(tmp_path):
