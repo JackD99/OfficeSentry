@@ -243,6 +243,11 @@ def _publish(conn, cfg, found: dict, keys) -> None:
         store_setting(conn, PUBLISHED, text)
 
 
+def in_cloud(cloud: dict) -> list[dict]:
+    """The copies in cloud storage that count: not those known only by a key that may have been stolen."""
+    return [c for c in cloud.get("copies") or [] if not c.get("distrusted")]
+
+
 def _shown_cloud(cloud: dict) -> dict:
     """The cloud part for the portal: not where each file is, which only the worker uses."""
     if not cloud:
@@ -251,7 +256,7 @@ def _shown_cloud(cloud: dict) -> dict:
     copies = [
         {k: c.get(k) for k in shown}
         | {"bytes": c["file"]["bytes"], "until": c["file"]["until"], "keys": bool(c["keys"])}
-        for c in cloud.get("copies") or []
+        for c in in_cloud(cloud)
     ]
     shown = (
         "for",
@@ -355,7 +360,7 @@ def _take_back(cfg, found: dict, keys) -> None:
         if _refused.get(path.name) == seen:
             continue
         if backup_signing.matches(path, facts):
-            found["copies"].append({**facts, "state": OK, "stat": seen})
+            found["copies"].append({**facts, "state": OK, "stat": seen, "by_signature": True})
         else:
             _refused[path.name] = seen
     found["copies"].sort(key=lambda c: c["made_at"])
@@ -421,11 +426,15 @@ def update(conn, cfg, change) -> dict:
 def distrust(conn, cfg) -> None:
     """After ``backup_signing.rotate`` with ``distrust_old``: take every copy off the list, since one may have got there
     by the old key's signature alone (``_take_back``). They're tidied up like the ones from before copies were signed.
-    What the worker itself stored in the cloud, and the safety copies restores made, it knows without that key."""
+    What the worker both made and stored in the cloud, and the safety copies restores made, it knows without that key.
+    Cloud copies it knew by their signature alone are marked, and stay listed until they're tidied up."""
 
     def change(found: dict) -> None:
         found["old"] = list(dict.fromkeys([*found["old"], *(c["name"] for c in found["copies"])]))
         found["copies"] = []
+        for c in (found.get("cloud") or {}).get("copies") or []:
+            if c.get("by_signature"):
+                c["distrusted"] = True
 
     if record(cfg) is not None:
         update(conn, cfg, change)

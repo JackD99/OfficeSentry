@@ -52,6 +52,7 @@ LOCKED = timedelta(days=30)
 RENEW = timedelta(days=8)  # what's kept for longer is locked again when less than this is left
 NIGHTLY = timedelta(days=30)  # every copy is kept this long...
 MONTHLY = 12  # ...and the first of each month for this many
+YEAR = timedelta(days=366)
 TEST_EVERY = timedelta(days=7)
 WAIT = timedelta(days=1)  # before anything goes to new storage, or under a new recovery key
 TRY_AGAIN = timedelta(hours=1)
@@ -425,6 +426,20 @@ def _record(conn, cfg, **changes) -> None:
     backup_copies.update(conn, cfg, lambda found: found.setdefault("cloud", {}).update(changes))
 
 
+def _list(conn, cfg, keys: backup_signing.Signer, copies: list[dict], **changes) -> None:
+    """Record ``copies``, gathered while ``keys`` was the signing key. That can take an hour, and the key can be changed
+    and distrusted meanwhile (``backup_copies.distrust``)."""
+
+    def change(found: dict) -> None:
+        now = backup_signing.signer(cfg)
+        for c in copies if now is None or not now.accepts(keys.id) else []:
+            if c.get("by_signature"):
+                c["distrusted"] = True
+        found.setdefault("cloud", {}).update(changes, copies=copies)
+
+    backup_copies.update(conn, cfg, change)
+
+
 def notice(conn, cfg, d) -> dict:
     """Once a minute, and before sending: notice in the worker that ``d``, the storage or the recovery key, was set,
     changed or taken away. The portal can write the settings, not when the worker first saw them or what it goes by
@@ -508,7 +523,7 @@ def due(conn, cfg, now: datetime) -> str | None:
         return "check" if ago("check") >= TRY_AGAIN else None
     if not reader(cloud, now):
         return None
-    sent = [c["name"] for c in cloud.get("copies") or []]
+    sent = [c["name"] for c in backup_copies.in_cloud(cloud)]
     newest = next(iter(backup_copies.good(backup_copies.record(cfg))), None)
     if newest and newest["name"] not in sent and (cloud["last"].get("ok") is not False or ago("last") >= TRY_AGAIN):
         return "copy"
@@ -530,15 +545,18 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
         raise CloudError("There's no good backup on this server to send.")
     store, cloud = bucket(d, vault), state(found)
     if (copies := cloud.get("copies")) is None:  # new storage, or a record that was lost
-        copies = catalogue(store, d["folder"], keys)
-        _record(conn, cfg, copies=copies)
+        copies = [{**c, "by_signature": True} for c in catalogue(store, d["folder"], keys)]
+        _list(conn, cfg, keys, copies)
     protected = bool((cloud.get("check") or {}).get("protected"))
     until = now + LOCKED if protected else None
     made = None
-    if newest["name"] not in [c["name"] for c in copies]:
-        made = _upload(cfg, store, d, public, newest, found, copies, keys, opening, until, progress)
+    ours = backup_copies.in_cloud({"copies": copies})
+    if newest["name"] not in [c["name"] for c in ours]:
+        made = _upload(cfg, store, d, public, newest, found, ours, keys, opening, until, progress)
+        if newest.get("by_signature"):
+            made["by_signature"] = True
         copies = [*copies, made]
-        _record(conn, cfg, copies=copies)
+        _list(conn, cfg, keys, copies)
         if until and not all(p["until"] for p in (made["file"], made["keys"], made["manifest"])):
             # It could lock files when it was checked. The copy is there, so it's kept, and the page says what it's
             # worth now. Sent again it wouldn't be locked either.
@@ -546,7 +564,7 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
             _record(conn, cfg, check={**cloud["check"], "protected": False, "why": why})
     progress("Tidying up old cloud copies")
     copies, stuck = _tidy(store, copies, now, protected)
-    _record(conn, cfg, copies=copies, stuck=stuck)
+    _list(conn, cfg, keys, copies, stuck=stuck)
     _look_for_strangers(conn, cfg, store, d, copies, keys, now)
     return made
 
@@ -752,14 +770,23 @@ def _whole(facts: dict, folder: str) -> bool:
 
 def kept(copies: Iterable[dict], now: datetime) -> tuple[list[dict], set[str]]:
     """The copies to keep: all from the last ``NIGHTLY``, and the first of each of the last ``MONTHLY`` months.
-    The newest always stays, however old. Returns them, and the names of those that stay longer than ``NIGHTLY``."""
-    copies = sorted(copies, key=lambda c: c["made_at"])
+    The newest always stays, however old. Returns them, and the names of those that stay longer than ``NIGHTLY``.
+    Distrusted ones never take another's place: they go when their own month is up, or their year for the first of a
+    month."""
+    every = sorted(copies, key=lambda c: c["made_at"])
+    copies = backup_copies.in_cloud({"copies": every})
     first = {}
     for c in copies:
         first.setdefault(c["made_at"][:7], c["name"])
     longer = {*list(first.values())[-MONTHLY:], *(c["name"] for c in copies[-1:])}
     since = iso(now - NIGHTLY)
-    return [c for c in copies if c["made_at"] >= since or c["name"] in longer], longer
+    staying = [c for c in copies if c["made_at"] >= since or c["name"] in longer]
+    doubted = {}
+    for c in every:
+        if c.get("distrusted") and iso(now - YEAR) <= c["made_at"] <= iso(now):
+            if doubted.setdefault(c["made_at"][:7], c) is c or c["made_at"] >= since:
+                staying.append(c)
+    return staying, longer
 
 
 def _tidy(store: s3.Bucket, copies: list[dict], now: datetime, protected: bool) -> tuple[list[dict], int]:
@@ -767,7 +794,7 @@ def _tidy(store: s3.Bucket, copies: list[dict], now: datetime, protected: bool) 
     and how many old copies the storage wouldn't delete. Those are left for the next time: they're never why a
     backup counts as failed."""
     staying, longer = kept(copies, now)
-    names = {c["name"] for c in staying}
+    stays = {id(c) for c in staying}  # not by name, which a distrusted one can share
     needed = {(p["key"], p["version"]) for c in staying for p in _parts(c)}
     if protected:
         # A night's copy is let go when its first lock ends, so only what stays after that is locked again.
@@ -784,7 +811,7 @@ def _tidy(store: s3.Bucket, copies: list[dict], now: datetime, protected: bool) 
                             p["until"] = iso(now + LOCKED)
     gone, stuck = set(), 0
     for c in copies:
-        if c["name"] in names:
+        if id(c) in stays:
             continue
         parts = [p for p in _parts(c) if (p["key"], p["version"]) not in needed | gone]
         if any((p.get("until") or "") > iso(now) for p in parts):  # a copy goes whole or not at all
@@ -868,7 +895,7 @@ def test(conn, cfg, vault, progress=lambda text: None) -> dict:
     d, now = destination(conn), datetime.now(UTC)
     result = {"ok": False, "at": iso(now), "error": "", "name": "", "clients": None}
     try:
-        copies = state(backup_copies.record(cfg)).get("copies") or []
+        copies = backup_copies.in_cloud(state(backup_copies.record(cfg)))
         if d is None or not copies:
             raise CloudError("There's no cloud copy to test yet.")
         opening = openers(cfg)
