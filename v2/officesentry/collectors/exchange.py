@@ -198,7 +198,9 @@ class Mailboxes(Collector):
             except ExchangeError as exc:
                 ctx.log(f"The apps allowed to use Exchange Web Services weren't readable: {exc.message}")
                 return out | {"EwsAllowedAppIDs": None}
-            ids = (answer or [{}])[0].get("EwsAllowedAppIDs")
+            if not answer or "EwsAllowedAppIDs" not in answer[0]:  # not said, which isn't the same as no apps
+                return out | {"EwsAllowedAppIDs": None}
+            ids = answer[0]["EwsAllowedAppIDs"]
             parts = ids if isinstance(ids, list) else str(ids or "").split(",")
             out["EwsAllowedAppIDs"] = sorted({str(i).strip().lower() for i in parts if str(i).strip()})
         return out

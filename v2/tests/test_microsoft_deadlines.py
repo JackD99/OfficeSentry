@@ -198,6 +198,13 @@ def test_ews_off_default_or_unread(db, two_tenants, org, state):
     assert _check(db, alpha)["ews"].state == state
 
 
+def test_ews_list_left_out_is_unknown(db, two_tenants):
+    alpha, _ = two_tenants
+    answer = [{"AuditDisabled": False, "EwsEnabled": True}]  # asked for the list, and it isn't in the answer
+    seed_tenant(db, alpha, exchange=_exchange(org=lambda params: answer))
+    assert _check(db, alpha)["ews"].state == deadlines.UNKNOWN
+
+
 def test_ews_list_refused_is_unknown(db, two_tenants):
     alpha, _ = two_tenants
 

@@ -222,7 +222,9 @@ def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | No
         APPLE,
         ["What", "Name", "Apple account", "Runs out", "Days left", "What stops", "How to renew"],
         intro="Intune manages iPhones, iPads and Macs through these. Each lasts a year and has to be renewed by hand.",
-        empty="Intune isn't linked to Apple, so it manages no iPhones, iPads or Macs.",
+        empty="None in what could be read."
+        if failed
+        else "Intune isn't linked to Apple, so it manages no iPhones, iPads or Macs.",
     )
     for link in enrolment.apple_links(snap):
         end = devices.parse_ts(link.get("expires"))

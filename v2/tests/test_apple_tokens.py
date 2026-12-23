@@ -97,6 +97,16 @@ def test_one_that_fails_keeps_the_others_and_says_so(db, two_tenants):
     assert any("enrolment tokens" in n for n in report.notes) and _section(report).rows
 
 
+def test_a_list_microsoft_wont_answer_is_never_shown_as_none(db, two_tenants):
+    alpha, _ = two_tenants
+    refused = (400, {"error": {"code": "BadRequest", "message": "Request not valid"}})
+    seed_tenant(db, alpha, deadlines_kw={"push": {}, "enrolment": [], "status": {dld.APPS_URL: refused}})
+    assert enrolment.apple_status(_snap(db, alpha))[enrolment.APPS] == "unavailable"
+    report = _report(db, alpha)
+    assert any("app purchase tokens" in n for n in report.notes)
+    assert _section(report).empty == "None in what could be read."
+
+
 def test_waiting_for_the_permission(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha, our_app={"missing": (enrolment.PERMISSION,)})

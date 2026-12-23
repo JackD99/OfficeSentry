@@ -21,7 +21,7 @@ ENROLMENT_PATH = "/deviceManagement/depOnboardingSettings"
 PUSH_FIELDS = "id,appleIdentifier,expirationDateTime"
 APPS_FIELDS = "id,organizationName,appleId,expirationDateTime,state"
 ENROLMENT_FIELDS = "id,tokenName,appleIdentifier,tokenExpirationDateTime"
-GONE = (400, 404)  # Microsoft answers these where Intune, or the certificate, isn't set up
+GONE = (400, 404)  # Microsoft answers these where Intune isn't set up, and 404 where there's no push certificate
 
 
 def _text(value) -> str | None:
@@ -78,9 +78,12 @@ class AppleTokens(Collector):
             ctx.log(f"{what} skipped: {PERMISSION} isn't approved yet ({exc.message})")
             return "waiting"
         except GraphError as exc:
-            if exc.status in GONE:
-                ctx.log(f"{what} isn't set up for this tenant: {exc.message}")
+            if part == PUSH and exc.status == 404:
+                ctx.log("Intune has no Apple push certificate")
                 return "read"
+            if exc.status in GONE:
+                ctx.log(f"{what} isn't available for this tenant: {exc.message}")
+                return "unavailable"
             ctx.warn(f"{what} wasn't readable: {exc.message}")
             return "failed"
         return "read"
