@@ -6,7 +6,7 @@ The project's own Hetzner server runs three things side by side:
 |---|---|---|
 | `reports.yourmsp.example` | the private portal, with real tenants | only the addresses in the `PORTAL_ALLOWED_IPS` secret |
 | `officesentry.co.uk` | the website: the project page and the docs ([`website/`](../../../website/README.md)) | everyone |
-| `demo.officesentry.co.uk` | the public demo: three fictional clients, read-only | everyone |
+| `demo.officesentry.co.uk` | the public demo: a fictional MSP with 32 clients, read-only | everyone |
 
 The Deploy workflow sets all three up (`.github/workflows/deploy.yml`). Nothing here is needed to run
 Office Sentry yourself; it's how the project shows itself.
@@ -18,16 +18,32 @@ Office Sentry yourself; it's how the project shows itself.
   has no volume and never sees the portal's database, `secrets.json` or keys.
 - **No way out.** That network is internal: the demo can't reach the internet at all, so it can't send email,
   call Microsoft or post to a webhook, whatever a visitor tries. It has no worker either, so nothing is ever
-  scheduled, collected or sent, and it has no mail or alert settings.
-- **Fictional data in memory.** At every start, `demo.sh` makes three fictional tenants with
-  `scripts/demo_data.py --public` in a memory-only folder. At 04:00 UTC the container stops, Docker starts it
-  again, and the demo is new: whatever visitors did is gone and the dates are current again.
+  scheduled, collected or sent. Its mail, alert and Autotask settings are made up
+  (`scripts/demo_settings.py`): every address is under `.example`, which nobody can register, and every
+  secret is random and thrown away with the night's data.
+- **Fictional data in memory.** At every start, `demo.sh` makes a fictional MSP's clients with
+  `scripts/demo_data.py --public` (`scripts/demo_msp.py`) in a memory-only folder: 32 clients of different
+  sizes, licences and grades with a year of history, and one still waiting for its approval. That takes a
+  minute or two, so the demo answers a little after a deploy, not at once. From 04:00 UTC it makes a new set
+  beside the old one and then swaps them, which takes a few seconds: whatever visitors did is gone and the
+  dates are current again. If the new set can't be made, the old one stays until the next night.
 - **Read-only, and never an admin.** With `OFFICESENTRY_PUBLIC_DEMO=1` and a database made by
   `--public`, every visitor is the `demo` analyst without signing in, and anything other than reading is
-  refused with a plain message (`officesentry/web/public_demo.py`). Visitors get no server-side session, so the
-  client group a visitor picks is kept in their own browser's cookie. Both
-  switches are needed, so the setting
-  alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
+  refused by the server with a plain message (`officesentry/web/public_demo.py`). Visitors get no
+  server-side session, so the client group and the layout, colour and light or dark a visitor picks (on
+  the My account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
+  so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
+- **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
+  (clients, users and roles, branding, email, alerts, Autotask, the API, AI assistants, backups, system
+  status, Something's wrong, updates and the rest) and a client's own defaults and overrides, filled with
+  the fictional MSP's settings. The `demo` account still holds none of that: the pages
+  are a fixed list (`SETTINGS_PAGES`), each only reads, and the extra access lasts for one request that
+  reads one of them. Saving, sending, testing, connecting and every download on those pages are refused
+  like any other change. A new settings page stays shut until it's added to the list. What the pages say
+  about the server itself (system status, the support page's figures, disk space, the log folder, its
+  backups, who can reach it, who can lock it down) is made up too, never read from the machine. The support
+  package, certificates, consent links, the recovery key and sheet, restoring a backup and the steps for a
+  break-in can't be opened. The activity log shows only what the demo was made with, never what visitors did.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. PDFs, which take it seconds each, go through two at a time (the `@pdf` block in the
   Caddyfile) and the rest wait their turn, so its pages stay quick however many anyone asks for. It can't

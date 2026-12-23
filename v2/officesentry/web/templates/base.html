@@ -108,8 +108,8 @@
   <span class="role">{{ 'Second line · read-only' if public_demo else (current_role.name if current_role else current_user.role) }}</span>
   <div class="links">
     {% set mine_on = menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %}
-    {% if not public_demo %}<a href="{{ url_for('auth.account') }}"{% if mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('person') }}<span>My account</span></a>{% endif %}
-    <a href="{{ url_for('auth.account') }}#appearance"{% if public_demo and mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('half') }}<span>Appearance</span> <span class="about">{{ look_words }}</span></a>
+    <a href="{{ url_for('auth.account') }}"{% if mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('person') }}<span>My account</span></a>
+    <a href="{{ url_for('auth.account') }}#appearance">{{ icon('half') }}<span>Appearance</span> <span class="about">{{ look_words }}</span></a>
     {% if menu_across and not public_demo and can('reports.tenant') %}<a href="{{ url_for('auth.account') }}#home-page">{{ icon('home') }}<span>Home page</span> <span class="about">{{ 'Today' if home_key() == 'today' else 'Renewals and costs' }}</span></a>{% endif %}
     {% if public_demo and public_demo_link %}<a class="apart" href="{{ public_demo_link }}">{{ icon('external') }}<span>Back to the website</span></a>{% endif %}
     {% if not public_demo %}<form method="post" action="{{ url_for('auth.logout') }}" class="apart">{{ csrf() }}<button class="link">{{ icon('sign-out') }}<span>Sign out</span></button></form>{% endif %}

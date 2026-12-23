@@ -8,7 +8,7 @@ from flask import Blueprint, Response, current_app, g, render_template, request,
 
 from .. import __version__, support, system_health
 from ..db import audit, transaction
-from . import access
+from . import access, public_demo
 from .access import current, needs
 
 bp = Blueprint("support", __name__, url_prefix="/admin")
@@ -24,12 +24,13 @@ HELP_URL = "https://officesentry.co.uk/docs/getting-help/"
 def index():
     """Starts with what's wrong, then the package and how to report it."""
     cfg = current_app.extensions["officesentry.config"]
-    health = system_health.assess(g.db, cfg)
+    demo = g.public_demo  # nothing about the server it runs on (public_demo.py)
+    health = public_demo.health() if demo else system_health.assess(g.db, cfg)
     return render_template(
         "support.html",
         version=__version__,
         health=health,
-        figures=support.preview(g.db, cfg),
+        figures=public_demo.figures() if demo else support.preview(g.db, cfg),
         parts=support.PARTS,
         problems=_problems(),
         failure_days=support.FAILURE_DAYS,
@@ -37,8 +38,8 @@ def index():
         security_url=SECURITY_URL,
         troubleshooting_url=TROUBLESHOOTING_URL,
         help_url=HELP_URL,
-        log_dir=cfg.data_dir / "logs",
-        docker=Path("/.dockerenv").exists(),
+        log_dir="/data/logs" if demo else cfg.data_dir / "logs",
+        docker=demo or Path("/.dockerenv").exists(),
         can_identify=current().sees_all,
     )
 

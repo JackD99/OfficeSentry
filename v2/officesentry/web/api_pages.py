@@ -4,6 +4,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..api import assistants, tokens
 from ..store import atomic
+from . import public_demo
 from .access import needs, tenant_or_404
 from .confirm import confirm_first
 
@@ -11,7 +12,7 @@ bp = Blueprint("api_pages", __name__)
 
 
 def _page(admin=False, secret=None):
-    if g.public_demo:
+    if g.public_demo and not public_demo.reading():
         abort(404)
     return render_template(
         "api_tokens.html",

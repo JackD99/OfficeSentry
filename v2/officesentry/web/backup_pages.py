@@ -16,6 +16,7 @@ from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, re
 from .. import backup_copies, backups, cloud_backups, nightly_backup, restoring, schedule, system_health, tasks
 from ..db import audit, transaction
 from ..text import plural
+from . import public_demo
 from .access import needs
 from .confirm import confirm_first, confirmed_lately
 
@@ -68,9 +69,10 @@ def _expression(times: int, first: str) -> str | None:
     return f"{at.minute} {','.join(map(str, hours))} * * *"
 
 
-def _cloud(told: dict) -> dict | None:
-    """What the worker last said about the storage that's connected now, or None when it hasn't said anything."""
-    d, cloud = cloud_backups.destination(g.db), told.get("cloud") or {}
+def _cloud(told: dict, d=None) -> dict | None:
+    """What the worker last said about the storage that's connected now (``d``, when it's been read already), or
+    None when it hasn't said anything."""
+    d, cloud = d or cloud_backups.destination(g.db), told.get("cloud") or {}
     return cloud if d and cloud.get("for") == cloud_backups.fingerprint(d) else None
 
 
@@ -93,23 +95,38 @@ def _copies(told: dict, cloud: dict | None) -> list[dict]:
     return sorted(found.values(), key=lambda c: c.get("made_at") or "", reverse=True)
 
 
+def _found(cfg, now: datetime) -> dict:
+    """Everything the page says about this server and its worker. The public demo makes its own up."""
+    return {
+        "told": backup_copies.published(g.db) or {"copies": [], "others": [], "last": {}, "signed": False},
+        "storage": cloud_backups.destination(g.db),
+        "jobs": {k: j for k, j in backups.read_status(cfg.data_dir).items() if not j.get("off")},
+        "check": system_health.check_backup(g.db, cfg, now),
+        "worker": system_health.check_worker(g.db, cfg, now),
+        "expr": backup_copies.cron(g.db, cfg),
+        "keep": backup_copies.keep(g.db, cfg),
+        "timezone": cfg.timezone,
+        "failed": _failed_lately(cfg, now),
+        "waiting": _waiting(),
+        "cloud_busy": tasks.pending(g.db, nightly_backup.CLOUD),
+    }
+
+
 @bp.get("/backups")
 @needs("system.manage")
 def index():
-    cfg, now = _cfg(), datetime.now(UTC)
-    told = backup_copies.published(g.db) or {"copies": [], "others": [], "last": {}, "signed": False}
-    expr, keep = backup_copies.cron(g.db, cfg), backup_copies.keep(g.db, cfg)
+    now = datetime.now(UTC)
+    found = public_demo.backups(now) if g.public_demo else _found(_cfg(), now)
+    told, jobs, storage, expr, keep = (found[k] for k in ("told", "jobs", "storage", "expr", "keep"))
     times, first = _chosen(expr)
-    jobs = {k: j for k, j in backups.read_status(cfg.data_dir).items() if not j.get("off")}
-    alive = system_health.check_worker(g.db, cfg, now)
-    storage, cloud = cloud_backups.destination(g.db), _cloud(told)
+    cloud = _cloud(told, storage)
     return render_template(
         "backups.html",
-        check=system_health.check_backup(g.db, cfg, now),
-        worker=alive,
+        check=found["check"],
+        worker=found["worker"],
         copies=_copies(told, cloud),
         cloud=cloud,
-        cloud_busy=tasks.pending(g.db, nightly_backup.CLOUD),
+        cloud_busy=found["cloud_busy"],
         storage=storage,
         provider=cloud_backups.provider_name(storage) if storage else None,
         note=_sheet(storage, key=False) if storage else None,
@@ -117,12 +134,12 @@ def index():
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
         others=told.get("others") or [],
         safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
-        restore_failed=_failed_lately(cfg, now),
+        restore_failed=found["failed"],
         signed=told.get("signed"),
         newest=next(iter(backup_copies.good(told)), None),
         offsite=jobs.get("offsite"),
         tested=jobs.get("restore_check"),
-        next_at=schedule.iso(schedule.next_fire(expr, cfg.timezone, now)) if expr else None,
+        next_at=schedule.iso(schedule.next_fire(expr, found["timezone"], now)) if expr else None,
         expr=expr,
         when=backup_copies.when(expr) if expr else None,
         times=times,
@@ -133,9 +150,9 @@ def index():
         every=EVERY,
         states=STATES,
         why=WHY,
-        waiting=_waiting(),
+        waiting=found["waiting"],
         size=system_health.size_text,
-        timezone=cfg.timezone,
+        timezone=found["timezone"],
     )
 
 

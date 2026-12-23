@@ -62,7 +62,7 @@
 }
 .compare-table tbody tr.is-selected:hover td.tenant-col, .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
+  .btn, .layout-options .choice, .compare-table td { transition: background-color .12s, border-color .12s, box-shadow .12s; }
   .menu[open] > .menu-panel { animation: reveal-panel .16s ease-out; }
   [data-panel]:not([hidden]) { animation: reveal-panel .12s ease-out; }
   .compare-table .pick .icon { transition: transform .12s ease; }

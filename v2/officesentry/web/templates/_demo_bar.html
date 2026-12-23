@@ -1,26 +1,12 @@
 <div class="demo-bar" role="region" aria-label="Public demo">
-  <div class="demo-info"><strong>{{ icon('eye') }} Read-only demo</strong><span>Fictional data · Resets nightly</span></div>
-  {% macro layouts_form() -%}
-  <div class="demo-design" role="group" aria-label="Demo layout">
-    {% for key, (label, about) in layouts.items() %}
-    <form method="post" action="{{ url_for('auth.choose_design') }}" class="inline">{{ csrf() }}
-      <input type="hidden" name="to" value="{{ key }}">
-      <input type="hidden" name="next" value="{{ request.full_path }}">
-      <button class="link" type="submit" aria-label="{{ label }}"
-              aria-description="{{ about }}" title="{{ about }}"{% if look.design == key %} aria-current="true"{% endif %}>
-        <span class="layout-symbol" aria-hidden="true"></span>
-        <span><strong>{{ label }}</strong><span class="layout-note">{{ about }}</span></span>
-      </button>
-    </form>
-    {% endfor %}
-  </div>
-  {%- endmacro %}
-  {{ layouts_form() }}
+  {% set looking = looks_at(request.endpoint) and request.path.startswith('/admin') %}
+  <div class="demo-info"><strong>{{ icon('eye') }} Read-only demo</strong><span>
+    {%- if looking %}Look round the settings: nothing you press here is saved{% else %}Fictional data · Resets nightly{% endif %}</span></div>
   {#- On a phone the notice is one line, so the page starts near the top; the rest opens from it. -#}
   <details class="demo-brief">
-    <summary>Read-only demo, made-up clients {{ icon('chevron', 'chev') }}</summary>
-    <p>Every client here is fictional and nothing can be changed. The demo resets every night.</p>
-    {{ layouts_form() }}
+    <summary>Read-only demo {{ icon('chevron', 'chev') }}</summary>
+    <p>{% if looking %}Look round the settings: nothing you press here is saved.{% else %}Every client here is fictional and nothing can be changed. The demo resets every night.{% endif %}</p>
   </details>
-  {% if public_demo_link %}<a class="demo-return" href="{{ public_demo_link }}"><span class="long">Back to website</span><span class="short">Website</span> {{ icon('external') }}</a>{% endif %}
+  {% if request.endpoint != 'auth.account' %}<a class="demo-link" href="{{ url_for('auth.account') }}#appearance">{{ icon('columns') }} <span class="long">Change layout</span><span class="short">Layout</span></a>{% endif %}
+  {% if public_demo_link %}<a class="demo-link" href="{{ public_demo_link }}"><span class="long">Back to website</span><span class="short">Website</span> {{ icon('external') }}</a>{% endif %}
 </div>

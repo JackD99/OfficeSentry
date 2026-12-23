@@ -10,7 +10,7 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 from .. import account_review, gate, portal_alerts, recovery, reset_access, sso, worker
 from ..db import audit
 from ..text import plural
-from . import sessions
+from . import public_demo, sessions
 from .access import needs, tenant_or_404, visible_tenants
 from .auth import start_again
 from .confirm import confirm_first
@@ -26,14 +26,10 @@ def _cfg():
 @bp.get("")
 @needs("settings.manage", kind="admin")
 def index():
-    state, saved = recovery.state(g.db, _cfg())
     return render_template(
         "trouble.html",
         has_password=sso.has_password(g.user),
-        lock=gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
-        administrators=[u["username"] for u in portal_alerts.administrators(g.db)],
-        told=portal_alerts.email_ready(g.db),
-        worker_running=worker.is_alive(g.db),
+        **(public_demo.break_in(datetime.now(UTC)) if g.public_demo else _standing()),
         people=[
             u
             for u in g.db.execute("SELECT id, username FROM users ORDER BY username COLLATE NOCASE")
@@ -41,9 +37,20 @@ def index():
         ],
         tenants=visible_tenants(g.db, g.user),
         apps=recovery.apps(g.db),
-        sheet=state,
-        saved=saved,
     )
+
+
+def _standing() -> dict:
+    """What the page says about this server and who runs it. The public demo makes its own up."""
+    state, saved = recovery.state(g.db, _cfg())
+    return {
+        "lock": gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
+        "administrators": [u["username"] for u in portal_alerts.administrators(g.db)],
+        "told": portal_alerts.email_ready(g.db),
+        "worker_running": worker.is_alive(g.db),
+        "sheet": state,
+        "saved": saved,
+    }
 
 
 @bp.post("/lock")

@@ -52,7 +52,7 @@
   <h2>{{ icon('download') }} Someone may be taking data out</h2>
   <ol class="steps">
     <li><strong>Stop downloads now</strong> with the lockdown above, or for one person take <em>Download files</em> away on their page under <a href="{{ url_for('admin.users') }}">Users</a>.</li>
-    <li><strong>Turn the API off</strong> if a token may be used: <a href="{{ url_for('api_pages.settings') }}">API</a>. AI assistants use the same tokens. Links for auditors have their own switch: <a href="{{ url_for('share.settings') }}">Auditor links</a>.</li>
+    <li><strong>Turn the API off</strong> if a token may be used: <a href="{{ url_for('api_pages.settings') }}">API</a>. AI assistants use the same tokens. Links for auditors have their own switch: {% if can_open('share.settings') %}<a href="{{ url_for('share.settings') }}">Auditor links</a>{% else %}Auditor links{% endif %}.</li>
     <li><strong>See what left.</strong> The <a href="{{ url_for('activity.index', action='report_downloaded') }}">activity log</a> has every download, by whom, about which client and from where. It doesn't record pages someone only read.</li>
   </ol>
 </section>

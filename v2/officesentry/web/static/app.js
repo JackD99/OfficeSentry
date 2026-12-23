@@ -238,15 +238,6 @@
   else start();
 })();
 
-/* Report views swap only main. The menu and demo banner must return to the current view,
-   even after sorting, filtering or going back. Account's own switch keeps its #appearance link. */
-document.addEventListener('submit', function (e) {
-  var form = e.target;
-  if (form.matches('.account .demo-design form, .demo-bar .demo-design form')) {
-    form.elements.namedItem('next').value = location.pathname + location.search + location.hash;
-  }
-});
-
 /* Copy buttons: data-copy="#id" copies that element's text (a textarea's value) to the clipboard and says so;
  * data-copy-text="..." copies the attribute's own text (a link); data-copy-rows="table-id" copies the rows shown
  * in that table, as a table and as tab-separated text (window.officeSentryRows, tables.js). */

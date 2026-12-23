@@ -1,4 +1,4 @@
-"""Your place on a page (static/place.js): kept on the way back from a client, and across a switch of layout."""
+"""Your place on a page (static/place.js): kept on the way back from a client."""
 
 from __future__ import annotations
 
@@ -28,49 +28,20 @@ def demo(browser, cfg, db, two_tenants, connection_id):
         yield server.url
 
 
-def _switch(page, layout: str) -> None:
-    brief = page.locator(".demo-brief:not([open]) > summary")
-    if brief.is_visible():  # on a phone the notice is one line, and the choice opens from it
-        brief.click()
+def _choose(page, url: str, layout: str) -> None:
+    """Pick a layout where the demo's visitor does: on My account, for this browser alone."""
+    page.goto(url + "/account")
+    page.locator("#appearance").get_by_text(layout, exact=True).click()
     with page.expect_navigation():
-        page.locator(".demo-bar").get_by_role("button", name=layout).press("Enter")
-
-
-@pytest.mark.parametrize("width", [390, 1366])
-def test_a_switch_of_layout_keeps_the_client_the_sort_and_the_focus(browser, demo, width):
-    with browser.new_context(viewport={"width": width, "height": 844}) as context:
-        page = context.new_page()
-        page.goto(demo + "/across/mfa?group=all")
-        address = page.url
-        _switch(page, "Modern")
-        names = page.locator("#compare-table tr[data-inspect]")
-        if width > 640:  # a phone's cards have no headings to sort by
-            page.locator("#compare-table button.sort", has_text="Client").click()
-            page.locator("#compare-table button.sort", has_text="Client").click()
-            expect(page.locator("#compare-table th[aria-sort=descending]")).to_have_count(1)
-        order = names.evaluate_all("rows => rows.map(r => r.dataset.nameLabel)")
-        chosen = names.nth(2).get_attribute("data-name-label")
-        names.nth(2).locator("[data-pick]").click()
-        expect(page.locator("#compare-table tr.is-selected")).to_have_attribute("data-name-label", chosen)
-        for layout in ("Compact", "Modern"):
-            _switch(page, layout)
-            expect(page).to_have_url(address)
-            expect(page.locator(".demo-bar [aria-current]:visible")).to_have_accessible_name(layout)
-            expect(page.locator(".demo-bar [aria-current]:visible")).to_be_focused()
-        assert names.evaluate_all("rows => rows.map(r => r.dataset.nameLabel)") == order
-        expect(page.locator("#compare-table tr.is-selected")).to_have_attribute("data-name-label", chosen)
-        # A fresh visit starts afresh.
-        page.goto(demo + "/")
-        page.goto(address)
-        expect(page.locator(f"#compare-table tr.is-selected[data-name-label='{chosen}']")).to_have_count(0)
+        page.locator("#appearance").get_by_role("button", name="Save").click()
 
 
 @pytest.mark.parametrize("width", [390, 1366])
 def test_back_from_a_client_finds_the_same_client_sort_search_and_place(browser, demo, width):
     with browser.new_context(viewport={"width": width, "height": 700}) as context:
         page = context.new_page()
+        _choose(page, demo, "Modern")
         page.goto(demo + "/")
-        _switch(page, "Modern")
         rows = page.locator("#compare-table tr[data-inspect]:visible")
         page.get_by_role("searchbox", name="Filter clients").fill("north")
         expect(rows).to_have_count(8)

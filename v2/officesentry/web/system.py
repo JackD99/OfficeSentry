@@ -8,6 +8,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, u
 
 from .. import alerts, delivery, mailer, system_alerts, system_health
 from ..db import audit, transaction
+from . import public_demo
 from .access import needs
 
 bp = Blueprint("system", __name__, url_prefix="/admin")
@@ -22,7 +23,7 @@ FIX_LINKS = {
 
 def _page(new_token: str | None = None, status: int = 200):
     cfg = current_app.extensions["officesentry.config"]
-    health = system_health.assess(g.db, cfg)
+    health = public_demo.health() if g.public_demo else system_health.assess(g.db, cfg)
     s = alerts.settings(g.db)
     recent = g.db.execute("SELECT * FROM audit_log WHERE action = 'system_alert' ORDER BY id DESC LIMIT 8").fetchall()
     channels = {

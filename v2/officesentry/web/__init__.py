@@ -295,10 +295,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
 
     @app.before_request
     def _open_db():
-        # The worker can't report that it has stopped, so the portal watches it (system_alerts.py).
-        system_alerts.start_watchdog(app, cfg)
         g.db = connect(cfg.db_path, busy_timeout_ms=WEB_BUSY_TIMEOUT_MS)
         access.load_user()
+        # The worker can't report that it has stopped, so the portal watches it (system_alerts.py). The public
+        # demo has no worker, and never sends anything.
+        if not g.public_demo:
+            system_alerts.start_watchdog(app, cfg)
         # Every line logged while handling this request names it (logs.py); the id goes back in the
         # X-Request-ID header and on the error page, so a report can quote it.
         g.request_id = logs.new_request_id()
@@ -400,6 +402,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         can=access.can,
         # Whether a link opens for the signed-in person: templates draw it only then (access.can_open).
         can_open=access.can_open,
+        # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
+        looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
         # The client switcher beside a client's name (_macros.tenant_header): this page for the other clients.
         client_switch=switcher.choices,
@@ -442,7 +446,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Admins are told when the background worker isn't running: without it
         # nothing is collected and no scheduled email goes out.
         admin = bool(user and "db" in g and access.can("settings.manage"))
-        worker_down = admin and not worker.is_alive(g.db)
+        worker_down = admin and not g.get("public_demo") and not worker.is_alive(g.db)  # the demo has none
         if worker_down and time.monotonic() - started < WORKER_STARTS and worker.last_seen(g.db) is None:
             worker_down = False  # it starts after the portal, so for the first minutes this says nothing
         # ...and when a certificate Office Sentry signs in with is within 60 days of expiring.

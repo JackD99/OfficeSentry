@@ -313,7 +313,7 @@ SETTINGS: tuple[Setting, ...] = (
 
 
 def _picks_home() -> bool:
-    return len(open_to(g.user)) > 1
+    return len(open_to(g.user)) > 1 and not g.get("public_demo")  # the demo's My account has only Appearance
 
 
 # A person's own choices are on My account. The directory names them too, because people look here first.

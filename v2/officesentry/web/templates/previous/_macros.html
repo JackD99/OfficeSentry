@@ -216,9 +216,9 @@
 {% elif tab == 'settings' and staff %}
   {% if can('collect', tid) %}{% set _ = pages.append(('collection', 'Data collection', url_for('tenants.collection', tenant_id=tenant.id))) %}{% endif %}
   {% set _ = pages.append(('manage', 'Manage', url_for('tenant_admin.manage', tenant_id=tenant.id))) %}
-  {% if can('users.manage') %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('users.manage') and can_open('client_access.page', tenant_id=tenant.id) %}{% set _ = pages.append(('client_sign_in', 'Client sign-in', url_for('client_access.page', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.security', tid) %}{% set _ = pages.append(('client_portal', 'Client portal', url_for('client_portal.client', tenant_id=tenant.id))) %}{% endif %}
-  {% if can('clients.manage', tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
+  {% if can_open('client_overrides.page', tenant_id=tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
   {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it: nothing
       is read while the client is archived or cut off, so then it says nothing. -#}
   {% if audit_addon_on() and can('clients.manage', tid) %}{% set addon_page = ('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id)) %}{% set _ = pages.append(addon_page if tenant.archived_at else addon_page + (audit_addon_state(tenant.id),)) %}{% endif %}

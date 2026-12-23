@@ -46,7 +46,7 @@
   <div class="actions">
   {% if admin_page %}
     {% if on %}<a class="btn primary" href="{{ url_for('assistant_pages.new_team') }}">{{ icon('plus') }} Team connection</a>{% endif %}
-    {% if can('api.tokens') %}<a class="btn" href="{{ url_for('assistant_pages.mine') }}">My connections</a>{% endif %}
+    {% if can('api.tokens') and not public_demo %}<a class="btn" href="{{ url_for('assistant_pages.mine') }}">My connections</a>{% endif %}
   {% else %}
     {% if can_open('assistant_pages.settings') %}<a class="btn" href="{{ url_for('assistant_pages.settings') }}">Settings for everyone</a>{% endif %}
     <a class="btn" href="{{ url_for('auth.account') }}">My account</a>
