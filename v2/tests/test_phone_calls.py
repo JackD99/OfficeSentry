@@ -111,7 +111,7 @@ def test_report(db, alpha):
         ("£0.00", 0, 0),  # read, and nobody rang: not the same as not read
     ]
     people = {r["Name"]: r for r in _table(report, PEOPLE)}
-    assert list(people) == ["Ann", "Auto attendants, call queues and others", "Bob"]  # the most expensive first
+    assert list(people) == ["Ann", "Bob", "Auto attendants, call queues and others"]  # people first
     ann = people["Ann"]
     assert (ann["Person"], ann["Calls made"], ann["Minutes"], ann["Calls abroad"]) == ("ann@x.com", 5, 63, 2)
     assert [str(ann[c]) for c in ("Cost last month", "Cost this month", "Cost in all")] == ["£9.50", "£3.25", "£12.75"]
