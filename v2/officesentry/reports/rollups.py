@@ -22,8 +22,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import finding_key, lifecycle_map
+from ..checks import RULES, SEVERITY_RANK
+from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import data_reports, evidence, views
@@ -59,6 +59,8 @@ class RollupRow:
     # "findings" or "changes"; suffix is the view query and anchor that pick out the rows.
     links: dict = field(default_factory=dict)
     attention: int = 0  # what the default sort uses: higher first
+    # a detail report's worst rows, for the panel beside the comparison (``worst_rows``)
+    first: list = field(default_factory=list)
 
     def sort_value(self, column: Column):
         value = self.values.get(column.key)
@@ -85,6 +87,7 @@ class Rollup:
     # Why the table scrolls sideways on a laptop, when it's a matrix too wide to fit (data-scrolls on the page)
     scrolls: str = ""
     uncut: Rollup | None = None  # every client, when a PDF keeps only the first rows (printing.cap_rollup)
+    cut: str = ""  # and what the PDF says about it
 
     @property
     def with_attention(self) -> int:
@@ -180,8 +183,16 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
             logging.getLogger(__name__).exception("Review rollup failed for tenant %s", t["id"])
             rows.append(RollupRow(dict(t), note=f"Couldn't be built: {type(exc).__name__}"))
             continue
+        # With no check able to run, zero findings would read as a clean client: the cells stay empty. What was
+        # fixed earlier is still true, so it shows when there is any. (Rows stored before 2.8.0 don't say.)
+        checked = data.get("checked", 1)
         row = RollupRow(
-            data["tenant"], values={"open": data["counts"], "new": data["new"], "resolved": data["resolved"]}
+            data["tenant"],
+            values={
+                "open": data["counts"] if checked else None,
+                "new": data["new"] if checked else None,
+                "resolved": data["resolved"] if checked or data["resolved"] else None,
+            },
         )
         for key, kpi in data["kpis"].items():
             row.values[key] = kpi.value
@@ -214,9 +225,9 @@ REVIEW_LINKS = {
     "resolved": ("changes", ""),
     "secure_score.pct": ("secure-score", ""),
     "mfa.registered_pct": ("mfa", ""),
-    "admins.privileged_principals": ("admins", "#t-privileged-role-holders"),
+    "admins.privileged_principals": ("admins", ""),
     "users.licensed": ("licences", ""),
-    "stale": ("inactive", "#t-inactive-members"),
+    "stale": ("inactive", ""),
     "waste": ("licences", "#t-waste-by-subscription"),
 }
 
@@ -353,11 +364,39 @@ def to_review(report: DataReport) -> set[str]:
     return {str(s.rows[i][0]) for s in report.sections for i, f in enumerate(s.flags) if f in views.REVIEW}
 
 
+FIRST_ROWS = 3  # what the panel beside the comparison names before linking to the rest
+
+
+def worst_rows(report: DataReport, most: int = FIRST_ROWS) -> list[dict]:
+    """The first rows to look at, worst first: {name, href, flag, why}. The rows ``to_review`` counts, each
+    first-column value once, at its worst flag. A setting is named with its value. ``why`` is the row's own
+    explanation when its table has one (``views.NOTE_COLUMNS``), else the table's title."""
+    rows = [(s, i, f) for s in report.sections for i, f in enumerate(s.flags) if f in views.REVIEW]
+    out: dict[str, dict] = {}
+    for section, i, flag in sorted(rows, key=lambda r: SEVERITY_RANK[r[2]]):
+        row = section.rows[i]
+        name = str(row[0])
+        if name in out:
+            continue
+        note = next((str(v) for c, v in zip(section.columns, row, strict=False) if c in views.NOTE_COLUMNS and v), "")
+        shown = f"{name}: {row[1]}" if is_settings(section) else name
+        out[name] = {
+            "name": shown,
+            "href": getattr(row[0], "page_href", "") or "",
+            "flag": flag,
+            "why": note or section.title,
+        }
+        if len(out) == most:
+            break
+    return list(out.values())
+
+
 def _data_row(
     conn, tenant, key: str, now: datetime, stored: Rows | None, snap: TenantSnapshot | None = None, built=None
 ) -> dict:
     """One tenant's line on a detail report's rollup, from the store or built (and stored):
-    {note, flagged, flag_link, headlines: [[label, value, tone, href]], tables: [[title, rows, anchor]]}.
+    {note, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
+    tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
     reports already built from ``snap`` by key (``month_changes.Current``)."""
     fingerprint = stored.fingerprint(tenant) if stored else ""
@@ -366,10 +405,11 @@ def _data_row(
     report = built.get(key) if built is not None else None
     if report is None:
         report = data_reports.build(conn, tenant, key, now, snap=snap)
-    data = {"note": report.unavailable or "", "flagged": 0, "flag_link": "", "headlines": [], "tables": []}
+    data = {"note": report.unavailable or "", "flagged": 0, "flag_link": "", "first": [], "headlines": [], "tables": []}
     if not report.unavailable:
         data["flagged"] = len(to_review(report))
         data["flag_link"] = views.flagged_link(report) if data["flagged"] else ""
+        data["first"] = worst_rows(report)
         targets = views.headline_links(report)
         for h, href in zip(
             _headlines(report), targets["tiles"] if report.tiles else targets["highlights"], strict=True
@@ -424,6 +464,7 @@ def data_rollup(
             continue
         row.values["_flagged"] = data["flagged"]
         row.attention = data["flagged"]
+        row.first = data["first"]
         if data["flag_link"]:
             row.links["_flagged"] = (key, data["flag_link"])
         if use_headlines:
@@ -548,6 +589,7 @@ def cap_section(section: Section) -> int:
     """Keep the first ``MAX_ROWS`` rows after filter and sort. Returns how many matched before the cap."""
     matched = len(section.rows)
     if matched > MAX_ROWS:
+        section.matched = matched
         section.rows = section.rows[:MAX_ROWS]
         section.flags = (section.flags or [])[:MAX_ROWS]
         if section.keys:
@@ -708,7 +750,7 @@ def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:
         if not snap.runs:
             row.note = "No data collected yet."
         else:
-            results = evaluate(snap, now)
+            results = standing(snap, now)
             life = lifecycle_map(conn, tenant["id"], now)
     except Exception as exc:  # one broken tenant mustn't blank the page
         logging.getLogger(__name__).exception("Check matrix failed for tenant %s", tenant["id"])

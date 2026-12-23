@@ -7,11 +7,13 @@
 {%- set _ = q.update(extra) -%}
 {{ url_for('reports.overview', **q) }}
 {%- endmacro %}
+{#- The clients a report compares: the group chosen on the Clients page, or all of them. -#}
+{% set group = group_scope.group if compares and group_scope else none %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Reports</h1>
-    <div class="sub">{{ total }} reports{% if staff and tenants %}, for one client or across all {{ tenants|length }}{% endif %}.</div>
+    <div class="sub">{{ total }} reports{% if compares %}, for one client or across {% if group %}the {{ group.tenants|plural('client') }} in {{ group.name }}{% else %}all {{ tenants|length }}{% endif %}{% elif tenant %} for {{ tenant.name }}{% endif %}.</div>
   </div>
 </div>
 
@@ -24,12 +26,12 @@
 <div class="library-bar">
   <label class="library-search">{{ icon('search') }}<span class="sr-only">Find a report</span>
     <input type="search" data-report-search="library" placeholder="Find a report, client or setting…" autofocus autocomplete="off"></label>
-  {% if staff or tenants|length > 1 %}
+  {% if tenants|length > 1 %}
   <form method="get" action="{{ url_for('reports.overview') }}" class="picker-form" data-autosubmit>
     {% if use %}<input type="hidden" name="use" value="{{ use.key }}">{% endif %}
     <label for="library-tenant" class="inline-label">Show for</label>
     <select id="library-tenant" name="tenant">
-      {% if staff %}<option value=""{% if not tenant %} selected{% endif %}>All clients</option>{% endif %}
+      {% if compares %}<option value=""{% if not tenant %} selected{% endif %}>{{ group.name ~ ' (' ~ group.tenants|plural('client') ~ ')' if group else 'All clients' }}</option>{% endif %}
       {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
     </select>
     <noscript><button class="btn sm">Show</button></noscript>
@@ -37,9 +39,12 @@
   {% endif %}
 </div>
 
-<nav class="uses" aria-label="Reports for a job">
-  <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports</a>
+{#- Jobs, always in the same order. static/library.js keeps this to two lines on a laptop and the open one on a
+    phone, with a button for the rest. -#}
+<nav class="uses" id="uses" aria-label="Reports for a job">
+  <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports<span class="n">{{ total }}</span></a>
   {% for u, n in uses if n %}<a href="{{ tenant_query({'use': u.key}) }}"{% if use and use.key == u.key %} class="active" aria-current="true"{% endif %} title="{{ u.description }}">{{ u.title }}<span class="n">{{ n }}</span></a>{% endfor %}
+  <button type="button" class="uses-more" aria-expanded="false" aria-controls="uses" hidden><span>All tasks</span>{{ icon('chevron') }}</button>
 </nav>
 {% if use %}<p class="use-intro">{{ use.description }}</p>{% endif %}
 
@@ -49,18 +54,19 @@
   {% if not use and (custom or makes) %}
   {#- The MSP's own reports, built from blocks (web/designs.py); each opens on the chosen client. -#}
   <section class="report-group lib-area lib-custom">
-    <h2>Custom reports{% if custom %}<span class="n">{{ custom|length }}</span>{% endif %}
+    <h2>Custom reports{% if custom|length > 1 %}<span class="n">{{ custom|length }}</span>{% endif %}
       {% if makes %}<a class="btn sm lib-new" href="{{ url_for('designs.index') }}">{{ icon('plus') }} New custom report</a>{% endif %}</h2>
     {% if custom %}
-    <div class="lib-grid">
+    {#- One is a row the width of the page; several are cards to choose between. -#}
+    <div class="{{ 'lib-grid' if custom|length > 1 else 'lib-one' }}">
       {% for c in custom %}
       <article class="lib-card" data-name="{{ c.search }}">
-        <a class="lib-main" href="{{ c.href }}">
-          <span class="title">{{ c.name }}{{ icon('arrow', 'go') }}</span>
-          <span class="desc">{{ c.description or 'Your own client report, built from blocks.' }}</span>
-        </a>
-        <span class="lib-foot"><span class="muted">{% if c.sent_by %}Sent by {{ c.sent_by|plural('plan or schedule', 'plans and schedules') }}{% else %}Not sent yet{% endif %}</span>
-          {% if c.edit %}<a href="{{ c.edit }}">{{ icon('edit') }} Edit</a>{% endif %}</span>
+        <div class="lib-main">
+          <span class="title">{{ c.name }}</span>
+          <span class="desc">{% if c.sent_by %}Sent by {{ c.sent_by|plural('plan or schedule', 'plans and schedules') }}{% else %}Not sent yet{% endif %}{% if c.description %} &middot; {{ c.description }}{% endif %}</span>
+        </div>
+        <span class="lib-foot"><a class="btn sm" href="{{ c.href }}" aria-label="Open {{ c.name }}">Open</a>
+          {% if c.edit %}<a class="btn sm ghost" href="{{ c.edit }}" aria-label="Edit {{ c.name }}">{{ icon('edit') }} Edit</a>{% endif %}</span>
       </article>
       {% endfor %}
     </div>
@@ -88,7 +94,7 @@
           <span class="title">{{ e.title }}{{ icon('arrow', 'go') }}</span>
           <span class="desc">{{ e.description }}</span>
         </a>
-        {% if e.across %}<a class="lib-across" href="{{ e.across }}" title="Compare {{ e.title }} across every client">{{ icon('grid') }} All clients</a>{% endif %}
+        {% if e.across %}<a class="lib-across" href="{{ e.across }}" title="Compare {{ e.title }} across {{ 'the clients in ' ~ group.name if group else 'every client' }}">{{ icon('grid') }} {{ group.name if group else 'All clients' }}</a>{% endif %}
       </article>
       {% endfor %}
     </div>
@@ -99,7 +105,7 @@
     <h2>Clients</h2>
     <div class="lib-grid">
       {% for t in tenants %}
-      <article class="lib-card" data-name="{{ (t.name ~ ' ' ~ t.tenant_ref ~ ' tenant client')|lower }}"><a class="lib-main" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">
+      <article class="lib-card" data-name="{{ (t.name ~ ' ' ~ t.tenant_ref ~ ' | tenant client')|lower }}"><a class="lib-main" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">
         <span class="title">{{ t.name }}{{ icon('arrow', 'go') }}</span><span class="desc">{{ t.tenant_ref }}</span></a></article>
       {% endfor %}
     </div>
@@ -110,16 +116,17 @@
     <h2>Settings</h2>
     <div class="lib-grid">
       {% for href, title, words in settings %}
-      <article class="lib-card" data-name="{{ (title ~ ' settings ' ~ words)|lower }}"><a class="lib-main" href="{{ href }}">
+      <article class="lib-card" data-name="{{ (title ~ ' | ' ~ words ~ ' settings')|lower }}"><a class="lib-main" href="{{ href }}">
         <span class="title">{{ title }}{{ icon('arrow', 'go') }}</span><span class="desc">Settings</span></a></article>
       {% endfor %}
     </div>
   </section>
   {% endif %}
 </div>
-<p class="footnote">{% if tenant %}Reports open for <strong>{{ tenant.name }}</strong>.{% else %}Reports open across all your clients, one row per client{% if custom %}; a custom report opens on your first client{% endif %}.{% endif %}</p>
+<p class="footnote">{% if tenant %}Reports open for <strong>{{ tenant.name }}</strong>.{% else %}Reports open across {{ 'the clients in ' ~ group.name if group else 'all your clients' }}, one row per client{% if custom %}; a custom report opens on your first client{% endif %}.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='library.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

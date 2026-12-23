@@ -41,11 +41,20 @@
 {% block toolbar %}
   <a class="back" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}">&larr; {{ report.tenant.name }}</a>
   <span class="spacer"></span>
-  {% if review_href is defined and review_href %}<a class="button" href="{{ review_href }}" title="Commentary, recommendations and notes for this month">Review and annotate</a>{% endif %}
-  <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}"><span class="wide">Download </span>PDF</a>
-  <a class="button" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id, appendix=0) }}" title="The two summary pages without the appendix">Summary<span class="wide"> PDF</span></a>
-  <a class="button" href="{{ url_for('reports.tenant_report_xlsx', tenant_id=report.tenant.id) }}"><span class="wide">Download </span>XLSX</a>
-  <a class="button" href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}" title="Every finding, one row per affected account"><span class="wide">Findings </span>CSV</a>
+  <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}">Download PDF</a>
+  <details class="more-formats">
+    <summary class="button">More formats</summary>
+    <div class="formats">
+      <a href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id, appendix=0) }}"><strong>Summary PDF</strong> The two summary pages, without the detail</a>
+      <a href="{{ url_for('reports.tenant_report_xlsx', tenant_id=report.tenant.id) }}"><strong>XLSX</strong> The whole review as a workbook</a>
+      <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>Findings CSV</strong> Every finding, one row per affected account</a>
+    </div>
+  </details>
+{% endblock %}
+{#- For whoever writes this month's commentary (reporting.py gives the address to them alone), apart from what the
+    client gets too. -#}
+{% block staff_bar %}
+{% if review_href is defined and review_href %}<div class="staff-bar"><span class="who">Staff only</span><a href="{{ review_href }}">Review and annotate</a><span class="what">Commentary, recommendations and notes for this month</span></div>{% endif %}
 {% endblock %}
 {% block cover_meta %}
   {{ ui.meta('Prepared by', brand.display_name) }}
@@ -62,7 +71,7 @@
     page has a fixed height and the contents list to fit, they open the page after it. -#}
 {%- macro commentary() -%}
 {%- if me and me.commentary %}
-<div class="tl-commentary"><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
+<div class="tl-commentary" data-verbatim><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
 {%- endif %}
 {%- endmacro -%}
 {% block cover_status %}{{ ui.verdict(es.verdict) }}{% if compact_cover %}{{ commentary() }}{% endif %}{% endblock %}
@@ -282,15 +291,15 @@
     <tbody>
     {% for ln in paid %}
     <tr><td>{{ ln.name }}</td><td class="num">{{ ln.purchased }}</td><td class="num">{{ ln.assigned }}</td>
-      <td class="num">{{ ln.unassigned }}</td><td class="num">{{ ln.on_disabled_users }}</td>
-      <td class="num">{{ ln.on_stale_users if report.licences.stale_available else 'n/a' }}</td>
+      <td class="num">{{ ln.unassigned }}</td><td class="num">{{ ln.on_disabled_users if report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{{ ln.on_stale_users if report.licences.stale_available and report.licences.users_known else 'n/a' }}</td>
       <td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% elif ln.wasted_units %}{{ ln.wasted_units }} unpriced{% else %}–{% endif %}</td></tr>
     {% endfor %}
     </tbody>
     {% if paid|length > 1 %}<tfoot><tr><td>Total</td><td class="num">{{ paid|sum(attribute='purchased') }}</td><td class="num">{{ paid|sum(attribute='assigned') }}</td>
-      <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') }}</td>
-      <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available else 'n/a' }}</td>
-      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
+      <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') if report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available and report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Users not collected yet' if not report.licences.users_known else 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
   </table></div>
 </section>
 {% endif %}
@@ -324,7 +333,7 @@
   <h2>Not checked <span class="count">{{ report.unavailable|length }}</span></h2>
   <p class="section-intro">These checks need data or a Microsoft licence that isn't available, so they're neither a pass nor a fail.</p>
   <ul class="unavailable">
-    {% for r in report.unavailable %}<li><strong>{{ r.title }}.</strong> <span class="muted">{{ r.summary }}</span></li>{% endfor %}
+    {% for r in report.unavailable %}<li><strong>{{ r.title }}.</strong> <span class="muted">{{ r.summary }}{% if r.findings %} ({{ r.findings|length|plural('earlier finding') }} still open){% endif %}</span></li>{% endfor %}
   </ul>
 </section>
 {% endif %}

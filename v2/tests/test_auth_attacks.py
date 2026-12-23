@@ -41,8 +41,17 @@ STATE_CHANGING = {"POST", "PUT", "PATCH", "DELETE"}
 COOKIE = "officesentry"
 
 # Tables a page view may write without changing anything a person stored or acts on: when a session was last
-# seen, the activity log (refused pages are counted), rows cached from stored data, and the sign-in limits.
-BOOKKEEPING = {"sessions", "audit_log", "rollup_cache", "summary_cache", "search_index", "login_attempts"}
+# seen, the activity log (refused pages are counted), rows cached from stored data, and the limits on sign-ins and
+# on links for auditors that don't work.
+BOOKKEEPING = {
+    "sessions",
+    "audit_log",
+    "rollup_cache",
+    "summary_cache",
+    "search_index",
+    "login_attempts",
+    "share_refusals",
+}
 # Pages that write when opened, and what. Each is safe to open from a link on another site.
 WRITES_WHEN_OPENED = {
     # Every visit makes a new authenticator secret, so whoever saw the page before can't add the one the

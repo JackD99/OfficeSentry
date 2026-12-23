@@ -94,9 +94,9 @@ def test_set_up_from_email_reports_and_sent_to_the_team(client, db, two_tenants)
     client.post(f"/schedules/{s['id']}/send")
     ((_, _, msg, to_addrs),) = sends()
     assert to_addrs == ["me@msp.com"]
-    assert msg["Subject"].startswith("Today's ledger · ") and msg["Subject"].endswith(": 2 things need someone")
+    assert msg["Subject"].startswith("Today's ledger · ") and msg["Subject"].endswith(": 2 things need attention")
     html = msg.get_body(("html",)).get_content()
-    assert "2 things need someone today: 1 new critical finding and 1 failed collection." in html
+    assert "2 things need attention: 1 new critical finding and 1 failed collection." in html
     assert f"/tenants/{alpha}/findings#check-mfa_registration" in html and "Bravo Inc" in html
     assert "Open Today" in html and "/today" in html
     text = msg.get_body(("plain",)).get_content()
@@ -129,7 +129,7 @@ def test_goes_out_each_weekday_and_mondays_covers_the_weekend(db, two_tenants, a
     monday = datetime(2026, 10, 26, 7, 5, tzinfo=UTC)
     assert delivery.tick(app, db, vault, cfg, monday) == 1
     ((_, _, msg, _),) = sends()
-    assert msg["Subject"] == "Today's ledger · Mon 26 Oct: 1 thing needs someone"
+    assert msg["Subject"] == "Today's ledger · Mon 26 Oct: 1 new critical finding needs attention"
     html = msg.get_body(("html",)).get_content()
     since_friday, still_open = html.index("Since Friday"), html.index("still open")
     assert since_friday < html.index("Alpha Ltd") < still_open < html.index("Bravo Inc")

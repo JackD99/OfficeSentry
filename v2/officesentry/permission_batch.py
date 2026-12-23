@@ -95,8 +95,8 @@ ADDS: dict[str, str] = {
     "the device and Cyber Essentials reports, instead of being typed in.",
     "DeviceManagementApps.Read.All": "App protection policies and app versions are read from Intune for the "
     "device and Cyber Essentials reports.",
-    label(SHAREPOINT_APP_ID, "Sites.Read.All"): "Who has access to each SharePoint site and list, including "
-    "members of SharePoint's own groups.",
+    label(SHAREPOINT_APP_ID, "Sites.Read.All"): "Who is in each SharePoint site's own groups, and which lists "
+    "have permissions of their own.",
     "DeviceLocalCredential.ReadBasic.All": "Device reports show which computers back up their local admin "
     "password with Windows LAPS, so a shared or never-changed admin password stands out.",
     "SecurityAlert.Read.All": "A security alerts report: what Microsoft Defender has flagged, how severe, and "

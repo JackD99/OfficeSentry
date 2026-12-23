@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
+from html import unescape
 
 import pytest
 
-from officesentry import home
+from officesentry import home, store, upcoming
+from tests import licencedata as ld
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
 
@@ -61,15 +64,35 @@ def test_today_sentence_leads_with_the_answer():
         fixed=2,
     )
     assert busy.sentence() == (
-        "7 things need someone today: 2 new critical or high findings, 1 failed collection and 4 things due this"
+        "3 things need attention: 2 new critical or high findings and 1 failed collection. 4 things are due this"
         " week. 2 findings were fixed."
     )
     one = home.Today([_entry("finding", "high", "High")], 1, since, new_severe=1)
-    assert one.sentence() == "1 thing needs someone today: 1 new high finding."
+    assert one.sentence() == "1 new high finding needs attention."
     # Nothing new, but something seen before is still open: say so rather than "nothing needs you".
     seen = home.Today([_entry("finding", "high", "High", new=False)], 3, since)
     assert seen.sentence() == "Nothing new since yesterday. 1 thing you'd seen is still open."
     assert home.Today([], 0, since).sentence() == "No active clients to look after yet."
+
+
+def test_today_keeps_what_is_due_apart_from_what_needs_someone_now():
+    since = datetime.now(UTC) - timedelta(days=1)
+    later = home.Today([_entry("due", "warn", "This week", count=3)], 2, since, due=3)
+    assert later.sentence() == "Nothing needs attention now. 3 things are due this week."
+    assert later.needing == [] and later.overdue == 0
+    # One line can hold both: what has expired needs someone, the rest is only due.
+    today = datetime.now(UTC).date()
+    items = [
+        upcoming.Item(None, upcoming.SUBSCRIPTION, "Business Premium", "", today - timedelta(days=2), -2, "high"),
+        upcoming.Item(None, upcoming.SUBSCRIPTION, "Visio", "", today + timedelta(days=5), 5, "medium"),
+    ]
+    mixed = _entry("due", "now", "Now", count=2)
+    mixed.deadlines = items
+    both = home.Today([mixed, _entry("collection", "warn", "Retrying", "B")], 2, since, due=2)
+    assert both.sentence() == (
+        "1 expired or nearly full item needs attention. 1 thing is due this week. 1 collection is being tried again."
+    )
+    assert both.needing == [mixed] and both.overdue == 1
 
 
 def test_a_quiet_today_claims_only_what_the_person_sees():
@@ -124,7 +147,7 @@ def test_today_is_a_ledger_of_severe_findings_new_above_the_line(db, two_tenants
     assert critical.word == "Critical" and critical.tone == "bad" and critical.key == "finding:mfa_registration"
     assert critical.detail == "someone" and critical.anchor == "#check-mfa_registration"
     assert high.detail == "2 findings: someone · someone" and old.text == "old_one"
-    assert data.sentence() == "3 things need someone today: 3 new critical or high findings."
+    assert data.sentence() == "3 new critical or high findings need attention."
 
 
 def test_today_lists_fixed_findings_and_failed_collections_with_their_times(db, two_tenants):
@@ -155,7 +178,7 @@ def test_today_lists_fixed_findings_and_failed_collections_with_their_times(db, 
     assert fixed.text == "1 finding no longer seen" and fixed.detail == "Every admin has MFA registered (someone)"
     assert fixed.when == now - timedelta(hours=2)
     assert data.fixed == 1 and data.failing == 1 and data.clients == 1
-    assert data.sentence() == "1 thing needs someone today: 1 failed collection. 1 finding was fixed."
+    assert data.sentence() == "1 failed collection needs attention. 1 finding was fixed."
 
 
 def test_today_page_shows_only_granted_tenants(client, db, two_tenants):
@@ -165,7 +188,7 @@ def test_today_page_shows_only_granted_tenants(client, db, two_tenants):
     make_user(db, "ana", role="analyst", tenants=[bravo])
     login(client, "ana")
     page = client.get("/today").get_data(as_text=True)
-    assert "1 thing needs someone today: 1 new high finding." in page
+    assert "1 new high finding needs attention." in page
     assert "Bravo Inc" in page and "Alpha Ltd" not in page
     assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page
     assert page.count('data-kind="finding"') == 1 and "Seen before" not in page
@@ -235,6 +258,48 @@ def test_clients_sentence():
     )
 
 
+def _subscriptions(*rows):
+    return [ld.subscription(f"s{i}", f"sku{i}", part, status, **kw) for i, (part, status, kw) in enumerate(rows)]
+
+
+@pytest.mark.parametrize(
+    "rows, renewals, lapsing, following",
+    [
+        ([("VISIOCLIENT", "Suspended", {"ends_in": 88})], 0, 1, None),
+        (
+            [("VISIOCLIENT", "Suspended", {"ends_in": 88}), ("SPB", "Enabled", {"ends_in": 1})],
+            1,
+            1,
+            "tomorrow",
+        ),
+        ([("SPB", "Enabled", {"ends_in": 30}), ("SPE_E3", "Enabled", {"ends_in": 31})], 1, 0, "in 30 days"),
+        ([("SPB", "Enabled", {"ends_in": 9, "trial": True})], 1, 0, "in 9 days"),
+        ([("SPB", "Enabled", {"ends_in": -2}), ("SPE_E3", "Suspended", {"ends_in": None})], 0, 0, None),
+        ([("SPB", "Warning", {"ends_in": -2})], 0, 1, None),  # past its date and lapsing: now, not coming up
+    ],
+)
+def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, renewals, lapsing, following):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, subscriptions=_subscriptions(*rows))
+    data = home.clients(db, [store.get_tenant(db, alpha)], "2026-10", "October 2026", "GBP")
+    row = data.rows[0]
+    assert (data.renewals, data.lapsing) == (renewals, lapsing)
+    assert (row.renewal.when if row.renewal else None) == following
+    assert bool(row.lapsing) == bool(lapsing)
+
+    # Each tile opens Coming up on exactly the subscriptions it counts.
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/clients").get_data(as_text=True)
+    assert ("Lapsing now" in page) == bool(lapsing)
+    for label, count in (("Lapsing now", lapsing), ("Renewals in 30 days", renewals)):
+        if not count:
+            continue
+        href = unescape(re.search(rf'href="(/upcoming[^"]*)">\s*<div class="label">{label}', page)[1])
+        listed = client.get(href.split("#")[0]).get_data(as_text=True)
+        assert re.search(rf'title="Rows shown of all rows">{count} of \d+<', listed), label
+
+
 @pytest.mark.parametrize("path", ["/today", "/clients"])
 def test_clients_cannot_open_staff_homes(client, db, two_tenants, path):
     alpha, _ = two_tenants
@@ -270,8 +335,18 @@ def test_sidebar_home_link(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    assert '<a href="/today"' in page and 'aria-current="page"' in page
-    assert '<a href="/home" data-go="h"' in page
+    # Today and Accounts sit together, and only the person's own home page says so and takes "g h".
+    menu = page[page.index('<nav class="nav"') : page.index("</nav>")]
+    assert re.findall(r'<a href="(/today|/clients|/home)"( data-go="h")?', menu) == [
+        ("/today", ' data-go="h"'),
+        ("/clients", ""),
+    ]
+    assert re.search(r'href="/today"[^>]*>.*?<span>Today</span> <span class="home-mark">Home</span></a>', menu)
+    client.post("/account/home", data={"home": "clients"})
+    menu = client.get("/today").get_data(as_text=True)
+    menu = menu[menu.index('<nav class="nav"') : menu.index("</nav>")]
+    assert re.search(r'href="/clients" data-go="h".*?<span>Accounts</span> <span class="home-mark">', menu)
+    assert menu.count("home-mark") == 1
     assert 'class="brand" href="/home"' in page
 
 

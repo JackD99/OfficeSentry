@@ -52,12 +52,13 @@ CLIENTS = [
     ),
     Client(
         "Fabrikam Dental Group", "fabrikam", "Dental", 52, "premium", 42, 24, 340, ("Manchester", "Leeds"),
-        tier="Managed+", storage=(0.71, 0.89), audit_log=True, growth=0.15,
+        tier="Managed+", add_ons={dd.CLOUD_PC: 7}, storage=(0.71, 0.89), audit_log=True, growth=0.15,
         open={"alert_high": (2, 0), "new_admin": (9, 0)},
     ),
     Client(
         "Contoso Legal LLP", "contoso", "Legal", 17, "all-premium", 88, 52, 360, ("London", "Birmingham"),
-        tier="Managed+", add_ons={"AAD_PREMIUM_P2": 17}, storage=(0.22, 0.28), audit_log=True,
+        tier="Managed+", add_ons={"AAD_PREMIUM_P2": 17, "THREAT_INTELLIGENCE": 17}, storage=(0.22, 0.28),
+        audit_log=True,
         open={"risky_user": (3, 0)},
     ),
     Client(
@@ -66,7 +67,7 @@ CLIENTS = [
     ),
     Client(
         "Quillhaven Publishing", "quillhaven", "Creative", 24, "premium", 72, 40, 330, ("Bath", "Bristol"),
-        add_ons={"Microsoft_365_Copilot": 6}, storage=(0.5, 0.66),
+        add_ons={"Microsoft_365_Copilot": 6, dd.CLOUD_PC: 3}, storage=(0.5, 0.66),
     ),
     Client(
         "Ottersby Veterinary Group", "ottersby", "Healthcare", 56, "premium", 57, 33, 300, ("York", "Harrogate"),
@@ -83,7 +84,8 @@ CLIENTS = [
     ),
     Client(
         "Tidewick Logistics", "tidewick", "Logistics", 96, "e3", 48, 25, 320, ("Felixstowe", "Ipswich"),
-        hybrid=True, sync_broken=5, tier="Managed+", audit_log=True, open={"alert_medium": (1, 0)},
+        hybrid=True, sync_broken=5, tier="Managed+", add_ons={dd.CLOUD_PC: 6}, audit_log=True,
+        open={"alert_medium": (1, 0)},
     ),
     Client(
         "Larkspindle Architects", "larkspindle", "Creative", 18, "all-premium", 81, 45, 335, ("Edinburgh",),
@@ -96,7 +98,8 @@ CLIENTS = [
     ),
     Client(
         "Wexmoor Wealth", "wexmoor", "Finance", 22, "all-premium", 97, 62, 358, ("Bath",),
-        tier="Managed+", add_ons={"AAD_PREMIUM_P2": 22, "Microsoft_365_Copilot": 5}, audit_log=True,
+        tier="Managed+", audit_log=True,
+        add_ons={"AAD_PREMIUM_P2": 22, "THREAT_INTELLIGENCE": 22, "Microsoft_365_Copilot": 5},
     ),
     Client(
         "Hobblestone Brewery", "hobblestone", "Food and drink", 26, "standard", 46, 20, 240, ("Burton upon Trent",),
@@ -118,7 +121,7 @@ CLIENTS = [
     ),
     Client(
         "Kestlewick Recruitment", "kestlewick", "Services", 35, "premium", 53, 28, 280, ("Leeds",),
-        growth=0.4, trial=True, add_ons={"Microsoft_365_Copilot": 8},
+        growth=0.4, trial=True, add_ons={"Microsoft_365_Copilot": 8, dd.CLOUD_PC: 5},
         open={"hidden_rule": (4, 0), "alert_high": (4, 1)},
     ),
     Client(
@@ -131,7 +134,7 @@ CLIENTS = [
     ),
     Client(
         "Greywether Insurance Brokers", "greywether", "Finance", 40, "all-premium", 96, 58, 357, ("Norwich",),
-        tier="Managed+", add_ons={"AAD_PREMIUM_P2": 40}, audit_log=True,
+        tier="Managed+", add_ons={"AAD_PREMIUM_P2": 40, "THREAT_INTELLIGENCE": 40}, audit_log=True,
     ),
     Client(
         "Mossgarth Garden Centres", "mossgarth", "Retail", 51, "standard", 55, 31, 265, ("Kendal", "Lancaster"),
@@ -213,6 +216,7 @@ class Request:
         self.url, self.body = url, body
         parts = urlsplit(url)
         self.path_url = parts.path + (f"?{parts.query}" if parts.query else "")
+        self.params = dict(parse_qsl(parts.query))
 
 
 class Microsoft:
@@ -374,6 +378,13 @@ def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
     """The figures between the collections, weekly for three months and monthly before, for the trend lines."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311
     now = datetime.now(UTC)
+    for key in ("quarantine.messages", "quarantine.threats"):  # every collection reads the same month of mail
+        for metric in db.execute(
+            "SELECT rowid FROM metrics WHERE tenant_id = ? AND key = ? AND captured_at < ?", (tenant_id, key, iso(1))
+        ).fetchall():
+            db.execute(
+                "UPDATE metrics SET value = ROUND(value * ?) WHERE rowid = ?", (rng.uniform(0.7, 1.3), metric[0])
+            )
     run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     points: dict[str, list] = {}
     for key, value, at in db.execute(

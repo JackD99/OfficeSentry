@@ -283,8 +283,8 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
     run = re.search(r'href="(/runs/\d+)"', collection).group(1)
     pages = {
         "/": "Clients",
-        "/home": "Today",
-        "/today": "Today",
+        "/home": "Today Home",
+        "/today": "Today Home",
         "/clients": "Accounts",
         f"/tenants/{alpha}/users": "Clients",
         _user_href(client, alpha): "Clients",
@@ -323,7 +323,7 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         resp = client.get(url, follow_redirects=True)
         assert resp.status_code == 200, url
         menu, account = _menu(resp.get_data(as_text=True))
-        assert menu == [] and account == ["Account"], url
+        assert menu == [] and account == ["My account"], url
     client.post("/logout")
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")

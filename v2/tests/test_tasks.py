@@ -351,7 +351,7 @@ def test_pdfs_keep_the_first_rows_of_a_big_table(app, monkeypatch):
     )
     capped = printing.cap_rows(report, 10)
     assert len(capped.sections[0].rows) == 10 and capped.sections[1] is small
-    assert "first 10 of 25 rows" in capped.sections[0].intro and "XLSX" in capped.sections[0].intro
+    assert capped.sections[0].cut == "This PDF shows the first 10 of 25 rows. The spreadsheet (XLSX) has them all."
     assert len(report.sections[0].rows) == 25  # the page and the spreadsheet keep every row
     assert printing.cap_rows(capped, 10) is capped
 
@@ -364,9 +364,50 @@ def test_pdfs_keep_the_first_rows_of_a_big_table(app, monkeypatch):
 
         g.db, g.user = None, None
         printing.pdf_response("reports/detail.html", "files", report=report)
-    assert "first 10 of 25 rows" in html[0] and "f9" in html[0] and "f10<" not in html[0]
+    assert "f9" in html[0] and "f10<" not in html[0]
+    # It says so in a box of its own, above the table it's about.
+    note = '<div class="callout warn"><strong>Not every row is here.</strong> This PDF shows the first 10 of 25 rows.'
+    assert html[0].index("Files <span") < html[0].index(note) < html[0].index("f0<") and html[0].count(note) == 1
     # The heading counts the whole table, as the page and the spreadsheet do.
     assert '<span class="count">25</span> <span class="pill warn">12 to review</span>' in html[0]
+
+
+def test_a_findings_pdf_keeps_the_worst_ones():
+    """Findings are grouped by check, so the first rows could all be one check's, before another's critical one."""
+    rows = [["Long check", f"a{i}"] for i in range(12)] + [["Short check", "b"], ["Short check", "c"]]
+    flags = ["critical", *["low"] * 11, "critical", "medium"]
+    findings = Section("Open findings", ["Check", "Account"], rows=rows, flags=flags, group="Check")
+    tenant = {"name": "Alpha", "tenant_ref": "a"}
+    report = DataReport("findings", "Findings", "", tenant, datetime.now(UTC), sections=[findings])
+    kept = printing.cap_rows(report, 4).sections[0]
+    assert [r[1] for r in kept.rows] == ["a0", "a1", "b", "c"]
+    assert kept.flags == ["critical", "low", "critical", "medium"]
+    assert kept.cut == "This PDF shows the 4 most severe of 14 rows. The spreadsheet (XLSX) has them all."
+
+
+def test_an_every_row_pdf_says_what_its_spreadsheet_holds(monkeypatch):
+    """Every row keeps the first ``rollups.MAX_ROWS`` in its spreadsheet too, so the PDF can't say it has them all."""
+    from officesentry.reports import rollups
+
+    monkeypatch.setattr(rollups, "MAX_ROWS", 20)
+    section = Section("Files", ["Client", "Name"], rows=[["Alpha", f"f{i}"] for i in range(25)], flags=[None] * 25)
+    assert rollups.cap_section(section) == 25
+    notice = "Only the first 20 of 25 matching rows are included."
+    tenant = {"name": "All clients", "tenant_ref": ""}
+    report = DataReport("files", "Files", "", tenant, datetime.now(UTC), sections=[section], notice=notice)
+    capped = printing.cap_rows(report, 10)
+    assert capped.sections[0].cut == (
+        "This PDF shows the first 10 of 25 rows. The spreadsheet (XLSX) has the first 20, "
+        "and each client's own report has the rest."
+    )
+    assert not capped.notice and report.notice == notice  # the spreadsheet still says it
+
+
+def test_a_long_report_doesnt_push_the_others_out_of_a_change_pdf():
+    assert printing._shares([15, 10], 10) == [5, 5]
+    # Short reports whole, and the rest of the room split between the long ones.
+    assert printing._shares([3000, 2, 0, 30, 900], 102) == [35, 2, 0, 30, 35]
+    assert printing._shares([], 10) == []
 
 
 def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
@@ -378,7 +419,7 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
     rows = [RollupRow(t, {"n": 1}, attention=t["id"] % 2) for t in tenants]
     rollup = Rollup("mfa", "MFA", "", [Column("n", "N")], rows, datetime.now(UTC))
     capped = printing.cap_rollup(rollup, 10)
-    assert len(capped.rows) == 10 and "first 10 of 25 clients" in capped.footnote and len(rollup.rows) == 25
+    assert len(capped.rows) == 10 and "first 10 of 25 clients" in capped.cut and len(rollup.rows) == 25
     assert printing.cap_rollup(capped, 10) is capped
 
     changes = [RowChange("added", [f"row {i}"], columns=["Name"]) for i in range(25)]
@@ -389,7 +430,7 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
         [],
         [{"severity": "high", "rule_key": "x", "subject": "s"}] * 12,
         [],
-        [Change("Accounts", "added", "ann@x.com", "New account")] * 5,
+        [Change("Accounts", "added", f"ann{i}@x.com", "New account") for i in range(13)],
         [
             ReportChanges("a", "A", [SectionChanges("One", ["Name"], changes[:15])]),
             ReportChanges("b", "B", [SectionChanges("Two", ["Name"], changes[15:])]),
@@ -397,11 +438,12 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
         None,
     )
     cut = printing.cap_changes(tc, 10)
-    assert cut.report_changes == 10 and cut.reports[0].count == 10 and cut.reports[1].count == 0
-    assert len(cut.new_findings) == 10 and tc.report_changes == 25 and len(tc.new_findings) == 12
-    assert [n[:45] for n in cut.notes] == [
-        "This PDF shows the first 10 of 12 new finding",
-        "This PDF shows the first 10 of 25 changes in ",
+    assert [(r.count, r.cut_from) for r in cut.reports] == [(5, 15), (5, 10)]
+    assert len(cut.new_findings) == len(cut.key_changes) == cut.report_changes == 10
+    assert tc.report_changes == 25 and len(tc.new_findings) == 12 and len(tc.key_changes) == 13
+    assert cut.notes == [
+        "Not everything is here. This PDF shows the first 10 of 12 new findings; the first 10 of 13 key changes; "
+        "10 of 25 changes in detail reports, some from each report. The spreadsheet (XLSX) has them all."
     ]
     assert printing.cap_changes(cut, 10) is cut
 
@@ -432,7 +474,9 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
     assert '<span class="count">25</span>' in html[0] and "<strong>25</strong>" in html[0]
     assert re.search(r"Need attention</div>\s*<div[^>]*><span>12<", html[0])
     # The change report counts every change and finding, not the ones the PDF keeps.
-    assert re.search(r"Changes</div>\s*<div[^>]*><span>30<", html[1]) and "5 key, 25 in detail reports" in html[1]
+    assert re.search(r"Changes</div>\s*<div[^>]*><span>38<", html[1]) and "13 key, 25 in detail reports" in html[1]
+    assert 'A <span class="count">15</span>' in html[1] and "5 of 15 changes are here." in html[1]
+    assert 'Key changes <span class="count">13</span>' in html[1]
     assert re.search(r"New findings</div>\s*<div[^>]*><span>12<", html[1])
     assert "first 10 of 25 clients" in html[2] and "T9<" in html[2] and "T10<" not in html[2]
     assert '<span class="count">25</span>' in html[2] and "of 25" in html[2]

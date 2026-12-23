@@ -45,7 +45,20 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import responses
 
-from officesentry import delivery, issued, month_end, permissions, projects, roles, sso, store, tenant_groups
+from officesentry import (
+    delivery,
+    issued,
+    month_end,
+    permissions,
+    projects,
+    roles,
+    secret_tokens,
+    share_links,
+    signin_checks,
+    sso,
+    store,
+    tenant_groups,
+)
 from officesentry.db import utcnow
 from officesentry.projects import CATALOG
 from officesentry.reports import data_reports, designs, evidence_answers, export, views
@@ -71,6 +84,8 @@ TENANT_ARGS = {
     "report_id",
     "action_id",
     "note_id",
+    "link_id",
+    "task_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
 # a person's account or a mailbox inside a tenant (only ever with tenant_id), and objects that belong to Office
@@ -98,6 +113,8 @@ OTHER_ARGS = {
     "role_id",
     "ticket_id",
     "prospect_id",
+    "secret",  # a link for an auditor opens on this alone (test_share_links.py)
+    "check_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
 ROLES = ["analyst", "client", "analyst-by-group", "client-with-group", "client-by-microsoft", "manager"]
@@ -120,6 +137,7 @@ B_WORDS = (
     b"Bravo note",
     b"bravo.pdf",
     b"Bravo view",
+    b"Bravo auditor",
 )
 # The reports where B's mark shows (its people, groups, devices and distribution lists), for the walks that
 # open a report by key.
@@ -128,11 +146,9 @@ MARKED_REPORTS = ("all-users", "groups", "devices", "distribution-lists")
 NOT_OPENED = {"auth.logout", "static", "health", "health_ready"}
 # POST routes that reach Microsoft or a webhook, which the form walks leave alone (there's no network).
 NO_NETWORK = {
-    "tenants.test_connection",
     "admin.start_setup",
     "admin.check_setup",
     "admin.update_app",
-    "admin.test_rollover",
     "sso.start_setup",
     "sso.check_setup",
     "alerts.send_test",
@@ -157,10 +173,12 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "api_pages.set_client": lambda ids: {"choice": "left_out"},
     "client_portal.save_client": lambda ids: {"action": "inherit"},
     "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
     "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
     "client_portal.answer": lambda ids: {"id": ids["reply_id"], "answer": "Thanks"},
+    "share.create": lambda ids: {"name": "An auditor", "days": "7"},
     "client_access.add": lambda ids: {"email": "jo@bravo.example"},
     "email.add_tenant_contact": lambda ids: {"name": "Bravo Ops", "email": "ops@bravo.example"},
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
@@ -213,6 +231,7 @@ BUTTONS = {
     "reporting.delete_note",
     "reporting.send_again",
     "reports.unaccept_finding",
+    "share.revoke",
     "tenant_admin.archive",
     "tenant_admin.check_connection",
     "tenant_admin.pause",
@@ -231,6 +250,8 @@ def _objects(db, tenant: int, word: str) -> dict:
     now, low = utcnow(), word.lower()
     ids = {"tenant_id": tenant}
     ids["run_id"] = db.execute("SELECT MAX(id) FROM runs WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    connection = store.get_connection(db, store.get_tenant(db, tenant)["connection_id"])
+    ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"
@@ -262,6 +283,11 @@ def _objects(db, tenant: int, word: str) -> dict:
         "INSERT INTO finding_notes (tenant_id, rule_key, body, visibility, created_at)"
         " VALUES (?, 'admin_mfa', ?, 'staff', ?)",
         (tenant, f"{word} note", now),
+    ).lastrowid
+    ids["link_id"] = db.execute(
+        "INSERT INTO share_links (tenant_id, scheme, title, name, token_hash, page, created_by, created_at, expires_at)"
+        " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
+        (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
     ).lastrowid
     return ids
 
@@ -308,6 +334,7 @@ def world(app, db, vault, connection_id):
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
     auditdata.collect(db, alpha, auditdata.sample(now), now)
     auditdata.collect(db, bravo, _marked(auditdata.sample(now), B_MARK), now)
+    share_links.switch(db, True, "test")
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open
     ids["design_id"] = designs.create(db, "Walk design", "test", designs.STARTERS["executive"][2])

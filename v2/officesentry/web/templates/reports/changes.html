@@ -30,6 +30,7 @@
 
 <section class="doc-section">
   <h2>Clients <span class="count">{{ cut or summaries|length }}</span></h2>
+  {% if cut %}<div class="callout warn"><strong>Not every client is here.</strong> This PDF shows the first {{ '{:,}'.format(summaries|length) }} of {{ '{:,}'.format(cut) }} clients. The spreadsheet (XLSX) has them all.</div>{% endif %}
   {% if summaries %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Client</th><th class="num">Changes</th><th class="num">New findings</th><th class="num">Fixed</th>
@@ -47,7 +48,6 @@
     {% endfor %}
     </tbody>
   </table></div>
-  {% if cut %}<p>This PDF shows the first {{ '{:,}'.format(summaries|length) }} of {{ '{:,}'.format(cut) }} clients. Download the spreadsheet (XLSX) for all of them.</p>{% endif %}
   {% else %}<p class="empty-note">No clients to show.</p>{% endif %}
 </section>
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
 
+from .. import numerals
 from ..text import subject_label
 from .monthly_review import Report
 from .workbook import Book, Cover
@@ -98,6 +99,7 @@ def to_pdf(html: str, base_url: str) -> bytes:
     """Every PDF the app makes goes through here (web downloads and emailed reports)."""
     import weasyprint
 
+    html = numerals.document(html)  # figures in the install's style
     return weasyprint.HTML(string=html, base_url=base_url, url_fetcher=url_fetcher()).write_pdf(pdf_variant=PDF_VARIANT)
 
 
@@ -135,7 +137,7 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         ["Severity", "Check", "Account or item", "Detail", "New this period"],
         [
             (f.severity.capitalize(), r.summary, subject_label(f.subject), f.detail, "Yes" if f.new else None)
-            for r in report.failing
+            for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],
         description="One row per account or setting to fix",

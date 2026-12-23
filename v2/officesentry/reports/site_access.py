@@ -198,7 +198,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         Tile(
             "Open to everyone in the organisation",
             len(open_sites),
-            f"Not known for {plural(len(everyone_unknown), 'site')} yet"
+            f"Not known for {plural(len(everyone_unknown), 'site')}"
             if everyone_unknown
             else "Everyone or Everyone except external users",
             "warn" if any(r.get("everyone") == "all" for r in open_sites) else None,
@@ -218,6 +218,12 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         pending = not isinstance(permissions, dict) or permissions.get("reason") == "consent"
         report.notes.append(
             WAITING_NOTE.format(sites=plural(len(waiting), "site"), once=ONCE_APPROVED if pending else "")
+        )
+    uncounted = sum(1 for r in unknown_owner if r.get("sharePointRead") and r.get("userList"))
+    if uncounted:
+        report.notes.append(
+            f"{plural(uncounted, 'site')} may have more owners than can be counted, so they aren't listed as needing "
+            "one: their owners group hides its members, or has another group in it."
         )
     if status.get("unreadable"):
         report.notes.append(
@@ -288,7 +294,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         intro="What each site grants and to whom: the Microsoft 365 group's owners and members, what the "
         "default document library gives to site groups, groups and people, and guests given access on "
         "the site. Full control, Edit and View are the owner, member and visitor access Microsoft reports; "
-        "the Site permissions report shows SharePoint's own permission levels (Full Control, Edit, Read).",
+        "the Site permissions report shows who is in each SharePoint group.",
         empty="Nothing to show.",
         group="Site",
         filter_columns=("How",),

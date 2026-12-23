@@ -1,5 +1,6 @@
 """Identity and licence detail reports: MFA coverage, admins, licence waste, inactive accounts, Secure Score."""
 
+import copy
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import patch
@@ -282,8 +283,14 @@ def test_admins_report_figures_open_the_people_they_count(db, two_tenants, monke
     report = build(db, store.get_tenant(db, alpha), "admins", NOW)
     f = figures(report)
     assert f["Global Administrators"] == 2 and set(opened(report, "Global Administrators")) == {"ann@x.com", "bg@x.com"}
-    people = {"ann@x.com", "bg@x.com", "bob@x.com", "g#EXT#@x.com"}
-    assert f["Privileged accounts"] == 4 and set(opened(report, "Privileged accounts")) == people
+    # Everyone and every app with a privileged role now: the same count as the Overview, the Clients page and the
+    # monthly review show (admins.privileged_principals), so the figure that leads here says the same number.
+    holders = set(opened(report, "Privileged accounts"))
+    assert {"ann@x.com", "bg@x.com", "bob@x.com", "g#EXT#@x.com"} < holders and len(holders) == 5
+    metric = TenantSnapshot(db, store.get_tenant(db, alpha)).metric("admins.privileged_principals")
+    assert f["Privileged accounts"] == metric == 5
+    figure = next(h for h in report.highlights if h.label == "Privileged accounts")
+    assert figure.foot == "4 people and 1 app with an admin role now"
     assert f["Admins without MFA"] == 1 and opened(report, "Admins without MFA") == ["bg@x.com"]
 
 
@@ -562,3 +569,17 @@ def test_break_glass_needs_more_than_one_exclusion(db, two_tenants):
     glass = sections(build(db, store.get_tenant(db, alpha), "admins", NOW))["Break-glass accounts"]
     assert [r[0] for r in glass.rows] == ["bg@x.com", "emergency@x.com"]  # not ann@x.com
     assert "Doesn't hold Global Administrator" in glass.rows[1][7]
+
+
+def test_an_account_only_named_like_break_glass_isnt_counted_as_one(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    named = dict(CARL, id="u8", displayName="Emergency planning", userPrincipalName="planning@x.com")
+    everyone = copy.deepcopy(gd.CA_MFA_ALL)
+    everyone["conditions"]["users"]["excludeUsers"] = []
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [r for r in gd.ROLE_ASSIGNMENTS if r["principalId"] != "u4"])
+    seed_tenant(db, alpha, users=[*USERS, named], ca=[everyone])
+    report = build(db, store.get_tenant(db, alpha), "admins", NOW)
+    glass = sections(report)["Break-glass accounts"]
+    assert [r[0] for r in glass.rows] == ["planning@x.com"] and "can't recover the tenant" in glass.rows[0][-1]
+    tile = next(h for h in report.highlights if h.label == "Break-glass accounts")
+    assert tile.value == "None found" and tile.tone == "warn" and "1 account named like one" in tile.foot

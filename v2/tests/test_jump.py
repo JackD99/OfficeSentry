@@ -206,3 +206,16 @@ def test_pages_match_the_menu_and_exist(app):
         assert page.endpoint in rules and "GET" in rules[page.endpoint].methods and not rules[page.endpoint].arguments
     for tab in TABS:
         assert tab.endpoint in rules and rules[tab.endpoint].arguments == {"tenant_id"}, tab.endpoint
+
+
+def test_shorthand_finds_the_report(client, db, two_tenants):
+    """The short forms technicians type (the reports' ``keywords``) lead to the report they mean."""
+    make_user(db, "admin")
+    login(client, "admin")
+    for q, title in (
+        ("ca sessions", "Conditional Access session controls"),
+        ("CA changes", "Conditional Access change history"),
+        ("pim", "PIM role activations"),
+        ("exo quota", "Mailbox size"),
+    ):
+        assert _rows(client, q)[0][0] == title, q

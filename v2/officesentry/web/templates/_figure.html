@@ -1,0 +1,8 @@
+{#- A headline figure in a tile: its number, with a quieter unit ("+2.5 points"), or a sentence where there is no
+    figure yet ("Not enough history"). figure_class goes on the tile's .value. -#}
+{% macro figure_class(value) -%}
+value{% if value|is_said %} said{% elif value is string and value|length > 9 and not (value|figure_parts)[1] %} wordy{% endif %}
+{%- endmacro %}
+{% macro figure(value) -%}
+{% set parts = value|figure_parts %}<span>{{ parts[0] if parts[1] else value }}{% if parts[1] %} <span class="unit">{{ parts[1] }}</span>{% endif %}</span>
+{%- endmacro %}

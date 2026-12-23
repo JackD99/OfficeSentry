@@ -97,7 +97,7 @@
     <p class="footnote">The grade on each month-end, from the findings open then, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.</p>
   </section>
   <section class="card" id="comparison">
-    <div class="card-head"><h2>Compared with your other clients</h2>{% if comparison %}<span class="meta">{{ comparison.peers|plural('client') }}{% if comparison.band %} of {{ comparison.band }}{% endif %}</span>{% endif %}</div>
+    <div class="card-head"><h2>{{ 'Compared with your clients of a similar size' if comparison and comparison.band else 'Compared with your other clients' }}</h2>{% if comparison %}<span class="meta">{{ comparison.peers|plural('client') }}{% if comparison.band %} of {{ comparison.band }}{% endif %}</span>{% endif %}</div>
     {% if comparison %}
     <table class="stack-sm">
       <thead><tr><th>Figure</th><th class="num">This client</th><th class="num">Median</th><th>Standing</th></tr></thead>

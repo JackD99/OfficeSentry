@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from ..checks import RULES, SEVERITY_RANK
+from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
+from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
 RESOLVED_KEY = "findings-resolved"  # and for the Resolved page
@@ -62,6 +63,7 @@ class _Builder:
         self.now = now
         self.rules = {r.key: r for r in RULES}
         snap = TenantSnapshot(conn, tenant)
+        self.snap = snap
         self.people = people_index(snap)
         self.user_ids = set(self.people.values())
         self.sources = [
@@ -71,6 +73,11 @@ class _Builder:
             )
         ]
         self.anchors: set[str] = set()
+
+    def checked(self) -> bool:
+        """Whether any check could run on what is held. Not before a first collection has worked, and not when
+        the only data collected feeds no check (a Secure Score alone)."""
+        return bool(self.snap.runs) and any(r.status != "unavailable" for r in evaluate(self.snap, self.now))
 
     def title(self, rule_key: str) -> str:
         rule = self.rules.get(rule_key)
@@ -201,6 +208,11 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
     old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(_ISO))
     checks = len({f["rule_key"] for f in open_rows})
+    if not rows and not b.checked():
+        # No check could run: "0 open" in green would say the client is clean.
+        findings.empty = "No findings yet. No check has been able to run on this client's data."
+        report.tiles = [Tile(OPEN, "–", NOT_CHECKED), Tile("Critical or high", "–", NOT_CHECKED)]
+        return report
     report.tiles = [
         Tile(
             OPEN,

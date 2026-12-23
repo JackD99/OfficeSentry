@@ -160,7 +160,10 @@ def test_report_footer_prints_on_client_reports(client, db, two_tenants, monkeyp
     _brand(db, report_footer="Provided for information only & not an audit.")
     for url in (f"/tenants/{alpha}/report", f"/tenants/{alpha}/report.pdf", f"/tenants/{alpha}/data/devices.pdf"):
         page = client.get(url).get_data(as_text=True)
-        assert '<footer class="report-footer">Provided for information only &amp; not an audit.</footer>' in page
+        assert (
+            '<footer class="report-footer" data-verbatim>Provided for information only &amp; not an audit.</footer>'
+            in page
+        )
 
 
 def test_email_sender_name_falls_back_to_the_brand_name(db, vault):

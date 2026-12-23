@@ -7,10 +7,12 @@ day (``?since=``). Saved answers post to ``reports.evidence_answer`` with the sc
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from flask import Blueprint, Response, abort, g, render_template, request
 
+from .. import share_links
 from ..db import audit
 from ..reports import (
     branding,
@@ -31,7 +33,7 @@ from ..reports import (
     tables,
 )
 from ..reports.docx_writer import MIMETYPE as DOCX
-from .access import can, needs, tenant_or_404
+from .access import can, can_open, needs, tenant_or_404
 from .printing import MIMETYPES, pdf_response
 
 bp = Blueprint("evidence", __name__)
@@ -39,7 +41,7 @@ bp = Blueprint("evidence", __name__)
 SINCE = {"1m": ("last month", 30), "3m": ("3 months ago", 91), "12m": ("a year ago", 365)}
 
 
-def _scheme_or_404(key: str) -> schemes.Scheme:
+def scheme_or_404(key: str) -> schemes.Scheme:
     if key not in schemes.SCHEMES:
         abort(404)
     return schemes.SCHEMES[key]
@@ -60,8 +62,49 @@ def since_day(raw: str | None, now: datetime | None = None) -> datetime | None:
 
 
 def _result(tenant, key: str) -> schemes.SchemeResult:
-    _scheme_or_404(key)
+    scheme_or_404(key)
     return schemes.assess(g.db, tenant, key, since=since_day(request.args.get("since")))
+
+
+@dataclass
+class IndexEntry:
+    """One section of a pack in the index at its top: how far it is, and what's left in it."""
+
+    anchor: str
+    title: str
+    done: int
+    total: int
+    word: str  # what done counts: "pass" or "answered"
+    left: list[tuple[str, str]] = field(default_factory=list)  # (tone, "2 to fix"), worst first
+
+
+def _left(*counts: tuple[str, int, str]) -> list[tuple[str, str]]:
+    return [(tone, f"{n} {words}") for tone, n, words in counts if n]
+
+
+def index(r: schemes.SchemeResult) -> list[tuple[str, list[IndexEntry]]]:
+    """A pack's sections with their counts: the controls by theme, then the form's parts. A pack runs to tens of
+    screens on a phone, so its page opens with this and every section links back to it."""
+    controls = []
+    for t in r.themes:
+        n = t.counts
+        left = _left(
+            ("bad", n[schemes.FAIL], "to fix"),
+            ("warn", n[schemes.PARTLY], "to review"),
+            ("accent", n[schemes.MANUAL], "for your evidence"),
+            ("", n[schemes.UNKNOWN], "not collected"),
+        )
+        entry = IndexEntry(f"section-{t.theme.key}", t.theme.title, n[schemes.PASS], len(t.controls), "pass", left)
+        controls.append(entry)
+    answers = []
+    for part, rows in r.sheet.parts if r.sheet else ():
+        states = [row.state for row in rows]
+        waiting = states.count(questionnaires.INPUT)
+        attention = states.count(questionnaires.PARTLY) + states.count(questionnaires.NO)
+        left = _left(("accent", waiting, "for your input"), ("warn", attention, "Partly or No"))
+        entry = IndexEntry(f"part-{tables.slug(part)}", part, len(rows) - waiting, len(rows), "answered", left)
+        answers.append(entry)
+    return [(title, found) for title, found in (("Controls", controls), ("Answers for the form", answers)) if found]
 
 
 def _name(tenant, key: str, ext: str) -> str:
@@ -82,12 +125,16 @@ def scheme_page(tenant_id: int, scheme: str):
         scheme=r.scheme,
         tenant=t,
         groups=schemes.grouped(),
+        index=index(r),
         show=show,
         since=since,
         since_options=SINCE,
         copy_all=copy_all,
         answers=evidence_answers.ANSWERS,
         staff=can("findings.manage", t["id"]),
+        sharing=share_links.enabled(g.db)
+        and not g.public_demo
+        and can_open("share.manage", tenant_id=t["id"], scheme=scheme),
         max_note=evidence_answers.MAX_NOTE,
         V=schemes,
     )

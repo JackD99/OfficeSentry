@@ -7,12 +7,14 @@ that same data through ``templates/reports/`` (see ``printing.pdf_response``).
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import permissions
 from ..checks import RULES
+from ..collectors import REGISTRY
 from ..db import audit
 from ..reports import (
     branding,
@@ -27,13 +29,15 @@ from ..reports import (
     workbook,
 )
 from ..reports.monthly_review import build as build_review
+from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
 from . import as_of
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
+from .reporting import report_extras
 from .reports import exists, hidden_reports, report_capability
-from .saved_views import MAX_VIEWS
+from .saved_views import MAX_VIEWS, saved_note
 from .saved_views import store as store_view
 
 bp = Blueprint("across", __name__)
@@ -125,6 +129,20 @@ def _picker() -> dict:
     return {"main": main, "picker": True, "over_time": bool(_measures()), "our_work": can(OUR_WORK_NEEDS)}
 
 
+def last_read(tenants, key: str = "") -> dict[int, str]:
+    """When each client's data for a report was last collected (every collector's, without a report's ``key``):
+    {tenant id: time}, leaving out a client never collected. The pages say it under the report's name."""
+    collectors = data_reports.REPORTS[key][2] if key in data_reports.REPORTS else REGISTRY
+    rows = g.db.execute(
+        "SELECT t.id, MAX((SELECT MAX(r.finished_at) FROM runs r"
+        " WHERE r.tenant_id = t.id AND r.collector = c.value AND r.status = s.value))"
+        " FROM tenants t, json_each(?) c, json_each(?) s"
+        " WHERE t.id IN (SELECT value FROM json_each(?)) GROUP BY t.id",
+        (json.dumps(list(collectors)), json.dumps(["succeeded", "partial"]), json.dumps([t["id"] for t in tenants])),
+    )
+    return {tenant_id: finished for tenant_id, finished in rows if finished}
+
+
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
     """The capability a column's figures need on a client: the monthly review's figures each belong to the
     report they open (findings and changes to the security area), so on the Clients page someone sees a
@@ -150,9 +168,12 @@ def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
                 total.values.pop(c.key, None)
         if not total.values:
             total = None
+    read = last_read([r.tenant for r in data.rows], data.key)
     return render_template(
         "clients.html",
         rollup=data,
+        last_read=read,
+        read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
         columns=columns,
         cell_capability=capability,
@@ -223,6 +244,12 @@ def rows_index(key: str):
     return redirect(url_for("across.rows", key=key, table=table) + (f"?{query}" if query else ""))
 
 
+def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
+    """When the clients whose rows are on the page were last collected, oldest first."""
+    without = {t["id"] for t, _ in data.without}
+    return sorted(last_read([t for t in _tenants_for(key) if t["id"] not in without], key).values())
+
+
 @bp.get("/across/<key>/rows/<table>")
 @needs("clients.compare", also=by_report)
 @group_aware
@@ -251,6 +278,7 @@ def rows(key: str, table: str):
         download_query=view.query() or (f"{defaults.OFF}=off" if chosen.default else ""),
         saved=saved,
         count=len(_tenants_for(key)),
+        read_dates=_rows_read(data, key),
         **_picker(),
     )
 
@@ -294,14 +322,15 @@ def save_rows_view(key: str, table: str):
     query = views.View.parse(request.form.get("query", "")).query()
     name = " ".join(request.form.get("name", "").split())[:80]
     if not query or not name:
-        flash("Filter, sort or hide a column first, then give the view a name.", "error")
+        flash("Filter, sort, hide or move a column first, then give the view a name.", "error")
         return redirect(page)
     count = g.db.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (g.user["id"],)).fetchone()[0]
     if count >= MAX_VIEWS:
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
-    store_view(g.db, g.user["id"], key, name, query)
-    flash(f"Saved “{name}”. It's under Views on this report, here and for every client.", "success")
+    view_id = store_view(g.db, g.user["id"], key, name, query)
+    text = f"Saved “{name}”. It's under Views on this report, here and for every client."
+    flash(saved_note(text, "email.new_views", "Email it to your team", view=view_id), "success")
     return redirect(f"{page}?{query}")
 
 
@@ -330,6 +359,7 @@ def checks():
         categories=categories,
         chosen=_chosen_category(matrix),
         slugs={c[0]: views.slug(c[0]) for c in categories},
+        read_dates=sorted(last_read([r.tenant for r in matrix.rows if not r.note]).values()),
         **_picker(),
     )
 
@@ -721,15 +751,17 @@ def data_report_csv(tenant_id: int, key: str):
 @bp.get("/tenants/<int:tenant_id>/report.csv")
 @needs("reports.security", "export")
 def review_csv(tenant_id: int):
-    """The monthly review's findings, one row per affected account or object."""
+    """The monthly review's findings, one row per affected account or object, less what the month-end reviewer
+    left out, as its page, PDF and workbook are."""
     t = tenant_or_404(tenant_id)
-    report = build_review(g.db, t)
+    hidden = report_extras(t, page=False)["month_end"]["hidden"]
+    report = leave_out(build_review(g.db, t), hidden)
     table = tables.Table(
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],
         [
             [f.severity, r.category, r.title, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
-            for r in report.failing
+            for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],
     )

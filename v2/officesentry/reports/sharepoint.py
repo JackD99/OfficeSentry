@@ -249,7 +249,7 @@ def _as_of(status: dict) -> str:
     ("sharepoint_usage",),
     group="files",
     order=10,
-    keywords="sites storage sharing anyone links",
+    keywords="spo sites storage sharing anyone links",
 )
 def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = _usage(snap, report)
@@ -407,7 +407,7 @@ def _counts(row: dict, *keys: str) -> dict:
     ("sharepoint_usage", "users", "shared_files"),
     group="files",
     order=30,
-    keywords="personal storage leavers",
+    keywords="odb personal storage leavers",
 )
 def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = _usage(snap, report)

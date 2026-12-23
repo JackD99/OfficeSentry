@@ -9,6 +9,7 @@
                     cover lists them with page numbers
       footer_note   page footer after "Confidential" (default: Prepared for <client>)
       toolbar       links and download buttons (web only)
+      staff_bar     optional links only staff see, under the toolbar (web only)
       body          the report itself
     Set `compact_cover = true` before extending for one-page documents and
     `document = true` for table reports (detail, all clients, changes), with
@@ -36,7 +37,7 @@
   <button type="button" class="button" data-back>Back</button>
   <button type="button" class="button primary" data-print>Print or save as PDF</button>
 </nav>
-{% elif not pdf and not (preview is defined and preview) %}<nav class="toolbar">{% block toolbar %}{% endblock %}</nav>{% endif %}
+{% elif not pdf and not (preview is defined and preview) %}<nav class="toolbar">{% block toolbar %}{% endblock %}</nav>{% block staff_bar %}{% endblock %}{% endif %}
 <main>
 <article class="{{ 'doc-compact' if compact_cover }}{{ ' document' if document }}{{ ' wide' if wide }}">
 <header class="cover{% if compact_cover %} compact{% endif %}">
@@ -63,7 +64,7 @@
 <div class="content">
 {% block body %}{% endblock %}
 </div>
-{% if brand.report_footer %}<footer class="report-footer">{{ brand.report_footer }}</footer>{% endif %}
+{% if brand.report_footer %}<footer class="report-footer" data-verbatim>{{ brand.report_footer }}</footer>{% endif %}
 </article>
 </main>
 {% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}

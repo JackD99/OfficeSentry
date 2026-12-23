@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import permissions, tenant_groups
+from officesentry import permissions, share_links, tenant_groups
 from officesentry.db import audit, connect
 from officesentry.web import access, create_app, public_demo
 
@@ -413,3 +413,22 @@ def test_api_stays_off_even_with_a_valid_staff_token(demo_app, db):
     assert not tokens.get(db, token.id).last_used_at
     assert client.get("/account/api").status_code in (403, 404)
     assert "API tokens" not in client.get("/account").text
+
+
+def test_links_for_auditors_stay_off(demo_app, db, two_tenants):
+    """Even with the setting on and a link in the database, the demo opens no link and offers none."""
+    alpha, _ = two_tenants
+    user = db.execute("SELECT * FROM users WHERE id = ?", (make_user(db, "staff"),)).fetchone()
+    share_links.switch(db, True, "staff")
+    _, ends = share_links.check(db, alpha, "Auditor", 7)
+    link, secret = share_links.create(
+        db, user, alpha, "insurance", "Cyber insurance", "Auditor", ends, "<p>Pack</p>", {}
+    )
+    client = demo_app.test_client()
+    assert client.get(f"/shared/{secret}/").status_code == 404
+    assert client.get(f"/tenants/{alpha}/evidence/insurance/share").status_code == 404
+    listing = client.get("/admin/auditor-links")
+    assert listing.status_code != 200 and "Auditor" not in listing.text
+    page = client.get(f"/tenants/{alpha}/evidence/insurance")
+    assert page.status_code == 200 and "Share with an auditor" not in page.text
+    assert not share_links.get(db, alpha, link.id).opens

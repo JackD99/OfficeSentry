@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">{% endif %}
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
@@ -21,7 +22,7 @@
 {% set SETTINGS_GROUPS = [
   ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
-               ('client_portal.settings', 'Client portal', [], 'settings.manage'),
+               ('client_portal.settings', 'Client portal', ['share.settings'], 'settings.manage'),
                ('admin.connections', 'App connection', [], 'settings.manage'),
                ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
   ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
@@ -52,9 +53,10 @@
 {%- for prefix in unless if request.path == prefix or request.path.startswith(prefix ~ '/') %}{% set here.on = false %}{% endfor -%}
 {{ 'on' if here.on else '' }}
 {%- endmacro %}
-{#- go: the letter that opens the entry after "g" (static/keys.js). -#}
-{% macro nav_link(endpoint, label, ico, under=(), unless=(), go='') -%}
-<a href="{{ url_for(endpoint) }}"{% if go %} data-go="{{ go }}"{% endif %}{% if on_path(endpoint, under, unless)|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span></a>
+{#- go: the letter that opens the entry after "g" (static/keys.js). home: this is the person's home page, and says so
+    where they have another to choose. -#}
+{% macro nav_link(endpoint, label, ico, under=(), unless=(), go='', home=false) -%}
+<a href="{{ url_for(endpoint) }}"{% if go %} data-go="{{ go }}"{% endif %}{% if on_path(endpoint, under, unless)|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon(ico) }}<span>{{ label }}</span>{% if home %} <span class="home-mark">Home</span>{% endif %}</a>
 {%- endmacro %}
 {% macro navigation(compact=false) -%}
 <nav class="nav" aria-label="Main">
@@ -64,15 +66,17 @@
   {% else %}
   {#- Staff: each entry needs the capability its page needs (web/access.py), so the menu only offers what opens. -#}
   {% set across = can('clients.compare') %}
-  {% if across %}{{ nav_link('home.today', 'Today', 'home') }}{% endif %}
+  {#- The two pages someone can have as their home page, together; the logo and "g h" open the one they chose. -#}
+  {% if across %}{% set mine = home_key() %}{% set both = can('reports.tenant') %}
+  {{ nav_link('home.today', 'Today', 'home', go='h' if mine == 'today' else '', home=both and mine == 'today') }}
+  {% if both %}{{ nav_link('home.clients', 'Accounts', 'users', go='h' if mine == 'clients' else '', home=mine == 'clients') }}{% endif %}
+  {% endif %}
   {{ nav_link('tenants.dashboard', 'Clients', 'tenants', ('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), go='c') }}
   {{ nav_link('reports.overview', 'Reports', 'library', ('/reports', '/reporting/designs'), go='r') }}
   {% if can('month_end.review') %}{{ nav_link('reporting.index', 'Month-end', 'check', ('/reporting',), unless=('/reporting/designs',), go='m') }}{% endif %}
   {% if across or can('emails.view') %}
     {% if not compact %}<details class="menu more-nav"><summary>More {{ icon('chevron') }}</summary><div class="menu-panel">{% endif %}
     {% if across %}
-      {{ nav_link('home.index', 'My home page', 'home', go='h') }}
-      {% if can('reports.tenant') %}{{ nav_link('home.clients', 'Accounts', 'users') }}{% endif %}
       {% if can('reports.changes') %}{{ nav_link('across.changes', 'What changed', 'clock', ('/changes',), go='w') }}{% endif %}
       {% if can('reports.tenant') %}{{ nav_link('upcoming.index', 'Coming up', 'calendar', ('/upcoming',), go='u') }}{% endif %}
       {% if can('projects.view') %}{{ nav_link('projects.index', 'Projects', 'projects', ('/projects',), go='p') }}{% endif %}
@@ -100,14 +104,14 @@
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
-  <div class="links"><a href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account and layout</span></a></div>
+  <div class="links"><a href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>My account</span></a></div>
 </div>
 {% else %}
 <div class="account">
   <span class="name">{{ current_user.username }}</span>
   <span class="role">{{ current_role.name if current_role else current_user.role }}</span>
   <div class="links">
-    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
+    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>My account</span></a>
     <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
   </div>
 </div>
@@ -160,6 +164,8 @@
       <form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>
     </div>
     {% endif %}
+    {#- The way back to where a report was opened from, such as a question in an evidence pack (static/return.js). -#}
+    <p class="return-bar" id="return-bar" hidden><a href="">{{ icon('arrow', 'back') }} <span></span></a></p>
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}
@@ -201,14 +207,20 @@
 </div>
 {% endif %}
 <script nonce="{{ csp_nonce }}">
-  /* Tab bars scroll sideways on phones: show the open tab. */
-  document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
-    var bar = a.parentNode;
-    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
-  });
+  /* Tab bars scroll sideways on phones: show the open tab, and again once the fonts are in, since they set
+     the tabs a little wider or narrower than the fallback font the page first draws in. */
+  function showOpenTab() {
+    document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+      var bar = a.parentNode;
+      if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+    });
+  }
+  showOpenTab();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(showOpenTab);
 </script>
 <script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}

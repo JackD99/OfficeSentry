@@ -562,6 +562,9 @@ def account():
         theme_choice=appearance.theme_of(g.user),
         designs=appearance.DESIGNS if g.user["role"] != "client" else {},
         design_choice=appearance.look(g.user).design,
+        design_notes=appearance.DESIGN_NOTES,
+        # Just saved: said beside the choices, where the page opens again, rather than at its top.
+        appearance_saved=appearance.described(g.user) if session.pop("appearance_saved", False) else "",
     )
 
 
@@ -575,7 +578,7 @@ def choose_appearance():
     if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
     if g.get("public_demo"):  # every visitor is one account, so the choice is their browser's alone
-        flash("Saved in this browser. Nobody else visiting the demo sees it.", "success")
+        session["appearance_saved"] = True
         back = redirect(url_for("auth.account") + "#appearance")
         return appearance.remember_look(back, design, mode, accent)
     if g.user["role"] == "client":
@@ -586,14 +589,14 @@ def choose_appearance():
             "UPDATE users SET theme = ?, accent = ?, layout = ? WHERE id = ?",
             (mode, accent, design, g.user["id"]),
         )
-    flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
+    session["appearance_saved"] = True
     return redirect(url_for("auth.account") + "#appearance")
 
 
 @bp.post("/design")
 @login_required
 def choose_design():
-    """Accept the old layout switch from an open staff tab (Account, Appearance has it now)."""
+    """Accept the old layout switch from an open staff tab (My account, Appearance has it now)."""
     design = request.form.get("to", "")
     if design not in appearance.DESIGNS:
         abort(400)

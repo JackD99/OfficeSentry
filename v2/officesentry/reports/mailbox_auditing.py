@@ -20,7 +20,7 @@ def _state(value):
     ("mailboxes",),
     group="email",
     order=15,
-    keywords="audit enabled disabled Exchange",
+    keywords="exo exchange online audit enabled disabled",
 )
 def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")

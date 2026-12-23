@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app-previous.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {#- The menu folded to its icons stays folded (app.js), set before the page draws so it doesn't jump. -#}
   <script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>
@@ -23,7 +24,7 @@
 {% set SETTINGS_GROUPS = [
   ('Clients', [('tenant_admin.clients', 'Client settings', ['onboarding.index', 'onboarding.import_tenants', 'onboarding.send'], ''),
                ('groups.index', 'Client groups', ['groups.edit'], 'clients.manage'),
-               ('client_portal.settings', 'Client portal', [], 'settings.manage'),
+               ('client_portal.settings', 'Client portal', ['share.settings'], 'settings.manage'),
                ('admin.connections', 'App connection', [], 'settings.manage'),
                ('audit_addon.settings', 'Audit log add-on', [], 'settings.manage')]),
   ('Reports and email', [('branding.settings', 'Branding', [], 'settings.manage'), ('reports.prices', 'Licence prices', [], 'settings.manage'),
@@ -98,14 +99,14 @@
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
-  <div class="links"><a href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account and layout</span></a></div>
+  <div class="links"><a href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>My account</span></a></div>
 </div>
 {% else %}
 <div class="account">
   <span class="name">{{ current_user.username }}</span>
   <span class="role">{{ current_role.name if current_role else current_user.role }}</span>
   <div class="links">
-    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
+    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>My account</span></a>
     <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
   </div>
 </div>
@@ -155,6 +156,8 @@
       <form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>
     </div>
     {% endif %}
+    {#- The way back to where a report was opened from, such as a question in an evidence pack (static/return.js). -#}
+    <p class="return-bar" id="return-bar" hidden><a href="">{{ icon('arrow', 'back') }} <span></span></a></p>
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}
@@ -196,14 +199,20 @@
 </div>
 {% endif %}
 <script nonce="{{ csp_nonce }}">
-  /* Tab bars scroll sideways on phones: show the open tab. */
-  document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
-    var bar = a.parentNode;
-    if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
-  });
+  /* Tab bars scroll sideways on phones: show the open tab, and again once the fonts are in, since they set
+     the tabs a little wider or narrower than the fallback font the page first draws in. */
+  function showOpenTab() {
+    document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+      var bar = a.parentNode;
+      if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+    });
+  }
+  showOpenTab();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(showOpenTab);
 </script>
 <script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}
 <script src="{{ url_for('static', filename='jump.js') }}" nonce="{{ csp_nonce }}"></script>

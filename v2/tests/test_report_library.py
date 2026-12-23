@@ -10,7 +10,7 @@ from html import unescape
 
 from openpyxl import load_workbook
 
-from officesentry import roles, text
+from officesentry import roles, tenant_groups, text
 from officesentry.reports import data_reports, designs, library, rollups, views
 from officesentry.reports.data_reports import DataReport, Many, Rows, Section
 from tests import auditdata
@@ -69,6 +69,42 @@ def test_sort_and_hidden_columns():
     out = views.apply(report, views.View.parse("hide=other/setting&hide=other/value"))
     assert out.sections[1].columns == ["Setting"]
     assert out.filtered == ["Other: 1 of 1 rows, 2 columns hidden."]
+
+
+def test_moved_columns_hold_on_the_page_in_downloads_and_as_the_report_changes():
+    report = sample()
+    out = views.apply(report, views.View.parse("order=people:last-sign-in.name&sort=people/size:desc"))
+    # Named columns first; the rest follow their usual neighbours. The rows and their sort move with them.
+    assert out.sections[0].columns == ["Last sign-in", "Size", "Name", "Roles"]
+    assert out.sections[0].rows[0][:3] == ["Never", "10.0 GB", "Cara"] and out.sections[0].flags[0] == "medium"
+    assert out.sections[1].columns == ["Setting", "Value"] and out.filtered == []
+    # An order naming a column the report no longer has, or saved before a new one, still opens.
+    old = views.View.parse("order=people:gone.size.name.roles&order=people2:x&order=../x:name")
+    assert views.apply(report, old).sections[0].columns == ["Size", "Name", "Roles", "Last sign-in"]
+    assert views.View.parse(old.query()).params() == old.params() and views.View.parse("order=people:name")
+
+    tv = views.table_view(report, 0, views.View.parse("order=people:name.size&hide=people/roles"), "/x")
+    # The menu lists every column in the table's order, and a move steps over the hidden one.
+    assert [c.name for c in tv.columns] == ["Name", "Roles", "Last sign-in", "Size"] and not tv.default_order_href
+    tv = views.table_view(report, 0, views.View.parse("hide=people/roles"), "/x")
+    seen = {c.name: c for c in tv.columns}
+    assert not seen["Name"].earlier_href and not seen["Size"].later_href and not seen["Roles"].later_href
+    moved = views.View.parse(seen["Last sign-in"].earlier_href.partition("?")[2].partition("#")[0])
+    after = views.table_view(report, 0, moved, "/x")
+    assert [c.name for c in after.visible] == ["Last sign-in", "Name", "Size"]
+    assert [cells[0] for cells, _ in after.rows][:2] == ["2026-09-30", "2026-01-02"]
+    assert after.default_order_href == "/x?hide=people%2Froles#t-people" and after.chosen
+    # Moving it back leaves no order behind, so the view is the one there was before.
+    back = {c.name: c for c in after.columns}["Last sign-in"].later_href
+    assert back == "/x?hide=people%2Froles#t-people"
+
+
+def test_showing_the_rows_to_review_keeps_the_rest_of_the_view():
+    report = sample()
+    view = views.View.parse("x=people/roles:&top=people:10&omit=other&order=people:size&sort=people/name:asc")
+    tv = views.table_view(report, 0, view, "")
+    kept = views.View.parse(tv.flagged_href.partition("?")[2].partition("#")[0])
+    assert kept.filters.pop(("people", "flag")) and kept.params() == view.params()
 
 
 def test_changes_sort_as_numbers_and_names_without_accents_or_case():
@@ -436,7 +472,8 @@ def test_rollup_figures_open_the_tenant_rows(client, db, two_tenants):
     page = unescape(client.get("/across/mailboxes").get_data(as_text=True))
     assert f'href="/tenants/{alpha}/data/mailboxes?f=forwarding%2Fflag%3Amedium#t-forwarding"' in page
     page = client.get("/").get_data(as_text=True)
-    assert re.search(rf'href="/tenants/{alpha}/data/inactive#t-inactive-members"', page)
+    # Inactive accounts counts members and guests, so it opens the report's top, above both tables.
+    assert re.search(rf'href="/tenants/{alpha}/data/inactive"', page)
 
 
 def test_no_filter_with_only_one_choice():
@@ -518,3 +555,24 @@ def test_the_page_says_a_repeated_note_once_and_marks_rows_with_their_keys(clien
     assert '<p class="intro note-once"><strong>What it means:</strong> Covered by a policy</p>' in table
     assert "<strong>Why:</strong> Admin" in table  # a note that differs stays under its row
     assert 'data-key="u1"' in table and 'data-key="u2"' in table
+
+
+def test_library_names_the_clients_its_reports_cover(client, db, two_tenants):
+    """One client: the page is about that client, with nothing to compare. Several: the group picked on the
+    Clients page is named, so a report found here never quietly covers more clients than were being looked at."""
+    alpha, bravo = two_tenants
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/reports").get_data(as_text=True)
+    assert ", for one client or across all 2." in page and '<option value="" selected>All clients</option>' in page
+    group = tenant_groups.create(db, {"name": "Gold", "category": "", "description": ""}, "admin")
+    tenant_groups.set_members(db, group, {alpha})
+    page = client.get(f"/reports?group={group}", follow_redirects=True).get_data(as_text=True)
+    assert "across the 1 client in Gold." in page and '<option value="" selected>Gold (1 client)</option>' in page
+    assert "All clients</a>" not in client.get(f"/reports?tenant={bravo}").get_data(as_text=True)
+    client.post("/logout")
+    make_user(db, "one", role="analyst", tenants=[bravo])
+    login(client, "one")
+    page = client.get("/reports").get_data(as_text=True)
+    assert re.search(r"\d+ reports for Bravo Inc\.", page) and "Show for" not in page
+    assert f'href="/tenants/{bravo}/data/mfa"' in page and 'href="/across/mfa"' not in page

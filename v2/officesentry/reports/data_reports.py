@@ -88,6 +88,8 @@ class Section:
     chart: Chart | None = None  # drawn from the rows the view leaves (views.chart)
     figure: str = ""  # the chart as drawn for a download, set by views.apply()
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
+    cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
+    matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -379,7 +381,7 @@ def _date(value: str | None) -> str:
     ("mailboxes", "inbox_rules"),
     group="email",
     order=10,
-    keywords="forwarding redirect external smtp",
+    keywords="exo exchange online forwarding redirect external smtp",
 )
 def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -573,7 +575,7 @@ def _describe_actions(r: dict) -> str:
     ("app_consents",),
     group="devices",
     order=20,
-    keywords="enterprise applications oauth consent secrets certificates expiry",
+    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -1126,7 +1128,7 @@ GUEST_ACCESS = {
     ("tenant_policies",),
     group="tenant",
     order=60,
-    keywords="defaults user consent authorization policy",
+    keywords="entra settings defaults user consent authorization policy",
 )
 def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     policy = (snap.objects("tenant_policies", "authorization_policy") or [None])[0]
@@ -1586,7 +1588,7 @@ def _device_issues(
 
 def _support_advice(support: devices.OsSupport) -> str:
     """What a Windows release's support state means, without the release's name (the row already has it)."""
-    if support.status not in ("ended", "pro_ended", "ending"):
+    if support.status == "supported" or support.release == "Windows":  # nothing to say, or no version to name
         return ""
     text = support.detail.removeprefix(support.release).lstrip(": ")
     return text[:1].upper() + text[1:]

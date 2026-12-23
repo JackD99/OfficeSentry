@@ -28,7 +28,13 @@ THEMES = {
 }
 DESIGNS = {
     "previous": ("Compact", "See all figures together. On a laptop the menu stays on the left."),
-    "compare": ("Modern", "Compare clients and open details beside the table or below it on a phone."),
+    "compare": ("Modern", "Select a client to see their details beside the table, or below it on a narrow screen."),
+}
+# What each layout does on the screen it's being chosen on: from 1280px, where a client's details fit beside the
+# table, and under it.
+DESIGN_NOTES = {
+    "previous": ("See all figures together, with the menu on the left.", "See all figures together."),
+    "compare": ("Select a client to see details beside the table.", "Select a client to see details below."),
 }
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"
@@ -69,6 +75,14 @@ def look(user) -> Look:
         "" if accent == DEFAULT_THEME else accent,
         layout if staff else DEFAULT_DESIGN,
     )
+
+
+def described(user) -> str:
+    """What this person has chosen, in words: "Modern, Dark, Navy" (light or dark only for a client)."""
+    parts = [MODES[mode_of(user)][0]]
+    if user["role"] != "client":
+        parts = [DESIGNS[look(user).design][0], *parts, THEMES[theme_of(user)]]
+    return ", ".join(parts)
 
 
 def current() -> Look:

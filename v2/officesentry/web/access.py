@@ -7,7 +7,8 @@
   ``onboarding.client_returned``). On the public demo site (``public_demo.py``) every visitor is the
   read-only demo user, which is never an admin, though it may look at the settings pages listed there. The
   read-only API (``api.py``) signs in with a personal access token instead of a session (``bearer.py``), as
-  the person who made it, with the same checks.
+  the person who made it, with the same checks. A link for an auditor (``share.py``) opens one frozen evidence
+  pack on the secret in its address, for nobody signed in.
 * Any view that touches a tenant must load it through ``tenant_or_404()``, which returns 404 for tenants
   the user may not see (no existence leak) and 403 when a capability the view declared is taken away from
   them on that one client.
@@ -23,6 +24,10 @@ otherwise the tenants granted directly, and for staff the tenants of every group
 client never gets tenants through a group). Tenant groups otherwise only narrow lists of visible tenants.
 A client account that signs in with a client's own Microsoft account sees only clients in that
 organisation (``_organisation``), whatever it was granted.
+
+An AI assistant (the MCP server, ``mcp.py``) sees only the clients an admin lets assistants read, whoever its
+token belongs to (``_kept_from_assistant``). ``visible_tenants``, ``can_see_tenant`` and ``tenant_ids`` all leave
+the others out, so to every tool they don't exist.
 
 A client account also only opens the pages its client's portal shows (``client_portal.py``, chosen by the MSP):
 any page that needs a capability and isn't a client portal page is a 404 for it, and so is a portal page, report
@@ -44,6 +49,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from .. import client_portal, permissions, roles, secret_tokens, sso
+from ..api import assistants
 from ..db import audit_counted
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
@@ -58,6 +64,11 @@ def load_user() -> None:
     if bearer.is_token_path(request.path):
         g.public_demo = public_demo.active(g.db)
         bearer.sign_in()
+        return
+    # A link for an auditor opens the same page for everyone, so nobody is signed in on it (share.py).
+    if bearer.is_link_path(request.path):
+        g.public_demo = public_demo.active(g.db)
+        g.session_row = g.user = None
         return
     # Sessions live server-side (see sessions.py): a deleted or disabled user, a
     # password, role or two-step change, sign-out and idle time all end them.
@@ -322,6 +333,16 @@ def _needed_here(a: roles.Access, rows: list) -> list:
     return [t for t in rows if a.can_all(needed, t["id"])]
 
 
+def _kept_from_assistant(conn) -> Callable[[int], bool]:
+    """Whether a client is kept from whoever sent this request: one an admin leaves out of AI assistants
+    (``api/assistants.py``), when an assistant is asking. Read once per request."""
+    if not bearer.for_assistant():
+        return lambda tenant_id: False
+    if "assistant_reads" not in g:
+        g.assistant_reads = assistants.choice(conn).reads
+    return lambda tenant_id: not g.assistant_reads(tenant_id)
+
+
 def visible_tenants(conn, user, archived: bool = False):
     """Tenants the user may see, within what the current view needs. Archived tenants are left out (only
     someone who manages clients lists them, with ``archived``)."""
@@ -338,7 +359,11 @@ def visible_tenants(conn, user, archived: bool = False):
         ).fetchall()
     if (tid := _organisation(user, a)) is not None:
         rows = [t for t in rows if sso.directory_id(conn, t) == tid]
-    return _needed_here(a, rows)
+    rows, kept = _needed_here(a, rows), _kept_from_assistant(conn)
+    reads = [t for t in rows if not kept(t["id"])]
+    if len(reads) < len(rows):
+        g.clients_left_out = True  # the answer says so, never which (mcp.py)
+    return reads
 
 
 def manages_groups() -> bool:
@@ -374,7 +399,24 @@ def tenant_ids(conn, user) -> set[int] | None:
     a = access_of(user, conn)
     if has_request_context() and g.get("preview_tenant") and user is g.user:
         return {g.preview_tenant["id"]}
-    return None if a.sees_all else {r[0] for r in conn.execute(_GRANTED, _params(user, a))}
+    if a.sees_all and not bearer.for_assistant():
+        return None
+    ids = conn.execute("SELECT id FROM tenants") if a.sees_all else conn.execute(_GRANTED, _params(user, a))
+    kept = _kept_from_assistant(conn)
+    return {r[0] for r in ids if not kept(r[0])}
+
+
+def sees_behind() -> Callable:
+    """Which other clients' figures the person at the screen can open, for peer comparison
+    (``benchmark.Benchmark.seen_by``): by measure and client id, or None for a client since deleted. It's their
+    scope and what they may see on each client. An archived client counts as before, so archiving one changes
+    nothing. Staff looking at a client's portal are still themselves (``client_portal.preview_gate``)."""
+    user, a = g.get("previewer") or (g.user, current())
+    granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if (org := _organisation(user, a)) is not None:
+        rows = g.db.execute("SELECT * FROM tenants").fetchall()
+        granted = {t["id"] for t in rows if t["id"] in (granted or ()) and sso.directory_id(g.db, t) == org}
+    return lambda measure, tenant_id: (granted is None or tenant_id in granted) and a.can(measure.area, tenant_id)
 
 
 def unseen_client_accounts(conn, user) -> dict[int, str]:
@@ -401,6 +443,8 @@ def can_see_tenant(conn, user, tenant_id: int) -> bool:
     a = access_of(user, conn)
     if has_request_context() and g.get("preview_tenant") and user is g.user:
         return tenant_id == g.preview_tenant["id"]
+    if _kept_from_assistant(conn)(tenant_id):
+        return False
     if (tid := _organisation(user, a)) is not None:
         tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
         if tenant is None or sso.directory_id(conn, tenant) != tid:

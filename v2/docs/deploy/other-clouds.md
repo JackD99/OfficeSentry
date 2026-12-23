@@ -35,11 +35,13 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
    in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)). A database backup runs
    every night at 03:45 UTC; turn on the host's own backups or snapshots too, and add
    [Off-site backups](../../DEPLOY.md#off-site-backups) with another provider.
+   Save the worker's key file too: `sudo docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 
 Updating and every other command are as in [Running it on your own server](../../DEPLOY.md), in
-`/opt/officesentry`, including [the Update button](../../DEPLOY.md#the-update-button). If a release
-changes `docker-compose.yml` or `Caddyfile`, run `sudo sh /opt/officesentry/install.sh`: it downloads the
-newest files and keeps your `.env`.
+`/opt/officesentry`, including [the Update button](../../DEPLOY.md#the-update-button). To
+update by hand, run `sudo sh /opt/officesentry/install.sh` first: it downloads the newest
+`docker-compose.yml` and `Caddyfile` and keeps your `.env`.
 
 ## Where each host keeps these
 

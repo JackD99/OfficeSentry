@@ -31,7 +31,17 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, connection_check, lifecycle, permission_batch, store, tasks, tenant_groups, tenant_health
+from . import (
+    clouds,
+    connection_check,
+    lifecycle,
+    permission_batch,
+    store,
+    tasks,
+    tenant_groups,
+    tenant_health,
+    tenant_keys,
+)
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
 from .discovery import tenant_id_for_domain
@@ -586,7 +596,7 @@ def confirm(conn, vault, tenant, actor: str = "Onboarding", session=None) -> Out
     result = connection_check.check(
         tenant["tenant_ref"],
         connection["client_id"],
-        vault.decrypt(connection["key_enc"]),
+        tenant_keys.private_key(vault, connection),
         connection["thumbprint"],
         cloud.key,
     )
@@ -702,8 +712,8 @@ CLIENT_WORDS: dict[str, str] = {
     "DeviceManagementConfiguration.Read.All": "Intune configuration and compliance policies, such as firewall, "
     "screen lock and update settings.",
     "DeviceManagementApps.Read.All": "Intune app protection policies and which managed apps are deployed.",
-    "SharePoint Sites.Read.All": "Who has access to each SharePoint site and list, through SharePoint's own "
-    "permission lists. Never what's in the files.",
+    "SharePoint Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of "
+    "their own. Never what's in the files.",
     # Added in 2.4
     "DeviceLocalCredential.ReadBasic.All": "Whether each computer's local administrator password is backed up "
     "in Entra ID (Windows LAPS), and when. Never the password itself.",

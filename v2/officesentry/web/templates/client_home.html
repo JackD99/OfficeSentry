@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf with context %}
+{% from "_peers.html" import peers_table %}
 {% block title %}Your reports · Office Sentry{% endblock %}
 {% set VERDICT_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
@@ -28,14 +29,14 @@
       <p class="m0 headline">{{ v.headline }}</p>
       {% if v.detail %}<p class="m0 verdict-detail">{{ v.detail }}</p>{% endif %}
       {% if row.commentary %}
-      <div class="client-note"><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
+      <div class="client-note" data-verbatim><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
       {% endif %}
       <div class="actions">
         <a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open your monthly review</a>
         {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}">Download PDF</a>
         <a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, appendix=0) }}" title="The two summary pages">Two-page summary</a>{% endif %}
       </div>
-      <p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>
+      {% if row.data_as_of %}<p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>{% endif %}
     </div>
   </div>
   {% endif %}
@@ -107,10 +108,18 @@
       <div class="foot">{% if ss.delta %}<span class="delta {{ ss.trend }}">{{ '%+g'|format(ss.delta) }} pts</span> in 4 weeks{% else %}&nbsp;{% endif %}</div></div>{% endif %}
     {% if can('reports.identity', t.id) %}<div class="tile"><div class="label">Users with MFA</div><div class="value">{{ '%g%%'|format(mfa.value) if mfa.value is not none else '–' }}</div>
       <div class="foot">{% if mfa.delta %}<span class="delta {{ mfa.trend }}">{{ '%+g'|format(mfa.delta) }} pts</span> in 4 weeks{% else %}&nbsp;{% endif %}</div></div>{% endif %}
-    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing }}</div>
-      <div class="foot">{% if urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% else %}none critical or high{% endif %}</div></div>
-    <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved }}</div><div class="foot">&nbsp;</div></div>{% endif %}
+    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing if row.checked else '–' }}</div>
+      <div class="foot">{% if not row.checked %}Not checked yet{% elif urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% else %}none critical or high{% endif %}</div></div>
+    <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved if row.checked or row.resolved else '–' }}</div><div class="foot">&nbsp;</div></div>{% endif %}
   </div>
+
+  {% if row.benchmark %}
+  <section class="card" id="compare">
+    <h2>How you compare</h2>
+    <p>{{ row.benchmark.sentence }}</p>
+    {{ peers_table(row.benchmark, row.currency, 'You', 'the other organisations ' ~ brand.display_name ~ ' looks after') }}
+  </section>
+  {% endif %}
 
   <div class="report-links">
     {% for endpoint,label,description in [
@@ -130,7 +139,7 @@
   <section class="card">
     <h2>Recently sent</h2>
     {% for s in row.sends %}
-    <p>{{ s.period_label or 'Sent by hand' }} &middot; {{ s.titles|join(' + ') }}
+    <p>{{ s.period_label or ('Shared with a link' if s.trigger == 'share' else 'Sent by hand') }} &middot; {{ s.titles|join(' + ') }}
       {% if can('export', t.id) %}{% for f in s.files %}
         <a href="{{ url_for('email.issued_report', tenant_id=t.id, report_id=f.id) }}">{{ f.title }} ({{ f.format }})</a>
       {% endfor %}{% endif %}

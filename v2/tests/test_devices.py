@@ -45,6 +45,45 @@ def test_windows_support_by_build():
     assert "Extended Security Updates" in windows_support("10.0.19045.1", today).detail
 
 
+def test_windows_26h1_and_26h2():
+    today = date(2026, 12, 23)
+    h2, h1 = windows_support("10.0.26300.10253", today), windows_support("10.0.28000.3784", today)
+    assert (h2.release, h2.status, h2.end) == ("Windows 11 26H2", "supported", date(2028, 10, 10))
+    assert (h1.release, h1.status, h1.end) == ("Windows 11 26H1", "supported", date(2028, 3, 14))
+    assert windows_support("10.0.26200.10253", today).release == "Windows 11 25H2"
+    # Home and Pro stop a year before Enterprise and Education.
+    assert windows_support("10.0.28000.1", date(2028, 3, 15)).status == "pro_ended"
+    assert windows_support("10.0.28000.1", date(2029, 3, 14)).status == "ended"
+    assert windows_support("10.0.26300.1", date(2029, 10, 9)).status == "pro_ended"
+    assert windows_support("10.0.26300.1", date(2029, 10, 10)).status == "ended"
+
+
+@pytest.mark.parametrize("build", [26400, 27900, 28100, 30000])
+def test_a_newer_build_isnt_given_the_last_known_release(build):
+    support = windows_support(f"10.0.{build}.1", date(2026, 12, 23))
+    assert (support.release, support.status, support.end) == (f"Windows 11 build {build}", "unknown", None)
+    assert "newer than the releases Office Sentry knows" in support.detail
+
+
+def test_a_newer_build_shows_as_unknown_rather_than_supported(db, two_tenants, monkeypatch):
+    alpha, bravo = two_tenants
+    ann = dd.MANAGED_DEVICES[0]
+    newer = {**ann, "id": "md-new", "deviceName": "LAPTOP-NEW", "osVersion": "10.0.30000.1"}
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [ann, newer])
+    seed_tenant(db, alpha)
+    result = _results(db, alpha)["supported_windows"]
+    assert result.status == "pass" and result.summary == (
+        "1 of 2 Windows computers on a supported release; 1 on a version whose support dates Office Sentry doesn't know"
+    )
+    report = data_reports.build(db, store.get_tenant(db, alpha), "devices")
+    systems = {str(r[0]): r for r in next(s for s in report.sections if s.title == "Operating systems").rows}
+    name, _, state, meaning = systems["Windows 11 build 30000"]
+    assert state == "Unknown" and str(meaning).startswith("Newer than the releases Office Sentry knows")
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [newer])
+    seed_tenant(db, bravo)
+    assert _results(db, bravo)["supported_windows"].status == "unavailable"
+
+
 # -- Collector ---------------------------------------------------------------------------
 
 

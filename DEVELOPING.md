@@ -313,6 +313,7 @@ only an empty one, and are tested with simulated data only:
   BitlockerKey.ReadBasic.All yet, so the replay covers the waiting state.
 - **Windows LAPS, Defender alerts and service health**: recorded before the 2.4 permissions, so the replay covers the waiting state and the rest is simulated.
 - **AI agents**: recorded before the 2.6 permission (AgentIdentity.Read.All), so the replay covers the waiting state and the rest is simulated.
+- **Intune admins, Risk detections, Access reviews and time-limited role group members**: recorded before the 2.8 permissions and without Entra ID P2, so the replay covers the waiting and unlicensed states and the rest is simulated.
 - **Mail connectors and changed protection policies**: the tenant's mail flow
   rule and its default and preset protection policies are real, but it has no
   connectors, allowed or blocked senders, or policies of its own, so those are
@@ -322,10 +323,13 @@ only an empty one, and are tested with simulated data only:
   in its usage reports, so private and shared channels, guests and people from
   other organisations in them, custom apps and each team's activity are
   simulated.
-- **SharePoint groups and permission levels** (Site permissions, and owners
+- **SharePoint groups and inheritance** (Site permissions, and owners
   groups in Site access): `live-test` signs in with a client secret, which
   SharePoint's own API refuses, and the tenant hasn't approved its SharePoint
-  permission, so the replay covers the waiting state.
+  permission, so the replay covers the waiting state. The simulated
+  SharePoint (`tests/sharepoint_data.py`) refuses what the real one refuses
+  an app with `Sites.Read.All`: every `/roleassignments`, and the members of
+  a group that hides them.
 - **National clouds** (GCC High, DoD, China): there's no test tenant in
   them; the endpoints come from Microsoft's documentation.
 - **Risky sharing**: the tenant's shared file is shared with one person in the

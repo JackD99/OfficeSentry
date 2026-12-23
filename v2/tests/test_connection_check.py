@@ -13,7 +13,7 @@ from officesentry.graph import GRAPH_ROOT
 from officesentry.msauth import TokenError
 from officesentry.web.tenants import data_health
 from officesentry.worker import execute_run
-from tests.conftest import login, make_user
+from tests.conftest import check_now, login, make_user
 from tests.seed import seed_tenant
 
 CERT_MISSING = "AADSTS700027: Client assertion failed signature validation. Trace ID: x Correlation ID: y"
@@ -37,20 +37,26 @@ def _token_error(*args):
     return provider
 
 
-def test_test_connection_explains_and_records_consent(client, db, two_tenants, monkeypatch):
+def test_test_connection_explains_and_records_consent(client, app, db, vault, cfg, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     db.execute("UPDATE tenants SET consented_at = NULL")
     make_user(db, "admin")
     login(client, "admin")
     monkeypatch.setattr(connection_check, "certificate_token_provider", _token_error)
-    page = client.post(f"/tenants/{alpha}/test-connection", follow_redirects=True).get_data(as_text=True)
+    page = check_now(client, app, db, vault, cfg, f"/tenants/{alpha}/test-connection")
     assert "doesn&#39;t have Office Sentry&#39;s certificate" in page
     assert store.get_tenant(db, alpha)["consented_at"] is None
 
     monkeypatch.setattr(connection_check, "certificate_token_provider", lambda *a: lambda: "tok")
     with responses.RequestsMock() as rsps:
         rsps.get(f"{GRAPH_ROOT}/v1.0/organization", json={"value": [{"displayName": "Alpha Ltd"}]})
-        page = client.post(f"/tenants/{alpha}/test-connection", follow_redirects=True).get_data(as_text=True)
+        # The client was added by its domain: signing in works, so its tenant ID takes the domain's place.
+        rsps.get(
+            re.compile(re.escape(LOGIN) + r"/alpha\.onmicrosoft\.com/v2\.0/\.well-known/openid-configuration"),
+            json={"issuer": f"{LOGIN}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/v2.0"},
+        )
+        page = check_now(client, app, db, vault, cfg, f"/tenants/{alpha}/test-connection")
+    assert "The first collection has been queued." in page
     assert "Connected to Alpha Ltd." in page
     assert store.get_tenant(db, alpha)["consented_at"] is not None
 
@@ -127,19 +133,22 @@ def test_consent_callback_error_is_explained(client, db, two_tenants):
     assert "missing Office Sentry&#39;s redirect URI" in page
 
 
-def test_saving_client_id_checks_the_certificate(client, db, connection_id, monkeypatch):
+def test_saving_client_id_checks_the_certificate(client, app, db, vault, cfg, connection_id, monkeypatch):
     make_user(db, "admin")
     login(client, "admin")
     monkeypatch.setattr(connection_check, "certificate_token_provider", _token_error)
-    page = client.post(
-        f"/admin/connections/{connection_id}/client-id",
-        follow_redirects=True,
-        data={
-            "client_id": "11111111-2222-3333-4444-555555555555",
-            "home_tenant": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-        },
-    ).get_data(as_text=True)
-    assert "Client ID saved, but the check failed." in page and "Certificates &amp; secrets" in page
+    url = f"/admin/connections/{connection_id}/client-id"
+    ids = {
+        "client_id": "11111111-2222-3333-4444-555555555555",
+        "home_tenant": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    }
+    page = check_now(client, app, db, vault, cfg, url, ids)
+    assert "The client ID is saved, but the check failed." in page and "Certificates &amp; secrets" in page
+    monkeypatch.setattr(connection_check, "certificate_token_provider", lambda *a: lambda: "tok")
+    with responses.RequestsMock() as rsps:
+        rsps.get(f"{GRAPH_ROOT}/v1.0/organization", json={"value": [{"displayName": "Our MSP"}]})
+        page = check_now(client, app, db, vault, cfg, url, ids)
+    assert "Connected to Our MSP. The certificate works." in page
     page = client.post(
         f"/admin/connections/{connection_id}/client-id",
         follow_redirects=True,
@@ -211,15 +220,14 @@ def test_not_reaching_microsoft_is_explained():
     assert LOGIN in result.fix
 
 
-def test_check_connection_now_without_internet_says_so(client, db, two_tenants):
+def test_check_connection_now_without_internet_says_so(client, app, db, vault, cfg, two_tenants):
     alpha, _ = two_tenants
     make_user(db, "admin")
     login(client, "admin")
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         rsps.get(re.compile(re.escape(LOGIN) + r"/.*"), body=requests.ConnectionError("Name or service not known"))
-        resp = client.post(f"/tenants/{alpha}/test-connection", follow_redirects=True)
-    assert resp.status_code == 200
-    assert "Office Sentry couldn&#39;t reach Microsoft." in resp.get_data(as_text=True)
+        page = check_now(client, app, db, vault, cfg, f"/tenants/{alpha}/test-connection")
+    assert "Office Sentry couldn&#39;t reach Microsoft." in page
 
 
 def test_a_provider_kept_between_runs_signs_in_once_microsoft_answers_again():

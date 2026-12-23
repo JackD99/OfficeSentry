@@ -31,7 +31,7 @@ Office Sentry yourself; it's how the project shows itself.
   `--public`, every visitor is the `demo` analyst without signing in, and anything other than reading is
   refused by the server with a plain message (`officesentry/web/public_demo.py`). Visitors get no
   server-side session, so the client group and the layout, colour and light or dark a visitor picks (on
-  the Account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
+  the My account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
   so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
 - **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
   (clients, users and roles, branding, email, alerts, Autotask, the API, system status, updates and the

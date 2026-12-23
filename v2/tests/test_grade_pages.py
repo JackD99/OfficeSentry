@@ -58,7 +58,8 @@ def test_the_comparison_needs_two_other_clients_and_names_none(client, db, two_t
     for t in tenants:
         monthly_review.rollup_row(db, t, cached=True)
     page = _page(client, f"/tenants/{alpha}/grade")
-    assert "Compared with your other clients" in page and "2 clients" in page
+    # Both others are in this client's size band, and the heading says so: the Overview compares with every client.
+    assert "Compared with your clients of a similar size" in page and "2 clients" in page
     for label in ("Secure Score", "Users with MFA", "Open critical and high findings", "Licence waste per user"):
         assert label in page, label
     assert "A better grade than 0 of the 2 with one." in page

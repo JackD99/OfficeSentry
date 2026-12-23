@@ -16,6 +16,7 @@ page. Wording is paraphrased, never copied from an insurer.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -471,6 +472,12 @@ class Row:
     item: Item
     part: str
     answer: Answer
+    nth: int = 1  # the set's nth question on this topic: two questions can share one
+
+    @property
+    def anchor(self) -> str:
+        """The question's address on the pack's page: ``answer-mfa``, then ``answer-mfa-2``, whatever is filtered."""
+        return f"answer-{self.answer.key}" + (f"-{self.nth}" if self.nth > 1 else "")
 
     @property
     def state(self) -> str:
@@ -577,7 +584,11 @@ def sheet(pack, key: str) -> Sheet:
     """Question set ``key`` answered from an ``evidence.EvidencePack`` (its answers, with overrides)."""
     qset = SETS[key]
     by_key = {a.key: a for a in pack.answers}
-    rows = [Row(i, p.title, by_key[i.topic]) for p in qset.parts for i in p.items]
+    rows, seen = [], Counter()
+    for p in qset.parts:
+        for i in p.items:
+            seen[i.topic] += 1
+            rows.append(Row(i, p.title, by_key[i.topic], seen[i.topic]))
     return Sheet(qset, pack.tenant, pack.generated_at, pack.oldest_data, rows)
 
 

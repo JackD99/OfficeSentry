@@ -94,9 +94,17 @@ OUTSIDERS = [
     ("guest", {"accountEnabled": True, "userType": "Guest"}),
     ("glass", {"accountEnabled": True, "displayName": "Break glass 1"}),
 ]
+GLOBAL_ADMIN = {
+    "principalId": "glass",
+    "roleDefinitionId": "62e90394-69f5-4237-9190-012177145e10",
+    "roleName": "Global Administrator",
+    "assignment": "active",
+}
+GLASS_ROLE = {"role_assignment": [("ga", GLOBAL_ADMIN)]}
 
 
 def test_guests_and_break_glass_accounts_are_listed_but_not_flagged(db, two_tenants):
+    collect(db, two_tenants[0], GLASS_ROLE, "admin_roles")
     result, table = setup(db, two_tenants[0], ["compliantDevice"], excluded=["guest", "glass"], people=OUTSIDERS)
     assert result.status == "pass" and not result.findings
     assert len(table.rows) == 4 and not table.flagged
@@ -105,7 +113,13 @@ def test_guests_and_break_glass_accounts_are_listed_but_not_flagged(db, two_tena
     assert table.flagged == 1
 
 
+def test_a_name_alone_doesnt_excuse_an_account_from_the_device_policy(db, two_tenants):
+    result, _ = setup(db, two_tenants[0], ["compliantDevice"], excluded=["glass"], people=OUTSIDERS)
+    assert [f.object_id for f in result.findings] == ["glass"]
+
+
 def test_a_policy_only_guests_meet_is_no_policy_for_staff(db, two_tenants):
+    collect(db, two_tenants[0], GLASS_ROLE, "admin_roles")
     result, _ = setup(db, two_tenants[0], ["compliantDevice"], excluded=["one", "two"], people=OUTSIDERS)
     assert [f.subject for f in result.findings] == ["Tenant"]
 

@@ -29,17 +29,22 @@ import demo_data as dd
 from demo_sectors import FIRST_NAMES, LAST_NAMES, SECTORS
 
 from officesentry import devices as device_rules
-from officesentry.licences import SKU_NAMES
+from officesentry.licences import sku_name
 from tests import (
     adminactivitydata,
     agentdata,
+    autopilotdata,
+    cloudpcdata,
     devicedata,
     graphdata,
     groupdata,
     hybriddata,
+    identitydata,
     intunedata,
     licencedata,
     mailflowdata,
+    phishingdata,
+    quarantinedata,
     securitydata,
     sharepoint_data,
     teamsdata,
@@ -88,9 +93,13 @@ DIFFICULTY = {
     "ios_policy": 71,
     "outside_edit": 76,
     "phishing_resistant": 76,
+    "released_phish": 62,
     # Low
     "spf": 64,
     "app_registration": 60,
+    "personal_enrolment": 72,
+    "forgotten_app": 62,
+    "guest_reviews": 80,
     "tenant_creation": 57,
     "smtp_auth": 72,
     "guest_invites": 74,
@@ -157,7 +166,10 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
     "VISIOCLIENT": ("sku-visio", 12.30, ("VISIO_CLIENT_SUBSCRIPTION",)),
     "PROJECTPROFESSIONAL": ("sku-project", 24.60, ("PROJECT_CLIENT_SUBSCRIPTION",)),
     "POWER_BI_PRO": ("sku-pbi", 11.50, ("BI_AZURE_P2",)),
+    "THREAT_INTELLIGENCE": ("sku-mdo2", 4.10, ("THREAT_INTELLIGENCE",)),
+    dd.CLOUD_PC: ("sku-cpc", 32.90, ()),
 }
+EVERYONE_HAS = ("AAD_PREMIUM_P2", "THREAT_INTELLIGENCE")  # add-ons bought for all staff, however many that is
 SKU_PART = {sku: part for part, (sku, _, _) in PLANS.items()}
 # What a client buys: the plan for desk staff, and for everyone else, with how many get the second one.
 MIXES = {
@@ -217,6 +229,11 @@ class Client:
     @cached_property
     def p2(self) -> bool:
         return self.plan == "e5" or "AAD_PREMIUM_P2" in self.add_ons
+
+    @cached_property
+    def simulates(self) -> bool:
+        """Has Defender for Office 365 Plan 2, and sends its people a phishing simulation every quarter."""
+        return self.plan == "e5" or "THREAT_INTELLIGENCE" in self.add_ons
 
     def chance(self, *what) -> float:
         """A number from 0 to 1 that is always the same for this client and ``what``."""
@@ -392,7 +409,7 @@ class World:
         plans = [main if p.desk else second]
         order = sorted((q for q in self.c.people if q.desk and q.left < 0), key=lambda q: self.c.chance("add", q.uid))
         for product, n in self.c.add_ons.items():
-            if product == "AAD_PREMIUM_P2" or p.uid in {q.uid for q in order[:n]}:
+            if product in EVERYONE_HAS or p.uid in {q.uid for q in order[:n]}:
                 plans.append(product)
         return plans
 
@@ -1111,6 +1128,17 @@ class World:
             "TopSpamRecipient": [{"C1": a, "C2": 60 // (n + 1) + 2} for n, a in enumerate(targets)],
             "TopPhishRecipient": [{"C1": a, "C2": 4 - n} for n, a in enumerate(targets[:3])],
         }
+        # The same month of mail whenever it's read: Office Sentry adds what it reads to what it kept from before.
+        held = dd.quarantined({"name": self.c.name}, everyone, targets)
+        if not self.has("released_phish"):
+            held = [m for m in held if m["ReleaseStatus"] != "RELEASED"]
+        # Up to four people waiting for an answer, fewer where somebody looks every day.
+        asked = [m for m in held if m["ReleaseStatus"] == "REQUESTED"]
+        waiting = int(self.c.chance("quarantine requests") * (5 if self.c.level < 60 else 3))
+        held = [m for m in held if m["ReleaseStatus"] != "REQUESTED"] + asked[:waiting]
+        for n in range(len(asked), waiting):
+            who, sender = rng.choice(everyone), rng.choice(partners[:-1])
+            held.append(quarantinedata.message(len(held) + 5, who, "Spam", 1.2 + n, "REQUESTED", sender=sender))
         return {
             "Get-MobileDevice": phones,
             "Get-MobileDeviceStatistics": stats,
@@ -1118,6 +1146,7 @@ class World:
             "Get-DistributionGroupMember": members,
             "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
             "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
+            "Get-QuarantineMessage": quarantinedata.quarantine(held),
         }
 
     @cached_property
@@ -1479,6 +1508,46 @@ class World:
         }
 
     @cached_property
+    def autopilot(self) -> dict:
+        """Laptops registered with Windows Autopilot, a few still in their boxes, and who may enrol a device."""
+        client = {"name": self.c.name, "staff": self.c.staff, "p2": not self.has("personal_enrolment")}
+        found = dd.autopilot(client, self.devices["MANAGED_DEVICES"])
+        boxed = int(self.c.chance("boxed") * 6)
+        gone = {f"ap-spare-{n}" for n in range(boxed, 4 if self.c.staff > 40 else 2)}
+        if self.c.chance("failed setup") > 0.4:
+            gone |= {c["id"] for c in found["COMPUTERS"] if c.get("enrollmentState") == "failed"}
+        return found | {"COMPUTERS": [c for c in found["COMPUTERS"] if c["id"] not in gone]}
+
+    @cached_property
+    def cloud_pcs(self) -> list[dict]:
+        held = {uid for uid, plans in self.licences.items() if dd.CLOUD_PC in plans}
+        return dd.cloud_pcs([u for u in self.users if u["id"] in held])
+
+    @cached_property
+    def intune_roles(self) -> dict:
+        """Intune's own admin roles: Harbour IT's service desk everywhere, and at the bigger clients somebody who
+        looks after one office's computers."""
+        desk = next(u for u in self.users if u["id"] == "msp")
+        people = {"ig-helpdesk": [identitydata._person(desk["id"], desk["displayName"], desk["userPrincipalName"])]}
+        names = {"ig-helpdesk": "Harbour IT service desk"}
+        given = [identitydata._assignment("ia1", "Service desk", ["ig-helpdesk"], [identitydata.ALL_DEVICES])]
+        under = {"ir-operator": ["ia1"]}
+        if self.c.staff > 40:
+            helper, city = self.c.named("carol"), self.c.cities[-1]
+            people["ig-branch"] = [identitydata._person(p.uid, p.name, p.address) for p in (self.ann, helper)]
+            names |= {"ig-branch": f"{city} device admins", "ig-devices": f"{city} computers"}
+            given.append(identitydata._assignment("ia2", f"{city} office", ["ig-branch"], ["ig-devices"]))
+            under["ir-custom"] = ["ia2"]
+        roles = [identitydata._role("ir-custom", "Office device admin", built_in=False)] if "ir-custom" in under else []
+        return {
+            "INTUNE_ROLES": identitydata.INTUNE_ROLES[:2] + roles,
+            "INTUNE_ASSIGNMENTS": given,
+            "INTUNE_ROLE_ASSIGNMENTS": under,
+            "GROUP_NAMES": names,
+            "GROUP_PEOPLE": people,
+        }
+
+    @cached_property
     def detected_apps(self) -> list[dict]:
         if not self.c.p1:
             return []
@@ -1583,15 +1652,13 @@ class World:
                     "Name": f"i:0#.f|membership|{spare.address}",
                 }
                 intranet.append(more)
-        if not self.has("guest_full_control"):
-            rest = access["SP_REST"].get(f"{self.c.host}/sites/finance")
-            if rest:
-                rest["/web/roleassignments"] = [
-                    a
-                    for a in rest["/web/roleassignments"]
-                    if "#ext#" not in a["Member"]["LoginName"]
-                    or a["RoleDefinitionBindings"][0]["Name"] != "Full Control"
-                ]
+        rest = access["SP_REST"].get(f"{self.c.host}/sites/finance")
+        if rest and not self.has("guest_full_control"):
+            owners = rest["/web/sitegroups"][0]
+            owners["Users"] = [u for u in owners["Users"] if "#ext#" not in u["LoginName"]]
+        if rest and self.c.chance("hidden group") > 0.35:  # the payroll group's members, for all to see
+            for group in rest["/web/sitegroups"]:
+                group["OnlyAllowMembersViewMembership"] = False
 
     @cached_property
     def shared_files(self) -> list[tuple]:
@@ -1786,6 +1853,8 @@ class World:
             activity("app-sp-expense", delegatedClient=9 if self.c.level > 60 else 210),
             activity("00000003-0000-0000-c000-000000000000", delegatedResource=0, applicationAuthenticationResource=0),
         ]
+        if not self.has("forgotten_app"):  # otherwise its secret still works and nobody uses it
+            used.append(activity("reg-1", applicationAuthenticationClient=1))
         if self.has("risky_app"):
             principals.append(principal("sp-mail", "Mail Sync Pro", "Unknown publisher", False))
             roles["sp-mail"] = [role("sp-mail", "Mail.Read", 500)]
@@ -1928,11 +1997,120 @@ class World:
             return []
         eve, dan, erin = (self.c.named(w) for w in ("eve", "dan", "erin"))
         risky = graphdata._risky_user
-        rows = [risky(dan.uid, dan.address, "none", "remediated", "userPerformedSecuredPasswordReset", days=30)]
+        rows = [(30, risky(dan.uid, dan.address, "none", "remediated", "userPerformedSecuredPasswordReset", days=30))]
         if "risky_user" in self.c.open:
-            rows.append(risky(eve.uid, eve.address, "high", "atRisk", days=3))
-            rows.append(risky(erin.uid, erin.address, "medium", "atRisk", days=6))
-        return rows
+            rows.append((3, risky(eve.uid, eve.address, "high", "atRisk", days=3)))
+            rows.append((6, risky(erin.uid, erin.address, "medium", "atRisk", days=6)))
+        return [row for days, row in rows if days >= self.age]
+
+    @cached_property
+    def risk_detections(self) -> list[dict]:
+        """Why those people are, or were, at risk, and the odd sign-in that turned out to be them on holiday."""
+        if not self.c.p2:
+            return []
+        reset, dismissed = "userPerformedSecuredPasswordReset", "adminDismissedAllRiskForUser"
+        rows = [
+            ("dan", "passwordSpray", "high", "remediated", 30, "Lagos", "NG", reset),
+            ("carl", "unfamiliarFeatures", "low", "dismissed", 47, "Lisbon", "PT", dismissed),
+            ("carol", "newCountry", "low", "dismissed", 71, "Malaga", "ES", dismissed),
+        ]
+        if "risky_user" in self.c.open:
+            rows += [
+                ("eve", "leakedCredentials", "high", "atRisk", 3, "", "", "none"),
+                ("eve", "anonymizedIPAddress", "medium", "atRisk", 3, "Amsterdam", "NL", "none"),
+                ("erin", "unlikelyTravel", "medium", "atRisk", 6, "Warsaw", "PL", "none"),
+            ]
+        out = []
+        for n, (who, kind, level, state, days, city, country, detail) in enumerate(rows):
+            if n and state != "atRisk" and self.c.chance("detection", n) < 0.45:  # not everyone goes on holiday
+                continue
+            p = self.c.named(who)
+            row = identitydata._detection(
+                f"rd{n}", p.uid, p.address, kind, level, state, days, city, country, detail, f"198.51.100.{20 + n}"
+            )
+            out.append((days, row | {"userDisplayName": p.name}))
+        return [row for days, row in out if days >= self.age]
+
+    @cached_property
+    def access_reviews(self) -> dict:
+        """Entra ID's access reviews: admin roles every quarter, and guests every month where somebody set it up."""
+        if not self.c.p2:
+            return {"reviews": [], "rounds": {}, "decisions": {}}
+        admins, guests = identitydata.ACCESS_REVIEWS
+        by = {"id": "u1", "displayName": self.ann.name, "userPrincipalName": self.ann.address}
+
+        def decided(**counts):
+            rows = identitydata.decided(**counts)
+            return [r if r["decision"] == "NotReviewed" else {**r, "reviewedBy": by} for r in rows]
+
+        people = len({a["principalId"] for a in self.role_assignments})
+        reviews, rounds, decisions = [admins], {"ar-admins": []}, {}
+        for n, start in enumerate(range(9, min(self.c.since, 390), 91)):
+            open_now, late = n == 0, n == 2
+            rounds["ar-admins"].append(
+                identitydata.ran(f"ra{n}", start, start - 14, "InProgress" if open_now else "Applied")
+            )
+            left = people if open_now else 1 if late else 0
+            counts = {"Approve": people - left - (n == 1), "Deny": int(n == 1), "NotReviewed": left}
+            decisions[f"ra{n}"] = decided(**{k: v for k, v in counts.items() if v > 0})
+        if not self.has("guest_reviews"):
+            reviews.append(guests)
+            rounds["ar-guests"] = []
+            for n, start in enumerate(range(24, 200, 30)):
+                rounds["ar-guests"].append(identitydata.ran(f"rg{n}", start, start - 14))
+                decisions[f"rg{n}"] = decided(Approve=max(1, len(self.guests) - n % 2), Deny=n % 2)
+        rounds = {k: [r for r in v if r["startDateTime"] <= iso(self.age)] for k, v in rounds.items()}
+        return {"reviews": reviews, "rounds": rounds, "decisions": decisions}
+
+    @cached_property
+    def phishing(self) -> dict:
+        """A phishing simulation every quarter: fewer people fall for each and more report it, a couple keep falling
+        for them, and some of the training is still to do. Each person does the same whatever day it's read on."""
+        out: dict = {"SIMULATIONS": [], "RESULTS": {}, "REPEAT": [], "TRAINING": []}
+        if not self.c.simulates:
+            return out
+        staff = [p for p in self.staff if p.uid in self.licences and p.uid != "u2"]
+        careless = sorted((p.uid for p in staff if p.joined > 300), key=lambda u: self.c.chance("careless", u))[:2]
+        tidy = self.c.level > 90
+        who = {p.uid: phishingdata.who(p.uid, p.address, p.name) for p in staff}
+        planned = [  # id, name, technique, days ago, share who fall for it and who report it, the training given after
+            ("sim-1", "Missed parcel delivery", "credentialHarvesting", 296, 0.24, 0.15, "Spotting phishing emails"),
+            ("sim-2", "Invoice attached", "attachmentMalware", 204, 0.17, 0.27, "Unsafe attachments"),
+            ("sim-3", "Shared document from HR", "linkInAttachment", 113, 0.11, 0.42, "Links in documents"),
+            ("sim-4", "Your password expires today", "credentialHarvesting", 24, 0.05, 0.58, "Fake sign-in pages"),
+        ]
+        given: dict[str, list] = {uid: [] for uid in who}
+        for sim, name, technique, ago, falls, reports, course in planned:
+            if not self.age <= ago < self.c.since:
+                continue
+            out["SIMULATIONS"].append(phishingdata.simulation(sim, name, ago, technique=technique))
+            out["RESULTS"][sim] = []
+            for p in staff:
+                if p.joined <= ago:
+                    continue
+                roll = self.c.chance(sim, p.uid)
+                fell = (p.uid in careless and not (tidy and ago < 100)) or roll < falls
+                told = not fell and self.c.chance(sim, "report", p.uid) < reports
+                out["RESULTS"][sim].append(
+                    phishingdata.result(
+                        who[p.uid],
+                        clicked=fell or roll < falls * 1.5,
+                        fell=ago - 1 if fell else None,
+                        reported=ago if told else None,
+                        assigned=int(fell),
+                    )
+                )
+                if fell:
+                    slow = not tidy and (ago < 30 or (p.uid == careless[0] and ago < 200))
+                    status = ("assigned" if ago < 30 else "overdue") if slow else "completed"
+                    given[p.uid].append((course, status, ago - 1, None if slow else max(1, ago - 9)))
+        out["TRAINING"] = [phishingdata.training(who[uid], *rows) for uid, rows in given.items() if rows]
+        out["REPEAT"] = [
+            {"repeatOffenceCount": len(rows), "attackSimulationUser": who[uid]}
+            for uid, rows in given.items()
+            if len(rows) > 1
+        ]
+        return out
 
     @cached_property
     def usage(self) -> dict:
@@ -1945,7 +2123,7 @@ class World:
                 continue
             n = self._n("use", p.uid, 100)
             quiet = p.uid in self.quiet
-            products = [SKU_NAMES[x].upper() for x in plans]
+            products = [sku_name(x).upper() for x in plans]
             seen = None if quiet else self.last_seen(p)
             mail_only = not quiet and p.desk and n % 13 == 4  # a full plan used for email alone: right-sizing finds it
             web_only = not quiet and p.desk and n % 11 == 6
@@ -2399,6 +2577,10 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         },
         tenantsettingsdata: {"ADMIN_CONSENT_POLICY": w.consent_requests},
         devicedata: w.devices,
+        autopilotdata: w.autopilot,
+        cloudpcdata: {"CLOUD_PCS": w.cloud_pcs},
+        phishingdata: w.phishing,
+        identitydata: w.intune_roles,
         groupdata: groups,
         sharepoint_data: w.sites["answers"],
         usagedata: {k: usage[k] for k in ("EMAIL", "TEAMS", "ACTIVATIONS")},
@@ -2419,6 +2601,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "usage_kw": usage["kw"],
         "deleted_users": w.deleted_users,
         "risky_users": w.risky_users,
+        "risk_detections": w.risk_detections,
+        "access_reviews": w.access_reviews,
         "teams_kw": w.teams,
         "intune_kw": w.intune,
         "security_kw": w.security,

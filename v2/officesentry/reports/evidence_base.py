@@ -10,12 +10,12 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage
+from .. import coverage, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import plural, verb
 from .views import anchor, slug
 
 YES, PARTLY, NO, NOT_KNOWN = "Yes", "Partly", "No", "Not known"
@@ -307,7 +307,22 @@ def _checks(*keys: str):
 
 
 def _guests(snap: TenantSnapshot, results: dict[str, RuleResult]):
-    """Evidence that guest access is reviewed: no long-inactive guests and no forgotten invitations."""
+    """Evidence that guest access is reviewed: no long-inactive guests, no forgotten invitations and, where the
+    licence includes access reviews, one that covers guests and is acted on."""
+    answer, why = _guests_kept_up(snap, results)
+    reviewed = results.get("guest_access_reviews")
+    if reviewed is None or reviewed.status not in ("pass", "fail") or not _has_guests(snap):
+        return answer, why
+    if reviewed.status == "fail" and answer == YES:
+        answer = PARTLY
+    return answer, f"{why} {_sentence(reviewed.summary)}"
+
+
+def _has_guests(snap: TenantSnapshot) -> bool:
+    return any(u.get("userType") == "Guest" for u in snap.objects("users", "user") or [])
+
+
+def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
     users = snap.objects("users", "user")
     pending = results.get("pending_guests")
     stale = results.get("stale_users")
@@ -341,6 +356,43 @@ def _outside(text: str):
 def gap(key: str, question: str, why: str, template: str, beyond: str = "", kind: str = "yesno") -> Question:
     """A topic Microsoft 365 can't answer: the engineer fills in ``template`` for each client."""
     return Question(key, question, _outside(why), template=template, beyond=beyond, kind=kind, outside=True)
+
+
+RECORDS = "Answer from the training provider's records."
+ENOUGH = 80  # % of staff reached, and of training finished, for a Yes
+
+
+def _training(snap: TenantSnapshot, results: dict[str, RuleResult]):
+    """Yes or Partly only where Microsoft Defender's simulations show regular training: two or more in the last year
+    that reached at least half the staff. Anything less says little about how the client trains people, so the
+    engineer answers."""
+    status = phishing.status(snap) or {}
+    if status.get("state") != "read" or phishing.PART_FAILED in (
+        status.get(phishing.RESULTS),
+        status.get(phishing.TRAINING),
+    ):
+        return NOT_KNOWN, f"Training isn't visible in this client's Microsoft 365 data. {RECORDS}"
+    ran = phishing.simulations(snap)
+    if not ran:
+        return NOT_KNOWN, f"No phishing simulations were run from Microsoft Defender in the last 12 months. {RECORDS}"
+    people = phishing.people(snap)
+    staff = phishing.staff(snap)
+    reached = sum(p.staff and p.sent > 0 for p in people)
+    sent = (
+        f"{plural(len(ran), 'phishing simulation')} in the last 12 months reached {reached} of "
+        f"{plural(staff, 'licensed account')}"
+    )
+    if len(ran) < 2 or not staff or reached < staff / 2:
+        return NOT_KNOWN, f"{sent}, too few to show regular training. {RECORDS}"
+    given = [t for p in people if not p.left for t in p.trainings]
+    done = sum(t.get("status") == phishing.DONE for t in given)
+    if not given:
+        return PARTLY, f"{sent}. No training was assigned."
+    answer = YES if 100 * reached >= ENOUGH * staff and 100 * done >= ENOUGH * len(given) else PARTLY
+    return (
+        answer,
+        f"{sent}, and {done} of {plural(len(given), 'assigned training course')} {verb(done, 'was', 'were')} finished.",
+    )
 
 
 def lead(yes: str = "", partly: str = "", no: str = "") -> dict:
