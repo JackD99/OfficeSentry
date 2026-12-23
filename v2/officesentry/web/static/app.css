@@ -904,7 +904,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .skip-picker:focus { position: static; display: block; margin-bottom: var(--space-2); padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-menu); font-weight: 600; }
 .report-main:focus { outline: none; }
 /* Links to a place on the page land below the pinned tab bar. */
-:root { scroll-padding-top: calc(var(--pin-h, 0px) + var(--space-2)); }
+:root { scroll-padding-top: calc(var(--pin-h, 64px) + var(--space-2)); } /* 64px: the bar across the top, where no client tabs are pinned under it */
 .report-menu-sm { display: none; margin: 0 0 var(--space-4); }
 .report-menu-sm label { font-weight: 500; }
 .report-menu-sm select { flex: 1; min-width: 0; font-weight: 600; }
@@ -1897,6 +1897,28 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 .form-answers .show-filter { margin: 0 var(--space-5) var(--space-3); }
 .form-answers .part-title { margin: var(--space-2) var(--space-5) 0; padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--fs-base); }
 .form-answers .empty { padding: var(--space-4) var(--space-5); }
+/* The index at the top of an evidence pack: each section, how much of it is done and what's left. The button
+   that comes back to it stays at the foot of the window while the pack is on screen (.to-index). */
+.pack-index h2 { margin-bottom: var(--space-2); }
+.pack-index h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.pack-index ul { list-style: none; margin: 0; padding: 0; columns: 2 420px; column-gap: var(--space-8); }
+.pack-index li { break-inside: avoid; border-top: 1px solid var(--border); }
+.pack-index li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-1); color: var(--text); }
+.pack-index li a:hover { background: var(--surface-2); text-decoration: none; }
+.pack-index li a:hover .name { text-decoration: underline; }
+.pack-index .name { font-weight: 500; }
+.pack-index .done { color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pack-index .done .icon { width: 14px; height: 14px; vertical-align: -2px; color: var(--ok); }
+.pack-index .left { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); color: var(--muted); font-size: var(--fs-sm); }
+.to-index { position: sticky; bottom: var(--space-3); z-index: 2; margin: var(--space-3) 0 0; text-align: right; pointer-events: none; }
+.to-index .btn { pointer-events: auto; background: var(--surface); box-shadow: var(--shadow-menu); }
+:root:has(.to-index) { scroll-padding-bottom: var(--space-16, 64px); }
+.q-link { margin-left: var(--space-1-5); padding: 0 var(--space-1); color: var(--muted); font-weight: 400; }
+.q-link:hover { color: var(--accent); }
+.answer-row:target, .fix-list li:target { background: var(--accent-soft); }
+.return-bar { margin: 0; padding: var(--space-2) var(--space-6); background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 500; }
+.return-bar .icon.back { width: 14px; height: 14px; transform: rotate(180deg); vertical-align: -2px; }
+@media (max-width: 640px) { .return-bar { padding-inline: var(--space-4); } .pack-index li a, .to-index .btn { min-height: 44px; } .to-index .btn { align-items: center; } }
 .evidence-sets .icon.back { width: 14px; height: 14px; transform: rotate(180deg); vertical-align: -2px; margin-right: 2px; }
 @media (max-width: 720px) {
   .scheme-cards { grid-template-columns: 1fr; padding: 0 var(--space-4) var(--space-4); }

@@ -155,6 +155,8 @@
       <form method="post" action="{{ url_for('client_portal.leave') }}">{{ csrf() }}<button class="btn sm">Back to staff</button></form>
     </div>
     {% endif %}
+    {#- The way back to where a report was opened from, such as a question in an evidence pack (static/return.js). -#}
+    <p class="return-bar" id="return-bar" hidden><a href="">{{ icon('arrow', 'back') }} <span></span></a></p>
     <main id="main" tabindex="-1">
       {% if worker_down and request.endpoint != 'system.status' and not update_running %}<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>The background worker isn't running.</strong>
         Clients won't be collected and scheduled emails won't be sent until it is. With Docker, run <code class="nowrap">docker compose up -d</code> on the server.</span><a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>{% endif %}
@@ -204,6 +206,7 @@
 </script>
 <script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}
 <script src="{{ url_for('static', filename='jump.js') }}" nonce="{{ csp_nonce }}"></script>

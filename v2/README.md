@@ -44,6 +44,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job ("Offboarding check", "Insurance renewal", "Storage cleanup"...), opened
   for one client or across all of them, with your custom reports and saved
   views at the top. The search also finds clients and settings.
+  It knows the short forms people type too, such as CA sessions, PIM or EXO. <!-- since 2.8.0 -->
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
   collection health and review PDF beside the list. *Full comparison* restores
@@ -391,6 +392,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   governance and data protection answers to complete, as are the **CIS
   Microsoft 365 benchmark**, **NIST CSF 2.0**, **SOC 2** and the
   **Essential Eight**.
+<!-- since 2.8.0 -->
+  A pack opens with an index of its sections, each with how much is done and
+  what's left, and a **Sections** button stays in view to come back to it.
+  Every control and question has its own link to share, and a report opened
+  from one shows the way back to it.
+<!-- /since -->
 - **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
   protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that
   Microsoft 365 speaks to, judged from the data (activity review, leavers,
