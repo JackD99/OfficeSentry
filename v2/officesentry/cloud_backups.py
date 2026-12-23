@@ -553,6 +553,8 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
     ours = backup_copies.in_cloud({"copies": copies})
     if newest["name"] not in [c["name"] for c in ours]:
         made = _upload(cfg, store, d, public, newest, found, ours, keys, opening, until, progress)
+        if newest.get("by_signature"):
+            made["by_signature"] = True
         copies = [*copies, made]
         _list(conn, cfg, keys, copies)
         if until and not all(p["until"] for p in (made["file"], made["keys"], made["manifest"])):

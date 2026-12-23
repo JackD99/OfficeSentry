@@ -360,7 +360,7 @@ def _take_back(cfg, found: dict, keys) -> None:
         if _refused.get(path.name) == seen:
             continue
         if backup_signing.matches(path, facts):
-            found["copies"].append({**facts, "state": OK, "stat": seen})
+            found["copies"].append({**facts, "state": OK, "stat": seen, "by_signature": True})
         else:
             _refused[path.name] = seen
     found["copies"].sort(key=lambda c: c["made_at"])
@@ -426,8 +426,8 @@ def update(conn, cfg, change) -> dict:
 def distrust(conn, cfg) -> None:
     """After ``backup_signing.rotate`` with ``distrust_old``: take every copy off the list, since one may have got there
     by the old key's signature alone (``_take_back``). They're tidied up like the ones from before copies were signed.
-    What the worker itself stored in the cloud, and the safety copies restores made, it knows without that key. Cloud
-    copies it only found there by their signature are marked, and stay listed until they're tidied up."""
+    What the worker both made and stored in the cloud, and the safety copies restores made, it knows without that key.
+    Cloud copies it knew by their signature alone are marked, and stay listed until they're tidied up."""
 
     def change(found: dict) -> None:
         found["old"] = list(dict.fromkeys([*found["old"], *(c["name"] for c in found["copies"])]))

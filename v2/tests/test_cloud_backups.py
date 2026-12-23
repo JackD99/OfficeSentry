@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sqlite3
 from datetime import timedelta
 
@@ -434,6 +435,25 @@ def test_a_key_distrusted_while_a_copy_is_being_sent(cloud, monkeypatch):
     cloud.night(1)
     old, new = cloud.state["copies"]
     assert old["distrusted"] and not new.get("distrusted")  # one it found, and one it stored
+
+
+def test_a_copy_known_by_a_stolen_keys_signature_isnt_restored_from_where_the_worker_sent_it(cloud, cfg):
+    cloud.night()
+    real = folder(cfg) / cloud.state["copies"][0]["name"]
+    planted = real.with_name("officesentry-20261201-000000.db.gz")
+    shutil.copy(real, planted)
+    facts = json.loads(backup_signing.beside(real).read_text(encoding="utf-8"))
+    facts = {k: v for k, v in facts.items() if k not in ("signature", "key")}
+    facts |= {"name": planted.name, "made_at": cloud_backups.iso(Clock.at)}
+    backup_signing.beside(planted).write_text(_signer(cloud).sign(facts), encoding="utf-8")
+    backup_copies.look(cloud.db, cloud.own)
+    cloud.minute()
+    assert planted.name in [c["name"] for c in cloud.state["copies"]]  # sent, as the newest there is
+    assert backup_signing.rotate(cloud.own, distrust_old=True)
+    backup_copies.distrust(cloud.db, cloud.own)
+    record = backup_copies.record(cloud.own)
+    assert restoring._facts(record, planted.name) == (None, None, False)
+    assert restoring._facts(record, real.name)[1] is not None  # made and stored by the worker
 
 
 def test_distrusted_copies_never_take_the_place_of_others():
