@@ -25,6 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from .. import adminactivity, issued, store
 from ..checks import RULES
 from ..collectors import REGISTRY
+from ..findings import CLOSED, OPENED
 from ..formatting import parse
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
@@ -302,11 +303,11 @@ def _finding_entries(rows: list) -> list[Entry]:
         )
     groups: dict[tuple, list] = {}
     for r in rows:
-        if r["first_seen"][:10] != first_day:
+        if r["first_seen"][:10] != first_day and r["check_update"] != OPENED:
             groups.setdefault(("finding", r["first_seen"][:10], r["rule_key"]), []).append(r)
         if r["reopened_at"] and r["reopened_at"] > r["first_seen"]:
             groups.setdefault(("reopened", r["reopened_at"][:10], r["rule_key"]), []).append(r)
-        if r["resolved_at"]:
+        if r["resolved_at"] and r["check_update"] != CLOSED:
             groups.setdefault(("fixed", r["resolved_at"][:10], r["rule_key"]), []).append(r)
     stamp = {"finding": "first_seen", "reopened": "reopened_at", "fixed": "resolved_at"}
     for (kind, _, rule_key), found in groups.items():
@@ -608,7 +609,9 @@ def _open_severe(rows: list, end: datetime) -> int | None:
         1
         for r in rows
         if r["severity"] in SEVERE
-        and r["first_seen"] < end_iso
+        # A changed check found it or dropped it, on the day of an upgrade: judged as if it always had.
+        and (r["check_update"] == OPENED or r["first_seen"] < end_iso)
+        and r["check_update"] != CLOSED
         and (not r["resolved_at"] or r["resolved_at"] >= end_iso)
         and not (
             r["accepted_at"]

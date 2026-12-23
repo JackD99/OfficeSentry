@@ -5,49 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import devices
+from ..app_access import HIGH_RISK_PERMISSIONS, SENSITIVE_DELEGATED
 from ..snapshot import TenantSnapshot
 from ..text import day, every, nouns, plural
 from .base import SEVERITY_RANK, Finding, _unavailable, rule
-
-HIGH_RISK_PERMISSIONS = {
-    "Mail.Read",
-    "Mail.ReadWrite",
-    "Mail.Send",
-    "MailboxSettings.ReadWrite",
-    "full_access_as_app",
-    "Exchange.ManageAsApp",
-    "Files.Read.All",
-    "Files.ReadWrite.All",
-    "Sites.Read.All",
-    "Sites.ReadWrite.All",
-    "Sites.FullControl.All",
-    "Directory.ReadWrite.All",
-    "User.ReadWrite.All",
-    "Group.ReadWrite.All",
-    "RoleManagement.ReadWrite.Directory",
-    "Application.ReadWrite.All",
-    "AppRoleAssignment.ReadWrite.All",
-    "Policy.ReadWrite.ConditionalAccess",
-    "UserAuthenticationMethod.ReadWrite.All",
-    "Domain.ReadWrite.All",
-}
-SENSITIVE_DELEGATED = {
-    "Mail.Read",
-    "Mail.ReadWrite",
-    "Mail.Send",
-    "Mail.Read.Shared",
-    "Mail.ReadWrite.Shared",
-    "full_access_as_user",
-    "EWS.AccessAsUser.All",
-    "Files.Read.All",
-    "Files.ReadWrite.All",
-    "Sites.Read.All",
-    "Sites.ReadWrite.All",
-    "Directory.ReadWrite.All",
-    "Directory.AccessAsUser.All",
-    "User.ReadWrite.All",
-    "MailboxSettings.ReadWrite",
-}
 
 
 def app_risks(snap: TenantSnapshot) -> list[dict] | None:

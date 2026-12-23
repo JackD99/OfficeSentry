@@ -210,9 +210,10 @@ def _sync(conn, tenant, run_id: int, alerting: alerts.Alerting | None) -> None:
     try:
         stats = findings.sync(conn, tenant)
         if any(stats.values()):
-            store.log_event(
-                conn, run_id, "info", "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
-            )
+            said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
+            if stats.get("updated"):
+                said += f", {stats['updated']} opened or closed because Office Sentry's checks changed"
+            store.log_event(conn, run_id, "info", said)
         alerts.after_sync(conn, alerting, tenant, stats, run_id)
     except Exception:  # a rule bug must not mark a good collection as failed
         store.log_event(conn, run_id, "error", "Updating findings failed:\n" + traceback.format_exc())

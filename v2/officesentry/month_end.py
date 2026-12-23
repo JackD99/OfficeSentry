@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from . import delivery, issued, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
+from .findings import IS_NEWS
 from .reports import designs, monthly_review, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
@@ -508,7 +509,7 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
     counts = conn.execute(
         "SELECT SUM(severity IN ('critical', 'high')) AS severe, SUM(severity = 'critical') AS critical"
         " FROM findings WHERE tenant_id = :t AND resolved_at IS NULL AND accepted_at IS NULL"
-        " AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since)",
+        f" AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}",
         {"t": tenant["id"], "since": since},
     ).fetchone()
     flags = []

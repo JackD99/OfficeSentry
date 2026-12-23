@@ -167,7 +167,7 @@ PROTECT = Theme(
             "B.4",
             "System security: updates and device management",
             "Devices are managed and supported by their vendor, and security updates are installed promptly.",
-            rules=("supported_windows", "device_compliance", "intune_enrolled"),
+            rules=("supported_windows", "intune_enrolled", "intune_compliance_coverage", "device_compliance"),
             topic="devices_patched",
             report="devices",
             figures=figures_devices,

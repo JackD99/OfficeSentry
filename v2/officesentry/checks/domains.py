@@ -7,7 +7,7 @@ from datetime import datetime
 from .. import dnscheck
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
-from .base import Finding, _subjects, _unavailable, rule
+from .base import Finding, _absent, _subjects, _unavailable, rule
 
 NOT_RUN = "Domain checks haven't run yet, or the tenant has no custom domains"
 DNS_FAILED = "The DNS lookups for this failed on every domain; the next collection tries again"
@@ -183,7 +183,7 @@ def dkim_enabled(snap: TenantSnapshot, now: datetime):
     healths = list(map(dnscheck.DomainHealth.from_dict, rows))
     checked = [h for h in healths if h.sends_from_microsoft_365 and not h.unknown("DKIM")]
     if not checked:
-        return _unavailable(DNS_FAILED if unknown else "No domain sends mail through Microsoft 365")
+        return _unavailable(DNS_FAILED) if unknown else _absent("No domain sends mail through Microsoft 365")
     gateway = sum(h.behind_gateway for h in checked)
     via = f" ({gateway} behind a mail gateway)" if gateway else ""
     return (
