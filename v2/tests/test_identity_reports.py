@@ -518,7 +518,7 @@ def test_identity_report_pages_and_xlsx(client, db, p1_tenant, two_tenants):
         wb = load_workbook(BytesIO(resp.data))
         assert wb.sheetnames[0] == "Summary", key
     page = client.get(f"/tenants/{p1_tenant['id']}/data/secure-score").get_data(as_text=True)
-    assert '<svg class="chart"' in page and "Month by month" in page
+    assert '<svg class="chart line"' in page and "Month by month" in page
     for key in NEW_KEYS:
         report = build(db, store.get_tenant(db, bravo), key, NOW)
         assert report.unavailable, key  # never collected

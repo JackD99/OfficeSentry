@@ -1276,9 +1276,11 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         months.add([label, f"{v:g}%", change])
     report.sections = [changes, available, months]
 
-    def trend(label: str, delta: float | None, since: date | None) -> Highlight:
+    def trend(days: int, delta: float | None, since: date | None) -> Highlight:
+        label = f"Change in {days} days"
         if delta is None:
-            return Highlight(label, "Not enough history", "Builds up as Office Sentry collects")
+            ready = datetime.combine(points[0][0] + timedelta(days=days), datetime.min.time()) if points else None
+            return Highlight(label, "Not enough history", f"Ready from {_day(ready)}" if ready else "")
         return Highlight(
             label,
             f"{delta:+g} points",
@@ -1295,8 +1297,8 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             rows=Rows(months.title),
             trend=metric_trend(snap, "secure_score.pct", now, lambda v: f"{v:g}%"),
         ),
-        trend("Change in 30 days", d30, since30),
-        trend("Change in 90 days", d90, since90),
+        trend(30, d30, since30),
+        trend(90, d90, since90),
         Highlight(
             "Points available",
             f"{remaining:g}" if profiles else "Unknown",
