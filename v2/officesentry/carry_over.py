@@ -12,7 +12,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   switched off or stricter today stays so. When that restore was for a break-in, or every sign-in was reset since,
   the copy may be as an intruder left it: then who may do what is today's too, and an account that's back is
   disabled (``Asked.over_break_in``).
-* A client left out of AI assistants stays out.
+* A client left out of AI assistants stays out, and phone numbers are shown in full only if the copy and today both
+  say so.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
@@ -30,7 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backup_copies, client_settings, retention, share_links, sso
+from . import backup_copies, client_settings, phone_numbers, retention, share_links, sso
 from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
@@ -509,6 +510,9 @@ def _settings(conn, asked: Asked) -> None:
         _replace(conn, "backup_destinations", "1")
     else:
         _no_looser(conn, asked.why)
+    shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
+    if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
 
 
 def _store(conn, key: str, value: str) -> None:

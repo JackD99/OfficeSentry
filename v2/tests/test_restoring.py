@@ -15,6 +15,7 @@ from officesentry import (
     cloud_backups,
     events,
     gate,
+    phone_numbers,
     restoring,
     store,
     tasks,
@@ -211,6 +212,21 @@ def test_whoever_asked_can_always_sign_in_afterwards(install, db, why):
     assert (me["username"], me["role"], me["disabled"]) == ("Newer", "admin", 0)
     others = install.db.execute("SELECT username, disabled FROM users WHERE username LIKE 'newer (%'").fetchall()
     assert [r["disabled"] for r in others] == [1]
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+@pytest.mark.parametrize(("copy", "today"), [("1", "0"), ("1", None), ("0", "1"), (None, "1"), ("1", "1")])
+def test_phone_numbers_are_shown_in_full_only_if_the_copy_and_today_say_so(install, db, why, copy, today):
+    def choose(value):
+        db.execute("DELETE FROM settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+        if value is not None:
+            db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (phone_numbers.FULL_KEY, value))
+
+    choose(copy)
+    name = install.backup()
+    choose(today)
+    assert install.restore(name, why)["state"] == "done"
+    assert phone_numbers.show_full(install.db) is (copy == today == "1")
 
 
 def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenants):
