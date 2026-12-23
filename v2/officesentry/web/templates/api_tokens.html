@@ -75,7 +75,7 @@
 <section class="card">
   <h2>Stop every tool</h2>
   <form method="post" action="{{ url_for('api_pages.revoke') }}">{{ csrf() }}
-    <p>Revokes all your tokens at once, for example if you lose a laptop. Your colleagues' tokens keep working.</p>
+    <p>Revokes all your tokens at once, for example if you lose a laptop. Your colleagues' tokens keep working.{% if items|selectattr('active')|selectattr('purpose', 'equalto', 'team')|list %} <strong>It also stops the team connections for AI assistants that you made</strong>, for everyone who uses them, because you've seen their tokens.{% endif %}</p>
     <button class="danger" name="all" value="yes" data-confirm="Revoke all your tokens? Every tool you've connected stops reading straight away. This can't be undone.">Revoke all my tokens</button></form>
 </section>
 {% endif %}

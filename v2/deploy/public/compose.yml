@@ -10,6 +10,9 @@ services:
       DEMO_SITE_ADDRESS: ${OFFICESENTRY_DEMO_DOMAIN:-demo.localhost}
       # Only these addresses (space-separated) may open the portal; everyone may open the website and demo.
       PORTAL_ALLOWED_IPS: ${OFFICESENTRY_PORTAL_IPS:-0.0.0.0/0 ::/0}
+      # Addresses that may also reach the MCP server for AI assistants (POST /mcp) and nothing else. None by
+      # default. It never changes who may open the portal.
+      ASSISTANT_ALLOWED_IPS: ${OFFICESENTRY_ASSISTANT_IPS:-}
     volumes:
       - ./deploy/public/Caddyfile:/etc/caddy/Caddyfile:ro
       # The website, built by the Deploy workflow (website/README.md) and copied here.

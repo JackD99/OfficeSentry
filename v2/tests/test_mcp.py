@@ -222,23 +222,29 @@ def test_assistants_have_their_own_switch(client, db, confirming):
         assert client.get("/api/v1/me", headers=header).status_code == (200 if tokens.enabled(db) else 404)
         return {200: True, 404: False}[legacy(client, header, "ping").status_code]
 
-    def turn(path, choice, password=PASSWORD):
-        return client.post(path, data={"confirm_password": password, "enabled": choice, "new": "left_out"}).status_code
+    def turn(path, choice, password=PASSWORD, **more):
+        form = {"confirm_password": password, "enabled": choice, "new": "left_out", **more}
+        return client.post(path, data=form).status_code
 
     assert not opens()
-    assert URL + "</code>" not in client.get("/account/api").text
+    assert "AI assistants are off." in client.get("/account/assistants").text
     assert turn("/admin/api/assistants", "on", "wrong") == 200 and not opens()  # asked again
     assert turn("/admin/api/assistants", "maybe") == 400
     assert turn("/admin/api/assistants", "on") == 302 and opens()
-    assert "http://localhost:8000/mcp</code>" in client.get("/account/api").text
-    assert "Turn AI assistants off" in client.get("/admin/api").text
+    assert "Create connection</button>" in client.get("/account/assistants").text
+    assert "Turn AI assistants off" in client.get("/admin/assistants").text
     db.execute("UPDATE sessions SET confirmed_at = NULL")
     assert turn("/admin/api", "off", None) == 302 and not opens()  # turning it off never asks
     assert turn("/admin/api/assistants", "on") == 302 and not opens()  # not without the API
-    assert "Turn the API on first." in client.get("/admin/api").text
+    assert "so this turns that on too" in client.get("/admin/assistants").text
     assert turn("/admin/api", "on") == 302 and not opens()
     log = [r[0] for r in db.execute("SELECT action FROM audit_log WHERE action LIKE 'api_%turned%' ORDER BY id")]
     assert log[1:] == ["api_assistants_turned_on", "api_assistants_turned_off", "api_turned_off", "api_turned_on"]
+    # Settings → AI assistants turns both on in one go, as its form says, and asks who they are first.
+    assert turn("/admin/api", "off", None) == 302
+    db.execute("UPDATE sessions SET confirmed_at = NULL")
+    assert turn("/admin/api/assistants", "on", "wrong", api="on") == 200 and not tokens.enabled(db)
+    assert turn("/admin/api/assistants", "on", api="on") == 302 and opens()
 
 
 def test_who_may_use_it_is_asked_on_every_call(client, db, two_tenants):
@@ -545,6 +551,10 @@ def test_a_client_left_out_of_assistants_does_not_exist_for_them(client, db, two
 
     lifecycle.delete_tenant(db, store.get_tenant(db, bravo), "owner")
     for (name, arguments), before, after in zip(asked, now, answers(), strict=True):
+        if name == "search" and "client_id" not in arguments:
+            # Like the note, it only says some client is kept from assistants: never which.
+            assert before["answer"].pop("searched_every_client") is False
+            assert after["answer"].pop("searched_every_client") is True
         before, after = (re.sub(r"T\d\d:\d\d:\d\dZ", "", json.dumps(x)) for x in (before, after))
         assert before == after, (name, arguments)
     assert not db.execute("SELECT 1 FROM settings WHERE key = ?", (f"{assistants.SETTING}.{bravo}",)).fetchone()
@@ -595,8 +605,8 @@ def test_an_admin_chooses_the_clients_when_turning_assistants_on(client, db, two
     header = issue_token(db, 1)[1]
     login(client, "manager")
     assert 'id="assistants"' not in client.get(f"/tenants/{bravo}/manage").text  # not until they've been on
-    page = client.get("/admin/api").text
-    assert page.index("Which clients may assistants read?") < page.index("Turn AI assistants on")
+    page = client.get("/admin/assistants").text
+    assert page.index("Which clients may assistants read?") < page.index("Turn AI assistants on</button>")
     assert f'name="tenants" value="{alpha}">' in page and " checked>" not in page  # nothing is chosen for them
 
     def send(password=PASSWORD, **form):

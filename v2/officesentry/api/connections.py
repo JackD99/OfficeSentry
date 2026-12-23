@@ -33,28 +33,45 @@ from ..store import atomic
 from . import tokens
 from .tokens import TokenError
 
-# What an administrator may tick for a team connection: each report area, in the order the role editor has them.
-AREAS: tuple[str, ...] = tuple(c.key for c in p.CAPABILITIES if c.key.startswith("reports."))
+# What an administrator may tick for a team connection: each report area there is today, by name. A capability
+# added later, whatever it's called, is no part of any team connection until someone adds it here.
+AREAS: tuple[str, ...] = (
+    "reports.security",
+    "reports.identity",
+    "reports.email",
+    "reports.files",
+    "reports.devices",
+    "reports.tenant",
+    "reports.people",
+    "reports.changes",
+    "reports.activity",
+)
 # What every team connection holds besides: using a token at all, report data leaving the portal (all it is for)
 # and one answer about several of its own clients.
 ALWAYS: frozenset[str] = frozenset({"api.tokens", "export", "clients.compare"})
 
 
-class Principal(dict):
-    """Who a team connection's requests come from: a stand-in for an account, with every column of ``users`` empty
-    and no id, so anything that looks a person up finds nobody. ``clients`` is the ids it reads, or None for every
-    client assistants may read."""
+class NotAnAccount(TypeError):
+    """Something asked a team connection for what only a person's account has."""
 
-    def __init__(self, conn, token, clients: frozenset[int] | None):
-        columns = [c[0] for c in conn.execute("SELECT * FROM users LIMIT 0").description]
-        super().__init__(dict.fromkeys(columns))
-        self["username"] = f"Team connection: {token['name']}"
-        self["role"] = p.ROLE_COLUMN[p.STAFF]
+
+class Principal:
+    """Who a team connection's requests come from. It isn't an account: it has a name for the activity log and
+    nothing else, and asking it for an id, a role or any other column of ``users`` is an error, never an answer
+    that happens to find nobody (so ``roles.access_for`` and ``roles.role_of`` refuse it too). ``clients`` is the
+    ids it reads, or None for every client assistants may read."""
+
+    __slots__ = ("clients", "token_id", "username")
+
+    def __init__(self, token, clients: frozenset[int] | None):
+        self.username = f"Team connection: {token['name']}"
         self.token_id = token["id"]
         self.clients = clients
 
-    def __hash__(self) -> int:  # one per request, told apart by which it is
-        return id(self)
+    def __getitem__(self, key: str):
+        if key == "username":
+            return self.username
+        raise NotAnAccount(f"a team connection has no {key!r}: it isn't anybody's account")
 
 
 @dataclass(frozen=True)
@@ -84,13 +101,13 @@ def team(conn, token_id: int) -> Team:
 
 def stands(conn, holder) -> bool:
     """Whether a team connection's holder still vouches for it: an account that's there, enabled and an
-    administrator."""
+    administrator, who sees every client and could make it again today."""
     return holder is not None and not holder["disabled"] and roles.access_for(conn, holder).is_admin
 
 
 def principal(conn, token) -> Principal:
     reads = team(conn, token["id"])
-    return Principal(conn, token, None if reads.every_client else reads.clients)
+    return Principal(token, None if reads.every_client else reads.clients)
 
 
 def access(conn, token, who: Principal) -> roles.Access:
@@ -147,16 +164,18 @@ def create(
 ) -> tuple[tokens.Token, str]:
     """Make a team connection held by ``admin`` and return it with its token, which is shown once. Raises
     ``TokenError`` with words for the page."""
+    return _make(conn, admin, name, days, areas, clients, every_client, now, "assistant_team_connection_created")
+
+
+def _make(conn, admin, name, days, areas, clients, every_client, now, action) -> tuple[tokens.Token, str]:
     with atomic(conn):
         kept, chosen = _checked(conn, areas, clients, every_client)
         made, secret = tokens.create(conn, admin, name, days, now, tokens.TEAM)
         _store(conn, made.id, kept, chosen, every_client)
-        audit(
-            conn,
-            admin["username"],
-            "assistant_team_connection_created",
-            detail=f"{made.name}: {_reads(kept, chosen, every_client)}, expires {made.expires_at[:10]}",
-        )
+        # Each of these raises a security alert (portal_alerts._ACTIONS): the team's connection reads whatever it
+        # was given for everyone who has it.
+        detail = f"{made.name}: {_reads(kept, chosen, every_client)}, expires {made.expires_at[:10]}"
+        audit(conn, admin["username"], action, detail=detail)
     return made, secret
 
 
@@ -177,13 +196,10 @@ def change(conn, token: tokens.Token, areas: Collection[str], clients: Collectio
         before = team(conn, token.id)
         if (tuple(kept), every_client, frozenset(chosen)) == (before.areas, before.every_client, before.clients):
             return
+        wider = widens(conn, token.id, kept, chosen, every_client)
         _store(conn, token.id, kept, chosen, every_client)
-        audit(
-            conn,
-            actor,
-            "assistant_team_connection_changed",
-            detail=f"{token.name}: {_reads(kept, chosen, every_client)}",
-        )
+        action = "assistant_team_connection_widened" if wider else "assistant_team_connection_narrowed"
+        audit(conn, actor, action, detail=f"{token.name}: {_reads(kept, chosen, every_client)}")
 
 
 def replace(conn, token: tokens.Token, admin, days: int, now: datetime | None = None) -> tuple[tokens.Token, str]:
@@ -192,7 +208,8 @@ def replace(conn, token: tokens.Token, admin, days: int, now: datetime | None = 
     with atomic(conn):
         reads = team(conn, token.id)
         tokens.revoke(conn, token.id, admin["username"], now=now)
-        return create(conn, admin, token.name, days, reads.areas, reads.clients, reads.every_client, now)
+        action = "assistant_team_connection_replaced"
+        return _make(conn, admin, token.name, days, reads.areas, reads.clients, reads.every_client, now, action)
 
 
 def listed(conn, user_id: int | None = None) -> list[tokens.Token]:

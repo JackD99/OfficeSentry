@@ -80,20 +80,28 @@ def sign_in() -> None:
     """Who this request's token belongs to (``g.user``, ``g.api_token``), or why nobody (``g.api_refusal``)."""
     g.session_row = g.user = g.api_token = g.api_refusal = None
     on = tokens.assistants_enabled if request.path == MCP_PATH else tokens.enabled
-    if g.get("public_demo") or not on(g.db):
+    raw = secret_tokens.bearer(request)
+    if g.get("public_demo"):
         g.api_refusal = "off"
         return
     if request.path == MCP_PATH and foreign_origin():
         g.api_refusal = "origin"  # before its token is looked at, so a page can't use up this address's tries
         return
+    if request.path == MCP_PATH and (not raw or not on(g.db)):
+        tokens.note_knock(g.db)  # something got this far: the setup page says so (assistant_pages.reach)
+    if not on(g.db):
+        g.api_refusal = "off"
+        return
     ip = address()
     path = secret_tokens.redact(request.path)
-    raw = secret_tokens.bearer(request)
     # The token is looked up before the address is asked about: an assistant's provider sends every customer's
     # requests from the same few addresses, so a stranger's wrong tokens mustn't stop a token that works.
-    found = tokens.verify(g.db, raw) if raw else None
-    if found is not None and not _works_here(*found):
-        found, raw = None, None  # a real token in the wrong place is a mistake, not a guess
+    here, elsewhere = (tokens.AT_MCP, ()) if request.path == MCP_PATH else (tokens.AT_API, tokens.AT_MCP)
+    found = tokens.verify(g.db, raw, here) if raw else None
+    if found is not None and found[0]["purpose"] == tokens.TEAM and not connections.stands(g.db, found[1]):
+        found, raw = None, None  # its holder no longer vouches for it: refused, but nobody guessed anything
+    elif found is None and raw and tokens.verify(g.db, raw, elsewhere):
+        raw = None  # a real token in the wrong place is a mistake, not a guess
     if found is None:
         if (wait := tokens.refused_for(g.db, ip)) is not None:
             g.api_refusal, g.api_retry_after = "throttled", wait
@@ -106,18 +114,9 @@ def sign_in() -> None:
     token, user = found
     tokens.touch(g.db, token, ip, assistant=request.path == MCP_PATH)
     if token["purpose"] == tokens.TEAM:
-        # Never its holder: a stand-in that reads only what the connection was given (api/connections.py).
+        # Never its holder: a stand-in that reads only what the connection was given (api/connections.py), with
+        # the access that goes with it, worked out here once and never from a role.
         user = connections.principal(g.db, token)
         g.access = connections.access(g.db, token, user)
     tokens.count_use(g.db, token, user["username"], ip, f"{request.method} {path}")
     g.user, g.api_token = user, token
-
-
-def _works_here(token, owner) -> bool:
-    """Whether a token that's otherwise good may be used at this address: one made for an assistant only at the MCP
-    server, and a team connection only while its holder still vouches for it."""
-    if token["purpose"] == tokens.API:
-        return True
-    if request.path != MCP_PATH or token["purpose"] not in tokens.PURPOSES:
-        return False
-    return token["purpose"] != tokens.TEAM or connections.stands(g.db, owner)

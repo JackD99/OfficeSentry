@@ -31,7 +31,7 @@
       <span>Assistants may read them</span></label>
   </fieldset>
   {% if not api_on %}<p class="small muted">Assistants use the read-only API, so this turns that on too.</p>{% endif %}
-  <div class="form-actions"><button class="primary" name="enabled" value="on">{{ button }}</button></div>
+  <div class="form-actions"><button class="primary" name="enabled" value="on"{% if not tenants %} disabled{% endif %}>{{ button }}</button></div>
 </form>
 {% endmacro %}
 
@@ -57,7 +57,13 @@
 {% else %}{{ scope('Applies to you only.', 'Your assistant reads the clients and reports you can open, except any client your administrator leaves out of AI.', 'person') }}{% endif %}
 
 {% if not on and not admin_page %}
-<p class="callout">{{ icon('alert') }}<span>AI assistants are off. An administrator can turn them on in Settings → AI assistants.</span></p>
+<p class="callout">{{ icon('alert') }}<span>AI assistants are off. An administrator can turn them on in Settings → AI assistants.{% if rows|selectattr('token.active')|list %} Until then your assistant is told there's nothing at the address.{% endif %}</span></p>
+{% elif not admin_page and nothing_to_read %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>Your assistant can't read any client yet.</strong> None of your clients is allowed for AI assistants, so every answer it gets is empty. An administrator ticks clients in Settings → AI assistants.</span></p>
+{% elif admin_page and on and not readable %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>Assistants are on, but can't read any client yet.</strong> One that connects gets empty answers. <a href="#clients">Tick the clients they may read</a>.</span></p>
+{% elif admin_page and not on and rows|selectattr('token.active')|list %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>AI assistants are off, so no connection below works.</strong> An assistant is told there's nothing at the address.</span></p>
 {% endif %}
 
 {% if unfinished and (on or admin_page) %}
@@ -74,6 +80,7 @@
       <div class="step-body">
       {% if s.key == 'on' %}
         {% if s.done %}{{ readable|length }} of {{ tenants|length|plural('client') }} may be read.
+        {% elif on %}Assistants are on, but no client is ticked, so one that connects gets empty answers. <a href="#clients">Tick the clients they may read</a>, below.
         {% else %}{{ clients_form('Turn AI assistants on') }}{% endif %}
       {% elif s.key == 'connection' %}
         {% if admin_page %}A team connection is one everybody's assistant shares, such as a connector your organisation's owner adds in Claude for all its members. It reads only the reports and clients you tick for it, for everyone who uses it. A connection of your own reads what you can open.
@@ -92,7 +99,7 @@
         Give the assistant the address and the token. Office Sentry shows the steps for Claude, Copilot and others.
         {% if is_current and s.waiting %}<div class="form-actions"><a class="btn primary" href="{{ url_for('assistant_pages.connection', connection_id=s.waiting.id) }}">Carry on with {{ s.waiting.name }}</a></div>{% endif %}
       {% else %}
-        Ask the assistant "Which clients can you see in Office Sentry?". This step ticks itself when its first request arrives.
+        Ask the assistant "Which clients can you see in Office Sentry?". This step ticks itself when its first request arrives, and the connection's page says why if it doesn't.
       {% endif %}
       </div>
     </li>

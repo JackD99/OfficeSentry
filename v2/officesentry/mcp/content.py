@@ -34,6 +34,13 @@ LEFT_OUT = (
     "Say so when you give a total or say that no client has something."
 )
 
+NO_CLIENTS = (
+    "This connection can't read any client, so an empty answer here doesn't mean there is nothing to report. Either "
+    "no client is allowed for AI assistants yet, or none has been given to this connection or to whoever it reads "
+    "for. Tell the person that, and that an administrator chooses the clients in Office Sentry under Settings, "
+    "AI assistants."
+)
+
 # Printable as far as Python is concerned, but drawn as nothing: variation selectors and blank letters.
 _BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\u2800\U000e0100-\U000e01ef]")
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
@@ -127,8 +134,9 @@ def _left(value: dict, paths: tuple[str, ...]) -> set[int]:
     return {id(items) for p in paths for _, items in _lists(value, tuple(p.split(".")))}
 
 
-def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_out: bool = False) -> dict:
-    """What a tool returns: the note on whose words these are, what was left out, then the answer."""
+def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_out: bool | str = False) -> dict:
+    """What a tool returns: the note on whose words these are, what was left out, then the answer.
+    ``clients_left_out`` is whether some clients are kept from the asker, or ``"all"`` when it reads none."""
     out: dict = {"untrusted_content": {"note": NOTE, "fields": list(fields)}}
     if cut:
         out["cut_to_fit"] = {
@@ -137,5 +145,5 @@ def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_ou
             "lists": cut,
         }
     if clients_left_out:
-        out["clients_left_out"] = LEFT_OUT
+        out["clients_left_out"] = NO_CLIENTS if clients_left_out == "all" else LEFT_OUT
     return {**out, "answer": answer}

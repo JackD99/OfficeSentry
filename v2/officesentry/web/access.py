@@ -424,7 +424,12 @@ def sees_behind() -> Callable:
     scope and what they may see on each client. An archived client counts as before, so archiving one changes
     nothing. Staff looking at a client's portal are still themselves (``client_portal.preview_gate``)."""
     user, a = g.get("previewer") or (g.user, current())
-    granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if (granted := _given(g.db, user)) is None:
+        granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if bearer.for_assistant():  # a client left out of AI assistants isn't behind any figure an assistant opens
+        kept = _kept_from_assistant(g.db)
+        every = granted if granted is not None else {r[0] for r in g.db.execute("SELECT id FROM tenants")}
+        granted = {tid for tid in every if not kept(tid)}
     if (org := _organisation(user, a)) is not None:
         rows = g.db.execute("SELECT * FROM tenants").fetchall()
         granted = {t["id"] for t in rows if t["id"] in (granted or ()) and sso.directory_id(g.db, t) == org}

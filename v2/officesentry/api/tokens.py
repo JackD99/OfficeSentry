@@ -29,12 +29,17 @@ from datetime import UTC, datetime, timedelta
 from .. import secret_tokens
 from ..db import audit, try_write
 
-KIND = "api"  # secret_tokens kind: os_api_...
 # What a token is for (migration 0070): the API and the MCP server as its owner, as every token was before; one
 # person's AI assistant (the MCP server only, as its owner); or a connection the team shares (the MCP server only,
 # with access of its own: api/connections.py).
 API, ASSISTANT, TEAM = "api", "assistant", "team"
 PURPOSES = (API, ASSISTANT, TEAM)
+# Each has a prefix of its own (secret_tokens kind: os_api_, os_mcp_, os_team_), so code that only knows API tokens,
+# an older version included, can't take a team connection's token for its holder's own.
+KIND_OF = {API: "api", ASSISTANT: "mcp", TEAM: "team"}
+AT_API = ("api",)  # the kinds the read-only API accepts
+AT_MCP = ("api", "mcp", "team")  # and the MCP server
+MAX_TEAM = 20  # team connections that are neither expired nor revoked, whoever holds them
 SETTING = "api.enabled"
 ASSISTANTS = "api.assistants"
 EXPIRY_DAYS = (30, 90, 180, 365)
@@ -110,6 +115,35 @@ def switch_assistants(conn, on: bool, actor: str) -> bool:
     _set(conn, ASSISTANTS, on)
     audit(conn, actor, "api_assistants_turned_on" if on else "api_assistants_turned_off")
     return True
+
+
+# -- Whether anything reaches the MCP server at all ---------------------------------------------------------
+
+KNOCK = "api.assistants.knock"
+KNOCK_EVERY = timedelta(minutes=1)
+
+
+def note_knock(conn, now: datetime | None = None) -> None:
+    """Note that a request with no token reached the MCP server: when, and nothing else. An assistant asks the
+    address what's there before it has been given a token, so this tells "it can't reach this server" from "it
+    hasn't sent its token" on the page that sets one up. One value, written at most once a minute and never
+    waited for, whoever asks and however often."""
+    now = now or datetime.now(UTC)
+    last = last_knock(conn)
+    if last is None or now - last >= KNOCK_EVERY:
+        try_write(
+            conn,
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (KNOCK, _iso(now)),
+        )
+
+
+def last_knock(conn) -> datetime | None:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (KNOCK,)).fetchone()
+    try:
+        return _parse(row[0]) if row else None
+    except ValueError:
+        return None
 
 
 # -- Tokens -------------------------------------------------------------------------------------------------
@@ -201,12 +235,19 @@ def create(conn, user, name: str, days: int, now: datetime | None = None, purpos
         raise TokenError(f"Give the token a name of up to {NAME_MAX} characters, saying where it's used.")
     if days not in EXPIRY_DAYS or days > MAX_DAYS:
         raise TokenError("Pick when the token expires.")
-    mine = [t for t in for_user(conn, user["id"]) if t.state(now) == "active"]
-    if any(t.name.lower() == name.lower() for t in mine):
-        raise TokenError("You already have a token with that name. Pick another, or revoke the old one first.")
-    if len(mine) >= MAX_ACTIVE:
-        raise TokenError(f"You have {MAX_ACTIVE} tokens already. Revoke one you no longer use first.")
-    issued = secret_tokens.issue(KIND)
+    if purpose == TEAM:  # the team's, so they don't count as the holder's own, and their names are the team's
+        teams = [t for t in everyone(conn) if t.purpose == TEAM and t.state(now) == "active"]
+        if any(t.name.lower() == name.lower() for t in teams):
+            raise TokenError("There's a team connection with that name already. Pick another, or turn the old one off.")
+        if len(teams) >= MAX_TEAM:
+            raise TokenError(f"There are {MAX_TEAM} team connections already. Turn off one that isn't used first.")
+    else:
+        mine = [t for t in for_user(conn, user["id"]) if t.purpose != TEAM and t.state(now) == "active"]
+        if any(t.name.lower() == name.lower() for t in mine):
+            raise TokenError("You already have a token with that name. Pick another, or revoke the old one first.")
+        if len(mine) >= MAX_ACTIVE:
+            raise TokenError(f"You have {MAX_ACTIVE} tokens already. Revoke one you no longer use first.")
+    issued = secret_tokens.issue(KIND_OF[purpose])
     expires = now + timedelta(days=days)
     cur = conn.execute(
         "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at, purpose)"
@@ -255,14 +296,19 @@ def revoke_all(conn, user_id: int, actor: str, why: str = "", now: datetime | No
     return len(rows)
 
 
-def verify(conn, raw: str | None, now: datetime | None = None):
-    """``(token row, user row)`` for a token that works now, or None: an API token's shape, a stored digest, not
-    revoked or expired, and an account that still exists, isn't disabled and isn't a client's. Whether the
-    account may use the API (``api.tokens``) is the access check's question, asked on every request."""
-    if secret_tokens.kind_of(raw) != KIND:
+def verify(conn, raw: str | None, kinds: tuple[str, ...], now: datetime | None = None):
+    """``(token row, user row)`` for a token that works now, or None: the shape of one of the ``kinds`` its caller
+    accepts (``AT_API``, ``AT_MCP``), a stored digest whose purpose is that kind's, not revoked or expired, and an
+    account that still exists, isn't disabled and isn't a client's. Whether the account may use the API
+    (``api.tokens``) is the access check's question, asked on every request; whose access a team connection has
+    is ``web/bearer.py``'s."""
+    kind = secret_tokens.kind_of(raw)
+    if kind is None or kind not in kinds:
         return None
     token = conn.execute("SELECT * FROM api_tokens WHERE token_hash = ?", (secret_tokens.digest(raw),)).fetchone()
-    if token is None or token["revoked_at"] or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
+    if token is None or KIND_OF.get(token["purpose"]) != kind:
+        return None
+    if token["revoked_at"] or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
         return None
     user = conn.execute("SELECT * FROM users WHERE id = ?", (token["user_id"],)).fetchone()
     if user is None or user["disabled"] or user["role"] == "client":

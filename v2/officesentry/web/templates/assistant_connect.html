@@ -22,20 +22,21 @@
 
 <section class="card">
   <h2>{{ '2. ' if secret }}Add it to your assistant</h2>
-  <p>Every assistant needs the same two things: the address, and a header named <code>Authorization</code> that carries the token.</p>
+  <p>Every assistant needs the same two things: this address, and the token.</p>
   <div class="copy-row"><input id="mcp-url" class="mono" readonly aria-label="Address" value="{{ mcp_url }}">
     <button type="button" data-copy="#mcp-url">{{ icon('copy') }} Copy address</button></div>
 
   <details class="how" name="how" open>
     <summary>Claude, on the web, the desktop app or a phone</summary>
     <ol class="steps">
-      <li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>, and choose <strong>Add custom connector</strong>.{% if token.purpose == 'team' %} On a Team or Enterprise plan an Owner does this once, and it's there for every member.{% endif %}</li>
-      <li>Paste the address above.</li>
-      <li>Under <strong>Request headers</strong>, add a header named <code>Authorization</code> with this value:
-        <div class="copy-row"><input id="header-value" class="mono" readonly aria-label="Header value" value="{{ bearer }}"><button type="button" data-copy="#header-value">{{ icon('copy') }} Copy</button></div></li>
-      <li>Save, then start a new chat and turn the connector on.</li>
+      <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer">claude.ai/customize/connectors</a> in a browser. The desktop app doesn't show this page in its own menus.{% if token.purpose == 'team' %} On a Team or Enterprise plan an Owner does this once, and it's there for every member.{% endif %}</li>
+      <li>Choose <strong>+ Add</strong>, then <strong>Add custom connector</strong>.</li>
+      <li>Paste the address above as the <strong>Server URL</strong> and choose <strong>Continue</strong>.</li>
+      <li>For <strong>Sign-in method</strong>, pick <strong>API key</strong>, and paste the token as the key: the token alone, without the word Bearer.{% if not secret %} It was shown once, when this connection was made.{% endif %}</li>
+      <li>Leave <strong>Send as</strong> on <strong>Authorization: Bearer</strong>.</li>
+      <li>Choose <strong>Add</strong>, then <strong>Connect</strong>.</li>
     </ol>
-    <p class="small muted">Claude connects from Anthropic's servers, not from your computer, so this server has to let Anthropic's addresses reach the address above.</p>
+    <p class="small muted">If Claude says "Couldn't find an MCP server at this URL" or "Couldn't reach Office Sentry", look under <a href="#check">See that it worked</a>, which says what Office Sentry saw. Claude connects from Anthropic's servers, not from your computer, so this server has to let Anthropic's addresses reach the address above.</p>
   </details>
   <details class="how" name="how">
     <summary>Claude Code</summary>
@@ -65,7 +66,7 @@
   </details>
   <details class="how" name="how">
     <summary>Another assistant</summary>
-    <p>Add an MCP server with the address above, the transport called HTTP or streamable HTTP, and the header <code>Authorization: Bearer</code> followed by the token. An assistant that can only sign in with OAuth can't connect.</p>
+    <p>Add an MCP server with the address above, the transport called HTTP or streamable HTTP, and a header named <code>Authorization</code> whose value is the word <code>Bearer</code>, a space, then the token. An assistant that can only sign in with OAuth can't connect.</p>
   </details>
 </section>
 
@@ -77,7 +78,7 @@
     <div><strong data-reach-title>{{ check.title }}</strong><div class="small" data-reach-text>{{ check.text }}</div></div>
   </div>
   <details class="help" id="not-connecting"{% if check.state == 'waiting' and server and server.limited and not server.assistants %} open{% endif %}>
-    <summary>If nothing arrives</summary>
+    <summary>If it doesn't connect</summary>
     <ul class="plain-list">
       {% if server and server.limited %}
       <li><strong>This server only lets listed addresses in.</strong>
@@ -88,7 +89,8 @@
       {% endif %}
       <li><strong>The address is wrong.</strong> It ends in <code>/mcp</code>, and starts with <code>https://</code>.</li>
       <li><strong>The assistant uses the older SSE transport.</strong> Choose HTTP or streamable HTTP.</li>
-      <li><strong>It asks you to sign in.</strong> It hasn't sent the header. Its value is the word <code>Bearer</code>, a space, then the token.</li>
+      <li><strong>It asks you to sign in.</strong> It hasn't sent the token. In Claude, the sign-in method is <strong>API key</strong>, sent as <strong>Authorization: Bearer</strong>. Elsewhere, the header is named <code>Authorization</code> and its value is the word <code>Bearer</code>, a space, then the token.</li>
+      <li><strong>It connects, but every answer is empty.</strong> No client it may read is ticked under Settings → AI assistants.</li>
     </ul>
   </details>
 </section>
@@ -100,6 +102,7 @@
 (function () {
   var box = document.querySelector('[data-reach]');
   if (!box || box.classList.contains('connected') || box.classList.contains('off')) return;
+
   var title = box.querySelector('[data-reach-title]'), text = box.querySelector('[data-reach-text]'), tries = 0;
   function ask() {
     if (document.hidden) { setTimeout(ask, 5000); return; }
@@ -110,7 +113,7 @@
         box.className = 'reach ' + now.state;
         title.textContent = now.title;
         text.textContent = now.text;
-        if (now.state !== 'connected' && ++tries < 240) setTimeout(ask, 5000);
+        if (now.state !== 'connected' && now.state !== 'off' && ++tries < 240) setTimeout(ask, 5000);
       })
       .catch(function () { if (++tries < 240) setTimeout(ask, 10000); });
   }

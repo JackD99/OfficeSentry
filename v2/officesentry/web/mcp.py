@@ -111,8 +111,11 @@ def _tool(message: protocol.Message) -> dict:
         what = f"POST {bearer.MCP_PATH} {tool.name}{about}"
         tokens.count_use(g.db, g.api_token, g.user["username"], bearer.address(), what, more=0)
         answer = RUN[tool.name](arguments)
-        # Only of an answer about every client: about one, it would hint at which.
+        # Only of an answer about every client: about one, it would hint at which. With no client to read at all,
+        # it says that instead, so "nothing is due" is never taken for good news.
         left_out = "client_id" not in arguments and bool(g.get("clients_left_out"))
+        if "client_id" not in arguments and not visible_tenants(g.db, g.user):
+            left_out = "all"
         body = content.dumps(_shaped(tool, answer, left_out))
     except ToolError as exc:
         return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
@@ -122,7 +125,7 @@ def _tool(message: protocol.Message) -> dict:
 # -- Shaping an answer --------------------------------------------------------------------------------------
 
 
-def _shaped(tool: Tool, answer: dict, left_out: bool = False) -> dict:
+def _shaped(tool: Tool, answer: dict, left_out: bool | str = False) -> dict:
     """An endpoint's answer as the tool gives it: without the API's own addresses, cleaned, short enough, with
     ``next_cursor`` where a list or a table goes on, and marked as data."""
     data = answer["data"]
@@ -288,7 +291,8 @@ def find(query: str, client_id: int | None = None) -> Response:
             "clients": [{"id": t["id"], "name": t["name"]} for t in named[:CLIENTS]],
             "clients_total": len(named),
             "data": data,
-            "searched_every_client": not stopped,
+            # Not while some are kept from the asker: "every client" would read as all there are.
+            "searched_every_client": not stopped and not g.get("clients_left_out"),
         }
     )
 

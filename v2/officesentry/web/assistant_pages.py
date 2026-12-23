@@ -60,13 +60,14 @@ def _rows(items: list[tokens.Token]) -> list[dict]:
     ]
 
 
-def _steps(on: bool, rows: list[dict]) -> list[dict]:
-    """The setup, in order, each step done when the portal can see it is."""
+def _steps(on: bool, rows: list[dict], readable: int = 1) -> list[dict]:
+    """The setup, in order, each step done when the portal can see it is. Turned on with no client to read isn't
+    done: an assistant would connect and find nothing."""
     live = [r for r in rows if r["token"].active and not r["stopped"]]
     used = [r for r in live if r["token"].mcp_used_at]
     waiting = next((r["token"] for r in live if not r["token"].mcp_used_at), None)
     return [
-        {"key": "on", "title": "Turn AI assistants on and choose the clients they may read", "done": on},
+        {"key": "on", "title": "Turn AI assistants on and choose the clients they may read", "done": on and readable},
         {"key": "connection", "title": "Create a connection", "done": bool(live)},
         {"key": "add", "title": "Add it to your assistant", "done": bool(used), "waiting": waiting},
         {"key": "check", "title": "See that it worked", "done": bool(used), "waiting": waiting},
@@ -84,15 +85,16 @@ def settings():
     chosen = assistants.choice(g.db)
     on = tokens.assistants_enabled(g.db)
     rows = _rows(connections.listed(g.db))
+    readable = {t["id"] for t in tenants if chosen.reads(t["id"])}
     return render_template(
         "assistants.html",
         admin_page=True,
         on=on,
         api_on=tokens.enabled(g.db),
         rows=rows,
-        steps=_steps(on, rows),
+        steps=_steps(on, rows, len(readable)),
         tenants=tenants,
-        readable={t["id"] for t in tenants if chosen.reads(t["id"])},
+        readable=readable,
         new_clients=chosen.new,
         mcp_url=portal_path(MCP_PATH),
         reach=reach_of_server(),
@@ -135,7 +137,13 @@ def _sent() -> dict:
 @needs("settings.manage", kind="admin")
 def new_team():
     _not_on_the_demo()
-    return _team_form()
+    return _team_form() if tokens.assistants_enabled(g.db) else _turn_on_first()
+
+
+def _turn_on_first():
+    """Nobody is handed a token or an address that can't work yet without being told."""
+    flash("Turn AI assistants on first. Until then an assistant is told there's nothing at the address.", "error")
+    return redirect(url_for(".settings"))
 
 
 @bp.post("/admin/assistants/team")
@@ -143,6 +151,8 @@ def new_team():
 @confirm_first("make a connection for AI assistants")
 def create_team():
     _not_on_the_demo()
+    if not tokens.assistants_enabled(g.db):
+        return _turn_on_first()
     sent = _sent()
     if not sent["areas"] <= set(connections.AREAS):
         abort(400)
@@ -241,6 +251,7 @@ def mine():
         on=on,
         rows=rows,
         steps=_steps(on, rows)[1:],
+        nothing_to_read=on and not _clients_read(g.user),
         days=tokens.EXPIRY_DAYS,
         default_days=tokens.DEFAULT_DAYS,
         name_max=tokens.NAME_MAX,
@@ -300,31 +311,77 @@ def reach_of_server() -> dict:
     return {"limited": not everyone, "assistants": bool(cfg.assistant_ips.split())}
 
 
+def _clients_read(owner, team: connections.Team | None = None) -> int:
+    """How many clients an assistant reads for this person, or for a team connection: theirs, less any left out of
+    AI assistants."""
+    reads = assistants.choice(g.db).reads
+    if team is not None:
+        live = {r[0] for r in g.db.execute("SELECT id FROM tenants WHERE archived_at IS NULL")}
+        return sum(1 for tid in (live if team.every_client else team.clients & live) if reads(tid))
+    return sum(1 for t in visible_tenants(g.db, owner) if reads(t["id"]))
+
+
+CLAUDE_SAYS = 'Claude says "Couldn\'t find an MCP server at this URL" or "Couldn\'t reach Office Sentry".'
+
+
 def reach(token: tokens.Token) -> dict:
-    """Whether this connection's assistant has got through, from what's already recorded: the token's last use,
-    else, for someone who can read the activity log anyway, the latest wrong token sent to the MCP server since the
-    connection was made. That request may be a stranger's: a provider's addresses are shared by its customers."""
-    if token.mcp_used_at:
-        return {
-            "state": "connected",
-            "title": "Connected",
-            "text": f"The assistant last asked {when(token.last_used_at)}, from {token.last_address}.",
-        }
+    """Why this connection's assistant isn't working yet, as far as the portal can tell, or that it is. In order:
+    the connection itself is off or stopped; AI assistants are turned off; it has connected (and whether it has
+    any client to read); then, for an administrator who can read the activity log anyway, the latest wrong token or
+    request with no token that reached the MCP server since the connection was made (anyone else sees only what
+    their own token did). Either may be a stranger's: a
+    provider's addresses are shared by its customers, so they're worded as "a request", never "your assistant"."""
+    holder = g.db.execute("SELECT * FROM users WHERE id = ?", (token.user_id,)).fetchone()
     if not token.active:
         return {"state": "off", "title": "This connection is off", "text": "Make a new one to connect an assistant."}
-    wrong = can("activity_log.read") and g.db.execute(
-        "SELECT ts, ip FROM audit_log WHERE action = 'api_token_refused' AND ts >= ? AND detail LIKE ?"
-        " ORDER BY id DESC LIMIT 1",
-        (token.created_at, f"%POST {MCP_PATH}"),
-    ).fetchone()
-    if wrong:
+    if token.purpose == tokens.TEAM and not connections.stands(g.db, holder):
+        return {
+            "state": "off",
+            "title": "This connection has stopped",
+            "text": f"{token.username}, who made it, isn't an administrator here any more. An administrator can "
+            "replace its token to carry it on.",
+        }
+    if not tokens.assistants_enabled(g.db):
         return {
             "state": "refused",
-            "title": "A request arrived, but its token wasn't right",
-            "text": f"A request reached Office Sentry {when(wrong['ts'])} from {wrong['ip']} with a token that doesn't "
-            "work. If it was this assistant, check the header is named Authorization, and that its value is the word "
-            "Bearer, a space, then the token.",
+            "title": "AI assistants are turned off",
+            "text": "Until an administrator turns them on in Settings, AI assistants, an assistant is told there's "
+            f"nothing at this address. {CLAUDE_SAYS}",
         }
+    if token.mcp_used_at:
+        team = connections.team(g.db, token.id) if token.purpose == tokens.TEAM else None
+        asked = f"The assistant last asked {when(token.last_used_at)}, from {token.last_address}."
+        if not _clients_read(holder, team):
+            return {
+                "state": "refused",
+                "title": "Connected, but it can't read any client yet",
+                "text": f"{asked} No client it was given is allowed for AI assistants, so every answer it gets is "
+                "empty. An administrator ticks clients in Settings, AI assistants.",
+            }
+        return {"state": "connected", "title": "Connected", "text": asked}
+    if can("settings.manage") and can("activity_log.read"):
+        wrong = g.db.execute(
+            "SELECT ts, ip FROM audit_log WHERE action = 'api_token_refused' AND ts >= ? AND detail LIKE ?"
+            " ORDER BY id DESC LIMIT 1",
+            (token.created_at, f"%POST {MCP_PATH}"),
+        ).fetchone()
+        if wrong:
+            return {
+                "state": "refused",
+                "title": "A request arrived, but its token wasn't right",
+                "text": f"A request reached Office Sentry {when(wrong['ts'])} from {wrong['ip']} with a token that "
+                "doesn't work. If it was this assistant, paste the token again. In Claude, choose the sign-in method "
+                "API key and send it as Authorization: Bearer.",
+            }
+        knock = tokens.last_knock(g.db)
+        if knock and knock.strftime(tokens.ISO) >= token.created_at:
+            return {
+                "state": "waiting",
+                "title": "A request arrived without a token",
+                "text": f"Something reached this address {when(knock.strftime(tokens.ISO))} and sent no token. An "
+                "assistant does that once when you add the address, so carry on and give it the token. If it stays "
+                "like this, the token isn't being sent.",
+            }
     waited = datetime.now(UTC) - datetime.fromisoformat(token.created_at.replace("Z", "+00:00"))
     return {
         "state": "waiting",
