@@ -19,6 +19,7 @@ page counts them as new or fixed.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -58,7 +59,10 @@ def by_key(findings) -> dict:
     return out
 
 
-def sync(conn, tenant, now: datetime | None = None) -> dict:
+def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
+    """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
+    in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
+    would otherwise never alert on it, since it isn't new the next time."""
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
     results = evaluate(TenantSnapshot(conn, tenant), now)
@@ -140,6 +144,11 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
                         (ts, int(quiet), CLOSED, row["id"]),
                     )
                     stats["updated" if quiet else "resolved"] += 1
+        if alert and opened:
+            conn.execute(
+                "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
+                (tenant["id"], json.dumps(opened), ts),
+            )
     return {**stats, "opened": opened}
 
 
@@ -149,6 +158,16 @@ def _judged_with(conn, tenant_id: int, rule_key: str, revised: str) -> None:
         " ON CONFLICT (tenant_id, rule_key) DO UPDATE SET revised = excluded.revised",
         (tenant_id, rule_key, revised),
     )
+
+
+def unsent_alerts(conn, tenant_id: int) -> list[tuple[int, list[int]]]:
+    """(id, finding ids) of each sync whose alerts haven't all been sent, oldest first."""
+    rows = conn.execute("SELECT id, finding_ids FROM finding_alerts WHERE tenant_id = ? ORDER BY id", (tenant_id,))
+    return [(r["id"], json.loads(r["finding_ids"])) for r in rows.fetchall()]
+
+
+def alerts_sent(conn, alert_id: int) -> None:
+    conn.execute("DELETE FROM finding_alerts WHERE id = ?", (alert_id,))
 
 
 def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:

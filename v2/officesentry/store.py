@@ -252,12 +252,48 @@ def claim_next_run(conn):
         return conn.execute("SELECT * FROM runs WHERE id = ?", (row["id"],)).fetchone()
 
 
-def finish_run(conn, run_id: int, status: str, error: str | None = None) -> None:
+def finish_run(conn, run_id: int, status: str, error: str | None = None, follow_up: bool = False) -> None:
+    """Record how a run ended. With ``follow_up`` the caller goes on to what follows it (``worker._follow``) and
+    keeps the run's lease until ``followed_up``, so another worker does that if this one stops first."""
     conn.execute(
-        "UPDATE runs SET status = ?, error = ?, finished_at = ?, lease_until = NULL,"
+        "UPDATE runs SET status = ?, error = ?, finished_at = ?, lease_until = ?, follow_up = ?,"
         " object_count = (SELECT COALESCE(SUM(items), 0) FROM objects WHERE run_id = ?) WHERE id = ?",
-        (status, error, utcnow(), run_id, run_id),
+        (status, error, utcnow(), lease_until() if follow_up else None, int(follow_up), run_id, run_id),
     )
+
+
+def followed_up(conn, run_id: int) -> None:
+    conn.execute("UPDATE runs SET follow_up = 0, lease_until = NULL WHERE id = ?", (run_id,))
+
+
+FOLLOW_UP_TRIES = 3  # workers that may start on what follows one run, before it's left to the next collection
+
+
+def claim_follow_up(conn, now: datetime | None = None):
+    """Take over a finished run whose worker stopped before what follows it was done, or None. Read first without
+    the write lock: there's nearly always nothing to take. One that has stopped ``FOLLOW_UP_TRIES`` workers may
+    be what stops them, so it's given up."""
+    now = now or datetime.now(UTC)
+    left = (
+        "SELECT * FROM runs INDEXED BY idx_runs_follow_up WHERE follow_up > 0"
+        " AND status IN ('succeeded', 'partial', 'failed') AND (lease_until IS NULL OR lease_until < ?)"
+        " ORDER BY id LIMIT 1"
+    )
+    if conn.execute(left, (now.strftime(ISO),)).fetchone() is None:
+        return None
+    with transaction(conn, immediate=True):
+        run = conn.execute(left, (now.strftime(ISO),)).fetchone()
+        if run is None:
+            return None
+        # A run whose worker died collecting starts at 1 with nobody having begun on what follows it.
+        if run["follow_up"] > FOLLOW_UP_TRIES:
+            followed_up(conn, run["id"])
+            log_event(conn, run["id"], "error", "Gave up updating the findings: the worker stopped each time")
+            return None
+        conn.execute(
+            "UPDATE runs SET lease_until = ?, follow_up = follow_up + 1 WHERE id = ?", (lease_until(now), run["id"])
+        )
+    return run
 
 
 def renew_run_leases(conn, run_ids, now: datetime | None = None) -> None:
@@ -265,7 +301,8 @@ def renew_run_leases(conn, run_ids, now: datetime | None = None) -> None:
     ids = list(run_ids)
     if ids:
         conn.execute(
-            f"UPDATE runs SET lease_until = ? WHERE status = 'running' AND id IN ({','.join('?' * len(ids))})",
+            "UPDATE runs SET lease_until = ? WHERE (status = 'running' OR follow_up > 0)"
+            f" AND id IN ({','.join('?' * len(ids))})",
             (lease_until(now), *ids),
         )
 
@@ -277,7 +314,7 @@ def expire_run_leases(conn, now: datetime | None = None, held=()) -> int:
     held = list(held)
     with atomic(conn):
         stopped = conn.execute(
-            "UPDATE runs SET status = 'failed', finished_at = ?, error = ?, lease_until = NULL"
+            "UPDATE runs SET status = 'failed', finished_at = ?, error = ?, lease_until = NULL, follow_up = 1"
             " WHERE id IN (SELECT id FROM runs INDEXED BY idx_runs_status WHERE status = 'running'"
             f" AND (lease_until IS NULL OR lease_until < ?)) AND id NOT IN ({','.join('?' * len(held))}) RETURNING id",
             (utcnow(), WORKER_STOPPED, now_iso, *held),

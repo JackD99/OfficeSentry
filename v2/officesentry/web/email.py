@@ -130,6 +130,10 @@ def _alert_or_404(alert_id: int):
     return a
 
 
+def _failed(what: str, error: str) -> str:
+    return error if mailer.not_confirmed(error) else f"{what}: {error}"
+
+
 def _back(tenant_id: int | None):
     return redirect(url_for("email.tenant_emails", tenant_id=tenant_id) if tenant_id else url_for("email.overview"))
 
@@ -740,7 +744,7 @@ def send_now(schedule_id: int):
     error = delivery.send_schedule(current_app, g.db, _vault(), s, trigger="manual", user=g.user["username"])
     # The delivery history has the error; the activity log only says it failed.
     audit(g.db, g.user["username"], "email_send_failed" if error else "email_sent", s["tenant_id"], s["kind"])
-    flash(f"Sending failed: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed", error) if error else "Sent.", "error" if error else "success")
     if request.form.get("from") == "preview":
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     return _back(s["tenant_id"])
@@ -983,7 +987,7 @@ def retry(delivery_id: int):
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
     error = delivery.retry_delivery(current_app, g.db, _vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
-    flash(f"Sending failed again: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
     return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
 
 
