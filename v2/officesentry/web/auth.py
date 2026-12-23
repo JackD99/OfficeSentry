@@ -37,7 +37,7 @@ from .. import home, passwords, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
 from ..db import audit, audit_counted, transaction, utcnow
 from ..text import plural
-from . import appearance, sessions
+from . import appearance, gate, sessions
 from .access import login_required, safe_next
 from .confirm import MAX_FAILURES, confirm_first, confirm_password, use_code
 from .home import home_url, open_to
@@ -181,7 +181,7 @@ def _finish_login(user, next_url: str | None = None) -> str:
         (utcnow(), user["id"]),
     )
     sessions.start(user)
-    audit(g.db, user["username"], "login")
+    audit(g.db, user["username"], "login", detail=gate.sign_in_detail(user))
     return next_url
 
 
