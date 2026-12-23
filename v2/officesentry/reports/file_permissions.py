@@ -237,6 +237,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         empty="No file or folder has permissions of its own.",
         group="Location",
         filter_columns=("How", "Can", "Outside"),
+        ask="Who",
     )
     who.chart = Chart("How", title="Ways in")
     rows = 0

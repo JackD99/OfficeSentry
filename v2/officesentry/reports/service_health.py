@@ -107,7 +107,11 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         intro="Each Microsoft 365 service the tenant uses, as Microsoft reports it now.",
         empty="Microsoft listed no services." if parts.get("health") == "read" else missing("health", "Services"),
     )
-    for s in sorted(_rows(snap, "service_status"), key=lambda s: (s.get("service") or "").lower()):
+    # The services with a problem first, so what's wrong now is the first row.
+    for s in sorted(
+        _rows(snap, "service_status"),
+        key=lambda s: ((s.get("status") or "").lower() in WORKING, (s.get("service") or "").lower()),
+    ):
         state = s.get("status") or ""
         working = state.lower() in WORKING
         services.add([s.get("service"), _words(state) or "Unknown"], None if working or not state else "medium")
@@ -146,6 +150,7 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         empty=f"No issues were resolved in the last {days} days."
         if parts.get("issues") == "read"
         else missing("issues", "Issues"),
+        folded=True,
     )
     for i in sorted((i for i in issues if i.get("resolved")), key=lambda i: i.get("end") or newest(i), reverse=True):
         resolved.add(
@@ -208,6 +213,7 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         if parts.get("messages") == "read"
         else missing("messages", "Posts"),
         optional=("Category",),
+        folded=True,
     )
     for m in sorted(messages, key=lambda m: m.get("start") or "", reverse=True):
         if m.get("_id") in shown or (m.get("start") or "") < recent:
@@ -221,7 +227,8 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
                 _day(m.get("start")),
             ]
         )
-    out.sections = [services, open_issues, resolved, action, major, others]
+    # What's wrong now, then what needs doing, then what's over.
+    out.sections = [open_issues, services, action, major, resolved, others]
 
     if parts.get("issues") == "read":
         incidents = sum(r[3] == "Incident" for r in open_issues.rows)

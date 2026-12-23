@@ -302,7 +302,7 @@ def test_report_page_filters_hides_and_downloads_the_same_rows(client, db, two_t
     assert 'id="filter-forwarding"' in page and "Show only rows where" in page
     q = "f=forwarding/outside-the-organisation:Yes&hide=forwarding/keeps-a-copy"
     page = unescape(client.get(f"{base}?{q}").get_data(as_text=True))
-    assert "2 of 3" in page and "Outside the organisation: Yes" in page and "Clear filters" in page
+    assert "2 of 3" in page and "Outside the organisation: Yes" in page and "Show all 3" in page
     table = page[page.index('id="tbl-forwarding"') :]
     table = table[: table.index("</table>")]
     assert "Keeps a copy" not in table and table.count("<tr") == 3  # header + two rows

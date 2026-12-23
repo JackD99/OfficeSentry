@@ -980,6 +980,17 @@ class TableView:
         return [c for c in ([self.flag] if self.flag else []) + self.columns if c.options]
 
     @property
+    def ask(self) -> Column | None:
+        """The column the table's own filter button is for (``Section.ask``), when it has values to choose."""
+        return next((c for c in self.columns if c.name == self.section.ask and c.options), None)
+
+    @property
+    def folded(self) -> bool:
+        """Whether the page folds the table to its heading: until someone filters, sorts or arranges it."""
+        shaped = self.chips or self.chosen or any(c.sort for c in self.columns)
+        return self.section.folded and bool(self.section.rows) and not shaped
+
+    @property
     def hidden_count(self) -> int:
         return sum(c.hidden for c in self.columns)
 

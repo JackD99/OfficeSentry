@@ -253,3 +253,18 @@ details.lib-area { scroll-margin-top: 4.5rem; }
 .view-words { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .carried { margin: 0 0 var(--space-4); }
 @media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
+
+/* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */
+.report-main > .report-notes:not(.verdict-callout) > div { max-width: none; }
+.price-note { margin: calc(-1 * var(--space-1)) 0 var(--space-4); }
+.folded { margin-bottom: var(--space-4); border-top: 1px solid var(--border); }
+.folded > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; list-style: none; cursor: pointer; }
+.folded > summary::-webkit-details-marker { display: none; }
+.folded > summary h2 { margin: 0; font-size: var(--fs-md); }
+.folded > summary .chev { width: 16px; height: 16px; color: var(--muted); }
+.folded[open] > summary .chev { transform: rotate(180deg); }
+.folded .table-card > .card-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.folded .table-card > .card-head { justify-content: flex-end; }
+.ask-opts { flex-direction: column; align-items: stretch; }
+.ask-opts .opt { justify-content: space-between; }
+.menu > summary .chev { width: 14px; height: 14px; }

@@ -57,7 +57,18 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ]
         )
     report.sections.extend([org, table])
+    why = {
+        "On": "Applies to every mailbox, even one whose own flag is off",
+        "Off": "Only mailboxes whose own flag is on are audited",
+    }
     report.highlights = [
+        Highlight(
+            "On by default",
+            default,
+            why.get(default, "Exchange didn't say"),
+            {"On": "ok", "Off": "warn"}.get(default),
+            Rows(org.title),
+        ),
         Highlight("Mailboxes", len(table.rows), rows=Rows(table.title, {})),
         *[
             Highlight(

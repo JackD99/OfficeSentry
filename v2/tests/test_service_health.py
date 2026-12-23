@@ -57,11 +57,11 @@ def test_report_leads_with_whats_wrong_and_whats_due(client, db, two_tenants):
     seed_tenant(db, alpha)
     report = _report(db, alpha)
     assert [s.title for s in report.sections] == [
-        "Status now",
         "Open issues",
-        "Recently resolved",
+        "Status now",
         "Changes needing action",
         "Major changes",
+        "Recently resolved",
         "Other recent posts",
     ]
     status = _table(report, "Status now")

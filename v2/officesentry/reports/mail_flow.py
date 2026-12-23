@@ -81,6 +81,7 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         ["Date", "Domain", "Direction", *(w for _, w in OUTCOMES)],
         empty="No mail was counted yet.",
         compare=False,
+        ask="Direction",
     )
     totals = dict.fromkeys((k for k, _ in OUTCOMES), 0)
     messages = 0

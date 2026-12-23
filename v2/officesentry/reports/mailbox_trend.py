@@ -222,6 +222,7 @@ def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     months.intro = "The tenant's total mailbox size at the last collection of each month."
     out.chart = storage_chart(points, "Mailbox storage over time")
     out.chart_title = "Mailbox storage over time" if out.chart else ""
+    out.chart_first = True
     out.tiles = [
         Tile(
             "Total mailbox size",

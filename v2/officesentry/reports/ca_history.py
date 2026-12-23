@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
-from .data_reports import DataReport, Highlight, Section
+from ..text import plural
+from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
 
 SOURCE = "conditional_access"
@@ -149,8 +150,15 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if not seen:
         report.unavailable = "No Conditional Access collections in the last 90 days."
         return
+    if gaps.rows:
+        n = len(gaps.rows)
+        changes.intro += (
+            f" {plural(n, 'collection')} in this period couldn't be compared, so a change made around then isn't "
+            f"here, and nothing is called removed because of it. See Not compared."
+        )
     for table in (changes, gaps):
         table.rows.reverse()
         table.flags.reverse()
         report.sections.append(table)
-        report.highlights.append(Highlight(table.title, len(table.rows)))
+        foot = "Seen in the last 90 days" if table is changes else "Days without a complete collection to compare"
+        report.highlights.append(Highlight(table.title, len(table.rows), foot, rows=Rows(table.title)))
