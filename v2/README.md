@@ -459,6 +459,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a
   comparison with details for the selected client. Save to use your layout across devices. Client reports,
   PDFs and emails keep the MSP's branding. In the public demo, the banner changes only this browser's layout.
+<!-- since 2.8.0 -->
+  A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
+  and Cancel puts your choices back.
+<!-- /since -->
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
   collection is kept as a snapshot, so reports can show history and changes.
   By default the last collection of each of the last 30 days and of each of

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ts, csrf with context %}
+{% from "_macros.html" import icon, ts, csrf with context %}
 {% block title %}{{ 'Appearance' if public_demo else 'My account' }} · Office Sentry{% endblock %}
 {% block content %}
 {% if public_demo %}
@@ -114,25 +114,26 @@
 </section>
 {% endif %}
 
-<section class="card" id="appearance">
-  <h2>Appearance</h2>
+{#- static/appearance.js draws the preview and says what's changed but not saved. Nothing else on the page changes
+    before Save. -#}
+<section class="card" id="appearance" aria-labelledby="appearance-h"{% if appearance_saved %} data-saved{% endif %}>
+  <h2 id="appearance-h" tabindex="-1">Appearance</h2>
   <p class="muted">These settings follow your account on every device.{% if themes %} Client reports, PDFs and emails keep your company's branding.{% endif %}</p>
   <form method="post" action="{{ url_for('auth.choose_appearance') }}">{{ csrf() }}
     {% if designs %}
     <fieldset class="choices layout-options">
       <legend>Layout</legend>
     {% for key, (label, about) in designs.items() %}
-      <label class="choice"><input type="radio" name="design" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
+      <label class="choice"><input type="radio" name="design" data-label="{{ label }}" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
         <span class="layout-preview" data-layout="{{ key }}" aria-hidden="true"></span>
-        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
+        <span><span class="choice-title">{{ label }}</span><span class="hint on-wide">{{ design_notes[key][0] }}</span><span class="hint on-narrow">{{ design_notes[key][1] }}</span></span></label>
     {% endfor %}
     </fieldset>
     {% endif %}
-    <div{% if themes %} class="grid-2"{% endif %}>
-    <fieldset class="choices">
+    <fieldset class="choices modes">
       <legend>Light or dark</legend>
     {% for key, (label, about) in modes.items() %}
-      <label class="choice"><input type="radio" name="theme" value="{{ key }}"{% if key == mode_choice %} checked{% endif %}>
+      <label class="choice"><input type="radio" name="theme" data-label="{{ label }}" value="{{ key }}"{% if key == mode_choice %} checked{% endif %}>
         <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
     {% endfor %}
     </fieldset>
@@ -140,13 +141,20 @@
     <fieldset class="choices colours">
       <legend>Colour</legend>
     {% for key, label in themes.items() %}
-      <label class="choice"><input type="radio" name="accent" value="{{ key }}"{% if key == theme_choice %} checked{% endif %}>
-        <span class="choice-title"><span class="swatch" data-accent="{{ key }}" aria-hidden="true"></span>{{ label }}</span></label>
+      <label class="choice"><input type="radio" name="accent" data-label="{{ label }}" value="{{ key }}"{% if key == theme_choice %} checked{% endif %}>
+        <span class="swatch" data-accent="{{ key }}" aria-hidden="true"></span><span class="choice-title">{{ label }}</span></label>
     {% endfor %}
     </fieldset>
-    {% endif %}
+    <div class="look-preview" id="look-preview" role="img" aria-label="Preview" hidden>
+      <div class="lp-menu"><span class="lp-on">Clients</span><span>Reports</span></div>
+      <div class="lp-page">
+        <div class="lp-list"><span class="lp-row lp-picked">Example Dental <strong>2 to fix</strong></span><span class="lp-row">Example Legal <strong>0 to fix</strong></span></div>
+        <div class="lp-detail"><span class="pill warn">Review</span> 3 accounts without MFA<span class="lp-btn">Open review</span></div>
+      </div>
     </div>
-    <div class="form-actions"><button class="primary">Save</button></div>
+    {% endif %}
+    <div class="form-actions appearance-actions"><button class="primary">Save</button><button type="reset" class="ghost" id="appearance-cancel" hidden>Cancel</button>
+      <p class="small m0" id="appearance-state" role="status">{% if appearance_saved %}{{ icon('check') }} <span><strong>Saved: {{ appearance_saved }}.</strong> Only your own screen changes{% if themes %}; client reports keep your branding{% endif %}.</span>{% endif %}</p></div>
   </form>
 </section>
 
@@ -171,4 +179,7 @@
   </table>
 </section>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+{% if not public_demo %}<script src="{{ url_for('static', filename='appearance.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 {% endblock %}
