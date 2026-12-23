@@ -326,7 +326,9 @@ document.addEventListener('submit', function (e) {
       if (!rows) return;
       text = rows.text;
       html = rows.html;
-      said = 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
+      said = rows.total > rows.rows
+        ? 'Copied ' + rows.rows.toLocaleString('en-GB') + ' of ' + rows.total.toLocaleString('en-GB') + ' rows'
+        : 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
     } else if (text === null) {
       var source = document.querySelector(button.getAttribute('data-copy'));
       if (!source) return;

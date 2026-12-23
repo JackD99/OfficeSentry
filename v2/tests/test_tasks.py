@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import delivery, month_end, store, tasks, worker
+from officesentry.reports import views
 from officesentry.reports.data_reports import DataReport, Section
 from officesentry.web import printing
 from tests.conftest import login, make_user
@@ -404,10 +405,10 @@ def test_an_every_row_pdf_says_what_its_spreadsheet_holds(monkeypatch):
 
 
 def test_a_long_report_doesnt_push_the_others_out_of_a_change_pdf():
-    assert printing._shares([15, 10], 10) == [5, 5]
+    assert views.shares([15, 10], 10) == [5, 5]
     # Short reports whole, and the rest of the room split between the long ones.
-    assert printing._shares([3000, 2, 0, 30, 900], 102) == [35, 2, 0, 30, 35]
-    assert printing._shares([], 10) == []
+    assert views.shares([3000, 2, 0, 30, 900], 102) == [35, 2, 0, 30, 35]
+    assert views.shares([], 10) == []
 
 
 def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
