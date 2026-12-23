@@ -29,6 +29,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import re
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
@@ -43,6 +44,7 @@ log = logging.getLogger(__name__)
 EVENT = "security.portal"
 STATE_KEY = "portal_alerts.state"
 HELP_PATH = "/admin/trouble"
+STOP_PAGE = re.compile(r"/admin/backups/stop/[0-9a-f]{40}")  # web.backup_pages.stop_from_alert
 KNOWN_FOR = timedelta(days=90)  # an address someone signed in from this recently is theirs
 RETRY = timedelta(minutes=15)  # after a message no channel took
 MAX_PENDING = 100
@@ -63,8 +65,9 @@ LABELS = {
     "refused": "Refused pages",
     "downloads": "Downloads",
     "lockdown": "Lockdown",
+    "backups": "Cloud backups",
 }
-ALWAYS = frozenset({"lockdown"})  # sent whatever is ticked: everyone who can lift one has to know
+ALWAYS = frozenset({"lockdown", "backups"})  # sent whatever is ticked: every Administrator has to know
 
 
 def item(kind: str, severity: str, subject: str, detail: str, key: str) -> alerts.Item:
@@ -190,6 +193,7 @@ _ACTIONS = {
     "locked_down": ("lockdown", "critical", "{who} locked Office Sentry down: {detail}"),
     "lockdown_lifted": ("lockdown", "high", "{who} lifted the lockdown"),
     "every_sign_in_reset": ("lockdown", "critical", "{who} reset every sign-in: {detail}"),
+    "backup_cloud_wait_skipped": ("backups", "high", "{who} had cloud backups sent without the day's wait: {detail}"),
     "retention_shortened": ("retention", "high", "{who} set data to be kept for less time: {detail}"),
 }
 # Actions that can change what someone may do: they make the pass compare who holds POWERS.
@@ -426,6 +430,16 @@ def _queue(state: dict, found: list[alerts.Item]) -> None:
     state["pending"] = [waiting[n] for n in sorted(worst[:MAX_PENDING])]
 
 
+def tell(conn, kind: str, severity: str, what: str, detail: str, key: str, stop: str = "") -> None:
+    """Add something the worker noticed itself to what is waiting, for ``send_pending``. The caller holds the
+    transaction. ``stop`` is the path of a page that stops it, which the message's button then opens."""
+    state, one = _load(conn) or {}, item(kind, severity, what, detail, key)
+    if stop:
+        one.data["stop"] = stop
+    _queue(state, [one])
+    _save(conn, state)
+
+
 # -- A pass ---------------------------------------------------------------------------------------------------------
 
 
@@ -494,14 +508,23 @@ def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
 def message(base_url: str, items: list[alerts.Item]) -> alerts.Message:
     ranked = sorted(items, key=lambda i: alerts.SEVERITY_RANK.get(i.severity, 9))
     title = ranked[0].subject if len(ranked) == 1 else f"{len(ranked)} security alerts from Office Sentry"
+    # The newest change to cloud backups: only its button still works.
+    # What's waiting is kept in settings, which the portal can write: the button only ever opens the stop page.
+    stop = next((i.data["stop"] for i in reversed(items) if STOP_PAGE.fullmatch(str(i.data.get("stop") or ""))), None)
+    before = (
+        "If it wasn't one of you who changed cloud backups, stop them with this button within a day, before your "
+        "clients' data goes there. You don't need to sign in. "
+        if stop
+        else ""
+    )
     return alerts.Message(
         EVENT,
         title,
-        "If you don't recognise this, someone may be using one of your accounts. Something's wrong, under Settings, "
-        "has the steps to take and a button that locks Office Sentry down.",
-        base_url.rstrip("/") + HELP_PATH,
+        f"{before}If you don't recognise this, someone may be using one of your accounts. Something's wrong, under "
+        "Settings, has the steps to take and a button that locks Office Sentry down.",
+        base_url.rstrip("/") + (stop or HELP_PATH),
         items=ranked,
-        button="Open Something's wrong",
+        button="Stop cloud backups" if stop else "Open Something's wrong",
         noun="alert",
     )
 

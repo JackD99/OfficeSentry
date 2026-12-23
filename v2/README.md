@@ -358,7 +358,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   server, **Back up now**, and when and how many to keep. The worker signs each
   copy with a key the portal never has, so a file someone else left there, or a
   copy that was changed, is spotted and never counts as a backup (DEPLOY.md,
-  "Signed backups").
+  "Signed backups"). Connect Backblaze B2, Wasabi, Amazon S3, Hetzner or other
+  S3-compatible storage and every backup goes there too, encrypted, locked so
+  nobody can delete it for 30 days, and tested every week. Only the recovery key
+  your browser makes opens it on a new server (DEPLOY.md, "Cloud copies").
 <!-- /since -->
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin

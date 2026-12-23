@@ -13,7 +13,7 @@ from contextlib import closing
 
 from werkzeug.security import generate_password_hash
 
-from . import alerts, autotask, backup_signing, logs, mailer, sso, store, tenant_keys, totp
+from . import alerts, autotask, backup_signing, cloud_backups, logs, mailer, sso, store, tenant_keys, totp
 from .config import clear_setup_token, load_config, new_secrets, setup_token, write_private
 from .crypto import Vault
 from .db import audit, connect, migrate, transaction, upgrade, utcnow
@@ -186,6 +186,7 @@ ENCRYPTED_COLUMNS = (
     ("app_connections", "id", "next_key_enc"),  # a replacement certificate's key, during rollover
     ("users", "id", "totp_secret_enc"),
     ("users", "id", "totp_pending_enc"),
+    ("backup_destinations", "id", "secret_enc"),  # the cloud storage key, before the worker seals it
     ("setup_sign_ins", "id", "device_code_enc"),  # the setup wizard's device code, for up to 15 minutes
 )
 # ...and every encrypted key in the settings table. Encrypted names end in "_enc";
@@ -327,6 +328,7 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> 
             changed = tenant_keys.rotate(conn, vault, cfg)
             with transaction(conn):
                 backup_signing.rotate(cfg, distrust_old=distrust)
+                cloud_backups.rotate_opener(cfg)
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:
@@ -443,23 +445,11 @@ def cmd_backup(args, cfg):
 
 def cmd_restore(args, cfg):
     """Replace the database with a backup. Stop the portal and the worker first."""
-    import sqlite3
     from pathlib import Path
 
-    from . import backup_copies, restore_command
-    from .backups import PRE_RESTORE_PREFIX, PRE_UPGRADE_PREFIX, RestoreError, restore
-    from .db import latest_version
-    from .worker import is_alive
+    from . import backup_copies
+    from .backups import PRE_RESTORE_PREFIX, PRE_UPGRADE_PREFIX
 
-    running = False
-    if cfg.db_path.exists():
-        conn = connect(cfg.db_path)
-        try:
-            running = is_alive(conn)
-        except sqlite3.Error:  # an empty or unreadable database has no heartbeat
-            running = False
-        finally:
-            conn.close()
     genuine, why = backup_copies.verdict(Path(args.file), cfg)
     # Copies made before an update or a restore are never signed: those are made by whichever process is starting.
     ours = Path(args.file).name.startswith((PRE_UPGRADE_PREFIX, PRE_RESTORE_PREFIX))
@@ -474,9 +464,37 @@ def cmd_restore(args, cfg):
         sys.exit(f"Not restored: {why} Add --unsigned to restore it anyway, if you know where it came from.")
     print(why)
     events = None if args.unsigned or ours else backup_copies.signed_events(Path(args.file), cfg)
+    _restore(cfg, Path(args.file), events, args.force)
+    print(
+        "Put back the secrets.json (or OFFICESENTRY_ENCRYPTION_KEYS) from the same time as the backup, "
+        "then start the portal and the worker."
+    )
+
+
+def _worker_running(cfg) -> bool:
+    import sqlite3
+
+    from .worker import is_alive
+
+    if not cfg.db_path.exists():
+        return False
+    with closing(connect(cfg.db_path)) as conn:
+        try:
+            return is_alive(conn)
+        except sqlite3.Error:  # an empty or unreadable database has no heartbeat
+            return False
+
+
+def _restore(cfg, source, events, force: bool) -> None:
+    """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
+    ``backups.restore_events``."""
+    from . import restore_command
+    from .backups import RestoreError, restore
+    from .db import latest_version
+
     before = restore_command.look(cfg.db_path)
     try:
-        result = restore(cfg.db_path, Path(args.file), worker_running=running, force=args.force, events=events)
+        result = restore(cfg.db_path, source, worker_running=_worker_running(cfg), force=force, events=events)
     except RestoreError as exc:
         sys.exit(f"Not restored: {exc}")
     with closing(connect(cfg.db_path)) as conn:
@@ -490,7 +508,7 @@ def cmd_restore(args, cfg):
         )
     elif result["saved"]:
         print(f"The database it replaced is saved as {result['saved']}.")
-    print(f"Restored {args.file} (database version {result['version']}).")
+    print(f"Restored {source} (database version {result['version']}).")
     if result.get("events"):
         print(f"Put back {plural(result['events'], 'missing activity history file')} from the backup folder.")
     if result.get("history_forgotten"):
@@ -501,13 +519,59 @@ def cmd_restore(args, cfg):
         )
     if result["version"] < latest_version():
         print(f"It's upgraded to version {latest_version()} when the portal starts.")
-    print(
-        "Put back the secrets.json (or OFFICESENTRY_ENCRYPTION_KEYS) from the same time as the backup, "
-        "then start the portal and the worker."
-    )
     with closing(connect(cfg.db_path)) as conn:
         if note := tenant_keys.backup_note(conn, cfg):
             print(note)
+
+
+def cmd_cloud_restore(args, cfg):
+    """Restore a copy from cloud storage, with the note saved beside the recovery key. It asks for each part."""
+    from . import cloud_restore
+
+    if _worker_running(cfg) and not args.force:
+        sys.exit("Not restored: the worker is running. Stop both first (docker compose stop web worker).")
+    try:
+        cloud_restore.run(
+            cfg, lambda source, events: _restore(cfg, source, events, args.force), input, getpass.getpass, print
+        )
+    except cloud_restore.Stop as exc:
+        sys.exit(f"Not restored: {exc}")
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nNot restored: nothing was changed.")
+    print("Start the portal and the worker: docker compose up -d")
+
+
+def cmd_cloud_send_now(args, cfg):
+    """Send cloud copies without waiting a day after the storage or the recovery key changed."""
+    from datetime import UTC, datetime
+
+    from . import backup_copies
+
+    if not backup_copies.is_worker(cfg):
+        sys.exit(
+            "Run this where the worker's keys are: docker compose exec worker python -m officesentry cloud-send-now"
+        )
+    with closing(connect(cfg.db_path)) as conn:
+        d = cloud_backups.destination(conn)
+        if d is None:
+            sys.exit("No cloud storage is connected. An Administrator does that on Settings > Backups.")
+        try:
+            until = cloud_backups.waits_until(cloud_backups.notice(conn, cfg, d), datetime.now(UTC))
+            if until is None:
+                print("There's nothing to wait for: copies go there already.")
+                return
+            print(f"Every client's data will go to the bucket {d['bucket']} at {d['endpoint']},")
+            print(f"in copies that the recovery key for {d['recovery_public']} opens.")
+            print("If you don't recognise both, stop here and turn cloud backups off on Settings > Backups.")
+            if input("Type yes to send it without waiting: ").strip().lower() != "yes":
+                sys.exit(f"Nothing was changed: the first copy goes after {until[:16].replace('T', ' ')} UTC.")
+            cloud_backups.skip_wait(conn, cfg, d)
+        except (cloud_backups.CloudError, backup_signing.SigningKeyError) as exc:
+            sys.exit(str(exc))
+        except (EOFError, KeyboardInterrupt):
+            sys.exit("\nNothing was changed.")
+        audit(conn, "cli", "backup_cloud_wait_skipped", detail=f"{d['bucket']} at {d['endpoint']}")
+    print("The worker sends the newest backup within a couple of minutes, once the storage has passed its check.")
 
 
 def cmd_backup_status(args, cfg):
@@ -942,6 +1006,17 @@ def main(argv=None):
         "--unsigned", action="store_true", help="restore a copy the worker didn't sign, or that was changed since"
     )
     restore.set_defaults(func=cmd_restore)
+
+    cloud = sub.add_parser(
+        "cloud-restore", help="fetch a copy from cloud storage and restore it; asks for the storage and recovery keys"
+    )
+    cloud.add_argument("--force", action="store_true", help="restore even if the worker seems to be running")
+    cloud.set_defaults(func=cmd_cloud_restore)
+
+    now = sub.add_parser(
+        "cloud-send-now", help="send cloud copies without waiting a day after the storage or recovery key changed"
+    )
+    now.set_defaults(func=cmd_cloud_send_now)
 
     compact = sub.add_parser(
         "compact",

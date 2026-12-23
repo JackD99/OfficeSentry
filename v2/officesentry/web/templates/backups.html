@@ -2,34 +2,68 @@
 {% from "_macros.html" import icon, csrf, ts with context %}
 {% block title %}Backups · Office Sentry{% endblock %}
 {% set worker_ok = worker.status == 'ok' %}
+{% set shown = 10 %}
+{% macro copy_table(rows) %}
+  <table class="stack-sm backup-copies">
+    <thead><tr><th>Made</th><th>Status</th>{% if storage %}<th>Where</th><th>Locked until</th>{% endif %}<th>Version</th><th class="num">Clients</th><th class="num">Size</th></tr></thead>
+    <tbody>
+    {% for c in rows %}
+    <tr><td><strong>{{ c.made_at|when }}</strong>{% if c.tested %}<div class="muted small">Tested {{ c.tested|ago }}</div>{% elif why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
+      <td data-label="Status">{% if not c.here %}<span class="pill ok">Stored</span>{% elif c.here.state == 'ok' and c.here.small %}<span class="pill warn">Unusually small</span>{% else %}{% set state = states.get(c.here.state, states.changed) %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>{% endif %}</td>
+      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server' }}</td>
+      <td data-label="Locked until">{% if c.there and c.there.until %}{{ c.there.until|when('%d %b %Y') }}{% else %}<span class="muted">Not locked</span>{% endif %}</td>{% endif %}
+      <td data-label="Version">{{ c.release }}</td>
+      <td class="num" data-label="Clients">{{ c.clients if c.clients is not none else '-' }}</td>
+      <td class="num" data-label="Size">{{ size(c.bytes) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Backups</h2>
-  <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history.</div></div>
+  <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
   <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form></div>
 
 {% if waiting and worker_ok %}
 <div class="callout" role="status" data-until-done="{{ url_for('backups.progress') }}">{{ icon('clock') }}<span><strong>A backup is being made now.</strong> It usually takes under a minute, and longer on a large install. You can leave this page.</span></div>
+{% elif cloud_busy and worker_ok %}
+<div class="callout" role="status" data-until-done="{{ url_for('backups.progress') }}">{{ icon('clock') }}<span><strong>{{ (cloud_busy.progress or 'Waiting to talk to the cloud storage') }}.</strong> {% if not waits and cloud %}A first copy can take a while on a slow connection. {% endif %}You can leave this page.</span></div>
 {% elif not worker_ok %}
 <div class="callout bad" role="status">{{ icon('alert') }}<span class="grow"><strong>No backups are being made: the background worker isn't running.</strong> {% if waiting %}The one you asked for is made as soon as it starts. {% endif %}<span class="fix">{{ worker.fix }}</span></span>
   <a class="btn sm" href="{{ url_for('system.status') }}">System status</a></div>
 {% endif %}
-{% if check.status != 'ok' and not (waiting and not newest) %}
+{% if check.data.cloud_moved %}
+<div class="callout" role="status">{{ icon('info') }}<span class="grow"><strong>{{ check.data.cloud_moved.summary }} {{ ts(check.data.cloud_moved.since) }}.{% if waits %}{% if cloud.reader %} Copies open with the new key from {{ waits|when }}.{% else %} The {{ 'next' if cloud.copies else 'first' }} copy goes to {{ provider }} on {{ waits|when }}.{% endif %}{% endif %}</strong>
+  {% if waits %}{% if cloud.reader %}Until then they open with the one before.{% else %}Until then nothing is sent, and backups go on being made on this server.{% endif %} The wait is there so that if this wasn't one of you, you can stop it before your clients' data is somebody else's.{% else %}{{ check.data.cloud_moved.fix }}{% endif %}</span>
+  {% if waits and current_user.role == 'admin' and not public_demo %}<form method="post" action="{{ url_for('backups.cloud_stop') }}">{{ csrf() }}<button class="sm danger">Stop cloud backups</button></form>{% endif %}</div>
+{% endif %}
+{% if cloud and cloud.check and not cloud.check.ok and not cloud_busy %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span class="grow"><strong>No copies are going to {{ provider }}.</strong> <span class="fix">{{ cloud.check.error }}</span></span>
+  {% if current_user.role == 'admin' %}<a class="btn sm" href="{{ url_for('backups.cloud') }}">Fix it</a>{% endif %}</div>
+{% elif check.status != 'ok' and not (waiting and not newest) %}
 <div class="callout {{ 'bad' if check.status == 'fail' else 'warn' }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ check.summary }}{{ '' if check.summary.endswith('.') else '.' }}</strong>
   {% if check.fix %}<span class="fix">{{ check.fix }}</span>{% endif %}</span></div>
-{% elif newest and not waiting and worker_ok %}
-<div class="callout ok" role="status">{{ icon('check') }}<span><strong>Your backups are working.</strong> The newest was made {{ ts(newest.made_at) }}{% if signed %} and hasn't been changed since{% endif %}.</span></div>
+{% elif newest and not waiting and not cloud_busy and worker_ok %}
+<div class="callout ok" role="status">{{ icon('check') }}<span><strong>Your backups are working{% if cloud and cloud.test and cloud.test.ok %}, and a cloud copy opened fine when it was last tested{% endif %}.</strong> The newest was made {{ ts(newest.made_at) }}{% if signed %} and hasn't been changed since{% endif %}.</span></div>
 {% endif %}
 
 <div class="tiles">
   <div class="tile tone-{{ 'ok' if newest else 'warn' }}"><div class="label">{% if newest %}<span class="dot ok"></span>{% endif %}On this server</div>
     <div class="value small-value">{{ newest.made_at|ago if newest else 'None yet' }}</div>
     <div class="foot">{% if newest %}{{ newest.made_at|when }}, {{ size(newest.bytes) }}{% else %}The first one is made by itself{% endif %}</div></div>
+  {% if storage %}{% set sent = (cloud.copies|last if cloud and cloud.copies else None) %}{% set bad = cloud and (cloud.check and not cloud.check.ok or cloud.last and cloud.last.ok is false) %}
+  <div class="tile{% if bad or sent or not waits %} tone-{{ 'warn' if bad or not sent else 'ok' }}{% endif %}"><div class="label">{% if sent and not bad %}<span class="dot ok"></span>{% endif %}In the cloud</div>
+    <div class="value small-value">{{ sent.made_at|ago if sent else 'From ' ~ waits|when('%H:%M') if waits else 'None yet' }}</div>
+    <div class="foot">{% if bad %}The last try failed{% elif sent %}{{ sent.made_at|when }}, {{ provider }}{% elif waits %}{{ waits|when('%A %d %B') }}{% else %}The newest backup goes first{% endif %}</div></div>
+  {% set tested = {'ok': cloud.test.ok, 'last_success': cloud.test.at if cloud.test.ok} if cloud and cloud.test else tested %}
+  {% else %}
   <div class="tile tone-{{ 'warn' if not offsite or offsite.ok is false else 'ok' }}"><div class="label">{% if offsite and offsite.ok is not false %}<span class="dot ok"></span>{% endif %}Somewhere else</div>
     <div class="value small-value">{% if offsite and offsite.last_success %}{{ offsite.last_success|ago }}{% elif offsite %}None yet{% else %}Not set up{% endif %}</div>
-    <div class="foot">{% if offsite and offsite.ok is false %}The last try failed{% elif offsite and offsite.last_success %}{{ offsite.last_success|when }}{% else %}If this server is lost, so are these copies{% endif %}</div></div>
+    <div class="foot">{% if offsite and offsite.ok is false %}The last try failed{% elif offsite and offsite.last_success %}{{ offsite.last_success|when }}{% elif current_user.role == 'admin' and not public_demo %}<a href="{{ url_for('backups.cloud') }}">Connect cloud storage</a>{% else %}If this server is lost, so are these copies{% endif %}</div></div>
+  {% endif %}
   <div class="tile{% if tested %} tone-{{ 'warn' if tested.ok is false else 'ok' }}{% endif %}"><div class="label">{% if tested and tested.ok is not false %}<span class="dot ok"></span>{% endif %}Last tested</div>
     <div class="value small-value">{% if tested and tested.last_success %}{{ tested.last_success|ago }}{% else %}Not yet{% endif %}</div>
-    <div class="foot">{% if tested and tested.ok is false %}The last test failed{% elif tested and tested.last_success %}Opened and checked{% else %}Tests come with copies kept somewhere else{% endif %}</div></div>
+    <div class="foot">{% if tested and tested.ok is false %}The last test failed{% elif tested and tested.last_success %}Opened and checked{% elif storage %}One is opened every week{% else %}Tests come with copies kept somewhere else{% endif %}</div></div>
   <div class="tile"><div class="label">Next backup</div>
     <div class="value small-value">{% if next_at %}{{ next_at|when('%H:%M') }}{% else %}Off{% endif %}</div>
     <div class="foot">{% if next_at %}{{ next_at|when('%A %d %B') }}{% else %}Choose a time below{% endif %}</div></div>
@@ -38,24 +72,14 @@
 <div class="grid-main">
 <div class="stack">
 <section class="card flush">
-  <div class="card-head"><h2>Copies on this server</h2>{% if copies %}<span class="meta">{{ copies|length|plural('copy', 'copies') }}, newest first</span>{% endif %}</div>
+  <div class="card-head"><h2>{{ 'Copies' if storage else 'Copies on this server' }}</h2>{% if copies %}<span class="meta">{{ copies|length|plural('copy', 'copies') }}, newest first</span>{% endif %}</div>
   {% if copies %}
-  <table class="stack-sm backup-copies">
-    <thead><tr><th>Made</th><th>Status</th><th>Version</th><th class="num">Clients</th><th class="num">Size</th></tr></thead>
-    <tbody>
-    {% for c in copies %}
-    <tr><td><strong>{{ c.made_at|when }}</strong>{% if why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
-      <td data-label="Status">{% if c.state == 'ok' and c.small %}<span class="pill warn">Unusually small</span>{% else %}{% set state = states.get(c.state, states.changed) %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>{% endif %}</td>
-      <td data-label="Version">{{ c.release }}</td>
-      <td class="num" data-label="Clients">{{ c.clients }}</td>
-      <td class="num" data-label="Size">{{ size(c.bytes) }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+  {{ copy_table(copies[:shown]) }}
+  {% if copies|length > shown %}<details class="more-copies"><summary>{{ (copies|length - shown)|plural('older copy', 'older copies') }}</summary>{{ copy_table(copies[shown:]) }}</details>{% endif %}
   {% else %}
   <div class="empty compact"><p>No copies yet. {% if expr %}The worker makes the first one within a couple of minutes of starting.{% else %}Press Back up now, or choose a schedule.{% endif %}</p></div>
   {% endif %}
-  {% if copies %}<p class="footnote pad">Copies can't be downloaded here, because each holds every client's data. To put one back, follow <strong>Restoring a backup</strong> in DEPLOY.md.{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
+  {% if copies %}<p class="footnote pad">{% if storage and cloud and cloud.check and cloud.check.protected %}Nobody can delete or change a locked copy before its date, not even from this server. {% endif %}Copies can't be downloaded here, because each holds every client's data. To put one back, follow <strong>Restoring a backup</strong> in DEPLOY.md.{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
 </section>
 {% if others %}
 <details class="card">
@@ -82,6 +106,40 @@
   </form></details>
   {% else %}<p class="muted small">An Administrator can change this.</p>{% endif %}
 </section>
+{% if storage %}
+<section class="card">
+  <div class="card-head"><h2>Cloud storage</h2>{% if cloud and cloud.check %}<span class="pill {{ 'ok' if cloud.check.ok else 'bad' }}">{{ 'Connected' if cloud.check.ok else 'Not working' }}</span>{% else %}<span class="pill">Not checked yet</span>{% endif %}</div>
+  <dl class="kv"><dt>Provider</dt><dd>{{ provider }}</dd><dt>Bucket</dt><dd>{{ storage.bucket }}</dd>
+    <dt>Locked</dt><dd>{% if cloud and cloud.check and cloud.check.protected %}{{ kept_days }} days, checked{% elif cloud and cloud.check and cloud.check.ok %}No{% else %}Not known yet{% endif %}</dd>
+    <dt>Keep</dt><dd>Every copy for 30 days, then one a month for a year</dd></dl>
+  {% if cloud and cloud.check and cloud.check.ok and not cloud.check.protected %}<p class="small"><span class="pill warn">Not locked</span> This bucket lets files be deleted at once, so somebody who took over this server could delete these copies too. Use a bucket made with Object Lock, and a key that may lock files.{% if cloud.check.why %} What it said: {{ cloud.check.why }}{% endif %}</p>{% endif %}
+  {% if cloud and cloud.strangers %}<p class="small"><span class="pill bad">Not this server's</span> {{ cloud.strangers|plural('file') }} in the storage {{ 'says it is a backup' if cloud.strangers == 1 else 'say they are backups' }}, and this server didn't store {{ 'it' if cloud.strangers == 1 else 'them' }}. Somebody else has the storage key: make a new one at your provider, delete the old one there, and enter the new one under Change.</p>{% endif %}
+  {% if cloud and cloud.stuck %}<p class="small"><span class="pill warn">Old copies stay</span> The storage wouldn't delete {{ cloud.stuck|plural('old copy', 'old copies') }}. Give the key permission to delete files and their versions.</p>{% endif %}
+  {% if cloud and cloud.last and cloud.last.ok is false %}<p class="small"><span class="pill bad">Last try failed</span> {{ cloud.last.error }} It's tried again every hour.</p>{% endif %}
+  {% if not public_demo %}<div class="form-actions"><form method="post" action="{{ url_for('backups.check_cloud') }}" class="inline">{{ csrf() }}<button class="sm"{% if cloud_busy %} disabled{% endif %}>Check it now</button></form>
+    {% if current_user.role == 'admin' %}<a class="btn sm" href="{{ url_for('backups.cloud') }}">Change</a>{% endif %}</div>
+  {% if current_user.role == 'admin' %}<details class="backup-schedule"><summary>Turn off cloud backups</summary>
+    <form method="post" action="{{ url_for('backups.cloud_off') }}">{{ csrf() }}<p class="small">No more copies go there. The ones already there stay, and their locks run out by themselves.</p>
+      <div class="form-actions"><button class="danger">Turn off</button></div></form></details>{% endif %}{% endif %}
+</section>
+<section class="card">
+  <h2>Recovery key</h2>
+  <p class="muted small">Needed to get your data back on a new server. Office Sentry doesn't have it and can't show it to you.</p>
+  <details data-recovery-test="{{ storage.recovery_public }}"><summary>Check I still have it</summary>
+    <label>Recovery key<input type="text" autocomplete="off" spellcheck="false"><span class="hint">Checked in your browser. It isn't sent. <output></output></span></label></details>
+  {% if current_user.role == 'admin' %}<details><summary>What to keep with it</summary>
+    <p class="small muted">You'd need these on a new server too. Save them again if you change the storage or the worker's keys.</p>
+    <pre class="secret recovery-key" id="recovery-note">{{ note }}</pre>
+    <div class="form-actions"><button type="button" class="sm" data-copy="#recovery-note" data-copied="Copied">Copy</button></div></details>{% endif %}
+  {% if current_user.role == 'admin' and not public_demo %}<div class="form-actions"><a class="btn sm" href="{{ url_for('backups.recovery_key') }}">Make a new one</a></div>{% endif %}
+</section>
+{% elif current_user.role == 'admin' and not public_demo %}
+<section class="card">
+  <h2>Cloud storage</h2>
+  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them.</p>
+  <div class="form-actions"><a class="btn" href="{{ url_for('backups.cloud') }}">Connect cloud storage</a></div>
+</section>
+{% endif %}
 <section class="card">
   <h2>If a backup fails</h2>
   <p class="muted small">Your team gets a system alert when a backup fails, is late or is unusually small, or when the newest copy is changed or goes missing.</p>
@@ -89,4 +147,5 @@
 </section>
 </div>
 </div>
+{% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 {% endblock %}
