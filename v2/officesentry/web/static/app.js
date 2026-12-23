@@ -416,6 +416,18 @@ document.addEventListener('submit', function (e) {
       input.focus();
     });
   });
+  // Something the worker is doing for this page (a backup): ask until it's done, then show the result.
+  var doing = document.querySelector('[data-until-done]');
+  if (doing && window.fetch) {
+    (function ask() {
+      setTimeout(function () {
+        fetch(doing.dataset.untilDone, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+          .then(function (r) { return r.ok ? r.json() : {}; })
+          .then(function (d) { if (d.done) { location.reload(); } else { ask(); } })
+          .catch(ask);
+      }, 3000);
+    })();
+  }
   var box = document.querySelector('[data-setup-wait]');
   if (!box || !window.fetch) { return; }
   var token = document.querySelector('input[name=csrf_token]');

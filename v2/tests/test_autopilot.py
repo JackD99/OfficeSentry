@@ -97,7 +97,12 @@ def test_report(client, db, two_tenants):
     seed_tenant(db, alpha)
     report = _report(db, alpha)
     assert report.unavailable is None and not report.notes
-    assert [s.title for s in report.sections] == ["Autopilot computers", "Who may enrol", "Personal devices in Intune"]
+    assert [s.title for s in report.sections] == [
+        "Autopilot computers",
+        "Who may enrol",
+        "Personal devices in Intune",
+        "Apple certificates and tokens",
+    ]
     computers = _rows(report, "Autopilot computers")
     assert [(c["Serial number"], c["State"]) for c in computers] == [  # what needs a look first
         ("5CG4210XYZ", "Failed"),
@@ -135,6 +140,7 @@ def test_report(client, db, two_tenants):
         "Failed or blocked": 1,
         "Personal devices may enrol": "Yes",
         "Personal devices in Intune": 1,
+        "Apple certificates and tokens": 3,
     }
 
     make_user(db, "admin")
@@ -184,7 +190,11 @@ def test_one_list_failing_keeps_the_other(db, two_tenants):
     seed_tenant(db, alpha, autopilot_kw={"status": {apd.COMPUTERS_URL: ERROR}})
     assert _run(db, alpha)["status"] == "partial"
     report = _report(db, alpha)
-    assert [s.title for s in report.sections] == ["Who may enrol", "Personal devices in Intune"]
+    assert [s.title for s in report.sections] == [
+        "Who may enrol",
+        "Personal devices in Intune",
+        "Apple certificates and tokens",
+    ]
     assert report.notes[0].startswith("Autopilot computers couldn't be read")
     everything = dict.fromkeys((apd.COMPUTERS_URL, apd.POLICIES_URL, apd.POLICIES_V1_URL), ERROR)
     seed_tenant(db, bravo, autopilot_kw={"status": everything})

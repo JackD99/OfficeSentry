@@ -435,7 +435,7 @@ def _summary(conn, cfg, data_dir: Path, now: datetime, config_error: str | None,
         "database_file_bytes": db_path.stat().st_size if db_path.exists() else None,
         "database_wal_bytes": wal.stat().st_size if (wal := db_path.with_name(db_path.name + "-wal")).exists() else 0,
         "events_folder_bytes": _folder_bytes(data_dir / "events"),
-        "backups_in_data_folder": len(list((data_dir / "backups").glob("*.db*")))
+        "backups_in_data_folder": len([*(data_dir / "backups").glob("*.db"), *(data_dir / "backups").glob("*.db.gz")])
         if (data_dir / "backups").is_dir()
         else 0,
         "log_bytes": logs.sizes(data_dir),

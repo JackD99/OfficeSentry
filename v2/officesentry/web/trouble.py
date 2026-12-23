@@ -29,6 +29,7 @@ def index():
     state, saved = recovery.state(g.db, _cfg())
     return render_template(
         "trouble.html",
+        has_password=sso.has_password(g.user),
         lock=gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
         administrators=[u["username"] for u in portal_alerts.administrators(g.db)],
         told=portal_alerts.email_ready(g.db),

@@ -16,6 +16,7 @@ from flask import (
     flash,
     g,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -57,7 +58,14 @@ def _redirect_uri() -> str:
 
 def _begin(flow: sso.Flow, s: dict, login_hint: str | None = None, prompt: str | None = None):
     session[FLOW_KEY] = flow.as_dict()
-    return redirect(sso.authorize_url(s, _redirect_uri(), flow, login_hint=login_hint, prompt=prompt))
+    url = sso.authorize_url(s, _redirect_uri(), flow, login_hint=login_hint, prompt=prompt)
+    if request.method != "POST":
+        return redirect(url)
+    # Our pages only let a form go to this site (``form-action 'self'``), and Chrome and Edge hold a form's
+    # redirects to that too: the browser would stay where it is. So a form's answer is a page that moves on itself.
+    resp = make_response(render_template("to_microsoft.html", url=url))
+    resp.headers["Refresh"] = f"0; url={url}"
+    return resp
 
 
 # -- Signing in --------------------------------------------------------------------------------------------

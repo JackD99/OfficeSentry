@@ -176,7 +176,8 @@ want. Office Sentry asks for your password and authenticator code again (or
 for Microsoft sign-in, if you have no password) before you change accounts and
 roles, who can see a client, which clients AI assistants may read, where emails and
 alerts go, API tokens, auditor links,
-sign-in settings, app connections and certificates, data retention, updates or a lockdown, or delete
+sign-in settings, app connections and certificates, data retention, the backup
+schedule, updates or a lockdown, or delete
 a client. That browser isn't asked again for 10 minutes. Five wrong answers
 sign it out, without locking your account. Confirming also gives your browser a
 new sign-in cookie, so a copy someone took earlier stops working. Taking access

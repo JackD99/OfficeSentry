@@ -84,4 +84,19 @@
   {% endif %}
   <div class="form-actions sticky-actions"><button class="primary">Save prices</button></div>
 </form>
+
+<form method="post" action="{{ url_for('reports.laptop_price') }}" class="card" id="laptops">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Laptops</h2>
+  <p class="muted small">What you'd quote for a new laptop, and how long you keep one. The Laptop replacement plan uses both, for every client.</p>
+  <div class="form-row">
+    <label>Price per laptop ({{ currency }})
+      <input name="price" inputmode="decimal" placeholder="Not set" value="{{ '%.2f'|format(laptop_price) if laptop_price else '' }}">
+      <span class="hint">Leave it blank to show the plan without costs. Your margin isn't added.</span></label>
+    <label>Replace after
+      <select name="years">{% for n in laptop_ages %}<option value="{{ n }}" {% if n == laptop_years %}selected{% endif %}>{{ n }} years</option>{% endfor %}</select>
+      <span class="hint">Counted from the day a laptop was enrolled in Intune.</span></label>
+  </div>
+  <div class="form-actions"><button>Save laptop price</button></div>
+</form>
 {% endblock %}

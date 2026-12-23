@@ -88,6 +88,9 @@ MANAGED_DEVICES = [
         "model": "Latitude 7450",
         "jailBroken": "Unknown",
         "azureADDeviceId": "d-ann",
+        "serialNumber": "7GQ2ZX3",
+        "totalStorageSpaceInBytes": 510_000_000_000,
+        "freeStorageSpaceInBytes": 312_000_000_000,
     },
     {
         "id": "md2",
@@ -104,6 +107,9 @@ MANAGED_DEVICES = [
         "model": "EliteBook 840 G5",
         "jailBroken": "Unknown",
         "azureADDeviceId": "d-bob",
+        "serialNumber": "5CD8291KTR",
+        "totalStorageSpaceInBytes": 255_000_000_000,
+        "freeStorageSpaceInBytes": 9_000_000_000,
     },
     {
         "id": "md3",

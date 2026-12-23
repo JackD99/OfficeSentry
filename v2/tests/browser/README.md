@@ -32,7 +32,8 @@ Add, after `--ui`:
 
 - `-k dashboard` for some pages (names in `pages.py`, plus `laptop`, `phone`, `light`, `dark`);
 - `--update` to save new baselines after a change you meant (axe still runs);
-- `--save-all` to keep every capture in `output/` to look at.
+- `--save-all` to keep every capture in `output/` to look at;
+- `-n 4` to run four at a time, as CI does.
 
 A failed comparison leaves the capture, the baseline and a picture of what changed (in red) in `output/`;
 in CI they're the `screenshots` artifact of the run, kept for three days.

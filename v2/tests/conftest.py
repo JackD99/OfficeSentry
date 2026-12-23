@@ -2,12 +2,14 @@ import faulthandler
 import importlib
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
 import traceback
 import zlib
 from datetime import UTC, datetime
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -53,13 +55,16 @@ DATED_DATA = (
     "tests.exchangedata",
     "tests.mailflowdata",
     "tests.quarantinedata",
+    "tests.emailthreatsdata",
     "tests.mailprotectiondata",
     "tests.graphdata",
     "tests.licencedata",
     "tests.usagedata",
     "tests.teamsdata",
     "tests.adminactivitydata",
+    "tests.deadlinesdata",
     "tests.devicedata",
+    "tests.laptopdata",
     "tests.hybriddata",
     "tests.sharepoint_data",
 )
@@ -272,6 +277,19 @@ def make_user(db, username, role="admin", all_tenants=False, tenants=()):
 
 def login(client, username, password=PASSWORD):
     return client.post("/login", data={"username": username, "password": password})
+
+
+def confirmed(client, resp, url, data):
+    """Send a change again the way the page that asks does: every hidden field it drew."""
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "Nothing has been saved yet" in html
+    fields = re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', html)
+    sent = {}
+    for name, value in fields:
+        sent.setdefault(name, []).append(unescape(value))
+    for name, value in data.items():
+        assert sent[name] == ([value] if isinstance(value, str) else list(value)), name
+    return client.post(url, data=sent)
 
 
 def check_now(client, app, db, vault, cfg, url, data=None) -> str:

@@ -256,7 +256,10 @@ def test_the_backup_jobs_run_from_cron_in_a_release_folder(tmp_path):
     assert out.returncode == 0, out.stdout + out.stderr
     assert "Off-site backups aren't set up" in (folder / "jobs.log").read_text(encoding="utf-8")
     assert (folder / "jobs.lock").exists() and not (folder.parent / "jobs.lock").exists()
-    assert f"{folder}: compose exec -T web python -m officesentry backup --keep 14" in calls.read_text(encoding="utf-8")
+    assert (
+        f"{folder}: compose run --rm --no-deps -T worker python -m officesentry backup --unless-recent 60"
+        in calls.read_text(encoding="utf-8")
+    )
     # Run by hand without OFFICESENTRY_DIR, from anywhere, it finds its folder too.
     out = subprocess.run(  # noqa: S603
         [bash, str(folder / "deploy" / "jobs.sh"), "uptime"], cwd=tmp_path, env=env, capture_output=True, text=True

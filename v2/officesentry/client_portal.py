@@ -28,6 +28,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from .db import utcnow
+from .text import plural
 
 ALL = "all"
 MESSAGE_MAX = 2000  # a client's question, or the team's answer, in characters
@@ -206,6 +207,19 @@ class Portal:
         return frozenset(out)
 
     @property
+    def summary(self) -> str:
+        """How much of the portal they see, in words: "5 pages, 6 reports, no evidence schemes"."""
+
+        def some(keys, noun: str) -> str:
+            return f"every {noun}" if keys is None else plural(len(keys), noun) if keys else f"no {noun}s"
+
+        c = self.choice
+        if not (c.pages or self.any_report or self.any_scheme):
+            return "The home page only"
+        words = ", ".join((some(c.pages, "page"), some(c.reports, "report"), some(c.schemes, "evidence scheme")))
+        return words[:1].upper() + words[1:]
+
+    @property
     def where(self) -> str:
         """Where the set comes from, in words."""
         if self.source == OWN:
@@ -311,6 +325,45 @@ def default_portal(conn) -> Portal:
     """What a client with no choice of its own and in no group with one sees."""
     every = stored(conn)
     return Portal(every, EVERY_CLIENT) if every is not None else Portal(SUGGESTED, SUGGESTION)
+
+
+def people(conn) -> dict[int, int]:
+    """How many client accounts can sign in to each client's portal; a client with none isn't listed."""
+    rows = conn.execute(
+        "SELECT ut.tenant_id, COUNT(*) FROM user_tenants ut JOIN users u ON u.id = ut.user_id"
+        " WHERE u.role = 'client' GROUP BY ut.tenant_id"
+    )
+    return {r[0]: r[1] for r in rows}
+
+
+@dataclass(frozen=True)
+class Added:
+    """What one choice shows that another didn't."""
+
+    pages: tuple[str, ...] = ()  # keys, in the order the portal lists them
+    reports: tuple[str, ...] = ()
+    schemes: tuple[str, ...] = ()
+    later: bool = False  # and every report or scheme added in later releases
+
+    def __bool__(self) -> bool:
+        return bool(self.pages or self.reports or self.schemes or self.later)
+
+
+def added(before: Choice, after: Choice, reports, schemes) -> Added:
+    """What ``after`` shows that ``before`` doesn't, given every report and scheme key there is."""
+
+    def more(was, now, every) -> tuple[str, ...]:
+        return tuple(k for k in every if (now is None or k in now) and not (was is None or k in was))
+
+    return Added(
+        more(before.pages, after.pages, PAGE_KEYS),
+        more(before.reports, after.reports, reports),
+        more(before.schemes, after.schemes, schemes),
+        any(
+            now is None and was is not None
+            for was, now in ((before.reports, after.reports), (before.schemes, after.schemes))
+        ),
+    )
 
 
 # -- Which page is which ---------------------------------------------------------------------------------

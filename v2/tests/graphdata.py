@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from tests import exchangedata, mailflowdata, mailprotectiondata, quarantinedata
+from tests import emailthreatsdata, exchangedata, mailflowdata, mailprotectiondata, quarantinedata
 
 GA = "role-ga"
 EXCH = "role-exch"
@@ -666,7 +666,7 @@ EXCHANGE = {
         {"Identity": "Info", "Trustee": "ann@x.com", "AccessRights": ["SendAs"]},
         {"Identity": "Ann", "Trustee": "NT AUTHORITY\\SELF", "AccessRights": ["SendAs"]},
     ],
-    "Get-OrganizationConfig": [{"AuditDisabled": False}],
+    "Get-OrganizationConfig": [{"AuditDisabled": False, "EwsEnabled": None}],
     "Get-AdminAuditLogConfig": [{"UnifiedAuditLogIngestionEnabled": True}],
     "Get-TransportConfig": [{"SmtpClientAuthenticationDisabled": False}],
     "Get-HostedOutboundSpamFilterPolicy": [{"Name": "Default", "AutoForwardingMode": "Automatic", "IsDefault": True}],
@@ -678,6 +678,7 @@ EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and 
 EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.TRACE)
 EXCHANGE["Get-MailTrafficSummaryReport"] = mailflowdata.traffic_summary(mailflowdata.TOP)
 EXCHANGE["Get-QuarantineMessage"] = quarantinedata.quarantine(quarantinedata.MESSAGES)
+EXCHANGE.update(emailthreatsdata.EXCHANGE)  # threats caught, link clicks, settings and the allow list
 # Sign-ins happen in the last few days, whenever the tests run: the activity history keeps the
 # sign-in log by date, and the summaries cover the last week of it.
 SIGNIN_BASE = (datetime.now(UTC) - timedelta(days=1)).date()

@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from ..collectors.group_nesting import GROUP_LIMIT
+from ..deadlines import old_member_of
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -36,6 +37,8 @@ KINDS = {
     "distribution": "Distribution list",
 }
 PROCESSING = {"On": "Running", "Paused": "Paused"}
+STOPPED = "Stopped by Microsoft"  # a rule still on the memberOf preview that ended on 3 November 2026
+UNSURE = "Check it moved"
 
 NOT_COLLECTED = "Group nesting hasn't been collected yet. Refresh Group nesting on the client page."
 
@@ -59,7 +62,7 @@ def _membership(g: dict) -> str:
     ("group_nesting", "groups", "users"),
     group="files",
     order=70,
-    keywords="empty groups nested groups dynamic membership rule paused distribution lists security groups "
+    keywords="empty groups nested groups dynamic membership rule paused memberof distribution lists security groups "
     "clean up cleanup expiring expiry expiration renew role-assignable privileged blocked disabled leavers",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
@@ -170,7 +173,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         DYNAMIC,
         ["Group", "Kind", "Rule", "Processing", "Members"],
         intro="Groups whose members Entra ID works out from a rule (needs Entra ID P1). A paused rule "
-        "stops adding joiners and removing leavers, so it's flagged.",
+        "stops adding joiners and removing leavers, so it's flagged. So is a rule that uses the memberOf preview: "
+        "Microsoft stopped updating those on 3 November 2026. Set the group's priority to Standard in Entra to "
+        "move it to MemberOf Next (this needs Entra ID Governance), or write the rule another way.",
         empty="No dynamic groups.",
     )
     expiring = Section(
@@ -234,9 +239,10 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if g.get("dynamic"):
             state = g.get("ruleState")
             processing = PROCESSING.get(state, state) if isinstance(state, str) and state else ""
-            dynamic.add(
-                [name(gid), kind, g.get("rule"), processing, shown], "medium" if processing == "Paused" else None
-            )
+            flag = "medium" if processing == "Paused" else None
+            if not flag and (old := old_member_of(g)) is not False:
+                processing, flag = (STOPPED, "medium") if old else (UNSURE, "low")
+            dynamic.add([name(gid), kind, g.get("rule"), processing, shown], flag)
         m = m365.get(gid) or {}
         expires = parse_ts(m.get("expirationDateTime"))
         if expires is not None and (days := (expires.date() - now.date()).days) <= EXPIRY_DAYS:
@@ -273,6 +279,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.sections = [empty, nested, dynamic, expiring, role, blocked, every]
 
     paused = sum(1 for r in dynamic.rows if r[3] == "Paused")
+    old_rules = sum(1 for r in dynamic.rows if r[3] in (STOPPED, UNSURE))
     deepest = max((r[4] for r in nested.rows if isinstance(r[4], int)), default=0)
     report.tiles = [
         Tile(
@@ -320,6 +327,17 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(BLOCKED),
         ),
     ]
+    if old_rules:
+        report.tiles.insert(
+            3,
+            Tile(
+                "Old memberOf rules",
+                old_rules,
+                "Microsoft stopped updating them",
+                "bad" if any(r[3] == STOPPED for r in dynamic.rows) else "warn",
+                Rows(DYNAMIC, {"Processing": [STOPPED, UNSURE]}),
+            ),
+        )
     report.footnote = (
         "Members are direct members. Teams and Microsoft 365 groups can't contain other groups. "
         "Delete or change groups in the Microsoft Entra admin center (Groups), or in on-premises AD "

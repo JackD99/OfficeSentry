@@ -34,8 +34,16 @@ with open(root / "docker.log", "a", encoding="utf-8") as log:
     log.write(" ".join(args) + "\\n")
 if args[:3] == ["compose", "--profile", "offsite"]:
     rest = args[args.index("offsite", 3) + 1:]
+    signed = os.environ.get("FAKE_SIGNED")  # a whole backups folder kept off-site, instead of one file
     if "ls" in rest:
-        print("/data/backups/{name}")
+        for name in sorted(os.listdir(signed)) if signed else ["{name}"]:
+            print("/data/backups/" + name)
+    elif "restore" in rest and signed:
+        target = root / "restore" / "data" / "backups"
+        target.mkdir(parents=True, exist_ok=True)
+        for pattern in [Path(a).name for a in rest if a.startswith("/data/backups/")]:
+            for file in Path(signed).glob(pattern):
+                shutil.copy(file, target) if file.is_file() else shutil.copytree(file, target / file.name)
     elif "restore" in rest:
         target = root / "restore" / "data" / "backups"
         target.mkdir(parents=True, exist_ok=True)
@@ -44,9 +52,11 @@ if args[:3] == ["compose", "--profile", "offsite"]:
             shutil.copytree(os.environ["FAKE_EVENTS"], target / "events")
     sys.exit(0)
 if args[:2] == ["compose", "run"] and "officesentry" in args and "restore" in args:
-    file = args[-1]
+    file, *more = args[args.index("restore", args.index("officesentry")) + 1:]
     assert file.startswith("/restore/")
-    sys.exit(subprocess.run([sys.executable, "-m", "officesentry", "restore", str(root) + file]).returncode)
+    sys.exit(subprocess.run([sys.executable, "-m", "officesentry", "restore", str(root) + file, *more]).returncode)
+if args[:2] == ["compose", "run"] and "newest-backup" in args:
+    sys.exit(subprocess.run([sys.executable, "-m", "officesentry", "newest-backup", str(root) + args[-1]]).returncode)
 sys.exit(0)
 """
 
@@ -70,9 +80,12 @@ def server(cfg, monkeypatch, tmp_path):
     return tmp_path
 
 
-def _restore_job(root):
+def _restore_job(root, *args):
     done = subprocess.run(  # noqa: S603 (the repository's own script)
-        [shutil.which("bash"), str(V2 / "deploy" / "jobs.sh"), "restore"], capture_output=True, text=True, timeout=120
+        [shutil.which("bash"), str(V2 / "deploy" / "jobs.sh"), "restore", *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
     calls = (root / "docker.log").read_text(encoding="utf-8").splitlines()
     return done, calls
@@ -139,3 +152,76 @@ def test_the_offsite_restore_brings_back_the_activity_history(cfg, db, two_tenan
     assert "Put back 1 missing activity history file" in done.stdout
     with closing(sqlite3.connect(month)) as conn:
         assert conn.execute("SELECT id FROM signin").fetchall() == [("one sign-in",)]
+
+
+def test_the_offsite_restore_takes_the_newest_copy_the_worker_signed(cfg, db, two_tenants, server, monkeypatch):
+    """Not the newest by name: anyone who got into the portal could leave a file from next week in the folder."""
+    from officesentry import tenant_keys
+
+    keys = server / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(keys, [tenant_keys.new_key()])
+    monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(keys))
+    main(["backup"])
+    offsite = server / "offsite"
+    shutil.copytree(cfg.data_dir / "backups", offsite)
+    (real,) = offsite.glob("officesentry-*.db.gz")
+    (offsite / "officesentry-20991231-000000.db.gz").write_bytes(b"planted")
+    monkeypatch.setenv("FAKE_SIGNED", str(offsite))
+    db.close()
+
+    done, _ = _restore_job(server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"Restoring /data/backups/{real.name}" in done.stderr and "Signed by this worker" in done.stdout
+    assert _tenants(cfg.db_path) == ["Alpha Ltd", "Bravo Inc"]
+    # A worker with other keys can't tell which is real, so it says so instead of guessing.
+    tenant_keys.write_file(keys, [tenant_keys.new_key()])
+    keys.write_text(tenant_keys.as_file([tenant_keys.new_key()]), encoding="utf-8")
+    main(["backup"])
+    done, calls = _restore_job(server)
+    assert done.returncode == 1 and "is signed by this worker" in done.stdout + done.stderr
+
+
+def test_signed_offsite_copies_arent_picked_by_name_when_the_key_is_missing(cfg, db, two_tenants, server, monkeypatch):
+    """A new server where nobody put tenant-keys.json back, or put back one saved before backups were signed."""
+    from officesentry import tenant_keys
+
+    keys = server / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(keys, [tenant_keys.new_key()])
+    before = keys.read_text(encoding="utf-8")
+    monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(keys))
+    main(["backup"])
+    offsite = server / "offsite"
+    shutil.copytree(cfg.data_dir / "backups", offsite)
+    monkeypatch.setenv("FAKE_SIGNED", str(offsite))
+    db.close()
+    keys.write_text(before, encoding="utf-8")
+    for there in (True, False):
+        if not there:
+            monkeypatch.delenv("OFFICESENTRY_TENANT_KEYS_FILE")
+        done, calls = _restore_job(server)
+        said = done.stdout + done.stderr
+        assert done.returncode == 1 and "Put back the newest tenant-keys.json" in said, said
+        assert not any("stop web worker" in c for c in calls)
+    done, _ = _restore_job(server, "--unsigned")
+    assert done.returncode == 0 and "picked by its name" in done.stderr, done.stdout + done.stderr
+
+
+def test_an_offsite_copy_with_no_signatures_is_only_restored_when_someone_insists(
+    cfg, db, two_tenants, server, monkeypatch
+):
+    """Deleting them would otherwise be a way to have any file restored by its name."""
+    from officesentry import tenant_keys
+
+    keys = server / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(keys, [tenant_keys.new_key()])
+    monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(keys))
+    main(["backup"])
+    copy = next((cfg.data_dir / "backups").glob("officesentry-*.db.gz"))
+    monkeypatch.setenv("FAKE_BACKUP", str(copy))
+    db.close()
+    done, calls = _restore_job(server)
+    assert done.returncode == 1 and "is signed by this worker" in done.stdout + done.stderr
+    assert not any("stop web worker" in c for c in calls)
+    done, _ = _restore_job(server, "--unsigned")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "picked by its name" in done.stderr

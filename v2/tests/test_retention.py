@@ -8,7 +8,7 @@ from officesentry import retention, store, worker
 from officesentry.collectors import REGISTRY
 from officesentry.db import audit
 
-from .conftest import login, make_user
+from .conftest import confirmed, login, make_user
 from .seed import seed_tenant
 
 
@@ -138,7 +138,9 @@ def test_the_page_says_what_the_settings_keep(client, db, two_tenants):
         " resolved_at) VALUES (?, 'a', ?, 'high', 'someone@alpha', '', ?, ?, ?)",
         [(alpha, f"o{n}", iso(900), iso(900), iso(800)) for n in range(1234)],
     )
-    client.post("/admin/retention", data={**FORM, "keep_monthly_forever": "1"})
+    form = {**FORM, "keep_monthly_forever": "1"}
+    asked = client.post("/admin/retention", data=form)  # it would delete those findings, so it asks first
+    assert confirmed(client, asked, "/admin/retention", form).status_code == 302
     page = client.get("/admin/retention").get_data(as_text=True)
     assert "which is forever for monthly snapshots" in page and "13 months" not in page
     assert "about 1,234 resolved findings" in page

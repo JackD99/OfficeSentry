@@ -149,6 +149,11 @@ days after the feed started, the report says which hours couldn't be read.
 years or forever. They're stored with the rest of the activity history, in monthly files beside the
 database, and backed up and restored with it.
 
+<!-- since 2.9.0 -->
+A client can have its own period, on its **Settings → Defaults and overrides** page. The request email and the
+pack give the client's own, so send the pack again if you change it afterwards.
+<!-- /since -->
+
 ## 5. Switching it off
 
 - **For one client:** **Settings → Audit log add-on → Switch off** on the client. Nothing more is

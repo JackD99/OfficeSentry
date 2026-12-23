@@ -13,6 +13,7 @@ from officesentry.web import create_app
 from officesentry.web.confirm import MAX_FAILURES
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_login_security import enrol, next_code
+from tests.test_retention import finding, iso
 
 NOTHING_SAVED = "it saves nothing, or only asks Microsoft how a setup already confirmed is going"
 STAFF_WORK = "everyday work inside the portal: nothing leaves it and nobody gains access"
@@ -56,6 +57,7 @@ NOT_CONFIRMED = {
     "autotask.companies": STAFF_WORK,
     "autotask.retry": SENT_TO_KNOWN,
     "autotask.test": SENT_TO_KNOWN,
+    "backups.now": STAFF_WORK,
     "branding.settings": STAFF_WORK,
     "client_portal.answer": STAFF_WORK,
     "client_portal.leave": OWN_SCREEN,
@@ -98,6 +100,7 @@ NOT_CONFIRMED = {
     "prospects.delete": STAFF_WORK,
     "prospects.start": STAFF_WORK,
     "reporting.add_action": STAFF_WORK,
+    "reports.laptop_price": STAFF_WORK,
     "reporting.add_note": STAFF_WORK,
     "reporting.approve": SENT_TO_KNOWN,
     "reporting.approve_many": SENT_TO_KNOWN,
@@ -292,3 +295,32 @@ def test_what_they_sent_comes_back_as_text(boss):
     assert resp.headers["Cache-Control"] == "no-store"
     outside = boss.post("/admin/users", data=NEW, headers={"Referer": "https://evil.example/x"})
     assert "evil.example" not in outside.get_data(as_text=True)
+
+
+def test_the_answer_isnt_carried_to_a_page_that_asks_something_else(boss, db, two_tenants):
+    """Shorter retention asks who it is, then shows what goes. The second page sends the form again too, so it
+    leaves out the password."""
+    url = f"/tenants/{two_tenants[0]}/overrides"
+    finding(db, two_tenants[0], "first", iso(1000))  # its first scan, whose findings are always kept
+    finding(db, two_tenants[0], "k", iso(900), resolved_at=iso(300))
+    asked = boss.post(url, data={"key": "retention.findings_days", "action": "save", "findings_days": "30"})
+    assert _asked(asked)
+    resp = boss.post(url, data={**dict(_hidden(asked)), "confirm_password": PASSWORD, "confirm_code": "123456"})
+    page = resp.get_data(as_text=True)
+    assert "Nothing has been saved yet" in page
+    assert PASSWORD not in page and "confirm_password" not in page and "confirm_code" not in page
+    again = boss.post(url, data=dict(_hidden(resp)))
+    assert again.status_code == 302
+    row = db.execute("SELECT detail FROM audit_log WHERE action = 'retention_shortened'").fetchone()
+    assert row["detail"].startswith("Alpha Ltd, ")
+
+
+def test_a_clients_own_alerts_and_retention_ask_and_its_contact_doesnt(boss, two_tenants):
+    url = f"/tenants/{two_tenants[0]}/overrides"
+    for key in ("alerts.min_severity", "alerts.activity", "retention.keep_daily"):
+        assert _asked(boss.post(url, data={"key": key, "action": "clear"})), key
+    assert not _asked(boss.post(url, data={"key": "price_margin", "action": "clear"}))
+
+
+def test_changing_when_backups_are_made_asks(boss):
+    assert _asked(boss.post("/admin/backups/schedule", data={"times": "1", "first": "02:00", "keep": "7"}))

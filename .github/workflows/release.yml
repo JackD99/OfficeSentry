@@ -3,7 +3,9 @@ name: Release
 # (2.1.0, or 2.1.0-rc.1 for a release candidate), or by pushing a tag such as v2.1.0. In order:
 #   1. the version must match officesentry.__version__ and have a CHANGELOG.md section
 #      (scripts/release_notes.py), and the commit must have passed the full CI run on main (lint, every
-#      Python, Windows, Docker, audit), which this workflow reuses rather than repeats;
+#      Python, Windows, Docker, audit), which this workflow reuses rather than repeats, and waits for when
+#      it's still going (that run may itself reuse what the pull request passed on the very same files:
+#      v2.yml);
 #   2. the amd64 and arm64 images are built with an SBOM and build
 #      provenance and pushed to GHCR by digest only, so nothing can pull it by name yet, then started once to
 #      check it reports its version;
@@ -39,7 +41,7 @@ jobs:
   check:
     name: Check the version, changelog and tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45  # nearly all of it waiting for main's CI run, when that's still going
     permissions:
       contents: read
       actions: read
@@ -75,11 +77,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&status=success" --jq .total_count)
-          if [ "$passed" -lt 1 ]; then
-            echo "::error::Commit $GITHUB_SHA has no passing CI run on main. Release a commit that is on main once its CI run has finished green."
-            exit 1
-          fi
+          # Counts main's CI runs on this commit; an answer that isn't a number counts as none.
+          count() {
+            local n
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main$1" --jq "$2") || n=0
+            [[ "$n" =~ ^[0-9]+$ ]] || n=0
+            echo "$n"
+          }
+          # A run that's still going is waited for, up to 40 minutes, so Release can be started straight after
+          # the merge. Only one that ended in success lets the release go on.
+          for _ in $(seq 80); do
+            if [ "$(count '&status=success' .total_count)" -ge 1 ]; then
+              echo "Main's CI run on $GITHUB_SHA passed."
+              exit 0
+            fi
+            if [ "$(count '' '[.workflow_runs[] | select(.status != "completed")] | length')" -lt 1 ]; then break; fi
+            echo "Main's CI run on $GITHUB_SHA is still going; waiting for it."
+            sleep 30
+          done
+          # One that finished between the two questions above.
+          if [ "$(count '&status=success' .total_count)" -ge 1 ]; then exit 0; fi
+          echo "::error::Commit $GITHUB_SHA has no passing CI run on main. Release a commit that is on main and whose CI run is green."
+          exit 1
 
   # Built natively on GitHub's free Arm runner, which public repositories get. Skipped while the repository is
   # private. The same checks as the amd64 build below, which then puts both under one set of tags.

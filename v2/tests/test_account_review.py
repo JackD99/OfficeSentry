@@ -111,6 +111,19 @@ def test_what_it_left_is_listed_until_it_is_undone(boss, intruder, db, two_tenan
     assert not {x for x in _left(db) if "it made" in x[0] or "added" in x[0]}
 
 
+def test_a_change_to_one_clients_own_settings_leads_to_that_client(boss, intruder, db, two_tenants):
+    alpha, bravo = two_tenants
+    url = f"/tenants/{alpha}/overrides"
+    intruder.post(url, data={"key": "alerts.min_severity", "action": "save", "value": "critical"})
+    intruder.post(url, data={"key": "retention.findings_days", "action": "save", "findings_days": "30"})
+    changed = "Setting it changed"
+    assert _left(db) >= {(changed, "A client's own settings", alpha), (changed, "Data retention", alpha)}
+    page = boss.get(f"/admin/trouble/account?user={_id(db, 'alex')}").get_data(as_text=True)
+    assert url in page
+    audit(db, "alex", "client_setting_cleared")  # that client has been deleted since
+    assert (changed, "A client's own settings", None) not in _left(db)
+
+
 def test_only_this_account_and_only_lately(db):
     audit(db, "alex", "alert_settings_updated")
     audit(db, "sam", "email_settings_updated")
@@ -146,7 +159,7 @@ def test_downloads_and_addresses(db, two_tenants):
 
 def test_every_page_it_links_to_exists(app):
     named = {e for _, e in account_review.SETTINGS.values()} | {
-        e for _, one, every in account_review._CLIENTS.values() for e in (one, every)
+        e for _, one, every in account_review._CLIENTS.values() for e in (one, every) if e
     }
     assert named <= set(app.view_functions)
 
