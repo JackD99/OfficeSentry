@@ -17,7 +17,7 @@ says about itself:
      which covers the workflow and this script too);
   3. that commit already held everything on main. Main only moves forward, so it also held whatever main had
      when the run started, and the run tested those files whichever moment it was;
-  4. a CI run for the pull request on that commit passed, no more than a week ago (a runner's own software
+  4. the newest CI run for the pull request on that commit passed, no more than a week ago (a runner's own software
      moves on), and every part of a Python's tests, or of Windows', is a job in it that succeeded.
 
 Anything else, an answer that can't be read included, means nothing is reused and main tests everything.
@@ -98,7 +98,9 @@ def reusable(get: Get, repo: str, before: str, sha: str, now: datetime) -> tuple
     need(same == [pr["number"]], "its last commit belongs to more than one pull request")
     events = get(f"repos/{repo}/issues/{pr['number']}/events?per_page=100")
     need(len(events) < 100, "its pull request has too many events to read")
-    need(all(e["event"] != "base_ref_changed" for e in events), "its pull request was once for another branch")
+    # base_ref_changed is a person choosing another base; GitHub does it itself when a base branch is deleted.
+    moved = any(e["event"].startswith(("base_ref_", "automatic_base_change")) for e in events)
+    need(not moved, "its pull request was once for another branch")
 
     # 2. The same files, to the byte.
     commit = get(f"repos/{repo}/git/commits/{sha}")
@@ -113,21 +115,21 @@ def reusable(get: Get, repo: str, before: str, sha: str, now: datetime) -> tuple
     compared = get(f"repos/{repo}/compare/{before}...{head}?per_page=1")
     need(compared["behind_by"] == 0 and compared["status"] == "ahead", "the branch didn't hold everything on main")
 
-    # 4. A recent run of this workflow, for that commit, that passed.
+    # 4. The newest run of this workflow for that commit passed, and recently. An older one that passed doesn't
+    #    make up for it.
     found = get(f"repos/{repo}/actions/workflows/v2.yml/runs?head_sha={head}&event=pull_request&per_page=100")
-    runs = [
-        run
-        for run in found["workflow_runs"]
-        if run["head_sha"] == head
+    run = max(found["workflow_runs"], key=lambda r: r["created_at"], default=None)
+    need(
+        run is not None
+        and run["head_sha"] == head
         and run["head_branch"] == branch
         and run["event"] == "pull_request"
         and run["path"] == WORKFLOW
         and run["head_repository"]["full_name"] == repo
         and (run["status"], run["conclusion"]) == ("completed", "success")
-        and now - datetime.fromisoformat(run["created_at"]) <= NEWEST
-    ]
-    need(bool(runs), "no recent CI run passed on its last commit")
-    run = max(runs, key=lambda r: r["created_at"])
+        and now - datetime.fromisoformat(run["created_at"]) <= NEWEST,
+        "the newest CI run on its last commit didn't pass, or isn't recent",
+    )
     listed = get(f"repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100")
     need(len(listed["jobs"]) == listed["total_count"], "its CI run has too many jobs to read")
     pythons, windows = passed(listed["jobs"])

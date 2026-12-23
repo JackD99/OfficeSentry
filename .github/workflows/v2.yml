@@ -87,11 +87,13 @@ jobs:
           PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+              --jq '.[] | .filename, (.previous_filename // empty)')
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != "" ] \
               && git fetch -q --depth=1 origin "$BEFORE"; then
-            # What main had before this push, against what it has now.
-            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            # What main had before this push, against what it has now. A moved file counts under both its names,
+            # here and above, so moving code into docs/ isn't only a change to docs.
+            files=$(git diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA")
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "everywhere=true" >> "$GITHUB_OUTPUT"
@@ -114,6 +116,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$code" = false ]; then
             # The code is the push before's, so its run has to have passed (one still going hasn't yet).
             passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success" --jq .total_count) || passed=0
+            [[ "$passed" =~ ^[0-9]+$ ]] || passed=0  # an answer that isn't a number isn't a yes
             if [ "$passed" -lt 1 ]; then
               code=true
               echo "Only docs changed, but the run on the commit before hasn't passed, so everything is tested." >> "$GITHUB_STEP_SUMMARY"
@@ -490,7 +493,7 @@ jobs:
             | if $plan.code == "false" then true else
                 ["lint", "docker", "audit"]
                 + (if $plan.pythons == "[]" then [] else ["test", "coverage"] end)
-                + (if $plan.windows == "true" then ["windows"] else [] end)
+                + (if $plan.windows == "false" then [] else ["windows"] end)
                 | map(select($needs[.].result != "success"))
                 | if . == [] then true else error("didn\u0027t run: " + join(", ")) end
               end' <<<"$RESULTS" > /dev/null

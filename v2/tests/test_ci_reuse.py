@@ -66,6 +66,7 @@ class GitHub:
         }
         self.jobs = _jobs()
         self.total = None
+        self.other_runs = []
 
     def __call__(self, path):
         path, _, query = path.removeprefix(f"repos/{REPO}/").partition("?")
@@ -82,7 +83,7 @@ class GitHub:
             return self.compare
         if path == "actions/workflows/v2.yml/runs":
             assert f"head_sha={HEAD}" in query and "event=pull_request" in query
-            return {"workflow_runs": [self.run]}
+            return {"workflow_runs": [*self.other_runs, self.run]}
         if path == "actions/runs/1/jobs":
             return {"total_count": len(self.jobs) if self.total is None else self.total, "jobs": self.jobs}
         raise AssertionError(path)
@@ -124,6 +125,15 @@ def test_a_part_that_is_missing_or_there_twice_leaves_its_python_to_main():
     assert _reusable(github)[:2] == (["3.14"], True)
 
 
+def test_only_the_newest_run_on_the_commit_counts():
+    github = GitHub()
+    github.other_runs = [github.run | {"id": 2, "conclusion": "failure", "created_at": "2026-12-24T09:00:00Z"}]
+    assert _reusable(github)[0] == EVERY  # it failed first, then passed
+    github.other_runs[0]["created_at"] = "2026-12-24T10:30:00Z"
+    with pytest.raises(tested_already.Unclear, match="the newest CI run"):
+        _reusable(github)
+
+
 def _set(*path_and_value):
     *path, last, value = path_and_value
 
@@ -159,19 +169,21 @@ def _no_coverage(github):
         (_set("pr", "head", "repo", None), "came from a fork"),
         (_second_pull_request, "more than one pull request"),
         (_set("events", [{"event": "base_ref_changed"}]), "once for another branch"),
+        (_set("events", [{"event": "base_ref_force_pushed"}]), "once for another branch"),
+        (_set("events", [{"event": "automatic_base_change_succeeded"}]), "once for another branch"),
         (_set("events", [{"event": "labeled"}] * 100), "too many events"),
         (_set("commits", HEAD, "tree", "sha", "other files"), "main had moved on"),
         (_set("commits", MERGE, "parents", [{"sha": "f" * 40}]), "more than one commit"),
         (_set("compare", {"status": "diverged", "behind_by": 1}), "didn't hold everything on main"),
-        (_set("run", "conclusion", "failure"), "no recent CI run passed"),
-        (_set("run", "conclusion", "action_required"), "no recent CI run passed"),
-        (_set("run", "status", "in_progress"), "no recent CI run passed"),
-        (_set("run", "head_repository", {"full_name": "someone/OfficeSentry"}), "no recent CI run passed"),
-        (_set("run", "event", "workflow_dispatch"), "no recent CI run passed"),
-        (_set("run", "path", ".github/workflows/other.yml"), "no recent CI run passed"),
-        (_set("run", "head_branch", "another"), "no recent CI run passed"),
-        (_set("run", "head_sha", "f" * 40), "no recent CI run passed"),
-        (_set("run", "created_at", "2026-12-10T10:00:00Z"), "no recent CI run passed"),
+        (_set("run", "conclusion", "failure"), "the newest CI run on its last commit"),
+        (_set("run", "conclusion", "action_required"), "the newest CI run on its last commit"),
+        (_set("run", "status", "in_progress"), "the newest CI run on its last commit"),
+        (_set("run", "head_repository", {"full_name": "someone/OfficeSentry"}), "the newest CI run on its last commit"),
+        (_set("run", "event", "workflow_dispatch"), "the newest CI run on its last commit"),
+        (_set("run", "path", ".github/workflows/other.yml"), "the newest CI run on its last commit"),
+        (_set("run", "head_branch", "another"), "the newest CI run on its last commit"),
+        (_set("run", "head_sha", "f" * 40), "the newest CI run on its last commit"),
+        (_set("run", "created_at", "2026-12-10T10:00:00Z"), "the newest CI run on its last commit"),
         (_set("total", 101), "too many jobs"),
         (_set("jobs", []), "didn't pass"),
         (_no_coverage, "didn't pass"),
@@ -229,6 +241,63 @@ def _bash(script, tmp_path, **env):
     )
 
 
+@pytest.fixture
+def push(tmp_path):
+    """What the "What changed" job decides for a push to main: ``push(change, answer)`` commits what ``change``
+    does to a small repository, and ``answer`` is what GitHub says when asked how many runs passed before it."""
+    repo, tools = tmp_path / "repo", tmp_path / "bin"
+    for folder in (repo / "v2" / "officesentry", repo / "docs", tools):
+        folder.mkdir(parents=True)
+
+    def git(*args):
+        who = ["-c", "user.name=a", "-c", "user.email=a@example.com"]
+        return subprocess.run(  # noqa: S603
+            ["git", *who, *args],  # noqa: S607
+            cwd=repo,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def decide(change, answer="1"):
+        (tools / "gh").write_text(f"#!/bin/sh\necho '{answer}'\n")
+        (tools / "gh").chmod(0o755)
+        git("init", "-q", "-b", "main")
+        git("remote", "add", "origin", str(repo))
+        git("config", "uploadpack.allowAnySHA1InWant", "true")
+        (repo / "v2" / "officesentry" / "gate.py").write_text("\n".join(map(str, range(50))))
+        (repo / "docs" / "a.md").write_text("one")
+        git("add", ".")
+        git("commit", "-qm", "1")
+        change(repo)
+        git("add", "-A")
+        git("commit", "-qm", "2")
+        result = _bash(
+            f"cd '{repo}'\n" + _step("changes", "files"),
+            tmp_path,
+            PATH=f"{tools}:/usr/local/bin:/usr/bin:/bin",
+            GITHUB_EVENT_NAME="push",
+            GITHUB_REPOSITORY=REPO,
+            GITHUB_SHA=git("rev-parse", "HEAD"),
+            BEFORE=git("rev-parse", "HEAD~1"),
+            PRIVATE="false",
+            GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
+        )
+        assert result.returncode == 0, result.stderr
+        return dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())["code"]
+
+    return decide
+
+
+def test_moving_code_into_docs_isnt_a_docs_only_push(push):
+    assert push(lambda repo: (repo / "v2/officesentry/gate.py").rename(repo / "docs/gate.py")) == "true"
+
+
+@pytest.mark.parametrize("answer, code", [("1", "false"), ("0", "true"), ("null", "true"), ("", "true")])
+def test_a_docs_only_push_skips_the_tests_only_after_a_run_that_passed(push, answer, code):
+    assert push(lambda repo: (repo / "docs" / "a.md").write_text("two"), answer) == code
+
+
 @pytest.mark.parametrize(
     "event, everywhere, done, windows_done, private, expected",
     [
@@ -269,6 +338,7 @@ def test_the_plan_is_everything_that_wasnt_already_passed(
         ("true", EVERY, "true", ["windows"], False),
         ("true", [], "false", ["test", "coverage", "windows", "docker"], False),
         ("", EVERY, "true", ["test"], False),
+        ("true", EVERY, "", ["windows"], False),
     ],
 )
 def test_ci_passed_refuses_a_job_that_was_skipped_for_no_reason(tmp_path, code, pythons, windows, skipped, passes):
