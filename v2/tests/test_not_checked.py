@@ -1,15 +1,15 @@
 """A client nothing could be checked for never reads as a clean one, and a figure that is missing part of its
 data never reads as the whole figure."""
 
-import io
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from types import SimpleNamespace
 
 from openpyxl import load_workbook
 
-from officesentry import grades, store
+from officesentry import delivery, grades, store
 from officesentry.checks import evaluate
-from officesentry.reports import export, identity_reports, monthly_review, rollups, summary
+from officesentry.reports import export, findings_report, identity_reports, monthly_review, rollups, summary
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import SKUS, seed_tenant
@@ -161,6 +161,40 @@ def test_a_client_few_checks_ran_for_shows_no_zero_findings(client, db, two_tena
     assert "none critical or high" not in home
 
 
+def test_a_client_few_checks_ran_for_says_the_same_on_its_own_pages(client, db, two_tenants):
+    """Its Overview, Findings page, review workbook and the team's digest agree with the Clients page."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _only_tenant_profile(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    row = monthly_review.rollup_row(db, tenant)
+    note = f"Only {row['checked']} of {row['checked'] + row['unavailable']} checks could run"
+    assert not row["counts"]["critical"] and not row["counts"]["high"]
+
+    tiles = {t.label: t for t in findings_report.build(db, tenant).tiles}
+    severe = tiles["Critical or high"]
+    assert severe.value == "–" and severe.tone is None and severe.rows is None
+    assert tiles["Open findings"].foot == note and tiles["Open findings"].tone != "ok"
+    make_user(db, "admin")
+    login(client, "admin")
+    for layout in ("previous", "compare"):
+        db.execute("UPDATE users SET layout = ? WHERE username = 'admin'", (layout,))
+        overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
+        assert note in overview and "0 critical" not in overview and "0 high" not in overview
+        assert "that could run passed" not in overview
+
+    book = load_workbook(BytesIO(export.to_xlsx(monthly_review.build(db, tenant))))
+    cover = [[str(c) for c in line if c is not None] for line in book.worksheets[0].iter_rows(values_only=True)]
+    assert any("Checks needing attention" in line and note in line[-1] for line in cover)
+
+    digest = delivery.digest_data(db, "weekly", NOW)
+    mine = next(r for r in digest["rows"] if r["tenant"]["id"] == alpha)
+    assert "critical" not in mine["open"] and "high" not in mine["open"]
+    sheet = load_workbook(BytesIO(delivery.digest_xlsx(digest)))["Clients"]
+    line = next(r for r in sheet.iter_rows(values_only=True) if r[0] == tenant["name"])
+    assert line[1] is None and line[2] is None
+
+
 def test_a_figure_with_no_value_has_not_stayed_the_same(client, db, two_tenants):
     kpi = monthly_review.Kpi("mfa.registered_pct", "Users with MFA", None, "%", previous=80)
     assert not kpi.unchanged
@@ -184,7 +218,7 @@ def test_licence_waste_says_why_it_has_no_figure_once(client, db, two_tenants):
     tile = page[page.index("Licence waste / month") :]
     assert tile[: tile.index("</a>")].count("Users not collected yet") == 1
     report = monthly_review.build(db, store.get_tenant(db, alpha), NOW)
-    book = load_workbook(io.BytesIO(export.to_xlsx(report)))
+    book = load_workbook(BytesIO(export.to_xlsx(report)))
     (line,) = [r for r in book["Summary"].iter_rows(values_only=True) if "Licence waste / month (GBP)" in r]
     assert line.count("Users not collected yet") == 1
 
@@ -203,7 +237,7 @@ def test_old_and_partial_data_is_said_on_the_review_and_in_the_workbook(client, 
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert page.count("Out of date:") == 1 and page.index("Out of date:") < page.index("At a glance</h2>")
     assert "Mailboxes was only partly collected" in page
-    book = load_workbook(io.BytesIO(export.to_xlsx(monthly_review.build(db, store.get_tenant(db, alpha), NOW))))
+    book = load_workbook(BytesIO(export.to_xlsx(monthly_review.build(db, store.get_tenant(db, alpha), NOW))))
     status = {r[0]: r[2] for r in book["Data freshness"].iter_rows(values_only=True) if len(r) > 2}
     assert (
         status["Mailboxes"] == "Partial"

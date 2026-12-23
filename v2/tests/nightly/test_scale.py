@@ -4,6 +4,8 @@
 history, as default retention leaves it. The build itself is timed, then each page below is opened twice as
 an admin who sees every tenant: the first visit ("cold") works out what the worker would normally have
 precomputed, the second ("warm") is what people get on a normal day. Either going over its budget fails.
+What changed stops working things out after a few seconds and leaves the rest to the worker, so the worker's
+part runs between its two visits, with a budget of its own.
 
 The budgets are several times what a development machine takes today (Oct 2026: building 40 s; What
 changed 27 s cold and 0.1 s warm; Clients 5 s cold and 0.3 s warm; Projects 2 s cold and 0.1 s warm), so a
@@ -33,7 +35,7 @@ PAGES = {
     "/across/checks": (20, 2),
     "/across/evidence": (20, 2),
     "/across/mfa": (10, 2),
-    "/changes": (90, 2),
+    "/changes": (15, 2),
     "/projects": (10, 2),
     "/reporting/{period}": (20, 2),
     "/search?q=adele": (5, 2),
@@ -44,10 +46,11 @@ PAGES = {
     "/tenants/{t}/changes": (5, 2),
     "/tenants/{t}/data/mfa": (5, 2),
 }
+WORKER_BUDGET = 120  # seconds, for What changed at every tenant
 USERNAME, PASSWORD = "timer", "nightly scale check"  # noqa: S105 (a throwaway database)
 # The build runs in the first test's setup, so the suite's usual two minutes a test would stop it before its own
 # budget does: give every test here room for the build and its slowest page.
-pytestmark = pytest.mark.timeout(BUILD_BUDGET + max(cold for cold, _ in PAGES.values()) + 60)
+pytestmark = pytest.mark.timeout(BUILD_BUDGET + WORKER_BUDGET + max(cold for cold, _ in PAGES.values()) + 60)
 
 
 @pytest.fixture(scope="module")
@@ -94,21 +97,38 @@ def scale(tmp_path_factory, summary):
     cfg, client = portal(data, USERNAME, PASSWORD)
     from officesentry.month_end import current_period
 
-    return client, {"t": tenant, "period": current_period(cfg.timezone)}, took
+    return client, {"t": tenant, "period": current_period(cfg.timezone)}, took, cfg.db_path
+
+
+def _worker_catches_up(db_path) -> float:
+    """What the worker works out for What changed when a page leaves it. Returns the seconds it took."""
+    from officesentry.db import connect
+    from officesentry.reports import month_changes
+
+    db = connect(db_path)
+    try:
+        start = time.monotonic()
+        month_changes.across(db, db.execute("SELECT * FROM tenants").fetchall(), month_changes.DEFAULT_DAYS)
+        return time.monotonic() - start
+    finally:
+        db.close()
 
 
 def test_building_200_tenants_stays_within_budget(scale):
-    _, _, took = scale
+    _, _, took, _ = scale
     assert took <= BUILD_BUDGET, f"scale_data.py took {took:.0f} s for {TENANTS} tenants (budget {BUILD_BUDGET} s)"
 
 
 @pytest.mark.parametrize("page", PAGES)
 def test_page_stays_fast_at_200_tenants(page, scale, summary):
-    client, fill, _ = scale
+    client, fill, _, db_path = scale
     cold_budget, warm_budget = PAGES[page]
     url = page.format(**fill)
     times = []
-    for _ in range(2):
+    for visit in range(2):
+        if visit and page == "/changes":
+            worker = _worker_catches_up(db_path)
+            assert worker <= WORKER_BUDGET, f"What changed took the worker {worker:.0f} s (budget {WORKER_BUDGET} s)"
         start = time.monotonic()
         resp = client.get(url)
         times.append(time.monotonic() - start)

@@ -73,7 +73,8 @@
     </div>
     {% if attention %}
     <p class="muted small">{{ attention|length|plural('check') }} to act on, with {{ open_total|plural('open finding') }} (accounts or items) between them.{% if report.unchecked_count %} {{ report.unchecked_count }} of them {{ 'is' if report.unchecked_count == 1 else 'are' }} from checks that couldn't run on the latest data, so {{ 'it stays' if report.unchecked_count == 1 else 'they stay' }} open.{% endif %}</p>
-    {{ sev_split(report.counts) }}
+    {{ sev_split(report.known_counts) }}
+    {% if report.checks_note %}<p class="muted small">{{ report.checks_note }}, so there may be more to find.</p>{% endif %}
     <ul class="list">
       {% for r in attention[:6] %}
       <li>
@@ -87,6 +88,8 @@
       {% endfor %}
     </ul>
     {% if attention|length > 6 %}<p class="footnote">…and {{ attention|length - 6 }} more checks in the <a href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">monthly review</a>.</p>{% endif %}
+    {% elif report.passing and report.checks_note %}
+    <div class="empty compact"><h3>Nothing found yet</h3><p>{{ report.checks_note }}, so there may be more to find.</p></div>
     {% elif report.passing %}
     <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>All {{ report.passing|length }} checks that could run passed.</p></div>
     {% else %}
