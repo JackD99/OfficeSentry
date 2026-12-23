@@ -44,6 +44,10 @@ List responses include `data`, `total` and a relative `next` URL. Follow it on t
 Report data needs the **Download files** capability, as downloading the same data from the portal does: findings, detail reports, What changed, evidence, comparisons across clients and Coming up. Without it, on every client or on that one, they return 403 with the code `no_download_access`. The client list, headline figures, collection health and report catalogue stay available. A finding's `note` is the team's own, so it's null unless the owner may accept risks and annotate on that client.
 <!-- /since -->
 
+<!-- since 2.8.0 -->
+A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected.
+<!-- /since -->
+
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 
 Revoke individual tokens in My account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.

@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from ..checks import RULES, SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
+from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
 RESOLVED_KEY = "findings-resolved"  # and for the Resolved page
@@ -62,6 +63,7 @@ class _Builder:
         self.now = now
         self.rules = {r.key: r for r in RULES}
         snap = TenantSnapshot(conn, tenant)
+        self.collected = bool(snap.runs)  # False until one collection has worked: nothing was checked
         self.people = people_index(snap)
         self.user_ids = set(self.people.values())
         self.sources = [
@@ -201,6 +203,11 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
     old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(_ISO))
     checks = len({f["rule_key"] for f in open_rows})
+    if not b.collected and not rows:
+        # Nothing has ever been read, so no check has run: "0 open" in green would say the client is clean.
+        findings.empty = "No findings yet. Nothing has been collected, so no check has run."
+        report.tiles = [Tile(OPEN, "–", NOT_CHECKED), Tile("Critical or high", "–", NOT_CHECKED)]
+        return report
     report.tiles = [
         Tile(
             OPEN,

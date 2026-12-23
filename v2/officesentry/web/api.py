@@ -565,10 +565,13 @@ def client(tenant_id: int):
             if summary.trend
             else None,
         }
+        # Null, with the reason, when no check could run: 0 would say the client is clean.
+        checked = row.get("checked", 1)
         data["findings"] = {
-            "open": row["counts"],
-            "new_4_weeks": row["new"],
-            "fixed_4_weeks": row["resolved"],
+            "open": row["counts"] if checked else None,
+            "new_4_weeks": row["new"] if checked else None,
+            "fixed_4_weeks": row["resolved"] if checked or row["resolved"] else None,
+            "note": None if checked else "No check could run yet",
         }
         data["needs_attention"] = _attention(t)
         data["links"]["findings"] = url_for("api.findings", tenant_id=t["id"])

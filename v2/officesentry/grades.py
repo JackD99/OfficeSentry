@@ -661,7 +661,9 @@ def compare(mine: Peer, others: list[Peer]) -> Comparison | None:
 
 def peer_of(letter: str | None, kpis: dict, counts: dict) -> Peer:
     """A client's figures from a monthly review's key figures (``monthly_review.Kpi`` by key) and severity
-    counts, as the review and the rollup rows carry them."""
+    counts, as the review and the rollup rows carry them. ``counts`` is empty when no check could run: the
+    client then has no figure for findings, rather than a 0 that would read as better than every other client
+    and pull their median down."""
 
     def value(key: str):
         k = kpis.get(key)
@@ -707,7 +709,7 @@ def peers_by_tenant(conn, tenant_ids: list[int]) -> dict[int, Peer]:
 def _peer_row(letter: str | None, data: dict) -> Peer:
     """A peer from a stored rollup row (``monthly_review.rollup_row``: the review's key figures and counts)."""
     kpis = {k["key"]: _Value(k.get("value")) for k in data.get("kpis", [])}
-    return peer_of(letter, kpis, data.get("counts") or {})
+    return peer_of(letter, kpis, (data.get("counts") or {}) if data.get("checked", 1) else {})
 
 
 def comparison(conn, tenant_id: int, letter: str | None, others: list[int]) -> Comparison | None:

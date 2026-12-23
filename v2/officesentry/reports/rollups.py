@@ -183,8 +183,16 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
             logging.getLogger(__name__).exception("Review rollup failed for tenant %s", t["id"])
             rows.append(RollupRow(dict(t), note=f"Couldn't be built: {type(exc).__name__}"))
             continue
+        # With no check able to run, zero findings would read as a clean client: the cells stay empty. What was
+        # fixed earlier is still true, so it shows when there is any. (Rows stored before 2.8.0 don't say.)
+        checked = data.get("checked", 1)
         row = RollupRow(
-            data["tenant"], values={"open": data["counts"], "new": data["new"], "resolved": data["resolved"]}
+            data["tenant"],
+            values={
+                "open": data["counts"] if checked else None,
+                "new": data["new"] if checked else None,
+                "resolved": data["resolved"] if checked or data["resolved"] else None,
+            },
         )
         for key, kpi in data["kpis"].items():
             row.values[key] = kpi.value
@@ -217,9 +225,9 @@ REVIEW_LINKS = {
     "resolved": ("changes", ""),
     "secure_score.pct": ("secure-score", ""),
     "mfa.registered_pct": ("mfa", ""),
-    "admins.privileged_principals": ("admins", "#t-privileged-role-holders"),
+    "admins.privileged_principals": ("admins", ""),
     "users.licensed": ("licences", ""),
-    "stale": ("inactive", "#t-inactive-members"),
+    "stale": ("inactive", ""),
     "waste": ("licences", "#t-waste-by-subscription"),
 }
 

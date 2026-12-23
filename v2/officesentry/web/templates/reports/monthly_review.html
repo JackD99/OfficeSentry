@@ -291,15 +291,15 @@
     <tbody>
     {% for ln in paid %}
     <tr><td>{{ ln.name }}</td><td class="num">{{ ln.purchased }}</td><td class="num">{{ ln.assigned }}</td>
-      <td class="num">{{ ln.unassigned }}</td><td class="num">{{ ln.on_disabled_users }}</td>
-      <td class="num">{{ ln.on_stale_users if report.licences.stale_available else 'n/a' }}</td>
+      <td class="num">{{ ln.unassigned }}</td><td class="num">{{ ln.on_disabled_users if report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{{ ln.on_stale_users if report.licences.stale_available and report.licences.users_known else 'n/a' }}</td>
       <td class="num">{% if ln.monthly_waste %}<span class="highlight">{{ money(ln.monthly_waste) }}</span>{% elif ln.monthly_waste is not none %}{{ money(0) }}{% elif ln.wasted_units %}{{ ln.wasted_units }} unpriced{% else %}–{% endif %}</td></tr>
     {% endfor %}
     </tbody>
     {% if paid|length > 1 %}<tfoot><tr><td>Total</td><td class="num">{{ paid|sum(attribute='purchased') }}</td><td class="num">{{ paid|sum(attribute='assigned') }}</td>
-      <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') }}</td>
-      <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available else 'n/a' }}</td>
-      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
+      <td class="num">{{ paid|sum(attribute='unassigned') }}</td><td class="num">{{ paid|sum(attribute='on_disabled_users') if report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{{ paid|sum(attribute='on_stale_users') if report.licences.stale_available and report.licences.users_known else 'n/a' }}</td>
+      <td class="num">{% if report.licences.monthly_waste is none %}{{ 'Users not collected yet' if not report.licences.users_known else 'Trial status wasn\'t read' if not report.licences.trials_known else 'Not priced' }}{% else %}{{ money(report.licences.monthly_waste) }}{% endif %}</td></tr></tfoot>{% endif %}
   </table></div>
 </section>
 {% endif %}

@@ -29,8 +29,8 @@
 {% else %}
 {# Each headline number opens the report behind it. #}
 {% set KPI_REPORT = {'secure_score.pct': ('secure-score', ''), 'mfa.registered_pct': ('mfa', ''),
-                     'admins.privileged_principals': ('admins', '#t-privileged-role-holders'), 'users.licensed': ('licences', ''),
-                     'stale': ('inactive', '#t-inactive-members'), 'waste': ('licences', '#t-waste-by-subscription')} %}
+                     'admins.privileged_principals': ('admins', ''), 'users.licensed': ('licences', ''),
+                     'stale': ('inactive', ''), 'waste': ('licences', '#t-waste-by-subscription')} %}
 <div class="tiles">
   {#- The grade leads (grades.py): the worst of five parts, explained on its own page. -#}
   {% if grade_row %}

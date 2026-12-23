@@ -166,6 +166,12 @@ class Report:
         return sorted(found, key=lambda rf: SEVERITY_RANK.get(rf[1].severity or "info", 9))
 
     @property
+    def ran(self) -> int:
+        """How many checks could run. With none, the counts are all zero because nothing was looked at, not
+        because nothing was found, so pages show them as not checked."""
+        return len(self.results) - len(self.unavailable)
+
+    @property
     def open_count(self) -> int:
         """Every open finding, accepted risks aside: the rows of the Findings page's first table."""
         return sum(self.counts.values())
@@ -190,9 +196,14 @@ def _value_on_or_before(history: list[tuple[str, float]], when: datetime) -> flo
     return earlier[-1] if earlier else None
 
 
+USERS_NOT_READ = "Users not collected yet"  # why licence waste has no figure
+
+
 def _waste_note(licences: LicenceSummary) -> str:
     if not licences.lines:
         return ""
+    if not licences.users_known:
+        return USERS_NOT_READ
     if not licences.trials_known:
         return "Trial status wasn't read"
     if licences.monthly_waste is None and licences.wasted_units:
@@ -336,6 +347,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         subscriptions,
         shared_needing_licence(snap),
         trials_known=trials_readable(snap),
+        users_known=users is not None,
     )
 
     stale = by_key["stale_users"]
@@ -483,6 +495,7 @@ def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
         "first_report": report.first_report,
         "resolved": len(report.resolved),
         "unavailable": len(report.unavailable),
+        "checked": report.ran,
         "stale_data": any(f.stale for f in report.freshness),
     }
 

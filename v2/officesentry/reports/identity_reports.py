@@ -150,6 +150,15 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
     return out
 
 
+def _kind(p: dict) -> str:
+    """What a role holder is, as the Kind column says it."""
+    return {
+        "user": "Guest" if p["userType"] == "Guest" else "User",
+        "group": "Group",
+        "servicePrincipal": "App",
+    }.get(p["type"], p["type"].title())
+
+
 def _held(p: dict) -> str:
     """How someone holds their active roles: "Permanent", or until when."""
     if p["for_good"] or not p["ends"]:
@@ -577,11 +586,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     no_mfa = 0
     for p in roles.values():
         user = users.get(p["id"])
-        kind = {
-            "user": "Guest" if p["userType"] == "Guest" else "User",
-            "group": "Group",
-            "servicePrincipal": "App",
-        }.get(p["type"], p["type"].title())
+        kind = _kind(p)
         how = " and ".join(x for x, has in ((_held(p), p["active"]), ("Eligible (PIM)", p["eligible"])) if has)
         role_text = p["active"] + [f"{n} (eligible)" for n in p["eligible"]]
         if not p["privileged"]:
@@ -642,7 +647,17 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     glass, usable = _break_glass(roles, users, reg, enf)
     report.sections = [privileged, glass, others]
 
-    people = [p for p in roles.values() if p["privileged_active"] and p["type"] == "user"]
+    # The same accounts as the "Privileged accounts" figure everywhere else (the collector's
+    # admins.privileged_principals): everyone and every app with a privileged role now. Groups aren't
+    # counted, their members are.
+    holders = [p for p in roles.values() if p["privileged_active"] and p["type"] != "group"]
+    apps = sum(p["type"] != "user" for p in holders)
+    if apps:
+        foot = f"{plural(len(holders) - apps, 'person', 'people')} and {plural(apps, 'app')} with an admin role now"
+    elif any(not p["for_good"] for p in holders):
+        foot = "People who hold an admin role now"
+    else:
+        foot = "People with a permanent admin role"
     # Matches the check: enabled people only, not apps, groups or disabled accounts.
     gas = sum(p["global_admin"] for p in roles.values() if p["type"] == "user" and p["enabled"] is not False)
     eligible = {p["id"] for p in roles.values() if p["eligible"]}
@@ -650,11 +665,12 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.highlights = [
         Highlight(
             "Privileged accounts",
-            len(people),
-            "People who hold an admin role now"
-            if any(not p["for_good"] for p in people)
-            else "People with a permanent admin role",
-            rows=Rows(privileged.title, {"Kind": person, "Roles": _privileged_names(people)}),
+            len(holders),
+            foot,
+            rows=Rows(
+                privileged.title,
+                {"Kind": sorted({_kind(p) for p in holders}) or person, "Roles": _privileged_names(holders)},
+            ),
         ),
         Highlight(
             "Global Administrators",

@@ -472,7 +472,8 @@ def test_rollup_figures_open_the_tenant_rows(client, db, two_tenants):
     page = unescape(client.get("/across/mailboxes").get_data(as_text=True))
     assert f'href="/tenants/{alpha}/data/mailboxes?f=forwarding%2Fflag%3Amedium#t-forwarding"' in page
     page = client.get("/").get_data(as_text=True)
-    assert re.search(rf'href="/tenants/{alpha}/data/inactive#t-inactive-members"', page)
+    # Inactive accounts counts members and guests, so it opens the report's top, above both tables.
+    assert re.search(rf'href="/tenants/{alpha}/data/inactive"', page)
 
 
 def test_no_filter_with_only_one_choice():
