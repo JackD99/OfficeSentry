@@ -21,14 +21,15 @@
 {% endif %}
 {% if admin_page %}
 <section class="card">
-  <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
+  <h2>API access is {{ 'on' if enabled else 'off' }} for everyone</h2>
   <p>Turning it off immediately stops access for everyone, AI assistants included. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
+  <p>A token reads what its owner may open, and nothing else. A client left out of AI assistants is still read by other tools: <a href="{{ url_for('assistant_pages.settings') }}#clients">clients left out</a>.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }} for everyone</button>
   </form>
 </section>
 <section class="card">
-  <div class="card-head"><h2>AI assistants</h2><span class="pill {{ 'ok' if assistants else '' }}">{{ 'On' if assistants else 'Off' }}</span></div>
+  <div class="card-head"><h2>AI assistants, apart from other tools</h2><span class="pill {{ 'ok' if assistants else '' }}">{{ 'On' if assistants else 'Off' }}</span></div>
   <p>Claude, Microsoft Copilot and other assistants read through this API. They have a page of their own, with their switch, the clients they may read and every connection.</p>
   <a class="btn" href="{{ url_for('assistant_pages.settings') }}">AI assistants</a>
 </section>

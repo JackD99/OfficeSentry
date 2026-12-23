@@ -291,3 +291,25 @@ def test_page_and_exports(client, db, two_tenants):
     wb = load_workbook(io.BytesIO(client.get(f"/tenants/{alpha}/data/site-access.xlsx").data))
     assert "Access by site" in wb.sheetnames
     assert client.get(f"/tenants/{bravo}/data/site-access").status_code == 200  # the empty state renders
+
+
+def test_roles_and_groups_that_administer_a_site_are_listed(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    role = sd._uil("SharePoint Administrator", "c:0t.c|tenant|11111111-2222-3333-4444-555555555555", admin=True)
+    everyone = sd._uil("Everyone", "c:0(.s|true", admin=False)
+    monkeypatch.setitem(sd.USER_INFO, "site-old", [role, everyone, role])
+    seed_tenant(db, alpha)
+    sites = {s["_id"]: s for s in _snap(db, alpha).objects("site_access", "site")}
+    assert sites["site-old"]["adminGroups"] == ["SharePoint Administrator"] and sites["site-old"]["admins"] == []
+    assert sites["site-fin"]["adminGroups"] == []
+    report = _report(db, alpha)
+    assert ("SharePoint Administrator", 1) in {(str(r[0]), r[1]) for r in _section(report, "Site administrators").rows}
+
+
+def test_no_marked_administrator_is_not_no_administrator(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    for site in ("site-fin", "site-old"):
+        monkeypatch.setitem(sd.USER_INFO, site, [sd._uil("Eve", "i:0#.f|membership|eve@x.com", email="eve@x.com")])
+    seed_tenant(db, alpha)
+    admins = _section(_report(db, alpha), "Site administrators")
+    assert not admins.rows and "doesn't mean there are none" in admins.empty

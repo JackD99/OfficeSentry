@@ -22,8 +22,8 @@ Ten minutes on a quiet day:
    the app IDs, the steps and who to call, and no password or key. The page
    says when it has gone out of date.
 3. **Have two Administrators**, so one can shut the other's account out.
-4. **Keep an [off-site copy](../DEPLOY.md#off-site-backups) of your backups**
-   and of [the keys](../DEPLOY.md#where-the-keys-are), away from the server.
+4. **Keep an [off-site copy](backups.md#off-site-backups) of your backups**
+   and of [the keys](keys.md), away from the server.
 
 ## Security alerts
 
@@ -47,7 +47,7 @@ webhook, within a minute or two when:
 - cloud backups are turned on or off, or where they go or their recovery key is
   changed. For a day nothing goes to the new place, and the email has a **Stop
   cloud backups** button that works without signing in
-  ([Cloud copies](../DEPLOY.md#cloud-copies));
+  ([Cloud copies](backups.md#cloud-copies));
 - a backup is restored from *Settings → Backups*.
 
 Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
@@ -80,7 +80,7 @@ can restore a copy from before it happened: *Settings → Backups → Restore*,
 then **Someone broke in**. That also resets every password, two-step sign-in,
 API token and auditor link, and keeps the activity log as it is today. It works
 during a lockdown, which stays on until you end it
-([Restoring a backup](../DEPLOY.md#restoring-a-backup)).
+([Restoring a backup](restoring.md)).
 
 ## A client, or your app in it, may be compromised
 
@@ -162,9 +162,9 @@ with your recovery sheet.
 4. **Build a new server** and restore a backup from *before* the break-in, from
    your off-site copy rather than from the old server. Restoring on the old
    server, from *Settings → Backups* or otherwise, doesn't make it safe again
-   ([Moving to a new server](../DEPLOY.md#moving-to-a-new-server)).
+   ([Moving to a new server](restoring.md#moving-to-a-new-server)).
 5. **Make new keys and certificates there.** `rotate-keys --new`
-   ([Rotating keys](../DEPLOY.md#rotating-keys)), then a new certificate for
+   ([Rotating keys](keys.md#rotating-keys)), then a new certificate for
    each app. Delete the old certificates in Entra.
 6. **Reset every sign-in** (*Something's wrong → Reset every sign-in*). It
    signs everyone out, revokes every API token and auditor link, and ends

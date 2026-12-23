@@ -31,6 +31,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from time import monotonic
 
+from .. import usage
 from ..changes import Change, all_changes
 from ..checks import RULES
 from ..checks.apps import app_risks
@@ -59,7 +60,7 @@ FIGURES = (
     ("licences.unassigned_paid", "Unassigned paid licences", "", "down"),
     (APPS, "Third-party apps", "", None),
     ("mailboxes.forwarding", "Mailboxes forwarding mail", "", "down"),
-    ("ca.policies_enabled", "Conditional Access policies on", "", None),
+    ("ca.policies_enabled", "Conditional Access policies switched on", "", None),
     ("devices.noncompliant", "Non-compliant devices", "", "down"),
     ("groups.ownerless", "Groups without an owner", "", "down"),
 )
@@ -311,6 +312,14 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
 
 def _parts_note(then: dict[str, str], now: dict[str, str]) -> str:
     """Why a report that read different parts then and now isn't compared."""
+    if then.get(usage.NAMES) != now.get(usage.NAMES):
+        return (
+            "Microsoft hid names in its usage reports at the start of the period and doesn't now, so who's who can't "
+            "be matched."
+            if now.get(usage.NAMES) == "shown"
+            else "Microsoft hides names in its usage reports now and didn't at the start of the period, so who's who "
+            "can't be matched."
+        )
     if "waiting" in now.values():
         return (
             "Parts of it are waiting for the client to approve a new permission, so they can't be compared with "

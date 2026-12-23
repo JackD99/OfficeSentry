@@ -1275,6 +1275,7 @@ def settings():
         s=current,
         transport=mailer.transport(current),
         ready=mailer.is_configured(current),
+        **_last_emails(),
         has_password=bool(current.get("smtp_password_enc")),
         has_secret=bool(current.get("graph_secret_enc")),
         base_url=_cfg().base_url,
@@ -1283,6 +1284,17 @@ def settings():
         scoped=mailer.scoped(current),
         certificate=mail_expiry(current | {"mail_transport": "graph", "graph_auth": "certificate"}),
     )
+
+
+def _last_emails() -> dict:
+    """The last email that went out, and the last that failed since, for the settings page."""
+    newest = (
+        "SELECT id, kind, created_at, error FROM email_deliveries WHERE status = ? AND id > ? ORDER BY id DESC LIMIT 1"
+    )
+    sent = g.db.execute(newest, ("sent", 0)).fetchone()
+    failed = g.db.execute(newest, ("failed", sent["id"] if sent else 0)).fetchone()
+    kinds = {"report": "a report", "digest": "a digest", "alert": "an alert", "test": "a test"}
+    return {"last_sent": sent, "last_failed": failed, "kinds": kinds}
 
 
 def _make_mail_certificate(vault, current: dict):

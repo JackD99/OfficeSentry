@@ -39,8 +39,7 @@ older releases and the removed v1 portal get no fixes.
 
 Office Sentry reads data from many clients, so it is built to do as
 little as possible with that access. Details and code references are in
-[v2/README.md](v2/README.md), [v2/DEPLOY.md](v2/DEPLOY.md) and
-[v2/CLAUDE.md](v2/CLAUDE.md).
+[v2/README.md](v2/README.md) and [v2/DEPLOY.md](v2/DEPLOY.md).
 
 ### How data flows
 

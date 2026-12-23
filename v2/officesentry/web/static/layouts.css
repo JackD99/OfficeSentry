@@ -32,6 +32,7 @@
 .lp-picked strong { color: var(--accent); }
 .lp-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; }
 .lp-btn { margin-left: auto; padding: 4px 12px; border-radius: var(--radius-xs); background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.lp-focus { outline: 2px solid var(--accent); outline-offset: 2px; }  /* how the button the keyboard is on looks */
 .look-preview[data-layout="previous"] { flex-direction: row; }
 .look-preview[data-layout="previous"] .lp-menu { flex-direction: column; }
 .layout-preview { flex: none; width: 70px; height: 52px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); position: relative; overflow: hidden; }

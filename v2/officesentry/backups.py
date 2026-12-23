@@ -32,6 +32,8 @@ from .db import connect, latest_version
 try:
     import fcntl
 except ImportError:  # Windows
+    import msvcrt
+
     fcntl = None
 
 log = logging.getLogger(__name__)
@@ -72,13 +74,19 @@ def _stamp() -> str:
     return f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
 
 
+def _lock(file) -> None:
+    """Take the lock on ``file``, until it's closed. OSError (EACCES or EAGAIN) while another process has it."""
+    if fcntl:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    else:
+        os.lseek(file.fileno(), 0, os.SEEK_SET)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+
+
 @contextmanager
 def one_at_a_time(data_dir: Path) -> Iterator[None]:
     """Wait for a backup another process is making (the worker's, and the ``backup`` command). Two in the same second
     have the same name, and two at once write the same copies of the activity history."""
-    if fcntl is None:
-        yield
-        return
     try:
         lock = open(data_dir / LOCK, "ab", opener=plainfile.plain)
     except OSError as exc:
@@ -89,7 +97,7 @@ def one_at_a_time(data_dir: Path) -> Iterator[None]:
         until = time.monotonic() + LOCK_WAIT
         while True:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _lock(lock)
                 break
             except OSError as exc:
                 if exc.errno not in (errno.EAGAIN, errno.EACCES) or time.monotonic() > until:

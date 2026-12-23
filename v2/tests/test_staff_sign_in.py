@@ -842,7 +842,7 @@ def test_set_up_by_hand_and_replace_the_certificate(client, db, vault):
     s = sso.settings(db)
     assert sso.is_configured(s) and not sso.enabled(s) and s["sso_tenant"] == TENANT
     text = page(client, "/admin/sign-in")
-    assert "Set up, but the button is hidden" in text
+    assert "Set up, but staff don't see the button yet" in text
     client.post("/admin/sign-in", data={"enabled": "1", "passwords": "on", "default_role": ""})
     assert sso.enabled(sso.settings(db))
 

@@ -7,7 +7,9 @@ uses Playwright's Chromium to save:
 * ``docs/screenshots/*.png``: pages at 1440 px wide (light), two at phone
   width and one in dark mode, plus the first pages of report PDFs;
 * ``examples/*``: real exported PDFs and an XLSX, with a README listing them
-  (``--no-examples`` skips them).
+  (``--no-examples`` skips them);
+* ``website/example.json``: the finding and figures the website's front page shows, from the same data
+  (``website_example.py``, skipped with the examples).
 
 Re-run it whenever the UI or the reports change, then look at the images
 before committing them::
@@ -666,6 +668,19 @@ def write_examples(files: dict[str, bytes], out: Path, msp: str, tenants: list[s
     (out / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def website_figures(cfg, tenant_id: int) -> None:
+    """The front page's example, from the data the example reports were just made from."""
+    import website_example
+
+    from officesentry.db import connect
+
+    db = connect(cfg.db_path)
+    try:
+        website_example.write(db, tenant_id, ROOT / "website" / "example.json")
+    finally:
+        db.close()
+
+
 # -- Main -----------------------------------------------------------------------------------------
 
 
@@ -709,6 +724,8 @@ def main() -> None:
                     {n: files[n] for n in examples if n in files}, args.examples_dir, names["msp"], names["tenants"]
                 )
                 print(f"Wrote {len([n for n in examples if n in files])} example files to {args.examples_dir}")
+                if args.examples_dir == ROOT / "examples":  # the website's copy goes with the repository's examples
+                    website_figures(cfg, ids[0])
     total = sum((args.out / f"{n}.png").stat().st_size for n in saved)
     print(f"Saved {len(saved)} images ({total / 1024 / 1024:.1f} MB). Look at every one before committing.")
 

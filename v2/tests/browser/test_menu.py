@@ -45,7 +45,7 @@ def _places(page) -> list[str]:
 def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout):
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
         save("/account/home", home="clients")  # the longest name a start page has
-        longest = ["/clients", "/", "/reports", "/reporting", "/today", *ORDER[5:], "/admin/tenants"]
+        longest = ["/clients", "/", "/reports", "/reporting", "/today", *ORDER[5:], "/admin/settings"]
         for width in (320, 390, 640, 641, 720, 960, 961, 1064, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")

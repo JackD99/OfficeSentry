@@ -85,6 +85,7 @@ from . import (
     restore_pages,
     saved_views,
     search,
+    settings_pages,
     share,
     site_pages,
     styleguide,
@@ -463,6 +464,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "look": appearance.look(user),
             "look_words": appearance.described(user) if user else "",
             "open_client": g.get("open_client"),
+            "settings_areas": settings_pages.areas() if a else [],
+            "setting_here": settings_pages.here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
             "worker_down": worker_down,
             "expiring_certificates": certificates,
@@ -596,6 +599,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(settings_pages.bp)
     app.register_blueprint(trouble.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)

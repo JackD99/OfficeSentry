@@ -37,8 +37,10 @@ def test_reversal_is_two_changes_even_on_one_day(db, two_tenants):
     policy(db, other, "other")
     rows = build(db, tenant).sections[0].rows
     assert len(rows) == 2
-    assert "disabled" in str(rows[0][4]) and "enabled" in str(rows[0][5])
-    assert "enabled" in str(rows[1][4]) and "disabled" in str(rows[1][5])
+    assert [row[3:6] for row in rows] == [
+        ["State", "State: Off", "State: On"],
+        ["State", "State: On", "State: Off"],
+    ]
     assert not build(db, other).sections[0].rows
 
 
@@ -76,7 +78,7 @@ def test_reordering_is_not_an_edit(db, two_tenants):
             {"ca_policy": [("one", {"conditions": {"users": {"includeUsers": users}}, "modifiedDateTime": users[0]})]},
         )
     rows = build(db, tenant).sections[0].rows
-    assert len(rows) == 1 and "conditions.users.includeUsers" in str(rows[0][3])
+    assert len(rows) == 1 and rows[0][3] == "Users included"
 
 
 def test_past_report_stops_at_requested_date(db, two_tenants):
@@ -96,3 +98,13 @@ def test_first_collection_is_a_baseline_even_if_report_clock_is_earlier(db, two_
     report = build(db, tenant, now=earlier)
     assert not report.unavailable and not report.sections[0].rows
     assert build(db, tenant, as_of=earlier).unavailable
+
+
+def test_settings_are_named_in_words_and_new_ones_by_microsofts_name(db, two_tenants):
+    tenant, _ = two_tenants
+    for operator, state in (("OR", "enabledForReportingButNotEnforced"), ("AND", "enabled")):
+        item = {"state": state, "grantControls": {"operator": operator}, "conditions": {"brandNew": operator}}
+        collect(db, tenant, {"ca_policy": [("one", item)]})
+    row = build(db, tenant).sections[0].rows[0]
+    assert row[3].parts == ("conditions.brandNew", "Grant controls needed (AND is all, OR is any one)", "State")
+    assert "State: Report-only" in str(row[4]) and "State: On" in str(row[5])

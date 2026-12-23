@@ -302,8 +302,11 @@ def own_choices(conn) -> set[int]:
 def for_tenant(conn, tenant_id: int) -> Portal:
     """What this client's people see, and where it was chosen."""
     own = stored(conn, tenant_id=tenant_id)
-    if own is not None:
-        return Portal(own, OWN)
+    return Portal(own, OWN) if own is not None else inherited(conn, tenant_id)
+
+
+def inherited(conn, tenant_id: int) -> Portal:
+    """What this client's people see, or would with no choice of the client's own: its groups', else everyone's."""
     rows = conn.execute(
         "SELECT g.name, p.shows FROM client_portal p JOIN tenant_group_members m ON m.group_id = p.group_id"
         " JOIN tenant_groups g ON g.id = p.group_id WHERE m.tenant_id = ? ORDER BY g.name COLLATE NOCASE",

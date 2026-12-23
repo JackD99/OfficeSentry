@@ -10,6 +10,56 @@ from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
 
 SOURCE = "conditional_access"
+# A policy's settings in the words the Entra admin center uses. One that isn't here shows Microsoft's own name for it.
+FIELDS = {
+    "displayName": "Name",
+    "state": "State",
+    "conditions.users.includeUsers": "Users included",
+    "conditions.users.excludeUsers": "Users excluded",
+    "conditions.users.includeGroups": "Groups included",
+    "conditions.users.excludeGroups": "Groups excluded",
+    "conditions.users.includeRoles": "Roles included",
+    "conditions.users.excludeRoles": "Roles excluded",
+    "conditions.users.includeGuestsOrExternalUsers": "Guests and external users included",
+    "conditions.users.excludeGuestsOrExternalUsers": "Guests and external users excluded",
+    "conditions.applications.includeApplications": "Apps included",
+    "conditions.applications.excludeApplications": "Apps excluded",
+    "conditions.applications.includeUserActions": "User actions",
+    "conditions.applications.includeAuthenticationContextClassReferences": "Authentication contexts",
+    "conditions.applications.applicationFilter": "App filter",
+    "conditions.clientAppTypes": "Client apps",
+    "conditions.platforms": "Device platforms",
+    "conditions.platforms.includePlatforms": "Device platforms included",
+    "conditions.platforms.excludePlatforms": "Device platforms excluded",
+    "conditions.locations": "Locations",
+    "conditions.locations.includeLocations": "Locations included",
+    "conditions.locations.excludeLocations": "Locations excluded",
+    "conditions.devices": "Device filter",
+    "conditions.devices.deviceFilter": "Device filter",
+    "conditions.devices.deviceFilter.mode": "Device filter mode",
+    "conditions.devices.deviceFilter.rule": "Device filter rule",
+    "conditions.signInRiskLevels": "Sign-in risk",
+    "conditions.userRiskLevels": "User risk",
+    "conditions.servicePrincipalRiskLevels": "Service principal risk",
+    "conditions.insiderRiskLevels": "Insider risk",
+    "conditions.authenticationFlows": "Authentication flows",
+    "conditions.clientApplications": "Workload identities",
+    "grantControls": "Grant controls",
+    "grantControls.builtInControls": "Grant controls",
+    "grantControls.operator": "Grant controls needed (AND is all, OR is any one)",
+    "grantControls.authenticationStrength": "Authentication strength",
+    "grantControls.termsOfUse": "Terms of use",
+    "grantControls.customAuthenticationFactors": "Custom controls",
+    "sessionControls": "Session controls",
+    "sessionControls.signInFrequency": "Sign-in frequency",
+    "sessionControls.persistentBrowser": "Persistent browser session",
+    "sessionControls.applicationEnforcedRestrictions": "App enforced restrictions",
+    "sessionControls.cloudAppSecurity": "Conditional Access App Control",
+    "sessionControls.continuousAccessEvaluation": "Continuous access evaluation",
+    "sessionControls.disableResilienceDefaults": "Resilience defaults off",
+}
+STATES = {"enabled": "On", "disabled": "Off", "enabledForReportingButNotEnforced": "Report-only"}
+
 IGNORE = {"_id", "id", "createdDateTime", "modifiedDateTime", "@odata.context", "@odata.etag"}
 
 
@@ -34,9 +84,11 @@ def _fields(before, after, prefix=""):
             yield path, old, new
 
 
-def _show(value):
+def _show(value, field=""):
     if value is None:
         return "Not set"
+    if field == "state":
+        return STATES.get(value, value)
     if isinstance(value, str):
         return value
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
@@ -126,9 +178,9 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                             at,
                             name,
                             "Added" if old is None else "Removed",
-                            "state",
-                            _show((old or {}).get("state")),
-                            _show((new or {}).get("state")),
+                            FIELDS["state"],
+                            _show((old or {}).get("state"), "state"),
+                            _show((new or {}).get("state"), "state"),
                             key,
                         ]
                     )
@@ -139,9 +191,9 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                             at,
                             name,
                             "Edited",
-                            [f for f, _, _ in fields],
-                            [f"{f} = {_show(v)}" for f, v, _ in fields],
-                            [f"{f} = {_show(v)}" for f, _, v in fields],
+                            [FIELDS.get(f, f) for f, _, _ in fields],
+                            [f"{FIELDS.get(f, f)}: {_show(v, f)}" for f, v, _ in fields],
+                            [f"{FIELDS.get(f, f)}: {_show(v, f)}" for f, _, v in fields],
                             key,
                         ]
                     )

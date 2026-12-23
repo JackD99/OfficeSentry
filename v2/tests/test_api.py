@@ -196,9 +196,9 @@ def test_api_and_portal_settings_say_whose_access_they_change(client, db, two_te
     for path, scope in {
         "/admin/api": "Applies to everyone.",
         "/account/api": "Applies to you only.",
-        "/admin/client-portal": "Applies to every client.",
-        f"/admin/client-portal?group={group}": "Applies to the clients in Gold.",
-        f"/tenants/{alpha}/client-portal": "Applies to Alpha Ltd only.",
+        "/admin/client-portal": "Team default for every client.",
+        f"/admin/client-portal?group={group}": "Clients in Gold.",
+        f"/tenants/{alpha}/client-portal": "Alpha Ltd only.",
     }.items():
         page = client.get(path).get_data(as_text=True)
         assert page.count('class="scope"') == 1 and f"<strong>{scope}</strong>" in page, path

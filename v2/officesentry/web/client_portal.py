@@ -6,7 +6,7 @@ from .. import client_portal as portal
 from .. import permissions, roles, tenant_groups
 from ..db import audit, transaction
 from ..reports import data_reports, library, schemes
-from . import access, client_home, client_overrides, portal_changes
+from . import access, client_home, client_overrides, portal_changes, portal_people
 from .access import is_staff, needs, tenant_or_404
 
 bp = Blueprint("client_portal", __name__)
@@ -64,6 +64,7 @@ def _save(back: str, tenant=None, group=None):
         change,
         title=title,
         button=button,
+        less=(f"Show {tenant['name']} less?", "Save for this client") if tenant and action == "save" else None,
         back=back,
         about=about,
         always=action == "inherit" or tenant is None,
@@ -100,6 +101,9 @@ def _editor(tenant=None, group=None):
     gid = group["id"] if group else None
     effective = portal.for_tenant(g.db, tid) if tid else portal.default_portal(g.db)
     own = portal.stored(g.db, tid, gid)
+    # What this choice replaces, to mark where it differs: a client's is its groups' or every client's.
+    base = portal.inherited(g.db, tid) if tid else portal.default_portal(g.db) if gid else None
+    hidden = data_reports.hidden(g.db, tenant) if tid else frozenset()
     return render_template(
         "client_portal.html",
         tenant=tenant,
@@ -107,6 +111,11 @@ def _editor(tenant=None, group=None):
         groups=tenant_groups.all_groups(g.db) if not tid else [],
         effective=effective,
         choice=own or effective.choice,
+        base=base.choice if base else portal.SUGGESTED,
+        base_from=base.where if base else "Office Sentry's suggested set",
+        not_there=hidden,
+        seen=portal_people.seen(tid) if tid else [],
+        names_people=access.can("users.manage"),
         unreadable=own is portal.NOTHING,
         updated=portal.updated(g.db, tid, gid),
         differing=[] if tid or gid else _differing(),

@@ -48,8 +48,8 @@ from werkzeug.routing import RequestRedirect
 from .. import search_index
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from . import recent, search
-from .access import can, can_open, manages_groups, needs, visible_tenants
+from . import recent, search, settings_pages
+from .access import can, can_open, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
 bp = Blueprint("jump", __name__)
@@ -209,8 +209,6 @@ class Page:
         return can_open(self.endpoint) and (self.shown is None or self.shown())
 
 
-EMAIL = "Reports and email"  # the settings area
-
 PAGES: tuple[Page, ...] = (
     Page("home.today", "Today", "home what needs attention technicians"),
     Page(
@@ -229,34 +227,8 @@ PAGES: tuple[Page, ...] = (
         "My account",
         "personal settings api tokens home page password appearance theme dark light two-step sign-in",
     ),
-    # Settings, as base.html's SETTINGS_GROUPS lists them (tests/test_jump.py keeps the two in step).
-    Page("tenant_admin.clients", "Client settings", "connection health onboarding paused add new client", "Clients"),
-    Page("onboarding.index", "Onboarding", "consent pack tracker import csv approval", "Clients"),
-    Page("client_portal.settings", "Client portal", "client pages reports replies", "Clients"),
-    Page("share.settings", "Auditor links", "share evidence pack insurer link expiry revoke", "Clients"),
-    Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
-    Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
-    Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),
-    Page("branding.settings", "Branding", "logo colours msp name report footer support contact favicon", EMAIL),
-    Page("reports.prices", "Licence prices", "cost money currency sku", EMAIL),
-    Page("views.defaults_page", "Report defaults", "team default saved view columns filters", EMAIL),
-    Page("email.settings", "Email delivery", "smtp mail send graph sender from", EMAIL),
-    Page("alerts.settings", "Alerts", "teams slack webhook notifications", EMAIL),
-    Page("autotask.settings", "Autotask PSA", "tickets ticketing psa datto kaseya companies", EMAIL),
-    Page("admin.users", "Users", "people access roles accounts staff team sign-in", "Team"),
-    Page("roles.index", "Roles", "permissions capabilities access", "Team"),
-    Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
-    Page("assistant_pages.settings", "AI assistants", "claude copilot mcp connections team connection", "Team"),
-    Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
-    Page("activity.index", "Activity log", "audit who did what", "Team"),
-    Page("system.status", "System status", "health worker database disk", "System"),
-    Page("backups.index", "Backups", "backup restore copies schedule", "System"),
-    Page("retention.settings", "Data retention", "prune keep days history delete", "System"),
-    Page(
-        "trouble.index", "Something's wrong", "security hacked compromised breach lock down lockdown recovery", "System"
-    ),
-    Page("updates.index", "Updates", "upgrade release version new", "System"),
-    Page("support.index", "Support", "package diagnostics zip bug help", "System"),
+    Page("settings.index", "Settings", "directory every setting preferences options configuration"),
+    *(Page(s.endpoint, s.title, s.keywords, s.area, s.shown) for s in settings_pages.SETTINGS),
 )
 
 

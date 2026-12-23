@@ -332,10 +332,10 @@ document.addEventListener('submit', function (e) {
 })();
 
 /* Account page parts (<details class="part">): open on laptops, folded to their heading and summary
- * on phones so the page reads as a list of what's there; a link to a part opens it. */
+ * on phones so the page reads as a list of what's there. A link to anything folded (#password) opens it. */
 (function () {
+  if (!document.querySelector('details[id]')) return;
   var parts = document.querySelectorAll('details.part[id]');
-  if (!parts.length) return;
   function reveal(hash) {
     var target = hash && hash.length > 1 && document.getElementById(hash.slice(1));
     if (target && target.tagName === 'DETAILS') target.open = true;
@@ -348,6 +348,7 @@ document.addEventListener('submit', function (e) {
     if (a) reveal(a.getAttribute('href'));
   });
   window.addEventListener('hashchange', function () { reveal(window.location.hash); });
+  reveal(window.location.hash);
 })();
 
 /* The setup wizards (App connection, Staff sign-in). Copy the sign-in code; fill a field from a button

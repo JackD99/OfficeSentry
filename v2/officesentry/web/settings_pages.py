@@ -1,0 +1,410 @@
+"""Settings: the list of every settings page, and the directory that opens from Settings in the menu.
+
+``SETTINGS`` is the one list. The directory draws it whole with a plain question beside each page and who a change
+there affects; base.html draws it down the side of every settings page; the jump box (``jump.py``) finds the same
+pages by the same words. A page is only named to someone who may open it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from flask import Blueprint, g, render_template, request, url_for
+
+from .. import home
+from .access import can_open, current, manages_groups, needs
+from .home import open_to
+
+bp = Blueprint("settings", __name__)
+
+YOU, CLIENTS, EMAIL, TEAM, SYSTEM = "You", "Clients", "Reports and email", "Team", "System"
+
+# Who a change affects: (as the directory says it, as a page says it above its form, its icon).
+WHO = {
+    "you": ("Only you", "Applies to you only.", "person"),
+    "default": ("Team default", "Team default for every client.", "tenants"),
+    "clients": ("All clients", "Applies to every client.", "tenants"),
+    "one": ("One client at a time", "Each row is one client.", "tenants"),
+    "team": ("Whole team", "Applies to everyone on your team.", "users"),
+    "server": ("This server", "Applies to this Office Sentry server.", "settings"),
+}
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One settings page: its endpoint and name, the question it answers, who a change there affects (a key of
+    ``WHO``) with what that means here, and the words people might type for it."""
+
+    area: str
+    endpoint: str
+    title: str
+    question: str
+    who: str
+    effect: str = ""
+    keywords: str = ""
+    also: tuple[str, ...] = ()  # pages under it, which keep it marked as open
+    under: str = ""  # listed in the directory, but not beside the pages: the endpoint of the page it's under
+    anchor: str = ""
+    shown: Callable[[], bool] | None = None  # beyond what the route itself needs
+
+    def opens(self) -> bool:
+        return can_open(self.endpoint) and (self.shown is None or self.shown())
+
+    def found_by(self, q: str) -> bool:
+        """Whether every word typed is in its name, its question or its keywords."""
+        return all(word in self.words for word in q.lower().split())
+
+    @property
+    def words(self) -> str:
+        return " ".join((self.title, self.question, self.who_label, self.keywords)).lower()
+
+    @property
+    def href(self) -> str:
+        return url_for(self.endpoint, _anchor=self.anchor or None)
+
+    @property
+    def scope(self) -> tuple[str, str, str]:
+        """What the page says above its form: who, what that means here, and an icon."""
+        return WHO[self.who][1], self.effect, WHO[self.who][2]
+
+    @property
+    def who_label(self) -> str:
+        return WHO[self.who][0]
+
+
+SETTINGS: tuple[Setting, ...] = (
+    Setting(
+        CLIENTS,
+        "tenant_admin.clients",
+        "Client settings",
+        "Which clients need something from me?",
+        "one",
+        keywords="connection health onboarding paused add new client",
+    ),
+    Setting(
+        CLIENTS,
+        "onboarding.index",
+        "Onboarding",
+        "How far has each new client got?",
+        "one",
+        keywords="consent pack tracker import csv approval",
+        also=("onboarding.import_tenants", "onboarding.send", "onboarding.approve", "onboarding.partner_customers"),
+        under="tenant_admin.clients",
+    ),
+    Setting(
+        CLIENTS,
+        "groups.index",
+        "Client groups",
+        "Which clients belong together?",
+        "team",
+        "A group can also decide which clients a person sees and what clients see in the portal.",
+        keywords="tier region category",
+        also=("groups.edit",),
+        shown=manages_groups,
+    ),
+    Setting(
+        CLIENTS,
+        "client_portal.settings",
+        "Client portal",
+        "What can a client's own people see?",
+        "default",
+        "Groups and clients with a choice of their own keep it.",
+        keywords="client pages reports replies",
+    ),
+    Setting(
+        CLIENTS,
+        "share.settings",
+        "Auditor links",
+        "Who outside has a link to a client's evidence?",
+        "clients",
+        keywords="share evidence pack insurer link expiry revoke",
+        under="client_portal.settings",
+    ),
+    Setting(
+        CLIENTS,
+        "admin.connections",
+        "App connection",
+        "How does Office Sentry read Microsoft 365?",
+        "clients",
+        "Every client on a connection is read with its certificate.",
+        keywords="certificate consent entra app registration permissions",
+    ),
+    Setting(
+        CLIENTS,
+        "audit_addon.settings",
+        "Audit log add-on",
+        "Should we keep clients' Microsoft 365 activity?",
+        "clients",
+        "Off until you turn it on, then chosen client by client.",
+        keywords="unified audit log feed activity",
+    ),
+    Setting(
+        EMAIL,
+        "branding.settings",
+        "Branding",
+        "Whose name and logo is on the reports?",
+        "clients",
+        "It's on every report, PDF and email your clients get, and on the sign-in page.",
+        keywords="logo colours msp name report footer support contact favicon dates time zone currency numbers",
+    ),
+    Setting(
+        EMAIL,
+        "reports.prices",
+        "Licence prices",
+        "What does a licence cost?",
+        "clients",
+        "Savings and renewal costs are worked out from these.",
+        keywords="cost money currency sku margin",
+        also=("reports.import_prices",),
+    ),
+    Setting(
+        EMAIL,
+        "views.defaults_page",
+        "Report defaults",
+        "Which columns does a report open with?",
+        "team",
+        "Anyone can still change a report for themselves and save their own view.",
+        keywords="team default saved view columns filters",
+    ),
+    Setting(
+        EMAIL,
+        "email.settings",
+        "Email delivery",
+        "Which mailbox do our emails come from?",
+        "clients",
+        "Every scheduled report, digest and emailed alert is sent this way.",
+        keywords="smtp mail send graph sender from",
+    ),
+    Setting(
+        EMAIL,
+        "alerts.settings",
+        "Alerts",
+        "What should we be told about straight away?",
+        "default",
+        "A client with choices of its own keeps them.",
+        keywords="teams slack webhook notifications",
+    ),
+    Setting(
+        EMAIL,
+        "autotask.settings",
+        "Autotask PSA",
+        "Which findings become tickets?",
+        "default",
+        "A client with choices of its own keeps them.",
+        keywords="tickets ticketing psa datto kaseya companies",
+    ),
+    Setting(
+        TEAM,
+        "admin.users",
+        "Users",
+        "Who can sign in, and to what?",
+        "team",
+        keywords="people access roles accounts staff team sign-in",
+        also=("admin.edit_user",),
+    ),
+    Setting(
+        TEAM,
+        "roles.index",
+        "Roles",
+        "What is each kind of person allowed to do?",
+        "team",
+        "A change reaches everyone with that role at once.",
+        keywords="permissions capabilities access",
+        also=("roles.edit",),
+        under="admin.users",
+    ),
+    Setting(
+        TEAM,
+        "api_pages.settings",
+        "API",
+        "Which other tools may read our data?",
+        "team",
+        keywords="read only personal access tokens",
+    ),
+    Setting(
+        TEAM,
+        "assistant_pages.settings",
+        "AI assistants",
+        "May AI assistants read our reports?",
+        "team",
+        keywords="claude copilot mcp connections team connection",
+        also=("assistant_pages.new_team", "assistant_pages.edit_team"),
+    ),
+    Setting(
+        TEAM,
+        "sso.settings_page",
+        "Microsoft sign-in",
+        "Can people sign in with Microsoft?",
+        "team",
+        "Clients' people have a switch of their own on the same page.",
+        keywords="sso entra staff single sign-on",
+    ),
+    Setting(
+        TEAM,
+        "activity.index",
+        "Activity log",
+        "Who did what in Office Sentry?",
+        "team",
+        keywords="audit who did what history",
+    ),
+    Setting(
+        SYSTEM,
+        "system.status",
+        "System status",
+        "Is Office Sentry running as it should?",
+        "server",
+        keywords="health worker database disk",
+    ),
+    Setting(
+        SYSTEM,
+        "backups.index",
+        "Backups",
+        "Could we get everything back?",
+        "server",
+        "Each copy holds every client's data, and restoring one puts them all back together.",
+        keywords="backup restore copies schedule",
+        also=(
+            "backups.cloud",
+            "backups.save_cloud",
+            "backups.recovery_key",
+            "backups.save_recovery_key",
+            "restore.choose",
+            "restore.restoring_now",
+            "restore.restored",
+        ),
+    ),
+    Setting(
+        SYSTEM,
+        "retention.settings",
+        "Data retention",
+        "How long is history kept?",
+        "default",
+        "A client with periods of its own keeps them.",
+        keywords="prune keep days history delete",
+    ),
+    Setting(
+        SYSTEM,
+        "trouble.index",
+        "Something's wrong",
+        "Has somebody got in who shouldn't have?",
+        "server",
+        "A lockdown reaches your whole team and every client. Below it, one account is dealt with alone.",
+        keywords="security hacked compromised breach lock down lockdown recovery",
+        also=("trouble.account",),
+    ),
+    Setting(
+        SYSTEM,
+        "updates.index",
+        "Updates",
+        "Is there a newer version?",
+        "server",
+        keywords="upgrade release version new",
+    ),
+    Setting(
+        SYSTEM,
+        "support.index",
+        "Support",
+        "Where do I get help?",
+        "server",
+        keywords="package diagnostics zip bug help",
+    ),
+)
+
+
+def _picks_home() -> bool:
+    return len(open_to(g.user)) > 1
+
+
+# A person's own choices are on My account. The directory names them too, because people look here first.
+MINE: tuple[Setting, ...] = (
+    Setting(
+        YOU,
+        "auth.account",
+        "My account",
+        "How do I sign in, and where am I signed in?",
+        "you",
+        keywords="password two-step mfa sessions recovery codes microsoft",
+    ),
+    Setting(
+        YOU,
+        "auth.account",
+        "Appearance",
+        "Light or dark, which colour, which layout?",
+        "you",
+        keywords="theme dark light compact modern colour color",
+        anchor="appearance",
+    ),
+    Setting(
+        YOU,
+        "auth.account",
+        "Home page",
+        "What opens when I sign in?",
+        "you",
+        keywords=" ".join(label.lower() for label, _ in home.HOMES.values()),
+        anchor="home-page",
+        shown=_picks_home,
+    ),
+)
+
+# Not settings, but what people type a settings word for: found by the directory's box, not listed until then.
+ELSEWHERE: tuple[Setting, ...] = (
+    Setting(
+        EMAIL,
+        "email.overview",
+        "Email reports",
+        "Which reports were sent, and who gets the next ones?",
+        "one",
+        keywords="history sent schedules digests recipients",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class Area:
+    """One group of settings, with the pages of it this person may open."""
+
+    name: str
+    pages: list[Setting]
+
+    def found_by(self, q: str) -> bool:
+        return any(s.found_by(q) for s in self.pages)
+
+
+def _areas(settings: tuple[Setting, ...]) -> list[Area]:
+    found: dict[str, list[Setting]] = {}
+    for s in settings:
+        if s.opens():
+            found.setdefault(s.area, []).append(s)
+    return [Area(name, pages) for name, pages in found.items()]
+
+
+def areas() -> list[Area]:
+    """The settings pages the signed-in person may open, in their groups. Empty for a client's people, and for staff
+    who could open only the client list, which has its own place in the menu."""
+    if "settings_areas" not in g:
+        a = current() if g.get("user") is not None else None
+        found = _areas(SETTINGS) if a is not None and a.is_staff else []
+        g.settings_areas = found if sum(len([s for s in f.pages if not s.under]) for f in found) > 1 else []
+    return g.settings_areas
+
+
+def here() -> Setting | None:
+    """The settings page that's open, or the one the open page is under."""
+    for area in areas():
+        for s in area.pages:
+            if request.endpoint == s.endpoint or request.endpoint in s.also:
+                return s
+    return None
+
+
+@bp.get("/admin/settings")
+@needs(kind="staff")
+def index():
+    """Every settings page in its group. The box narrows the list as someone types (static/settings.js); without
+    scripts it does the same through ``q``."""
+    q = request.args.get("q", "").strip()[:80]
+    listed = _areas(MINE) + _areas(SETTINGS)
+    elsewhere = Area("Not a setting, but close", [s for s in ELSEWHERE if s.opens()])
+    any_found = any(a.found_by(q) for a in listed) or elsewhere.found_by(q)
+    return render_template("settings.html", areas=listed, elsewhere=elsewhere, q=q, any_found=any_found)

@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Roles · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('admin.users') }}">&larr; Users</a></div>
 <div class="page-head"><div><h2 class="page-title">Roles</h2>
   <div class="sub">What each kind of person can see and do. Pick a role on each person's page; add or take away single capabilities there.</div></div></div>
+{{ scope_here() }}
 
-<div class="grid-main">
+<div class="grid-main roomy">
 <div>
   <section class="card flush">
     <table class="stack-sm">

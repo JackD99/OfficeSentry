@@ -607,6 +607,9 @@ def _describe_actions(r: dict) -> str:
 # -- Apps ----------------------------------------------------------------------------
 
 
+ONE_EXPIRING = "One expiring soon"  # and another that lasts
+
+
 @report(
     "apps",
     "Apps and consents",
@@ -639,9 +642,10 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     regs = Section(
         "App registrations and their credentials",
-        ["App", "Created", "Credentials", "Next expiry", "Status"],
+        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status"],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
-        "working, or the app is no longer used.",
+        "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
+        "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
     )
     soon = now.timestamp() + 30 * 86400
@@ -656,6 +660,8 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             status, flag = "All expired", "low"
         elif _ts(future[-1]) < soon:
             status, flag = "Expiring soon", "medium"
+        elif _ts(future[0]) < soon:
+            status, flag = ONE_EXPIRING, "low"
         else:
             status, flag = "OK", None
         kinds = ", ".join(
@@ -669,13 +675,15 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 _date(a.get("createdDateTime")),
                 kinds or "None",
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
+                _date(future[-1]) if status == ONE_EXPIRING else "",
                 status,
             ],
             flag,
         )
     report.sections = [third, regs]
     statuses = [row[-1] for row in regs.rows]
-    expiring, expired = statuses.count("Expiring soon"), statuses.count("All expired")
+    covered = statuses.count(ONE_EXPIRING)
+    expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
         Tile(
             "Third-party apps",
@@ -693,9 +701,11 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "Credentials expiring",
             expiring,
-            "Within 30 days: renew them or the app stops working",
+            f"Apps, within 30 days; {covered} {verb(covered, 'has', 'have')} another that lasts"
+            if covered
+            else "Apps, within 30 days: renew them or the app stops working",
             "warn" if expiring else "ok",
-            Rows(regs.title, {"Status": "Expiring soon"}),
+            Rows(regs.title, {"Status": ["Expiring soon", ONE_EXPIRING]}),
         ),
         Tile(
             "Every credential expired",
@@ -895,11 +905,13 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         + (" The tenant has no Entra ID P1." if snap.capabilities.get("entra_p1") is False else ""),
     )
     states = {"On": 0, "Report-only": 0, "Off": 0}
+    idle = 0  # switched on, but asking for something the licences don't include
     for p in sorted(policies, key=lambda p: (order.get(p.get("state"), 3), (p.get("displayName") or "").lower())):
         row = coverage.describe(p, d, snap.capabilities)
         state = f"{row.state}, but never applies (needs Entra ID P2)" if row.warning else row.state
         if state in states:
             states[state] += 1
+        idle += bool(row.warning and row.state == "On")
         pol.add(
             [
                 row.name,
@@ -970,7 +982,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         Tile(
             "Policies on",
             states["On"],
-            f"{states['Report-only']} report-only, {states['Off']} off",
+            f"{states['Report-only']} report-only, {states['Off']} off"
+            + (f". {idle} more can't apply without Entra ID P2" if idle else ""),
             rows=Rows(pol.title, {"State": "On"}),
         ),
         Tile(
@@ -1186,13 +1199,14 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         intro="What users and guests can do without an admin. Most of these are allowed by default.",
     )
 
-    def add(label: str, key: str, recommended: bool, severity: str | None = None) -> None:
+    def add(label: str, key: str, recommended: bool, severity: str = "low") -> None:
+        # Every setting that isn't as recommended is flagged, so the headline counts what the table shows.
         v = policy.get(key)
         flag = severity if v is not None and v != recommended else None
         settings.add([label, "Not reported" if v is None else v, recommended], flag)
 
-    add("Users can create tenants", "allowedToCreateTenants", False, "low")
-    add("Users can register apps", "allowedToCreateApps", False, "low")
+    add("Users can create tenants", "allowedToCreateTenants", False)
+    add("Users can register apps", "allowedToCreateApps", False)
     guest_role = policy.get("guestUserRoleId")
     level = GUEST_ROLES.get(guest_role)
     settings.add(
@@ -1203,8 +1217,8 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         ],
         "medium" if level == "member" else None,
     )
-    add("People can join by verifying an email address", "allowEmailVerifiedUsersToJoinOrganization", False, "low")
-    add("Users can sign up for trials and free subscriptions", "allowedToSignUpEmailBasedSubscriptions", False, "low")
+    add("People can join by verifying an email address", "allowEmailVerifiedUsersToJoinOrganization", False)
+    add("Users can sign up for trials and free subscriptions", "allowedToSignUpEmailBasedSubscriptions", False)
     add("Users can create security groups", "allowedToCreateSecurityGroups", False)
     add("Users can look up other users in the directory", "allowedToReadOtherUsers", True)
     add("Admins can reset their own password (self-service)", "allowedToUseSSPR", True)

@@ -129,6 +129,7 @@ def test_the_empty_box_goes_back_to_what_was_opened_last(signed_in, remembering)
         stale,
     )
     page.keyboard.press("/")
+    expect(box.locator(".jump-label")).to_have_count(1)  # the list from before stays until the answer is in
     expect(box.locator(".jump-label")).to_have_text("Recently viewed")
     expect(box).not_to_contain_text("Someone Else")
 

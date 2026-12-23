@@ -161,6 +161,7 @@ def index():
         tenant_count=len(tenants),
         ungrouped=sum(1 for t in tenants if t["id"] not in grouped),
         by_category=_by_category(groups),
+        decides={gr["id"]: tenant_groups.decides(g.db, gr["id"]) for gr in groups},
     )
 
 
@@ -229,8 +230,9 @@ def edit(group_id: int):
         # A group can carry its own choice of what clients see in their portal, so its clients' people may see more.
         asked = portal_changes.saved(
             change,
-            title=f"Change who's in “{values['name']}”?",
+            title=(title := f"Change who's in “{values['name']}”?"),
             button="Save and show it",
+            less=(title, "Save"),
             back=url_for("groups.edit", group_id=group_id),
         )
         if asked:
@@ -249,6 +251,7 @@ def edit(group_id: int):
         chosen=tenant_groups.members(g.db, group_id),
         categories=_categories(),
         usage=tenant_groups.usage(g.db, group_id),
+        decides=tenant_groups.decides(g.db, group_id),
         analysts=[a["username"] for a in analysts],
         others=tenant_groups.of_tenants(g.db, [t["id"] for t in tenants]),
     )
@@ -271,8 +274,9 @@ def delete(group_id: int):
 
     asked = portal_changes.saved(
         change,
-        title=f"Delete “{group['name']}”?",
+        title=(title := f"Delete “{group['name']}”?"),
         button="Delete and show it",
+        less=(title, "Delete group"),
         back=url_for("groups.edit", group_id=group_id),
     )
     if asked:

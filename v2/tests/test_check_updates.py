@@ -148,3 +148,57 @@ def test_trends_dont_jump_on_the_day_of_an_upgrade(db, two_tenants):
     rows = db.execute("SELECT * FROM findings WHERE tenant_id = ?", (alpha,)).fetchall()
     earlier, now = (timeline._open_severe(rows, end) for end in (NOW - timedelta(days=30), NOW + timedelta(days=1)))
     assert earlier == now == counts[-1]
+
+
+def test_a_check_waits_for_every_library_to_be_read_again(db, two_tenants):
+    """After 2.9 a large client's libraries are read whole again over several nights: what each night finds is the
+    upgrade's doing until the last one is done."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    run = store.latest_run(db, alpha, "shared_files")["id"]
+    keys = ("anyone_links", "outside_edit_access")
+    db.execute(f"DELETE FROM findings WHERE tenant_id = ? AND rule_key IN {keys}", (alpha,))
+    db.execute("DELETE FROM check_revisions WHERE tenant_id = ?", (alpha,))
+
+    def scan(files, **left):
+        db.execute("DELETE FROM objects WHERE run_id = ? AND kind IN ('scan_status', 'shared_item')", (run,))
+        store.add_objects(db, run, "scan_status", [("status", {"available": True, "items": 9, **left})])
+        item = {"exposure": "anyone", "grants": [], "site": "Finance", "library": "Documents"}
+        store.add_objects(db, run, "shared_item", [(f"d:{name}", {**item, "path": name}) for name in files])
+        return _sync(db, alpha)
+
+    def judged():
+        rows = db.execute("SELECT rule_key FROM check_revisions WHERE tenant_id = ? AND revised = '2.9'", (alpha,))
+        return {r["rule_key"] for r in rows}
+
+    # What 2.8 left, then a night that got part of the way, then the last of them.
+    assert scan(["a.docx"])["opened"] == [] and not judged() & set(keys)
+    assert scan(["a.docx", "b.docx"], outdated=3)["opened"] == [] and not judged() & set(keys)
+    assert scan(["a.docx", "b.docx", "c.docx"], outdated=0)["opened"] == [] and set(keys) <= judged()
+    assert {f["check_update"] for f in _find(db, alpha, "anyone_links")} == {"opened"}
+    # From then on a new link is news.
+    assert len(scan(["a.docx", "b.docx", "c.docx", "d.docx"], outdated=0)["opened"]) == 1
+
+
+def test_a_check_doesnt_wait_for_ever(db, two_tenants):
+    """While it waits, a link that's really new is quiet too, so a library that never gets read can't hold it up."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    run = store.latest_run(db, alpha, "shared_files")["id"]
+    db.execute("DELETE FROM findings WHERE tenant_id = ? AND rule_key = 'anyone_links'", (alpha,))
+    db.execute("DELETE FROM check_revisions WHERE tenant_id = ?", (alpha,))
+    db.execute("DELETE FROM objects WHERE run_id = ? AND kind IN ('scan_status', 'shared_item')", (run,))
+    store.add_objects(db, run, "scan_status", [("status", {"available": True, "items": 9, "outdated": 1})])
+
+    def look(name, days):
+        item = {"exposure": "anyone", "grants": [], "site": "Finance", "library": "Documents", "path": name}
+        store.add_objects(db, run, "shared_item", [(f"d:{name}", item)])
+        findings.sync(db, store.get_tenant(db, alpha), NOW + timedelta(days=days))
+        return next(f["check_update"] for f in _find(db, alpha, "anyone_links") if f["object_id"] == f"d:{name}")
+
+    assert [look("a.docx", 0), look("b.docx", 13), look("c.docx", 14), look("d.docx", 15)] == [
+        "opened",
+        "opened",
+        None,
+        None,
+    ]

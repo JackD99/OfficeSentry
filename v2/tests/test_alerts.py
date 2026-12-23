@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import socket
 import threading
 import time
@@ -645,7 +646,22 @@ def test_page_renders_for_admin(client, db):
     page = client.get("/admin/alerts")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert "Webhook URL" in html and "Send test alert" in html and 'href="/admin/alerts"' in html
+    assert "Webhook URL" in html and "Post test message" in html and 'href="/admin/alerts"' in html
+
+
+def test_the_page_says_where_alerts_go_and_what_a_test_does(client, db, vault):
+    """Each place alerts go, on or off, with what it's sent; a sample drawn on the page sends nothing."""
+    make_user(db, "admin")
+    login(client, "admin")
+    rows = re.findall(r'<tr><td><a class="strong".*?</tr>', client.get("/admin/alerts").get_data(as_text=True), re.S)
+    assert len(rows) == 4 and not any('pill ok">On' in row for row in rows)
+    client.post("/admin/alerts", data=_form(min_severity="critical", on_reports="1"))
+    page = client.get("/admin/alerts").get_data(as_text=True)
+    webhook = re.search(r'<tr><td><a class="strong" href="#webhook">.*?</tr>', page, re.S)[0]
+    assert 'pill ok">On' in webhook and "New findings, critical," in webhook and "reports that are ready" in webhook
+    assert "Posts one real message" in page and "Sends one real email" in page
+    assert "new.starter@contoso.example made Global Administrator" in page  # a made-up alert, drawn here
+    assert not db.execute("SELECT 1 FROM audit_log WHERE action LIKE 'alert_%sent'").fetchone()
 
 
 def test_settings_saved_encrypted_and_masked(client, db, vault):

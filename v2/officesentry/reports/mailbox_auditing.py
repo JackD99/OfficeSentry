@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..snapshot import TenantSnapshot
+from ..text import plural
 from .data_reports import DataReport, Highlight, Rows, Section
+from .data_reports import _type as mailbox_type
 from .registry import report
 
 
@@ -27,6 +30,8 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if boxes is None:
         report.unavailable = "Mailboxes haven't been collected yet."
         return
+    system = sum(b.get("RecipientTypeDetails") in SYSTEM_MAILBOX_TYPES for b in boxes)
+    boxes = [b for b in boxes if b.get("RecipientTypeDetails") not in SYSTEM_MAILBOX_TYPES]
     settings = snap.objects("mailboxes", "mail_settings") or [{}]
     disabled = settings[0].get("AuditDisabled")
     default = _state(not disabled if isinstance(disabled, bool) else None)
@@ -41,7 +46,13 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Mailbox settings",
         ["Mailbox", "Address", "Type", "Organisation default", "Mailbox flag"],
         intro="The mailbox flag is AuditEnabled as returned by Exchange. An Off flag can coexist with an On "
-        "organisation default, which overrides it. These settings do not prove which actions were logged.",
+        "organisation default, which overrides it. These settings do not prove which actions were logged."
+        + (
+            f" {plural(system, 'mailbox')} Exchange keeps for itself, such as the Discovery Search Mailbox, "
+            f"{'is' if system == 1 else 'are'} left out."
+            if system
+            else ""
+        ),
         empty="No mailboxes returned.",
         optional_across=("Type",),
     )
@@ -51,7 +62,7 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             [
                 box.get("DisplayName") or address or box["_id"],
                 address,
-                box.get("RecipientTypeDetails"),
+                mailbox_type(box.get("RecipientTypeDetails")),
                 default,
                 _state(box.get("AuditEnabled")),
             ]

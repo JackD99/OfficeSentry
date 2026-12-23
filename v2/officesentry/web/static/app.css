@@ -265,11 +265,7 @@ details.help > summary { font-size: var(--fs-base); }
 .client-tenant .tiles { margin-bottom: var(--space-3-5); }
 .footnote { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--space-2); max-width: 70ch; }
 
-/* -- Settings: one sidebar entry; every settings page opens with the "Settings" heading, its four areas
-   as tabs (.tabs) and the open area's pages in a second row (.tab-pages), the way a client's pages are
-   laid out, then the page's own title (h2.page-title) with its intro and actions. ---------------------- */
-.settings-head .page-head { margin-bottom: var(--space-3); }
-.settings-head .tabs { margin-top: 0; }
+/* -- A page's own title (h2.page-title) under Settings (settings.css) or a client's name -------------------- */
 .page-head h2.page-title { margin: 0; }
 h2.page-title .pill { vertical-align: middle; margin-left: var(--space-1-5); font-size: var(--fs-xs); }
 .package-form label.identifiers { align-items: flex-start; }
