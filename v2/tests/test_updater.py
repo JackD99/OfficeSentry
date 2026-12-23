@@ -883,7 +883,7 @@ def test_cut_off_part_way_the_files_go_back_too(server, docker, clock):
     assert job.state == "rolled_back" and project_files(server) == before
 
 
-@pytest.mark.parametrize("caddy", ["good", "broken"])
+@pytest.mark.parametrize("caddy", ["good", "broken", "docker failed"])
 def test_cut_off_before_caddy_took_the_new_files(server, docker, clock, caddy):
     """The portal and the worker are on the new version, and the old Caddy still runs: healthy, on old files."""
     before = project_files(server)
@@ -910,6 +910,21 @@ def test_cut_off_before_caddy_took_the_new_files(server, docker, clock, caddy):
         assert project_files(server) == before and docker.box["web"]["Image"] == OLD_ID
         assert docker.box["caddy"]["Caddyfile"] == CADDYFILE
         assert docker.box["caddy"]["Config"]["Image"] == f"caddy:2@{OLD_CADDY}"
+        return
+    if caddy == "docker failed":
+        again = make(server, docker, clock)
+        normal, failures = again.compose, [DockerError(500, "server error")]
+
+        def fails_once(install, args, timeout=0):
+            if args[-1] == "caddy" and failures:
+                raise failures.pop()
+            return normal(install, args)
+
+        again.compose = fails_once
+        again.resume()
+        job = updates.status(server / "data").job
+        assert job.state == "rolled_back" and "server error" in job.message
+        assert project_files(server) == before and docker.box["web"]["Image"] == OLD_ID
         return
     with pytest.raises(Killed):  # it finishes, and restarts itself last
         make(server, docker, clock).resume()
