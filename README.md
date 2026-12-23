@@ -210,6 +210,12 @@ licence changes month by month, tenant settings, Microsoft 365 usage, Secure Sco
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
 
+<!-- since 2.9.0 -->
+New in 2.9: **Laptop replacement plan** shows which laptops to replace now and over the next few years, why, and what to
+budget, from their age and whether they can run Windows 11. **Laptop protection** shows whether Microsoft Defender
+Antivirus is on, up to date and scanning on every Windows computer, and which threats still need someone.
+<!-- /since -->
+
 New in 2.8: **Quarantine and threats** shows what Exchange Online quarantined, who is sent the most phishing and
 malware, and the threats someone released. **Risk detections** says why Microsoft flagged each risky sign-in or
 account, and **Access reviews** shows every review, who reviews and what they decided. **Intune admins** lists who can
