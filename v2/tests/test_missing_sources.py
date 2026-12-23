@@ -27,7 +27,7 @@ SAYS_WHY = re.compile(r"not checked|collect|\bread\b", re.IGNORECASE)
 # Good news even without the source: the deadline table moves what it couldn't check to a table of its own.
 MOVED = {"microsoft-deadlines"}
 # (report, source) still to be fixed: OneDrives of people who've left, without Users.
-KNOWN = {("onedrive", "users")}
+KNOWN: set[tuple[str, str]] = set()
 # (report, figure) whose link deliberately opens something else, and says so under the figure: what the
 # licences leave out rather than what they allow, and one row per kind of waste or per domain.
 OTHER_ROWS = {
