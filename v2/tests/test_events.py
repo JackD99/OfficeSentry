@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import sqlite3
+import threading
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -486,3 +487,19 @@ def test_activity_history_is_for_staff_with_access(client, db, two_tenants):
     other = client.application.test_client()
     login(other, "client")
     assert other.get(f"/tenants/{alpha}/activity").status_code == 403
+
+
+def test_a_new_months_file_can_be_opened_by_two_threads_at_once(tmp_path):
+    """Two clients' first events of a month: turning on write-ahead logging is refused at once while the other
+    thread has the new file open, and that must not fail a collection."""
+    path = tmp_path / "events" / "activity" / "2027-01.db"
+    path.parent.mkdir(parents=True)
+    other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("CREATE TABLE busy (n)")
+    done = threading.Timer(0.3, lambda: other.execute("ROLLBACK"))
+    done.start()
+    with events._open(path, "activity", create=True) as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    done.join()
+    other.close()
