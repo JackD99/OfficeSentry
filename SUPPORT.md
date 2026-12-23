@@ -15,6 +15,8 @@ first answer can be the useful one.
 | Install it, or move it to another server | [Quick start](README.md#quick-start), [Running it on your own server](v2/DEPLOY.md) and the [deploy guides](v2/docs/deploy/README.md) for Portainer, a NAS, Kubernetes or a cloud |
 | Let your team sign in with their Microsoft accounts | [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md) |
 | Let your clients' people sign in with their own work accounts | [Client sign-in with Microsoft](v2/docs/client-sign-in.md) |
+| Choose what your clients see when they sign in, and answer their replies | [Client portal](v2/docs/client-portal.md) |
+| Read reports from your own scripts and tools | [Read-only API](v2/docs/api.md) |
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
 | See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log add-on](v2/docs/audit-log-addon.md) |
 | Turn alerts into tickets in Autotask PSA | [Autotask PSA](v2/docs/autotask.md) |
@@ -29,8 +31,8 @@ The same docs are on the website with search: [officesentry.co.uk/docs](https://
 ## Before you report a bug
 
 1. **Update first.** Fixes only go into the newest release ([CHANGELOG.md](CHANGELOG.md) lists them). The
-   version is at the foot of the portal's menu and in `/health`, and *Settings → Updates* says whether a newer
-   one is out.
+   version is in the account menu (in the Compact layout, at the foot of the menu) and in `/health`, and
+   *Settings → Updates* says whether a newer one is out.
 2. **Check Troubleshooting** for the error text. Most setup problems are there with the fix.
 3. **Get the support package.** In the portal, open **Settings → Support** and download the support
    package: one zip with the versions, health, settings, database and disk sizes and the recent log of your

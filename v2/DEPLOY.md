@@ -60,11 +60,11 @@ nobody has opened since an upgrade or a restore, when the portal builds what the
 | Dashboard | 0.6 s | 3.9 s |
 | Today | 0.5 s | 0.4 s |
 | Accounts | 0.5 s | 6 s |
-| All clients: monthly review | 0.1 s | 0.1 s |
-| All clients: checks | 0.3 s | 2 s |
-| All clients: insurance evidence | 0.05 s | 4 s |
-| All clients: a report's rollup | 0.05 s | 0.6 to 1 s |
-| All clients: every row of a report | 0.9 s | 0.7 s |
+| Clients: monthly review | 0.1 s | 0.1 s |
+| Clients: checks | 0.3 s | 2 s |
+| Clients: insurance evidence | 0.05 s | 4 s |
+| Clients: another report | 0.05 s | 0.6 to 1 s |
+| Clients: every row of a report | 0.9 s | 0.7 s |
 | What changed, every client | 0.2 s | 25 s |
 | Projects | 0.1 s | 0.2 s |
 | Coming up | 0.3 s | 0.5 s |
@@ -388,6 +388,7 @@ are overwritten in the database file where that costs no extra I/O
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
 | Issued reports (files sent or approved for clients) | forever | 365 days or more |
+| API tokens that have expired or been revoked (names, dates and last use) | 30 days | not a setting |
 
 The settings page overrides the environment variables once saved. Trend
 numbers are counts only, with no names or addresses, and are kept forever, so
@@ -830,7 +831,7 @@ portal is down from `up -d` until the copy and the upgrade finish: seconds
 for a small database, minutes for a large one, so update at a quiet time. The portal's health check
 allows it 15 minutes to come up before Docker calls it unhealthy; if `up -d` gives up on it before the
 worker starts, run `docker compose up -d` again once the portal answers. The version now
-running shows in the account menu and at `/health`.
+running shows in the account menu (in the Compact layout, at the foot of the menu) and at `/health`.
 
 Updated from a release before 2.1.0? `docker compose exec web cat
 /keys/secrets.json` should now print the key. If it says *No such file*, the

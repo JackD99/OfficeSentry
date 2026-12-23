@@ -200,7 +200,7 @@ opened last.
   </tr>
 </table>
 
-There are 57 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
+There are 62 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
 devices, distribution lists, mail flow per domain, legacy sign-ins, passwords and sign-in methods, admins and roles,
 administrative units, apps and consents, guests and sharing, groups and Teams, Teams channels with their guests and
 apps, empty, nested and expiring groups, who can reach each SharePoint site and its permission levels, who can open
@@ -209,6 +209,12 @@ licence changes month by month, tenant settings, Microsoft 365 usage, Secure Sco
 [technical reference](v2/README.md#reports) describes them by area, and the
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
+
+New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with
+the values before and after, and **Conditional Access session controls** shows how often people must sign in and what
+happens to their sessions. **Message centre revision history** shows which of Microsoft's announcements changed, and
+which deadlines moved. **Mailbox auditing** compares each mailbox with the organisation's default, and **PIM role
+activations** shows who switched on an admin role and when. None of them needs a new permission.
 
 New in 2.6: **Microsoft 365 Copilot** shows who uses the Copilot licences you pay for and in which apps, the unused
 ones and what they cost a month, and the busiest people without Copilot to give one to. **AI agents** lists the
@@ -413,7 +419,12 @@ them. Nothing about a client leaves your install. The rules are in [Client grade
 ### A view for clients
 
 Client users can sign in too. They see only their own organisation's reports, key numbers and downloads, never
-collection internals, run logs or other clients. They can sign in with their own work Microsoft account, under
+collection internals, run logs or other clients. You choose which pages, detail reports and evidence schemes they see,
+for every client, a client group or one client, and *See as this client* shows you the result. Clients can mark a
+recommendation done on their side or ask you about it; their replies appear on your Today page, and you answer on the
+client's page. Nothing they do changes Microsoft 365 ([Client portal](v2/docs/client-portal.md)).
+
+They can sign in with their own work Microsoft account, under
 their organisation's own MFA, from their own tenant only: no guest accounts in yours and no passwords to hand
 out ([Client sign-in](v2/docs/client-sign-in.md)).
 
@@ -440,11 +451,18 @@ sign-in](v2/docs/staff-sign-in.md)).
   </tr>
 </table>
 
+### Use the data in your own tools
+
+A **read-only API** gives your own scripts and reporting tools the same clients, findings, reports, changes and evidence
+as the portal, as JSON. It's off until an administrator turns it on. Each person makes their own token, which expires and
+never sees more than that person can. Client accounts can't use it. [Read-only API](v2/docs/api.md) has the steps and
+every address.
+
 ### Managing clients
 
 Adding a client shows a setup checklist that ticks itself off: admin consent, Global Reader, the first collection
 and every permission granted. **Client settings** lists every client's connection health, worst first, and each
-client's **Manage** tab says in plain words what's wrong and where to click to fix it. When a release asks for new
+client's **Settings → Manage** page says in plain words what's wrong and where to click to fix it. When a release asks for new
 permissions, **Update the app** adds them to your app registration with one sign-in, and the Onboarding tracker
 lists the clients still to approve them, each with a **What's new** page: the email to send, the approval link and a
 PDF saying what each permission reads. Clients can be paused or archived, and **Offboard** walks through a final
