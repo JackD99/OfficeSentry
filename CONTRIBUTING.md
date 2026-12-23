@@ -104,19 +104,24 @@ with [ShellCheck](https://www.shellcheck.net) at its strictest level:
 `shellcheck --severity=style <file>` (`tests/test_deploy_hardening.py` runs it
 too when it's installed).
 
-CI runs the same on Python 3.12 for every pull request, with the Docker image
-built as a release builds it (with its SBOM and build provenance), a
-dependency audit (`pip-audit`) and a subset on Windows, and on 3.11
-and 3.13 too once it's merged (and on a pull request that changes the
-dependencies or the CI workflow). Changes that only touch Markdown, `docs/`,
-`examples/` or `website/` skip the tests, and the **CI passed** check sums it
-all up. The
-Python 3.12 run measures coverage and fails under 90%;
+CI runs the same on Python 3.12 and 3.14 for every pull request, with the
+Docker image built as a release builds it (with its SBOM and build
+provenance), a dependency audit (`pip-audit`) and a subset on Windows, and on
+3.11 and 3.13 too once it's merged (and on a pull request that changes the
+version, the dependencies or the CI workflow). Changes that only touch
+Markdown, `docs/`, `examples/` or `website/` skip the tests, and the **CI
+passed** check sums it all up. The Python 3.14 run measures coverage, which
+costs almost nothing there and doubles the time on 3.12, and fails under 90%;
 `pytest -n auto --cov=officesentry` shows it locally. To finish in minutes,
-each Python's tests run in parts on separate machines at once (four for
-3.12, two for the others; `pytest --shard 2/4` runs the second of four, and
-every test is in exactly one), and a final check fails unless the parts
-together ran every test.
+each Python's tests run in three parts on separate machines at once
+(`pytest --shard 2/3` runs the second, and every test is in exactly one), and
+a final check fails unless the parts together ran every test.
+
+After the merge, `main` doesn't repeat what the pull request passed on exactly
+the same files. That needs a branch that was up to date with `main`, so merge
+`main` into yours last; otherwise `main` tests everything again
+(`.github/scripts/tested_already.py` decides, and tests in full whenever it
+can't be sure).
 
 - Keep changes small and finished end to end. When behaviour changes, update
   the docs it affects in the same pull request (`README.md`, `v2/README.md`,
@@ -216,11 +221,12 @@ The same gates apply to every change, whoever wrote it:
 - Every change is a pull request against `main`; nothing is pushed to `main`
   directly.
 - CI runs `ruff check` and `ruff format --check`, ShellCheck over the shell
-  scripts, the full test suite on Python 3.12 (with a 90% floor on line and
-  branch coverage), a Windows subset, a Docker build and `pip-audit` over
-  every lock file on every pull request, and a pull request isn't merged
+  scripts, the full test suite on Python 3.12 and 3.14 (with a 90% floor on
+  line and branch coverage), a Windows subset, a Docker build and `pip-audit`
+  over every lock file on every pull request, and a pull request isn't merged
   until it's green. Every commit on `main` is tested on Python 3.11 and 3.13
-  as well, and a release needs that run to have passed. The pull request template's checklist
+  as well, and a release needs all of it to have passed on exactly the files
+  it's made from. The pull request template's checklist
   covers migrations, new permissions, the access gate and read-only access.
 - Tests simulate Microsoft Graph and Exchange at the HTTP level, and
   `tests/test_live_fixture.py` replays responses recorded from a real
@@ -281,14 +287,17 @@ does the work. To make a release:
    here. Check Microsoft's
    [licensing news](https://www.microsoft.com/en-us/licensing/news) while
    you're there: if its list prices have moved, update `PRICES` and `AS_OF` in
-   `v2/officesentry/list_prices.py` in the same pull request. Merge it once CI
-   is green.
+   `v2/officesentry/list_prices.py` in the same pull request. Merge `main` into
+   it last, and merge it once CI is green: changing the version makes CI test
+   it on every Python, so `main` has nothing left to test again.
 2. On GitHub: **Actions** → **Release** → **Run workflow**, leave "Use
    workflow from" on `main`, type the version (`2.1.0`) and press **Run
    workflow**. (Pushing a tag, `git push origin v2.1.0`, does the same.)
 3. The run checks the version matches `__version__` and the changelog, and
-   that the commit passed its full CI run on `main` (so release from `main`
-   once that run is green; the release reuses it rather than testing again).
+   that the commit passed its full CI run on `main`, which it waits for if it's
+   still going (a couple of minutes after a release's pull request that was up
+   to date with `main`, about ten otherwise) and reuses rather than testing
+   again.
    It builds the amd64 and arm64 images (arm64 natively on GitHub's Arm
    runner) with an SBOM and build provenance, starts each once, scans them,
    signs their provenance, publishes `ghcr.io/jackd99/officesentry:2.1.0` (and `2.1`,

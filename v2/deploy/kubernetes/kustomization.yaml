@@ -16,7 +16,6 @@ resources:
   - namespace.yaml
   - pvc.yaml
   - deployment.yaml
-  - backup-cronjob.yaml
   - service.yaml
   - ingress.yaml
   # - httproute.yaml   # instead of ingress.yaml, with the Gateway API

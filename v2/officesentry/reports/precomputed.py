@@ -27,7 +27,7 @@ changed to be worked out for every client.
 A stored row is used only while its fingerprint matches what the row would be built from now:
 
 * every kind: the code, the day (checks and ages move with time), the tenant's latest finished
-  run, licence flags and cloud, licence prices, currency and Office Sentry's own app IDs;
+  run, licence flags and cloud, licence prices, currency, the laptop price and age, and Office Sentry's own app IDs;
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
   start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
@@ -53,7 +53,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
-from .. import licences, tasks
+from .. import laptops, licences, tasks
 from ..codeversion import code_version as _code_version
 from ..db import utcnow
 
@@ -121,8 +121,10 @@ class Rows:
         self.conn, self.kind, self.now = conn, kind, now
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
+        # What reports read from the settings: the currency, Office Sentry's own test app and the laptop price and age.
         settings = conn.execute(
-            "SELECT key, value FROM settings WHERE key IN ('currency', 'live_test_client_id') ORDER BY key"
+            "SELECT key, value FROM settings WHERE key IN ('currency', 'live_test_client_id', ?, ?) ORDER BY key",
+            laptops.SETTINGS,
         ).fetchall()
         self.shared = [_code_version(), now.date().isoformat(), prices, apps, [list(r) for r in settings]]
         ids = [t["id"] for t in tenants]

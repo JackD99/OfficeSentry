@@ -7,7 +7,7 @@ from officesentry import client_portal as portal
 from officesentry import db as database
 from officesentry import tenant_groups
 from officesentry.reports import schemes
-from tests.conftest import login, make_user
+from tests.conftest import confirmed, login, make_user
 from tests.seed import seed_tenant
 from tests.test_roles import role_user
 
@@ -44,7 +44,8 @@ def test_curation_and_group_intersection(client, db, two_tenants):
         "reports": ["mfa", "admins"],
         "schemes_mode": "all",
     }
-    assert client.post(path, data=form).status_code == 302
+    # More than one client changes, so it asks first.
+    assert confirmed(client, client.post(path, data=form), path, form).status_code == 302
     assert client.post(path, data=form | {"reports": "unknown"}).status_code == 400
     assert client.post(path + "?group=unknown", data=form).status_code == 404
     assert portal.for_tenant(db, b).shows_report("admins")
@@ -52,13 +53,15 @@ def test_curation_and_group_intersection(client, db, two_tenants):
         gid = tenant_groups.create(db, {"name": name, "category": "tier", "description": ""}, "owner")
         tenant_groups.set_members(db, gid, [a])
         url = f"{path}?group={gid}"
-        assert client.post(url, data=form | {"reports": keys}).status_code == 302
+        data = form | {"reports": keys}
+        assert confirmed(client, client.post(url, data=data), url, data).status_code == 302
         assert name in client.get(url).text
     assert portal.for_tenant(db, a).choice.reports == {"mfa"}
     page = f"/tenants/{a}/client-portal"
     assert client.post(page, data=form | {"reports_mode": "all"}).status_code == 302
     assert portal.for_tenant(db, a).choice.reports is None
-    assert client.post(page, data={"action": "inherit"}).status_code == 302
+    drop = {"action": "inherit"}
+    assert confirmed(client, client.post(page, data=drop), page, drop).status_code == 302
     assert portal.for_tenant(db, a).choice.reports == {"mfa"}
 
 

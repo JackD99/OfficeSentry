@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, tenant_header, ts with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% from "_scope.html" import scope %}
 {% block title %}Client portal &middot; {{ tenant.name if tenant else 'Settings' }}{% endblock %}
 {% block content %}
@@ -79,9 +80,18 @@
   {% endfor %}
   {% if editable %}
   <div class="actions">
-    <button class="btn primary" name="action" value="save"{% if not tenant %} data-confirm="Change what {{ 'the clients in ' ~ group.name if group else 'every client' }} can see? {{ 'A client' if group else 'Groups and clients' }} with {{ 'its' if group else 'their' }} own settings {{ 'keeps' if group else 'keep' }} them."{% endif %}>Save for {{ 'this client' if tenant else 'this group' if group else 'every client' }}</button>
-    {% if updated %}<button class="btn" name="action" value="inherit" data-confirm="Drop the settings saved for {{ tenant.name if tenant else group.name if group else 'every client' }}? {{ 'It goes back to the group or shared settings.' if tenant else 'Its clients go back to the shared settings.' if group else 'Clients go back to the suggested settings.' }}">{{ 'Use inherited settings' if tenant or group else 'Use suggested settings' }}</button>{% endif %}
+    <button class="btn primary" name="action" value="save">Save for {{ 'this client' if tenant else 'this group' if group else 'every client' }}</button>
+    {% if updated %}<button class="btn" name="action" value="inherit">{{ 'Use inherited settings' if tenant or group else 'Use suggested settings' }}</button>{% endif %}
   </div>
   {% endif %}
 {% if editable %}</form>{% else %}</section>{% endif %}
+{% if not tenant and not group %}
+{% if differing_groups %}
+<section class="card">
+  <h2>Client groups with their own choice</h2>
+  <p>{% for gr in differing_groups %}<a href="{{ url_for('client_portal.settings', group=gr.id) }}">{{ gr.name }}</a> <span class="muted">({{ gr.tenants|plural('client') }})</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+</section>
+{% endif %}
+{{ differing_list(differing, 'choice') }}
+{% endif %}
 {% endblock %}

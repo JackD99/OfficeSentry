@@ -79,7 +79,7 @@ def test_new_keys_are_saved_before_anything_is_reencrypted(db, cfg, vault, monke
 
     monkeypatch.setattr(cli, "reencrypt_all", crash)
     with pytest.raises(KeyboardInterrupt):
-        cli.cmd_rotate_keys(SimpleNamespace(new=True), cfg)
+        cli.cmd_rotate_keys(SimpleNamespace(new=True, distrust_old_backups=False), cfg)
     saved = json.loads(cfg.secrets_path.read_text(encoding="utf-8"))
     assert saved["secret_key"] == cfg.secret_key
     assert saved["encryption_keys"][1:] == list(cfg.encryption_keys)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from .. import store
 from ..authmethods import mfa_set_up
 from ..graph import GraphError, LicenseRequired, PermissionMissing
@@ -74,7 +76,8 @@ class AdminRoles(Collector):
     title = "Admin roles"
     description = (
         "Who holds each directory role, active and PIM-eligible, including through groups and people who can "
-        "activate membership of such a group (PIM for groups), and when a time-limited membership ends."
+        "activate membership of such a group (PIM for groups), when a time-limited membership ends, and what "
+        "activating each privileged role asks for."
     )
     permissions = ("RoleManagement.Read.Directory", PIM_GROUPS, PIM_GROUPS_ACTIVE)
     more_with = ("entra_p2",)
@@ -141,6 +144,7 @@ class AdminRoles(Collector):
         rows += through
         ctx.objects("role_assignment", rows)
         ctx.objects("pim_groups_status", [("status", {"state": pim_state, "limits": limits_state})])
+        ctx.objects("role_setting_status", [("status", {"state": _role_settings(ctx, roles)})])
         data = [r for _, r in rows]
         # Groups aren't people: their members are counted through their own rows.
         priv_active = [
@@ -160,6 +164,65 @@ class AdminRoles(Collector):
                 }
             ),
         )
+
+
+def _hours(duration) -> float | None:
+    """An ISO 8601 length of time in hours: "PT8H" is 8, "PT30M" 0.5 and "P1D" 24."""
+    found = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?)?", duration or "", re.IGNORECASE)
+    if not found or not any(found.groups()):
+        return None
+    days, hours, minutes = (int(g or 0) for g in found.groups())
+    return days * 24 + hours + minutes / 60
+
+
+def role_setting(rules: list) -> dict:
+    """What someone eligible for a role is asked for when they activate it, from the role's PIM policy. A rule
+    Microsoft left out is None, never "not required"."""
+    by_id = {r.get("id"): r for r in rules if isinstance(r, dict)}
+    asked = by_id.get("Enablement_EndUser_Assignment", {}).get("enabledRules")
+    asked = asked if isinstance(asked, list) else None
+    approval = (by_id.get("Approval_EndUser_Assignment") or {}).get("setting") or {}
+    context = by_id.get("AuthenticationContext_EndUser_Assignment") or {}
+    needed = approval.get("isApprovalRequired")
+    return {
+        "approval": needed if isinstance(needed, bool) else None,
+        "mfa": None if asked is None else "MultiFactorAuthentication" in asked,
+        "reason": None if asked is None else "Justification" in asked,
+        "ticket": None if asked is None else "Ticketing" in asked,
+        # A Conditional Access authentication context ("c1") to meet, which PIM asks for instead of MFA.
+        "context": (context.get("claimValue") or "on") if context.get("isEnabled") is True else None,
+        "hours": _hours((by_id.get("Expiration_EndUser_Assignment") or {}).get("maximumDuration")),
+    }
+
+
+def _role_settings(ctx: RunContext, roles: dict[str, dict]) -> str:
+    """Store what activating each privileged role asks for, and say how reading it went: "read", "unlicensed"
+    (needs Entra ID P2) or "failed"."""
+    if ctx.capabilities.get("entra_p2") is False:
+        return "unlicensed"
+    try:
+        found = ctx.paged(
+            ctx.graph.get_all(
+                "/policies/roleManagementPolicyAssignments",
+                params={
+                    "$filter": "scopeId eq '/' and scopeType eq 'DirectoryRole'",
+                    "$expand": "policy($expand=rules)",
+                },
+            )
+        )
+    except LicenseRequired:
+        return "unlicensed"
+    except GraphError as exc:
+        ctx.log(f"What activating each admin role asks for wasn't readable: {exc.message}", "warning")
+        return "failed"
+    rows = []
+    for a in found:
+        role = roles.get(a.get("roleDefinitionId")) or {}
+        rules = (a.get("policy") or {}).get("rules")
+        if role.get("privileged") and isinstance(rules, list):
+            rows.append((a["roleDefinitionId"], {"roleName": role["displayName"], **role_setting(rules)}))
+    ctx.objects("role_setting", rows)
+    return "read"
 
 
 def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list[tuple[str, dict]], str, str]:

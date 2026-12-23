@@ -10,6 +10,7 @@ isn't a database.)
 from __future__ import annotations
 
 import errno
+import hashlib
 import os
 import stat
 from pathlib import Path
@@ -42,6 +43,41 @@ def create(path: Path) -> tuple[int, int]:
         return _identity(os.fstat(fd))
     finally:
         os.close(fd)
+
+
+def folder(path: Path) -> None:
+    """Make ``path`` a folder only its owner can use, unless it is one. OSError when there's a link in its place:
+    whatever is written or deleted "in" it would be somewhere else."""
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not stat.S_ISDIR(os.lstat(path).st_mode):
+        raise OSError(errno.ENOTDIR, f"{path} is a link to another folder, so nothing is saved there. Remove the link")
+
+
+class Hashing:
+    """An open file, and the size and SHA-256 of what was read from or written to it from start to end. The bytes
+    themselves, so nobody can put another file in between them and their hash."""
+
+    def __init__(self, f):
+        self._file, self._sha256, self.count = f, hashlib.sha256(), 0
+
+    def read(self, size: int = -1) -> bytes:
+        return self._seen(self._file.read(size))
+
+    def write(self, block) -> int:
+        self._seen(block)
+        return self._file.write(block)
+
+    def flush(self) -> None:
+        self._file.flush()
+
+    def _seen(self, block):
+        self._sha256.update(block)
+        self.count += len(block)
+        return block
+
+    @property
+    def sha256(self) -> str:
+        return self._sha256.hexdigest()
 
 
 def write_new(path: Path, text: str) -> None:

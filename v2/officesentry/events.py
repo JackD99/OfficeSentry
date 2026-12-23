@@ -65,6 +65,7 @@ DAY = 86400
 OVERLAP = 6 * 3600  # each run re-reads the last six hours: Microsoft can add an event an hour or two late
 SLICE = DAY  # a range that times out is read again a day at a time
 MAX_LOST = 20  # lost ranges remembered per log
+LAST_KEY = "events.last_key"  # settings: the highest key of a database that a restore replaced
 MONTH = re.compile(r"^\d{4}-\d{2}$")
 
 
@@ -256,12 +257,43 @@ def tenant_key(conn, tenant_id: int, create: bool = False) -> int | None:
     row = conn.execute("SELECT id FROM event_tenants WHERE tenant_id = ?", (tenant_id,)).fetchone()
     if row or not create:
         return row[0] if row else None
+    on_disk = _last_key_on_disk(root(conn))
     with transaction(conn, immediate=True):
+        # A restored database doesn't know the keys handed out since its backup, but their rows are still on disk.
         conn.execute(
-            "INSERT OR IGNORE INTO event_tenants (tenant_id, created_at) VALUES (?, ?)",
-            (tenant_id, _iso(int(clock().timestamp()))),
+            "INSERT OR IGNORE INTO event_tenants (id, tenant_id, created_at) VALUES (?, ?, ?)",
+            (max(on_disk, last_key(conn)) + 1, tenant_id, _iso(int(clock().timestamp()))),
         )
     return conn.execute("SELECT id FROM event_tenants WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
+
+
+def last_key(conn) -> int:
+    """The highest key handed out, 0 when none was. The tenant that had it may be gone, and so may the database it
+    was handed out in: ``restore_command.py`` notes that one's in ``LAST_KEY``."""
+    row = conn.execute("SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?", (LAST_KEY,)).fetchone()
+    last = int(row[0] or 0) if row else 0
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'event_tenants'").fetchone():  # not before 2.1
+        row = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'event_tenants'").fetchone()
+        last = max(last, int(row[0]) if row else 0)
+    return last
+
+
+def _last_key_on_disk(base: Path | None) -> int:
+    """The highest key that any file has rows of. A file that can't be read is left out: it would stop every new
+    tenant's history, and its rows can't be shown either."""
+    last = 0
+    for store in STORES:
+        for month in months(base, store):
+            path = _path(base, store, month)
+            try:
+                with _open(path, store) as db:
+                    if db is not None:
+                        last = max(last, db.execute("SELECT MAX(tenant) FROM label").fetchone()[0] or 0)
+            except sqlite3.OperationalError:  # locked, say: the run is tried again
+                raise
+            except sqlite3.DatabaseError as exc:
+                log.warning("Couldn't read %s/%s: %s", store, path.name, exc)
+    return last
 
 
 @dataclass
@@ -1276,29 +1308,44 @@ def ingest(
 # -- Housekeeping: retention, deleting a tenant, counts -------------------------------------------
 
 
-def _older(db: sqlite3.Connection, store: str, cutoff: int, count_only: bool, batch: int = 5000) -> int:
-    """Rows older than ``cutoff`` in one file: counted, or deleted in batches."""
+def _older(
+    db: sqlite3.Connection, store: str, cutoff: int, count_only: bool, batch: int = 5000, only: Only = None
+) -> int:
+    """Rows older than ``cutoff`` in one file: counted, or deleted in batches. ``only`` limits it to some
+    tenants' rows."""
     table = TABLE[store]
+    whose, keys = _whose(only)
     if store == "daily":
-        where, arg = "day < ?", _day(cutoff)
+        where, args = f"day < ?{whose}", (_day(cutoff), *keys)
     else:
-        where, arg = "ts < ?", cutoff
+        where, args = f"ts < ?{whose}", (cutoff, *keys)
     if count_only:
-        return db.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", (arg,)).fetchone()[0]
+        return db.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}", args).fetchone()[0]
     if store in COUNTS:
         with transaction(db, immediate=True):
-            db.execute(f"DELETE FROM {COUNTS[store]} WHERE day < ?", (_day(cutoff),))
+            db.execute(f"DELETE FROM {COUNTS[store]} WHERE day < ?{whose}", (_day(cutoff), *keys))
     done = 0
     while True:
         with transaction(db, immediate=True):
             cols = ", ".join(_key(store))
             n = db.execute(
                 f"DELETE FROM {table} WHERE ({cols}) IN (SELECT {cols} FROM {table} WHERE {where} LIMIT ?)",
-                (arg, batch),
+                (*args, batch),
             ).rowcount
         done += n
         if n < batch:
             return done
+
+
+# Whose rows a delete is about, by tenant key: ("IN", keys), ("NOT IN", keys), or None for everyone's.
+Only = tuple[str, tuple[int, ...]] | None
+
+
+def _whose(only: Only) -> tuple[str, tuple[int, ...]]:
+    if only is None:
+        return "", ()
+    how, keys = only
+    return f" AND tenant {how} ({','.join('?' * len(keys))})", keys
 
 
 def _key(store: str) -> tuple[str, ...]:
@@ -1309,59 +1356,107 @@ def _rows(db: sqlite3.Connection, store: str) -> int:
     return db.execute(f"SELECT COUNT(*) FROM {TABLE[store]}").fetchone()[0]
 
 
-def prune(conn, store: str, cutoff: datetime, dry_run: bool = False) -> int:
-    """Delete (or count) a store's rows older than ``cutoff``: whole months by deleting their file."""
+def prune(
+    conn,
+    store: str,
+    cutoff: datetime | None,
+    dry_run: bool = False,
+    own: dict[int, datetime | None] | None = None,
+) -> int:
+    """Delete (or count) a store's rows older than ``cutoff`` (None: keep them). ``own`` gives the tenants (by
+    tenant ID) that have a cutoff of their own, None again meaning theirs are kept.
+
+    A month every tenant is done with goes as a whole file. Until then only the rows of the tenants done with it
+    are deleted, with the names and addresses kept for them in the file's label table."""
     base = root(conn)
-    edge = int(cutoff.timestamp())
+    scopes: list[tuple[int | None, Only]] = []
+    by_edge: dict[int | None, list[int]] = {}
+    for tenant_id, when in (own or {}).items():
+        if (key := tenant_key(conn, tenant_id)) is not None:
+            by_edge.setdefault(None if when is None else int(when.timestamp()), []).append(key)
+    theirs = tuple(sorted(k for keys in by_edge.values() for k in keys))
+    scopes.append((None if cutoff is None else int(cutoff.timestamp()), ("NOT IN", theirs) if theirs else None))
+    scopes += [(edge, ("IN", tuple(keys))) for edge, keys in by_edge.items()]
+    pruned = [(edge, only) for edge, only in scopes if edge is not None]
+    if not pruned:
+        return 0
+    newest = max(edge for edge, _ in pruned)
+    whole = min(edge for edge, _ in pruned) if len(pruned) == len(scopes) else None
     total = 0
     for month in months(base, store):
         first, after = _month_bounds(month)
-        if first >= edge:
+        if first >= newest:
             break
         path = _path(base, store, month)
-        if after <= edge:
+        if whole is not None and after <= whole:
             with _open(path, store) as db:
                 total += _rows(db, store) if db else 0
             if not dry_run:
                 _remove(path)
             continue
+        empty = False
         with _open(path, store) as db:
-            if db is not None:
-                total += _older(db, store, edge, dry_run)
+            if db is None:
+                continue
+            for edge, only in pruned:
+                if first >= edge:
+                    continue
+                if after > edge or dry_run or only is None:
+                    total += _older(db, store, edge, dry_run, only=only)
+                else:
+                    total += _clear(db, store, only)
+                    empty = empty or _holds_nothing(db, store)
+        if empty:
+            _remove(path)
     return total
+
+
+def _clear(db: sqlite3.Connection, store: str, only: Only) -> int:
+    """Delete everything one file holds for some tenants: rows, counts and labels. Returns the rows deleted."""
+    whose, keys = _whose(only)
+    db.execute("PRAGMA secure_delete = ON")
+    with transaction(db, immediate=True):
+        deleted = db.execute(f"DELETE FROM {TABLE[store]} WHERE 1 = 1{whose}", keys).rowcount
+        if store in COUNTS:
+            db.execute(f"DELETE FROM {COUNTS[store]} WHERE 1 = 1{whose}", keys)
+        db.execute(f"DELETE FROM label WHERE 1 = 1{whose}", keys)
+    # The deleted rows' old pages are in the file until the WAL is written back, even while the worker holds
+    # the file open.
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return deleted
+
+
+def _holds_nothing(db: sqlite3.Connection, store: str) -> bool:
+    tables = (TABLE[store], *((COUNTS[store],) if store in COUNTS else ()))
+    return not any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables)
 
 
 def _delete_store(base: Path | None, store: str, key: int) -> int:
     """Delete one tenant key's rows from every file of one store. Returns the rows deleted."""
     deleted = 0
-    tables = (TABLE[store], *((COUNTS[store],) if store in COUNTS else ()))
     for month in months(base, store):
         path = _path(base, store, month)
         with _open(path, store) as db:
             if db is None:
                 continue
-            db.execute("PRAGMA secure_delete = ON")
-            with transaction(db, immediate=True):
-                deleted += db.execute(f"DELETE FROM {TABLE[store]} WHERE tenant = ?", (key,)).rowcount
-                for table in tables[1:]:
-                    db.execute(f"DELETE FROM {table} WHERE tenant = ?", (key,))
-                db.execute("DELETE FROM label WHERE tenant = ?", (key,))
-            # The deleted rows' old pages are in the file until the WAL is written back, even while the
-            # worker holds the file open.
-            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            empty = not any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables)
+            deleted += _clear(db, store, ("IN", (key,)))
+            empty = _holds_nothing(db, store)
         if empty:
             _remove(path)
     return deleted
 
 
-def trim_coverage(conn, source: str, before: datetime) -> int:
-    """After retention removed ``source``'s history from before ``before``: every tenant's history now starts
-    there, so pages stop saying it's "detailed from" a date it no longer holds, and gaps or lost stretches
-    older than that are forgotten. Returns how many tenants moved."""
-    edge = int(before.timestamp())
+def trim_coverage(conn, source: str, before: datetime | None, own: dict[int, datetime | None] | None = None) -> int:
+    """After retention removed ``source``'s history from before ``before`` (None: it's all kept): every tenant's
+    history now starts there, or at its date in ``own``, so pages stop saying it's "detailed from" a date it no
+    longer holds, and gaps or lost stretches older than that are forgotten. Returns how many tenants moved."""
+    own = own or {}
     moved = 0
     for (tenant_id,) in conn.execute("SELECT tenant_id FROM event_cursors WHERE source = ?", (source,)).fetchall():
+        start = own.get(tenant_id, before)
+        if start is None:
+            continue
+        edge = int(start.timestamp())
         cov = coverage(conn, tenant_id, source)
         if cov.since is None or cov.since >= edge:
             continue
@@ -1393,13 +1488,14 @@ def delete_activity(conn, tenant_id: int) -> int:
 def sweep(conn) -> int:
     """Delete rows whose tenant key is no longer in ``event_tenants`` (a delete that stopped part-way)."""
     base = root(conn)
-    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
     found: set[int] = set()
     for store in STORES:
         for month in months(base, store):
             with _open(_path(base, store, month), store) as db:
                 if db is not None:
                     found |= {r[0] for r in db.execute("SELECT DISTINCT tenant FROM label")}
+    # Read last: a tenant whose first events were stored meanwhile is one of these.
+    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
     return sum(delete_tenant(base, key) for key in sorted(found - known))
 
 

@@ -111,16 +111,23 @@ def windows_support(version: str | None, today: date) -> OsSupport:
 
 
 BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "available"})
+SIZE_FIELDS = frozenset({"totalStorageSpaceInBytes", "freeStorageSpaceInBytes"})
 
 
 def clean(record: dict) -> dict:
     """A stored device record with wrongly typed values treated as missing.
 
-    Every device field is text apart from the flags in ``BOOL_FIELDS``, so a value of the
-    wrong type (a list where Graph should have sent a name, say) becomes ``None`` instead of
+    Every device field is text apart from the flags in ``BOOL_FIELDS`` and the sizes in ``SIZE_FIELDS``, so a
+    value of the wrong type (a list where Graph should have sent a name, say) becomes ``None`` instead of
     breaking a check, the Devices report or "what changed".
     """
-    return {k: v if isinstance(v, bool if k in BOOL_FIELDS else str) else None for k, v in record.items()}
+    return {k: v if _right_type(k, v) else None for k, v in record.items()}
+
+
+def _right_type(field: str, value) -> bool:
+    if field in SIZE_FIELDS:
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, bool if field in BOOL_FIELDS else str)
 
 
 def objects(snap, kind: str) -> list[dict] | None:

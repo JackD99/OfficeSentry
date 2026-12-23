@@ -9,7 +9,7 @@ from contextlib import closing
 
 import pytest
 
-from officesentry import backups, store, worker
+from officesentry import backups, store, updater, worker
 from officesentry import db as db_module
 from officesentry.__main__ import main
 from officesentry.config import SETUP_TOKEN_FILE, setup_token
@@ -311,6 +311,76 @@ def test_a_retry_after_going_back_gets_a_copy_of_its_own(cfg, monkeypatch):
     conn.close()
 
 
+def _older(cfg, monkeypatch) -> tuple[int, int]:
+    """A database one version behind the code. Returns both versions."""
+    every = db_module.migration_files()
+    monkeypatch.setattr(db_module, "migration_files", lambda: every[:-1])
+    with closing(connect(cfg.db_path)) as conn:
+        migrate(conn)
+    monkeypatch.setattr(db_module, "migration_files", lambda: every)
+    return every[-2][0], every[-1][0]
+
+
+def test_the_updaters_upgrade_always_makes_its_own_copy(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    folder = env.data_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    others = [folder / f"pre-upgrade-v{old}-to-v{new}-{day}-000000.db" for day in (20990101, 20990102, 20990103)]
+    for path in others:
+        path.write_bytes(b"not a copy of this database")
+        os.utime(path, (4e9, 4e9))
+    main(["upgrade-database"])
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    copy = folder / said.pop("copy")
+    assert said == {"format": 1, "from": old, "to": new}
+    assert copy not in others and backups.copy_version(copy) == old  # kept, though the others claim to be newer
+    assert len(list(folder.glob("pre-upgrade-*.db"))) == backups.KEEP_PRE_UPGRADE
+    with closing(connect(env.db_path)) as conn:
+        assert db_module.schema_version(conn) == new
+    main(["upgrade-database"])  # nothing left to do, and so no copy
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {"format": 1, "from": new, "to": new, "copy": ""}
+
+
+def test_the_updaters_copy_has_its_token_in_its_name(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    with pytest.raises(SystemExit, match="16 hexadecimal digits"):
+        main(["upgrade-database", "--token", "../../elsewhere"])
+    monkeypatch.setattr(backups, "_stamp", lambda: "20261102-090000")
+    main(["upgrade-database", "--token", "0123456789abcdef"])
+    name = json.loads(capsys.readouterr().out.splitlines()[-1])["copy"]
+    assert name.startswith(f"pre-upgrade-v{old}-to-v{new}-20261102-090000-0123456789abcdef-from-")
+    assert updater.is_copy(name, "0123456789abcdef") and not updater.is_copy(name, "f" * 16)
+    assert not updater.is_copy(name, "")
+
+
+def test_an_old_copy_that_wont_go_doesnt_stop_the_upgrade(env, monkeypatch, capsys):
+    old, new = _older(env, monkeypatch)
+    folder = env.data_dir / "backups"
+    folder.mkdir(exist_ok=True)
+    for day in range(1, 5):
+        (folder / f"pre-upgrade-v{old}-to-v{new}-2026010{day}-000000.db").mkdir()
+    main(["upgrade-database"])
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert said["to"] == new and (folder / said["copy"]).is_file()
+
+
+def test_the_updaters_upgrade_wont_copy_through_a_link(env, monkeypatch, tmp_path):
+    old, _new = _older(env, monkeypatch)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (env.data_dir / "backups").symlink_to(elsewhere)
+    with pytest.raises(SystemExit, match="wasn't upgraded: .*the backups folder is a link"):
+        main(["upgrade-database"])
+    assert not list(elsewhere.iterdir())
+    with closing(connect(env.db_path)) as conn:
+        assert db_module.schema_version(conn) == old
+
+
+def test_the_updaters_upgrade_of_no_database_makes_none(env, capsys):
+    main(["upgrade-database"])
+    assert json.loads(capsys.readouterr().out)["copy"] == "" and not env.db_path.exists()
+
+
 def test_no_copy_once_another_process_has_upgraded(cfg, monkeypatch):
     every = db_module.migration_files()
     conn = connect(cfg.db_path)
@@ -428,7 +498,7 @@ def _tick(cfg, db, now):
 def test_the_worker_backs_up_every_night_by_itself(cfg, db, two_tenants, monkeypatch):
     from datetime import UTC, datetime, timedelta
 
-    from officesentry import system_health, tasks
+    from officesentry import backup_copies, system_health, tasks
 
     stamps = iter(f"20261015-0330{n:02}" for n in range(60))  # a name each, however fast they're made
     monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
@@ -441,112 +511,20 @@ def test_the_worker_backs_up_every_night_by_itself(cfg, db, two_tenants, monkeyp
     assert len(saved) == 1 and _tenants(saved[0]) == ["Alpha Ltd", "Bravo Inc"]
     assert backups.read_status(cfg.data_dir)["local"]["ok"] is True
     assert system_health.check_backup(db, cfg, datetime.now(UTC)).status == "ok"
+
     # Its own copy from last night doesn't stop tonight's, and it keeps cfg.backup_keep of them.
+    class Then(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return then
+
+    monkeypatch.setattr(backup_copies, "datetime", Then)
     for n in range(1, 4):
+        then = night + timedelta(days=n)
         os.utime(sorted(saved[0].parent.glob("officesentry-*.db.gz"))[-1], (0, (night - timedelta(days=1)).timestamp()))
-        assert len(_tick(cfg, db, night + timedelta(days=n))) == 1
+        assert len(_tick(cfg, db, then)) == 1
         tasks.drain(None, db, None, cfg)
     assert len(list(saved[0].parent.glob("officesentry-*.db.gz"))) == 2
-
-
-def test_the_worker_leaves_the_night_to_a_server_that_backs_up_itself(cfg, db, two_tenants, monkeypatch):
-    from datetime import UTC, datetime, timedelta
-
-    from officesentry import nightly_backup, tasks
-
-    stamps = iter(f"20261015-0330{n:02}" for n in range(60))  # a name each, however fast they're made
-    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
-    monkeypatch.setenv("OFFICESENTRY_DATA_DIR", str(cfg.data_dir))
-    cfg.backup_cron = "30 3 * * *"
-    night = datetime.now(UTC).replace(hour=3, minute=31, second=0, microsecond=0)
-    elsewhere = cfg.data_dir.parent / "off-volume"
-
-    def server_backup(at, *args):  # deploy/jobs.sh, a crontab line, the Kubernetes CronJob...
-        main(["backup", *args])
-        newest = backups.newest_backup(elsewhere if "--dir" in args else cfg.data_dir / "backups")
-        os.utime(newest, (0, at.timestamp()))
-        backups.record_status(cfg.data_dir, "local", True, file=newest, now=at)
-
-    # A copy in a folder off the data volume counts, from what the backup command recorded.
-    server_backup(night - timedelta(hours=23, minutes=45), "--dir", str(elsewhere), "--keep", "14")
-    assert _tick(cfg, db, night) == []
-    server_backup(night + timedelta(minutes=15), "--dir", str(elsewhere), "--keep", "14")
-    assert _tick(cfg, db, night + timedelta(hours=25)) == []  # it came, so nothing to catch up
-    # So does one in the backups folder, even when the status file says nothing about it.
-    server_backup(night + timedelta(days=1, minutes=14), "--keep", "14")
-    (cfg.data_dir / backups.STATUS_FILE).unlink()
-    assert _tick(cfg, db, night + timedelta(days=2)) == []
-    # The server's job stopped: an hour after it would have run, the worker makes the copy, then every night.
-    late = night + timedelta(days=1, minutes=14) + nightly_backup.LATE
-    assert _tick(cfg, db, late - timedelta(minutes=1)) == []
-    assert _tick(cfg, db, late) == [f"backup:late:{night + timedelta(days=1, minutes=14):%Y-%m-%dT%H:%M:%SZ}"]
-    assert tasks.drain(None, db, None, cfg) == 1
-    assert len(_tick(cfg, db, night + timedelta(days=3))) == 1
-
-
-def test_the_worker_only_ever_deletes_copies_it_made(cfg, db, two_tenants, monkeypatch):
-    from datetime import UTC, datetime, timedelta
-
-    from officesentry import nightly_backup, tasks
-
-    stamps = iter(f"20261015-0330{n:02}" for n in range(60))
-    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
-    monkeypatch.setenv("OFFICESENTRY_DATA_DIR", str(cfg.data_dir))
-    cfg.backup_cron, cfg.backup_keep = "30 3 * * *", 2
-    night = datetime.now(UTC).replace(hour=3, minute=31, second=0, microsecond=0)
-    folder = cfg.data_dir / "backups"
-    for _ in range(5):  # a server job in the same folder that keeps more than the worker does
-        main(["backup", "--keep", "14"])
-    servers = backups.backup_files(folder, backups.BACKUP_PREFIX)
-    made = night - timedelta(hours=1)
-    os.utime(servers[-1], (0, made.timestamp()))
-    backups.record_status(cfg.data_dir, "local", True, file=servers[-1], now=made)
-    assert _tick(cfg, db, night) == []  # the night is left to it
-    # It missed the next night: the worker stands in for it, then backs up every night, keeping 2 of its own.
-    assert len(_tick(cfg, db, made + nightly_backup.LATE)) == 1
-    tasks.drain(None, db, None, cfg)
-    for n in range(2, 5):
-        assert len(_tick(cfg, db, night + timedelta(days=n))) == 1
-        tasks.drain(None, db, None, cfg)
-    left = backups.backup_files(folder, backups.BACKUP_PREFIX)
-    assert left[:5] == servers and len(left) == 7  # all of the job's copies are still there
-    assert json.loads(nightly_backup._setting(db, nightly_backup.MINE)) == [p.name for p in left[5:]]
-    # The job, running again, rotates the whole folder as it always did, and the worker's list follows.
-    main(["backup", "--keep", "1"])
-    job = backups.newest_backup(folder)
-    assert len(_tick(cfg, db, night + timedelta(days=5))) == 1
-    tasks.drain(None, db, None, cfg)
-    left = backups.backup_files(folder, backups.BACKUP_PREFIX)
-    assert left[0] == job and json.loads(nightly_backup._setting(db, nightly_backup.MINE)) == [left[1].name]
-
-
-def test_a_copy_made_once_by_hand_never_leaves_a_gap(cfg, db, two_tenants, monkeypatch):
-    from datetime import UTC, datetime, timedelta
-
-    from officesentry import nightly_backup, system_health, tasks
-
-    stamps = iter(f"20261015-0330{n:02}" for n in range(60))
-    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
-    monkeypatch.setenv("OFFICESENTRY_DATA_DIR", str(cfg.data_dir))
-    cfg.backup_cron = "30 3 * * *"
-    night = datetime.now(UTC).replace(hour=3, minute=31, second=0, microsecond=0)
-    assert len(_tick(cfg, db, night)) == 1
-    tasks.drain(None, db, None, cfg)
-    by_hand = night + timedelta(hours=11)  # before an update, say
-    main(["backup"])
-    backups.record_status(
-        cfg.data_dir, "local", True, file=backups.newest_backup(cfg.data_dir / "backups"), now=by_hand
-    )
-    os.utime(backups.newest_backup(cfg.data_dir / "backups"), (0, by_hand.timestamp()))
-    assert _tick(cfg, db, night + timedelta(days=1)) == []  # it stands in for tonight's...
-    assert len(_tick(cfg, db, by_hand + timedelta(hours=25))) == 1  # ...until it's 25 hours old
-    tasks.drain(None, db, None, cfg)
-    # The task records its copy at the time it really ran, so System status is asked at that time too.
-    local = backups.read_status(cfg.data_dir)["local"]
-    assert local["ok"] and local["detail"].startswith(nightly_backup._setting(db, nightly_backup.MADE))
-    caught_up = datetime.fromisoformat(local["last_success"].replace("Z", "+00:00"))
-    assert system_health.check_backup(db, cfg, caught_up + timedelta(minutes=2)).status == "ok"
-    assert len(_tick(cfg, db, night + timedelta(days=2))) == 1  # then back to every night
 
 
 def test_the_nightly_backup_can_be_turned_off_and_says_what_went_wrong(cfg, db, monkeypatch):

@@ -76,6 +76,10 @@ class Engine(BaseHTTPRequestHandler):
             return self._send(200, {"StatusCode": 3})
         if route == ("GET", "/containers/helper-id/logs"):
             return self._send(200, b"pulling\r\nError: it went wrong\r\n", "application/vnd.docker.raw-stream")
+        if route == ("DELETE", "/containers/gone"):
+            return self._send(404, {"message": "No such container"})
+        if route == ("DELETE", "/containers/stuck"):
+            return self._send(500, {"message": "device busy"})
         if self.command in ("POST", "DELETE"):
             return self._send(204)
         return self._send(404, {"message": "page not found"})
@@ -108,6 +112,17 @@ def engine():
     server.shutdown()
     server.server_close()
     shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_removing(engine):
+    engine.remove("left-id")
+    assert [(method, path, query) for method, path, query, _body in Engine.seen] == [
+        ("POST", "/containers/left-id/stop", {"t": "30"}),
+        ("DELETE", "/containers/left-id", {"force": "1", "v": "1"}),
+    ]
+    engine.remove("gone")
+    with pytest.raises(DockerError, match="device busy"):
+        engine.remove("stuck")
 
 
 def test_reading(engine):

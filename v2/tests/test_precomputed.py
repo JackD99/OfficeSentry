@@ -11,14 +11,31 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import findings, lifecycle, month_end, projects, search_index, store, tasks, tenant_groups, worker
+from officesentry import (
+    client_settings,
+    findings,
+    laptops,
+    lifecycle,
+    month_end,
+    projects,
+    retention,
+    search_index,
+    store,
+    tasks,
+    tenant_groups,
+    upcoming,
+    worker,
+)
 from officesentry.reports import data_reports, month_changes, precomputed, rollups
 from officesentry.reports.identity_reports import Money
 from officesentry.snapshot import TenantSnapshot
+from tests import deadlinesdata as dld
+from tests import devicedata as dd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collection_performance import _plan
 from tests.test_collectors import USERS
+from tests.test_laptops import pc
 from tests.test_rollups import _backdate
 
 NEWCOMER = {
@@ -188,6 +205,75 @@ def test_a_row_built_yesterday_isnt_used_today(db, history):
         (json.dumps(parts), alpha),
     )
     assert _change_count(db, alpha) != 4242
+
+
+def test_apple_dates_follow_the_next_collection(db, two_tenants):
+    """A renewed certificate leaves Coming up with the next collection, and a client whose Apple dates couldn't
+    be read is still named when its row comes from the store."""
+
+    def apple():
+        up = upcoming.collect(db, _tenants(db))
+        return [i.title for i in up.items if i.type == upcoming.APPLE], [t["id"] for t, _ in up.without]
+
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, deadlines_kw={"push": dld.push(20), "apps": [], "enrolment": []})
+    failed = {dld.ENROLMENT_URL: (500, {"error": {"code": "InternalServerError", "message": "x"}})}
+    seed_tenant(db, bravo, deadlines_kw={"push": {}, "apps": [], "status": failed})
+    precomputed.warm(db, _tenants(db))
+    assert {t: row["apple"] for t, row in _stored(db, "upcoming").items()} == {
+        alpha: ["read"],
+        bravo: ["failed", "read"],
+    }
+    assert apple() == (["Apple push certificate"], [bravo])
+    seed_tenant(db, alpha, deadlines_kw={"push": dld.push(300), "apps": [], "enrolment": []})
+    assert apple() == ([], [bravo])
+
+
+def test_a_new_laptop_price_or_age_is_used_at_once(db, two_tenants, monkeypatch):
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [pc("md1", "TWO-YEARS", enrolled=700)])
+    seed_tenant(db, two_tenants[0])
+
+    def figures():
+        return _rollup_rows(rollups.data_rollup(db, _tenants(db), "laptop-replacement"))
+
+    before = figures()
+    for key, value in ((laptops.PRICE_KEY, "850"), (laptops.YEARS_KEY, "2")):
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, value))
+        after = figures()
+        assert after != before, key
+        before = after
+
+
+def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
+    alpha, bravo = history
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers')")}
+    assert kinds >= {"changes:30", "changes-detail:30", "projects", "upcoming", "rollup:licences"}
+    db.execute("UPDATE tenants SET price_margin = 40 WHERE id = ?", (alpha,))
+    for kind in kinds:
+        rows = precomputed.Rows(db, kind, _tenants(db), datetime.now(UTC))
+        days = int(kind.rpartition(":")[2]) if kind.startswith("changes") else None
+        since = datetime.now(UTC) - timedelta(days=days) if days else None
+        current = {t["id"]: rows.get(t, rows.fingerprint(t, since)) is not None for t in _tenants(db)}
+        assert current == {alpha: False, bravo: True}, kind
+
+
+def test_one_clients_shorter_history_rebuilds_what_was_worked_out_from_it(cfg, db, history):
+    """Its own retention period (client_settings) removes the data its What changed row compared with."""
+    alpha, _ = history
+    assert _change_count(db, alpha) > 0
+    db.execute("DELETE FROM tasks")
+    for key in ("keep_daily", "keep_monthly"):
+        low = retention.stored_value(key, 1 if key == "keep_daily" else 0)
+        client_settings.save(db, alpha, f"retention.{key}", low, "admin")
+    worker._daily(db, cfg)
+    tasks_queued = db.execute("SELECT tenant_id, payload FROM tasks WHERE kind = 'precompute'").fetchall()
+    assert all(json.loads(r["payload"]).get("rebuild") for r in tasks_queued)
+    assert alpha in {r["tenant_id"] for r in tasks_queued}
+    precomputed.refresh(db, store.get_tenant(db, alpha), rebuild=True)
+    shown = {s.tenant["id"]: s for s in month_changes.across(db, _tenants(db), 30)}
+    assert not shown[alpha].has_baseline and not shown[alpha].changes
 
 
 def test_the_start_of_the_period_is_part_of_the_row(db, two_tenants):

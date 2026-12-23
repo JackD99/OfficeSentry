@@ -99,6 +99,7 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Passwords, recovery codes, session tokens, staff API tokens | In the database | Only as hashes: scrypt for passwords, an HMAC under an encrypted key for recovery codes, SHA-256 for session and API tokens. An API token is shown once, when it is made. |
 | Session key and encryption key | `secrets.json`, in its own volume (`/keys`), readable only by Office Sentry | Never in the data volume or a backup. Keep a copy apart, in a password manager say. |
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
+| Backup signatures | A `.sig` file beside each backup | Signed (Ed25519) by the background worker with a key the portal doesn't have. Each covers the backup's name, when it was made and its SHA-256. | <!-- since 2.9.0 -->
 | Off-site backups (optional) | S3-compatible storage you choose | Encrypted by restic with your password before they leave the server. |
 
 [v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
@@ -202,6 +203,13 @@ issued reports can be set below 365 days. The worker deletes once a day in
 small batches with `secure_delete`; changes to the settings are audited.
 Details in `v2/DEPLOY.md`.
 
+<!-- since 2.9.0 -->
+A client can have its own periods, longer or shorter. The activity log and
+run logs always follow the setting for all clients, so one client's terms
+never shorten the record of who opened its data. Shortening a period shows
+what would be deleted and asks before it saves.
+<!-- /since -->
+
 ### Offboarding a client
 
 Deleting a client removes everything stored for it in one transaction and
@@ -285,6 +293,11 @@ place, but nobody can sign in with the old one.
 - The updater also installs a release's new `docker-compose.yml` and `Caddyfile`. It reads them from the
   release's image, after checking the image's signature, never from the portal or a separate download, and
   replaces only a copy that is exactly the one the running release came with.
+<!-- since 2.9.0 -->
+- Going back after a failed update puts back the copy of the database made with everything stopped, or
+  nothing. The updater keeps that copy's fingerprint where the portal can't write, so a copy that was changed
+  or left there by someone else is refused.
+<!-- /since -->
 - Only use `OFFICESENTRY_INSECURE_COOKIES=1` for local development over HTTP.
   [Securing the portal](v2/docs/securing-the-portal.md) has the full list of
   what the portal does by itself, what the person running it has to do, and
@@ -303,6 +316,12 @@ place, but nobody can sign in with the old one.
   certificate is replaced and the old one removed from the app registration, the certificate keys in those
   copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete
   them as before.
+<!-- since 2.9.0 -->
+- The worker signs its backups, so one that was changed, or left there by someone else, is found and isn't
+  restored unless you insist. A signature says who made a copy and when, not that the data in it was good: after
+  a break-in, restore a copy from before it. Someone who controls the portal can still delete backups on the
+  server, so keep a copy off it.
+<!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.
 
@@ -340,8 +359,9 @@ in `v2/tests/`):
   vulnerabilities on every pull request and every Monday. Dependabot proposes updates weekly, and
   security fixes as soon as GitHub publishes them. GitHub Actions are pinned to commit hashes and base
   images by digest.
-- **Releases.** A release is built from a commit on `main` that passed the full CI run, scanned for
-  known vulnerabilities, and signed (below). The Update button installs only a release whose signature
+- **Releases.** A release is built from a commit on `main` that passed the full CI run (its pull request's
+  tests count only when they ran in this repository on exactly the same files), scanned for known
+  vulnerabilities, and signed (below). The Update button installs only a release whose signature
   checks out.
 - **The public demo.** `test_public_demo.py` opens every page as the demo's visitor, who can't change
   anything: the demo refuses every request but GET, HEAD and OPTIONS.

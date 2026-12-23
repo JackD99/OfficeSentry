@@ -46,6 +46,8 @@ SOURCES = {
     "microsoftSentinel": "Microsoft Sentinel",
     "microsoftInsiderRiskManagement": "Insider risk management",
 }
+# Alerts about the client's own people and data rather than an attack. Both come from Microsoft Purview.
+DATA_LOSS, INSIDER_RISK = SOURCES["dataLossPrevention"], SOURCES["microsoftInsiderRiskManagement"]
 OPEN_INCIDENT = ("active", "inProgress", "awaitingAction")
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "informational": 3}
 

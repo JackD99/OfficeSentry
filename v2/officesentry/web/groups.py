@@ -22,6 +22,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import tenant_groups
 from ..db import audit, transaction
 from ..text import plural
+from . import portal_changes
 from .access import is_staff, manages_groups, needs, refused, visible_tenants
 
 bp = Blueprint("groups", __name__)
@@ -202,7 +203,8 @@ def edit(group_id: int):
             return redirect(url_for("groups.edit", group_id=group_id))
         valid = {t["id"] for t in tenants}
         chosen = {int(x) for x in f.getlist("tenants") if x.isdigit()} & valid
-        with transaction(g.db):
+
+        def change():
             tenant_groups.update(g.db, group_id, values)
             added, removed = tenant_groups.set_members(g.db, group_id, chosen)
             audit(
@@ -211,6 +213,16 @@ def edit(group_id: int):
                 "tenant_group_updated",
                 detail=f"{values['name']}: {plural(len(chosen), 'tenant')} (+{added} -{removed})",
             )
+
+        # A group can carry its own choice of what clients see in their portal, so its clients' people may see more.
+        asked = portal_changes.saved(
+            change,
+            title=f"Change who's in “{values['name']}”?",
+            button="Save and show it",
+            back=url_for("groups.edit", group_id=group_id),
+        )
+        if asked:
+            return asked
         flash(f"Saved. “{values['name']}” has {plural(len(chosen), 'client')}.", "success")
         return redirect(url_for("groups.index"))
     analysts = g.db.execute(
@@ -235,9 +247,19 @@ def edit(group_id: int):
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)
-    with transaction(g.db):
+
+    def change():
         tenant_groups.remove(g.db, group_id)
         audit(g.db, g.user["username"], "tenant_group_deleted", detail=group["name"])
+
+    asked = portal_changes.saved(
+        change,
+        title=f"Delete “{group['name']}”?",
+        button="Delete and show it",
+        back=url_for("groups.edit", group_id=group_id),
+    )
+    if asked:
+        return asked
     note = ""
     if usage["digests"]:
         note += f" {plural(usage['digests'], 'digest')} now cover{'s' if usage['digests'] == 1 else ''} every client."

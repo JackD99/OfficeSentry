@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import alerts
+from . import alerts, client_settings
 from .checks import SEVERITIES, SEVERITY_RANK
 from .crypto import Vault
 from .db import audit, transaction, utcnow
@@ -109,10 +109,15 @@ class AutotaskError(alerts.AlertError):
 # -- Settings ----------------------------------------------------------------
 
 
-def settings(conn) -> dict:
+def settings(conn, tenant_id: int | None = None) -> dict:
+    """The settings for all clients or, for a ticket about one client, with how severe a new finding must be for
+    that client over them (``client_settings``)."""
     keys = tuple(DEFAULTS)
     rows = conn.execute(f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(keys))})", keys)
-    return {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
+    found = {**DEFAULTS, **{r["key"]: r["value"] for r in rows}}
+    if tenant_id is not None:
+        found |= client_settings.own(conn, tenant_id, client_settings.AUTOTASK_KEYS)
+    return found
 
 
 def save_settings(conn, values: dict) -> None:
@@ -629,15 +634,15 @@ def _ready(conn, alert_settings: dict) -> bool:
     return ready(settings(conn))
 
 
-def _min_severity(conn, alert_settings: dict) -> str:
-    """alerts.Destination.min_severity: new findings rated this or worse make a ticket."""
-    return settings(conn)["autotask.min_severity"]
+def _min_severity(conn, alert_settings: dict, tenant_id: int | None) -> str:
+    """alerts.Destination.min_severity: new findings rated this or worse make a ticket for this client."""
+    return settings(conn, tenant_id)["autotask.min_severity"]
 
 
 def _send(conn, alerting: alerts.Alerting, message: alerts.Message, alert_settings: dict):
     """alerts.Destination.send: a ticket for the alert, a note for the alert that clears one, or False when the
     settings want neither. Raises AlertError."""
-    s = settings(conn)
+    s = settings(conn, message.tenant["id"] if message.tenant else None)
     chosen = kind(message.event)
     if chosen is None or chosen not in chosen_events(s):
         return False
