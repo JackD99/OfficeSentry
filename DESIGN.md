@@ -159,7 +159,9 @@ Rules:
 - **Headline figures** (`.tiles`): one bordered panel of equal boxes split by thin lines. Each box has a
   label, the figure at `--fs-figure` and a short note or the change since last time. Put the figure that
   answers the page's question first; it is not set larger. Figures are in the text colour; one that needs
-  someone has a dot in its status colour before its label (`tone-bad`, `tone-warn`). Inside a card, a few
+  someone has a dot in its status colour before its label (`tone-bad`, `tone-warn`). A unit after a figure
+  ("+2.5 points") is smaller and quieter, and words in a figure's place ("Not enough history") are set as
+  text (`_figure.html`). On a phone an odd number of figures gives the first the whole line. Inside a card, a few
   figures (`.mini-stats`) are one row split by lines, never boxes in a box.
 - **Cards** (`.card`): a white box with a border and a 15px title. A card that holds a table is `.flush`:
   its title row, toolbar (search, filter, columns, copy, download) and table run edge to edge.
@@ -197,7 +199,14 @@ Rules:
 - **A report's heading**: the report's name is the page's title, under a small line saying where it sits
   (Clients / Identity and access). Below it, one line in `--text-2` says whose data it is, from which date and
   how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
-  of reports, so the name is still on the page with the menu closed.
+  of reports, so the name is still on the page with the menu closed. On one client's report the client is a
+  line above the tabs with its switcher (`tenant_header(slim=true)`), so the page has one large title. The
+  date and the actions sit to the right of the name; on a phone they go under it, and what is used less often
+  (*Favourite*, the comparison, the monthly review) is behind *More*.
+- **A table wider than its card** (`wide.js`): the first column stays put, and a line above the table says how
+  many columns are out of sight and on which side, with a button each way, so nobody has to find the scrollbar
+  under the last row. On a phone a row is a card: one with six or more fields shows four and *More details*.
+  Empty fields are left out there. A search still finds what a card has folded away.
 - **Compare and inspect**: Clients, connection health, Today and every report across clients share one
   arrangement. From 1280px a short comparison sits beside the selected item, and one item is always selected.
   Narrower than that, or with a long list, nothing is open until someone picks a row; its details then open

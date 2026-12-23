@@ -93,6 +93,21 @@ def fraction_columns(rollup) -> set[str]:
     return keys
 
 
+UNIT = re.compile(r"^([+\-−]?[£$€]?\d[\d.,]*%?)\s+((?!of\b)(?:[KMGT]B\b|[a-z]).*)$")
+
+
+def figure_parts(value) -> tuple[str, str]:
+    """A headline figure and its unit, drawn smaller beside it: "+2.5 points" is ("+2.5", "points"), and a
+    whole value such as "28 of 55" or a word has no unit."""
+    m = UNIT.match(str(value))
+    return (m[1], m[2]) if m else (str(value), "")
+
+
+def is_said(value) -> bool:
+    """Whether a headline figure is really a sentence ("Not enough history"), which reads as text."""
+    return isinstance(value, str) and len(value) > 9 and not re.search(r"\d", value)
+
+
 # Widths a comparison table may need before its rows become cards, in rem (layouts.css has a class for each).
 FITS = (40, 46, 52, 58, 64, 70, 76)
 
@@ -128,6 +143,8 @@ def register(app) -> None:
         figure_columns=figure_columns,
         fraction_columns=fraction_columns,
         table_fit=table_fit,
+        figure_parts=figure_parts,
+        is_said=is_said,
         pdf_cell=pdf_cell,
         readable=display,
         breakable=breakable,

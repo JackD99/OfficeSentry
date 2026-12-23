@@ -193,6 +193,62 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
                 expect(review).to_have_attribute("href", f"/tenants/{tenant_id}/report")
 
 
+def test_a_wide_table_says_how_many_columns_are_out_of_sight(browser, site):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 820, "height": 1180}, reduced_motion="reduce") as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/auth-methods")
+        page.evaluate("document.fonts.ready")
+        nav = page.locator(".wide-nav:visible").last
+        box = page.locator(".wide-nav:visible + .table-scroll").last
+        expect(nav).to_contain_text("to the right")
+        left, right = (nav.get_by_role("button", name=f"Show the columns to the {way}") for way in ("left", "right"))
+        expect(left).to_have_attribute("aria-disabled", "true")
+        expect(box).to_have_attribute("tabindex", "0")
+        right.click()
+        expect(left).to_have_attribute("aria-disabled", "false")
+        box.evaluate("el => el.scrollTo(el.scrollWidth, 0)")
+        expect(nav).to_contain_text("to the left")
+        expect(right).to_have_attribute("aria-disabled", "true")
+        left.click()
+        expect(right).to_have_attribute("aria-disabled", "false")
+        assert not [p for p in _axe(page) if p]
+        page.set_viewport_size({"width": 390, "height": 844})  # rows are cards here: nothing is out of sight
+        expect(page.locator(".wide-nav:visible")).to_have_count(0)
+
+
+def test_a_phone_card_folds_its_later_fields(browser, site):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/all-users")
+        more = page.locator(".more-fields:visible").first
+        row = page.locator("tr:has(.more-fields:visible)").first
+        expect(row.locator("td.extra:visible")).to_have_count(0)
+        expect(more).to_have_attribute("aria-expanded", "false")
+        more.click()
+        expect(more).to_have_attribute("aria-expanded", "true")
+        assert row.locator("td.extra:visible").count() >= 2
+        expect(row.locator("td.blank:visible")).to_have_count(0)
+        # Copying takes the row's values, not the button's words.
+        table = row.locator("xpath=ancestor::table").get_attribute("id")
+        assert "More details" not in str(page.evaluate("id => window.officeSentryRows(id)", table))
+
+
+def test_a_reports_first_figure_is_on_a_phones_first_screen(browser, site):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": 390, "height": 844}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/data/secure-score")
+        assert page.locator(".report-main .tile .value").first.bounding_box()["y"] < 600
+        more = page.locator(".more-actions summary")
+        more.click()
+        expect(page.locator(".more-actions").get_by_role("link", name="Compare all clients")).to_be_visible()
+
+
 def test_monthly_review_wraps_long_change_subjects_on_small_phones(browser, site):
     server, ids, passwords = site
     with browser.new_context(viewport={"width": 320, "height": 640}) as context:

@@ -131,15 +131,17 @@
    stays pinned to the top of the window as the page scrolls, with the tenant's name in it (app.js).
    Staff who see more than one client get a switcher beside the name: this page for another client
    (web/switcher.py), with a filter box like the report picker's. #}
-{% macro tenant_header(tenant, active, title=None, counts=None, pin=true, back=None) -%}
+{% macro tenant_header(tenant, active, title=None, counts=None, pin=true, back=None, slim=false) -%}
 {% set staff = current_user.role != 'client' %}
 {% set tid = tenant.id %}
 {% set others = client_switch(tenant.id) if staff else [] %}
-<header class="tenant-head"{% if pin %} data-pin{% endif %}>
-<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><span>/</span><span>{{ tenant.name }}</span></div>
+{#- slim: the page has its own h1 (a report's name), so the client is one line above the tabs. -#}
+<header class="tenant-head{{ ' slim' if slim }}"{% if pin %} data-pin{% endif %}>
+{% if not slim %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><span>/</span><span>{{ tenant.name }}</span></div>{% endif %}
 <div class="page-head">
   <div class="head-title">
-    <h1>{{ tenant.name }}</h1>
+    {% if slim %}<a class="up" href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><a class="client-name" href="{{ url_for('tenants.tenant', tenant_id=tid) }}">{{ tenant.name }}</a>
+    {% else %}<h1>{{ tenant.name }}</h1>{% endif %}
     {#- The client's grade as last stored (grades.py), for staff who see findings; the Grade page explains it. -#}
     {% if staff and can('reports.security', tid) %}{% set letter = client_grade(tid) %}{% if letter %}<a class="grade sm {{ letter|lower }}" href="{{ url_for('grade.page', tenant_id=tid) }}" title="Grade {{ letter }}: how it is worked out"><span class="sr-only">Grade </span>{{ letter }}</a>{% endif %}{% endif %}
     <div class="sub"><span>{{ tenant.tenant_ref }}</span>{% if staff and not cloud_of(tenant).is_default %} <span class="pill info" title="Microsoft national cloud">{{ cloud_of(tenant).label }}</span>{% endif %}{% if tenant.archived_at %} <span class="pill info">Archived</span>{% elif not tenant.enabled %} <span class="pill info" title="No collection or emailed reports until it's resumed">Paused</span>{% endif %}</div>
@@ -170,7 +172,7 @@
     {% endif %}
   </div>
   <div class="actions">{{ caller() if caller }}
-    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
+    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn{{ ' primary' if not slim }}" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">{{ icon('doc') }} Monthly review</a>{% endif %}
   </div>
 </div>
 {# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and

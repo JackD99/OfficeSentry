@@ -59,7 +59,8 @@ def test_slash_opens_it_and_two_words_find_a_report_for_a_client(signed_in):
     expect(first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Enter")
     page.wait_for_url("**/data/mfa")
-    expect(page.locator("h1")).to_contain_text("Northwind Traders")
+    expect(page.locator("h1")).to_have_text("MFA coverage")
+    expect(page.locator(".client-name")).to_have_text("Northwind Traders")
 
     # Remembered: the box opens on what was last opened, and Escape closes it.
     page.keyboard.press("/")

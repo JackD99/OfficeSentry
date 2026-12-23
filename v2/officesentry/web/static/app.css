@@ -1162,7 +1162,6 @@ th:hover a.sort::after, th a.sort:focus-visible::after { visibility: visible; }
 th[aria-sort="ascending"] a.sort::after { content: "↑"; color: var(--text); visibility: visible; }
 th[aria-sort="descending"] a.sort::after { content: "↓"; color: var(--text); visibility: visible; }
 th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
-main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7; transition: opacity .2s .1s; }
 /* Saved views */
 .view-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--space-1-5); border-radius: var(--radius-sm); }
 .view-row:hover, .view-row.on { background: var(--sunken); }
@@ -2228,6 +2227,7 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
   .inspect-side { display: none; }
   .inspect-inline.is-open { display: block; }
   .compare-table .pick, .inspect-actions .btn, .btn, button { min-height: 44px; }
+  .downloads :is(a, .downloads-label) { display: inline-flex; align-items: center; min-height: 42px; }
 }
 @media (max-width: 640px) {
   .compare-table:not(.cards) .col-wide { display: none; }

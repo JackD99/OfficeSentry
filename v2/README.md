@@ -350,7 +350,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   every detail report by area, with a search box; the "All reports" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
-  hidden; headers stay visible while scrolling, and the view can be saved by
+  hidden; headers stay visible while scrolling, a table wider than the page says
+  how many more columns it has and moves to them, and the view can be saved by
   name and reused on any client. Downloads contain the rows and columns shown.
   The busiest tables have a bar chart that follows the filters (click a bar for
   its rows), and headline figures carry a line of their last 90 days.
