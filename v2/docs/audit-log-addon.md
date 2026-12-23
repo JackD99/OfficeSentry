@@ -108,7 +108,7 @@ confirmed, a feed that Microsoft wouldn't start is tried again every 20 minutes 
 isn't signed in to, and its feed isn't started, until it's resumed.
 
 The **Audit log** column of the onboarding tracker
-([Onboarding a client](onboarding-a-client.md#onboarding-many-clients)) says whether each client's audit log is
+([Onboarding a client](onboarding-many-clients.md#import-and-follow)) says whether each client's audit log is
 recording at all, and under it where the client has got with the add-on (Not asked, Sent, Approved, On, Off;
 *Approved, confirming* while Office Sentry hasn't signed in to confirm it yet). If the audit log is off, the
 add-on has nothing to read, so have the client turn it on in Microsoft Purview first. The check *The Microsoft

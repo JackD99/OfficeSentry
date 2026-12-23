@@ -7,7 +7,7 @@ install and run in the folder with `docker-compose.yml` on the server (such as
 part in the virtual environment.
 
 For a failed collection, the run's own error message is usually the quickest
-guide: [Onboarding a client](onboarding-a-client.md#errors-on-failed-runs)
+guide: [Onboarding a client](client-connection.md#errors-on-failed-runs)
 explains each one. A client's **Manage** page (under **Settings**) also says
 in plain words what's wrong with its connection and where to fix it. For
 staff signing in with Microsoft, [Staff sign-in](staff-sign-in.md#common-errors)

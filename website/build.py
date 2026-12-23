@@ -90,7 +90,22 @@ SECTIONS = [
             Doc(
                 "v2/docs/onboarding-a-client.md",
                 "onboarding",
-                blurb="Consent, Global Reader, the first collection, connection health and offboarding.",
+                blurb="Four steps from a client's name to their first report.",
+            ),
+            Doc(
+                "v2/docs/onboarding-many-clients.md",
+                "onboarding/many",
+                blurb="Import from a spreadsheet or Partner Center, and follow each client through approval.",
+            ),
+            Doc(
+                "v2/docs/client-connection.md",
+                "client-connection",
+                blurb="What each warning and error on a client means, and how to fix it.",
+            ),
+            Doc(
+                "v2/docs/offboarding-a-client.md",
+                "offboarding",
+                blurb="Put a client on hold, hide it, or delete it and everything stored about it.",
             ),
             Doc(
                 "v2/docs/staff-sign-in.md",
