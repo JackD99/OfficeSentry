@@ -197,6 +197,7 @@ def _caps(*keys: str) -> frozenset[str]:
 SEE = tuple(c.key for c in CAPABILITIES if c.group == "see")
 WORK = tuple(c.key for c in CAPABILITIES if c.group == "work")
 RUN = tuple(c.key for c in CAPABILITIES if c.group == "run")
+RUN_KEYS: frozenset[str] = frozenset(RUN)
 
 # The built-in roles. Today's admins become Administrators and today's analysts Second line, which holds
 # exactly what an analyst could do; a client account becomes a Client viewer.

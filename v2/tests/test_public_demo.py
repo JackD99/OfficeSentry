@@ -1,14 +1,16 @@
 """The public demo site (web/public_demo.py): visitors are the read-only demo user and can't change anything."""
 
+import platform
 import re
+import socket
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from officesentry import tenant_groups
-from officesentry.db import connect
-from officesentry.web import create_app, public_demo
+from officesentry import permissions, tenant_groups
+from officesentry.db import audit, connect
+from officesentry.web import access, create_app, public_demo
 
 from .conftest import login, make_user
 
@@ -31,6 +33,21 @@ def demo_app(cfg, db, two_tenants):
 def _tables(db):
     names = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     return {n: db.execute(f'SELECT * FROM "{n}"').fetchall() for n in names if n != "audit_log"}
+
+
+def _url(rule):
+    return re.sub(r"<(?:\w+:)?\w+>", "1", rule.rule)
+
+
+def _settings_pages(app):
+    """Every address of a page in ``SETTINGS_PAGES``, on the fixture's first user, role and group."""
+    return [
+        _url(r) for r in app.url_map.iter_rules() if r.endpoint in public_demo.SETTINGS_PAGES and "GET" in r.methods
+    ]
+
+
+def _visitor_look(db):
+    return dict(db.execute("SELECT * FROM users WHERE username = ?", (public_demo.USERNAME,)).fetchone())
 
 
 def test_visitors_are_the_demo_user(demo_app):
@@ -66,15 +83,20 @@ def test_both_switches_and_a_non_admin_are_needed(cfg, db, two_tenants, case):
 def test_nothing_can_be_changed(demo_app, db):
     """Every route that takes a form or a fetch refuses, and no table changes."""
     client = demo_app.test_client()
-    before = _tables(db)
-    posts = [r for r in demo_app.url_map.iter_rules() if "POST" in r.methods]
-    assert len(posts) > 50
-    for rule in posts:
+    before, logged = _tables(db), db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
+    writes = [
+        (rule, method)
+        for rule in demo_app.url_map.iter_rules()
+        for method in sorted(rule.methods - set(public_demo.SAFE_METHODS))
+    ]
+    assert len(writes) > 150
+    assert public_demo.SETTINGS_PAGES & {rule.endpoint for rule, _ in writes}  # some take a form at their own address
+    for rule, method in writes:
         if rule.endpoint in public_demo.ALLOWED_POST:
             continue
-        url = re.sub(r"<(?:int:)?\w+>", "1", rule.rule)
-        resp = client.post(
-            url,
+        resp = client.open(
+            _url(rule),
+            method=method,
             data={"username": "x", "password": "y", "name": "Changed"},
             headers={"Referer": "http://localhost/tenants/1"},
         )
@@ -84,6 +106,7 @@ def test_nothing_can_be_changed(demo_app, db):
         assert resp.status_code == 302, rule.endpoint
         assert resp.headers["Location"] == "/tenants/1", rule.endpoint
     assert _tables(db) == before
+    assert db.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == logged
     page = client.get("/tenants/1").get_data(as_text=True)
     assert "nothing can be changed here" in page
 
@@ -178,31 +201,179 @@ def test_visitors_can_pick_a_group(demo_app, db, two_tenants):
     assert "Bravo Inc" in client.get("/").get_data(as_text=True)
 
 
-def test_demo_visitors_can_switch_design_without_changing_the_shared_account(demo_app, db):
+def test_visitors_choose_a_layout_on_the_account_page_for_their_own_browser(demo_app, db):
     client = demo_app.test_client()
-    before = dict(db.execute("SELECT theme, accent, layout FROM users WHERE username = 'demo'").fetchone())
+    before = _visitor_look(db)
     page = client.get("/").get_data(as_text=True)
-    assert 'data-design="previous"' in page and "Compact" in page and "Modern" in page
-    assert "Fold the menu" in page and "app-previous.css" in page
-    assert "public-demo.css" in page and page.count('class="demo-design"') == 1
+    assert 'data-design="previous"' in page and "app-previous.css" in page and "public-demo.css" in page
+    assert "/account#appearance" in page and "Change layout" in page  # easy to find from any page
     assert "Back to website" in page and "Fictional data" in page
-    switched = client.post("/design", data={"to": "compare", "next": "/"})
-    assert switched.status_code == 302 and switched.headers["Location"] == "/"
+
+    account = client.get("/account").get_data(as_text=True)
+    appearance = account.split('id="appearance"', 1)[1].split("</section>", 1)[0]
+    assert "Compact" in appearance and "Modern" in appearance and "stays in this browser" in appearance
+    assert "/two-step/setup" not in account and "current_password" not in account
+
+    chosen = client.post("/account/appearance", data={"design": "compare", "theme": "dark", "accent": "plum"})
+    assert chosen.status_code == 302 and "/account" in chosen.headers["Location"]
     page = client.get("/").get_data(as_text=True)
     assert 'data-design="compare"' in page and "public-demo.css" in page
-    assert page.count('class="demo-design"') == 1 and "Back to website" in page
-    account = client.get("/account").get_data(as_text=True)
-    assert "/two-step/setup" not in account and "/account/appearance" not in account
-    appearance = account.split('id="appearance"', 1)[1].split("</section>", 1)[0]
-    assert 'name="design"' not in appearance and "<form" not in appearance
-    assert dict(db.execute("SELECT theme, accent, layout FROM users WHERE username = 'demo'").fetchone()) == before
-    other = demo_app.test_client()
-    assert 'data-design="previous"' in other.get("/").get_data(as_text=True)
-    switched = client.post("/design", data={"to": "previous", "next": "/across/mfa?group=all"})
-    assert switched.headers["Location"] == "/across/mfa?group=all"
-    assert 'data-design="previous"' in client.get("/").get_data(as_text=True)
-    branding = client.get("/brand.css")
-    assert branding.status_code in (200, 404)
+    assert 'data-theme="dark"' in page and 'data-accent="plum"' in page
+
+    # Only that browser: the shared account and the next visitor are as they were.
+    assert _visitor_look(db) == before
+    assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    assert 'data-design="previous"' in demo_app.test_client().get("/").get_data(as_text=True)
+
+
+def test_a_look_cookie_can_only_name_what_is_offered(demo_app):
+    client = demo_app.test_client()
+    for value in ('"><script>x</script>.dark.plum', "compare.<b>.<b>", "....", "x" * 3000):
+        client.set_cookie("officesentry_design", value)
+        page = client.get("/").get_data(as_text=True)
+        assert "<script>x" not in page and "<b>." not in page and "x" * 50 not in page
+    client.post("/account/appearance", data={"design": "<b>", "theme": "<b>", "accent": "<b>"})
+    assert "<b>" not in client.get("/account").get_data(as_text=True)
+
+
+def test_visitors_can_look_round_the_settings(demo_app, db, monkeypatch):
+    client = demo_app.test_client()
+    called = []
+    monkeypatch.setattr(socket.socket, "connect", lambda self, address: called.append(address))
+    before, pages = _tables(db), _settings_pages(demo_app)
+    assert len(pages) >= len(public_demo.SETTINGS_PAGES)
+    shown = set()
+    for url in pages:
+        resp = client.get(url)
+        if resp.status_code == 404 and url.endswith("/1"):  # no group in this database
+            continue
+        assert resp.status_code == 200, url
+        assert "Read-only demo" in resp.get_data(as_text=True), url
+        shown.add(url)
+    assert {"/admin/users", "/admin/connections", "/admin/status", "/admin/support", "/admin/updates"} <= shown
+    assert _tables(db) == before  # and reading them stores nothing
+    assert called == []  # or asks anyone else for anything
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS"])
+def test_a_form_sent_as_a_read_changes_nothing(demo_app, db, method):
+    """A view may take anything but a GET for a submitted form, and Flask answers HEAD wherever it answers GET."""
+    form = {
+        "username": "x",
+        "name": "Changed",
+        "role": "admin",
+        "action": "save",
+        "text": "Product,Price\nSPB,999.99\nENTERPRISEPACK,999.99",  # a price list, ready to save
+        "asked": "1",
+        "confirm": "1",
+    }
+    client = demo_app.test_client()
+    before, answers = _tables(db), {}
+    for url in _settings_pages(demo_app):
+        answers[url] = client.open(url, method=method, data=form).status_code
+        assert _tables(db) == before, url
+    if method == "HEAD":  # only a GET reads them; Client settings is any staff member's page, less its buttons
+        assert {url for url, status in answers.items() if status != 403} == {"/admin/tenants"}, answers
+
+
+def test_other_pages_that_run_office_sentry_stay_shut(demo_app, db):
+    """New pages needing one of these capabilities are shut until someone adds them to SETTINGS_PAGES."""
+    client = demo_app.test_client()
+    shut = [
+        rule
+        for rule in demo_app.url_map.iter_rules()
+        if "GET" in rule.methods
+        and permissions.RUN_KEYS.intersection(getattr(demo_app.view_functions[rule.endpoint], "needs", ()))
+        and rule.endpoint not in public_demo.SETTINGS_PAGES
+    ]
+    assert len(shut) > 5
+    for rule in shut:
+        resp = client.get(_url(rule), headers={"Referer": "http://localhost/admin/connections"})
+        assert resp.status_code == 302 and resp.headers["Location"] == "/admin/connections", rule.endpoint
+    assert "part of the demo. Install" in client.get("/admin/connections").get_data(as_text=True)
+    endpoints = {rule.endpoint for rule in shut}
+    assert {e for e in endpoints if "cert" in e or "consent" in e}  # certificates and consent links among them
+
+
+def test_looking_at_settings_gives_the_visitor_nothing_anywhere_else(demo_app, db):
+    """The capabilities are one request's, never the account's, and never an Administrator's."""
+    seen = {}
+
+    @demo_app.after_request
+    def _note(resp):
+        seen["access"] = access.current()
+        return resp
+
+    client = demo_app.test_client()
+    held = _visitor_look(db)
+    for url, runs in (
+        ("/admin/users", True),
+        ("/", False),
+        ("/account", False),
+        ("/admin/status", True),
+        ("/today", False),
+    ):
+        client.get(url)
+        assert bool(permissions.RUN_KEYS & seen["access"].capabilities) is runs, url
+        assert seen["access"].is_admin is False, url
+    client.post("/admin/users", data={"username": "x", "role": "admin"})
+    assert not permissions.RUN_KEYS & seen["access"].capabilities
+
+    # Even if a form sent to a settings page's own address weren't refused first, it would get nothing extra.
+    demo_app.before_request_funcs[None] = [
+        f for f in demo_app.before_request_funcs[None] if getattr(f, "__name__", "") != "refuse_changes"
+    ]
+    users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    for rule in demo_app.url_map.iter_rules():
+        if rule.endpoint in public_demo.SETTINGS_PAGES and "POST" in rule.methods:
+            assert client.post(_url(rule), data={"username": "x", "role": "admin"}).status_code == 403, rule.rule
+    assert db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == users
+    assert _visitor_look(db) == held
+
+
+def test_settings_say_nothing_about_the_server(demo_app, db, monkeypatch):
+    """No folder, host name, Python version, key or stored secret of the machine the demo runs on."""
+    cfg = demo_app.extensions["officesentry.config"]
+    vault = demo_app.extensions["officesentry.vault"]
+    db.execute(
+        "INSERT INTO settings (key, value) VALUES ('alerts.url_enc', ?), ('graph_key_enc', ?)",
+        (vault.encrypt("https://hooks.example/planted-token"), vault.encrypt("planted-key")),
+    )
+    hidden = [str(cfg.data_dir), str(cfg.db_path), platform.python_version(), platform.release()]
+    hidden += ["planted-", "gAAAA", "BEGIN PRIVATE KEY", "BEGIN CERTIFICATE", str(V2)]
+    hidden += [k if isinstance(k, str) else k.decode() for k in cfg.encryption_keys]
+    # A made-up host name: a real one can be as short as "vm", which turns up in any page's random tokens.
+    monkeypatch.setattr(socket, "gethostname", lambda: "planted-host")
+    monkeypatch.setattr(platform, "node", lambda: "planted-host")
+    client = demo_app.test_client()
+    for url in _settings_pages(demo_app):
+        page = client.get(url, environ_base={"REMOTE_ADDR": "203.0.113.9"}).get_data(as_text=True)
+        assert [h for h in [*hidden, "203.0.113.9"] if h and h in page] == [], url
+
+
+def test_visitors_leave_nothing_in_the_activity_log_for_others(demo_app, db):
+    audit(db, "sam.lead", "branding_updated", None, "made with the demo")
+    last = db.execute("SELECT MAX(id) FROM audit_log").fetchone()[0]
+    client = demo_app.test_client()
+    assert "made with the demo" not in client.get("/admin/activity").get_data(as_text=True)  # no end set: nothing
+    db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (public_demo.LOG_END, str(last)))
+    audit(db, public_demo.USERNAME, "report_downloaded", None, "left by a visitor")
+    for url in ("/admin/activity", "/admin/activity?user=demo", "/admin/activity?action=report_downloaded"):
+        assert "left by a visitor" not in client.get(url).get_data(as_text=True), url
+    assert "made with the demo" in client.get("/admin/activity").get_data(as_text=True)
+
+
+def test_the_demo_never_watches_for_a_stopped_worker(demo_app, monkeypatch):
+    """It has none, and the alert would go to the made-up contacts."""
+    from officesentry import system_alerts
+
+    started = []
+    monkeypatch.setattr(system_alerts, "start_watchdog", lambda *args: started.append(args))
+    demo_app.test_client().get("/")
+    assert started == []
+    demo_app.extensions["officesentry.config"].public_demo = False
+    demo_app.test_client().get("/login")
+    assert len(started) == 1
 
 
 def test_real_portals_are_unaffected(app, client, db, two_tenants):

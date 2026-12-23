@@ -574,6 +574,10 @@ def choose_appearance():
     design = request.form.get("design", appearance.look(g.user).design)
     if mode not in appearance.MODES or accent not in appearance.THEMES or design not in appearance.DESIGNS:
         abort(400)
+    if g.get("public_demo"):  # every visitor is one account, so the choice is their browser's alone
+        flash("Saved in this browser. Nobody else visiting the demo sees it.", "success")
+        back = redirect(url_for("auth.account") + "#appearance")
+        return appearance.remember_look(back, design, mode, accent)
     if g.user["role"] == "client":
         accent = appearance.DEFAULT_THEME
         design = None
@@ -589,7 +593,7 @@ def choose_appearance():
 @bp.post("/design")
 @login_required
 def choose_design():
-    """Preview a demo layout, or accept the old switch from an open staff tab."""
+    """Accept the old layout switch from an open staff tab (Account, Appearance has it now)."""
     design = request.form.get("to", "")
     if design not in appearance.DESIGNS:
         abort(400)
@@ -599,9 +603,7 @@ def choose_design():
     if parsed.scheme or parsed.netloc or not nxt.startswith("/") or nxt.startswith("//"):
         nxt = url_for("tenants.dashboard")
     resp = redirect(nxt)
-    if g.get("public_demo"):
-        appearance.remember_design(resp, design)
-    elif g.user["role"] != "client":
+    if g.user["role"] != "client":
         with transaction(g.db):
             g.db.execute("UPDATE users SET layout = ? WHERE id = ?", (design, g.user["id"]))
     return resp

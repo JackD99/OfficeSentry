@@ -3,12 +3,9 @@
 {% block title %}Account · Office Sentry{% endblock %}
 {% block content %}
 {% if public_demo %}
-<div class="page-head"><h1>Demo visitor</h1></div>
-<section class="card" id="appearance">
-  <h2>Appearance</h2>
-  <p>Try Compact or Modern in the demo bar. Your choice stays in this browser. The demo follows your device for light and dark.</p>
-  <a class="btn" href="{{ url_for('tenants.dashboard') }}">Back to clients</a>
-</section>
+<div class="page-head"><div><h1>Account</h1>
+  <div class="sub">You're looking round as the demo's visitor. In your own Office Sentry this page also has your password, two-step sign-in, home page and where you're signed in.</div></div></div>
+{% include "_appearance.html" %}
 {% else %}
 <div class="page-head"><div><h1>Account</h1>
   <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div>
@@ -114,41 +111,7 @@
 </section>
 {% endif %}
 
-<section class="card" id="appearance">
-  <h2>Appearance</h2>
-  <p class="muted">These settings follow your account on every device.{% if themes %} Client reports, PDFs and emails keep your company's branding.{% endif %}</p>
-  <form method="post" action="{{ url_for('auth.choose_appearance') }}">{{ csrf() }}
-    {% if designs %}
-    <fieldset class="choices layout-options">
-      <legend>Layout</legend>
-    {% for key, (label, about) in designs.items() %}
-      <label class="choice"><input type="radio" name="design" value="{{ key }}"{% if key == design_choice %} checked{% endif %}>
-        <span class="layout-preview" data-layout="{{ key }}" aria-hidden="true"></span>
-        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
-    {% endfor %}
-    </fieldset>
-    {% endif %}
-    <div{% if themes %} class="grid-2"{% endif %}>
-    <fieldset class="choices">
-      <legend>Light or dark</legend>
-    {% for key, (label, about) in modes.items() %}
-      <label class="choice"><input type="radio" name="theme" value="{{ key }}"{% if key == mode_choice %} checked{% endif %}>
-        <span><span class="choice-title">{{ label }}</span>{% if about %}<span class="hint">{{ about }}</span>{% endif %}</span></label>
-    {% endfor %}
-    </fieldset>
-    {% if themes %}
-    <fieldset class="choices colours">
-      <legend>Colour</legend>
-    {% for key, label in themes.items() %}
-      <label class="choice"><input type="radio" name="accent" value="{{ key }}"{% if key == theme_choice %} checked{% endif %}>
-        <span class="choice-title"><span class="swatch" data-accent="{{ key }}" aria-hidden="true"></span>{{ label }}</span></label>
-    {% endfor %}
-    </fieldset>
-    {% endif %}
-    </div>
-    <div class="form-actions"><button class="primary">Save</button></div>
-  </form>
-</section>
+{% include "_appearance.html" %}
 
 <section class="card flush">
   <div class="card-head"><h2>Where you're signed in</h2>

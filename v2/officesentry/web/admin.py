@@ -132,8 +132,9 @@ def users():
     rows = [u for u in g.db.execute("SELECT * FROM users ORDER BY username COLLATE NOCASE") if u["id"] not in unseen]
     cfg = current_app.extensions["officesentry.config"]
     two_step = {
-        "policy": cfg.mfa_policy(g.db),
-        "from_env": cfg.require_mfa_explicit,
+        # The demo's own setting is about a site nobody signs in to, so its page shows what we recommend.
+        "policy": "all" if g.public_demo else cfg.mfa_policy(g.db),
+        "from_env": cfg.require_mfa_explicit and not g.public_demo,
         # Client accounts with no password sign in with Microsoft, and their organisation's MFA.
         "clients_without": sum(
             1
@@ -516,6 +517,8 @@ def _host(url: str) -> tuple[str, int | None]:
 
 def _address_problem() -> str | None:
     """The address this page was opened at, when it isn't the one consent links send people back to."""
+    if g.public_demo:
+        return None
     same = _host(current_app.extensions["officesentry.config"].base_url) == _host("//" + request.host)
     return None if same else request.host
 

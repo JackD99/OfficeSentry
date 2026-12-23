@@ -402,7 +402,7 @@ def settings_page():
         staff=staff,
         expiry=expiry,
         admin_centre=sso.admin_centre_url(s) if sso.is_configured(s) else clouds.get(clouds.DEFAULT).admin_centre,
-        microsoft_session=g.session_row["method"] == "microsoft",
+        microsoft_session=bool(g.session_row and g.session_row["method"] == "microsoft"),
         me_linked=bool(g.user["entra_oid"]),
         notes=[n for n in (s.get("sso_notes") or "").split("\n") if n],
     )

@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..api import tokens
+from . import public_demo
 from .access import needs
 from .api import portal_path
 from .auth import confirm_password
@@ -12,7 +13,7 @@ bp = Blueprint("api_pages", __name__)
 
 
 def _page(admin=False, secret=None):
-    if g.public_demo:
+    if g.public_demo and not public_demo.reading():
         abort(404)
     return render_template(
         "api_tokens.html",

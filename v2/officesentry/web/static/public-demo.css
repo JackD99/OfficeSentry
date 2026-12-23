@@ -1,40 +1,13 @@
 /* Only requested in public-demo mode. The portal owns navigation and the report tables. */
-.demo-bar { display: flex; align-items: center; gap: 12px 24px; padding: 8px 24px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); font: .9375rem/1.4 var(--font-ui); flex-wrap: wrap; }
-.demo-info, .demo-info strong, .demo-return { display: flex; gap: 8px; align-items: center; }
+.demo-bar { display: flex; align-items: center; gap: 8px 24px; padding: 6px 24px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text); font: .9375rem/1.4 var(--font-ui); flex-wrap: wrap; }
+.demo-info, .demo-info strong, .demo-link { display: flex; gap: 8px; align-items: center; }
 .demo-info { margin-right: auto; gap: 14px; }
-.demo-info strong { color: var(--accent); font-weight: 600; }
+.demo-info strong { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .demo-info span { color: var(--muted); font-size: 14px; }
-.demo-return { min-height: 36px; font-weight: 600; }
-.demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: 5px; text-decoration: none; }
-.demo-bar .demo-design button.link:hover { color: var(--accent); background: var(--accent-soft); }
-.demo-bar .demo-design button.link[aria-current] { color: var(--accent-text); background: var(--accent); }
-.demo-design strong, .layout-note { display: block; }
-.layout-note { font-size: 13px; font-weight: 400; }
-.layout-symbol { position: relative; width: 26px; height: 21px; border: 1.5px solid; border-radius: 3px; }
-.layout-symbol::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: currentColor; }
-.layout-symbol::after { content: ""; position: absolute; inset: 4px 3px 3px 8px; background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 5px); }
-.demo-design form + form .layout-symbol::before { inset: 0 0 auto; width: auto; height: 4px; }
-.demo-design form + form .layout-symbol::after { inset: 7px 3px 2px; border-right: 6px solid; padding-right: 2px; background-clip: content-box; }
-.demo-design .link:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; }
-@media (forced-colors: active) {
-  .demo-design [aria-current] { border: 2px solid Highlight; }
-}
-@media (max-width: 1160px) {
-  .demo-info { align-items: start; flex-direction: column; gap: 2px; }
-  .demo-bar { gap: 8px 14px; }
-}
+.demo-link { min-height: 36px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 790px) {
-  .demo-bar { padding: 10px 16px; }
+  .demo-bar { gap: 0 20px; padding: 8px 16px; }
+  .demo-info { flex-basis: 100%; flex-wrap: wrap; gap: 2px 12px; }
   .demo-info span { font-size: 13px; }
-  .demo-bar .demo-design { order: 3; width: 100%; }
-  .demo-bar .demo-design form { flex: 1; }
-  .demo-bar .demo-design button.link { width: 100%; min-height: 48px; padding-inline: 4px; gap: 7px; }
-  .demo-return { font-size: 14px; }
-}
-@media (max-width: 370px) {
-  .layout-symbol { display: none; }
-  .demo-bar { column-gap: 5px; }
-  .demo-info span { font-size: 12px; }
-  .demo-bar .demo-return { font-size: 13px; }
+  .demo-link { min-height: 44px; }
 }

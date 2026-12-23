@@ -30,7 +30,7 @@
 .compare-table tr.is-selected:focus-within td:first-child { box-shadow: inset 3px 0 var(--accent); }
 .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .nav a, .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .15s, border-color .15s, box-shadow .15s; }
+  .nav a, .btn, .layout-options .choice, .compare-table td { transition: background-color .15s, border-color .15s, box-shadow .15s; }
   .menu[open] > .menu-panel, .mobile-bar[open] > .compact-panel, [data-panel]:not([hidden]) { animation: reveal-panel .16s ease-out; }
   .compare-table .pick .icon { transition: transform .16s ease; }
   @keyframes reveal-panel { from { translate: 0 -4px; } }

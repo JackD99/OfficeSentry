@@ -25,6 +25,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
+import demo_settings
 import responses
 from demo_sectors import SECTORS
 from demo_world import PLANS, Client, World, answers, iso
@@ -697,6 +698,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         if cfg is not None:
             issued_reports(db, cfg, ids)
         dd.prospect(db, datetime.now(UTC))
+        demo_settings.fill(db, vault, ids)
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

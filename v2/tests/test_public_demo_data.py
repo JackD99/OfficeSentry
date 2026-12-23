@@ -20,7 +20,7 @@ from officesentry.config import load_config
 from officesentry.db import connect
 from officesentry.reports import data_reports
 from officesentry.snapshot import TenantSnapshot
-from officesentry.web import public_demo
+from officesentry.web import create_app, public_demo
 
 V2 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(V2 / "scripts"))
@@ -99,6 +99,37 @@ def test_every_report_has_something_to_show(demo):
             if report and any(s.rows for s in report.sections):
                 empty.discard(key)
     assert not empty
+
+
+def test_the_settings_pages_are_filled_in(demo):
+    """Each settings page a visitor opens reads like a real MSP's, with nothing saved there given away."""
+    cfg = load_config(data_dir=Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent)
+    cfg.testing = cfg.public_demo = True
+    app = create_app(cfg)
+    client, vault = app.test_client(), app.extensions["officesentry.vault"]
+    secrets = [
+        vault.decrypt(r["value"])
+        for r in demo.execute("SELECT value FROM settings WHERE key LIKE '%\\_enc' ESCAPE '\\'")
+    ]
+    assert len(secrets) == 4  # the mail app's key, the webhook, and Autotask's two
+    shows = {
+        "/admin/users": "sam.lead",
+        "/admin/roles": "Apprentice",
+        "/admin/email": "reports@harbourit.example",
+        "/admin/alerts": "findings.new via teams",
+        "/admin/autotask": "Service desk",
+        "/admin/report-defaults": "Licence waste",
+        "/admin/activity": "Break-glass account, reviewed",
+        "/admin/branding": "Harbour IT service desk",
+        "/admin/connections": "Harbour IT app",
+        "/admin/status": "Everything is working.",
+        "/admin/tenants": "Contoso Legal LLP",
+    }
+    for url, text in shows.items():
+        page = client.get(url).get_data(as_text=True)
+        assert text in page, url
+        assert not [s for s in secrets if s in page], url
+        assert "PRIVATE KEY-----" not in page, url
 
 
 def test_the_clients_differ_and_have_a_past(demo):

@@ -268,15 +268,6 @@
   });
 })();
 
-/* Report views swap only main. The menu and demo banner must return to the current view,
-   even after sorting, filtering or going back. Account's own switch keeps its #appearance link. */
-document.addEventListener('submit', function (e) {
-  var form = e.target;
-  if (form.matches('.account .demo-design form, .demo-bar .demo-design form')) {
-    form.elements.namedItem('next').value = location.pathname + location.search + location.hash;
-  }
-});
-
 /* Compact navigation overlays the page. Native details stays usable without script. */
 (function () {
   var menu = document.querySelector('.mobile-bar');

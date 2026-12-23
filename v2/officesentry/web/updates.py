@@ -107,7 +107,7 @@ def index():
     state = updates.status(cfg.data_dir, now)
     waiting = updates.waiting(cfg.data_dir, state, now)
     newer = updates.newer(g.db, current)
-    docker = in_docker()
+    docker = g.public_demo or in_docker()  # the demo says how most portals run, not how it does
     check = updates.check_state(g.db)
     plan = offer(current, newer, state, waiting, public_demo=cfg.public_demo, docker=docker, cut=check.cut)
     job = state.job

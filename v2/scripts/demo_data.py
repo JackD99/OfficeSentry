@@ -2801,6 +2801,11 @@ def main() -> None:
                 (public_demo.USERNAME, generate_password_hash(secrets.token_urlsafe(32)), utcnow()),
             )
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
+            # Visitors only see the activity log up to here, never what other visitors did.
+            db.execute(
+                "INSERT OR REPLACE INTO settings (key, value) SELECT ?, COALESCE(MAX(id), 0) FROM audit_log",
+                (public_demo.LOG_END,),
+            )
             print(f"Added {len(ids)} demo tenants to {cfg.db_path} for the public demo site")
             return
         ids = populate(db, Vault(cfg.encryption_keys))

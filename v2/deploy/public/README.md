@@ -18,7 +18,9 @@ Office Sentry yourself; it's how the project shows itself.
   has no volume and never sees the portal's database, `secrets.json` or keys.
 - **No way out.** That network is internal: the demo can't reach the internet at all, so it can't send email,
   call Microsoft or post to a webhook, whatever a visitor tries. It has no worker either, so nothing is ever
-  scheduled, collected or sent, and it has no mail or alert settings.
+  scheduled, collected or sent. Its mail, alert and Autotask settings are made up
+  (`scripts/demo_settings.py`): every address is under `.example`, which nobody can register, and every
+  secret is random and thrown away with the night's data.
 - **Fictional data in memory.** At every start, `demo.sh` makes a fictional MSP's clients with
   `scripts/demo_data.py --public` (`scripts/demo_msp.py`) in a memory-only folder: 32 clients of different
   sizes, licences and grades with a year of history, and one still waiting for its approval. That takes a
@@ -27,10 +29,19 @@ Office Sentry yourself; it's how the project shows itself.
   dates are current again. If the new set can't be made, the old one stays until the next night.
 - **Read-only, and never an admin.** With `OFFICESENTRY_PUBLIC_DEMO=1` and a database made by
   `--public`, every visitor is the `demo` analyst without signing in, and anything other than reading is
-  refused with a plain message (`officesentry/web/public_demo.py`). Visitors get no server-side session, so the
-  client group a visitor picks is kept in their own browser's cookie. Both
-  switches are needed, so the setting
-  alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
+  refused by the server with a plain message (`officesentry/web/public_demo.py`). Visitors get no
+  server-side session, so the client group and the layout, colour and light or dark a visitor picks (on
+  the Account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
+  so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
+- **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
+  (clients, users and roles, branding, email, alerts, Autotask, the API, system status, updates and the
+  rest), filled with the fictional MSP's settings. The `demo` account still holds none of that: the pages
+  are a fixed list (`SETTINGS_PAGES`), each only reads, and the extra access lasts for one request that
+  reads one of them. Saving, sending, testing, connecting and every download on those pages are refused
+  like any other change. A new settings page stays shut until it's added to the list. What the pages say
+  about the server itself (system status, the support page's figures, disk space, the log folder) is made
+  up too, never read from the machine, and the support package, certificates and consent links can't be
+  opened. The activity log shows only what the demo was made with, never what visitors did.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. PDFs, which take it seconds each, go through two at a time (the `@pdf` block in the
   Caddyfile) and the rest wait their turn, so its pages stay quick however many anyone asks for. It can't

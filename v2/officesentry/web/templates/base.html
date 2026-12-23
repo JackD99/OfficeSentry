@@ -36,7 +36,7 @@
 {% set SETTINGS = [] %}
 {% set SETTINGS_AREAS = [] %}
 {% for area, entries in SETTINGS_GROUPS %}{% set shown = [] %}
-  {%- for entry in entries %}{% if current_user and (not entry[3] or can(entry[3])) and (entry[0] != 'groups.index' or manages_groups()) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
+  {%- for entry in entries %}{% if current_user and (looks_at(entry[0]) or ((not entry[3] or can(entry[3])) and (entry[0] != 'groups.index' or manages_groups()))) %}{% set _ = shown.append(entry) %}{% set _ = SETTINGS.append(entry) %}{% endif %}{% endfor %}
   {%- if shown %}{% set _ = SETTINGS_AREAS.append((area, shown)) %}{% endif %}
 {%- endfor %}
 {% set SETTINGS_ENDPOINTS = SETTINGS|map(attribute=0)|list + SETTINGS|map(attribute=2)|sum(start=[]) %}
@@ -100,7 +100,7 @@
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
-  <div class="links"><a href="{{ url_for('auth.account') }}">{{ icon('person', 'fold-icon') }}<span>Account</span></a></div>
+  <div class="links"><a href="{{ url_for('auth.account') }}"{% if request.endpoint == 'auth.account' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account and layout</span></a></div>
 </div>
 {% else %}
 <div class="account">

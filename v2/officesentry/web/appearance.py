@@ -45,12 +45,12 @@ class Look:
 
 
 def mode_of(user) -> str:
-    value = _get(user, "theme")
+    value = cookie_look()[1] if _demo() else _get(user, "theme")
     return value if value in MODES else DEFAULT_MODE
 
 
 def theme_of(user) -> str:
-    value = _get(user, "accent")
+    value = cookie_look()[2] if _demo() else _get(user, "accent")
     return value if value in THEMES else DEFAULT_THEME
 
 
@@ -62,7 +62,7 @@ def look(user) -> Look:
     staff = user["role"] != "client"
     accent = theme_of(user) if staff else DEFAULT_THEME
     layout = _get(user, "layout")
-    if layout not in DESIGNS or (has_request_context() and g.get("public_demo")):
+    if layout not in DESIGNS or _demo():
         layout = cookie_design()
     return Look(
         "" if mode == DEFAULT_MODE else mode,
@@ -85,18 +85,29 @@ def previous() -> bool:
 def cookie_design() -> str:
     if not has_request_context():
         return DEFAULT_DESIGN
-    value = request.cookies.get(COOKIE, "")
+    value = cookie_look()[0]
     if value in DESIGNS:
         return value
     # First-time visitors see the full monthly table. Staff keep their existing default.
     return "previous" if g.get("public_demo") else DEFAULT_DESIGN
 
 
-def remember_design(response, design: str):
-    """Keep the demo layout in this browser. The cookie is not a sign-in."""
+def _demo() -> bool:
+    return has_request_context() and bool(g.get("public_demo"))
+
+
+def cookie_look() -> tuple[str, str, str]:
+    """The layout, light or dark, and colour a demo visitor chose, as their browser says ("" for any it
+    doesn't). Whoever reads one checks it's a choice we offer: a cookie can say anything."""
+    parts = [*request.cookies.get(COOKIE, "").split("."), "", ""] if has_request_context() else ["", "", ""]
+    return parts[0], parts[1], parts[2]
+
+
+def remember_look(response, design: str, mode: str, accent: str):
+    """Keep a demo visitor's look in their own browser. The cookie is not a sign-in."""
     response.set_cookie(
         COOKIE,
-        design if design in DESIGNS else DEFAULT_DESIGN,
+        ".".join((design, mode, accent)),
         max_age=COOKIE_MAX_AGE,
         samesite="Lax",
         secure=current_app.config["SESSION_COOKIE_SECURE"],
