@@ -136,7 +136,8 @@ def test_the_areas_are_named_one_by_one(db):
     """A new capability, whatever its name, joins no team connection until someone adds it to the list."""
     known = {c.key for c in permissions.CAPABILITIES}
     assert set(connections.AREAS) <= known and connections.ALWAYS <= known
-    not_for_teams: set[str] = set()  # a report area left out on purpose goes here
+    # Left out on purpose. Who rang whom and when is about people, so an assistant a team shares never reads it.
+    not_for_teams = {"reports.calls"}
     assert {k for k in known if k.startswith("reports.")} == set(connections.AREAS) | not_for_teams
     with pytest.raises(ValueError, match="not a report area"):
         connections._checked(db, ["settings.manage"], [1], False)

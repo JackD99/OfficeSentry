@@ -252,6 +252,8 @@ def _sign_ins(conn, began: str) -> Step:
             "token api",
             "token inv",
             "token link",
+            "token mcp",
+            "token team",
         ),
         seen=Seen(True, "Every sign-in was reset") if at else Seen(text="Not reset since you started"),
     )
