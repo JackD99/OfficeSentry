@@ -80,6 +80,7 @@ class Clients:
             while self.day.step(self.db, now):
                 pass
             self.requests = [c.request for c in mock.calls if c.request.url.startswith(FEED)]
+            assert {r.method for r in self.requests} <= {"GET"}  # it only ever reads
             return [json.loads(c.request.body) for c in mock.calls if c.request.url == HOOK]
 
     def night(self, now: datetime) -> list[dict]:

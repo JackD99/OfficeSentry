@@ -324,8 +324,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   turned off or a mailbox excluded from it, a mailbox export, malware in a file
   or, if ticked, an Anyone link. Each is posted once, by the collection that
   first reads it, however late Microsoft delivers it; records first read more
-  than 7 days late are only listed in the report. The run keeps what it alerted
-  as its `audit_alert` objects.
+  than 7 days late are only listed in the report.
+  <!-- since 2.10.0 -->
+  What can't wait is looked for every 30 minutes, so you usually hear within
+  about two hours ([what goes when](docs/audit-log-addon.md#alerts-through-the-day)).
+  <!-- /since -->
 - **Changes by email**: tick *Email these changes (and alerts) to the team contacts
   too* and risky changes and audit log alerts also go to your team contacts, one
   email per client per collection, with or without a webhook. New findings keep

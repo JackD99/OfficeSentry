@@ -138,10 +138,46 @@ give the past through the feed: the report fills from the day the feed started.
   or deletes mail, a mass delete, an admin opening someone else's mailbox, auditing turned off, a mailbox
   export, malware or (if you tick it) an Anyone link. Each is posted once, by the collection that first reads
   it; a mailbox an admin keeps opening is posted again only after a day without.
+  <!-- since 2.10.0 -->
+  What can't wait is looked for [through the day](#alerts-through-the-day).
+  <!-- /since -->
 
 The records are read every night, with the rest of the client's collection. Microsoft keeps them in the
 feed for 7 days; if a client isn't collected for longer than that, or its first collection comes more than 7
 days after the feed started, the report says which hours couldn't be read.
+
+<!-- since 2.10.0 -->
+### Alerts through the day
+
+By default Office Sentry also reads each client's audit log **every 30 minutes**, so you hear about what can't wait
+**usually within about two hours**. Microsoft takes 60 to 90 minutes to list most activity, sometimes longer, and
+promises nothing, so it's never instant.
+
+| Sent straight away | In the night's message |
+|---|---|
+| Mail forwarded anywhere that isn't one of the client's own mailboxes, by a setting or a rule | Mail forwarded to one of their own mailboxes |
+| A rule that deletes or moves mail and looks like a hacked mailbox: it looks for words like "invoice", has a name that's hardly there, marks mail as read, or uses a folder nobody opens, such as RSS Feeds | Other rules that delete mail |
+| One person deleting 100 files or more in an hour, and again if they go on to delete more than that alert said | An admin opening someone else's mailbox |
+| Auditing turned off, or a mailbox left out of it | An Anyone link, if you tick it |
+| A mailbox export, or malware in a file | |
+
+A contact or a guest can look like someone inside the client, so an address Office Sentry doesn't know as one of the
+client's mailboxes counts as outside.
+
+- **One message per client each time**, with identical changes on one line ("3 times"). It shows at least one of
+  each kind and says how many more there were, so a flood of harmless changes can't hide the one that matters.
+- **If the audit log can't be read any more**, because someone removed the add-on or stopped the feed, you get an
+  alert that says so, after three to four hours of refusals or as soon as the nightly collection finds out. Reading
+  through the day never switches a client off by itself.
+- **If your webhook, email or Autotask doesn't answer**, Office Sentry tries again for 3 days, then gives up and
+  says so under *Recent alerts*. Alerts wait during a lockdown, and that time doesn't count.
+- **Who's read through the day:** clients the add-on is on for, while alerts have somewhere to go and at least one of
+  the kinds on the left is ticked for them. To go back to once a night, change *Check for them* under
+  *Settings → Alerts*, "Files and mailboxes".
+
+It reads nothing it didn't before, only sooner, with the same one permission. The client's **Audit log add-on** page
+says when it was last read and, if that's failing, why.
+<!-- /since -->
 
 ## 4. How long it's kept
 
@@ -187,4 +223,5 @@ The client's **Audit log add-on** page says what Microsoft answered, in words. T
 | The client hasn't approved the add-on yet, or has removed it from their tenant | Send the link again. If they've only just approved, wait for the next check or press **Check now** |
 | Microsoft's audit log feed refused, and Office Sentry tries again in 20 minutes | Usually nothing. If it keeps happening, check the tracker's **Audit log** column: Microsoft won't start a feed for a client whose audit log is off, so have them turn it on in Microsoft Purview (*Audit → Start recording user and admin activity*), which can take a few hours to take effect |
 | Office Sentry couldn't reach Microsoft's audit log feed | Nothing: it tries again shortly |
+| Office Sentry can't read this client's audit log any more (an alert) | Ask the client whether they removed the add-on. If nobody meant to, treat it as suspicious: it's what someone would do to keep the other alerts quiet. Then send the link again <!-- since 2.10.0 --> |
 | A problem with the add-on app's certificate | Replace the certificate on **App connection**, as for the shared app |
