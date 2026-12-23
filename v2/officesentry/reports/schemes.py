@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
-from ..findings import finding_key, lifecycle_map
+from ..findings import ISO, finding_key
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
 from . import evidence_answers, questionnaires
@@ -213,8 +213,9 @@ class Context:
 
 def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = None) -> Context:
     """The latest data (``as_of`` None), or the data as it stood at ``as_of``: the runs finished by then
-    and the checks judged as of then. The engineer's saved answers are today's in both cases, so a
-    comparison shows what the data changed, not what someone wrote since."""
+    and the checks judged as of then, with the licences and accepted risks of that day. The engineer's
+    saved answers are today's in both cases, so a comparison shows what the client changed, not what
+    someone wrote since."""
     now = now or datetime.now(UTC)
     if as_of is None:
         review = build_review(conn, tenant, now)
@@ -223,7 +224,7 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
         generated_at = review.generated_at
     else:
         snap = TenantSnapshot(conn, tenant, as_of)
-        results = {r.key: r for r in _accepted(evaluate(snap, as_of), lifecycle_map(conn, tenant["id"], as_of))}
+        results = {r.key: r for r in _accepted(evaluate(snap, as_of), _accepted_on(conn, tenant["id"], as_of))}
         generated_at = as_of
     answers = evidence_answers.apply_overrides(
         evidence_answers.suggest(snap, results), evidence_answers.overrides(conn, tenant["id"])
@@ -232,13 +233,27 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
 
 
-def _accepted(results: list[RuleResult], lifecycle: dict) -> list[RuleResult]:
+def _accepted_on(conn, tenant_id: int, day: datetime) -> set[tuple[str, str]]:
+    """The findings accepted as risks on ``day``, by (check, account or item): not those accepted since, and with
+    those fixed since."""
+    at = day.strftime(ISO)
+    return {
+        (r["rule_key"], r["object_id"])
+        for r in conn.execute(
+            "SELECT rule_key, object_id FROM findings WHERE tenant_id = :t AND accepted_at <= :at"
+            " AND (accepted_until IS NULL OR accepted_until > :at) AND (resolved_at IS NULL OR resolved_at > :at)",
+            {"t": tenant_id, "at": at},
+        )
+    }
+
+
+def _accepted(results: list[RuleResult], accepted: set[tuple[str, str]]) -> list[RuleResult]:
     """Leave accepted risks out, as the monthly review does: a check whose every finding is accepted is
     ``accepted``, not failing."""
     for r in results:
         if r.status != "fail":
             continue
-        active = [f for f in r.findings if not ((life := lifecycle.get((r.key, finding_key(f)))) and life.accepted)]
+        active = [f for f in r.findings if (r.key, finding_key(f)) not in accepted]
         if not active:
             r.status = "accepted"
         r.findings = active
@@ -341,13 +356,23 @@ def _from_answer(answer: str, strict: bool) -> str:
     return MANUAL
 
 
+NOT_ALL_CHECKED = (
+    "Office Sentry couldn't check everything this control asks for, so it can't say it's met. Collect what's missing "
+    "(the reason is beside each check), or show it another way: another tool's records, or a review you've done."
+)
+
+
+def _not_checked(r: RuleResult) -> str:
+    return f"Not checked: {_lower(r.title)} ({r.summary.rstrip('.')})."
+
+
 def _describe(r: RuleResult, evidence: list[str], gaps: list[str], named: set[str]) -> None:
     if r.status in ("pass",):
         evidence.append(_sentence(r.summary))
     elif r.status == "accepted":
         evidence.append(f"{r.title}: the exceptions are accepted as a documented risk.")
     elif r.status == "unavailable":
-        evidence.append(f"Not checked: {_lower(r.title)} ({r.summary.rstrip('.')}).")
+        evidence.append(_not_checked(r))
     else:
         gaps.append(_sentence(r.summary))
         for f in r.findings[:GAP_LIMIT]:
@@ -375,11 +400,18 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             out.reason = _sentence(results[0].summary) if results else "The data hasn't been collected yet."
         else:
             failing = [r for r in ran if r.status not in ("pass", "accepted")]
-            missing = [r for r in results if r.status == "unavailable"]
+            # Pass needs every check it rests on to have run, apart from those about something the client doesn't
+            # have. A certification is then Not collected; elsewhere the control is Partly shown by what did run.
+            missing = [r for r in results if r.status == "unavailable" and not r.absent]
             if strict and missing and not failing:
-                # Pass needs every required check to have run. A gap is Not collected, not a Pass.
                 out.verdict = UNKNOWN
                 out.reason = _sentence(missing[0].summary)
+            elif missing and not failing:
+                out.verdict = PARTLY
+                out.gaps = [_not_checked(r) for r in missing]
+                out.evidence = [e for e in out.evidence if e not in out.gaps]
+                out.fix = f"Check by hand: {_lower(missing[0].title)}"
+                out.fix_detail = NOT_ALL_CHECKED
             else:
                 out.verdict = _from_rules(ran, strict)
             if failing:

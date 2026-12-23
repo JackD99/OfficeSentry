@@ -5,14 +5,17 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
+import sys
+import time
 from contextlib import closing
 
 import pytest
 
-from officesentry import backups, store, worker
+from officesentry import backup_copies, backups, store, tenant_keys, worker
 from officesentry import db as db_module
 from officesentry.__main__ import main
-from officesentry.config import SETUP_TOKEN_FILE, setup_token
+from officesentry.config import SETUP_TOKEN_FILE, load_config, setup_token
 from officesentry.db import connect, migrate
 from tests.conftest import make_user
 
@@ -473,6 +476,51 @@ def test_a_backup_whose_activity_history_fails_says_what_was_saved(env, db, two_
     assert len(saved) == 2 and _tenants(saved[-1]) == ["Alpha Ltd", "Bravo Inc"]  # rotation still happened
     status = backups.read_status(env.data_dir)["local"]
     assert status["ok"] is False and status["error"].startswith("The database was copied to officesentry-")
+
+
+@pytest.mark.parametrize("signed", [False, True])
+def test_backups_started_at_once_wait_for_each_other(env, db, two_tenants, monkeypatch, tmp_path, signed):
+    if signed:
+        keys = tmp_path / "tenant-keys" / tenant_keys.FILE_NAME
+        tenant_keys.write_file(keys, [tenant_keys.new_key()])
+        monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(keys))
+    command = [sys.executable, "-m", "officesentry", "backup"]
+    running = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(3)]  # noqa: S603
+    for process in running:
+        said = process.communicate(timeout=100)[0]
+        assert process.returncode == 0, said
+    assert backups.read_status(env.data_dir)["local"]["ok"]
+    if signed:
+        made = [c["state"] for c in backup_copies.look(db, load_config())["copies"]]
+        assert made and set(made) == {backup_copies.OK}
+
+
+def test_a_backup_somebody_keeps_waiting_is_made_all_the_same(env, db, two_tenants, monkeypatch):
+    monkeypatch.setattr(backups, "LOCK_WAIT", 0)
+    with backups.one_at_a_time(env.data_dir):
+        main(["backup"])
+    assert len(backups.backup_files(env.data_dir / "backups", backups.BACKUP_PREFIX)) == 1
+
+
+def test_what_a_stopped_copy_left_goes_with_a_later_backup(env, db, two_tenants, tmp_path):
+    folder = env.data_dir / "backups"
+    (folder / "events" / "signins").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (folder / "events" / "daily").symlink_to(outside)
+    old = [
+        folder / "pre-restore-20261220-030000.db.gz.raw.part",
+        folder / "officesentry-20261220-030000.db.gz.part",
+        folder / "events" / "signins" / "2026-11.db.gz.raw.part",
+    ]
+    kept = [folder / "holiday.db.part", folder / "officesentry-20261220-040000.db", outside / "2026-11.db.gz.part"]
+    young = folder / "pre-upgrade-20261223-030000.db.part"
+    for path in (*old, *kept, young):
+        path.write_bytes(b"x")
+        if path != young:
+            os.utime(path, (time.time() - 2 * 86400,) * 2)
+    backups.clear_unfinished(folder)
+    assert not any(p.exists() for p in old) and all(p.exists() for p in (*kept, young))
 
 
 def test_a_locked_database_is_not_mistaken_for_a_damaged_one(env, db, two_tenants, monkeypatch):

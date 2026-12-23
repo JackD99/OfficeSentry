@@ -3,7 +3,7 @@
 #appearance legend { padding: 0 0 8px; font-size: 1rem; }
 /* Every choice is the same box: a radio, an outline when picked, and the radio and swatch on the first line of a label
    that wraps. The border is there all along, so picking one moves nothing. */
-#appearance .choice { margin: 0; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; }
+#appearance .choice { margin: 0; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius); }
 #appearance .choice:hover { border-color: var(--accent); }
 #appearance .choice:has(:checked) { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #appearance fieldset.choices { gap: 8px 12px; margin: 0 0 20px; }
@@ -19,38 +19,44 @@
 #appearance-state { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 240px; }
 #appearance-state .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ok); }
 /* A small picture of the choices, in their own colours (appearance.js copies the tokens onto it). */
-.look-preview { display: flex; flex-direction: column; max-width: 460px; margin: 0 0 20px; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; background: var(--bg); color: var(--text); font-size: 14px; }
+.look-preview { display: flex; flex-direction: column; max-width: 460px; margin: 0 0 20px; border: 1px solid var(--border-strong); border-radius: var(--radius); overflow: hidden; background: var(--bg); color: var(--text); font-size: 14px; }
 .look-preview[hidden] { display: none; }
 .lp-menu { display: flex; gap: 4px; padding: 6px 8px; background: var(--sidebar); color: var(--sidebar-text); }
-.lp-menu span { padding: 2px 8px; border-radius: 4px; }
+.lp-menu span { padding: 2px 8px; border-radius: var(--radius-xs); }
 .lp-menu .lp-on { background: var(--sidebar-active); color: var(--sidebar-strong); box-shadow: inset 0 -2px 0 var(--sidebar-marker); }
 .lp-page { flex: 1; min-width: 0; display: grid; gap: 8px; padding: 10px; }
-.lp-list, .lp-detail { border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
+.lp-list, .lp-detail { border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--surface); }
 .lp-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; }
 .lp-row + .lp-row { border-top: 1px solid var(--border); }
 .lp-picked { background: var(--accent-soft); }
 .lp-picked strong { color: var(--accent); }
 .lp-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; }
-.lp-btn { margin-left: auto; padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.lp-btn { margin-left: auto; padding: 4px 12px; border-radius: var(--radius-xs); background: var(--accent); color: var(--accent-text); font-weight: 600; }
 .look-preview[data-layout="previous"] { flex-direction: row; }
 .look-preview[data-layout="previous"] .lp-menu { flex-direction: column; }
-.layout-preview { flex: none; width: 70px; height: 52px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface); position: relative; overflow: hidden; }
+.layout-preview { flex: none; width: 70px; height: 52px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); position: relative; overflow: hidden; }
 .layout-preview::before, .layout-preview::after { content: ""; position: absolute; }
 .layout-preview::before { inset: 0 76% 0 0; background: var(--sidebar); }
 .layout-preview::after { inset: 7px 5px 6px 21px; border-top: 5px solid var(--accent); background: repeating-linear-gradient(transparent 0 5px, var(--border-strong) 5px 7px); }
 .layout-preview[data-layout="compare"]::before { inset: 0 0 80%; }
 .layout-preview[data-layout="compare"]::after { inset: 15px 6px 5px; box-shadow: inset -18px 0 var(--border); }
+/* On a phone neither has a menu down the side: Modern is a card for each client, Compact close rows. */
+@media (max-width: 960px) {
+  .layout-preview::before, .layout-preview[data-layout="compare"]::before { inset: 0 0 82%; }
+  .layout-preview::after { inset: 15px 5px 5px; background: repeating-linear-gradient(var(--border-strong) 0 2px, transparent 2px 6px); border-top: 0; }
+  .layout-preview[data-layout="compare"]::after { inset: 15px 5px 0; box-shadow: none; background: repeating-linear-gradient(var(--accent) 0 3px, var(--border) 3px 13px, transparent 13px 17px); border-top: 0; }
+  .layout-options .layout-preview { width: 36px; height: 56px; }
+}
 @media (max-width: 420px) {
   #appearance .layout-options .choice { padding: 12px; gap: 8px; }
   .look-preview[data-layout="previous"] { flex-direction: column; }
   .look-preview[data-layout="previous"] .lp-menu { flex-direction: row; }
-  .layout-preview { width: 56px; }
 }
 
 /* Compact keeps a persistent rail and tight rows without reducing touch targets. */
 [data-design="previous"] .sidebar .nav a.active { box-shadow: inset 3px 0 var(--sidebar-marker); }
 [data-design="previous"] .nav a.active svg { opacity: 1; }
-[data-design="previous"] .card { box-shadow: none; border-radius: 8px; }
+[data-design="previous"] .card { box-shadow: none; border-radius: var(--radius); }
 [data-design="previous"] .page-head h1 { letter-spacing: -.02em; }
 @media (min-width: 960px) and (pointer: fine) {
   [data-design="previous"] .nav a { padding-block: 6px; }
@@ -58,8 +64,9 @@
 }
 .compare-table tbody tr.is-selected:hover td.tenant-col, .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .nav a, .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .15s, border-color .15s, box-shadow .15s; }
-  .menu[open] > .menu-panel, .mobile-bar[open] > .compact-panel, [data-panel]:not([hidden]) { animation: reveal-panel .16s ease-out; }
+  .nav a, .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
+  .menu[open] > .menu-panel, .mobile-bar[open] > .compact-panel { animation: reveal-panel .16s ease-out; }
+  [data-panel]:not([hidden]) { animation: reveal-panel .12s ease-out; }
   .compare-table .pick .icon { transition: transform .12s ease; }
   @keyframes reveal-panel { from { translate: 0 -4px; } }
 }
@@ -68,9 +75,6 @@
    Leave totals and chart scales untouched in client reports. */
 .home-switch.seg a { display: inline-flex; align-items: center; min-height: 32px; padding-inline: 14px; }
 .home-switch.seg a[aria-current] { background: var(--accent); color: var(--accent-text); box-shadow: none; }
-.page-head:has(.make-home) ~ .lead-answer { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; }
-.page-head:has(.make-home) ~ .lead-answer.warn { border-left-color: var(--warn); }
-.page-head:has(.make-home) ~ .lead-answer.bad { border-left-color: var(--bad); }
 /* A device theme change must switch tile backgrounds at the same time as their text. */
 .lead-answer + .tiles a.tile.link { transition: none; }
 .lead-answer + .tiles a.tile.link .go { opacity: 1; color: var(--accent); }
@@ -84,7 +88,6 @@
 /* The same Clients workspace for staff and visitors. */
 .clients-intro [hidden] { display: none; }
 .clients-tools ~ .card > .sev-legend { padding: 6px 20px; }
-.clients-tools ~ [data-compare].is-beside .compare-layout { padding: 12px; }
 .clients-tools ~ [data-compare] .sheet-top { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
 .clients-tools ~ [data-compare] .inspect-lead { margin-top: 0; }
 .clients-intro, .clients-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -96,10 +99,6 @@
 :is(.clients-intro,.clients-tools) .client-tools .menu-panel { right: 0; }
 :is(.clients-intro,.clients-tools) .client-tools a { display: flex; align-items: center; gap: 8px; padding: 9px; color: var(--text); }
 :is(.clients-intro,.clients-tools) .client-tools a:hover { background: var(--accent-soft); }
-[data-design="compare"] .lead-answer + .tiles,
-[data-design="compare"] [data-client-totals] { border: 0; border-radius: 0; background: none; gap: 12px; overflow: visible; }
-[data-design="compare"] .lead-answer + .tiles .tile,
-[data-design="compare"] [data-client-totals] .tile { padding: 16px; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 [data-client-totals] .value { margin: 6px 0 2px; }
 [data-client-totals] .label { font-size: 14px; color: var(--text-2); }
 [data-client-totals] .foot { font-size: 13px; }
@@ -117,8 +116,7 @@
   :is(.clients-intro,.clients-tools) .client-tools .menu-panel { position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; }
   .clients-tools summary.btn { min-height: 44px; }
   [data-client-totals] { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  [data-design="compare"] [data-client-totals] { gap: 8px; }
-  [data-design] .tiles[data-client-totals] > .tile { padding: 10px; }
+  [data-design] .tiles[data-client-totals] > .tile { padding: 10px var(--space-3-5); }
   [data-client-totals] .label { font-size: 13px; }
   [data-client-totals] .tile { display: flex; flex-direction: column; }
   [data-client-totals] .value { align-self: stretch; margin: auto 0 0; }
@@ -136,15 +134,13 @@
 
 /* A single rectangular menu. Its groups flow down balanced columns (app.css), so a short group leaves
    no gap under it, and the list scrolls down when they don't all fit. */
-.report-switch > summary.btn { border-radius: var(--radius-xs, 4px); min-height: 36px; padding-inline: 12px; }
+.report-switch > summary.btn { border-radius: var(--radius-sm); min-height: 36px; padding-inline: 12px; }
 .report-switch[open] > summary.btn { border-color: var(--accent); color: var(--accent); }
-.menu-panel.report-panel { border-radius: 6px; }
 .report-panel .report-group { padding-bottom: var(--space-5); }
 .report-panel .picker-label { padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text); }
 .report-panel .report-group li a { padding-block: 6px; overflow-wrap: anywhere; }
 .report-panel .report-group li a:focus-visible { outline-offset: -2px; }
 .clients-tools .group-picker { margin-left: auto; }
-[data-client-totals] + [data-compare] .inspect-panel { background: var(--surface-2); border-radius: 6px; }
 [data-client-totals] + [data-compare] .inspect-panel .domain { margin: 3px 0 0; }
 [data-client-totals] + [data-compare] .inspect-panel .sheet-top { justify-content: space-between; }
 [data-client-totals] + [data-compare] .inspect-facts div { padding-block: 2px; }
@@ -158,7 +154,7 @@
   [data-design="previous"] [data-client-totals] .tile:has(.warn-text) { flex-wrap: wrap; }
   [data-design="previous"] [data-client-totals] .tile:first-child .label { align-self: center; }
   [data-design="previous"] [data-client-totals] .tile { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
-  [data-design="previous"] [data-client-totals] .tile .value { align-self: center; margin: 0; font-size: 20px; }
+  [data-design="previous"] [data-client-totals] .tile .value { align-self: center; margin: 0; font-size: 24px; }
   [data-design="previous"] [data-client-totals] .tile .foot:not(:has(.warn-text)),
   [data-design="previous"] [data-client-totals] .tile svg { display: none; }
   .compare-table:not(.stack-sm) .tenant-col .client-domain { display: none; }
@@ -235,14 +231,20 @@
    page picks a class from the headings and figures (filters.table_fit). An em in a container query is the
    container's own font size, so each class sets one and a single rule turns 40em into 40 to 76 rem;
    what's inside goes back to the page's size. A phone is always under the narrowest. */
-[class*="fit-"] { container: comparison / inline-size; }
+[class*="fit-"] { container: comparison / inline-size; --card-side: var(--space-5); }
+@media (max-width: 640px) { [class*="fit-"] { --card-side: var(--space-4); } }
 .fit-40 { font-size: 1rem; } .fit-46 { font-size: 1.15rem; } .fit-52 { font-size: 1.3rem; } .fit-58 { font-size: 1.45rem; }
 .fit-64 { font-size: 1.6rem; } .fit-70 { font-size: 1.75rem; } .fit-76 { font-size: 1.9rem; }
+/* Compact's text and spacing are smaller, so its tables need less room. The widest ones scroll sideways beside
+   the menu (wide.js), so a window half a screen wide still has a row for each client. */
+[data-design="previous"] .fit-40 { font-size: .84rem; } [data-design="previous"] .fit-46 { font-size: .966rem; }
+[data-design="previous"] .fit-52 { font-size: 1.092rem; }
+[data-design="previous"] :is(.fit-58, .fit-64, .fit-70, .fit-76) { font-size: 1.218rem; }
 [class*="fit-"] > * { font-size: var(--fs-base); }
 @container comparison (max-width: 40em) {
   table.cards, table.cards :is(tbody, tfoot) { display: block; }
   table.cards thead { display: none; }
-  table.cards tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4) !important; border-bottom: 1px solid var(--border); }
+  table.cards tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--card-side) !important; border-bottom: 1px solid var(--border); }
   table.cards tr[hidden], table.cards.capped tr.over-cap { display: none; }
   table.cards :is(td, th) { display: block; min-width: 0; max-width: none; padding: 0 !important; border: 0; background: none; text-align: left; white-space: normal; }
   table.cards :is(td, th):first-child { grid-column: 1 / -1; font-size: var(--fs-md); font-weight: 600; }
@@ -268,5 +270,26 @@
   table.cards .row-pick .all-figures { display: inline-flex; }
   table.cards tr.inspect-slot { display: block; padding: 0 !important; background: var(--surface-2); }
   table.cards tr.inspect-slot > td { font-size: inherit; font-weight: 400; }
-  table.cards tr.inspect-slot .inspect-inline { margin: 0; border: 0; border-radius: 0; padding: var(--space-3) var(--space-4) var(--space-4); }
+  table.cards tr.inspect-slot .inspect-inline { margin: 0; border: 0; border-radius: 0; padding: var(--space-3) var(--card-side) var(--space-4); }
 }
+
+/* A table's text starts where its card's heading does. */
+@media (min-width: 641px) {
+  .card.flush > .table-scroll > table > * > tr:not(.inspect-slot) > :first-child,
+  [data-compare]:not(.is-beside) .compare-main > table > * > tr:not(.inspect-slot) > :first-child { padding-left: var(--space-5); }
+  [data-compare].is-beside .compare-main > table > * > tr > :first-child { padding-left: var(--space-2); }  /* and 12px round them both */
+  /* A comparison's headings wrap, so one that scrolls hides as few columns as it can. */
+  .table-scroll[class*="fit-"].natural > table { width: 100%; }
+}
+@media (max-width: 640px) {
+  .card.flush > :is(.card-head, .toolbar, .sev-legend, .intro) { padding-inline: var(--space-4); }
+}
+/* What happened keeps its button beside it, however long it is. */
+.ledger .line:has(> .pick) .what-link { flex: 1 1 14rem; min-width: 0; }
+@media (max-width: 640px) {
+  .ledger .line:has(> .pick) .what-link { flex-basis: calc(100% - 4rem); }
+  /* The person stands for the word, so what happened has the room. */
+  .line-actions > summary > .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .line-actions > summary > .word ~ .icon { display: none; }
+}
+@media (min-width: 641px) { .line-actions > summary > .icon:has(+ .word) { display: none; } }

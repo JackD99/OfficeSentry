@@ -12,7 +12,7 @@
 {% else %}
 <div class="page-head"><div><h1>My account</h1>
   <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div>
-  {% if can('api.tokens') and current_user.role != 'client' %}<a class="btn" href="{{ url_for('api_pages.personal') }}">API tokens</a>{% endif %}
+  {% if can('api.tokens') and current_user.role != 'client' %}<a class="btn" href="{{ url_for('api_pages.personal') }}">API tokens</a><a class="btn" href="{{ url_for('assistant_pages.mine') }}">AI assistants</a>{% endif %}
   {% if designs %}<a class="btn" href="#appearance">Appearance</a>{% endif %}
 </div>
 
@@ -173,11 +173,11 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Sign out everywhere else</button></form>
     {% endif %}</div>
   <table class="stack-sm">
-    <thead><tr><th>Browser</th><th>IP address</th><th>Signed in</th><th>Last active</th><th></th></tr></thead>
+    <thead><tr><th>Browser</th><th>IP address</th><th>Signed in</th><th>Last active</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for s in sessions %}
     <tr><td>{{ s.device }}{% if s.current %} <span class="pill accent">This browser</span>{% endif %}</td>
-      <td data-label="IP address" class="mono">{{ s.ip or '–' }}</td>
+      <td data-label="IP address">{{ s.ip or '–' }}</td>
       <td data-label="Signed in" class="nowrap">{{ ts(s.created_at) }}{% if s.method == 'microsoft' %} <span class="muted small">with Microsoft</span>{% endif %}</td>
       <td data-label="Last active" class="nowrap">{{ ts(s.last_seen_at) }}</td>
       <td class="num">{% if not s.current %}<form method="post" action="{{ url_for('auth.end_session', session_id=s.id) }}" class="inline">

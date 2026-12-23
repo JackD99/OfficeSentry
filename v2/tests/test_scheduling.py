@@ -10,11 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from officesentry import db as database
 from officesentry import delivery, schedule, store, worker
 from officesentry.__main__ import main
 from officesentry.collectors.base import Collector
 from officesentry.config import load_config
-from officesentry.db import connect
+from officesentry.db import connect, while_locked
 
 from .conftest import login, make_user
 
@@ -312,19 +313,16 @@ def test_a_stuck_main_loop_stops_the_heartbeat(db):
 def test_a_finished_run_is_recorded_once_the_lock_clears(cfg, db, two_tenants, monkeypatch, caplog):
     """A collector thread that finds the database locked as it records its run keeps trying, rather than leave
     the run to be failed as "worker stopped" when its lease runs out."""
-    monkeypatch.setattr(worker, "FINISH_WAIT", 0.01)
     db.execute("PRAGMA busy_timeout = 20")
     other = connect(cfg.db_path)
-    rollbacks = []
-    rollback = worker._rollback
+    waits = []
 
-    def release_on_the_second_try(conn):
-        rollbacks.append(conn)
-        if len(rollbacks) == 2:
+    def release_on_the_second_wait(seconds):
+        waits.append(seconds)
+        if len(waits) == 2:
             other.rollback()
-        rollback(conn)
 
-    monkeypatch.setattr(worker, "_rollback", release_on_the_second_try)
+    monkeypatch.setattr(database.time, "sleep", release_on_the_second_wait)
 
     class Quiet(Collector):
         key = "quiet"
@@ -339,13 +337,12 @@ def test_a_finished_run_is_recorded_once_the_lock_clears(cfg, db, two_tenants, m
     assert worker.execute_run(db, store.claim_next_run(db), lambda *a: SimpleNamespace()) == "succeeded"
     run = store.latest_run(db, two_tenants[0], "quiet")
     assert run["status"] == "succeeded" and run["finished_at"]
-    assert len(rollbacks) == 2 and "The database is busy" in caplog.text
+    assert len(waits) == 2 and "The database is busy" in caplog.text
     other.close()
 
 
 def test_a_lock_that_never_clears_still_fails_the_finish(cfg, db, monkeypatch):
-    monkeypatch.setattr(worker, "FINISH_WAIT", 0.01)
-    monkeypatch.setattr(worker, "FINISH_TRIES", 3)
+    monkeypatch.setattr(database, "BUSY_WAIT", 0.01)
     db.execute("PRAGMA busy_timeout = 20")
     other = connect(cfg.db_path)
     other.execute("BEGIN IMMEDIATE")
@@ -357,17 +354,17 @@ def test_a_lock_that_never_clears_still_fails_the_finish(cfg, db, monkeypatch):
             db.execute("UPDATE settings SET value = value WHERE key = 'none'")
 
     with pytest.raises(sqlite3.OperationalError):
-        worker._while_locked(db, step)
+        while_locked(db, step, tries=3)
     assert len(tries) == 3
     other.rollback()
-    worker._while_locked(db, step)  # free again: first time
+    while_locked(db, step)  # free again: first time
     assert len(tries) == 4
 
     def broken():
         raise sqlite3.OperationalError("no such table: nothing")
 
     with pytest.raises(sqlite3.OperationalError):  # only a lock is tried again
-        worker._while_locked(db, broken)
+        while_locked(db, broken)
     other.close()
 
 

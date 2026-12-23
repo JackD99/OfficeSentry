@@ -1,14 +1,14 @@
 /* What every layout shares: Modern, Compact and the clients' own pages. app.css and app-previous.css set each
    layout's look; layouts.css is for staff only. */
 
-/* -- Downloads (_downloads.html): the joined control, or one menu where the formats would be small targets -- */
+/* -- Downloads (downloads in _macros.html): the joined control, or one menu where the formats would be small targets -- */
 .downloads-menu { display: none; }
 .downloads-menu .chev { width: 14px; height: 14px; }
 @media (max-width: 640px) {
   .downloads-wide { display: none; }
   .downloads-menu { display: inline-block; }
   .downloads-menu > summary { display: inline-flex; align-items: center; min-height: 44px; }
-  .downloads-menu .menu-panel { width: min(20rem, calc(100vw - 2 * var(--space-4))); padding: var(--space-1); }
+  .downloads-menu .menu-panel { width: auto; padding: var(--space-1); }
   .downloads-menu .menu-panel a { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-1-5) var(--space-3); color: var(--text); }
   .downloads-menu .menu-panel strong { flex: none; min-width: 3em; }
   .downloads-menu .menu-panel span { color: var(--muted); font-size: var(--fs-sm); }
@@ -31,6 +31,7 @@
 .report-name { flex: 1 1 24rem; min-width: 0; }
 .report-name h1 { margin: 0; overflow-wrap: anywhere; }
 .report-name > p { max-width: 70ch; }
+.report-name > h1 + p { margin-top: var(--space-1); }
 .report-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .report-side .date-pick { margin: 0; flex-wrap: nowrap; }
 .report-side .toolbar-actions { justify-content: flex-end; }
@@ -63,8 +64,34 @@
   .more-actions .menu-panel :is(a, button) { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 44px; padding: var(--space-1-5) var(--space-2); border: 0; background: none; color: var(--text); font-size: var(--fs-base); font-weight: 400; text-align: left; }
   /* A figure whose line drops below it still sits level with the figure beside it. */
   .report-main .tile .value.has-spark { align-self: first baseline; }
+}
+
+@media (max-width: 640px) {
   /* Three figures (or five) in two columns: the first, which answers the question, has the whole line. */
-  .report-main .tiles > .tile:first-child:not(:last-child):has(~ .tile:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+  .tiles > .tile:first-child:not(:last-child):has(~ .tile:last-child:nth-child(odd)) { grid-column: 1 / -1; }
+  /* A chart is drawn 640 wide and shrinks to the screen, so its words are drawn larger to be read at 12px or so. */
+  .chart-card svg.chart.line, .card svg.chart.line { overflow: visible; }
+  svg.chart.line .axis { font-size: 21px; }
+  svg.chart.line .value { font-size: 23px; }
+  /* The last value sits over the line's end rather than past the card's edge. */
+  svg.chart.line:not(:has(.forecast)) .value { text-anchor: end; transform: translate(-4px, -20px); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+  .evidence-sets { display: flex; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+  /* What a finger picks or types in. */
+  :is(.toolbar, .toolbar-actions, .card-head, .report-switch, .report-menu-sm, .picker-search, .group-picker, .across-bar, .date-pick) :is(input:not([type=checkbox]):not([type=radio]), select) { min-height: 44px; }
+}
+
+/* Links in the steps of a list and in facts are underlined too: in running text colour alone doesn't mark one. */
+main :is(ol li, ul.small li, .kv dd) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+/* A list of long addresses folds rather than pushing the row's button off the card. */
+.deliveries td.wrap { overflow-wrap: anywhere; }
+
+/* An address outside the portal: it opens in a tab of its own. */
+.icon.out { width: .8em; height: .8em; margin-left: .3em; vertical-align: -.05em; }
+
+/* Colours a person's own display settings replace: where only a tint marks the choice, it gets a line. */
+@media (forced-colors: active) {
+  .dot, .sw, .sev, .swatch { forced-color-adjust: none; }
+  .nav a.active, .subtabs a.active, .tab-pages a.active, .seg a[aria-current], .seg input:checked + span, .menu-panel a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* A figure's unit is quieter than the figure; a sentence in a figure's place ("Not enough history") is text. */
@@ -81,4 +108,33 @@
 @media (max-width: 640px) {
   table.brief :is(tr:not(.all-fields) > td.extra, td.blank) { display: none !important; }
   table.brief .more-fields { display: flex; justify-content: flex-start; width: 100%; min-height: 44px; padding-inline: 0; color: var(--accent); }
+}
+
+/* -- AI assistants (assistants.html, assistant_connect.html) ------------------------------------------------ */
+/* Something to copy, with its button beside it: the address, the token, a command. */
+.copy-row { display: flex; gap: var(--space-2); align-items: stretch; margin: var(--space-2) 0 var(--space-3); }
+.copy-row > input { flex: 1; min-width: 0; margin: 0; font-family: var(--mono); font-size: var(--fs-sm); }
+.copy-row > button { flex: none; white-space: nowrap; }
+/* One assistant's steps; opening one closes the others. */
+details.how { border-top: 1px solid var(--border); padding: var(--space-3) 0; }
+details.how:last-of-type { padding-bottom: 0; }
+details.how > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 28px; color: var(--text); font-weight: 600; }
+details.how > summary::after { content: "\25BE"; color: var(--muted); }
+details.how[open] > summary::after { content: "\25B4"; }
+details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--space-3); background: var(--sunken); border-radius: var(--radius-sm); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Whether the assistant has got through: waiting, refused, connected. */
+.reach { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); margin: var(--space-3) 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--sunken); }
+.reach-mark { flex: none; width: 12px; height: 12px; margin-top: 5px; border-radius: 50%; background: var(--muted); }
+.reach.waiting .reach-mark { animation: reach-wait 1.6s ease-in-out infinite; }
+.reach.connected { background: var(--ok-soft); border-color: transparent; }
+.reach.connected .reach-mark { background: var(--ok); }
+.reach.refused { background: var(--warn-soft); border-color: transparent; }
+.reach.refused .reach-mark { background: var(--warn); }
+@keyframes reach-wait { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .reach.waiting .reach-mark { animation: none; } }
+.setup-steps .step-form { margin-top: var(--space-3); }
+.setup-steps .step-body .form-actions { margin-top: var(--space-3); }
+@media (max-width: 640px) {
+  .copy-row { flex-direction: column; }
+  .copy-row > button { min-height: 44px; justify-content: center; }
 }

@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
-from ..authmethods import mfa_set_up
+from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
 from ..licences import (
@@ -33,7 +33,7 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .charts import line_chart
-from .data_reports import Chart, DataReport, Highlight, Rows, Section, metric_trend
+from .data_reports import NOT_CHECKED, Chart, DataReport, Highlight, Rows, Section, metric_trend
 from .monthly_review import _secure_score_points, setting
 from .registry import report
 
@@ -292,6 +292,16 @@ class Enforcement:
             sources.append(f"Per-user MFA ({self.per_user[uid]})")
         return sources, excluded
 
+    def phishing_resistant_only(self, uid: str, label: str, user_type: str) -> bool:
+        """Whether an enforced policy lets the account in only with a phishing-resistant method."""
+        cov = self.coverage(uid, label, user_type)
+        return bool(cov and cov.mfa_policies) and any(
+            coverage.policy_name(p) in cov.mfa_policies
+            and p.get("state") == "enabled"
+            and strength_is_phishing_resistant((p.get("grantControls") or {}).get("authenticationStrength") or {})
+            for p in self.policies or []
+        )
+
     def unread(self, uid: str) -> bool:
         """Per-user MFA is the only way this tenant can require MFA, and this account's setting wasn't read
         (a failed read, a new account or over the limit), so whether MFA is required is unknown."""
@@ -355,6 +365,11 @@ GAP_TEXT = {
         "Will be asked to set up MFA at next sign-in. Until then, anyone "
         "with the password can set it up in their place.",
     ),
+    "wrong_method": (
+        "Set up, but not the kind required",
+        "A policy asks for a passkey, a security key or Windows Hello and the account has none, so it can't sign in "
+        "until one is set up (unless it uses a certificate, which Microsoft's figures don't show).",
+    ),
     "unknown": ("Unknown", ""),
 }
 
@@ -393,7 +408,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     gaps = Section(
         "Accounts with a gap",
         ["Account", "Admin roles", "Gap", "MFA set up", "Required by", "Excluded from", "What it means"],
-        intro="Enabled members who either haven't set up MFA or aren't required to use it. Admins first.",
+        intro="Enabled members who haven't set up MFA, aren't required to use it, or don't have the kind a policy "
+        "asks for. Admins first.",
         empty="Every enabled member has MFA set up and is required to use it.",
     )
     gaps.chart = Chart("Gap")
@@ -401,6 +417,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Protected accounts",
         ["Account", "Admin roles", "Methods", "Required by"],
         empty="No account is both set up and required to use MFA.",
+        needs=("conditional_access", "mfa_registration"),
     )
     protected.chart = Chart("Methods", title="By method")
     guests = Section(
@@ -409,7 +426,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown.",
         empty="No enabled guest accounts.",
     )
-    counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "unknown": 0}
+    counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "wrong_method": 0, "unknown": 0}
     admin_gaps = 0
     gap_rows = []
     members = 0
@@ -428,11 +445,20 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         members += 1
         registered = reg.registered(uid)
         admin = uid in privileged
-        if registered and required:
+        cant_sign_in = (
+            registered
+            and required
+            and (reg.get(uid) or {}).get("methodsRegistered")
+            and not _phishing_resistant(reg.get(uid))
+            and enf.phishing_resistant_only(uid, label, user_type)
+        )
+        if registered and required and not cant_sign_in:
             counts["protected"] += 1
             protected.add([label, roles.get(uid), _methods(reg.get(uid)), required_text])
             continue
-        if required is False:
+        if cant_sign_in:
+            kind = "wrong_method"
+        elif required is False:
             kind = "none" if registered is False else "not_required"
         elif required and registered is False:
             kind = "not_registered"
@@ -444,6 +470,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "none": "critical" if admin else "high",
             "not_required": "high" if admin else "medium",
             "not_registered": "high" if admin else "medium",
+            "wrong_method": "medium",
         }.get(kind)
         title, meaning = GAP_TEXT[kind]
         if kind == "not_required" and registered is None:
@@ -507,9 +534,11 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 "Accounts with a gap",
                 {
                     "Admin roles": _privileged_names((held[pid] for pid in privileged), eligible=True),
-                    "Gap": [GAP_TEXT[k][0] for k in ("none", "not_required", "not_registered")] + ["Not required"],
+                    "Gap": [GAP_TEXT[k][0] for k in ("none", "not_required", "not_registered", "wrong_method")]
+                    + ["Not required"],
                 },
             ),
+            needs=("admin_roles",),
         ),
     ]
     if counts["unknown"]:
@@ -707,6 +736,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             if usable or not glass.rows
             else f"{plural(len(glass.rows), 'account')} named like one can't recover the tenant",
             None if usable else "warn",
+            needs=("conditional_access", "users"),
         ),
         Highlight(
             "Using PIM",
@@ -795,6 +825,7 @@ def _break_glass(
         "FIDO2 key or passkey kept somewhere safe.",
         empty="No break-glass account found: no Global Administrator is excluded from Conditional "
         "Access or named like one. Without one, a broken policy can lock every admin out.",
+        needs=("conditional_access", "users"),
     )
     candidates = {
         pid: p for pid, p in roles.items() if p["type"] == "user" and p["global_admin"] and p["enabled"] is not False
@@ -863,6 +894,18 @@ def _kept_note(n: int, left_out: str) -> str:
         f"{plural(n, 'shared mailbox', 'shared mailboxes')} {what} (over 50 GB, with an archive or on hold), "
         f"so {verb(n, 'it is not', 'they are not')} {left_out}."
     )
+
+
+def _where_unused(lines, users_known: bool, dates_known: bool) -> str:
+    """Where the unused licences are, naming what couldn't be counted: "5 unassigned, 1 on disabled accounts;
+    inactive accounts not known"."""
+    unassigned = f"{sum(x.unassigned for x in lines)} unassigned"
+    disabled, inactive = sum(x.on_disabled_users for x in lines), sum(x.on_stale_users for x in lines)
+    if users_known and dates_known:
+        return f"{unassigned}, {disabled} on disabled, {inactive} on inactive accounts"
+    if users_known:
+        return f"{unassigned}, {disabled} on disabled accounts; inactive accounts not known"
+    return unassigned
 
 
 @report(
@@ -942,7 +985,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 line.purchased,
                 line.assigned,
                 line.unassigned,
-                line.on_disabled_users,
+                line.on_disabled_users if users is not None else NOT_CHECKED,
                 line.on_stale_users if summary.stale_available else "Not checked",
                 cash(line.monthly_price),
                 cash(waste) if line.wasted_units else Money(0, currency) if line.monthly_price is not None else "",
@@ -957,12 +1000,14 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro=f"Disabled accounts, and accounts with no sign-in for {STALE_DAYS} days, that still hold "
         "paid licences. Most expensive first.",
         empty="No disabled or inactive account holds a paid licence.",
+        needs=("users",),
     )
     overlaps = Section(
         "Overlapping licences",
         ["Account", "Has", "Already included in", "Cost / month"],
         intro="People holding a licence whose features are all included in another licence they already have.",
         empty="Nobody holds overlapping licences.",
+        needs=("users",),
     )
     plans = {
         s["skuId"]: {p.get("servicePlanId") for p in s.get("servicePlans") or [] if p.get("servicePlanId")}
@@ -1019,33 +1064,34 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ),
             "warn" if summary.monthly_waste else None,
             WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Waste per year",
             Money(summary.monthly_waste * 12, currency) if summary.monthly_waste is not None else "Not priced",
             "If nothing changes",
             rows=WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Unused licences",
             wasted,
-            f"{sum(x.unassigned for x in paid.values())} unassigned, "
-            f"{sum(x.on_disabled_users for x in paid.values())} on disabled, "
-            f"{sum(x.on_stale_users for x in paid.values()) if summary.stale_available else 'unknown'} "
-            "on inactive accounts",
+            _where_unused(paid.values(), users is not None, summary.stale_available),
             "warn" if wasted else "ok",
             WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Overlapping licences",
             len(overlaps.rows),
             "Features already included elsewhere",
             "warn" if overlaps.rows else None,
+            needs=("users",),
         ),
     ]
 
 
-WASTE_ROWS = Rows("Waste by subscription")
+WASTE_ROWS = Rows("Waste by subscription", {"Flag": ["medium", "low"]})  # low: wasted, but not priced
 
 # -- Inactive accounts ------------------------------------------------------------------------
 
@@ -1134,6 +1180,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Disabled accounts can't sign in, but their licences still cost money and their roles "
         "come back if someone re-enables them.",
         empty="None.",
+        needs=("tenant_profile", "admin_roles"),
     )
     member_rows, guest_rows = [], []
     counts = {"members": 0, "licensed": 0, "guests": 0}
@@ -1213,7 +1260,11 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Inactive members",
             figure(counts["members"]),
-            f"{counts['licensed']} with a paid licence" if activity else f"Needs {P1}",
+            f"Needs {P1}"
+            if not activity
+            else f"{counts['licensed']} with a paid licence"
+            if snap.has("tenant_profile")
+            else "Licences not collected yet",
             "warn" if counts["members"] else None,
         ),
         Highlight(
@@ -1231,6 +1282,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Licences or admin roles",
             "warn" if disabled.rows else None,
             Rows(disabled.title),
+            needs=("tenant_profile", "admin_roles"),
         ),
     ]
 

@@ -107,9 +107,9 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
     auditdata.everywhere(db, vault)  # the add-on's report too
     make_user(db, "admin")
     login(client, "admin")
-    for url, current in (
-        (f"/tenants/{alpha}/evidence", "Evidence and certifications"),
-        (f"/tenants/{alpha}/data/inbox-rules", "Inbox rules"),
+    for url, current, viewed in (
+        (f"/tenants/{alpha}/evidence", "Evidence and certifications", 0),
+        (f"/tenants/{alpha}/data/inbox-rules", "Inbox rules", 1),  # the evidence again, under Recently viewed
     ):
         page = client.get(url).get_data(as_text=True)
         picker = _picker(page)
@@ -117,7 +117,7 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
         assert f"/tenants/{alpha}/report" in hrefs and f"/tenants/{alpha}/evidence" in hrefs
         assert f"/tenants/{alpha}/designs" in hrefs  # Custom reports, for staff
         assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
-        assert len(hrefs) == len(data_reports.REPORTS) + 3
+        assert len(hrefs) == len(data_reports.REPORTS) + 3 + viewed
         assert _active(picker) == [] and re.findall(r'aria-current="page">([^<]+)<', picker) == [current]
         assert 'data-report-search="report-list"' in picker and '<label for="report-find"' in picker
         # Narrower screens get the same list as a select, which the Reports tab URL turns into the page.

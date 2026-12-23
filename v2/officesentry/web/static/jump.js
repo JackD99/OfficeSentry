@@ -1,8 +1,10 @@
 /* The jump box (web/jump.py, templates/_jump.html). "/" or Ctrl+K (⌘K on a Mac) opens it over the page, and so
  * does the menu's search box. Type a few letters to land on a client, a report for a client ("north mfa"), a
  * person, a page or a setting: rows come from GET /jump as JSON, ranked; ↑ and ↓ move, Enter opens the chosen
- * row (or, with none, searches everything), Escape closes. The last few places opened are kept in this browser
- * for this account and shown while the box is empty. Without this script the menu's box submits to /search. */
+ * row (or, with none, searches everything), Escape closes. While the box is empty it shows the reports opened last
+ * (GET /jump/recent, web/recent.py), then the other places opened from here, which this browser keeps for this
+ * account: nothing kept here shows until the portal has said it still opens. Without this script the menu's box
+ * submits to /search. */
 (function () {
   var dialog = document.getElementById('jump');
   if (!dialog || typeof dialog.showModal !== 'function' || !window.fetch) return;
@@ -13,7 +15,8 @@
   var src = dialog.getAttribute('data-src');
   var tenant = dialog.getAttribute('data-tenant');
   var store = 'jump:' + (dialog.getAttribute('data-who') || '');
-  var DEBOUNCE = 120, RECENT = 6;
+  var recentSrc = dialog.getAttribute('data-recent-src');
+  var DEBOUNCE = 120, KEEP = 12, PLACES = 3, MAX_ASKED = 2000;
   var icons = {};
   Array.prototype.forEach.call(dialog.querySelectorAll('template[data-icon]'), function (t) {
     icons[t.getAttribute('data-icon')] = t.content.firstElementChild;
@@ -21,16 +24,19 @@
   var rows = [], selected = -1, latest = 0, timer = null, controller = null;
   var wanted = false;  // Enter pressed while the answer for what was typed is still on its way
 
-  /* Recent jumps: a few rows, newest first, in localStorage for this account. */
-  function recent() {
+  /* The places opened from here: a few rows, newest first, in localStorage for this account. */
+  function places() {
     try { return JSON.parse(localStorage.getItem(store) || '[]').filter(function (r) { return r && r.href && r.title; }); }
     catch (e) { return []; }
   }
+  function keep(rows) {
+    try { localStorage.setItem(store, JSON.stringify(rows.slice(0, KEEP))); } catch (e) { /* not kept */ }
+  }
   function remember(row) {
     if (row.kind === 'more') return;
-    var kept = recent().filter(function (r) { return r.href !== row.href; });
+    var kept = places().filter(function (r) { return r.href !== row.href; });
     kept.unshift({ kind: row.kind, title: row.title, where: row.where || '', detail: row.detail || '', href: row.href });
-    try { localStorage.setItem(store, JSON.stringify(kept.slice(0, RECENT))); } catch (e) { /* not kept */ }
+    keep(kept);
   }
 
   function tokens() { return input.value.toLowerCase().split(/\s+/).filter(Boolean); }
@@ -123,25 +129,62 @@
     });
     if (index < 0) input.removeAttribute('aria-activedescendant');
   }
-  function render(items, heading, toks) {
+  /* The rows, each under its heading (row.group) where the one before had another. */
+  function render(items, toks) {
     rows = items;
     list.textContent = '';
-    if (heading && items.length) list.appendChild(label(heading));
-    items.forEach(function (row, i) { list.appendChild(option(row, i, toks || [])); });
+    items.forEach(function (row, i) {
+      if (row.group && (!i || items[i - 1].group !== row.group)) list.appendChild(label(row.group));
+      list.appendChild(option(row, i, toks || []));
+    });
     input.setAttribute('aria-expanded', items.length ? 'true' : 'false');
     select(items.length ? 0 : -1);
   }
   function count(n) { return n === 1 ? '1 match' : n + ' matches'; }
 
+  function group(name) {
+    return function (row) { return { kind: row.kind, title: row.title, where: row.where, detail: row.detail, href: row.href, group: name }; };
+  }
   function showRecent() {
-    latest++;
+    var seq = ++latest, kept = [], url = recentSrc + '?at=' + encodeURIComponent(window.location.pathname);
     wanted = false;
     if (controller) controller.abort();
-    list.removeAttribute('aria-busy');
-    var kept = recent();
-    hint.hidden = kept.length > 0;
-    render(kept, 'Recent');
+    controller = window.AbortController ? new AbortController() : null;
+    places().forEach(function (row) {
+      var next = url + '&open=' + encodeURIComponent(row.href);
+      if (next.length <= MAX_ASKED) { url = next; kept.push(row); }
+    });
+    render([]);
+    hint.hidden = true;
     status.textContent = '';
+    list.setAttribute('aria-busy', 'true');
+    function done(items) {
+      hint.hidden = items.length > 0;
+      render(items);
+      list.removeAttribute('aria-busy');
+      if (wanted) go();
+    }
+    fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller ? controller.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (data) {
+        if (seq !== latest) return;
+        var clients = {};
+        data.places.forEach(function (p) { clients[p.href] = p.client; });
+        // The client goes by today's name; a place that doesn't open any more is forgotten.
+        kept = kept.filter(function (row) { return clients.hasOwnProperty(row.href); });
+        kept.forEach(function (row) {
+          if (row.kind === 'client') row.title = clients[row.href];
+          else if (clients[row.href]) row.where = clients[row.href];
+        });
+        keep(kept);
+        var elsewhere = kept.filter(function (row) { return row.href !== window.location.pathname; });
+        done(data.rows.map(group('Recently viewed')).concat(elsewhere.slice(0, PLACES).map(group('Recent places'))));
+      })
+      .catch(function (err) {
+        if ((err && err.name === 'AbortError') || seq !== latest) return;
+        wanted = false;
+        done([]);
+      });
   }
   function ask() {
     var q = input.value.trim();
@@ -168,7 +211,7 @@
             href: data.more
           });
         }
-        render(items, '', tokens());
+        render(items, tokens());
         list.removeAttribute('aria-busy');
         status.textContent = data.rows.length ? count(data.rows.length) : 'Nothing matches “' + data.q + '”';
         if (wanted) go();

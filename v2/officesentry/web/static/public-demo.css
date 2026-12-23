@@ -5,8 +5,8 @@
 .demo-info strong { color: var(--accent); font-weight: 600; }
 .demo-info span { color: var(--muted); font-size: 14px; }
 .demo-return { min-height: 36px; font-weight: 600; }
-.demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: 5px; text-decoration: none; }
+.demo-bar .demo-design { display: flex; align-items: center; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.demo-bar .demo-design button.link { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; color: var(--text-2); min-height: 46px; line-height: 1.25; padding: 4px 12px; font-size: 14px; font-weight: 500; border-radius: var(--radius-xs); text-decoration: none; }
 .demo-bar .demo-design button.link:hover { color: var(--accent); background: var(--accent-soft); }
 .demo-bar .demo-design button.link[aria-current] { color: var(--accent-text); background: var(--accent); }
 .demo-design strong, .layout-note { display: block; }

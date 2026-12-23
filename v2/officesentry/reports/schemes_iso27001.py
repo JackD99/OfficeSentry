@@ -285,7 +285,7 @@ TECHNOLOGICAL = Theme(
             "8.1",
             "User endpoint devices",
             "Laptops, desktops and phones that reach company data are managed and meet policy.",
-            rules=("intune_enrolled", "device_compliance", "device_checkin"),
+            rules=("intune_enrolled", "intune_compliance_coverage", "device_compliance", "device_checkin"),
             topic="devices_managed",
             report="devices",
             figures=figures_devices,
@@ -344,7 +344,7 @@ TECHNOLOGICAL = Theme(
             topic="devices_patched",
             report="devices",
             figures=figures_devices,
-            scope="Judged from the Windows versions Intune reports. Add servers and network devices.",
+            scope="Judged from the Windows versions Intune and Entra ID report. Add servers and network devices.",
         ),
         Control(
             "8_9",
@@ -352,7 +352,8 @@ TECHNOLOGICAL = Theme(
             "Configuration management",
             "Secure settings are defined and kept: ordinary users can't create tenants, register apps or join by "
             "verifying an email address.",
-            rules=("tenant_creation", "app_registration", "email_verified_join", "group_creation"),
+            rules=("tenant_creation", "app_registration", "email_verified_join"),
+            licensed=("group_creation",),
             topic="change_management",
             report="tenant-settings",
             scope="Judged from Entra ID tenant settings. Describe how settings are recorded and changed.",

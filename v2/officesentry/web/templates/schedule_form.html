@@ -180,7 +180,7 @@
 
   <div class="sticky-actions form-actions">
     <button class="primary">{{ 'Save changes' if editing else ('Create email' if coming_up or views_email or ledger else 'Create digest' if digest else 'Schedule email') }}</button>
-    <a class="btn ghost" href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') }}">Cancel</a>
+    <a class="btn ghost" href="{{ url_for('email.overview') if not tenant else url_for('email.tenant_emails' if can_open('email.tenant_emails', tenant_id=tenant.id) else 'tenants.tenant', tenant_id=tenant.id) }}">Cancel</a>
     <span class="muted small summary" id="summary" aria-live="polite"></span>
   </div>
   {% endif %}

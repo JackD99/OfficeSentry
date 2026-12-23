@@ -67,4 +67,9 @@ def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             ]
         )
     report.sections.append(table)
+    if not table.rows and snap.capabilities.get("entra_p2") is False:
+        # Without PIM nobody can activate a role: a bare 0 reads as nobody having needed to.
+        table.empty = "Activating a role needs Privileged Identity Management, which needs Entra ID P2."
+        report.highlights = [Highlight(table.title, "Not available", "Needs Entra ID P2")]
+        return
     report.highlights = [Highlight(table.title, len(table.rows))]

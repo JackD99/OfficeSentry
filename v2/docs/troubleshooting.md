@@ -31,6 +31,7 @@ part in the virtual environment.
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
+- [An email says Not confirmed](#an-email-says-not-confirmed) <!-- since 2.9.0 -->
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
@@ -217,6 +218,22 @@ so nothing new arrives until it's back.
 
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
+
+<!-- since 2.9.0 -->
+## An email says Not confirmed
+
+Office Sentry stopped, or the mail server went quiet, just as the email was handed over. It may have arrived, so it
+isn't sent again by itself.
+
+1. Look in the sending mailbox's *Sent Items* (Microsoft 365), or your mail server's log (SMTP), or ask someone it
+   was for.
+2. If it didn't arrive, press **Retry** beside it under the client's *Emails*.
+3. For a month-end report, open the client's review under *Month-end*. Press **It arrived** to mark the month as
+   sent, or **Send again** to send the same files.
+
+If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test
+under *Settings → Email delivery*.
+<!-- /since -->
 
 ## Other sign-in errors (AADSTS codes)
 

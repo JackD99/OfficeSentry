@@ -229,7 +229,10 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
         "files_deleted": Rows("Files", {"What": sorted({operations.label(o) for o in operations.DELETES})}),
         "files_downloaded": Rows("Files", {"What": "File downloaded"}),
         "anyone_links": Rows("Sharing", {"What": "Anyone link created"}),
-        "mailboxes_opened": Rows("Mailboxes opened by someone else"),
+        "mailboxes_opened": Rows(
+            "Mailboxes opened by someone else",
+            {"What": sorted({o.label for o in operations.OPERATIONS.values() if operations.opens_mailbox(o.name)})},
+        ),
         "rules_changed": Rows(
             "Inbox rules and forwarding", {"What": sorted({operations.label(o) for o in operations.RULE_CHANGES})}
         ),

@@ -103,7 +103,7 @@
   }
 
   function check() {
-    document.querySelectorAll('.table-card .table-scroll').forEach(sideways);
+    document.querySelectorAll('.table-card .table-scroll, .table-scroll[class*="fit-"]:not(.compare-main)').forEach(sideways);
     if (phone.matches) document.querySelectorAll('.table-card table.stack-sm:not(.brief)').forEach(fold);
   }
 

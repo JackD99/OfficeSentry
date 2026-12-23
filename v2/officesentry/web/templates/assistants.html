@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, ts with context %}
+{% from "_scope.html" import scope %}
+{% block title %}AI assistants · Office Sentry{% endblock %}
+{% block content %}
+{#- The tick list of clients assistants may read, with what happens to ones added later. -#}
+{% macro clients_form(button) %}
+<form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
+  {% if not api_on %}<input type="hidden" name="api" value="on">{% endif %}
+  <div class="card-head"><h3>Which clients may assistants read?</h3><span class="meta" id="member-count">{{ readable|length }} of {{ tenants|length }} ticked</span></div>
+  <p>If a client objects, leave it unticked. No assistant can see it at all, whichever connection it uses.{% if on and not readable %} <strong>No client is ticked, so assistants can't read anything yet.</strong>{% endif %}</p>
+  {% if tenants %}
+  <div class="member-tools">
+    <input class="search" type="search" id="member-filter" placeholder="Filter clients…" aria-label="Filter clients">
+    <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
+    <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
+  </div>
+  <div class="member-grid" id="members">
+    {% for t in tenants %}
+    <label class="check" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}"><input type="checkbox" name="tenants" value="{{ t.id }}"{% if t.id in readable %} checked{% endif %}>
+      <span>{{ t.name }}{% if t.archived_at %} <span class="faint small">(archived)</span>{% endif %}</span></label>
+    {% endfor %}
+  </div>
+  {% for t in tenants %}<input type="hidden" name="shown" value="{{ t.id }}">{% endfor %}
+  {% else %}<p class="muted">No clients yet.</p>{% endif %}
+  <fieldset class="choices manage-gap">
+    <legend>Clients you add later</legend>
+    <label class="choice"><input type="radio" name="new" value="left_out" required{% if new_clients == 'left_out' %} checked{% endif %}>
+      <span>Leave them out until someone allows them</span></label>
+    <label class="choice"><input type="radio" name="new" value="allowed" required{% if new_clients == 'allowed' %} checked{% endif %}>
+      <span>Assistants may read them</span></label>
+  </fieldset>
+  {% if not api_on %}<p class="small muted">Assistants use the read-only API, so this turns that on too.</p>{% endif %}
+  <div class="form-actions"><button class="primary" name="enabled" value="on"{% if not tenants %} disabled{% endif %}>{{ button }}</button></div>
+</form>
+{% endmacro %}
+
+{% macro kind(token) -%}
+{% if token.purpose == 'team' %}<span class="pill accent">Team</span>{% elif token.purpose == 'assistant' %}<span class="pill">Personal</span>{% else %}<span class="pill">API token</span>{% endif %}
+{%- endmacro %}
+
+{% set unfinished = steps|rejectattr('done')|list %}
+<div class="page-head">
+  <div>{% if admin_page %}<h2 class="page-title">AI assistants <span class="pill {{ 'ok' if on else '' }}">{{ 'On' if on else 'Off' }}</span></h2>{% else %}<h1>AI assistants</h1>{% endif %}
+  <p class="sub">{% if admin_page %}Let your team ask Claude, Copilot or another assistant about their clients. An assistant can only read.{% else %}Ask Claude, Copilot or another assistant about your clients. It can only read.{% endif %}</p></div>
+  <div class="actions">
+  {% if admin_page %}
+    {% if on %}<a class="btn primary" href="{{ url_for('assistant_pages.new_team') }}">{{ icon('plus') }} Team connection</a>{% endif %}
+    {% if can('api.tokens') %}<a class="btn" href="{{ url_for('assistant_pages.mine') }}">My connections</a>{% endif %}
+  {% else %}
+    {% if can_open('assistant_pages.settings') %}<a class="btn" href="{{ url_for('assistant_pages.settings') }}">Settings for everyone</a>{% endif %}
+    <a class="btn" href="{{ url_for('auth.account') }}">My account</a>
+  {% endif %}
+  </div>
+</div>
+{% if admin_page %}{{ scope('Applies to everyone.', 'The switch, the clients and the list of connections cover every assistant anyone on your team connects.', 'users') }}
+{% else %}{{ scope('Applies to you only.', 'Your assistant reads the clients and reports you can open, except any client your administrator leaves out of AI.', 'person') }}{% endif %}
+
+{% if not on and not admin_page %}
+<p class="callout">{{ icon('alert') }}<span>AI assistants are off. An administrator can turn them on in Settings → AI assistants.{% if rows|selectattr('token.active')|list %} Until then your assistant is told there's nothing at the address.{% endif %}</span></p>
+{% elif not admin_page and nothing_to_read %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>Your assistant can't read any client yet.</strong> None of your clients is allowed for AI assistants, so every answer it gets is empty. An administrator ticks clients in Settings → AI assistants.</span></p>
+{% elif admin_page and on and not readable %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>Assistants are on, but can't read any client yet.</strong> One that connects gets empty answers. <a href="#clients">Tick the clients they may read</a>.</span></p>
+{% elif admin_page and not on and rows|selectattr('token.active')|list %}
+<p class="callout warn">{{ icon('alert') }}<span><strong>AI assistants are off, so no connection below works.</strong> An assistant is told there's nothing at the address.</span></p>
+{% endif %}
+
+{% if unfinished and (on or admin_page) %}
+<section class="card wizard" aria-labelledby="setup-title">
+  <div class="card-head"><h2 id="setup-title">{{ 'Set up' if admin_page else 'Connect your assistant' }}</h2><span class="small muted">{{ steps|selectattr('done')|list|length }} of {{ steps|length }} done</span></div>
+  <p class="sub m0">What an assistant reads, including people's names and sign-ins, goes to the company that provides it. Check that suits your clients first.</p>
+  <ol class="setup-steps flush-steps">
+    {% set ns = namespace(current=false) %}
+    {% for s in steps %}
+    {% set is_current = not s.done and not ns.current %}
+    {% if is_current %}{% set ns.current = true %}{% endif %}
+    <li class="{{ 'done' if s.done else ('current' if is_current else '') }}">
+      <div class="step-title">{{ s.title }}</div>
+      <div class="step-body">
+      {% if s.key == 'on' %}
+        {% if s.done %}{{ readable|length }} of {{ tenants|length|plural('client') }} may be read.
+        {% elif on %}Assistants are on, but no client is ticked, so one that connects gets empty answers. <a href="#clients">Tick the clients they may read</a>, below.
+        {% else %}{{ clients_form('Turn AI assistants on') }}{% endif %}
+      {% elif s.key == 'connection' %}
+        {% if admin_page %}A team connection is one everybody's assistant shares, such as a connector your organisation's owner adds in Claude for all its members. It reads only the reports and clients you tick for it, for everyone who uses it. A connection of your own reads what you can open.
+        {% else %}A connection is a token your assistant uses to read Office Sentry as you.{% endif %}
+        {% if is_current %}
+          {% if admin_page %}<div class="form-actions"><a class="btn primary" href="{{ url_for('assistant_pages.new_team') }}">For the team</a>{% if can('api.tokens') %}<a class="btn" href="{{ url_for('assistant_pages.mine') }}">Just for me</a>{% endif %}</div>
+          {% else %}
+          <form method="post" action="{{ url_for('assistant_pages.create_mine') }}" class="step-form">{{ csrf() }}
+            <div class="form-row"><label>Name<input name="name" maxlength="{{ name_max }}" placeholder="Claude on my laptop" required></label>
+            <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label></div>
+            <div class="form-actions"><button class="primary">Create connection</button></div>
+          </form>
+          {% endif %}
+        {% endif %}
+      {% elif s.key == 'add' %}
+        Give the assistant the address and the token. Office Sentry shows the steps for Claude, Copilot and others.
+        {% if is_current and s.waiting %}<strong>{{ s.waiting.name }}</strong> hasn't connected yet.
+        <div class="form-actions"><a class="btn primary" href="{{ url_for('assistant_pages.connection', connection_id=s.waiting.id) }}">Carry on</a></div>{% endif %}
+      {% else %}
+        Ask the assistant "Which clients can you see in Office Sentry?". This step ticks itself when its first request arrives, and the connection's page says why if it doesn't.
+      {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if rows %}
+<section class="card">
+  <div class="card-head"><h2>{{ 'Connections' if admin_page else 'Your connections' }}</h2>
+    {% if admin_page %}<span class="meta">Every token an assistant uses, whoever made it</span>{% endif %}</div>
+  <table class="stack-sm">
+    <thead><tr><th>Connection</th>{% if admin_page %}<th>Made by</th>{% endif %}<th>What it reads</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set t = r.token %}
+    <tr><td><a href="{{ url_for('assistant_pages.connection', connection_id=t.id) }}"><strong>{{ t.name }}</strong></a> {{ kind(t) }}
+        {% if r.stopped %}<span class="pill bad">Stopped</span>{% elif not t.active %}<span class="pill">{{ t.state()|capitalize }}</span>{% endif %}
+        {% if r.stopped %}<div class="small muted">{{ t.username }} isn't an administrator here any more. Replace its token to carry it on.</div>{% endif %}</td>
+      {% if admin_page %}<td data-label="Made by">{{ t.username }}</td>{% endif %}
+      <td data-label="What it reads">{% if t.purpose == 'team' %}{{ r.reads.areas|plural('report area') }} on {% if r.reads.clients is none %}every client assistants may read{% else %}{{ r.reads.clients|plural('client') }}{% endif %}{% else %}{{ r.reads.what }}{% endif %}</td>
+      <td data-label="Last used">{% if t.last_used_at %}{{ ts(t.last_used_at) }} <span class="muted">from {{ t.last_address }}</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+      <td data-label="Expires" class="nowrap">{% if t.active %}{{ t.expires_at|day }}{% else %}–{% endif %}</td>
+      <td class="num nowrap">{% if t.active %}
+        {% if admin_page and t.purpose == 'team' %}<a class="btn sm ghost" href="{{ url_for('assistant_pages.edit_team', connection_id=t.id) }}">Change</a>{% endif %}
+        <form method="post" action="{{ url_for('assistant_pages.admin_revoke' if admin_page else 'assistant_pages.revoke_mine') }}" class="inline">{{ csrf() }}
+          <button class="sm ghost danger" name="id" value="{{ t.id }}" aria-label="Turn off {{ t.name }}" data-confirm="Turn off {{ t.name }}? The assistant using it stops reading straight away. This can't be undone." data-confirm-action="Turn it off">Turn off</button>
+        </form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if not admin_page and on and not unfinished %}
+<section class="card">
+  <h2>Connect another assistant</h2>
+  <form method="post" action="{{ url_for('assistant_pages.create_mine') }}">{{ csrf() }}
+    <div class="form-row"><label>Name<input name="name" maxlength="{{ name_max }}" placeholder="Claude on my laptop" required></label>
+    <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label></div>
+    <div class="form-actions"><button class="primary">Create connection</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if admin_page and on %}
+<section class="card" id="clients">
+  {{ clients_form('Save') }}
+</section>
+
+{% if reach.limited %}
+<section class="card" id="reach">
+  <h2>Who can reach this server</h2>
+  <p>This server only lets listed addresses open Office Sentry.
+  {% if reach.assistants %}It also lets the addresses listed for assistants reach <code>{{ mcp_url }}</code>, and nothing else.
+  {% else %}<strong>No addresses are listed for assistants</strong>, so one that connects from its provider's servers, such as Claude on the web, can't reach it. Assistants on your own computers, such as Claude Code, connect from your addresses and work.{% endif %}</p>
+  <p class="small muted m0">To change it, set <code>ASSISTANT_ALLOWED_IPS</code> under the repository's Actions variables and run Deploy. The setup guide has the addresses each provider publishes. A token is still what lets an assistant read: those addresses are shared by all of a provider's customers.</p>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Turn AI assistants off</h2>
+  <p>Every connection stops reading straight away. They work again if you turn assistants back on, so turn off any connection you no longer trust as well.</p>
+  <form method="post" action="{{ url_for('api_pages.switch_assistants') }}">{{ csrf() }}
+    <button name="enabled" value="off" data-confirm="Turn AI assistants off? Every connection stops reading straight away.">Turn AI assistants off</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if admin_page %}{% include "_tick_clients.html" %}{% endif %}
+{% endblock %}

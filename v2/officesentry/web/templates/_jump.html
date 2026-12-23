@@ -4,7 +4,7 @@
     on its own opens for that client first. -#}
 {% from "_macros.html" import icon %}
 {% set here = (request.view_args or {}).get('tenant_id') %}
-<dialog id="jump" class="jump-box" aria-label="Jump to" data-src="{{ url_for('jump.index') }}" data-who="{{ current_user.id }}"{% if here %} data-tenant="{{ here }}"{% endif %}>
+<dialog id="jump" class="jump-box" aria-label="Jump to" data-src="{{ url_for('jump.index') }}" data-recent-src="{{ url_for('jump.recently') }}" data-who="{{ current_user.id }}"{% if here %} data-tenant="{{ here }}"{% endif %}>
   <form method="dialog" class="jump-form" role="search">
     <div class="jump-field">
       {{ icon('search') }}

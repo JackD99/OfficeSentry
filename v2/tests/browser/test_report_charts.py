@@ -122,3 +122,36 @@ def test_on_a_phone_a_tap_picks_a_day_and_the_buttons_step_to_its_neighbours(bro
         with page.expect_navigation():
             page.get_by_role("button", name="Show this day").tap()
         assert "on=" in page.url
+
+
+def test_the_arrow_keys_step_along_the_line(browser, site, daily_storage):
+    context, page, base = _open(browser, site)
+    with context:
+        page.goto(base + "sharepoint-storage")
+        said = page.locator(".chart-day output")
+        last = said.inner_text()
+        page.get_by_role("button", name="Day before").focus()
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        assert said.inner_text() != last
+        page.keyboard.press("End")
+        assert said.inner_text() == last
+        page.keyboard.press("Home")
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowLeft")
+        expect(page.get_by_role("button", name="Day before")).to_have_attribute("aria-disabled", "true")
+
+
+@pytest.mark.parametrize("report", ["secure-score", "sharepoint-storage"])
+def test_a_charts_words_can_be_read_on_a_phone(browser, site, report):
+    context, page, base = _open(browser, site, width=390, touch=True)
+    with context:
+        page.goto(base + report)
+        sizes = page.locator("svg.chart:visible text").evaluate_all(
+            "els => els.map(e => parseFloat(getComputedStyle(e).fontSize) * e.ownerSVGElement.getScreenCTM().a)"
+        )
+        assert sizes and min(sizes) >= 10
+        ends = page.locator("svg.chart:visible text").evaluate_all(
+            "els => els.map(e => e.getBoundingClientRect().right - e.closest('.card').getBoundingClientRect().right)"
+        )
+        assert max(ends) <= 0

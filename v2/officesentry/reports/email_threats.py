@@ -188,7 +188,7 @@ def _applies_to(value: str) -> str:
     order=57,
     keywords="threats caught blocked stopped phishing phish malware virus spam detections threat protection status "
     "safe links clicks url safe attachments defender for office 365 value proof configuration analyzer standard "
-    "strict preset recommended settings tenant allow block list allowed senders whitelist",
+    "strict preset recommended settings tenant allow block list allowed senders whitelist zap zero-hour auto purge",
     uses=("insurance", "compromise"),
 )
 def email_threats(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -302,13 +302,14 @@ def _caught(
     else:
         out.notes.append(missing)
     for label, verdict in (("Phishing caught", PHISH), ("Malware caught", MALWARE), ("Spam caught", SPAM)):
+        column = label.removesuffix(" caught")
         out.tiles.append(
             Tile(
                 label,
                 totals[verdict] if known else NO_FIGURES if read else NOT_READ,
                 foot,
                 None,
-                Rows(HOW),
+                Rows(HOW, some=(column,)),
                 metric_trend(snap, f"{COLLECTOR}.{verdict}", now) if known else None,
             )
         )

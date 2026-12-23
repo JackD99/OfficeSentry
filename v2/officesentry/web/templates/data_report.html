@@ -1,6 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, report_picker, csrf with context %}
-{% from "_downloads.html" import download_menu with context %}
+{% from "_macros.html" import icon, ts, tenant_header, report_picker, csrf, downloads with context %}
 {% from "_figure.html" import figure, figure_class %}
 {% from "_report_table.html" import report_table, saved_views with context %}
 {% from "_favourite.html" import star with context %}
@@ -43,7 +42,7 @@
       </div>
     </details>
     {% set shown = [day_query, download_query]|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
-    {{ download_menu([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
+    {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')]) }}
   </div>
   {% endif %}
@@ -64,7 +63,7 @@
   {% if can(report_capability('licence-features'), tenant.id) %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='licence-features') }}">What their licences cover</a>{% endif %}</div></div>
 {% endif %}
 {% if report.unavailable %}
-<div class="card empty"><h3>Not available</h3><p>{{ report.unavailable }}</p></div>
+<div class="card empty"><h2>Not available</h2><p>{{ report.unavailable }}</p></div>
 {% else %}
 {% if report.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ report.notice }}</div></div>{% endif %}
 {% if report.tiles or report.highlights %}

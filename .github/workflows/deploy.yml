@@ -252,6 +252,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name website --dir "$RUNNER_TEMP/website"
 
+      # The addresses that may reach the MCP server for AI assistants and nothing else (v2/deploy/public/README.md).
+      # One entry Caddy can't read stops it from starting, which takes the portal, the website and the demo down
+      # together, so anything that isn't a list of addresses is refused here, before the server is touched. Empty
+      # is fine: nobody is let through. The entries are never printed, in case one is an office's own address.
+      - name: Check the addresses AI assistants may connect from
+        if: env.DEPLOYS == 'true'
+        env:
+          ASSISTANT_IPS: ${{ secrets.ASSISTANT_ALLOWED_IPS || vars.ASSISTANT_ALLOWED_IPS }}
+        run: |
+          python3 - <<'PY'
+          import ipaddress, os, re, sys
+
+          shape = re.compile(r"[0-9A-Fa-f:.]+(/(0|[1-9][0-9]{0,2}))?")
+          for n, entry in enumerate(os.environ.get("ASSISTANT_IPS", "").replace(",", " ").split(), 1):
+              try:
+                  network = ipaddress.ip_network(entry, strict=False) if shape.fullmatch(entry) else None
+              except ValueError:
+                  network = None
+              if network is None:
+                  sys.exit(f"::error::Entry {n} of ASSISTANT_ALLOWED_IPS isn't an address or a range such as 203.0.113.0/24. Separate entries with spaces, commas or new lines, fix it and run this again. Nothing was deployed.")
+              if network.prefixlen == 0:
+                  sys.exit(f"::error::Entry {n} of ASSISTANT_ALLOWED_IPS covers the whole internet. List the addresses your assistant's provider publishes instead. Nothing was deployed.")
+          PY
+
       - name: Write the server's settings files
         if: env.DEPLOYS == 'true'
         env:
@@ -260,6 +284,8 @@ jobs:
           EXTRA: ${{ secrets.OFFICESENTRY_SETTINGS || vars.OFFICESENTRY_SETTINGS }}
           # A secret, so the addresses stay out of the run logs, which are public.
           PORTAL_IPS: ${{ secrets.PORTAL_ALLOWED_IPS }}
+          # Checked above. A variable is enough for a provider's published addresses; one of your own is a secret.
+          ASSISTANT_IPS: ${{ secrets.ASSISTANT_ALLOWED_IPS || vars.ASSISTANT_ALLOWED_IPS }}
           BACKUP_REPOSITORY: ${{ secrets.BACKUP_REPOSITORY || vars.BACKUP_REPOSITORY }}
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
           BACKUP_KEY_ID: ${{ secrets.BACKUP_KEY_ID }}
@@ -291,6 +317,7 @@ jobs:
             echo "OFFICESENTRY_DEMO_DOMAIN=$DEMO_DOMAIN"
             echo "OFFICESENTRY_WEBSITE_DOMAIN=$WEBSITE_DOMAIN"
             echo "OFFICESENTRY_PORTAL_IPS=$(tr ',\n' '  ' <<<"$PORTAL_IPS" | xargs)"
+            echo "OFFICESENTRY_ASSISTANT_IPS=$(tr ',\n' '  ' <<<"$ASSISTANT_IPS" | xargs)"
             echo "OFFICESENTRY_BASE_URL=https://$DOMAIN"
             echo "OFFICESENTRY_TIMEZONE=$TIMEZONE"
             echo "OFFICESENTRY_TRUSTED_PROXIES=1"

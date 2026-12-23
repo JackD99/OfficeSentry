@@ -440,11 +440,14 @@ def test_stored_evidence_rows_match_the_live_build(db, history):
 
 def test_stored_report_rollups_match_the_live_build(db, history):
     tenants = _tenants(db)
+    whole = {
+        "opens": lambda _tenant_id: data_reports.everything
+    }  # only what somebody who opens all of it sees is stored
     for key in data_reports.REPORTS:
-        first = rollups.data_rollup(db, tenants, key)
+        first = rollups.data_rollup(db, tenants, key, **whole)
         assert set(_stored(db, f"rollup:{key}")) == set(history), key
-        stored = rollups.data_rollup(db, tenants, key)
-        live = rollups.data_rollup(db, tenants, key, now=datetime.now(UTC))
+        stored = rollups.data_rollup(db, tenants, key, **whole)
+        live = rollups.data_rollup(db, tenants, key, now=datetime.now(UTC), **whole)
         assert _rollup_rows(first) == _rollup_rows(stored) == _rollup_rows(live), key
         assert [c.label for c in stored.columns] == [c.label for c in live.columns], key
         assert stored.to_table().rows == live.to_table().rows, key
