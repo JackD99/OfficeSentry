@@ -48,6 +48,7 @@ ISO = "%Y-%m-%dT%H:%M:%SZ"
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 NO_START = "No data from the start of the period to compare with."
 
+APPS = "apps.third_party"  # counted from every app collected, so only for one client at a time
 # Tracked numbers shown as "then → now". (metric key, label, unit, which direction is good)
 FIGURES = (
     ("secure_score.pct", "Secure Score", "%", "up"),
@@ -56,7 +57,7 @@ FIGURES = (
     ("admins.global_admins", "Global admins", "", "down"),
     ("users.licensed", "Licensed users", "", None),
     ("licences.unassigned_paid", "Unassigned paid licences", "", "down"),
-    ("apps.third_party", "Third-party apps", "", None),
+    (APPS, "Third-party apps", "", None),
     ("mailboxes.forwarding", "Mailboxes forwarding mail", "", "down"),
     ("ca.policies_enabled", "Conditional Access policies on", "", None),
     ("devices.noncompliant", "Non-compliant devices", "", "down"),
@@ -405,7 +406,7 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: b
     then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
     out = []
     for key, label, unit, better in FIGURES:
-        if key == "apps.third_party":
+        if key == APPS:
             if not apps:
                 continue
             latest, before = _third_party_apps(now_snap), _third_party_apps(then_snap)
@@ -706,7 +707,7 @@ def summarise(tc: TenantChanges) -> Summary:
         len(tc.new_findings),
         sum(1 for r in tc.new_findings if r["severity"] in ("critical", "high")),
         len(tc.fixed_findings),
-        {f.key: f for f in tc.figures},
+        {f.key: f for f in tc.figures if f.key != APPS},  # the page across clients doesn't show apps
         tc.has_baseline,
         list(named),
         area_reports=list(named.values()),
@@ -840,7 +841,7 @@ def _summary(
         len(new),
         sum(1 for r in new if r["severity"] in ("critical", "high")),
         len(resolved_since(conn, tenant["id"], since_iso)),
-        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},  # the page doesn't show apps
+        {f.key: f for f in _figures(conn, tenant["id"], since_iso, apps=False)},
         data["has_baseline"],
         data["areas"],
         area_reports=data.get("area_reports", []),

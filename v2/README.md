@@ -823,6 +823,11 @@ Each report is listed under its area in the report menu, in menu order.
   quota with their largest files. Sizes come from SharePoint's own storage
   figures (`SMTotalSize`), which include every version. Needs
   `Sites.Read.All`.
+  <!-- since 2.9.0 -->
+  A file saved once has no older versions, and where SharePoint doesn't say
+  how much of a file is older versions the report says so. Microsoft's own
+  sites, such as the search centre, are left out.
+  <!-- /since -->
 - *OneDrive*: the OneDrives of people who've left, what each person shares
   from their OneDrive with anyone, the whole organisation or people outside,
   and every OneDrive with its storage against its quota, files and last
@@ -838,6 +843,12 @@ Each report is listed under its area in the report menu, in menu order.
   first. After a library's first walk, each night asks Microsoft only for
   what changed in it and re-reads those items' permissions; every library
   is walked whole again after 30 days. Needs `Sites.Read.All`.
+  <!-- since 2.9.0 -->
+  What an item inherits from its library or folder isn't counted as its own,
+  even where SharePoint has copied the site's groups to it. Something shared
+  before a library was first read has no shared date unless Microsoft gives
+  one, and isn't counted as newly shared.
+  <!-- /since -->
 - *Groups and Teams*: who can create teams and groups, whether guests are
   allowed and unused groups expire, teams and Microsoft 365 groups with no
   enabled owner or a single one, every team and group with its owners,

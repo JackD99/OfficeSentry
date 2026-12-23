@@ -451,7 +451,8 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for r in snap.objects("sharepoint_usage", "onedrive") or []
         if not r.get("deleted")
     ]
-    users = {(u.get("userPrincipalName") or "").lower(): u for u in snap.objects("users", "user") or []}
+    accounts = snap.objects("users", "user")
+    users = {(u.get("userPrincipalName") or "").lower(): u for u in accounts or []}
     hidden = any(r.get("concealed") for r in rows)
 
     def account(r):
@@ -478,8 +479,8 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         Tile(
             "Belong to people who've left",
-            len(left) if not hidden else "?",
-            "Disabled or deleted accounts",
+            "Not checked" if not users else len(left) if not hidden else "?",
+            "Disabled or deleted accounts" if users else 'Refresh "Users" on the client page',
             "warn" if left else None,
             Rows("OneDrives of people who've left"),
         ),
@@ -502,7 +503,9 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         drifts=("Storage", "Files"),
         intro="Files here may include client data nobody is looking after. Move what's still needed to a "
         "shared site, then remove the account.",
-        empty="Every OneDrive belongs to an enabled account."
+        empty='Not checked, because accounts haven\'t been collected yet. Refresh "Users" on the client page.'
+        if not users
+        else "Every OneDrive belongs to an enabled account."
         if not hidden
         else "Can't match OneDrives to accounts while Microsoft hides names (see above).",
     )
@@ -655,7 +658,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         Tile(
             "Shared organisation-wide",
             len(org),
-            "Anyone in the organisation, and Copilot",
+            "Opens for anyone there who has the link",
             rows=Rows("Shared with the whole organisation"),
             trend=metric_trend(snap, "sharing.org_items", now),
         ),
@@ -676,8 +679,8 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         )
     report.footnote = (
         f"Scanned {status.get('items') or 0:,} files and folders in {status.get('drives') or 0} "
-        "libraries and OneDrives. A shared folder is listed once; the files inside it are shared "
-        "the same way."
+        "libraries and OneDrives. A shared folder is listed once; what's inside is shared "
+        "the same way, and is listed too only when it has sharing of its own."
     )
 
     a = Section(
@@ -719,8 +722,8 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     c = Section(
         "Shared with the whole organisation",
         ["File or folder", "Location", "Access", "Last modified"],
-        intro="Everyone in the organisation can open these with the link, and Copilot can surface them to "
-        "anyone who searches.",
+        intro="Everyone in the organisation can open these with the link. Once someone has opened one, search and "
+        "Copilot can find it for them too, but not for people who haven't.",
         empty="Nothing is shared with the whole organisation.",
     )
     for i in sorted(org, key=lambda i: (_location(i), i.get("path") or "")):
