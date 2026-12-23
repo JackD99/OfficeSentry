@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
+from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
@@ -41,6 +41,11 @@ WAITING = (
 UNREADABLE = (
     "No site's permissions could be read on the last collection: SharePoint answered every site with an error. "
     "The run log on the client page has Microsoft's messages; the next collection tries again."
+)
+DENIED = (
+    "SharePoint refused every site on the last collection, although this client has approved the permission Office "
+    "Sentry asks for, so sending the consent link again won't help. The run log under Data collection says what was "
+    "refused, with Microsoft's message. Site access still shows each site's owners, admins and guests."
 )
 DIRECT = "Given directly"
 
@@ -190,7 +195,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "consent": WAITING,
             "no_certificate": "Office Sentry reads SharePoint permissions with the app's certificate, and this "
             "connection has none. Add the certificate under App connection.",
-            "denied": DENIED_TEXT,
+            "denied": DENIED,
             "unreadable": UNREADABLE,
         }.get(
             reason,

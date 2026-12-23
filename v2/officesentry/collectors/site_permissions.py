@@ -181,6 +181,7 @@ class SitePermissions(Collector):
         budget = _Budget()
         stored: list[tuple[str, dict]] = []
         unreadable = refusals = 0
+        refusal = ""  # what SharePoint last refused, and its message
         # SharePoint refusing the app means the client hasn't approved the permission, unless the connection
         # check says it's granted: then the site itself is locked, and only that site is unreadable.
         approved = granted(ctx, SITES_READ) is True
@@ -207,7 +208,8 @@ class SitePermissions(Collector):
                         raise _NotApproved(exc.message) from exc
                     unreadable += 1
                     refusals += 1
-                    ctx.log(f"SharePoint refused access to {site['webUrl']}: {exc.message}", "warning")
+                    refusal = f"{exc.call or 'the sign-in'}: {exc.message}"
+                    ctx.log(f"SharePoint refused access to {site['webUrl']}, reading {refusal}", "warning")
                 except SharePointError as exc:
                     if exc.status == 0 and not stored:  # SharePoint out of reach before any site was read
                         raise
@@ -228,7 +230,9 @@ class SitePermissions(Collector):
                 f"Read the permissions of {plural(len(stored), 'site')} of {len(team_sites)}; stopped at {stopped}"
             )
             ctx.truncated = True
-        if unreadable:
+        if refusals and refusals == unreadable and not stored:
+            ctx.warn(f"SharePoint refused every site, though the permission is approved (last, reading {refusal})")
+        elif unreadable:
             ctx.warn(f"The permissions of {plural(unreadable, 'site')} couldn't be read")
         catalog.save()
         if unreadable and not stored:

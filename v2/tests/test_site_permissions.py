@@ -11,7 +11,7 @@ import requests
 import responses
 from openpyxl import load_workbook
 
-from officesentry import clouds, endpoints, msauth, store
+from officesentry import clouds, endpoints, msauth, store, tenant_health
 from officesentry.certs import generate_certificate
 from officesentry.checks.sharepoint import site_guest_full_control
 from officesentry.collectors import site_permissions as sp
@@ -295,6 +295,7 @@ def test_refusals_after_another_failure_still_mean_waiting(db, two_tenants):
     assert run["status"] == "succeeded"
     assert _status(db, alpha)["reason"] == "consent"
     assert "Waiting for the client to approve" in _report(db, alpha).unavailable
+    assert not tenant_health.assess(db, store.get_tenant(db, alpha)).failing  # waiting isn't failing
 
 
 def test_a_sign_in_that_cant_reach_microsoft_fails_the_run_to_try_again(db, two_tenants):
@@ -335,6 +336,12 @@ def test_no_site_read_is_unavailable_never_a_pass(db, two_tenants):
         "unreadable": 2,
     }
     assert "consent link again won't help" in _report(db, alpha).unavailable
+    run = store.latest_run(db, alpha, "site_permissions")
+    assert run["status"] == "partial" and "refused every site" in run["error"] and "/web" in run["error"]
+    # The client's health counts a source that was refused everything as failed, wherever it's shown.
+    health = tenant_health.assess(db, store.get_tenant(db, alpha))
+    assert [key for key, _title, _error in health.failing] == ["site_permissions"]
+    assert health.check("sources").state == "bad" and "Site permissions" in health.check("sources").summary
     _collect_answering(db, bravo, {sd.FINANCE: 503, sd.OLD: 404})
     assert _status(db, bravo)["reason"] == "unreadable"
     assert "No site's permissions could be read" in _report(db, bravo).unavailable
