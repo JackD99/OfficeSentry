@@ -97,7 +97,8 @@
         {% endif %}
       {% elif s.key == 'add' %}
         Give the assistant the address and the token. Office Sentry shows the steps for Claude, Copilot and others.
-        {% if is_current and s.waiting %}<div class="form-actions"><a class="btn primary" href="{{ url_for('assistant_pages.connection', connection_id=s.waiting.id) }}">Carry on with {{ s.waiting.name }}</a></div>{% endif %}
+        {% if is_current and s.waiting %}<strong>{{ s.waiting.name }}</strong> hasn't connected yet.
+        <div class="form-actions"><a class="btn primary" href="{{ url_for('assistant_pages.connection', connection_id=s.waiting.id) }}">Carry on</a></div>{% endif %}
       {% else %}
         Ask the assistant "Which clients can you see in Office Sentry?". This step ticks itself when its first request arrives, and the connection's page says why if it doesn't.
       {% endif %}
