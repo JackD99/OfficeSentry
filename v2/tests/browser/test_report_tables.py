@@ -157,7 +157,7 @@ def test_a_failed_update_keeps_the_rows_and_offers_to_try_again(laptop):
     laptop.route("**/data/all-users?**", lambda route: route.fulfill(status=503, body="busy"))
     link.click()
     bar = laptop.locator(".results-failed")
-    expect(bar).to_contain_text("Couldn't update these results")
+    expect(bar).to_contain_text("Couldn't apply “Department”")
     assert _headings(laptop) == before and "sort=" not in laptop.url
     laptop.unroute("**/data/all-users?**")
     bar.get_by_role("button", name="Try again").click()

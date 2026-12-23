@@ -465,10 +465,11 @@
     main.querySelectorAll('.results-state').forEach(function (n) { n.remove(); });
   }
   /* The rows stay as they were when a change couldn't load, and say so, with a way to try it again. */
-  function failed(card, again) {
+  function failed(card, what, again) {
+    var text = (what ? "Couldn't apply “" + what + '”.' : "Couldn't update these results.") + ' The rows are the ones from before. ';
     var bar = document.createElement('p');
     bar.className = 'results-failed';
-    bar.textContent = "Couldn't update these results. They're the ones from before. ";
+    bar.textContent = text;
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn sm';
@@ -477,14 +478,20 @@
     bar.appendChild(button);
     var head = card && card.querySelector('.card-head');
     if (head) head.parentNode.insertBefore(bar, head.nextSibling); else main.insertBefore(bar, main.firstChild);
-    say("Couldn't update these results. They're the ones from before.");
+    say(text);
+  }
+  function words(a) {
+    if (a.hasAttribute('aria-label')) return a.getAttribute('aria-label');
+    var copy = a.cloneNode(true);
+    copy.querySelectorAll('.sr-only, .n, [aria-hidden]').forEach(function (el) { el.remove(); });
+    return copy.textContent.replace(/\s+/g, ' ').trim();
   }
   function page(href) { return href.split('#')[0]; }
   var latest = 0, request = null, showing = page(window.location.href), hash = window.location.hash;
   /* push: add the page to the history; keep: stay where the person was; from: the table card that asked, and
-   * done: what the change did, for a screen reader. Only the newest request counts: an older one is dropped,
+   * its words (what), and done: what the change did, for a screen reader. Only the newest request counts: an older one is dropped,
    * answered or not. */
-  function load(href, push, keep, from, done) {
+  function load(href, push, keep, from, what, done) {
     var mine = ++latest;
     if (request) request.abort();
     request = window.AbortController ? new AbortController() : null;
@@ -524,7 +531,7 @@
         if (mine !== latest) return false;
         if (e.message !== 'unavailable') { window.location.href = href; return false; }
         settled(timer);
-        failed(card, function () { load(href, push, keep, from, done); });
+        failed(card, what, function () { load(href, push, keep, from, what, done); });
         return false;
       });
   }
@@ -536,7 +543,7 @@
     e.preventDefault();
     // A headline figure jumps to its table; everything else stays where it is.
     var jump = a.classList.contains('tile') && url.hash;
-    load(url.href, true, !jump, a.closest('.table-card[id]'), a.getAttribute('data-done')).then(function (loaded) {
+    load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
       var target = loaded && jump && document.getElementById(url.hash.slice(1));
       if (!target) return;
       target.scrollIntoView();
