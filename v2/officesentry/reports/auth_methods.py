@@ -10,9 +10,9 @@ and password age, expiry and never-used accounts. Reads stored snapshots only.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from .. import coverage
+from .. import coverage, phone_codes
 from ..authmethods import (
     APP,
     MANAGED,
@@ -34,13 +34,15 @@ from ..authmethods import (
 from ..devices import parse_ts
 from ..licences import FAILED_ONLY, last_sign_in, never_signed_in
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import day, plural
 from .data_reports import Chart, DataReport, Highlight, Many, Rows, Section
 from .identity_reports import P1, Registration, _label, _roles
 from .registry import report
 
 PEOPLE = "Sign-in methods by person"
 PASSWORDS = "Password age"
+CODES = "Text and voice codes ending"
+CODES_END = "Codes end"  # the column with each person's date
 NEVER_USED_DAYS = 30  # a password set this long ago on an account that has never signed in
 OLD_DAYS = 365
 NEVER_EXPIRES = 2147483647  # what Graph reports for "passwords never expire"
@@ -511,6 +513,75 @@ def _passwords(users: list[dict], reg: Registration, now: datetime, by_domain: d
     return section, stats
 
 
+def codes_label(when: date) -> str:
+    """The figure for one of Microsoft's dates, worded the same for every client."""
+    return f"Codes end {day(when.isoformat())}"
+
+
+def codes_rows(when: date) -> Rows:
+    return Rows(CODES, {CODES_END: when.isoformat()})
+
+
+def _codes(snap: TenantSnapshot, report: DataReport, checked: bool) -> tuple[Section | None, list[Highlight]]:
+    """Who loses their only second factor when Microsoft stops sending texts and calls, and on which day."""
+    if not phone_codes.applies(snap.tenant):
+        report.notes.append(
+            "Microsoft is retiring the text and voice codes Entra ID sends, but hasn't given a date for this "
+            "client's cloud yet."
+        )
+        return None, []
+    found = phone_codes.people(snap)
+    if found is None or not checked:
+        return None, [Highlight(codes_label(d), "Not checked", "Only a text or call to sign in with") for d in
+                      phone_codes.DATES]  # fmt: skip
+    first, later = (day(d.isoformat()) for d in phone_codes.DATES)
+    section = Section(
+        CODES,
+        ["Account", "Who", CODES_END, "Methods", "What to do"],
+        intro=f"Microsoft stops sending text and voice codes on {first}, and on {later} for Global Administrators "
+        "and external users. These people have nothing else, so from then they must register a passkey before they "
+        f"can sign in, and nobody can opt out. {phone_codes.PROVIDER}",
+        empty="Nobody relies on a text or call alone, so this change stops nobody signing in.",
+    )
+    for p in found:
+        section.add(
+            [
+                _label(p.user),
+                p.group,
+                p.ends.isoformat(),
+                list(p.methods),
+                "Trust MFA from their own organisation (cross-tenant access settings), or have them add the "
+                "Authenticator app."
+                if p.group == phone_codes.EXTERNAL
+                else "Register a passkey, or the Authenticator app, before this date.",
+            ],
+            "medium",
+        )
+    if phone_codes.global_admins(snap) is None:
+        report.notes.append(
+            f"Admin roles haven't been collected yet, so Global Administrators show {first} for the end of text and "
+            f"voice codes. Theirs is {later}."
+        )
+    if any(u.get("userType") == "Guest" and u["_id"] not in _registered(snap) for u in snap.objects("users", "user")):
+        report.notes.append(
+            f"Some guests' sign-in methods aren't known, so any who use a text or call aren't counted under “{CODES}”."
+        )
+    return section, [
+        Highlight(
+            codes_label(d),
+            n := sum(p.ends == d for p in found),
+            "Only a text or call to sign in with",
+            "warn" if n else "ok",
+            codes_rows(d),
+        )
+        for d in phone_codes.DATES
+    ]
+
+
+def _registered(snap: TenantSnapshot) -> set[str]:
+    return {r["_id"] for r in snap.objects("mfa_registration", "mfa_registration") or []}
+
+
 @report(
     "auth-methods",
     "Passwords and sign-in methods",
@@ -521,7 +592,7 @@ def _passwords(users: list[dict], reg: Registration, now: datetime, by_domain: d
     order=20,
     keywords="passkeys fido2 security keys windows hello phishing-resistant passwordless sms text message "
     "voice call authenticator sspr self-service password reset expiry expiration never expires "
-    "password age authentication strengths methods policy registration campaign nudge",
+    "retirement ending 2027 telephony password age authentication strengths methods policy registration campaign nudge",
 )
 def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     users = snap.objects("users", "user")
@@ -554,12 +625,14 @@ def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     expiry = _expiry(snap, report)
     if expiry is not None:
         sections.append(expiry)
+    members, known, counts = found["members"], found["known"], found["counts"]
+    checked = known and not reg.note
+    codes, codes_figures = _codes(snap, report, checked)
+    if codes is not None:
+        sections.insert(0, codes)
     if not pw["activity"]:
         report.notes.append(f"Sign-in dates need {P1}, so accounts that have never signed in aren't picked out.")
     report.sections = sections
-
-    members, known, counts = found["members"], found["known"], found["counts"]
-    checked = known and not reg.note
 
     def share(n: int) -> str:
         return f"{n} of {members}" if checked else "Not checked"
@@ -587,6 +660,7 @@ def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "warn" if checked and counts[PHONE][0] else None,
             Rows(PEOPLE, {"Strongest method": PHONE}),
         ),
+        *codes_figures,
         Highlight(
             "Passwordless ready",
             share(found["passwordless"]) if found["passwordless_known"] else "Not checked",
