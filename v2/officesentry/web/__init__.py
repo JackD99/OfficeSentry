@@ -29,6 +29,7 @@ from .. import (
     totp,
     worker,
 )
+from .. import defender_app as defender
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, load_config, setup_token
@@ -94,6 +95,9 @@ from . import (
 )
 from . import (
     audit_addon as addon_pages,
+)
+from . import (
+    defender_app as defender_pages,
 )
 from . import (
     roles as role_pages,
@@ -398,6 +402,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
         # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
+        # The same two for the Defender app (``defender_app.py``): whether it's set up, and where a client has got.
+        defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
+        defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which of Today and Accounts is this person's home page, for the menu's cue.
@@ -591,6 +598,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
     app.register_blueprint(addon_pages.bp)
+    app.register_blueprint(defender_pages.bp)
     app.register_blueprint(activity.bp)
     app.register_blueprint(search.bp)
     app.register_blueprint(jump.bp)

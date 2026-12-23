@@ -121,7 +121,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -212,6 +212,7 @@
   {% if can('clients.manage', tid) %}{% set _ = pages.append(('overrides', 'Defaults and overrides', url_for('client_overrides.page', tenant_id=tenant.id))) %}{% endif %}
   {#- The add-on's page says where this client has got with it (On, Sent, ...), so it's seen without opening it. -#}
   {% if audit_addon_on() and can('clients.manage', tid) %}{% set _ = pages.append(('audit_addon', 'Audit log add-on', url_for('audit_addon.client', tenant_id=tenant.id), audit_addon_state(tenant.id))) %}{% endif %}
+  {% if defender_app_on() and can('clients.manage', tid) %}{% set _ = pages.append(('defender_app', 'Defender for Endpoint', url_for('defender_app.client', tenant_id=tenant.id), defender_app_state(tenant.id))) %}{% endif %}
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}

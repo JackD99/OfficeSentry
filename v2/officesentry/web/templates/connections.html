@@ -123,7 +123,7 @@
 </section>
 {% endif %}
 
-{#- One app connection's card: the shared app's, or the audit log add-on's (kind 'audit'), which has no
+{#- One app connection's card: the shared app's, or the audit log add-on's or Defender app's (kind 'audit', 'defender'), which have no
     permission batches to add. -#}
 {% macro connection_card(c) %}{% set e = expiry[c.id] %}
 <section class="card" id="conn-{{ c.id }}">
@@ -138,7 +138,7 @@
     <form method="post" action="{{ url_for('admin.start_rollover', conn_id=c.id) }}">{{ csrf() }}<button class="primary sm">{{ icon('refresh') }} Replace certificate</button></form></div>
   {% endif %}
 
-  {% if c.kind != 'audit' and c.client_id and not app_ready[c.id] %}{% set mine = updating == c.id %}
+  {% if c.kind == 'main' and c.client_id and not app_ready[c.id] %}{% set mine = updating == c.id %}
   {% set up_status = sign_in.status if mine else none %}
   <div class="callout {{ 'bad' if up_status == 'failed' else 'warn' }} app-update" role="status" id="update-{{ c.id }}">{{ icon('shield') }}<div class="grow">
     <strong>Update this app for Office Sentry {{ batch.release }}.</strong>
@@ -250,6 +250,20 @@
   </div>
 </section>
 {% for c in addon_connections %}{{ connection_card(c) }}{% endfor %}
+{% endif %}
+
+{#- The Defender app, the same way (web/defender_app.py). -#}
+{% if defender_connections or (ready and not sign_in) %}
+{% set defender_on = defender_app_on() %}
+<section class="card addon-card" id="defender-app">
+  <div class="card-head"><h2>Defender for Endpoint</h2>
+    {% if defender_on %}<span class="pill ok">Ready</span>{% else %}<span class="pill">Not set up</span>{% endif %}</div>
+  <div class="addon-card-body">
+    <p class="m0">The software on each client's devices and its known weaknesses. It uses a second app that you only send to clients with Defender for Endpoint.</p>
+    <a class="btn{% if not defender_on %} primary{% endif %}" href="{{ url_for('defender_app.settings') }}">{{ icon('shield') }} {{ 'Manage' if defender_on else 'Set it up' }}</a>
+  </div>
+</section>
+{% for c in defender_connections %}{{ connection_card(c) }}{% endfor %}
 {% endif %}
 
 {% if ready and not sign_in %}

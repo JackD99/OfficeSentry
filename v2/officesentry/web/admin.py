@@ -24,6 +24,7 @@ from .. import (
     app_setup,
     cert_lifecycle,
     clouds,
+    defender_app,
     entra,
     permission_batch,
     permissions,
@@ -542,11 +543,13 @@ def connections():
     sign_in = update or sign_in
     # The audit log add-on's apps (made on its own page) keep their certificate and client ID here too.
     addon_rows = addon.connections(g.db)
-    every = [*rows, *addon_rows]
+    defender_rows = defender_app.connections(g.db)  # and the Defender app's
+    every = [*rows, *addon_rows, *defender_rows]
     return render_template(
         "connections.html",
         connections=rows,
         addon_connections=addon_rows,
+        defender_connections=defender_rows,
         addon_on_for=len(addon.on_names(g.db)) if addon.enabled(g.db) else 0,
         permissions=entra.PERMISSIONS,
         batch=permission_batch.CURRENT,
@@ -754,24 +757,24 @@ def set_client_id(conn_id: int):
         flash("The tenant ID is the Directory (tenant) ID on the app's overview page, a GUID.", "error")
     else:
         old = connection["client_id"]
-        audit_app = connection["kind"] == store.AUDIT
+        kind = connection["kind"]
         with transaction(g.db):
             g.db.execute("UPDATE app_connections SET client_id = ? WHERE id = ?", (client_id, conn_id))
-            if audit_app and home:  # the add-on's feed names the MSP's tenant as its publisher
+            if kind != store.MAIN and home:  # tested there; and the add-on's feed names it as its publisher
                 g.db.execute("UPDATE app_connections SET home_tenant = ? WHERE id = ?", (home, conn_id))
             audit(g.db, g.user["username"], "connection_client_id_set", detail=client_id)
             # Made by hand from this page's steps, which list every permission this release asks for (the
-            # add-on's app has its one permission, in no batch).
-            if not old and not audit_app:
+            # add-on's and Defender's apps have their own, in no batch).
+            if not old and kind == store.MAIN:
                 permission_batch.mark_app(g.db, conn_id, g.user["username"], "by hand, with the client ID")
             again = 0
             if old and old != client_id:
-                again = (
-                    addon.app_changed(g.db, conn_id, old, g.user["username"])
-                    if audit_app
-                    else _consent_again(conn_id, old, client_id)
-                )
-            if audit_app and not old:
+                if kind == store.MAIN:
+                    again = _consent_again(conn_id, old, client_id)
+                else:
+                    app = addon if kind == store.AUDIT else defender_app
+                    again = app.app_changed(g.db, conn_id, old, g.user["username"])
+            if kind == store.AUDIT and not old:
                 addon.switch(g.db, True, g.user["username"])  # the add-on's app is ready, so the add-on is on
         if not home:
             flash("Client ID saved.", "success")
@@ -779,10 +782,11 @@ def set_client_id(conn_id: int):
             # Sign in to the tenant the app was created in, to prove the certificate is on the app.
             check = signin_checks.queue_client_id(g.db, conn_id, client_id, home, g.user["username"])
             flash("Client ID saved. Checking that the certificate works…", "success")
-        if again and audit_app:
+        if again and kind != store.MAIN:
+            name = "audit log add-on" if kind == store.AUDIT else "Defender app"
             flash(
-                f"The client ID changed, so {plural(again, 'client')} must approve the audit log add-on again. Send "
-                "each one the add-on link again, from its Settings tab.",
+                f"The client ID changed, so {plural(again, 'client')} must approve the {name} again. Send each one "
+                "its link again, from its Settings tab.",
                 "warning",
             )
         elif again:

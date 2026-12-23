@@ -1,0 +1,24 @@
+{#- The message an admin copies to send a client the Defender app's link (defender_app_client.html). First line is the subject. -#}
+Subject: Please approve software weakness reports for your devices
+Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 'there') }},
+
+We'd like to add a report on which updates your computers need most to {{ tenant.name|possessive }} Microsoft 365 reports. It comes from Microsoft Defender for Endpoint, so a Global Administrator of your Microsoft 365 needs to approve one more read-only app. It takes a couple of minutes:
+
+1. Open this link and sign in with a Global Administrator account:
+{{ link }}
+
+2. Microsoft shows {{ permissions|length }} permissions, all of them to read. Press Accept.
+
+That's all; there's no role to assign. It reads:
+{% for line in words %}
+- {{ line }}{% endfor %}
+
+It never reads:
+{% for line in never %}
+- {{ line }}{% endfor %}
+
+To remove it later, delete "{{ app }}" under Enterprise applications in the Microsoft Entra admin centre. Your other reports carry on.
+
+Thanks,
+{{ brand.display_name }}{% if brand.contact %}
+{{ brand.contact }}{% endif %}

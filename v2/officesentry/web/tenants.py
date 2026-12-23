@@ -431,8 +431,10 @@ def consent_callback():
     admins only, which signs in anyone else first). A link sent to a client's administrator
     (``onboarding.client_link``) lands on a public thank-you page that records nothing itself; it only queues
     a sign-in check, which is what records consent. The audit log add-on's client link
-    (``audit_addon.client_link``) works the same way, with its own thank-you page."""
+    (``audit_addon.client_link``) and the Defender app's (``defender_app.client_link``) work the same way, each with
+    its own thank-you page."""
     from . import audit_addon, onboarding
+    from . import defender_app as defender_pages
 
     tenant = onboarding.client_link_tenant(request.args.get("state", ""))
     if tenant is not None:
@@ -440,6 +442,9 @@ def consent_callback():
     tenant = audit_addon.client_link_tenant(request.args.get("state", ""))
     if tenant is not None:
         return audit_addon.client_returned(tenant)
+    tenant = defender_pages.client_link_tenant(request.args.get("state", ""))
+    if tenant is not None:
+        return defender_pages.client_returned(tenant)
     return _consent_return()
 
 

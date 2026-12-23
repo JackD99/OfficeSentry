@@ -39,7 +39,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, logs, system_health, tenant_keys
+from . import __version__, defender_app, logs, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -587,11 +587,23 @@ def _clients(conn, redact: Redactor, include_identifiers: bool) -> list[dict]:
         }
         if feed := _tolerant(conn, "SELECT * FROM audit_feeds WHERE tenant_id = ?", (t["id"],)):
             entry["audit_addon"] = _audit_feed(feed[0], redact)
+        if row := _tolerant(conn, "SELECT * FROM defender_approvals WHERE tenant_id = ?", (t["id"],)):
+            entry["defender_app"] = _defender_app(row[0], redact)
         if include_identifiers:
             entry["name"] = t["name"]
             entry["tenant_ref"] = t["tenant_ref"]
         out.append(entry)
     return out
+
+
+def _defender_app(row, redact: Redactor) -> dict:
+    """Where a client has got with the Defender app, without who sent its link."""
+    state = defender_app.state(row)
+    return {
+        "state": state.key,
+        "detail": redact(state.detail),
+        **{f: row[f] for f in ("connection_id", "granted", "sent_at", "approved_at", "consented_at", "checked_at")},
+    }
 
 
 def _audit_feed(row, redact: Redactor) -> dict:

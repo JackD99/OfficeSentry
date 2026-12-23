@@ -17,7 +17,7 @@ client's admin, from the instructions shown.
 
 from __future__ import annotations
 
-from .. import clouds, permission_batch, store
+from .. import clouds, defender_app, permission_batch, store
 from ..entra import PERMISSIONS, canonical, label
 from ..graph import PermissionMissing
 from ..text import plural
@@ -191,5 +191,10 @@ def granted(ctx: RunContext, permission: str) -> bool | None:
 def awaiting(ctx: RunContext, *permissions: str) -> list[str]:
     """Which of ``permissions`` (new ones, from a batch) the client is still to approve, by the last connection
     check. A collector skips the part that needs them and stores why (``permission_batch.waiting_text``)
-    rather than failing; empty when they're granted or it isn't known yet, so the collector tries."""
-    return permission_batch.awaiting(_last_result(ctx), *permissions)
+    rather than failing; empty when they're granted or it isn't known yet, so the collector tries.
+
+    Defender's are the Defender app's, approved apart from the rest (``defender_app``)."""
+    waiting = permission_batch.awaiting(_last_result(ctx), *permissions)
+    if getattr(ctx, "defender_factory", None) is not None:  # None: one app does it all (live-test)
+        waiting += defender_app.awaiting(ctx.conn, ctx.tenant["id"], *permissions)
+    return waiting

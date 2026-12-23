@@ -221,6 +221,7 @@ PAGES: tuple[Page, ...] = (
     Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
     Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
     Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),
+    Page("defender_app.settings", "Defender for Endpoint", "software weaknesses vulnerabilities app mde", "Clients"),
     Page("branding.settings", "Branding", "logo colours msp name report footer support contact favicon", EMAIL),
     Page("reports.prices", "Licence prices", "cost money currency sku", EMAIL),
     Page("views.defaults_page", "Report defaults", "team default saved view columns filters", EMAIL),

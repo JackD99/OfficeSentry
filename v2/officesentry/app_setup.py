@@ -37,7 +37,7 @@ from datetime import UTC, datetime, timedelta
 
 import requests
 
-from . import clouds, entra, partner, permission_batch, sso, store
+from . import clouds, defender_app, entra, partner, permission_batch, sso, store
 from .auditlog import addon
 from .certs import generate_certificate
 from .db import audit
@@ -59,8 +59,11 @@ ACTIVE = ("waiting", "working")
 # What a sign-in is for: creating the read-only app connection, the staff sign-in app (sso.py), adding a
 # permission batch to an existing connection's app (``connection_id`` names it from the start), letting the
 # sign-in app accept other organisations' accounts for client sign-in (``sso.allow_other_organisations``),
-# creating the audit log add-on's app (``auditlog/``), or reading the MSP's GDAP customers (``partner.py``).
-PURPOSES = ("connection", "sign_in", "update", "sign_in_update", "audit", "partner")
+# creating the audit log add-on's app (``auditlog/``) or the Defender app (``defender_app.py``), or reading the MSP's
+# GDAP customers (``partner.py``).
+PURPOSES = ("connection", "sign_in", "update", "sign_in_update", "audit", "defender", "partner")
+# Purposes that create an app of their own beside the shared one -> its name in Entra, and in the activity log.
+OTHER_APPS = {"audit": (addon.AUDIT_NAME, "audit log add-on"), "defender": (defender_app.NAME, "Defender app")}
 SIGN_IN_PURPOSES = ("sign_in", "sign_in_update")
 
 
@@ -196,8 +199,8 @@ def start(
     now = now or datetime.now(UTC)
     if connection is not None:
         purpose, cloud, name = "update", clouds.of(connection).key, connection["name"]
-    if purpose == "audit" and name == DEFAULT_NAME:
-        name = addon.AUDIT_NAME
+    if purpose in OTHER_APPS and name == DEFAULT_NAME:
+        name = OTHER_APPS[purpose][0]
     if purpose not in PURPOSES:
         raise ValueError(purpose)
     scope = None
@@ -235,7 +238,7 @@ def start(
         {"update": "app_update_started", "partner": "partner_sign_in_started"}.get(purpose, "app_setup_started"),
         detail=(cloud if tenant == ANY_TENANT else f"{cloud} {tenant}")
         + (" (sign-in app)" if purpose in SIGN_IN_PURPOSES else "")
-        + (" (audit log add-on)" if purpose == "audit" else ""),
+        + (f" ({OTHER_APPS[purpose][1]})" if purpose in OTHER_APPS else ""),
     )
     return current(conn, user_id, purpose)
 
@@ -319,8 +322,8 @@ def check(
         return _finish_sign_in_app(conn, vault, row, poll.token, redirect_uri, actor, home, now, session)
     if purpose == "sign_in_update":
         return _finish_sign_in_update(conn, row, poll.token, actor, home, now, session)
-    if purpose == "audit":
-        return _finish_audit_app(conn, vault, row, poll.token, redirect_uri, actor, home, now, session)
+    if purpose in OTHER_APPS:
+        return _finish_other_app(conn, vault, row, poll.token, redirect_uri, actor, home, now, session)
     if purpose == "partner":
         return _finish_partner(conn, row, poll.token, actor, home, now, session)
     try:
@@ -358,16 +361,18 @@ def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id:
     return current(conn, user_id, "update")
 
 
-def _finish_audit_app(conn, vault, row, token: str, redirect_uri: str, actor: str, home, now, session):
-    """The audit log add-on's app (``auditlog/``), created with the wizard's token. It asks only for
-    ActivityFeed.Read, and creating it switches the add-on on (``addon.switch``)."""
+def _finish_other_app(conn, vault, row, token: str, redirect_uri: str, actor: str, home, now, session):
+    """The audit log add-on's app (``auditlog/``) or the Defender app (``defender_app.py``), created with the wizard's
+    token. Each asks only for its own permissions (``entra.ACCESS_FOR``). The purpose is the connection's kind.
+    Creating the add-on's switches the add-on on (``addon.switch``)."""
+    purpose = row["purpose"]
     try:
         conn_id, app = register_app(
-            conn, vault, token, redirect_uri, row["name"], row["cloud"], session=session, kind=store.AUDIT, home=home
+            conn, vault, token, redirect_uri, row["name"], row["cloud"], session=session, kind=purpose, home=home
         )
     except entra.SignInError as exc:
         _fail(conn, row, str(exc), actor)
-        return current(conn, row["user_id"], "audit")
+        return current(conn, row["user_id"], purpose)
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, connection_id = ?,"
         " client_id = ?, home_tenant = ?, updated_at = ? WHERE id = ?",
@@ -377,10 +382,11 @@ def _finish_audit_app(conn, vault, row, token: str, redirect_uri: str, actor: st
         conn,
         actor,
         "connection_created",
-        detail=f"{row['name']} {app['appId']} {row['cloud']} (audit log add-on, setup wizard)",
+        detail=f"{row['name']} {app['appId']} {row['cloud']} ({OTHER_APPS[purpose][1]}, setup wizard)",
     )
-    addon.switch(conn, True, actor)
-    return current(conn, row["user_id"], "audit")
+    if purpose == "audit":
+        addon.switch(conn, True, actor)
+    return current(conn, row["user_id"], purpose)
 
 
 def _finish_partner(conn, row, token: str, actor: str, home, now, session):

@@ -243,7 +243,7 @@ def test_tracker_follows_the_batch_from_ask_to_approved(app, client, db, two_ten
 
 def test_whats_new_page_and_pdf(client, db, two_tenants):
     alpha, _ = two_tenants
-    # One of this batch's, and one each from 2.8, 2.6, 2.4 and 2.2: a client that didn't approve earlier batches is asked
+    # One of this batch's, and one each from 2.8, 2.6, 2.4 and 2.2: a client behind on earlier batches is asked
     # for them with this one.
     _check(
         db,

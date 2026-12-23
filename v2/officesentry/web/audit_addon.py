@@ -96,7 +96,7 @@ def client_returned(t):
         problem=explain(request.args.get("error_description", "")) if error else None,
         app=addon.AUDIT_NAME,
         cloud=clouds.of(t),
-        addon=True,
+        reads="your Microsoft 365 audit log",
     )
 
 

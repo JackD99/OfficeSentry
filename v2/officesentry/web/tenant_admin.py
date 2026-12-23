@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import clouds, lifecycle, roles, signin_checks, sso, store, tenant_groups, tenant_health
+from .. import clouds, defender_app, lifecycle, roles, signin_checks, sso, store, tenant_groups, tenant_health
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit
@@ -344,6 +344,11 @@ def cut_off_steps(tenant_id: int):
         extra = store.get_connection(g.db, feed["connection_id"])
         if extra and extra["client_id"]:
             apps.append((addon.AUDIT_NAME, extra["client_id"]))
+    defender = defender_app.row_for(g.db, t["id"])
+    if defender and defender["consented_at"] and defender["connection_id"]:
+        extra = store.get_connection(g.db, defender["connection_id"])
+        if extra and extra["client_id"]:
+            apps.append((defender_app.NAME, extra["client_id"]))
     s = sso.settings(g.db)
     if t["sign_in_approved_at"] and s.get("sso_client_id"):
         apps.append((s.get("sso_app_name") or sso.DEFAULT_NAME, s["sso_client_id"]))
@@ -380,6 +385,10 @@ def offboard(tenant_id: int):
     feed = addon.row_for(g.db, t["id"])
     if addon.enabled(g.db) or (feed and feed["consented_at"]):
         other_apps.append((addon.AUDIT_NAME, "the audit log add-on", bool(feed and feed["consented_at"])))
+    defender = defender_app.row_for(g.db, t["id"])
+    if defender:
+        why = "the app that reads Defender for Endpoint"
+        other_apps.append((defender_app.NAME, why, bool(defender["consented_at"])))
     return render_template(
         "offboard.html",
         tenant=t,

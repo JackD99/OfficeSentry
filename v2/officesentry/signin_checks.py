@@ -112,8 +112,8 @@ def _client_id(ctx, user: str) -> tuple[bool, str]:
     connection = store.get_connection(ctx.conn, ctx.payload["connection_id"])
     if connection is None or not connection["client_id"]:
         raise TaskFailed("That app connection doesn't exist any more.")
-    # The add-on's app has no Graph permission, so for it a sign-in is the whole check.
-    check = connection_check.sign_in_check if connection["kind"] == store.AUDIT else connection_check.check
+    # The add-on's and Defender's apps have no Graph permission, so for them a sign-in is the whole check.
+    check = connection_check.for_kind(connection["kind"])
     result = check(
         ctx.payload["tenant_ref"],
         connection["client_id"],

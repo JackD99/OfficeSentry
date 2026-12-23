@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import partial
 
 from . import clouds
 from .graph import GraphClient, GraphError
@@ -148,17 +149,26 @@ def check(tenant_ref: str, client_id: str, key_pem: str, thumbprint: str, cloud:
     return CheckResult(True, f"Connected to {name}." if name else "Connected.", organisation=name)
 
 
+def for_kind(kind: str):
+    """The check that suits an app connection of ``kind`` (``app_connections.kind``)."""
+    return check if kind == "main" else partial(sign_in_check, kind=kind)
+
+
 def sign_in_check(
-    tenant_ref: str, client_id: str, key_pem: str, thumbprint: str, cloud: str | None = None
+    tenant_ref: str, client_id: str, key_pem: str, thumbprint: str, cloud: str | None = None, kind: str = "audit"
 ) -> CheckResult:
-    """Sign in as the audit log add-on's app (``auditlog/``), for its Office 365 Management Activity feed, and
-    call nothing. The app has no Graph permission to read the tenant's name with, so a token is the proof that
-    its certificate is on the app registration."""
+    """Sign in as the audit log add-on's app (``auditlog/``) for its Office 365 Management Activity feed, or as the
+    Defender app (``kind`` "defender") for Defender for Endpoint, and call nothing. Neither has a Graph permission
+    to read the tenant's name with, so a token is the proof that its certificate is on the app registration."""
     c = clouds.get(cloud)
-    if not c.management:
-        return CheckResult(False, f"The audit log add-on isn't available in {c.label}.")
+    resource, name = {
+        "audit": (c.management, "The audit log add-on"),
+        "defender": (c.defender_resource, "Defender for Endpoint's data"),
+    }[kind]
+    if not resource:
+        return CheckResult(False, f"{name} isn't available in {c.label}.")
     try:
-        certificate_token_provider(tenant_ref, client_id, key_pem, thumbprint, c.management, c.key)()
+        certificate_token_provider(tenant_ref, client_id, key_pem, thumbprint, resource, c.key)()
     except TokenError as exc:
         if exc.code == "network_error":
             return CheckResult(
