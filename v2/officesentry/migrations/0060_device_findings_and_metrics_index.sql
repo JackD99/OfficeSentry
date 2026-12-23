@@ -9,3 +9,7 @@ WHERE rule_key = 'ca_device_required'
   AND note IS NULL
   AND handed_to IS NULL
   AND snoozed_until IS NULL;
+
+-- Deleting a run clears metrics.run_id. Without an index each one read the whole table, so deleting a client,
+-- or pausing one with a collection queued, could hold the database for minutes or longer on a large install.
+CREATE INDEX idx_metrics_run ON metrics(run_id);
