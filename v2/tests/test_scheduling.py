@@ -215,7 +215,8 @@ def test_run_page_says_when_a_snapshot_was_pruned(client, db, two_tenants):
 # -- Heartbeat and deployment commands ----------------------------------------
 
 
-def test_admins_see_when_the_worker_is_not_running(client, db, two_tenants):
+def test_admins_see_when_the_worker_is_not_running(client, db, two_tenants, monkeypatch):
+    monkeypatch.setattr("officesentry.web.WORKER_STARTS", 0)  # not in its first two minutes
     make_user(db, "admin")
     make_user(db, "analyst", role="analyst", all_tenants=True)
     login(client, "admin")

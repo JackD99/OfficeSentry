@@ -334,6 +334,20 @@ def tenant(tenant_id: int):
     )
 
 
+@bp.get("/tenants/<int:tenant_id>/setup-progress")
+@needs("collect")
+def setup_progress(tenant_id: int):
+    """How far a client's collection has got, for its setup checklist (``_progress.html``)."""
+    health = tenant_health.assess(g.db, tenant_or_404(tenant_id))
+    return {
+        "total": health.sources,
+        "done": health.sources_done,
+        "failed": len(health.failing),
+        "finished": not health.collecting,
+        "text": f"{health.sources_done} of {health.sources} data sources done",
+    }
+
+
 @bp.get("/tenants/<int:tenant_id>/collection")
 @needs("collect")
 def collection(tenant_id: int):

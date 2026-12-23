@@ -15,8 +15,20 @@ from contextlib import closing
 
 from werkzeug.security import generate_password_hash
 
-from . import alerts, autotask, backup_signing, cloud_backups, logs, mailer, sso, store, tenant_keys, totp
-from .config import clear_setup_token, load_config, new_secrets, setup_token, write_private
+from . import (
+    address_check,
+    alerts,
+    autotask,
+    backup_signing,
+    cloud_backups,
+    logs,
+    mailer,
+    sso,
+    store,
+    tenant_keys,
+    totp,
+)
+from .config import cant_start, clear_setup_token, load_config, new_secrets, setup_token, write_private
 from .crypto import Vault
 from .db import audit, connect, migrate, transaction, upgrade, utcnow
 from .text import plural
@@ -130,7 +142,10 @@ def cmd_setup_link(args, cfg):
         migrate(conn)
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             sys.exit("An admin already exists, so first-run setup is closed. Sign in instead.")
-        print(f"{cfg.base_url}/setup?token={setup_token(cfg.data_dir)}")
+        link = f"{cfg.base_url}/setup?token={setup_token(cfg.data_dir)}"
+    print(f"Open this link in your browser to create the first admin:\n\n  {link}\n", flush=True)
+    answer = address_check.test(cfg)
+    print(answer.text if answer.works else f"It doesn't open from this server yet. {answer.text}")
 
 
 def cmd_create_app(args, cfg):
@@ -1131,7 +1146,11 @@ def main(argv=None):
         # They read no settings and decrypt nothing, so they get no keys (and make none).
         args.func(args, None)
         return
-    args.func(args, load_config())
+    try:
+        cfg = load_config()
+    except ValueError as exc:
+        cant_start(exc)
+    args.func(args, cfg)
 
 
 if __name__ == "__main__":
