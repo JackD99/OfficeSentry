@@ -49,8 +49,8 @@ def _sign_in(u: dict) -> str:
     group="identity",
     order=5,
     uses=("offboarding",),
-    keywords="directory everyone staff list employees export department job title manager org chart reports to "
-    "direct reports licences entra azure ad aad",
+    keywords="joiners new starters directory everyone staff list employees export department job title "
+    "manager org chart reports to direct reports licences entra azure ad aad",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     users = snap.objects("users", "user")

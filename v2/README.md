@@ -447,6 +447,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   of every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
+<!-- since 2.9.0 -->
+- **Recently viewed** (staff): the last five reports you opened, on any computer.
+  The jump box (`/`) lists them while it's empty, with the client each was for:
+  `/` then Enter goes back to the one before. They're also near the top of the
+  Reports page, the "Change report" menu and a client's Reports tab, where they
+  open on that client. A report leaves the list when you can no longer open it,
+  or its client. Only the report and the client are kept, not when you looked,
+  and nobody else sees your list.
+- **New in this release**: the reports a release adds have a button of their own
+  on the Reports page, beside the jobs.
+<!-- /since -->
 - **Evidence and certifications** (`/tenants/<id>/evidence`): the client's
   schemes, each judged from the data. **Cyber Essentials** and **CE Plus**
   (`/tenants/<id>/evidence/cyber-essentials`, PDF, Word, text, XLSX, CSV)
