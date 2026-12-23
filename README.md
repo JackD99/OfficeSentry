@@ -248,6 +248,11 @@ files out of its answers.
 New in 2.10: **Software weaknesses** shows which updates would close the most known weaknesses on a client's devices,
 which ones already have a published attack, and which software is no longer supported, with a short summary the client
 can read. It needs Defender for Business or Defender for Endpoint Plan 2.
+
+New in 2.10: **Teams phone numbers** lists every number a client has in Teams, the ones nobody uses, and the people
+paying for a Calling Plan without a number. **Teams phone calls** shows what calls cost each month, who made them, where
+they went and which numbers nobody rings. It keeps monthly totals only, never a call or the number at the other end, and
+opens only for the roles you choose.
 <!-- /since -->
 
 Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
