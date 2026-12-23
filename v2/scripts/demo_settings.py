@@ -12,7 +12,7 @@ import secrets
 
 from demo_world import iso
 
-from officesentry import alerts, autotask, delivery, mailer, permissions, roles, updates
+from officesentry import alerts, autotask, client_settings, delivery, mailer, permissions, roles, updates
 from officesentry.certs import generate_certificate
 from officesentry.reports import defaults
 
@@ -184,6 +184,21 @@ def team(db) -> None:
     )
 
 
+def overrides(db, ids: dict[str, int]) -> None:
+    """A few clients that don't follow the settings for all of them."""
+    account_manager = {"name": "Alex, your account manager", "email": f"alex@{DOMAIN}", "phone": "0161 496 0012"}
+    for name, key, value in (
+        ("Contoso Legal LLP", client_settings.SUPPORT_KEY, json.dumps(account_manager)),
+        ("Contoso Legal LLP", "retention.history_audit_years", "10"),
+        ("Contoso Legal LLP", "alerts.min_severity", "medium"),
+        ("Fabrikam Dental Group", "alerts.min_severity", "critical"),
+        ("Wexmoor Wealth", "retention.keep_monthly", "36"),
+    ):
+        if name in ids:
+            client_settings.save(db, ids[name], key, value, "sam.lead")
+    db.execute("UPDATE client_settings SET updated_at = ?", (iso(47),))
+
+
 def activity(db, ids: dict[str, int]) -> None:
     """A few months of who did what, so the activity log reads like a team's."""
     names = list(ids)
@@ -199,6 +214,8 @@ def activity(db, ids: dict[str, int]) -> None:
         (96, "sam.lead", "retention_updated", None, None),
         (61, "alex.accounts", "prices_updated", None, None),
     ]
+    if legal := ids.get("Contoso Legal LLP"):
+        rows.append((47, "sam.lead", "client_setting_changed", legal, "Directory audit history: 10 years"))
     for week in range(12):
         day = 7 * week
         rows += [
@@ -224,6 +241,7 @@ def fill(db, vault, ids: dict[str, int]) -> None:
     alerting(db, vault)
     tickets(db, vault, ids)
     roles_and_views(db)
+    overrides(db, ids)
     db.execute("DELETE FROM audit_log")  # what making the demo did, all in the last minute
     activity(db, ids)
     team(db)

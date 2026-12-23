@@ -21,6 +21,7 @@ import json
 import random
 import re
 import zlib
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
@@ -35,12 +36,15 @@ from tests import (
     agentdata,
     autopilotdata,
     cloudpcdata,
+    deadlinesdata,
     devicedata,
+    emailthreatsdata,
     graphdata,
     groupdata,
     hybriddata,
     identitydata,
     intunedata,
+    laptopdata,
     licencedata,
     mailflowdata,
     phishingdata,
@@ -110,6 +114,8 @@ DIFFICULTY = {
     "group_creation": 80,
     "group_expiry": 84,
     "single_owner": 80,
+    "security_questions": 58,
+    "old_mfa_prompt": 48,
     "mta_sts": 93,
     "stale_device": 80,
     "unmanaged_pc": 82,
@@ -127,6 +133,9 @@ SHARES = {
     "no_laps": (84, 170),
     "no_check_in": (93, 900),
     "not_compliant": (73, 420),
+    "antivirus_off": (60, 1100),
+    "antivirus_old": (84, 420),
+    "scan_overdue": (88, 600),
 }
 
 METHOD_KINDS = {  # the registration report's name for a sign-in method: the kind of method it is
@@ -229,6 +238,11 @@ class Client:
     @cached_property
     def p2(self) -> bool:
         return self.plan == "e5" or "AAD_PREMIUM_P2" in self.add_ons
+
+    @cached_property
+    def defender(self) -> bool:
+        """Has Defender for Office 365, so Microsoft checks links as people click them."""
+        return "ATP_ENTERPRISE" in PLANS[MIXES[self.plan][0]][2] or self.simulates
 
     @cached_property
     def simulates(self) -> bool:
@@ -373,6 +387,10 @@ class World:
     def has(self, problem: str) -> bool:
         return self.c.has(problem, self.age)
 
+    def has_open(self, problem: str) -> bool:
+        """For something that only happens to the clients that name it in ``open``."""
+        return problem in self.c.open and self.has(problem)
+
     def one(self, problem: str, who: str) -> bool:
         return self.c.one_has(problem, who, self.age)
 
@@ -399,7 +417,19 @@ class World:
             if not p.head and p.uid not in ("u1", "u2") and p.joined > 330 and self.one("inactive", p.uid)
         }
 
+    @cached_property
+    def leavers(self) -> list[Person]:
+        """People who left in the last two months whose account is blocked but still there. The best-run clients
+        have most of them gone within days."""
+        return [
+            p
+            for p in self.c.people
+            if 0 <= p.left - self.age < 60 and self.c.chance("kept", p.uid) * 130 > self.c.level_at(self.age)
+        ]
+
     def last_seen(self, p: Person) -> int:
+        if p.left >= self.age:
+            return p.left - round(self.age)
         if p.uid in self.quiet:
             return self.quiet[p.uid]
         return (0, 0, 0, 1, 1, 2, 3, 6)[int(self.c.chance("seen", p.uid) * 7.99)]
@@ -419,6 +449,9 @@ class World:
         # The leaver whose account was blocked but whose licence nobody took back.
         if self.c.level_at(self.age) < 58 + 20 * self.c.chance("leaver"):
             held["u2"] = [MIXES[self.c.plan][0]]
+        for p in self.leavers:
+            if self.c.chance("licence kept", p.uid) * 100 > self.c.level_at(self.age):
+                held[p.uid] = self.plans_of(p)
         return held
 
     @cached_property
@@ -441,7 +474,7 @@ class World:
         return out
 
     def user(self, p: Person) -> dict:
-        blocked = p.uid == "u2"
+        blocked = p.uid == "u2" or p in self.leavers
         heads = {q.department: q for q in self.staff if q.head}
         boss = (
             self.bob
@@ -466,7 +499,7 @@ class World:
             "department": p.department,
             "createdDateTime": iso(p.joined),
             "lastPasswordChangeDateTime": iso(changed),
-            "signInActivity": {"lastSignInDateTime": iso(140 if blocked else self.last_seen(p) + 0.2)},
+            "signInActivity": {"lastSignInDateTime": iso(140 if p.uid == "u2" else self.last_seen(p) + 0.2)},
         }
         if p.uid != "u1":
             row["manager"] = {
@@ -507,9 +540,11 @@ class World:
                 **extra,
             }
 
-        out = [self.user(p) for p in self.staff]
+        out = [self.user(p) for p in self.staff + self.leavers]
+        forgotten = self.has_open("breakglass_password")
+        domain = self.c.domain if "breakglass_password" in self.c.open else f"{self.c.tenant}.onmicrosoft.com"
         out.append(
-            account("u4", "Emergency access", f"breakglass@{self.c.tenant}.onmicrosoft.com", self.c.since + 2, 12)
+            account("u4", "Emergency access", f"breakglass@{domain}", self.c.since + 2, 1.4 if forgotten else 12)
         )
         out.append(
             account("msp", "Harbour IT support", f"harbourit@{self.c.tenant}.onmicrosoft.com", self.c.since + 2, 1)
@@ -570,7 +605,7 @@ class World:
     @cached_property
     def deleted_users(self) -> list[dict]:
         """Leavers in the recycle bin: Microsoft keeps them for 30 days."""
-        gone = [p for p in self.c.people if self.age <= p.left < self.age + 30]
+        gone = [p for p in self.c.people if self.age <= p.left < self.age + 30 and p not in self.leavers]
         return [
             {
                 "id": p.uid,
@@ -636,6 +671,7 @@ class World:
         rows = []
 
         def row(uid, name, address, methods, guest=False):
+            mfa = any(m != "securityQuestion" for m in methods)  # which only resets a password
             rows.append(
                 {
                     "id": uid,
@@ -643,8 +679,8 @@ class World:
                     "userDisplayName": name,
                     "userType": "guest" if guest else "member",
                     "isAdmin": uid in self.admins,
-                    "isMfaRegistered": bool(methods),
-                    "isMfaCapable": bool(methods),
+                    "isMfaRegistered": mfa,
+                    "isMfaCapable": mfa,
                     "methodsRegistered": methods,
                     "isSsprRegistered": bool(methods),
                     "isSsprCapable": bool(methods),
@@ -661,7 +697,7 @@ class World:
                     uid,
                     u["displayName"],
                     u["userPrincipalName"],
-                    ["fido2"] if not self.has("admin_without_mfa") else [],
+                    [] if self.has("admin_without_mfa") or self.has_open("breakglass_password") else ["fido2"],
                 )
             elif uid in self.admins:
                 late = self.has("admin_without_mfa") and uid.startswith("d")  # promoted, and never set it up
@@ -670,7 +706,8 @@ class World:
             elif uid.startswith("x"):
                 row(uid, u["displayName"], u["userPrincipalName"], [])
             else:
-                row(uid, u["displayName"], u["userPrincipalName"], self.methods(uid))
+                asks = self.has("security_questions") and self.c.chance("questions", uid) < 0.15
+                row(uid, u["displayName"], u["userPrincipalName"], self.methods(uid) + ["securityQuestion"] * asks)
         return rows
 
     def methods(self, uid: str) -> list[str]:
@@ -688,7 +725,7 @@ class World:
     def method_details(self, uid: str) -> list[dict]:
         """The same, as Microsoft lists one person's methods: how a tenant without Entra ID P1 is read."""
         held = next((r["methodsRegistered"] for r in self.registration if r["id"] == uid), [])
-        kinds = {METHOD_KINDS[m] for m in held} | {"password"}
+        kinds = {METHOD_KINDS[m] for m in held if m in METHOD_KINDS} | {"password"}
         return [{"@odata.type": f"#microsoft.graph.{k}AuthenticationMethod", "id": k} for k in sorted(kinds)]
 
     @cached_property
@@ -808,6 +845,11 @@ class World:
                 policy(10, "Risky users: require MFA", 50, userRiskLevels=["high"]),
                 policy(11, "Risky sign-ins: block", 64, grant=("block",), signInRiskLevels=["high"]),
             ]
+        if self.has("old_mfa_prompt"):  # from before the baseline, through another company's MFA
+            _, duo = policy(90, "", 0, state="enabledForReportingButNotEnforced")
+            duo["displayName"] = "Old Duo MFA prompt"
+            duo["grantControls"] |= {"builtInControls": [], "customAuthenticationFactors": ["RequireDuoMfa"]}
+            rows.insert(0, (True, duo))
         return self._policy_changes([p for keep, p in rows if keep])
 
     def _policy_changes(self, rows: list[dict]) -> list[dict]:
@@ -870,7 +912,7 @@ class World:
     def exchange(self) -> dict:
         domain, quota = self.c.domain, "49.5 GB (53,150,220,288 bytes)"
         boxes, stats, cas, perms, send_as = [], {}, [], {}, []
-        staff = [p for p in self.staff if p.uid in self.licences]
+        staff = [p for p in self.staff + self.leavers if p.uid in self.licences]
         forwarded = self._forwarded(staff)
 
         def add(uid, address, name, kind, size, **extra):
@@ -955,7 +997,7 @@ class World:
             **graphdata.EXCHANGE,
             "Get-InboxRule": dd.folders(self.inbox_rules),
             "Get-AcceptedDomain": [{"DomainName": domain, "DomainType": "Authoritative", "Default": True}],
-            "Get-OrganizationConfig": [{"AuditDisabled": False, "InPlaceHolds": []}],
+            "Get-OrganizationConfig": self._organisation,
             "Get-AdminAuditLogConfig": [{"UnifiedAuditLogIngestionEnabled": not self.has("audit_log_off")}],
             "Get-TransportConfig": [{"SmtpClientAuthenticationDisabled": not self.has("smtp_auth")}],
             "Get-Mailbox": boxes,
@@ -965,7 +1007,99 @@ class World:
             "Get-RecipientPermission": send_as,
             **self.mail_flow,
             **self.mail_rules,
+            **self.threats,
         }
+
+    def _organisation(self, asked: dict) -> list[dict]:
+        """Exchange Web Services is off where somebody has looked at what still uses it. Exchange only gives the
+        list of apps allowed to use it when asked for that by name."""
+        level = self.c.level_at(self.age)
+        row = {"AuditDisabled": False, "InPlaceHolds": [], "EwsEnabled": level < 78}
+        apps = ["app-sp-main"] * (self.c.chance("old calendar link") < 0.6) + ["app-sp-mail"] * self.has("risky_app")
+        return [row | {"EwsAllowedAppIDs": ",".join(apps)} if asked else row]
+
+    @cached_property
+    def threats(self) -> dict:
+        """What email protection stopped in 90 days, the settings below Microsoft's presets (the same policies as
+        ``mail_rules``), what the allow list lets in, and the last week's clicks on dangerous links."""
+        data, people = emailthreatsdata, [p for p in self.staff if p.uid != "u2" and p.uid in self.licences]
+        rng = random.Random(f"{self.c.name} threats")  # noqa: S311
+        caught = dd.caught(rng, len(people), self.now, self.c.defender, busy=0.6 + self.c.chance("spam") * 0.9)
+        spam, phish, malware = (
+            ("Anti-Spam", "Default"),
+            ("Anti-Phishing", "Office365 AntiPhish Default"),
+            ("Anti-Malware", "Default"),
+        )
+
+        def gap(policy: tuple[str, str], setting: str, current: str, wanted: str, about: str) -> dict:
+            return data.gap(*policy, setting, current, wanted, str(len(people)), about)
+
+        tidy = self.c.level_at(self.age) > 76
+        bulk = "How much marketing mail gets through: a lower number lets in less"
+        standard = [] if tidy else [gap(spam, "Bulk email threshold", "7", "6", bulk)]
+        strict = [gap(spam, "Bulk email threshold", "6" if tidy else "7", "5", bulk)]
+        strict.append(
+            gap(spam, "Bulk detection action", "MoveToJmf", "Quarantine", "Where marketing mail over the limit goes")
+        )
+        if not tidy:
+            about = "Where a message judged to be spam goes"
+            strict.append(gap(spam, "Spam detection action", "MoveToJmf", "Quarantine", about))
+        weak = []
+        if self.has("spoof_off"):
+            weak.append(gap(phish, "Enable spoof intelligence", "False", "True", "Look for faked sender addresses"))
+        if self.has("malware_filter_off"):
+            about = "Hold risky kinds of attachment"
+            weak.append(gap(malware, "Enable the common attachments filter", "False", "True", about))
+
+        def entry(value: str, action: str = "Allow", **more) -> dict:
+            return data.entry(value, action, ModifiedBy=f"harbourit@{self.c.tenant}.onmicrosoft.com", **more)
+
+        blocked = [entry("accounts@paypa1-billing.example", "Block"), entry("prizes.example", "Block")]
+        senders, urls = blocked[: 1 + int(self.c.chance("blocked") * 2)], []
+        if self.has("supplier_allowed"):
+            used = iso(1 + self._n("allowed", "supplier", 20))
+            senders.append(entry("supplierhub.example", Notes="Invoices kept landing in Junk", LastUsedDate=used))
+        if self.c.chance("allowed for a while") < 0.4:
+            partner, note = self.sector.outside[0][0], "Until they fix their DMARC record"
+            senders.append(entry(partner, expires=9 + self._n("allowed", "partner", 25), Notes=note))
+        if self.c.chance("allowed link") < 0.25:
+            urls.append(entry("events.example/tickets", RemoveAfter=45, LastUsedDate=iso(9)))
+
+        n, outcomes = len(people), Counter(c["Action"] for c in self.clicks)
+        totals = [data.total("Allowed", n * 38, n), *(data.total(how, k, k) for how, k in sorted(outcomes.items()))]
+        return {
+            "Get-MailTrafficATPReport": data.threats(caught),
+            "Get-SafeLinksDetailReport": data.clicks(self.clicks),
+            "Get-SafeLinksAggregateReport": data.totals(totals),
+            "Get-ConfigAnalyzerPolicyRecommendation": data.settings(standard + weak, strict + weak),
+            "Get-TenantAllowBlockListItems": data.lists(Sender=senders, Url=urls),
+        }
+
+    @cached_property
+    def clicks(self) -> list[dict]:
+        """90 days of clicks on dangerous links. Microsoft lists the last week of them; ``demo_data.click_history``
+        adds the rest."""
+        if not self.c.defender:
+            return []
+        rng = random.Random(f"{self.c.name} clicks")  # noqa: S311
+        people = [p for p in self.c.people if p.left < 0 and p.uid not in ("u1", "u2") and p.joined > 100]
+        midnight = self.now.replace(hour=0, minute=0, second=0, microsecond=0)
+        rows = []
+        for n in range(round((2 + len(people) / 9) * (1.5 - self.c.level / 100))):
+            back, minute, who = rng.randint(1, min(88, self.c.since)), rng.randint(480, 1070), rng.choice(people)
+            how = rng.choices(
+                ("Blocked", "ClickedEvenBlocked", "ClickedDuringScan"), (80, max(2, 34 - self.c.level / 3), 6)
+            )[0]
+            if n == 1 and self.c.level < 60:  # where people haven't been shown what to look for
+                how = "ClickedEvenBlocked"
+            where = rng.choice(
+                ("passw0rd-reset.example", "paypa1-billing.example", "quick-favour.example", "prizes.example")
+            )
+            app = rng.choices(("Email Client", "Teams", "OfficeDocs"), (7, 2, 1))[0]
+            at = midnight - timedelta(days=back) + timedelta(minutes=minute)
+            click = emailthreatsdata.click(back, who.address, how, where, app)
+            rows.append(click | {"ClickTime": at.strftime("%Y-%m-%dT%H:%M:%S")})
+        return rows
 
     def _forwarded(self, staff: list[Person]) -> dict[str, str]:
         if not self.has("forwarding"):
@@ -1332,17 +1466,18 @@ class World:
         records Entra ID keeps and nothing more."""
         entra, managed, keys, laps = [], [], [], []
         newest = device_rules.WINDOWS_RELEASES[0].min_build
-        makes = (
-            ("Dell", "Latitude 7450"),
-            ("Lenovo", "ThinkPad T14 Gen 5"),
-            ("HP", "EliteBook 840 G11"),
-            ("Microsoft", "Surface Laptop 7"),
-            ("Dell", "OptiPlex 7020"),
+        makes = (  # and, for the ones still on Windows 10, a model too old for Windows 11
+            (("Dell", "Latitude 7450"), ("Dell", "Latitude 7480")),
+            (("Lenovo", "ThinkPad T14 Gen 5"), ("Lenovo", "ThinkPad T470")),
+            (("HP", "EliteBook 840 G11"), ("HP", "EliteBook 840 G4")),
+            (("Microsoft", "Surface Laptop 7"), ("Microsoft", "Surface Laptop 2")),
+            (("Dell", "OptiPlex 7020"), ("Dell", "OptiPlex 7050")),
         )
         intune = self.c.p1
 
         def add(p, key, name, system, version, make, model, joined, seen, owner="company", **state):
             compliant, encrypted = state.get("compliant", True), state.get("encrypted", True)
+            space, spare = (256, 512, 512, 1024)[self._n("disk", key, 4)] * GB, self.c.chance("space", key)
             entra.append(
                 {
                     "id": f"ed-{key}",
@@ -1375,14 +1510,18 @@ class World:
                         "model": model,
                         "jailBroken": "Unknown" if system in ("Windows", "macOS") else "False",
                         "azureADDeviceId": f"dev-{key}",
+                        "serialNumber": f"{zlib.crc32(f'{self.c.base}{key}'.encode()):08X}",
+                        "totalStorageSpaceInBytes": space,
+                        "freeStorageSpaceInBytes": int(space * (0.05 if spare < 0.04 else 0.15 + spare * 0.6)),
                     }
                 )
 
-        for p in self.staff:
+        kept = [p for p in self.leavers if self.c.chance("laptop kept", p.uid) < 0.6]  # nobody has had it back
+        for p in self.staff + kept:
             if p.uid == "u2" or p.uid in self.quiet:
                 continue
             n = self._n("pc", p.uid, 1000)
-            joined = min(p.joined, 90 + n)
+            joined = min(p.joined, round(60 + n * (2.2 - self.c.level / 90)))  # the best run replace them soonest
             if p.desk:
                 seen = 36 + n % 40 if self.one("no_check_in", p.uid) else self.last_seen(p) + 0.1
                 encrypted = not self.one("unencrypted", p.uid)
@@ -1404,7 +1543,7 @@ class World:
                         name,
                         "Windows",
                         f"10.0.{build}.{6332 if old else 7019 + n % 3}",
-                        *makes[n % 5],
+                        *makes[n % 5][old and n % 10 < 8],
                         joined,
                         seen,
                         encrypted=encrypted,
@@ -1461,6 +1600,86 @@ class World:
                     }
                 )
         return {"ENTRA_DEVICES": entra, "MANAGED_DEVICES": managed, "RECOVERY_KEYS": keys, "LAPS_BACKUPS": laps}
+
+    @cached_property
+    def laptops(self) -> dict:
+        """Antivirus on each Windows computer, what it found, and how Endpoint analytics says each one runs. Some
+        clients have never turned Endpoint analytics on."""
+        states, found, starts, ready = {}, {t["id"]: [] for t in laptopdata.THREATS}, [], []
+        trojan, unwanted = found
+        measured = self.c.p1 and self.c.chance("endpoint analytics") > 0.15
+        pcs = [d for d in self.devices["MANAGED_DEVICES"] if d["operatingSystem"] == "Windows"]
+        infected = min(pcs, key=lambda d: self.c.chance("infected", d["id"]), default={}).get("id")
+        for d in pcs:
+            key, name, n = d["id"], d["deviceName"], self._n("health", d["id"], 1000)
+            old = d["osVersion"].startswith("10.0.19045")
+            seen = (self.now - datetime.fromisoformat(d["lastSyncDateTime"])).days
+            wrong = {}
+            if self.one("antivirus_off", key):
+                wrong = {
+                    "malwareProtectionEnabled": False,
+                    "realTimeProtectionEnabled": False,
+                    "productStatus": "serviceNotRunning",
+                }
+            elif self.one("antivirus_old", key):
+                wrong = {"signatureUpdateOverdue": True, "productStatus": "avSignaturesOutOfDate"}
+            elif self.one("scan_overdue", key):
+                wrong = {"quickScanOverdue": True}
+            if n % 41 != 7:  # now and then Intune has no report from one
+                states[key] = laptopdata.antivirus(key, reported=seen, **wrong)
+            if key == infected and self.has_open("threat"):
+                since = self.c.open["threat"][0]
+                found[trojan].append(laptopdata.infected(key, name, "actionFailed", since, max(since - 1, 0), times=3))
+            elif n % 53 == 11:
+                found[trojan].append(laptopdata.infected(key, name, "cleaned", 20 + n % 60, 20 + n % 60))
+            elif n % 17 == 3:
+                found[unwanted].append(laptopdata.infected(key, name, "quarantined", 5 + n % 80, 5 + n % 80))
+            if not measured:
+                continue
+            slow = old or n % 19 == 5
+            starts.append(
+                laptopdata.performance(
+                    key,
+                    name,
+                    boot=95_000 + n * 70 if slow else 14_000 + n * 24,
+                    login=60_000 + n * 30 if slow else 8_000 + n * 20,
+                    blue=3 + n % 6 if n % 29 == 4 else int(n % 7 == 1),
+                    restarts=2 + n % 12,
+                    disk="hdd" if old and n % 2 else "ssd",
+                    health="needsAttention" if slow else "meetingGoals",
+                )
+            )
+            too_old = old and any(d["model"].endswith(end) for end in ("7480", "T470", "G4", "Laptop 2", "7050"))
+            verdict = ("notCapable", "processorFamily") if too_old else ("capable",) if old else ("upgraded",)
+            ready.append(laptopdata.readiness(key, name, *verdict))
+        return {"ANTIVIRUS": states, "INFECTED": found, "PERFORMANCE": starts, "READINESS": ready}
+
+    @cached_property
+    def deadlines(self) -> dict:
+        """What Microsoft deadlines and Coming up show beside the rest: Apple's certificate and tokens, what
+        switching on each admin role asks for, and whether the group on the old memberOf rule was moved."""
+        tidy, account = self.c.level_at(self.age) > 70, f"devices@{self.c.domain}"
+        ahead = lambda what, last: 12 + self._n("ends", what, last) - self.age  # noqa: E731
+        apps = deadlinesdata.apps_token("vpp1", self.c.name, ahead("apps", 340)) | {"appleId": account}
+        phones = deadlinesdata.enrolment_token("dep1", f"{self.c.name} phones", ahead("phones", 340))
+        top = ("Global Administrator", "Privileged Role Administrator", "Privileged Authentication Administrator")
+        apple = self.c.p1 and self.c.chance("apple") < 0.8
+        return {
+            "APPLE_PUSH": deadlinesdata.push(ahead("push", 340), account) if apple else None,
+            "APPLE_APPS": [apps] if apple else [],
+            "APPLE_ENROLMENT": [phones | {"appleIdentifier": account}] if apple and self.c.staff > 25 else [],
+            "ROLE_POLICIES": [
+                deadlinesdata.role_policy(
+                    rid,
+                    approval=name in top,
+                    lasts="PT4H" if name in top else "PT8H",
+                    # One nobody tightened when the others were set up.
+                    asks=("Justification",) if name == "Exchange Administrator" else deadlinesdata.ASKED,
+                )
+                for rid, name in dd.ADMIN_ROLES.items()
+            ],
+            "GROUP_PRIORITY": {"s5": "Standard" if tidy else "High"},
+        }
 
     @cached_property
     def intune(self) -> dict:
@@ -1608,6 +1827,7 @@ class World:
             answers["DELTA"]["drv-ann"] = [
                 {k: v for k, v in i.items() if k != "shared"} for i in answers["DELTA"]["drv-ann"]
             ]
+            answers["PERMISSIONS"]["it-holiday"] = []
         answers["DELTA_CHANGES"] = self._changes(answers["DELTA"])
         for u in answers["SITE_USAGE"]:
             u["anonymousLinkCount"] = u["anonymousLinkCount"] if self.has("sharing_anyone") else 0
@@ -1726,9 +1946,13 @@ class World:
             ),
             make("s3", "IT pilot group", unified=False, mail=False, security=True),
         ]
+        moving = self.c.p1 and self.c.chance("memberOf") < 0.35
+        if moving:
+            groups.append(deadlinesdata.member_of_group("s5", "Everyone who sees clients"))
         owners, members = (
             {},
             {
+                **({"s5": [member(p) for p in staff if p.head]} if moving else {}),
                 "s1": [member(p) for p in staff],
                 "s2": [member(p) for p in staff if self.c.chance("vpn", p.uid) < 0.3]
                 + [{"@odata.type": "#microsoft.graph.group", "id": "s3"}],
@@ -1872,6 +2096,12 @@ class World:
                 "keyCredentials": [],
             }
         ]
+        if self.c.hybrid and self.c.level > 65:  # the sync server signs in as an app, as Microsoft now asks
+            server = {"id": "reg3", "appId": "reg-3", "displayName": "ConnectSyncProvisioning_SYNC01_5f2c"}
+            key = {"displayName": "CN=Entra Connect", "endDateTime": iso(-80)}
+            registrations.append(
+                server | {"createdDateTime": iso(140), "passwordCredentials": [], "keyCredentials": [key]}
+            )
         if self.has("expired_secret"):
             registrations.append(
                 {
@@ -2242,6 +2472,10 @@ class World:
             at = midnight - timedelta(days=3) + timedelta(hours=21, minutes=40)
             risk = {"risk": "medium", "state": "atRisk", "ip": "192.0.2.144", "country": "NL", "city": "Amsterdam"}
             add(at, eve.address, eve.uid, app="Office 365 Exchange Online", **risk)
+        if self.has_open("breakglass_password"):  # somebody uses the emergency account, with only its password
+            for back, hour in ((2, 14), (5, 10)):
+                at = midnight - timedelta(days=back) + timedelta(hours=hour, minutes=20)
+                add(at, f"breakglass@{self.c.domain}", "u4", app="Azure Portal", city=self.c.cities[0], mfa=False)
         if self.c.level < 70:  # an app or printer still signing in the old way
             for back in range(min(days, 29), 0, -3):
                 add(midnight - timedelta(days=back) + timedelta(hours=10), self.ann.address, "u1", mfa=False)
@@ -2577,6 +2811,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         },
         tenantsettingsdata: {"ADMIN_CONSENT_POLICY": w.consent_requests},
         devicedata: w.devices,
+        laptopdata: w.laptops,
+        deadlinesdata: w.deadlines,
         autopilotdata: w.autopilot,
         cloudpcdata: {"CLOUD_PCS": w.cloud_pcs},
         phishingdata: w.phishing,

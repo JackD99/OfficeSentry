@@ -53,7 +53,7 @@ CLIENTS = [
     Client(
         "Fabrikam Dental Group", "fabrikam", "Dental", 52, "premium", 42, 24, 340, ("Manchester", "Leeds"),
         tier="Managed+", add_ons={dd.CLOUD_PC: 7}, storage=(0.71, 0.89), audit_log=True, growth=0.15,
-        open={"alert_high": (2, 0), "new_admin": (9, 0)},
+        open={"alert_high": (2, 0), "new_admin": (9, 0), "breakglass_password": (36, 0)},
     ),
     Client(
         "Contoso Legal LLP", "contoso", "Legal", 17, "all-premium", 88, 52, 360, ("London", "Birmingham"),
@@ -63,7 +63,7 @@ CLIENTS = [
     ),
     Client(
         "Brackenthwick Builders", "brackenthwick", "Construction", 74, "premium", 38, 18, 210, ("Carlisle", "Penrith"),
-        growth=0.2, storage=(0.35, 0.62), open={"rule_forwarding": (12, 0)},
+        growth=0.2, storage=(0.35, 0.62), open={"rule_forwarding": (12, 0), "threat": (3, 0)},
     ),
     Client(
         "Quillhaven Publishing", "quillhaven", "Creative", 24, "premium", 72, 40, 330, ("Bath", "Bristol"),
@@ -85,7 +85,7 @@ CLIENTS = [
     Client(
         "Tidewick Logistics", "tidewick", "Logistics", 96, "e3", 48, 25, 320, ("Felixstowe", "Ipswich"),
         hybrid=True, sync_broken=5, tier="Managed+", add_ons={dd.CLOUD_PC: 6}, audit_log=True,
-        open={"alert_medium": (1, 0)},
+        open={"alert_medium": (1, 0), "threat": (1, 0)},
     ),
     Client(
         "Larkspindle Architects", "larkspindle", "Creative", 18, "all-premium", 81, 45, 335, ("Edinburgh",),
@@ -374,11 +374,15 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
         db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (first, resolved, row["id"]))
 
 
+THREATS = ("phish", "malware", "spam", "clicks_past_warning")
+
+
 def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
     """The figures between the collections, weekly for three months and monthly before, for the trend lines."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311
     now = datetime.now(UTC)
-    for key in ("quarantine.messages", "quarantine.threats"):  # every collection reads the same month of mail
+    # Every collection reads the same month of mail and the same 90 days of threats.
+    for key in ("quarantine.messages", "quarantine.threats", *(f"email_threats.{k}" for k in THREATS)):
         for metric in db.execute(
             "SELECT rowid FROM metrics WHERE tenant_id = ? AND key = ? AND captured_at < ?", (tenant_id, key, iso(1))
         ).fetchall():
@@ -438,6 +442,9 @@ def add_client(db, connection_id: int, client: Client) -> int:
     # The history is read back and compared after every run on a real install; here it would only cost time.
     with dd.Renamed(names), patch("officesentry.state_history.verify_run", lambda conn, run_id: ()):
         for age, until in zip(collected, [*collected[1:], 0], strict=True):
+            if not age:  # the collection before the last, so tonight's carries them on
+                today = World(client, 0)
+                dd.click_history(db, tid, today.now, today.clicks, min(89, client.since))
             collect(db, tid, client, age, until, waiting=client.name == NO_EXCHANGE)
     # Only the last night's runs keep what they logged and asked for, which is most of what nobody would open.
     older = "run_id IN (SELECT id FROM runs WHERE tenant_id = ? AND finished_at < ?)"
@@ -693,6 +700,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         "brand_name": "Harbour IT",
         "brand_accent": "#2b4a6b",
         "brand_contact": "help@harbourit.example · 0161 496 0000",
+        "laptops.price": "895.00",
     }
     if (png := dd.logo_png("Harbour IT", "#2b4a6b")) and (uri := branding.logo_data_uri(png)):
         look["brand_logo"] = uri

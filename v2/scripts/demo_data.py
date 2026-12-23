@@ -1038,13 +1038,10 @@ def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
     return held
 
 
-def threats(t: dict, staff: list[str], now: datetime) -> dict:
-    """Get-* results for what email protection stopped: 90 days of phishing, malware and spam, quieter at weekends,
-    and for each client the settings below Microsoft's presets that fit its policies in ``mail_protection`` and what
-    its allow list lets in. Contoso has Defender for Office 365, so more kinds of check and a week of link clicks."""
+def caught(rng: random.Random, staff: int, now: datetime, defender: bool, busy: float = 1) -> list[dict]:
+    """90 days of phishing, malware and spam caught and mail let through for ``staff`` people, with more kinds of
+    check when the client has Defender for Office 365."""
     data = emailthreatsdata
-    rng = random.Random(t["name"] + "threats")  # noqa: S311 (its own, so everything drawn after it stays the same)
-    defender = bool(t.get("phishing"))
     checks = {  # kind of check: how often it's the one that catches the message
         "Phish": {
             "Advanced filter": 30,
@@ -1063,17 +1060,27 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
             "Fingerprint matching": 8,
         },
     }
-    caught = []
+    rows = []
     for back in range(90):
         quiet = 0.35 if (now - timedelta(days=back)).weekday() >= 5 else 1
-        caught += data.passed([back], round(len(staff) * 9 * quiet * rng.uniform(0.8, 1.2)))
+        rows += data.passed([back], round(staff * 9 * quiet * rng.uniform(0.8, 1.2)))
         found = Counter()
         for verdict, share in (("Phish", 0.035), ("Malware", 0.004), ("Spam", 0.11)):
-            expected = len(staff) * share * quiet * rng.uniform(0.4, 1.6)
+            expected = staff * share * busy * quiet * rng.uniform(0.4, 1.6)
             for _ in range(int(expected) + (rng.random() < expected % 1)):
                 found[rng.choices(list(checks[verdict]), list(checks[verdict].values()))[0], verdict] += 1
-        caught += [data.threat(back, check, verdict, n) for (check, verdict), n in found.items()]
+        rows += [data.threat(back, check, verdict, n) for (check, verdict), n in found.items()]
+    return rows
 
+
+def threats(t: dict, staff: list[str], now: datetime) -> dict:
+    """Get-* results for what email protection stopped: 90 days of phishing, malware and spam, quieter at weekends,
+    and for each client the settings below Microsoft's presets that fit its policies in ``mail_protection`` and what
+    its allow list lets in. Contoso has Defender for Office 365, so more kinds of check and a week of link clicks."""
+    data = emailthreatsdata
+    rng = random.Random(t["name"] + "threats")  # noqa: S311 (its own, so everything drawn after it stays the same)
+    defender = bool(t.get("phishing"))
+    caught_mail = caught(rng, len(staff), now, defender)
     spam, phish, malware = (
         ("Anti-Spam", "Default"),
         ("Anti-Phishing", "Office365 AntiPhish Default"),
@@ -1121,7 +1128,7 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
     safe = ("Allowed", len(staff) * 38, len(staff))
     totals = [safe, ("Blocked", 6, 5), ("ClickedEvenBlocked", 1, 1), ("ClickedDuringScan", 1, 1)]
     return {
-        "Get-MailTrafficATPReport": data.threats(caught),
+        "Get-MailTrafficATPReport": data.threats(caught_mail),
         # The same time in both collections, so it's one click and not two.
         "Get-SafeLinksDetailReport": data.clicks([{**c, "ClickTime": _iso(now - timedelta(days=2.2))} for c in clicks]),
         "Get-SafeLinksAggregateReport": data.totals([data.total(*row) for row in totals]),
@@ -1130,9 +1137,12 @@ def threats(t: dict, staff: list[str], now: datetime) -> dict:
     }
 
 
-def click_history(db, tenant_id: int, now: datetime) -> None:
+def click_history(db, tenant_id: int, now: datetime, given: list[dict] | None = None, days: int = 89) -> None:
     """Pretend link clicks have been read nightly for 90 days, not only the week Microsoft lists: they're added to
-    the last collection, and the next one carries them on. Only for a client whose clicks were read at all."""
+    the last collection, and the next one carries them on. Only for a client whose clicks were read at all.
+    ``given`` is the clicks as Microsoft lists them, instead of the usual few, and ``days`` how far back they were
+    read."""
+    from officesentry.collectors.email_threats import click_of
     from officesentry.snapshot import TenantSnapshot
 
     run = store.latest_run(db, tenant_id, "email_threats")
@@ -1146,9 +1156,12 @@ def click_history(db, tenant_id: int, now: datetime) -> None:
         for u in snap.objects("users", "user") or []
         if u.get("accountEnabled") is not False and u.get("userType") != "Guest" and u.get("licensed")
     )
+    clicks |= dict(c for c in map(click_of, given or []) if c)
     rng = random.Random(f"clicks-{tenant_id}")  # noqa: S311 (demo data, not security)
     for n, (back, outcome, domain, app) in enumerate(
-        (
+        ()
+        if given is not None
+        else (
             (11.3, "blocked", "passw0rd-reset.example", "Email Client"),
             (19.1, "went_past", "passw0rd-reset.example", "Email Client"),
             (26.4, "blocked", "quick-favour.example", "Teams"),
@@ -1167,7 +1180,7 @@ def click_history(db, tenant_id: int, now: datetime) -> None:
             "app": app,
             "domain": domain,
         }
-    status["clickDays"] = [(now - timedelta(days=back)).date().isoformat() for back in range(89, 0, -1)]
+    status["clickDays"] = [(now - timedelta(days=back)).date().isoformat() for back in range(days, 0, -1)]
     for kind, rows in (("link_click", clicks), ("email_threats_status", {"status": status})):
         db.execute("DELETE FROM objects WHERE run_id = ? AND kind = ?", (run["id"], kind))
         store.add_objects(

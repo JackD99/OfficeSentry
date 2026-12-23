@@ -101,11 +101,61 @@ def test_every_report_has_something_to_show(demo):
     assert not empty
 
 
-def test_the_settings_pages_are_filled_in(demo):
-    """Each settings page a visitor opens reads like a real MSP's, with nothing saved there given away."""
+def _app(demo):
     cfg = load_config(data_dir=Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent)
     cfg.testing = cfg.public_demo = True
-    app = create_app(cfg)
+    return create_app(cfg)
+
+
+def test_the_newest_reports_differ_from_client_to_client(demo):
+    """Their main figures come from each client's own data, not from the shared fixtures."""
+    built = {
+        (t["name"], key): data_reports.build(demo, t, key, opens=lambda k: True)
+        for t in _tenants(demo)
+        for key in (
+            "people-first",
+            "leavers",
+            "email-threats",
+            "microsoft-deadlines",
+            "laptop-replacement",
+            "laptop-protection",
+        )
+    }
+
+    def figure(client: str, key: str, label: str):
+        return next(tile.value for tile in built[client, key].tiles if tile.label == label)
+
+    poor, good = "Fabrikam Dental Group", "Wexmoor Wealth"
+    for key, label in (
+        ("people-first", "People to look at first"),
+        ("leavers", "Leavers with something open"),
+        ("email-threats", "Blocked links possibly opened"),
+        ("microsoft-deadlines", "Affect this client"),
+        ("laptop-replacement", "Replace now"),
+        ("laptop-protection", "Need attention"),
+    ):
+        assert figure(poor, key, label) > figure(good, key, label), key
+    for key, label in (("email-threats", "Phishing caught"), ("laptop-protection", "Protected")):
+        assert len({figure(name, key, label) for name in SOME if name != demo_msp.NO_EXCHANGE}) >= 5, key
+
+
+def test_the_homepages_finding_is_in_the_demo(demo):
+    """The website's front page follows one account at Fabrikam and links to it here."""
+    shown = json.loads((V2.parent / "website" / "example.json").read_text(encoding="utf-8"))
+    finding = shown["finding"]
+    page = _app(demo).test_client().get(finding["demo"]).get_data(as_text=True)
+    assert shown["client"] in page and finding["account"] in page
+    ours = demo.execute(
+        "SELECT f.id FROM findings f JOIN tenants t ON t.id = f.tenant_id WHERE t.name = ? AND f.subject = ?"
+        " AND f.rule_key = 'admin_mfa' AND f.severity = ? AND f.resolved_at IS NULL AND f.accepted_at IS NULL",
+        (shown["client"], finding["account"], finding["severity"]),
+    ).fetchall()
+    assert len(ours) == 1
+
+
+def test_the_settings_pages_are_filled_in(demo):
+    """Each settings page a visitor opens reads like a real MSP's, with nothing saved there given away."""
+    app = _app(demo)
     client, vault = app.test_client(), app.extensions["officesentry.vault"]
     secrets = [
         vault.decrypt(r["value"])
@@ -124,6 +174,8 @@ def test_the_settings_pages_are_filled_in(demo):
         "/admin/connections": "Harbour IT app",
         "/admin/status": "Everything is working.",
         "/admin/tenants": "Contoso Legal LLP",
+        "/admin/prices": "895",
+        "/tenants/3/overrides": "Alex, your account manager",
     }
     for url, text in shows.items():
         page = client.get(url).get_data(as_text=True)

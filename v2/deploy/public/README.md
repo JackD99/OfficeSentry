@@ -34,14 +34,16 @@ Office Sentry yourself; it's how the project shows itself.
   the My account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
   so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
 - **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
-  (clients, users and roles, branding, email, alerts, Autotask, the API, system status, updates and the
-  rest), filled with the fictional MSP's settings. The `demo` account still holds none of that: the pages
+  (clients, users and roles, branding, email, alerts, Autotask, the API, AI assistants, backups, system
+  status, Something's wrong, updates and the rest) and a client's own defaults and overrides, filled with
+  the fictional MSP's settings. The `demo` account still holds none of that: the pages
   are a fixed list (`SETTINGS_PAGES`), each only reads, and the extra access lasts for one request that
   reads one of them. Saving, sending, testing, connecting and every download on those pages are refused
   like any other change. A new settings page stays shut until it's added to the list. What the pages say
-  about the server itself (system status, the support page's figures, disk space, the log folder) is made
-  up too, never read from the machine, and the support package, certificates and consent links can't be
-  opened. The activity log shows only what the demo was made with, never what visitors did.
+  about the server itself (system status, the support page's figures, disk space, the log folder, its
+  backups, who can reach it, who can lock it down) is made up too, never read from the machine. The support
+  package, certificates, consent links, the recovery key and sheet, restoring a backup and the steps for a
+  break-in can't be opened. The activity log shows only what the demo was made with, never what visitors did.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. PDFs, which take it seconds each, go through two at a time (the `@pdf` block in the
   Caddyfile) and the rest wait their turn, so its pages stay quick however many anyone asks for. It can't
