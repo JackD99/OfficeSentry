@@ -106,8 +106,9 @@ Office Sentry is built so that it can't change anything in your tenant.
   `Get-SafeLinksDetailReport` lists clicks one by one. Office Sentry asks only for
   the clicks that were blocked, or that went ahead before or despite a warning,
   never for ordinary ones. It keeps who clicked, when, in which app, what
-  happened and the link's domain, for 90 days. It never keeps the full link, the
-  message or its sender. These two are only run for clients with Defender for
+  happened and the link's domain. The report covers the last 90 days, and older
+  collections are kept as described in [how long it is kept](#how-long-it-is-kept).
+  It never keeps the full link, the message or its sender. These two are only run for clients with Defender for
   Office 365. `Get-ConfigAnalyzerPolicyRecommendation` returns the email
   protection settings weaker than Microsoft's Standard and Strict presets.
   `Get-TenantAllowBlockListItems` returns the senders, links, files and addresses
