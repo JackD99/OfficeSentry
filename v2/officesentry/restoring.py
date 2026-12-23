@@ -267,7 +267,8 @@ def _sign_off(copy, asked: carry_over.Asked, made_at: str, ident: str) -> None:
         backup_copies.store_setting(copy, DONE_KEY, ident)
         backup_copies.store_setting(copy, tenant_keys.WIPE_SETTING, "1")  # what's replaced is still in the log
         why = {BROKE_IN: ", because someone broke in", UNDO: ", undoing a restore"}.get(asked.why, "")
-        audit(copy, asked.by, "backup_restored", detail=f"The copy from {made_at}{why}")
+        reset = f". {reset_access.WITH_RESTORE}" if asked.resets else ""
+        audit(copy, asked.by, "backup_restored", detail=f"The copy from {made_at}{why}{reset}")
 
 
 def _keys_fit(copy, vault) -> None:

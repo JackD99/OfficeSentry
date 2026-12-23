@@ -9,8 +9,9 @@ Where it can't see that, a person answers ``Step.ask``, and their name is kept w
 while the one from the start is still in use (``Seen.blocks``).
 
 Nothing here shows or stores a secret. ``baseline`` holds the thumbprints and the worker's public key ID as they were
-at the start. ``Step.covers`` names what each step replaces, and ``tests/test_key_checklist.py`` fails when something
-encrypted, a kind of token or a key in a key file has no step.
+at the start, and which recovery key and storage key the cloud backups used. ``Step.covers`` names what each step
+replaces, and ``tests/test_key_checklist.py`` fails when something encrypted, a kind of token or a key in a key file
+has no step.
 """
 
 from __future__ import annotations
@@ -19,7 +20,19 @@ import json
 import sqlite3
 from dataclasses import dataclass
 
-from . import alerts, autotask, mailer, own_app, sso, store, system_health, tenant_keys, totp
+from . import (
+    alerts,
+    autotask,
+    cloud_backups,
+    mailer,
+    own_app,
+    reset_access,
+    sso,
+    store,
+    system_health,
+    tenant_keys,
+    totp,
+)
 from .auditlog import addon
 from .db import audit, transaction, utcnow
 
@@ -80,6 +93,16 @@ def _setting(conn, key: str) -> str:
     return (row["value"] if row else "") or ""
 
 
+def _since_restore(conn, began: str) -> str:
+    """When this began, or the last restore since: a backup brings back passwords and tokens from before it, so what
+    was done earlier proves nothing. One that reset every sign-in itself doesn't count."""
+    row = conn.execute(
+        "SELECT MAX(ts) FROM audit_log WHERE ts >= ? AND action = 'backup_restored' AND instr(detail, ?) = 0",
+        (began, reset_access.WITH_RESTORE),
+    ).fetchone()
+    return row[0] or began
+
+
 def _logged(conn, since: str, *actions: str) -> str:
     """When one of ``actions`` was last logged after ``since``, or ""."""
     marks = ",".join("?" * len(actions))
@@ -93,11 +116,14 @@ def baseline(conn) -> dict:
     """What tells an old key from a new one later. All of it public: thumbprints, and the ID of a public key."""
     public = tenant_keys.published(conn)
     mail = mailer.mail_settings(conn)
+    cloud = cloud_backups.destination(conn)
     return {
         "worker": tenant_keys.key_id(public) if public else "",
         "certificates": {str(c["id"]): c["thumbprint"] for c in store.list_connections(conn, None)},
         "sso": sso.settings(conn).get("sso_thumbprint") or "",
         "mail": mail.get("graph_thumbprint") or "",
+        "recovery": cloud["recovery_public"] if cloud else "",
+        "storage": cloud["key_id"] if cloud else "",
     }
 
 
@@ -140,9 +166,32 @@ def _around() -> list[Step]:
     ]
 
 
+def _recovery_key(d, was: dict) -> Step:
+    """Before the server's own keys: each copy sent to the cloud carries those, opened by this one."""
+    same = d["recovery_public"] == was.get("recovery")
+    return Step(
+        "recovery",
+        KEYS,
+        "The recovery key for cloud backups",
+        (
+            "Make a new one under Backups, and say whether somebody else may have the old one. Print its sheet, and "
+            "keep it away from the server.",
+            "The old key still opens every copy made with it. Once you have good copies made with the new one, delete "
+            "the older ones at your storage provider.",
+        ),
+        "The copies the old key opens are deleted, or nobody else can reach them",
+        link=("backups.recovery_key", {}, "Change the recovery key"),
+        seen=Seen(text="Still the key from when you started", blocks=True)
+        if same
+        else Seen(text="A new one is in use"),
+    )
+
+
 def _own_keys(conn, began: str, was: dict, distrust: bool) -> list[Step]:
     at = _logged(conn, began, "keys_rotated")
+    cloud = cloud_backups.destination(conn)
     steps = [
+        *([_recovery_key(cloud, was)] if cloud else []),
         Step(
             "encryption",
             KEYS,
@@ -159,7 +208,7 @@ def _own_keys(conn, began: str, was: dict, distrust: bool) -> list[Step]:
             + "\ndocker compose restart",
             covers=("file secret_key", "file encryption_keys"),
             seen=Seen(True, "Office Sentry made new ones") if at else Seen(),
-        )
+        ),
     ]
     if public := tenant_keys.published(conn):
         changed = tenant_keys.key_id(public) != was.get("worker")
@@ -186,7 +235,7 @@ def _own_keys(conn, began: str, was: dict, distrust: bool) -> list[Step]:
 
 
 def _sign_ins(conn, began: str) -> Step:
-    at = _logged(conn, began, "every_sign_in_reset")
+    at = _logged(conn, _since_restore(conn, began), "every_sign_in_reset")
     return Step(
         "sign_ins",
         SIGN_INS,
@@ -321,8 +370,30 @@ def _other_apps(conn, was: dict) -> list[Step]:
     return steps
 
 
-def _the_rest(conn, began: str) -> list[Step]:
+def _cloud_storage(d, was: dict) -> Step:
+    same = d["key_id"] == was.get("storage")
+    return Step(
+        "cloud_storage",
+        REST,
+        "The key to your cloud backup storage",
+        (
+            f"Make a new key for {d['bucket']} at {cloud_backups.provider_name(d)}, with the same rights as the one "
+            "before, and save it under Backups.",
+            "Then delete the old key there.",
+        ),
+        "The old storage key is deleted",
+        link=("backups.cloud", {}, "Open cloud backups"),
+        covers=("column backup_destinations.secret_enc",),
+        seen=Seen(text="Still the key from when you started", blocks=True)
+        if same
+        else Seen(text="A new one is in use"),
+    )
+
+
+def _the_rest(conn, began: str, was: dict) -> list[Step]:
     steps = []
+    if cloud := cloud_backups.destination(conn):
+        steps.append(_cloud_storage(cloud, was))
     m = mailer.mail_settings(conn)
     if m.get("smtp_password_enc"):
         steps.append(
@@ -367,7 +438,8 @@ def _the_rest(conn, began: str) -> list[Step]:
                 covers=tuple(f"setting {k}" for k in autotask.ENCRYPTED_KEYS),
             )
         )
-    made = _logged(conn, began, "health_token_created", "health_token_removed")
+    since = max(began, _logged(conn, began, "backup_restored"))  # which brings the copy's token back
+    made = _logged(conn, since, "health_token_created", "health_token_removed")
     if system_health.has_token(conn) or made:
         steps.append(
             Step(
@@ -385,9 +457,10 @@ def _the_rest(conn, began: str) -> list[Step]:
         Step(
             "storage",
             REST,
-            "The key to your off-site backups",
+            "Any other key to off-site copies",
             (
-                "Make a new key at your storage provider, put it on the server, and delete the old one.",
+                "If you copy the backups yourself, with restic or rclone, make a new key at your storage provider, put "
+                "it on the server, and delete the old one.",
                 "If you use restic, its password opens every copy already made. Start a new repository with a new "
                 "password, and delete the old one once you no longer need it.",
             ),
@@ -404,7 +477,7 @@ def steps(conn, began: str, was: dict, reason: str = ROUTINE) -> list[Step]:
         _sign_ins(conn, began),
         *_certificates(conn, began, was),
         *_other_apps(conn, was),
-        *_the_rest(conn, began),
+        *_the_rest(conn, began, was),
     ]
 
 

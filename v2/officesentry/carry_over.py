@@ -16,6 +16,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
+* What was found out about our own Microsoft app is today's. An address counts as this server's, and a finding as
+  explained, only where the copy and today both say so. A download limit is the lower of the two (``_watch``).
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
 
@@ -30,7 +32,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backup_copies, client_settings, retention, share_links, sso
+from . import backup_copies, client_settings, download_limits, retention, share_links, sso
 from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
@@ -230,6 +232,7 @@ def _carry(conn, asked: Asked) -> Carried:
     _ways_in(conn, asked)
     _settings(conn, asked)
     _assistants(conn, asked)
+    _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
     _nothing_twice(conn)
@@ -554,6 +557,61 @@ def _assistants(conn, asked: Asked) -> None:
         conn.execute("DELETE FROM main.settings WHERE key = ?", (assistants.SETTING,))
     else:
         _store(conn, assistants.SETTING, new)
+
+
+def _watch(conn, asked: Asked) -> None:
+    """The watch for a break-in (``own_app``, ``key_checklist``, ``download_limits``): a restore never quiets it."""
+    both = "EXISTS (SELECT 1 FROM main.own_app_addresses m WHERE m.address = today.own_app_addresses.address AND {})"
+    chosen = ", ".join(_columns(conn, "own_app_addresses"))
+    conn.execute(
+        "CREATE TEMP TABLE ours AS SELECT address, first_seen, last_seen,"
+        f" CASE WHEN {both.format('m.proven_at IS NOT NULL')} THEN proven_at END AS proven_at,"
+        f" CASE WHEN {both.format('m.confirmed_at IS NOT NULL')} THEN confirmed_at END AS confirmed_at,"
+        f" CASE WHEN {both.format('m.confirmed_at IS NOT NULL')} THEN confirmed_by END AS confirmed_by"
+        f" FROM today.own_app_addresses WHERE {both.format('1')}"
+    )
+    conn.execute("DELETE FROM main.own_app_addresses")
+    conn.execute(f"INSERT INTO main.own_app_addresses ({chosen}) SELECT {chosen} FROM temp.ours")
+    conn.execute("DROP TABLE temp.ours")
+
+    conn.execute(
+        "CREATE TEMP TABLE explained AS SELECT tenant_id, client_id, kind, subject FROM main.own_app_signs"
+        " WHERE known_at IS NOT NULL"
+    )
+    conn.execute("DELETE FROM main.own_app_signs WHERE tenant_id IN (SELECT id FROM today.tenants)")
+    chosen = ", ".join(c for c in _columns(conn, "own_app_signs") if c != "id")
+    conn.execute(
+        f"INSERT INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM today.own_app_signs"
+        " WHERE tenant_id IN (SELECT id FROM main.tenants)"
+    )
+    conn.execute(
+        "UPDATE main.own_app_signs SET known_at = NULL, known_by = NULL, note = NULL"
+        " WHERE (tenant_id, client_id, kind, subject) NOT IN (SELECT * FROM temp.explained)"
+    )
+    conn.execute("DROP TABLE temp.explained")
+
+    if asked.resets:  # one an intruder added to today's would pass their sign-in off as ours
+        conn.execute(
+            "DELETE FROM main.own_app_tokens WHERE token_id NOT IN (SELECT token_id FROM today.own_app_tokens)"
+        )
+    else:
+        _replace(conn, "own_app_tokens", "1")
+    conn.execute("DELETE FROM main.key_replacement_steps")
+    for table in ("key_replacements", "key_replacement_steps"):
+        _replace(conn, table, "1")
+    _replace(
+        conn,
+        "download_claims",
+        "(tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)) AND user_id IN"
+        f" (SELECT main.users.id FROM main.users JOIN today.users t ON {SAME_USER})",
+    )
+    for key in download_limits.KEYS:
+        now = [
+            int(r[0]) if r and r[0].isdecimal() else download_limits.DEFAULTS[key]
+            for db in ("main", "today")
+            for r in [conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (key,)).fetchone()]
+        ]
+        _store(conn, key, str(min((n for n in now if n), default=0)))  # 0 is no limit at all
 
 
 def _nothing_twice(conn) -> None:

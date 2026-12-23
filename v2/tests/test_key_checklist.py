@@ -40,6 +40,19 @@ def _everything(db, vault):
         sso_key_enc=enc,
         health__token_hash="h",
     )
+    _cloud(db)
+
+
+def _cloud(db, recovery="age1old", key="OLD"):
+    """Backups going to cloud storage, with this recovery key and this storage key."""
+    db.execute("DELETE FROM backup_destinations")
+    values = {"provider": "other", "endpoint": "https://s3.example.com", "bucket": "copies", "key_id": key}
+    values |= {"recovery_public": recovery, "secret_enc": "x"}
+    for _, name, kind, required, default, _ in db.execute("PRAGMA table_info(backup_destinations)").fetchall():
+        if required and default is None and name not in values:
+            values[name] = 1 if kind == "INTEGER" else "x"
+    marks = ", ".join("?" * len(values))
+    db.execute(f"INSERT INTO backup_destinations ({', '.join(values)}) VALUES ({marks})", (*values.values(),))
 
 
 def _state(db, key) -> key_checklist.Line:
@@ -175,6 +188,21 @@ def test_the_workers_keys_tick_once_both_are_changed(cfg, db, vault, two_tenants
     main(["rotate-keys", "--new"])
     line = _state(db, "worker")
     assert (line.state, line.by) == ("done", "")
+
+
+def test_the_cloud_backups_two_keys_cant_be_ticked_while_theyre_the_old_ones(db, two_tenants):
+    _cloud(db)
+    key_checklist.start(db, key_checklist.SERVER, "admin")
+    first = [s.key for s in key_checklist.steps(db, "", {}) if s.group == key_checklist.KEYS]
+    assert first[0] == "recovery"  # each copy holds the server's own keys, so it goes before them
+    for key in ("recovery", "cloud_storage"):
+        with pytest.raises(key_checklist.ChecklistError, match="Still the key"):
+            key_checklist.mark(db, key, "done", "admin")
+    _cloud(db, recovery="age1new", key="NEW")
+    for key in ("recovery", "cloud_storage"):
+        assert _state(db, key).state == "open"  # the old copies, and the old key at the provider, are for a person
+        key_checklist.mark(db, key, "done", "admin")
+        assert _state(db, key).state == "done"
 
 
 def test_what_happened_before_the_start_doesnt_count(db, two_tenants):

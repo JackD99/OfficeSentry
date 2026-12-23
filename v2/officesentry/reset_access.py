@@ -13,6 +13,10 @@ from .sso import NO_PASSWORD
 from .text import plural
 from .totp import KEY_SETTING
 
+# What the activity log says of a restore that did this too, by which ``key_checklist`` knows it from one that brought
+# the copy's passwords and tokens back.
+WITH_RESTORE = "Every sign-in was reset"
+
 
 def end_sessions(conn, actor: str, keep: int | None = None) -> int:
     """Sign out every browser but session ``keep``. Returns how many."""

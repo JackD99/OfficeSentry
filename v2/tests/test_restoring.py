@@ -13,8 +13,10 @@ from officesentry import (
     backup_copies,
     carry_over,
     cloud_backups,
+    download_limits,
     events,
     gate,
+    key_checklist,
     restoring,
     store,
     tasks,
@@ -228,6 +230,98 @@ def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenant
     assert install.names("SELECT last_period FROM email_schedules") == ["2026-12"]
     assert install.names("SELECT status FROM tasks WHERE key = 'was-waiting'") == ["failed"]
     assert install.names("SELECT status FROM runs") == ["failed"]
+
+
+def _address(db, address, proven=None, confirmed=None):
+    db.execute(
+        "INSERT OR REPLACE INTO own_app_addresses VALUES (?, '2026-12-01', '2026-12-23', ?, ?, ?)",
+        (address, proven, confirmed, confirmed and "boss"),
+    )
+
+
+def _sign(db, tenant_id, subject, known=None):
+    db.execute(
+        "INSERT INTO own_app_signs"
+        " (tenant_id, client_id, kind, subject, first_seen, last_seen, known_at, known_by, note)"
+        " VALUES (?1, 'app', 'secret', ?2, 'a', 'b', ?3, ?3, ?3)"
+        " ON CONFLICT DO UPDATE SET known_at = ?3, known_by = ?3, note = ?3",
+        (tenant_id, subject, known),
+    )
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_restore_never_quiets_the_watch_for_a_break_in(install, db, two_tenants, why):
+    """What counts as this server's, and what was explained, is what the copy and today agree on."""
+    first, second = two_tenants
+    for address, at in (("both", "x"), ("copy only", "x"), ("said since", None)):
+        _address(db, address, at, at)
+    for subject, known in (("both", "x"), ("explained then", "x"), ("explained since", None)):
+        _sign(db, first, subject, known)
+    _sign(db, second, "gone", "x")
+    db.execute("INSERT INTO own_app_tokens VALUES ('both', 'x'), ('copy', 'x')")
+    name = install.backup()
+    db.execute("DELETE FROM own_app_addresses WHERE address = 'copy only'")
+    _address(db, "said since", "x", "x")
+    _address(db, "today only", "x", "x")
+    _sign(db, first, "explained then", None)
+    _sign(db, first, "explained since", "x")
+    _sign(db, first, "new", "x")
+    db.execute("DELETE FROM tenants WHERE id = ?", (second,))
+    db.execute("DELETE FROM own_app_tokens WHERE token_id = 'copy'")
+    db.execute("INSERT INTO own_app_tokens VALUES ('today', 'x')")
+    install.restore(name, why, bring_back=[second])
+    rows = install.db.execute("SELECT address, proven_at, confirmed_at, confirmed_by FROM own_app_addresses ORDER BY 1")
+    assert [tuple(r) for r in rows] == [("both", "x", "x", "boss"), ("said since", None, None, None)]
+    rows = install.db.execute("SELECT tenant_id, subject, known_at, known_by, note FROM own_app_signs ORDER BY 1, 2")
+    assert [tuple(r) for r in rows] == [
+        (first, "both", "x", "x", "x"),
+        (first, "explained since", None, None, None),
+        (first, "explained then", None, None, None),
+        (first, "new", None, None, None),
+        (second, "gone", "x", "x", "x"),  # nothing is known of it today
+    ]
+    left = ["both", "today"] if why == carry_over.LOST else ["both"]  # this undo is of a copy that may be an intruder's
+    assert install.names("SELECT token_id FROM own_app_tokens ORDER BY 1") == left
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+@pytest.mark.parametrize(
+    ("copy", "today", "after"),
+    [((25, 600), (10, 300), (10, 300)), ((10, 0), (250, 600), (10, 600)), ((0, 0), (0, 0), (0, 0))],
+)
+def test_the_lower_download_limit_stays(install, db, why, copy, today, after):
+    def choose(values):
+        for key, value in zip(download_limits.KEYS, values, strict=True):
+            db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
+
+    choose(copy)
+    name = install.backup()
+    choose(today)
+    install.restore(name, why)
+    now = download_limits.limits(install.db)
+    assert (now.ask, now.stop) == after
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN])
+def test_the_key_checklist_is_todays_and_a_reset_before_a_restore_proves_nothing(install, db, two_tenants, why):
+    def state(key):
+        return next(x.state for x in key_checklist.lines(db, key_checklist.current(db)) if x.step.key == key)
+
+    db.execute("INSERT INTO settings (key, value) VALUES ('health.token_hash', 'h')")
+    name = install.backup()
+    key_checklist.start(db, key_checklist.SERVER, "boss")
+    db.execute("UPDATE key_replacements SET started_at = '2026-01-01T00:00:00Z'")
+    db.execute(
+        "INSERT INTO key_replacement_steps"
+        " SELECT id, 'ssh', 'done', '2026-01-02T00:00:00Z', 'boss' FROM key_replacements"
+    )
+    for action in ("every_sign_in_reset", "health_token_created"):
+        audit(db, "boss", action)
+    db.execute("UPDATE audit_log SET ts = '2026-01-02T00:00:00Z'")
+    assert state("sign_ins") == state("monitoring") == state("ssh") == "done"
+    install.restore(name, why)
+    assert state("ssh") == "done" and state("monitoring") == "open"
+    assert state("sign_ins") == ("done" if why == carry_over.BROKE_IN else "open")  # that one reset them again
 
 
 def _everything_but_tasks(db) -> list[str]:
