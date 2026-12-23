@@ -625,8 +625,10 @@ from there.
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their Entra ID account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with their own
   work account
-- [Onboarding a client](v2/docs/onboarding-a-client.md): consent, Global Reader, the first collection, connection
-  health and offboarding
+- [Adding a client](v2/docs/onboarding-a-client.md): from a client's name to their first report
+- [Adding many clients](v2/docs/onboarding-many-clients.md): a spreadsheet or Partner Center, and following approvals
+- [Connection health and data collection](v2/docs/client-connection.md): every warning and error, and its fix
+- [Pausing, archiving and offboarding](v2/docs/offboarding-a-client.md)
 - [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out, its history and comparison
 - [What Office Sentry reads](v2/docs/what-office-sentry-reads.md): for clients approving access
 - [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
