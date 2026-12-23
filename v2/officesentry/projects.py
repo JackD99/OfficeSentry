@@ -34,9 +34,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 
 from . import devices, hybrid
-from .checks import SEVERITY_RANK, Finding, RuleResult, evaluate
+from .checks import SEVERITY_RANK, Finding, RuleResult
 from .db import utcnow
-from .findings import finding_key, lifecycle_map
+from .findings import finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import WHOLE_ORGANISATION, plural
@@ -667,7 +667,7 @@ def assess(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | Non
     snap = snap or TenantSnapshot(conn, tenant)
     if not snap.runs:
         return Assessment()
-    results = {r.key: r for r in evaluate(snap, now)}
+    results = {r.key: r for r in standing(snap, now)}
     life = lifecycle_map(conn, tenant["id"], now)
     saved = statuses(conn, tenant["id"])
     out = Assessment()

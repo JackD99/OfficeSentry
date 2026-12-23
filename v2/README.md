@@ -242,6 +242,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - **Saved views** too: a report with your filters, columns and sort, as a PDF,
     XLSX or CSV, for one client, or with every client's rows (or one group's)
     for your team.
+    <!-- since 2.8.0 -->
+    The message after saving a view leads to its email, with the view chosen. The
+    email follows the view: save it again under the same name and the next email
+    sends it as it is then.
+    <!-- /since -->
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
@@ -370,6 +375,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one shown stays, and the page keeps its heading with *Put back*). The PDF, XLSX,
   CSV, saved views, scheduled emails and Every row follow; headline figures still
   count every row.
+  <!-- since 2.8.0 -->
+  The arrows in *Columns* move a column earlier or later (`order=`), and *Usual
+  order* puts them back. The page, its cards on a phone, the PDF, XLSX, CSV, a copied
+  table, saved views and the team default all follow. A column added to the report
+  later takes its usual place, and one that's gone is passed over.
+
+  On a phone a long table shows its first rows with *Show next 20* and *Show all*.
+  A search looks through every row and counts what it finds. If a filter or sort
+  can't load, the rows on screen stay and *Try again* asks once more.
+  <!-- /since -->
 - **Team default views**: someone who can manage settings can make the view on
   screen a report's default for the whole team with *Views → Make this the team's
   default*. The report then opens on it for every client, and its downloads,
@@ -909,7 +924,7 @@ report, or nobody to send it to, with a fix for each.
 The **queue** (`/reporting/<yyyy-mm>`) lists every client on a plan for the
 month as Draft, In review, Approved or Sent, with filters for your own, those
 needing review and those ready to approve. It flags new critical findings
-since the last report, data older than 24 hours, a data source not collected,
+since the last report, data more than 36 hours old, a data source not collected,
 checks that couldn't run and nobody to email. A client's **review** screen has the month's verdict and commentary,
 *What we recommend next* (kept from month to month), notes on failing checks
 (for the client or for staff only), who is reviewing it, what's in the report

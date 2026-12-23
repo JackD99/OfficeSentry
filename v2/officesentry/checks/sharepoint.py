@@ -131,6 +131,8 @@ def site_owners(snap: TenantSnapshot, now: datetime):
         if isinstance(s, dict) and not is_system_site(s.get("url"), s.get("template"))
     ]
     findings = []
+    # A site whose owners can't be read this time hasn't been fixed: what was found on it stays open.
+    unread = [s["_id"] for s in sites if s.get("ownerCount") is None]
     for s in sites:
         count = s.get("ownerCount")
         if count is None or count >= 2:
@@ -162,8 +164,8 @@ def site_owners(snap: TenantSnapshot, now: datetime):
             )
             if part
         )
-        return ("fail", summary, findings)
-    return ("pass", f"{plural(known, 'site')} checked, each with two or more owners", [])
+        return ("fail", summary, findings, None, unread)
+    return ("pass", f"{plural(known, 'site')} checked, each with two or more owners", [], None, unread)
 
 
 @rule(

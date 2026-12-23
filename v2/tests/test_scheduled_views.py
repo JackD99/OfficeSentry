@@ -10,11 +10,13 @@ import pytest
 import responses
 
 from officesentry import alerts, delivery, mailer, month_end, tenant_groups
+from officesentry.permissions import SEE
 from officesentry.reports import data_reports, views
 from officesentry.reports.export import pdf_available
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import SENT, FakeSMTP, _smtp_ready, sends
+from tests.test_limited_roles import _limited
 from tests.test_month_end import PERIOD, _plan, work
 
 HOOK = "https://hooks.example.com/workflows/abc/run?sig=TOPSECRETSIG"
@@ -259,6 +261,10 @@ def test_views_email_needs_a_view_and_an_admin(client, db, two_tenants):
     team = delivery.add_contact(db, None, "Me", "me@msp.com")
     resp = client.post("/emails/views/new", data=FORM | {"contacts": [str(team)]})
     assert "Choose at least one saved view" in resp.get_data(as_text=True)
+    # With no view to send there's nothing to schedule: one way on, and no form to fill in for nothing.
+    page = client.get("/emails/views/new").get_data(as_text=True)
+    assert "Choose a report" in page and "/across/all-users/rows" in page
+    assert "Create email" not in page and 'name="hour"' not in page
     client.post("/logout")
     login(client, "analyst")
     assert client.get("/emails/views/new").status_code == 403
@@ -360,3 +366,24 @@ def test_settings_page_turns_it_on_and_sends_a_sample(client, db, vault):
     client.post("/admin/alerts/test", data={"sample": "report"})
     card = json.loads(responses.calls[0].request.body)["attachments"][0]["content"]
     assert "report for Contoso (example) is ready" in card["body"][0]["text"]
+
+
+def test_saving_a_view_offers_to_email_it(client, db, two_tenants):
+    """The message after saving leads to the email form with that view chosen, for whoever may send one."""
+    alpha, _ = two_tenants
+    make_user(db, "admin")
+    _limited(db, "reader", SEE, tenants=[alpha])
+    login(client, "admin")
+    form = {"query": "f=forwarding/flag:high", "name": "Out <b>there</b>"}
+    page = client.post("/across/mailboxes/rows/forwarding/views", data=form, follow_redirects=True).get_data(True)
+    view_id = db.execute("SELECT id FROM saved_views").fetchone()[0]
+    assert f'href="/emails/views/new?view={view_id}"' in page and "Out &lt;b&gt;there&lt;/b&gt;" in page
+    chosen = client.get(f"/emails/views/new?view={view_id}").get_data(as_text=True)
+    assert f'value="s{view_id}" checked' in chosen and "The email follows the view" in chosen
+    page = client.post("/reports/mailboxes/views", data=form | {"tenant_id": alpha}, follow_redirects=True)
+    assert f"/tenants/{alpha}/schedules/new?view={view_id}" in page.get_data(as_text=True)
+    client.post("/logout")
+    login(client, "reader")
+    page = client.post("/reports/mailboxes/views", data=form | {"tenant_id": alpha}, follow_redirects=True)
+    page = page.get_data(as_text=True)
+    assert "Saved “Out" in page and "Email it on a schedule" not in page

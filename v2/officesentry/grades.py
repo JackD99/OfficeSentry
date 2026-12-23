@@ -36,8 +36,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
-from .checks import RULES, SEVERITY_RANK, RuleResult, evaluate
-from .findings import finding_key, lifecycle_map
+from .checks import RULES, SEVERITY_RANK, RuleResult
+from .findings import finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import plural
@@ -425,7 +425,7 @@ def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] 
         snap = TenantSnapshot(conn, tenant)
         if not snap.runs:
             return Grade(None, grade([]).parts, 0, sum(len(p.checks) for p in PARTS), "no data has been collected yet")
-        results = evaluate(snap, now)
+        results = standing(snap, now)
     return grade(results, lifecycle_map(conn, tenant["id"], now))
 
 

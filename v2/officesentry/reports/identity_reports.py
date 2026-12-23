@@ -617,7 +617,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     for _, row, severity in sorted(rows, key=lambda r: r[0]):
         privileged.add(row, severity)
 
-    glass = _break_glass(roles, users, reg, enf)
+    glass, usable = _break_glass(roles, users, reg, enf)
     report.sections = [privileged, glass, others]
 
     people = [p for p in roles.values() if p["privileged_active"] and p["type"] == "user"]
@@ -657,9 +657,11 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         Highlight(
             "Break-glass accounts",
-            len(glass.rows) or "None found",
-            "Emergency accounts kept out of Conditional Access",
-            None if glass.rows else "warn",
+            usable or "None found",
+            "Global Administrators for emergencies"
+            if usable or not glass.rows
+            else f"{plural(len(glass.rows), 'account')} named like one can't recover the tenant",
+            None if usable else "warn",
         ),
         Highlight(
             "Using PIM",
@@ -670,7 +672,12 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     ]
 
 
-def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registration, enf: Enforcement) -> Section:
+def _break_glass(
+    roles: dict[str, dict], users: dict[str, dict], reg: Registration, enf: Enforcement
+) -> tuple[Section, int]:
+    """The accounts that are, or are named like, a break-glass account, and how many hold Global Administrator:
+    one that doesn't is listed, since someone may count on it, but isn't one."""
+    usable = 0
     section = Section(
         "Break-glass accounts",
         [
@@ -713,6 +720,7 @@ def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registrati
         user = users.get(p["id"]) or {}
         row = reg.get(p["id"])
         problems = []
+        usable += bool(p["global_admin"])
         if not p["global_admin"]:
             problems.append(("high", "Doesn't hold Global Administrator, so it can't recover the tenant"))
         if user.get("onPremisesSyncEnabled"):
@@ -742,7 +750,7 @@ def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registrati
             ],
             severity,
         )
-    return section
+    return section, usable
 
 
 # -- Licence waste ---------------------------------------------------------------------------

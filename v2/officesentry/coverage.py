@@ -247,18 +247,22 @@ def licensed(user: dict) -> bool:
 
 
 def break_glass(snap, labels: dict[str, str]) -> set[str]:
-    """Which of these accounts (id -> label) are named like an emergency account, or are an unlicensed Global
-    Administrator with no mailbox.
+    """Which of these accounts (id -> label) are Global Administrators nobody uses day to day: no mailbox, and
+    named like an emergency account or unlicensed.
 
-    A Global Administrator someone also uses day to day (licensed, or with a mailbox) isn't
-    break-glass, whatever the policy says: leaving it out of a policy is a gap, not a design."""
+    A name alone doesn't make one: "Emergency Planning" without the role can't recover the tenant, and a
+    Global Administrator with a mailbox is someone's account. Leaving either out of a policy is a gap, not a
+    design, whatever the policy says."""
     users = {u["_id"]: u for u in snap.objects("users", "user") or [] if u.get("_id")}
-    admins, mailboxes = global_admins(snap), user_mailboxes(snap)
+    usable = global_admins(snap) - user_mailboxes(snap)
     return {
         uid
         for uid, label in labels.items()
-        if BREAK_GLASS_NAME.search(f"{label} {(users.get(uid) or {}).get('displayName') or ''}")
-        or (uid in admins and not licensed(users.get(uid) or {}) and uid not in mailboxes)
+        if uid in usable
+        and (
+            BREAK_GLASS_NAME.search(f"{label} {(users.get(uid) or {}).get('displayName') or ''}")
+            or not licensed(users.get(uid) or {})
+        )
     }
 
 

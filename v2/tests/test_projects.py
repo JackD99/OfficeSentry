@@ -93,11 +93,11 @@ def test_seeded_tenant_gets_projects_and_quick_fixes(db, seeded):
 
 def test_one_small_fix_is_never_a_project(db, seeded, monkeypatch):
     """The example from Jack: MFA for one admin account is a quick fix, not an identity project."""
-    real = projects.evaluate
+    real = projects.standing
 
     def only(*keys):
         monkeypatch.setattr(
-            projects, "evaluate", lambda snap, now: [r for r in real(snap, now) if r.status != "fail" or r.key in keys]
+            projects, "standing", lambda snap, now: [r for r in real(snap, now) if r.status != "fail" or r.key in keys]
         )
         return projects.assess(db, store.get_tenant(db, seeded))
 

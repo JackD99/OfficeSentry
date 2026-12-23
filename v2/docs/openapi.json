@@ -491,6 +491,17 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -870,6 +881,17 @@
           },
           {
             "name": "omit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "order",
             "in": "query",
             "required": false,
             "schema": {

@@ -22,8 +22,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import finding_key, lifecycle_map
+from ..checks import RULES, SEVERITY_RANK
+from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import data_reports, evidence, views
@@ -708,7 +708,7 @@ def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:
         if not snap.runs:
             row.note = "No data collected yet."
         else:
-            results = evaluate(snap, now)
+            results = standing(snap, now)
             life = lifecycle_map(conn, tenant["id"], now)
     except Exception as exc:  # one broken tenant mustn't blank the page
         logging.getLogger(__name__).exception("Check matrix failed for tenant %s", tenant["id"])
