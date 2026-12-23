@@ -15,9 +15,9 @@ from ..mailer import Email, MailError
 from ..reports import designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
-from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
+from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants, whole_report_capabilities
 from .filters import _strftime as datefmt
-from .reports import hidden_reports, report_capability
+from .reports import hidden_reports
 
 bp = Blueprint("email", __name__)
 
@@ -64,14 +64,14 @@ def _schedule_or_404(schedule_id: int):
 def _needs(key: str) -> set[str]:
     """What sending or downloading a report needs on its tenant. ``key`` is a report a schedule sends
     (``delivery.catalog``), an issued file's kind, or ``view:<report key>`` for a saved view: a detail
-    report needs its area's capability; the reviews, evidence and Findings need security findings, and a
-    design those and the area of each detail report it shows."""
+    report needs its area's capability, and those of the reports it draws on; the reviews, evidence and Findings
+    need security findings, and a design those and what each detail report it shows needs."""
     report = key.removeprefix("view:").removeprefix("data:")
     if report != key and report not in findings_report.TITLES:
-        return {report_capability(report)}
+        return whole_report_capabilities(report)
     needs = {"reports.security"}
     if (design_id := designs.id_of(key)) is not None and (row := designs.get(g.db, design_id)) is not None:
-        needs |= {report_capability(k) for k in designs.detail_reports(row)}
+        needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}
     return needs
 
 

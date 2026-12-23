@@ -179,7 +179,7 @@ class Context:
 
     def report(self, key: str) -> data_reports.DataReport:
         if key not in self._reports:
-            self._reports[key] = data_reports.build(self.conn, self.tenant, key, self.now)
+            self._reports[key] = data_reports.build(self.conn, self.tenant, key, self.now, opens=self.opens)
         return self._reports[key]
 
     @property

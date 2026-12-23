@@ -179,7 +179,15 @@ def refresh(conn, tenant, rebuild: bool = False) -> None:
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
     for key in data_reports.REPORTS:
-        rollups.data_rollup(conn, [tenant], key, rebuild=rebuild, snap=current.snap, reports=current.reports)
+        rollups.data_rollup(
+            conn,
+            [tenant],
+            key,
+            rebuild=rebuild,
+            snap=current.snap,
+            reports=current.reports,
+            opens=lambda _tenant_id: data_reports.everything,
+        )
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
 
 

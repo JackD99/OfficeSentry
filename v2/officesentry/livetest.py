@@ -226,7 +226,9 @@ def run(
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / "monthly-review.xlsx").write_bytes(export.to_xlsx(build(conn, tenant)))
             for key in data_reports.REPORTS:
-                (out_dir / f"{key}.xlsx").write_bytes(data_reports.to_xlsx(data_reports.build(conn, tenant, key)))
+                (out_dir / f"{key}.xlsx").write_bytes(
+                    data_reports.to_xlsx(data_reports.build(conn, tenant, key, opens=data_reports.everything))
+                )
             print(f"\nWrote XLSX exports to {out_dir}")
         print(f"\nTenant id {tenant_id} in {cfg.db_path}; {plural(len(failures), 'collector')} failed.")
         return 1 if failures else 0

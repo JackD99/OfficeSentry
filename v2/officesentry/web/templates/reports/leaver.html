@@ -34,7 +34,7 @@
   {% else %}
   <p class="empty-note">Nothing is left on this account in the data collected.</p>
   {% endif %}
-  {% if r.missing %}<p class="section-intro">Not checked because they haven't been collected: {{ r.missing|join(', ') }}.</p>{% endif %}
+  {% if r.missing %}<p class="section-intro">Not checked, because the data hasn't been collected or couldn't be read: {{ r.missing|join(', ') }}.</p>{% endif %}
 </section>
 
 <section class="signoff keep">

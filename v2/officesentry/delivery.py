@@ -330,7 +330,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime) -> data_reports.D
     if v.report_key in findings_report.TITLES:
         report = findings_report.build(conn, tenant, resolved=v.report_key == findings_report.RESOLVED_KEY, now=now)
     else:
-        report = data_reports.build(conn, tenant, v.report_key, now)
+        report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.everything)
     return views.apply(report, v.view())
 
 
@@ -672,7 +672,8 @@ def _attachments(
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
-            report = views.apply(data_reports.build(conn, tenant, key[5:], now), defaults.view(conn, key[5:]))
+            report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.everything)
+            report = views.apply(report, defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
@@ -1238,7 +1239,9 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         shown = [t for t in tenants if v.report_key not in data_reports.hidden(conn, t)]  # as the page has them
         if not shown:
             continue  # an add-on's report while the add-on is off
-        rows = rollups.all_rows(conn, shown, v.report_key, now, label=label)
+        rows = rollups.all_rows(
+            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.everything
+        )
         report = views.apply(rows.report, v.view())
         touched = set(view_tables(v))
         slugs = views.table_slugs(report)

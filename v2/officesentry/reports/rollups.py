@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import logging
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -33,6 +34,8 @@ from .monthly_review import rollup_row, setting
 from .precomputed import Rows, stored_rows
 from .tables import Table
 
+# For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
+OpensOn = Callable[[int], data_reports.Opens]
 SEVERITIES = ("critical", "high", "medium", "low")
 # Headline figures that are counted per tenant but mean nothing added up across tenants.
 NO_TOTAL = ("score", "points", "countr", "largest", "average", "median", "rate", "share", "%")
@@ -391,20 +394,39 @@ def worst_rows(report: DataReport, most: int = FIRST_ROWS) -> list[dict]:
     return list(out.values())
 
 
+def _left_out(tenants, key: str, opens: OpensOn | None) -> str:
+    """Said when a report that draws on others shows only part of itself for some clients."""
+    some = sum(not data_reports.whole(key, opens(t["id"]) if opens else None) for t in tenants)
+    if not some:
+        return ""
+    return f"It's incomplete for {plural(some, 'client')}, because you can't open every report it draws on there."
+
+
 def _data_row(
-    conn, tenant, key: str, now: datetime, stored: Rows | None, snap: TenantSnapshot | None = None, built=None
+    conn,
+    tenant,
+    key: str,
+    now: datetime,
+    stored: Rows | None,
+    snap: TenantSnapshot | None = None,
+    built=None,
+    opens: data_reports.Opens | None = None,
 ) -> dict:
     """One tenant's line on a detail report's rollup, from the store or built (and stored):
     {note, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
     tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
-    reports already built from ``snap`` by key (``month_changes.Current``)."""
+    reports already built from ``snap`` by key (``month_changes.Current``). The store only ever holds the whole
+    report: for someone who can't open everything it draws on (``opens``), the line is built for them, and neither
+    read from the store nor kept."""
+    if not data_reports.whole(key, opens):
+        stored = built = None
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:
         return data
     report = built.get(key) if built is not None else None
     if report is None:
-        report = data_reports.build(conn, tenant, key, now, snap=snap)
+        report = data_reports.build(conn, tenant, key, now, snap=snap, opens=opens)
     data = {"note": report.unavailable or "", "flagged": 0, "flag_link": "", "first": [], "headlines": [], "tables": []}
     if not report.unavailable:
         data["flagged"] = len(to_review(report))
@@ -431,20 +453,35 @@ def data_rollup(
     rebuild: bool = False,
     snap: TenantSnapshot | None = None,
     reports: dict | None = None,
+    opens: OpensOn | None = None,
 ) -> Rollup:
     """Columns are the report's headline figures when it has them, else a row count per table.
 
     Without ``now`` (the page), each tenant's line comes from ``precomputed`` while that's current, and is
     built and stored when it isn't (always, with ``rebuild``). ``snap`` is one tenant's snapshot, when the
     caller has it (the worker building every report's rollup for a tenant), and ``reports`` the reports
-    already built from it.
+    already built from it. ``opens`` gives, for a tenant's id, which reports the person reading can open there
+    (``data_reports.build``).
     """
     stored = stored_rows(conn, f"rollup:{key}", tenants, now, rebuild)
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
     one = len(tenants) == 1
     built = [
-        (t, _data_row(conn, t, key, now, stored, snap if one else None, reports if one else None)) for t in tenants
+        (
+            t,
+            _data_row(
+                conn,
+                t,
+                key,
+                now,
+                stored,
+                snap if one else None,
+                reports if one else None,
+                opens(t["id"]) if opens else None,
+            ),
+        )
+        for t in tenants
     ]
     use_headlines = any(d["headlines"] for _t, d in built if not d["note"])
     labels: list[str] = []
@@ -484,6 +521,7 @@ def data_rollup(
         if use_headlines
         else "Numbers count the rows in each of the report's tables."
     ) + " Each client's own report has the detail."
+    footnote = " ".join(filter(None, (footnote, _left_out(tenants, key, opens))))
     return Rollup(key, title, description, columns, rows, now, tenant_link="data", footnote=footnote)
 
 
@@ -504,6 +542,7 @@ class AllRows:
     report: DataReport
     totals: dict[str, int]  # table title -> rows across tenants before the cap
     without: list[tuple[dict, str]]  # tenants with no data for this report, and why
+    left_out: str = ""  # said when the person reading can't open every report this one draws on
 
     def truncated(self, title: str) -> int:
         """How many rows a table had before the cap, or 0 when nothing was left out."""
@@ -528,11 +567,20 @@ def _place(out: Section, columns: list[str], row: list, tenant_cell) -> list:
     return line
 
 
-def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, label: str = "All clients") -> AllRows:
+def all_rows(
+    conn,
+    tenants,
+    key: str,
+    now: datetime | None = None,
+    href=None,
+    label: str = "All clients",
+    opens: OpensOn | None = None,
+) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
     ``href(tenant)``, when given, is the tenant's own report page: the Tenant cell links to its table.
-    ``label`` names the tenants on downloads (a tenant group's name when the page shows one).
+    ``label`` names the tenants on downloads (a tenant group's name when the page shows one). ``opens`` is
+    ``data_rollup``'s.
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -550,7 +598,7 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
     latest: dict[str, str | None] = {}
     without = []
     for t in tenants:
-        report = data_reports.build(conn, t, key, now)
+        report = data_reports.build(conn, t, key, now, opens=opens(t["id"]) if opens else None)
         for source, finished in report.sources:
             latest[source] = max(filter(None, (latest.get(source), finished)), default=None)
         if report.unavailable:
@@ -580,9 +628,11 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
     combined.sections = list(sections.values())
     combined.sources = list(latest.items())
     combined.notes = [f"{t['name']}: {reason}" for t, reason in without]
+    left_out = _left_out(tenants, key, opens)
+    combined.notes += [left_out] if left_out else []
     if not combined.sections:
         combined.unavailable = "No client has data for this report yet." if tenants else "No clients to show."
-    return AllRows(combined, dict(totals), without)
+    return AllRows(combined, dict(totals), without, left_out)
 
 
 def cap_section(section: Section) -> int:
@@ -783,15 +833,16 @@ def available() -> list[tuple[str, str]]:
     ]
 
 
-def build(conn, tenants, key: str, now: datetime | None = None) -> Rollup:
+def build(conn, tenants, key: str, now: datetime | None = None, opens: OpensOn | None = None) -> Rollup:
     """Without ``now`` (the pages, which show the present) each tenant's row comes from the stored rows
-    (``rollup_cache`` for the monthly review, ``precomputed`` for the rest) while those are current."""
+    (``rollup_cache`` for the monthly review, ``precomputed`` for the rest) while those are current. ``opens`` is
+    ``data_rollup``'s."""
     if key == "review":
         rollup = review_rollup(conn, tenants, now or datetime.now(UTC), cached=now is None)
     elif key == "evidence":
         rollup = evidence_rollup(conn, tenants, now)
     elif key in data_reports.REPORTS:
-        rollup = data_rollup(conn, tenants, key, now)
+        rollup = data_rollup(conn, tenants, key, now, opens=opens)
     else:
         raise KeyError(key)
     rollup.rows.sort(key=lambda r: (bool(r.note), -r.attention, r.tenant["name"].lower()))

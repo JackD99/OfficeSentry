@@ -319,7 +319,9 @@ def compare_report(
     new_snap: TenantSnapshot,
     built: dict | None = None,
 ) -> ReportChanges:
-    """``built`` holds reports already built from ``new_snap`` by key, and gets the ones built here."""
+    """``built`` holds reports already built from ``new_snap`` by key, and gets the ones built here. Both sides are
+    the whole report, whoever reads the comparison: a report that draws on others leaves its tables out of it
+    (``Section.compare``), since What changed shows each of those reports to whoever can open it."""
     title, _description, collectors, _builder = data_reports.REPORTS[key]
     result = ReportChanges(key, title)
     old_runs = [old_snap.runs.get(c) for c in collectors]
@@ -349,10 +351,10 @@ def compare_report(
             f"the retention policy keeps {'it' if len(gone) == 1 else 'them'} for less time than the daily history."
         )
         return result
-    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap)
+    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap, opens=data_reports.everything)
     new = built.get(key) if built is not None else None
     if new is None:
-        new = data_reports.build(conn, tenant, key, now=now, snap=new_snap)
+        new = data_reports.build(conn, tenant, key, now=now, snap=new_snap, opens=data_reports.everything)
         if built is not None:
             built[key] = new
     if old.unavailable or new.unavailable:
