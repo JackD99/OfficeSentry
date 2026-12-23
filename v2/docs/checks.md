@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-71 checks, 44 data sources (collectors) and 57 detail reports.
+72 checks, 44 data sources (collectors) and 62 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -45,6 +45,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
 | **Windows computers have their BitLocker recovery key saved**<br>`bitlocker_keys` | `devices` |  | Make Intune's disk encryption policy (Endpoint security > Disk encryption) require the recovery key to be saved in Entra ID before BitLocker turns on, and on computers already encrypted run BackupToAAD-BitLockerKeyProtector (or re-run the policy). Without the key, a computer that asks for it after a firmware or hardware change can't be unlocked, and its data is lost. |
+| **Conditional Access requires a compliant or hybrid-joined device**<br>`ca_device_required` | `admin_roles`, `conditional_access`, `devices`, `users` |  | Review exclusions and test a Conditional Access policy for all apps in report-only mode. Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it. |
 | **Managed devices check in with Intune**<br>`device_checkin` | `devices` | The tenant has no Intune licence, or Intune isn't readable | Find out whether each device is lost, replaced or broken. Retire devices that are gone; for devices still in use, restart the Intune Management Extension or re-enrol. |
 | **Managed devices meet compliance policies**<br>`device_compliance` | `devices` | The tenant has no Intune licence, or Intune isn't readable | Open each non-compliant device in Intune (Devices > Monitor > Noncompliant devices) to see which setting fails, fix it or retire the device, and block non-compliant devices with a Conditional Access policy that requires a compliant device. |
 | **Company computers are encrypted**<br>`device_encryption` | `devices` | The tenant has no Intune licence, or Intune isn't readable | Turn on BitLocker (Windows) and FileVault (macOS) with an Intune disk encryption policy, with recovery keys escrowed to Entra ID, so a lost or stolen laptop doesn't expose the organisation's data. |
@@ -220,7 +221,9 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `apps` | Apps and consents | Third-party apps with access to the tenant, and app credential expiry. | `app_consents` |
 | `auth-methods` | Passwords and sign-in methods | How people sign in and how strong that is: methods by strength, admins without phishing-resistant MFA, the methods policy, and password age and expiry. | `admin_roles`, `auth_methods_policy`, `conditional_access`, `directory_sync`, `mfa_registration`, `users` |
 | `auto-replies` | Automatic replies | Mailboxes answering mail with an out-of-office reply, who outside hears it, and replies that have been on so long they look forgotten. | `auto_replies`, `users` |
-| `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `users` |
+| `ca-history` | Conditional Access change history | Policy additions, edits and removals between consecutive collections over the last 90 days. | `conditional_access` |
+| `ca-sessions` | Conditional Access session controls | How often people must sign in and what happens to their sessions in each policy. | `conditional_access` |
+| `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
 | `deleted-items` | Deleted users and groups | Users, teams and Microsoft 365 groups in the recycle bin, with the licences they held and the days left to restore each before Microsoft deletes it for good after 30 days. | `deleted_items`, `tenant_profile` |
 | `devices` | Devices | Intune compliance, encryption and Windows support, BitLocker recovery keys saved in Entra ID, and every Entra ID device record. | `devices` |
@@ -244,14 +247,17 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mail-apps` | Outlook and mail apps | Which Outlook versions people connect with, who is on one Microsoft no longer supports, and who uses POP, IMAP or SMTP apps. | `m365_usage` |
 | `mail-flow` | Mail flow by domain | How much mail each domain sends and receives, how much was delivered, sent to Junk, quarantined or failed, and who gets the most spam and phishing. | `mail_flow` |
 | `mail-protection` | Mail rules and protection | Mail flow rules and what each does, connectors, and the anti-spam, anti-phishing and anti-malware policies (Safe Links and Safe Attachments too) with whom each applies to. | `mail_protection`, `mailboxes` |
+| `mailbox-auditing` | Mailbox auditing | Compare the organisation default with the auditing flag returned for each mailbox. | `mailboxes` |
 | `mailbox-holds` | Mailbox holds and archiving | Which mailboxes are on litigation hold or have an archive, leavers' mailboxes that aren't held, and large mailboxes that need an archive. | `mailbox_usage`, `mailboxes`, `users` |
 | `mailbox-permissions` | Mailbox permissions | Who can open, send as or send on behalf of each mailbox, by person and by mailbox. | `mailboxes`, `users` |
 | `mailbox-size` | Mailbox size | Every mailbox's size against its quota, largest share of quota first. | `mailbox_usage` |
 | `mailbox-trend` | Mailbox size trend | How each mailbox has grown over the last one and three months, which will fill up and when, and the tenant's total mailbox size month by month. | `mailbox_usage` |
 | `mailboxes` | Mail forwarding | Every mailbox that sends mail on automatically, and the settings that allow it. | `inbox_rules`, `mailboxes` |
+| `message-revisions` | Message centre revision history | Changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. | `service_health` |
 | `mfa` | MFA coverage | Who has set up MFA, who is required to use it, and where the two don't match. | `admin_roles`, `conditional_access`, `mfa_registration`, `per_user_mfa`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
+| `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). | `risky_users`, `tenant_profile` |
 | `secure-score` | Secure Score trend | Secure Score over time, which controls changed, and where the points are. | `secure_score` |
 | `security-alerts` | Security alerts | What Microsoft Defender has flagged: open incidents and alerts, how severe, who is dealing with each, the accounts and devices they name, and what was resolved recently. | `security_alerts` |

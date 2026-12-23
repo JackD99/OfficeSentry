@@ -101,7 +101,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
 
 
 def is_page(rule) -> bool:
-    return rule.endpoint not in NOT_PAGES and not DOWNLOAD.search(rule.rule)
+    return not rule.endpoint.startswith("api.") and rule.endpoint not in NOT_PAGES and not DOWNLOAD.search(rule.rule)
 
 
 def every_page() -> list[Page]:

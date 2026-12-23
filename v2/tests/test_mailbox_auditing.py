@@ -1,0 +1,48 @@
+from officesentry import store
+from officesentry.reports import data_reports
+
+
+def collect(db, tenant, objects, status="succeeded"):
+    run = store.enqueue_run(db, tenant, SOURCE)
+    for kind, items in objects.items():
+        store.add_objects(db, run, kind, items)
+    store.finish_run(db, run, status)
+    return run
+
+
+def build(db, tenant, **kwargs):
+    result = data_reports.build(db, store.get_tenant(db, tenant), KEY, **kwargs)
+    assert "couldn't be built" not in (result.unavailable or "")
+    return result
+
+
+SOURCE, KEY = "mailboxes", "mailbox-auditing"
+
+
+def test_org_check_can_pass_with_off_and_unknown_flags(db, two_tenants):
+    from officesentry.checks import evaluate
+    from officesentry.snapshot import TenantSnapshot
+
+    tenant, other = two_tenants
+    collect(
+        db,
+        tenant,
+        {
+            "mail_settings": [("org", {"AuditDisabled": False})],
+            "mailbox": [("one", {"AuditEnabled": True}), ("two", {"AuditEnabled": False}), ("three", {})],
+        },
+    )
+    report = build(db, tenant)
+    assert report.sections[0].rows[0][1] == "On"
+    assert {row[0]: row[-1] for row in report.sections[1].rows} == {"one": "On", "two": "Off", "three": "Unknown"}
+    assert report.sections[1].rows[0][0] == "two"
+    snap = TenantSnapshot(db, store.get_tenant(db, tenant))
+    assert evaluate(snap, only={"mailbox_auditing"})[0].status == "pass"
+    assert build(db, other).unavailable
+
+
+def test_missing_or_disabled_org_does_not_replace_mailbox_value(db, two_tenants):
+    tenant, _ = two_tenants
+    for settings, expected in [({}, "Unknown"), ({"AuditDisabled": True}, "Off")]:
+        collect(db, tenant, {"mail_settings": [("org", settings)], "mailbox": [("shared", {"AuditEnabled": True})]})
+        assert build(db, tenant).sections[1].rows[0][-2:] == [expected, "On"]

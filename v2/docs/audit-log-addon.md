@@ -48,7 +48,7 @@ for the rest afterwards. Both are in Office Sentry's activity log
 You need someone who can create app registrations in your own (the MSP's) tenant: a Global Administrator,
 Application Administrator or Cloud Application Administrator.
 
-1. Open **Settings → App connection → Audit log add-on** (or go to `/admin/audit-addon`).
+1. Open **Settings → Audit log add-on** (or go to `/admin/audit-addon`).
 2. Press **Sign in to Microsoft**, enter the code on Microsoft's page and sign in. Office Sentry uses that
    sign-in once, to create the app, and doesn't keep it.
 3. Office Sentry creates the app with its one permission and its own certificate, and switches the add-on
@@ -75,6 +75,10 @@ your server's outbound traffic is limited, allow it as well as the others in
 [What every platform needs](deploy/README.md#what-every-platform-needs).
 
 ## 2. Ask a client
+
+**Settings → Audit log add-on** lists every client: the ones asked first, with where each has got, then the rest
+as *Not asked*, each opening its page. The **App connection** page says whether the add-on is on and how many
+clients it's on for, and each client's Settings tab shows where that client has got beside **Audit log add-on**.
 
 1. Open the client, then **Settings → Audit log add-on**. The page says why if the client can't be asked yet:
    it isn't connected to the main app, or no add-on app is set up for its Microsoft cloud.
@@ -162,7 +166,7 @@ database, and backed up and restored with it.
   is left on that nobody reads.
 - **Deleting a client** stops whatever of its feed may be on, and deletes what was collected with everything
   else.
-- **Everywhere:** the switch on **Settings → App connection → Audit log add-on** hides the add-on
+- **Everywhere:** the switch on **Settings → Audit log add-on** hides the add-on
   everywhere: its report, its pages, people's Timelines, custom reports (one that has its table leaves
   it out), and scheduled emails and month-end plans (a schedule that sends its report, or a saved view of
   it, sends the rest without them). It can't be switched off while any client's

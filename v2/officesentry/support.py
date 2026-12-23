@@ -154,7 +154,9 @@ class Redactor:
     def __call__(self, text) -> str:
         if text is None:
             return ""
-        text = str(text)
+        from .secret_tokens import redact
+
+        text = redact(str(text))
         for pattern, replacement in PATTERNS:
             text = pattern.sub(replacement, text)
         if not self.keep_identifiers:

@@ -1,0 +1,183 @@
+"""Client access is the intersection of account permissions, grants and the selected portal."""
+
+import re
+from contextlib import closing
+
+from officesentry import client_portal as portal
+from officesentry import db as database
+from officesentry import tenant_groups
+from officesentry.reports import schemes
+from tests.conftest import login, make_user
+from tests.seed import seed_tenant
+from tests.test_roles import role_user
+
+
+def test_upgrade_from_api_schema_preserves_existing_entitlements(tmp_path, monkeypatch):
+    migrations = database.MIGRATIONS_DIR
+    old = tmp_path / "before"
+    old.mkdir()
+    for script in migrations.glob("*.sql"):
+        if int(script.name[:4]) <= 58:
+            (old / script.name).write_bytes(script.read_bytes())
+    with closing(database.connect(tmp_path / "upgrade.db")) as conn:
+        with monkeypatch.context() as patch:
+            patch.setattr(database, "MIGRATIONS_DIR", old)
+            database.migrate(conn)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 58
+        make_user(conn, "existing", role="client")
+        database.migrate(conn)
+        assert portal.stored(conn) == portal.EVERYTHING
+        conn.execute("SELECT see_as FROM sessions")
+        conn.execute("SELECT id FROM api_tokens")
+
+
+def test_curation_and_group_intersection(client, db, two_tenants):
+    a, b = two_tenants
+    make_user(db, "owner")
+    login(client, "owner")
+    path = "/admin/client-portal"
+    assert portal.default_portal(db).choice == portal.SUGGESTED
+    form = {
+        "action": "save",
+        "pages": ["review", "grade"],
+        "reports_mode": "pick",
+        "reports": ["mfa", "admins"],
+        "schemes_mode": "all",
+    }
+    assert client.post(path, data=form).status_code == 302
+    assert client.post(path, data=form | {"reports": "unknown"}).status_code == 400
+    assert client.post(path + "?group=unknown", data=form).status_code == 404
+    assert portal.for_tenant(db, b).shows_report("admins")
+    for name, keys in [("One", ["mfa", "admins"]), ("Two", ["mfa", "guests"])]:
+        gid = tenant_groups.create(db, {"name": name, "category": "tier", "description": ""}, "owner")
+        tenant_groups.set_members(db, gid, [a])
+        url = f"{path}?group={gid}"
+        assert client.post(url, data=form | {"reports": keys}).status_code == 302
+        assert name in client.get(url).text
+    assert portal.for_tenant(db, a).choice.reports == {"mfa"}
+    page = f"/tenants/{a}/client-portal"
+    assert client.post(page, data=form | {"reports_mode": "all"}).status_code == 302
+    assert portal.for_tenant(db, a).choice.reports is None
+    assert client.post(page, data={"action": "inherit"}).status_code == 302
+    assert portal.for_tenant(db, a).choice.reports == {"mfa"}
+
+
+def test_direct_pages_and_downloads_respect_each_portal(client, db, two_tenants):
+    a, b = two_tenants
+    seed_tenant(db, a)
+    seed_tenant(db, b)
+    make_user(db, "reader", role="client", tenants=[a, b])
+    portal.save(db, portal.Choice(frozenset(), frozenset({"mfa"}), frozenset()), "owner", tenant_id=a)
+    login(client, "reader")
+    home = client.get("/").text
+    assert "Alpha Ltd" in home and "Bravo Inc" in home
+    root = f"/tenants/{a}"
+    page = client.get(root).text
+    assert "Bravo Inc" not in page and "Open your monthly review" not in page
+    assert "Ask a question" not in page and "Your grade" not in page
+    assert client.get(root + "/data/mfa").status_code == 200
+    for suffix in [
+        "/report",
+        "/report.pdf",
+        "/findings",
+        "/report-history",
+        "/data/admins",
+        "/data/admins.xlsx",
+        "/evidence",
+    ]:
+        assert client.get(root + suffix).status_code == 404, suffix
+    assert f'{root}/data/admins"' not in client.get(f"/reports?tenant={a}").text
+    assert client.get(f"/tenants/{b}/data/admins").status_code == 200
+    assert client.get(root + "/client-portal").status_code == 403
+    assert client.post(root + "/client-portal/reply").status_code == 404
+
+
+def test_preview_is_read_only_scoped_and_session_local(client, app, db, two_tenants):
+    a, b = two_tenants
+    seed_tenant(db, a)
+    make_user(db, "owner")
+    other = app.test_client()
+    for c in [client, other]:
+        login(c, "owner")
+    root = f"/tenants/{a}"
+    page = root + "/client-portal"
+    assert client.post(page + "/preview").status_code == 302
+    home = client.get("/")
+    assert "Back to staff" in home.text and "Bravo Inc" not in home.text
+    assert "Ask a question" not in home.text
+    assert client.get(root + "/report").status_code == 200
+    assert client.get("/reports").status_code == 200
+    assert client.get(f"/tenants/{b}/report").status_code == 404
+    assert client.get("/admin/users").status_code == 404
+    assert other.get("/admin/users").status_code == 200
+    for url in [page, page + "/reply", "/admin/client-portal"]:
+        assert client.post(url).status_code == 403
+    assert client.post("/client-portal/exit").status_code == 302
+    assert "See as this client" in client.get(page).text
+
+
+def test_preview_rechecks_grants_and_never_adds_permissions(client, db, two_tenants):
+    a, b = two_tenants
+    uid = role_user(db, "tech", "second_line", tenants=[a])
+    login(client, "tech")
+    assert client.post(f"/tenants/{b}/client-portal/preview").status_code == 404
+    assert client.post(f"/tenants/{a}/client-portal/preview").status_code == 302
+    db.execute("DELETE FROM user_tenants WHERE user_id = ?", (uid,))
+    assert client.get("/").status_code == 403
+    assert "Alpha Ltd" not in client.get("/").text
+
+
+def test_replies_visible_items_only_withdrawal_and_answers(client, app, db, two_tenants, monkeypatch):
+    a, b = two_tenants
+    seed_tenant(db, a)
+    make_user(db, "reader", role="client", tenants=[a])
+    make_user(db, "colleague", role="client", tenants=[a])
+    make_user(db, "owner")
+    login(client, "reader")
+    path = f"/tenants/{a}/client-portal"
+    item = re.search(r'name="item" value="([^"]+)"', client.get("/").text)[1]
+    form = {"kind": "question", "item": item, "message": "<b>Please help</b>", "title": "Forged"}
+    assert client.post(path + "/reply", data=form | {"item": "action:999999"}).status_code == 404
+    assert client.post(path + "/reply", data=form | {"message": " "}).status_code == 400
+    assert client.post(path + "/reply", data=form).status_code == 302
+    r = portal.waiting(db, [a])[0]
+    assert r["title"] != "Forged" and not portal.waiting(db, [b])
+    other = app.test_client()
+    login(other, "colleague")
+    assert other.post(path + "/withdraw", data={"id": r["id"]}).status_code == 404
+    staff = app.test_client()
+    login(staff, "owner")
+    assert "&lt;b&gt;Please help" in staff.get(path).text
+    today = staff.get("/today").text
+    assert path + "#replies" in today and "&lt;b&gt;Please help" in today
+    from officesentry import home, store
+
+    ledger = home.today(db, [store.get_tenant(db, a)])
+    assert not any(e.kind == "reply" for e in ledger.entries)
+    answer = {"id": r["id"], "answer": "Call us tomorrow"}
+    assert staff.post(f"/tenants/{b}/client-portal/answer", data=answer).status_code == 404
+    assert staff.post(path + "/answer", data=answer).status_code == 302
+    assert "Call us tomorrow" in client.get("/").text and not portal.waiting(db, [a])
+    assert path + "#replies" not in staff.get("/today").text
+    assert client.post(path + "/withdraw", data=answer).status_code == 404
+    monkeypatch.setattr(portal, "QUESTIONS_A_DAY", 1)
+    assert client.post(path + "/reply", data=form).status_code == 429
+    assert client.post(path + "/reply", data={"item": item, "kind": "done"}).status_code == 302
+    done = portal.waiting(db, [a])[0]
+    assert client.post(path + "/withdraw", data={"id": done["id"]}).status_code == 302
+    assert not portal.waiting(db, [a])
+
+
+def test_scheme_picker_and_downloads_are_curated(client, db, two_tenants):
+    a, _ = two_tenants
+    seed_tenant(db, a)
+    make_user(db, "reader", role="client", tenants=[a])
+    first, second = list(schemes.SCHEMES)[:2]
+    portal.save(db, portal.Choice(frozenset(), frozenset(), frozenset({first})), "owner")
+    login(client, "reader")
+    root = f"/tenants/{a}/evidence"
+    assert root + "/" + second not in client.get(root).text
+    shown = client.get(root + "/" + first)
+    assert shown.status_code == 200 and root + "/" + second not in shown.text
+    assert client.get(root + "/" + second).status_code == 404
+    assert client.get(root + "/" + second + ".pdf").status_code == 404

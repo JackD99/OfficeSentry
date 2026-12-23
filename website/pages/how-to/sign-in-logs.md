@@ -62,6 +62,7 @@ is still there after Microsoft deletes its copy.
   as Microsoft still has the data.
 - Each client's **Activity history** shows sign-ins per day and each month with a CSV of every sign-in; each
   person's page shows their own sign-ins by month.
+- Selecting a day in Activity history's chart opens **Sign-in activity** for the week to that day.
 - **Admin activity** lists 12 months of admin changes, riskiest first: roles granted, Conditional Access
   changed or switched off, app credentials added, federation changes.
 - **Sign-in activity** summarises the last week: password guessing, sign-ins from unusual countries, and

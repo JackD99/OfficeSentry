@@ -27,14 +27,19 @@ across-client exports filter before they cap, and unpriced licence waste is not 
 zero. 2.6.4 renamed the two layouts Compact and Modern, saved each person's choice to their
 account, opened the public demo in Compact and rebuilt the website around a fictional
 branded monthly review ([#264](https://github.com/JackD99/OfficeSentry/pull/264)).
+2.6.5 polished the everyday staff pages in both layouts: one Clients page for Compact and
+Modern, a clearer selected client, Today and Accounts that lead with their answer, a tidier
+All reports menu, the monthly review on small phones, and a preview of the monthly review
+on the website ([#266](https://github.com/JackD99/OfficeSentry/pull/266)).
 
 ## Now
 
-2.6.5 is the current release. It polishes the everyday staff pages in both layouts: one
-Clients page for Compact and Modern, a clearer selected client, Today and Accounts that lead
-with their answer, a tidier All reports menu, the monthly review on small phones, and a
-preview of the monthly review on the website
-([#266](https://github.com/JackD99/OfficeSentry/pull/266)).
+2.7.0 is the current release. It adds a read-only API for staff, a curated client portal
+with client replies, and six reports from data already held: Conditional Access change
+history, Message centre revisions, Conditional Access session controls, mailbox auditing,
+PIM role activations, and a Devices check that Conditional Access requires a compliant or
+hybrid-joined device. Charts can be selected to open that day, and the audit log add-on is
+easier to find.
 
 ## Next
 
@@ -45,13 +50,12 @@ on the review, PDF and spreadsheet; What changed CSV keeps "Not compared" notes;
 first-report wording, the evidence-pack source sentence, unknown licence values, the
 grade-history label, and the 24-hour and 36-hour stale windows are aligned.
 
-**2.7** is planned and not started. When it starts: a read-only API and MCP tools for staff;
-a curated client portal; peer comparison and time-limited auditor links; keys only the
-worker can use, and updates that can install server file changes; one batch of new
-read-only Microsoft permissions with identity, device, training and data-protection
-reports; more reports from data already held, including unused apps, quarantine, number
-and currency formats, and scheduled report cards in Teams; then a UI pass on the 2.6.2
-layout.
+Still planned after 2.7.0: MCP tools for staff; peer comparison and time-limited auditor
+links; keys only the worker can use, and updates that can install server file changes; one
+batch of new read-only Microsoft permissions with identity, device, training and
+data-protection reports; more reports from data already held, including unused apps,
+quarantine, number and currency formats, and scheduled report cards in Teams; then a UI
+pass on the 2.6.2 layout.
 
 ## Later, toward 3.0
 

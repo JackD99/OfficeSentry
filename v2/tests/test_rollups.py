@@ -226,7 +226,7 @@ def test_rollups_only_show_granted_tenants(client, db, two_tenants):
     assert client.get(f"/tenants/{bravo}/data/apps.csv").status_code == 404
 
 
-def test_clients_get_their_own_downloads_but_no_cross_tenant_pages(client, db, two_tenants):
+def test_clients_get_their_own_downloads_but_no_cross_tenant_pages(full_client_portal, client, db, two_tenants):
     alpha, bravo = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "client", role="client", tenants=[alpha])
