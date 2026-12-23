@@ -611,9 +611,10 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
 
 def prune(conn, cfg: Config) -> int:
     """The daily retention pass: the admin's settings (``retention.apply``), then sign-in noise.
-    Returns how many old runs' objects and sign-in detail rows it removed."""
+    Returns how many old runs' objects, sign-in detail rows and recorded states it removed: what the stored rows
+    may have been worked out from."""
     done = retention.apply(conn, cfg)
-    removed = done["snapshots"] + done["signin_days"]
+    removed = done["snapshots"] + done["signin_days"] + done["state_months"]
     throttle.prune(conn)
     tasks.prune(conn)
     app_setup.prune(conn)

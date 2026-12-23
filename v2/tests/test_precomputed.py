@@ -260,20 +260,25 @@ def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
 
 
 def test_one_clients_shorter_history_rebuilds_what_was_worked_out_from_it(cfg, db, history):
-    """Its own retention period (client_settings) removes the data its What changed row compared with."""
+    """Its own retention periods (client_settings) remove the data its What changed compares with."""
     alpha, _ = history
-    assert _change_count(db, alpha) > 0
-    db.execute("DELETE FROM tasks")
-    for key in ("keep_daily", "keep_monthly"):
-        low = retention.stored_value(key, 1 if key == "keep_daily" else 0)
-        client_settings.save(db, alpha, f"retention.{key}", low, "admin")
-    worker._daily(db, cfg)
-    tasks_queued = db.execute("SELECT tenant_id, payload FROM tasks WHERE kind = 'precompute'").fetchall()
-    assert all(json.loads(r["payload"]).get("rebuild") for r in tasks_queued)
-    assert alpha in {r["tenant_id"] for r in tasks_queued}
-    precomputed.refresh(db, store.get_tenant(db, alpha), rebuild=True)
-    shown = {s.tenant["id"]: s for s in month_changes.across(db, _tenants(db), 30)}
-    assert not shown[alpha].has_baseline and not shown[alpha].changes
+    db.execute("UPDATE state_runs SET finished_at = (SELECT finished_at FROM runs WHERE id = run_id)")  # _backdate
+
+    def shorten(**periods):
+        for key, value in periods.items():
+            client_settings.save(db, alpha, f"retention.{key}", retention.stored_value(key, value), "admin")
+        db.execute("DELETE FROM tasks")
+        worker._daily(db, cfg)
+        queued = db.execute("SELECT payload FROM tasks WHERE kind = 'precompute' AND tenant_id = ?", (alpha,))
+        assert json.loads(queued.fetchone()["payload"])["rebuild"], periods
+        precomputed.refresh(db, store.get_tenant(db, alpha), rebuild=True)
+        return next(s for s in month_changes.across(db, _tenants(db), 30) if s.tenant["id"] == alpha)
+
+    before = _change_count(db, alpha)
+    after = shorten(keep_daily=1, keep_monthly=0)  # the recorded states still say how it was
+    assert after.has_baseline and after.changes == before > 0
+    after = shorten(state_months=1)
+    assert not after.has_baseline and after.areas == ["Admin activity"]  # which compares with nothing
 
 
 def test_the_start_of_the_period_is_part_of_the_row(db, two_tenants):
@@ -674,5 +679,7 @@ def test_the_daily_pass_is_done_even_if_the_database_is_busy_at_the_end(db, cfg,
                 raise sqlite3.OperationalError("database is locked")
             return self.conn.execute(sql, *args)
 
-    monkeypatch.setattr(worker.retention, "apply", lambda conn, cfg: {"snapshots": 2, "signin_days": 1})
+    monkeypatch.setattr(
+        worker.retention, "apply", lambda conn, cfg: {"snapshots": 1, "signin_days": 1, "state_months": 1}
+    )
     assert worker.prune(Busy(db), cfg) == 3
