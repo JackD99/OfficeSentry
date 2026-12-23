@@ -50,6 +50,12 @@ PAGES: tuple[Page, ...] = (
         "This month's review on the web and as a PDF, with your note and recommendations once the month is approved.",
     ),
     Page("grade", "Their grade", "Their grade, A to E, and how it moved, at the top of their home page."),
+    Page(
+        "compare",
+        "How they compare",
+        "Their grade and key figures beside the usual range of your other clients, on their home page. No other "
+        "client is named, and a figure needs at least 5 others.",
+    ),
     Page("findings", "Findings", "Every open finding and what was fixed, with downloads."),
     Page(
         "replies",
@@ -137,7 +143,10 @@ class Choice:
 
 
 SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history"}), frozenset(SUGGESTED_REPORTS))
-EVERYTHING = Choice(frozenset(PAGE_KEYS))
+# Pages about more than the client's own data: only ever shown where someone ticked them.
+OPT_IN = frozenset({"compare"})
+# What migration 0059 stored on installs that already had client accounts.
+EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
 # What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
 # more than the choice did.
 NOTHING = Choice(frozenset(), frozenset(), frozenset())

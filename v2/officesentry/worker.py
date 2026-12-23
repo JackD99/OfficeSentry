@@ -56,7 +56,7 @@ from .crypto import Vault
 from .db import connect, migrate, prune_audit, utcnow
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
-from .reports import monthly_review, precomputed
+from .reports import benchmark, monthly_review, precomputed
 from .sharepoint_api import SharePointError
 from .text import plural
 
@@ -733,6 +733,11 @@ def _daily(conn, cfg: Config) -> None:
         log.exception("Pruning old snapshots failed")
         _rollback(conn)
     warm_rollups(conn)
+    try:
+        benchmark.freeze(conn)  # the month's ranges for peer comparison, on its first day
+    except sqlite3.Error:
+        log.exception("Keeping the month's figures for peer comparison failed")
+        _rollback(conn)
     # The day moved on (what's new, ages, the periods' start), and pruning may have removed a period's
     # starting data, which the stored rows' fingerprints can't see: rebuild them all then.
     _queue_precompute(conn, rebuild=bool(removed))
