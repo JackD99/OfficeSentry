@@ -296,3 +296,6 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
   .designer-foot .designer-save { flex: 1 1 auto; max-width: 100%; } /* a sentence takes a line of its own */
   .layout-just button.link { min-height: 36px; padding: 0 var(--space-2); }
 }
+
+/* Reviews: the client and who it goes to are the words to read, so they aren't the columns that give way. */
+@media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 9em; } }
