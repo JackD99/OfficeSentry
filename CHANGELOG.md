@@ -9,6 +9,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.9.0] - Unreleased
+
+In progress. What changed is listed here when 2.9.0 is released.
+
 ## [2.8.0] - 2026-12-23
 
 More reports, a rebuilt Clients page and report pages, links for auditors, an AI assistant connection, and
@@ -2557,6 +2561,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.9.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...HEAD
 [2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5
