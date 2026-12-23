@@ -104,7 +104,7 @@ def test_a_queued_review_hasnt_been_sent(db, two_tenants):
 
 
 def test_an_approved_month_without_a_date_still_opens(client, db, two_tenants):
-    """A month marked approved with no record of when (kept from before that was stored) says approved, not "not yet"."""
+    """A month marked approved with no record of when says approved, not "not yet"."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     _plan(db, [alpha])
