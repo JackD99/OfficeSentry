@@ -90,7 +90,7 @@ def test_reports_carry_the_brand(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert "Prepared by" in page and "Harbour IT" in page
     assert "/brand.css?v=" in page and "<style" not in page  # the page's CSP allows no inline styles
-    assert "What we recommend next" in page and "Key figures" in page
+    assert "What needs a decision" in page and "Key figures" in page
     css = client.get("/brand.css")
     assert css.mimetype == "text/css" and "--brand:#0d7a5f" in css.get_data(as_text=True)
     if pdf_available():
@@ -117,8 +117,9 @@ def test_monthly_summary_reads_plainly(db, two_tenants):
     assert es.verdict.headline.startswith("Alpha Ltd's Microsoft 365")
     assert es.paragraphs[0].startswith(f"We ran {len(report.results) - len(report.unavailable)} security checks")
     assert "1 critical" in es.paragraphs[0]
-    assert 1 <= len(es.actions) <= 3 and es.actions[0].severity == "critical"
-    assert es.actions[0].anchor == f"check-{report.failing[0].key}"
+    lead = summary.decisions(report).lead
+    assert 1 <= len(lead) <= 3 and lead[0].severity == "critical"
+    assert lead[0].anchor == f"check-{report.failing[0].key}"
 
 
 def test_monthly_summary_when_all_pass():

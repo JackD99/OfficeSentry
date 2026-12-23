@@ -47,6 +47,24 @@
 </ol>
 {%- endmacro %}
 
+{# What needs a decision (summary.decisions): one line for what would be done, one for what was found and why it
+   matters, one for what's asked. lead false for the ones after those a review opens with. PDFs give the evidence's page number instead of the link. #}
+{% macro decisions(items, lead=true) -%}
+<ol class="actions decisions">
+  {% for d in items %}<li id="{{ 'decision' if lead else 'next' }}-{{ loop.index }}">
+    <div class="act-title">{{ d.title }}</div>
+    {% if d.found or d.matters %}<p class="act-why">{{ d.found }}{{ ' ' if d.found and d.matters }}{{ d.matters }}</p>{% endif %}
+    {% if d.request %}<p class="act-ask"><strong>What we need from you:</strong> {{ d.request }}</p>{% endif %}
+    {% if d.status_label or d.target or d.checked or d.added or d.anchor %}<div class="act-meta">
+      {%- if d.status_label %}<span class="act-status st-{{ d.status }}">{{ d.status_label }}</span>{% endif %}
+      {%- if d.target %}<span>Target: {{ d.target }}</span>{% endif %}
+      {%- if d.checked %}<span>Checked {{ d.checked[:10]|day }}</span>{% elif d.added %}<span>Added {{ d.added[:10]|day }}</span>{% endif %}
+      {%- if d.anchor %}<a class="ref" href="#{{ d.anchor }}">{% if not pdf %}See the evidence{% endif %}</a>{% endif -%}
+    </div>{% endif %}
+  </li>{% endfor %}
+</ol>
+{%- endmacro %}
+
 {# A change tag: New (added), Gone (removed, neutral: disappearing isn't good news by itself),
    Changed, or Fixed (a finding that went away). Same words as the web pages. #}
 {% set CHANGE_TAGS = {'added': ('added', 'New'), 'removed': ('removed', 'Gone'), 'changed': ('changed', 'Changed'),

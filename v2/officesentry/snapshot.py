@@ -138,3 +138,25 @@ class TenantSnapshot:
     def history(self, key: str, since: str | None = None) -> list[tuple[str, float]]:
         rows = store.published_metric_history(self.conn, self.tenant["id"], key, since)
         return [(r["captured_at"], r["value"]) for r in rows if not self.as_of or r["captured_at"] <= self.as_of]
+
+
+class Watching:
+    """A snapshot that notes which data sources a check reads, so a page can say where its evidence came
+    from and how old it is. Everything else is the snapshot's own."""
+
+    def __init__(self, snap: TenantSnapshot):
+        self._snap = snap
+        self.read: list[str] = []
+
+    def objects(self, collector: str, kind: str):
+        if collector not in self.read:
+            self.read.append(collector)
+        return self._snap.objects(collector, kind)
+
+    def has(self, collector: str) -> bool:
+        if collector not in self.read:
+            self.read.append(collector)
+        return self._snap.has(collector)
+
+    def __getattr__(self, name):
+        return getattr(self._snap, name)

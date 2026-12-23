@@ -7,11 +7,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from ..changes import Change, all_changes
-from ..checks import SEVERITY_RANK, Finding, RuleResult
+from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
 from ..collectors import REGISTRY, core
 from ..db import try_write, utcnow
@@ -22,6 +23,7 @@ from ..findings import (
     OPEN_FROM,
     OPENED,
     finding_key,
+    judged_at,
     lifecycle_map,
     resolved_since,
     standing,
@@ -35,7 +37,7 @@ from ..licences import (
     shared_needing_licence,
     trials_readable,
 )
-from ..snapshot import TenantSnapshot
+from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
 
@@ -155,6 +157,7 @@ class Report:
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
+    read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
 
     @property
     def months_chart(self) -> str:
@@ -188,6 +191,11 @@ class Report:
         """The findings first seen (or back) in the period, most severe first: the ``new_count`` items."""
         found = [(r, f) for r in self.results for f in r.findings if f.new]
         return sorted(found, key=lambda rf: SEVERITY_RANK.get(rf[1].severity or "info", 9))
+
+    def checked_on(self, r: RuleResult) -> str | None:
+        """When the data behind a check's result was collected (the oldest of what it reads), or None when it
+        couldn't be checked again on the latest data, so nothing old is dated as if it were new."""
+        return self.read_at(r.key) if self.read_at and r.status == "fail" and not r.unconfirmed else None
 
     @property
     def ran(self) -> int:
@@ -447,7 +455,17 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         first_report=first_report,
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),
+        read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
     )
+
+
+def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
+    """When the oldest of the data check ``key`` reads was collected: the check is run again, watched. Only the few
+    checks a review leads with are asked about, so the rest cost nothing."""
+    watched = Watching(snap)
+    evaluate(watched, now, only={key})
+    ends = [snap.runs[c]["finished_at"] for c in watched.read if c in snap.runs]
+    return min((at for at in ends if at), default=None)
 
 
 def leave_out(report: Report, hidden) -> Report:

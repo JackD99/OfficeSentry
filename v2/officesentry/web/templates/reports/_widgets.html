@@ -81,15 +81,7 @@
 
 {% macro w_actions(item) -%}
 {{ head(item) }}
-{% if item.data.curated %}
-<ol class="actions">
-  {% for a in item.data.curated %}<li>
-    <div class="act-title">{{ a.title }}</div>
-    {% if a.detail %}<p class="act-why">{{ a.detail }}</p>{% endif %}
-    <div class="act-meta"><span class="act-status st-{{ a.status }}">{{ a.status_label }}</span>{% if a.target_label %}<span>Target: {{ a.target_label }}</span>{% endif %}</div>
-  </li>{% endfor %}
-</ol>
-{% else %}{{ ui.actions(item.data.actions) }}{% endif %}
+{{ ui.decisions(item.data.decisions, lead=false) }}
 {%- endmacro %}
 
 {% macro w_findings(item) -%}

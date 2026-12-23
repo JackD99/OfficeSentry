@@ -280,13 +280,13 @@ def b_secure_score(ctx: Context, s: dict) -> dict:
 
 def b_actions(ctx: Context, s: dict) -> dict:
     limit = int(s.get("max") or 5)
-    curated = [a for a in ctx.month_end.get("actions") or [] if a.get("status") != "done"]
-    if curated and s.get("source", "auto") != "checks":
-        return {"curated": curated[:limit]}
-    items = [summary.Action(r.action, r.summary, r.severity or "info") for r in ctx.review.failing][:limit]
+    curated = (ctx.month_end.get("actions") or []) if s.get("source", "auto") != "checks" else []
+    found = summary.decisions(ctx.review, curated, limit=limit, anchors=False)
+    # Those waiting on the client first, then the rest of the account team's list, up to the number asked for.
+    items = (found.lead + found.rest)[:limit]
     if not items:
         return {"empty": "Nothing to recommend: every check that could run passed."}
-    return {"actions": items}
+    return {"decisions": items}
 
 
 def b_findings(ctx: Context, s: dict) -> dict:
@@ -650,8 +650,8 @@ WIDGETS: dict[str, Widget] = {
         Widget(
             "actions",
             "Recommended next steps",
-            "Numbered actions: the account team's curated list for the "
-            "month when there is one, else the worst failing checks.",
+            "What the client is asked to decide first, as the monthly review words it: the account "
+            "team's list for the month when there is one, else the worst failing checks.",
             "Summary",
             (
                 _heading("What we recommend next"),

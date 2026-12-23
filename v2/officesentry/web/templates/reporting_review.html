@@ -96,7 +96,8 @@
 
   <section class="card flush" id="actions">
     <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">{{ seen_by('client') }} · kept from month to month</span></div>
-    {% if not actions %}<p class="intro">None yet, so the report suggests its own from the failing checks. Add your own to replace them.</p>{% endif %}
+    <p class="intro">{% if not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
+      {%- else %}The review, its PDF and email, and the client's home page open with the ones set to “{{ statuses.waiting }}”, under “What needs a decision”.{% endif %}</p>
     {% for a in actions %}
     {% set item = 'action:' ~ a.id %}
     <div class="action-row{% if item in left_out %} left-out{% endif %}" id="action-{{ a.id }}" data-item="{{ item }}">

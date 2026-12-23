@@ -41,7 +41,7 @@ def test_the_client_home_is_the_clients_copy_of_the_month(client, db, two_tenant
     page = _text(client.get("/"))
     assert str(escape(left.summary.rstrip("."))) not in page and str(escape(kept.summary.rstrip("."))) in page
     assert "A good month." not in page and "Switch on disk encryption" not in page
-    assert "What needs attention" in page
+    assert "What needs a decision" in page and "What we need from you:" in page
     # Counted by check, as the report counts them, never by the accounts they affect.
     copy = monthly_review.leave_out(report, {f"check:{left.key}"})
     assert f"{_urgent(copy)} critical or high" in page and _urgent(copy) != sum(

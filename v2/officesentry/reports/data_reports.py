@@ -374,6 +374,13 @@ class DataReport:
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
 
+    @property
+    def logs_events(self) -> bool:
+        """Whether a table here lists events by the time each happened, which isn't when they were collected."""
+        return any(
+            {"When (UTC)", "Time (UTC)", "Received (UTC)", "Detected (UTC)"} & set(s.columns) for s in self.sections
+        )
+
     def may_use(self, key: str) -> bool:
         """Whether what the report ``key`` shows may be used here, for a report declared with ``draws_on``."""
         if key not in _draws_on(self.key):

@@ -15,7 +15,7 @@
   <div class="report-name">
     <h1>{{ report.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
-    {% if day.on or read %}<p class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}Data from {{ read[-1]|day }}{% endif %}</span></p>{% endif %}
+    {% if day.on or read %}<p class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}Data from {{ read[-1]|day }}{% endif %}</span>{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</p>{% endif %}
     <p class="muted small m0">{{ report.description }}</p>
   </div>
   <div class="report-side">

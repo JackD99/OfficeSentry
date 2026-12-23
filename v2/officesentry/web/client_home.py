@@ -1,5 +1,5 @@
 """The client portal's home page (``client_portal.py`` says what a client's people see): where they stand first
-(their grade and how it moved, the verdict and their MSP's note), then what's waiting on them, the rest of the
+(their grade and how it moved, the verdict and their MSP's note), then what needs a decision, the rest of the
 recommendations, which they can mark done on their side or ask about, the figures, their reports and who to
 contact.
 
@@ -39,7 +39,11 @@ class Recommendation:
     status: str = ""
     tone: str = "info"
     target: str = ""
-    waiting: bool = False  # the MSP marked it "Waiting on you"
+    lead: bool = False  # one of those the review opens with (summary.decisions), in the same words
+    matters: str = ""
+    request: str = ""  # the one thing asked of them
+    checked: str | None = None  # when what it rests on was collected
+    anchor: str = ""  # its evidence in the review
     done: object = None  # their latest "done on our side", if any
     questions: list = field(default_factory=list)  # their questions, newest first, with any answer
 
@@ -64,30 +68,39 @@ def _from_checks(report) -> list[Recommendation]:
     return recs + list(accepted.values())
 
 
-def _from_msp(actions: list) -> list[Recommendation]:
-    """The MSP's own recommendations for the month (``month_end.report_context``) that aren't done yet."""
-    return [
-        Recommendation(
-            f"action:{a['id']}",
-            a["title"],
-            a["detail"] or "",
-            status=a["status_label"],
-            tone=ACTION_TONES.get(a["status"], "info"),
-            target=a["target_label"],
-            waiting=a["status"] == "waiting",
-        )
-        for a in actions
-        if a["status"] != "done"
-    ]
+def _decided(d, lead: bool) -> Recommendation:
+    """A decision or an MSP's own recommendation as the review words it (``summary.decisions``)."""
+    return Recommendation(
+        d.item,
+        d.title,
+        d.found,
+        d.severity,
+        status=d.status_label,
+        tone=ACTION_TONES.get(d.status, "info"),
+        target=d.target,
+        lead=lead,
+        matters=d.matters,
+        request=d.request,
+        checked=d.checked,
+        anchor=d.anchor,
+    )
 
 
-def recommendations(tenant) -> tuple[list[Recommendation], bool, object, dict]:
-    """What the home page lists for this client (the MSP's recommendations for the month when it has them, else
-    what the checks found), whether they're the MSP's, and the client's copy of the review and month."""
+def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]:
+    """What the home page lists for this client, with what the review opens with first (``summary.decisions``):
+    the MSP's recommendations for the month when it has them, else the worst of what the checks found and then the
+    rest. With the decisions themselves and the client's copy of the review and month. A reviewer who left out
+    the recommendations left them out here too."""
     me = report_extras(tenant, page=True)["month_end"]
     report = leave_out(build(g.db, tenant), me["hidden"])
-    planned = _from_msp(me["actions"])
-    return (planned or _from_checks(report)), bool(planned), report, me
+    if "part:next" in me["hidden"]:
+        return _from_checks(report), summary.Decisions(""), report, me
+    asked = summary.decisions(report, me["actions"])
+    recs = [_decided(d, True) for d in asked.lead] + [_decided(d, False) for d in asked.rest]
+    if not asked.from_msp:
+        said = {r.item for r in recs}
+        recs += [r for r in _from_checks(report) if r.item not in said]
+    return recs, asked, report, me
 
 
 def _with_replies(recs: list[Recommendation], tenant_id: int) -> None:
@@ -136,10 +149,10 @@ def row(tenant) -> dict:
     portal = portal_of(tenant["id"])
     tid = tenant["id"]
     security = can("reports.security", tid)
-    recs, from_msp, report, me = recommendations(tenant)
+    recs, asked, report, me = recommendations(tenant)
     _with_replies(recs, tid)
-    waiting = [r for r in recs if r.waiting]
-    rest = [r for r in recs if r not in waiting]
+    lead = [r for r in recs if r.lead]
+    rest = [r for r in recs if not r.lead]
     graded = months = trend = None
     if _grade_shown(portal, tid):
         graded = grades.grade(report.results)
@@ -154,7 +167,8 @@ def row(tenant) -> dict:
         "review": can_open("reports.tenant_report", tenant=tid, tenant_id=tid),
         "verdict": summary.monthly(report).verdict,
         "commentary": [p.strip() for p in (me["commentary"] or "").split("\n\n") if p.strip()],
-        "from_msp": from_msp,
+        "from_msp": asked.from_msp,
+        "asked": asked,
         "graded": graded,
         "months": months,
         "trend": trend,
@@ -169,7 +183,7 @@ def row(tenant) -> dict:
         "resolved": len(report.resolved),
         "stale_data": any(f.stale for f in report.freshness),
         "data_as_of": max(collected) if collected else None,
-        "waiting": waiting if security else [],
+        "lead": lead if security else [],
         "recommendations": rest[:MAX_RECOMMENDATIONS] if security else [],
         "more_recommendations": max(0, len(rest) - MAX_RECOMMENDATIONS) if security else 0,
         "message_max": client_portal.MESSAGE_MAX,

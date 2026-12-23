@@ -268,3 +268,9 @@ details.lib-area { scroll-margin-top: 4.5rem; }
 .ask-opts { flex-direction: column; align-items: stretch; }
 .ask-opts .opt { justify-content: space-between; }
 .menu > summary .chev { width: 14px; height: 14px; }
+
+/* -- The client's home page (client_home.html): what needs a decision, in the review's words ----------------------- */
+.client-asks .rec-title { font-size: var(--fs-md); }
+.client-asks .rec-action { color: var(--text-2); }
+.rec-ask { margin-top: var(--space-1); }
+.rec-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }

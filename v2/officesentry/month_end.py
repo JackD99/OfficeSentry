@@ -669,12 +669,12 @@ def notes(conn, tenant_id: int, staff: bool) -> list:
 
 # Parts of the monthly review a reviewer can leave out (``part:<key>``), in the order the report has them.
 PARTS = {
+    "next": "What needs a decision, and what we recommend next",
     "summary": "At a glance: the plain-English summary",
     "kpis": "Key figures",
     "breakdown": "Checks by severity",
     "month_chart": "Findings found and fixed each month",
     "did": "What we did",
-    "next": "What we recommend next",
     "changes": "What changed",
     "secure_score": "Secure Score chart",
     "licences": "Licences",
