@@ -93,6 +93,21 @@ SECTIONS = [
                 blurb="Four steps from a client's name to their first report.",
             ),
             Doc(
+                "v2/docs/troubleshooting.md",
+                "troubleshooting",
+                blurb="The common setup and collection errors, and how to fix them.",
+            ),
+            Doc(
+                "v2/docs/getting-help.md",
+                "getting-help",
+                blurb="Where to look first, the support package to attach to a bug report, and what it leaves out.",
+            ),
+        ],
+    ),
+    (
+        "Manage clients",
+        [
+            Doc(
                 "v2/docs/onboarding-many-clients.md",
                 "onboarding/many",
                 blurb="Import from a spreadsheet or Partner Center, and follow each client through approval.",
@@ -103,14 +118,9 @@ SECTIONS = [
                 blurb="What each warning and error on a client means, and how to fix it.",
             ),
             Doc(
-                "v2/docs/offboarding-a-client.md",
-                "offboarding",
-                blurb="Put a client on hold, hide it, or delete it and everything stored about it.",
-            ),
-            Doc(
-                "v2/docs/staff-sign-in.md",
-                "staff-sign-in",
-                blurb="Let your team sign in with their Microsoft account, with roles assigned in Entra.",
+                "v2/docs/client-portal.md",
+                "client-portal",
+                blurb="Choose the pages and reports your clients see, check it as they see it, and answer their replies.",
             ),
             Doc(
                 "v2/docs/client-sign-in.md",
@@ -118,9 +128,24 @@ SECTIONS = [
                 blurb="Let your clients' people sign in with their own work account, from their own tenant.",
             ),
             Doc(
-                "v2/docs/client-portal.md",
-                "client-portal",
-                blurb="Choose the pages and reports your clients see, check it as they see it, and answer their replies.",
+                "v2/docs/offboarding-a-client.md",
+                "offboarding",
+                blurb="Put a client on hold, hide it, or delete it and everything stored about it.",
+            ),
+        ],
+    ),
+    (
+        "Set up more",
+        [
+            Doc(
+                "v2/docs/staff-sign-in.md",
+                "staff-sign-in",
+                blurb="Let your team sign in with their Microsoft account, with roles assigned in Entra.",
+            ),
+            Doc(
+                "v2/docs/securing-the-portal.md",
+                "securing",
+                blurb="What the portal does by itself, what you have to do, and reverse proxy setups.",
             ),
             Doc(
                 "v2/docs/audit-log-addon.md",
@@ -132,21 +157,6 @@ SECTIONS = [
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
-            ),
-            Doc(
-                "v2/docs/troubleshooting.md",
-                "troubleshooting",
-                blurb="The common setup and collection errors, and how to fix them.",
-            ),
-            Doc(
-                "v2/docs/getting-help.md",
-                "getting-help",
-                blurb="Where to look first, the support package to attach to a bug report, and what it leaves out.",
-            ),
-            Doc(
-                "v2/docs/securing-the-portal.md",
-                "securing",
-                blurb="What the portal does by itself, what you have to do, and reverse proxy setups.",
             ),
         ],
     ),
