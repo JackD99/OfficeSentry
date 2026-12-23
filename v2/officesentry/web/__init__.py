@@ -20,6 +20,7 @@ from .. import (
     capabilities,
     formatting,
     grades,
+    issued,
     logs,
     mailer,
     numerals,
@@ -410,6 +411,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
+        # How a client's data collection stands and when it last finished, for the same header.
+        client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
+        period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,

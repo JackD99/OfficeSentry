@@ -3,6 +3,7 @@
 {% from "_tenant_health.html" import checklist with context %}
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}
+{% from "_review.html" import review_steps, next_run, STATE_PILLS with context %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -80,7 +81,7 @@
       <li>
         <span class="sevtext {{ r.severity }} sevcol">{{ r.severity|capitalize }}</span>
         <div class="grow">
-          <div class="title">{{ r.summary|trim('.') }}</div>
+          <a class="title" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">{{ r.summary|trim('.') }}</a>
           <div class="desc">{{ r.action }}.</div>
         </div>
         <span class="count-badge" title="Accounts or items affected">{{ r.findings|length }}</span>
@@ -98,10 +99,21 @@
   </section>
   {% endif %}
 
+  <div>
+  {#- The month's review: what has happened to it and what's next, so nobody asks whether it went. -#}
+  {% if review %}
+  <section class="card" id="review">
+    <div class="card-head"><h2>Review for {{ tenant.name }}</h2><span class="pill {{ STATE_PILLS[review.state] }}">{{ 'Not on a report plan' if not review.going and review.state == 'draft' else {'draft': 'Draft', 'in_review': 'In review', 'approved': 'Approved', 'sent': 'Sent'}[review.state] }}</span></div>
+    <p class="muted small m0">{{ period_name(review.period) }}.{% if review.going %}{% set to = review.going %} {% if to.nobody %}Nobody to email yet.{% else %}Goes to {{ to.to }}{% if not to.next and review.state != 'sent' %} when it's approved{% endif %}.{% endif %}{% if to.next %} The next one is due {{ next_run(to) }}.{% endif %}{% endif %}</p>
+    {% if review.going or review.state != 'draft' %}{{ review_steps(review.steps) }}{% endif %}
+    {% if review.earlier %}<p class="small m0">Before: {% for s in review.earlier %}{{ s.period_label }}, sent {{ s.issued_at|day }}{{ '; ' if not loop.last }}{% endfor %}.{% if can_open('email.report_history', tenant_id=tenant.id) %} <a href="{{ url_for('email.report_history', tenant_id=tenant.id) }}">Report history</a>{% endif %}</p>{% endif %}
+    <div class="form-actions"><a class="btn sm" href="{{ url_for('reporting.review', period=review.period, tenant_id=tenant.id) }}">Review and annotate</a></div>
+  </section>
+  {% endif %}
   {% if can('reports.changes', tenant.id) %}
   <section class="card">
     <div class="card-head"><h2>Since {{ report.period_start|datefmt('%-d %B') }}</h2>
-      <a class="small" href="{{ url_for('across.tenant_changes', tenant_id=tenant.id) }}">Everything that changed</a></div>
+      <a class="small" href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Everything that changed</a></div>
     {% set findings = can('reports.security', tenant.id) %}
     {% if report.first_report and not report.new_count and not report.resolved %}
     <p class="muted small">Collection for this client started in this period, so its first findings are the starting point rather than new. New and fixed findings are tracked from here on.</p>
@@ -118,12 +130,13 @@
       <li>{{ change_tag(c.kind) }}<div class="grow"><span class="title">{{ c.area }}</span> <span class="desc">{{ c.subject }}: {{ c.detail }}</span></div></li>
       {% endfor %}
     </ul>
-    {% if key_changes|length > 5 %}<p class="footnote">{{ key_changes|length - 5 }} more on the <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id) }}">Changes</a> tab.</p>{% endif %}
+    {% if key_changes|length > 5 %}<p class="footnote">{{ key_changes|length - 5 }} more on the <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Changes</a> tab.</p>{% endif %}
     {% elif not report.first_report %}
     <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 4 weeks apart.</p>
     {% endif %}
   </section>
   {% endif %}
+  </div>
 </div>
 {% endif %}
 
@@ -132,13 +145,6 @@
     <input class="search sm" type="search" data-report-search="report-directory" placeholder="Find a report…" aria-label="Find a report"></div>
   {{ report_directory(tenant) }}
 </section>
-
-<p class="footnote data-line">
-  <span class="pill {{ health[0] }}">{{ health[1] }}</span>
-  {% if collected %}<span>Data last collected {{ ts(collected|max) }}.</span>{% endif %}
-  {% if health[2] %}<span>{{ health[2] }}</span>{% endif %}
-  {% if can_open('tenants.collection', tenant_id=tenant.id) %}<a href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">Data collection details</a>{% endif %}
-</p>
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>

@@ -15,6 +15,7 @@ from ..licences import sku_name
 from ..onboarding import decode
 from ..permissions import SUMMARY_CAPABILITY, area_capability
 from ..reports import (
+    behind,
     branding,
     data_reports,
     defaults,
@@ -389,7 +390,18 @@ def data_index(tenant_id: int):
                 was=request.args.get("was", "")[:2000] or None,
             )
         )
-    return render_template("report_index.html", tenant=t, count=report_count(t["id"]))
+    return render_template("report_index.html", tenant=t, count=report_count(t["id"]), worst=_worst(t))
+
+
+def _worst(tenant) -> list[tuple]:
+    """The reports behind the client's worst findings, for the top of its Reports tab: only for someone who sees
+    its findings, and only reports they open there."""
+    tid = tenant["id"]
+    if not can("reports.security", tid):
+        return []
+    titles = {key: title for group in report_groups(tid) for key, title, _ in group.reports}
+    found = behind.worst(g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid))
+    return [(w, titles[w.key]) for w in found]
 
 
 def report_count(tenant_id: int) -> int:

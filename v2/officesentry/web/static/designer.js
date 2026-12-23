@@ -21,7 +21,7 @@
   var undoBtn = document.getElementById('undo'), redoBtn = document.getElementById('redo');
   var selected = null, moved = null;  // the open block, and the one that was just moved (its card says so)
   var saveTimer = null, saving = false, dirty = false, seq = 0;
-  var notice = '';  // said once the change is saved ("Removed Key figures. Undo brings it back.")
+  var notice = '';  // said once the change is saved ("Saved. Removed Key figures."), with an Undo beside it
 
   var phone = window.matchMedia('(max-width: 760px)');    // the palette is a list that opens on request
   var narrow = window.matchMedia('(max-width: 1180px)');  // the layout and the preview take turns
@@ -243,7 +243,7 @@
     }));
     actions.appendChild(iconButton('close', 'Remove (Undo brings it back)', 'Remove' + name, function () {
       remember(b.id); doc.blocks.splice(i, 1); if (selected === b.id) selected = null; changed(true);
-      notice = 'Removed ' + w.title + '. Undo brings it back.';
+      notice = 'Saved. Removed ' + w.title + '.';
     }));
     head.appendChild(actions);
     li.appendChild(head);
@@ -255,9 +255,25 @@
         settings.appendChild(segmented('w-' + b.id, 'Width', [['full', 'Full width'], ['half', 'Half width']], b.width || 'full',
           function (value) { setWidth(b, value); }, 'Two half-width blocks in a row sit side by side.'));
       }
+      if (doc.blocks.length > 1) settings.appendChild(positions(b, i));
       li.appendChild(settings);
     }
     return li;
+  }
+
+  // Moves an open block straight to a place, for long reports and for anyone who can't drag. The places are in the
+  // words a drop uses.
+  function positions(b, i) {
+    var wrap = el('label', '', 'Position'), pick = el('select'), rest = doc.blocks.filter(function (x) { return x !== b; });
+    pick.id = 'at-' + b.id;
+    doc.blocks.forEach(function (_, n) {
+      var words = placeWords(rest[n - 1], rest[n], n, doc.blocks.length);
+      var o = el('option', '', (n + 1) + ' of ' + doc.blocks.length + ': ' + words[0].charAt(0).toLowerCase() + words[0].slice(1));
+      o.value = n; o.selected = n === i; pick.appendChild(o);
+    });
+    pick.addEventListener('change', function () { move(b.id, Number(pick.value)); });
+    wrap.appendChild(pick);
+    return wrap;
   }
 
   // On a phone: a button above each block to add one there. Add block, below the list, adds at the end.
@@ -346,7 +362,13 @@
 
   // -- Saving and the preview ----------------------------------------------------------------------
   var saveAgain = document.getElementById('save-again');
-  function say(text, cls) { status.textContent = text; status.className = 'designer-status' + (cls ? ' ' + cls : ''); }
+  // `undoable`: the words are about a move or a removal, so its Undo is right beside them.
+  var undoThis = document.getElementById('undo-this');
+  function say(text, cls, undoable) {
+    status.textContent = text; status.className = 'designer-status' + (cls ? ' ' + cls : '');
+    undoThis.hidden = !undoable;
+  }
+  undoThis.addEventListener('click', undo);
   function coverSub() {
     var title = doc.settings.title || document.getElementById('design-name').value;
     document.getElementById('cover-sub').textContent = title + (doc.settings.cover === 'compact' ? ' · band on page one' : '');
@@ -379,7 +401,7 @@
       .then(function () {
         saving = false; saveAgain.hidden = true;
         if (dirty) { save(); return; }
-        say(notice || 'Saved');
+        say(notice || 'Saved', '', !!notice);
         reloadPreview();
       })
       .catch(function (e) {

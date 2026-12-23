@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from .. import clouds, endpoints, grades, signin_checks, store, tenant_groups, tenant_health
+from .. import clouds, endpoints, grades, issued, month_end, signin_checks, store, tenant_groups, tenant_health
 from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
 from ..discovery import tenant_id_for_domain
@@ -116,6 +116,37 @@ def data_health(tenant, latest: dict) -> tuple[str, str, str]:
     if any(k not in latest for k in sources) or (oldest and oldest < cutoff):
         return "warn", "Out of date", "Some data is more than 36 hours old or missing."
     return "ok", "Up to date", ""
+
+
+def data_state(tenant) -> dict:
+    """A client's data for the header of its pages: ``data_health`` and when the latest collection finished. Worked
+    out once a request."""
+    known = g.setdefault("data_states", {})
+    if tenant["id"] not in known:
+        latest = _latest_runs(tenant["id"])
+        tone, label, detail = data_health(tenant, latest)
+        ends = [r["finished_at"] for k, r in latest.items() if r["finished_at"] and k in core()]
+        known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": max(ends, default=None)}
+    return known[tenant["id"]]
+
+
+def _review_card(tenant) -> dict | None:
+    """The client's review this month, for its overview: how far it has got, who it goes to and what went before.
+    Only for staff who review."""
+    if not can("month_end.review", tenant["id"]):
+        return None
+    tz = _cfg().timezone
+    period = month_end.current_period(tz)
+    earlier = [
+        s for s in issued.history(g.db, tenant["id"]) if s["period"] and len(s["period"]) == 7 and s["period"] < period
+    ]
+    return {
+        "period": period,
+        "state": month_end.state_of(g.db, tenant["id"], period),
+        "steps": month_end.steps(g.db, tenant, period),
+        "going": month_end.going(g.db, tenant, tz),
+        "earlier": earlier[:3],
+    }
 
 
 @bp.get("/")
@@ -295,7 +326,6 @@ def tenant(tenant_id: int):
 
         return client_home.render([t], single=True)
     connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
-    latest = _latest_runs(t["id"])
     report = build(g.db, t)
     # The grade leads the figures (grades.py), from the review's results with accepted risks already set aside;
     # storing its row keeps the badge in every client page's header current.
@@ -325,8 +355,8 @@ def tenant(tenant_id: int):
         report=report,
         key_changes=key_changes,
         attention=attention,
-        health=data_health(t, latest),
         grade_row=grade_row,
+        review=_review_card(t),
         peers=peers if peers is not None and peers.compared else None,
         setup=None if setup.onboarded else setup,
         setup_can_check=_check_problem(t) is None and can("collect", t["id"]),

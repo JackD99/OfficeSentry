@@ -5,6 +5,16 @@
 {{ tenant_header(tenant, 'data') }}
 {#- The Reports tab: the client's report catalogue (_macros.report_directory, the overview's Reports card at
     full width), so the first click on Reports shows every report rather than one of them. -#}
+{% if worst %}
+<section class="card" id="worst">
+  <div class="card-head"><div><h2>Start here</h2>
+    <span class="meta">The reports behind {{ tenant.name }}'s most serious open findings.</span></div></div>
+  <ul class="list worst-list">
+    {% for w, title in worst %}<li><span class="sevtext {{ w.severity }} sevcol">{{ w.severity|capitalize }}</span>
+      <div class="grow"><a class="title" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=w.key) }}">{{ title }}</a><div class="desc">{{ w.why }}</div></div></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section class="card report-index">
   <div class="card-head"><div><h2>Reports</h2>
     <span class="meta">{{ count }} reports on {{ tenant.name }}'s data. Pick one, or search{% if can('clients.compare') %}; the <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> has them by job and across every client{% endif %}.</span></div>
