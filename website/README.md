@@ -112,7 +112,7 @@ pull request that changes how pages look (`python scripts/screenshots.py` in `v2
 
 To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
 image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
-the demo doesn't have, add it to `v2/scripts/demo_data.py`, which the public demo uses too.
+the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`.
 
 ## Trying it on your computer
 

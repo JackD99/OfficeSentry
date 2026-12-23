@@ -6,7 +6,7 @@ The project's own Hetzner server runs three things side by side:
 |---|---|---|
 | `reports.yourmsp.example` | the private portal, with real tenants | only the addresses in the `PORTAL_ALLOWED_IPS` secret |
 | `officesentry.co.uk` | the website: the project page and the docs ([`website/`](../../../website/README.md)) | everyone |
-| `demo.officesentry.co.uk` | the public demo: three fictional clients, read-only | everyone |
+| `demo.officesentry.co.uk` | the public demo: a fictional MSP with 32 clients, read-only | everyone |
 
 The Deploy workflow sets all three up (`.github/workflows/deploy.yml`). Nothing here is needed to run
 Office Sentry yourself; it's how the project shows itself.
@@ -19,9 +19,12 @@ Office Sentry yourself; it's how the project shows itself.
 - **No way out.** That network is internal: the demo can't reach the internet at all, so it can't send email,
   call Microsoft or post to a webhook, whatever a visitor tries. It has no worker either, so nothing is ever
   scheduled, collected or sent, and it has no mail or alert settings.
-- **Fictional data in memory.** At every start, `demo.sh` makes three fictional tenants with
-  `scripts/demo_data.py --public` in a memory-only folder. At 04:00 UTC the container stops, Docker starts it
-  again, and the demo is new: whatever visitors did is gone and the dates are current again.
+- **Fictional data in memory.** At every start, `demo.sh` makes a fictional MSP's clients with
+  `scripts/demo_data.py --public` (`scripts/demo_msp.py`) in a memory-only folder: 32 clients of different
+  sizes, licences and grades with a year of history, and one still waiting for its approval. That takes a
+  minute or two, so the demo answers a little after a deploy, not at once. From 04:00 UTC it makes a new set
+  beside the old one and then swaps them, which takes a few seconds: whatever visitors did is gone and the
+  dates are current again. If the new set can't be made, the old one stays until the next night.
 - **Read-only, and never an admin.** With `OFFICESENTRY_PUBLIC_DEMO=1` and a database made by
   `--public`, every visitor is the `demo` analyst without signing in, and anything other than reading is
   refused with a plain message (`officesentry/web/public_demo.py`). Visitors get no server-side session, so the

@@ -1,0 +1,176 @@
+"""The public demo's own clients (scripts/demo_msp.py) and the container that makes them afresh every night
+(deploy/public/demo.sh)."""
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from collections import Counter
+from contextlib import closing, redirect_stdout
+from pathlib import Path
+
+import pytest
+
+from officesentry import grades, store
+from officesentry.config import load_config
+from officesentry.db import connect
+from officesentry.reports import data_reports
+from officesentry.snapshot import TenantSnapshot
+from officesentry.web import public_demo
+
+V2 = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(V2 / "scripts"))
+
+import demo_data  # noqa: E402
+import demo_msp  # noqa: E402
+from demo_sectors import SECTORS  # noqa: E402
+
+MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
+# Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
+# in good shape and somewhere Exchange refuses. All thirty-two take a minute and a half, which is the container's
+# business, not every pull request's.
+SOME = (*MICROSOFTS_OWN, "Pellbrook School Trust", "Wexmoor Wealth", "Vantrel Robotics", demo_msp.NO_EXCHANGE)
+REAL_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("demo")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(demo_msp, "CLIENTS", [c for c in demo_msp.CLIENTS if c.name in SOME])
+        patch.setattr(sys, "argv", ["demo_data.py", "--data-dir", str(folder), "--public"])
+        with redirect_stdout(io.StringIO()) as said:
+            demo_data.main()
+    assert "Sign in as" not in said.getvalue()
+    with closing(connect(load_config(data_dir=folder).db_path)) as db:
+        yield db
+
+
+def _tenants(db):
+    return db.execute("SELECT * FROM tenants WHERE consented_at IS NOT NULL ORDER BY id").fetchall()
+
+
+def test_the_clients_are_made_up_and_varied():
+    clients = demo_msp.CLIENTS
+    assert 25 <= len(clients) <= 40
+    # The website links to the first three by number.
+    assert tuple(c.name for c in clients[:3]) == MICROSOFTS_OWN
+    assert max(Counter(c.name for c in clients).values()) == max(Counter(c.base for c in clients).values()) == 1
+    assert {c.sector for c in clients} == set(SECTORS)
+    assert len({c.plan for c in clients}) >= 5
+    for c in clients:
+        assert c.domain.endswith(".example")
+        assert c.name in MICROSOFTS_OWN or c.tenant.endswith("demo")
+
+
+def test_nobody_in_it_could_be_real(demo):
+    """Every address is on a domain nobody can register, or in a tenant Microsoft or the demo made up."""
+    made_up = re.compile(
+        r"(\.example|\.onmicrosoft\.com|^example\.(com|org|net)|\.sharepoint\.com|^(\w+\.)*microsoft\.com)$"
+    )
+    ours = re.compile(r"^(northwindtraders|fabrikam|contoso|\w+demo)(-my|-admin)?$")
+    domains, tenants = set(), set()
+    for run, kind in [tuple(r) for r in demo.execute("SELECT DISTINCT run_id, kind FROM objects")]:
+        text = json.dumps(store.run_objects(demo, run, kind), default=str)
+        domains |= {a.rsplit("@", 1)[1].lower() for a in REAL_ADDRESS.findall(text)}
+        tenants |= {m.lower() for m in re.findall(r"([\w-]+)\.(?:onmicrosoft|sharepoint)\.com", text)}
+    assert domains and tenants
+    assert not {d for d in domains if not made_up.search(d)}
+    assert not {t for t in tenants if not ours.match(t)}
+
+
+def test_nobody_in_it_is_an_admin(demo):
+    users = {r["username"]: r for r in demo.execute("SELECT u.*, r.key FROM users u JOIN roles r ON r.id = u.role_id")}
+    assert users[public_demo.USERNAME]["role"] == "analyst"
+    assert demo.execute("SELECT value FROM settings WHERE key = ?", (public_demo.MARKER,)).fetchone()[0] == "1"
+    assert not [name for name, u in users.items() if u["role"] == "admin" or u["key"] == "admin"]
+
+
+def test_every_report_has_something_to_show(demo):
+    empty = set(data_reports.REPORTS)
+    for t in _tenants(demo):
+        snap = TenantSnapshot(demo, t)
+        for key in sorted(empty):
+            report = data_reports.build(demo, t, key, snap=snap)
+            if report and any(s.rows for s in report.sections):
+                empty.discard(key)
+    assert not empty
+
+
+def test_the_clients_differ_and_have_a_past(demo):
+    letters = {t["name"]: grades.assess(demo, t).letter for t in _tenants(demo)}
+    assert letters["Wexmoor Wealth"] == "A" and letters["Fabrikam Dental Group"] in "DE"
+    since = {
+        t["name"]: demo.execute(
+            "SELECT julianday('now') - julianday(MIN(finished_at)) FROM runs WHERE tenant_id = ?", (t["id"],)
+        ).fetchone()[0]
+        for t in _tenants(demo)
+    }
+    assert since["Northwind Traders"] > 330
+    for sql in (
+        "SELECT COUNT(*) FROM findings WHERE resolved_at IS NOT NULL",
+        "SELECT COUNT(*) FROM findings WHERE accepted_at IS NOT NULL",
+        "SELECT COUNT(*) FROM report_reviews WHERE state = 'sent'",
+        "SELECT COUNT(*) FROM issued_reports",
+        "SELECT COUNT(*) FROM tenants WHERE consented_at IS NULL",  # one still to approve
+    ):
+        assert demo.execute(sql).fetchone()[0], sql
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="needs a Unix shell")
+def test_the_container_swaps_in_new_data_each_night(tmp_path):
+    """demo.sh with the clock, the portal and the data generator replaced: a new day is made beside the old one
+    and then served, midnight only refreshes, and a night that fails keeps yesterday's."""
+    tools, data, log = tmp_path / "bin", tmp_path / "data", tmp_path / "log"
+    tools.mkdir()
+    data.mkdir()
+    (data / "left over").write_text("", encoding="utf-8")
+    hour = tmp_path / "hour"
+    fake = {
+        "date": f"import sys, datetime as d\nnow = d.datetime(2026, 1, 1) + d.timedelta(hours=int(open({str(hour)!r})"
+        ".read()))\nprint((now - d.timedelta(hours=4 * ('-d' in sys.argv))).date())",
+        "python": "import os, sys\nfolder = sys.argv[sys.argv.index('--data-dir') + 1]\n"
+        f"what = 'refresh' if '--refresh' in sys.argv else 'make'\nfail = os.path.exists({str(tmp_path / 'fail')!r})\n"
+        f"open({str(log)!r}, 'a').write(f'{{what}} {{os.path.basename(folder)}}\\n')\nsys.exit(1 if fail else 0)",
+        "gunicorn": "import os, time\n"
+        f"open({str(log)!r}, 'a').write('serve ' + os.path.basename(os.environ['OFFICESENTRY_DATA_DIR']) + '\\n')\n"
+        f"while not os.path.exists({str(tmp_path / 'crash')!r}): time.sleep(0.05)",
+    }
+    for name, code in fake.items():
+        (tools / name).write_text(f"#!{sys.executable}\n{code}\n", encoding="utf-8")
+        (tools / name).chmod(0o755)
+    hour.write_text("12", encoding="utf-8")
+    env = os.environ | {"PATH": f"{tools}:{os.environ['PATH']}", "DEMO_DATA": str(data), "DEMO_TICK": "0.1"}
+    script = subprocess.Popen(["sh", "deploy/public/demo.sh"], cwd=V2, env=env)  # noqa: S603, S607
+
+    def until(*lines):
+        for _ in range(200):
+            seen = log.read_text(encoding="utf-8").split("\n")[:-1] if log.exists() else []
+            if len(seen) >= len(lines):
+                break
+            assert script.poll() is None
+            time.sleep(0.05)
+        assert seen == list(lines)
+
+    try:
+        until("make a", "serve a")
+        assert not (data / "left over").exists()
+        hour.write_text("25", encoding="utf-8")  # 01:00
+        until("make a", "serve a", "refresh a")
+        hour.write_text("28", encoding="utf-8")  # 04:00
+        first = ("make a", "serve a", "refresh a", "make b", "serve b")
+        until(*first)
+        (tmp_path / "fail").write_text("", encoding="utf-8")
+        hour.write_text("52", encoding="utf-8")
+        until(*first, "make a")
+        (tmp_path / "fail").unlink()
+        hour.write_text("76", encoding="utf-8")
+        until(*first, "make a", "make a", "serve a")
+        (tmp_path / "crash").write_text("", encoding="utf-8")
+        assert script.wait(10) == 1  # Docker starts it again
+    finally:
+        script.kill()

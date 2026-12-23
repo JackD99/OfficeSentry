@@ -11,8 +11,11 @@ extra staff added so tables are a realistic length. Each tenant is collected
 twice, five weeks apart, so "What changed" and the trends have history, with
 weekly figures for the twelve weeks before for the sparklines. MSP
 branding (name, colour, contact and, with Pillow installed, a logo) and an
-admin account are set up; the admin password is printed. With ``--public`` there is no admin, only the
-read-only account every visitor of the public demo site becomes (``deploy/public/``).
+admin account are set up; the admin password is printed.
+
+With ``--public`` it makes the public demo instead (``deploy/public/``): the thirty or so clients of
+``demo_msp.py``, which also has the public demo's own history, and no admin, only the read-only account every
+visitor becomes. Screenshots, sample reports and tests use the three clients here.
 
 Development only: it imports the test fixtures, which aren't in the Docker image.
 """
@@ -302,15 +305,21 @@ def _local(full_name: str) -> str:
     return re.sub(r"[^a-z.]", "", f"{first}.{last}".lower())
 
 
+def tenant_name(t: dict) -> str:
+    """The name in tenant ``t``'s onmicrosoft.com and sharepoint.com addresses (the public demo's differ)."""
+    return t.get("tenant", t["base"])
+
+
 def renamer(t: dict):
     """A function that rewrites fixture text for tenant ``t``: people, addresses and domains."""
     domain = f"{t['base']}.{t['tld']}"
+    tenant = tenant_name(t)
     subs = [(re.compile(rf"\b{old}(?=@x\.|\.home@)"), _local(new)) for old, new in t["people"].items()]
     other = f"{t['base']}-uk.{t['tld']}"  # the fixtures' second domain
     subs += [(re.compile(rf"\b{uid}(?=@x\.)"), _local(t["people"][who])) for uid, who in FIXTURE_IDS.items()]
     subs += [(re.compile(rf"\b{gid}(?=@x\.)"), slug) for gid, slug in GROUP_MAILS.items()]
     subs += [
-        (re.compile(r"\bg#EXT#@x\.com\b"), GUEST_UPN.format(base=t["base"])),  # wherever the guest appears
+        (re.compile(r"\bg#EXT#@x\.com\b"), GUEST_UPN.format(base=tenant)),  # wherever the guest appears
         (re.compile(r"\bbg(?=@x\.)"), "breakglass"),
         (re.compile(r"\bboss(?=@x\.)"), "office.manager"),
         (re.compile(r"\bx-com\b"), f"{t['base']}-{t['tld']}"),
@@ -319,7 +328,7 @@ def renamer(t: dict):
         (re.compile(r"(?<![\w-])x\.co\.uk\b"), other),
         (
             re.compile(r"(?<![\w-])x(?=(\.onmicrosoft\.com|\.sharepoint\.com|-my\.sharepoint|-admin\.sharepoint))"),
-            t["base"],
+            tenant,
         ),
     ]
     # Outside addresses in the fixtures (forwarding targets, guests) move to .example too.
@@ -572,7 +581,7 @@ def guests(t: dict, now: datetime) -> list[dict]:
         row = {
             "id": "gx-" + re.sub(r"[^a-z0-9]", "", local),  # the id the sites' group members carry
             "displayName": GUEST_NAMES.get(address, local),
-            "userPrincipalName": address.replace("@", "_") + f"#EXT#@{t['base']}.onmicrosoft.com",
+            "userPrincipalName": address.replace("@", "_") + f"#EXT#@{tenant_name(t)}.onmicrosoft.com",
             "mail": address,
             "userType": "Guest",
             "accountEnabled": True,
@@ -599,7 +608,7 @@ def deleted_people(t: dict, now: datetime) -> list[dict]:
         "du1": ("Marcus Webb", f"marcus.webb@{domain}", f"marcus.webb@{domain}"),
         "du2": (
             "Tom Reid (guest)",
-            f"tom.reid_oldpartner.example#EXT#@{t['base']}.onmicrosoft.com",
+            f"tom.reid_oldpartner.example#EXT#@{tenant_name(t)}.onmicrosoft.com",
             "tom.reid@oldpartner.example",
         ),
         "du3": (eve, f"{_local(eve)}@{domain}", f"{_local(eve)}@{domain}"),
@@ -1282,7 +1291,7 @@ def _list_item(
     name = next((n for k, n in t["people"].items() if _upn(t, k) == who), who)
     return {
         "id": str(zlib.crc32(ref.encode())),
-        "webUrl": f"https://{t['base']}.sharepoint.com" + ref.replace(" ", "%20"),
+        "webUrl": f"https://{tenant_name(t)}.sharepoint.com" + ref.replace(" ", "%20"),
         "lastModifiedDateTime": _iso(now - timedelta(days=modified, hours=4)),
         "lastModifiedBy": {"user": {"email": who, "displayName": name}},
         "fields": fields,
@@ -1403,7 +1412,7 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         }
 
     def guest_row(address):
-        login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{t['base']}.onmicrosoft.com"
+        login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{tenant_name(t)}.onmicrosoft.com"
         name = address.split("@")[0].replace(".", " ").title()
         return {
             "id": str(zlib.crc32(address.encode())),
@@ -1463,7 +1472,7 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
             "id": "gx-" + re.sub(r"[^a-z0-9]", "", address.split("@")[0]),
             "userType": "Guest",
             "accountEnabled": True,
-            "userPrincipalName": address.replace("@", "_") + f"#EXT#@{t['base']}.onmicrosoft.com",
+            "userPrincipalName": address.replace("@", "_") + f"#EXT#@{tenant_name(t)}.onmicrosoft.com",
             "mail": address,
         }
 
@@ -1471,7 +1480,7 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         who = identity or {"siteGroup": {"displayName": name, "id": str(zlib.crc32(name.encode()) % 100)}}
         return {"id": f"{zlib.crc32((name + role).encode())}", "roles": [role], "grantedToV2": who}
 
-    host = f"https://{t['base']}.sharepoint.com"
+    host = f"https://{tenant_name(t)}.sharepoint.com"
     finance_head = heads[0]
 
     def sp_principal(pid, title, login, kind=1, email=""):
@@ -1484,7 +1493,7 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         )
 
     def sp_guest(address):
-        login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{t['base']}.onmicrosoft.com"
+        login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{tenant_name(t)}.onmicrosoft.com"
         name = address.split("@")[0].replace(".", " ").title()
         return sp_principal(zlib.crc32(address.encode()) % 10_000 + 100, name, login, email=address)
 
@@ -1639,7 +1648,7 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
                             "email": OUTSIDE_GUESTS[3],
                             "loginName": "i:0#.f|membership|"
                             + OUTSIDE_GUESTS[3].replace("@", "_")
-                            + f"#ext#@{t['base']}.onmicrosoft.com",
+                            + f"#ext#@{tenant_name(t)}.onmicrosoft.com",
                         },
                     )
                 )
@@ -1676,7 +1685,7 @@ def sharepoint(
     """sharepoint_data constants for a tenant using ``t["storage"]`` of its quota, growing over the 5 weeks."""
     from officesentry.storage import tenant_quota
 
-    host = f"https://{t['base']}.sharepoint.com"
+    host = f"https://{tenant_name(t)}.sharepoint.com"
     then, current = t.get("storage", (0.3, 0.32))
     quota = tenant_quota(tenant_skus).total
     total = int(quota * (then if first else current))
@@ -1875,7 +1884,7 @@ def sharing(t: dict, now: datetime, first: bool, host: str) -> dict:
     def person(who):
         if isinstance(who, tuple):  # a guest account
             address, name = who
-            login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{t['base']}.onmicrosoft.com"
+            login = f"i:0#.f|membership|{address.replace('@', '_')}#ext#@{tenant_name(t)}.onmicrosoft.com"
             return {"siteUser": {"loginName": login, "email": address, "displayName": name}}
         if "@" in who:
             return {"user": {"email": who, "displayName": who.split("@")[0].replace(".", " ").title()}}
@@ -2443,7 +2452,7 @@ def evidence_answers(db, tenant_id: int) -> None:
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
-    tid = store.create_tenant(db, t["name"], f"{t['base']}.onmicrosoft.com", connection_id)
+    tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
@@ -2547,7 +2556,7 @@ def audit_records(t: dict, people: list[str], now: datetime, rng: random.Random)
     Exchange batch a day, naming the tenant's own people and sites, with enough of each kind for every table of
     the Files and mailbox access report and the few things it should flag: an anyone link, a mailbox read by an
     admin, a rule forwarding outside, forwarding set on a mailbox, and one morning's mass delete."""
-    host = f"https://{t['base']}.sharepoint.com"
+    host = f"https://{tenant_name(t)}.sharepoint.com"
     sites = [(slug, title) for slug, title, *_ in (DENTAL_SITES if t.get("sites") == "dental" else OFFICE_SITES)]
     admin, assistant, boss = _upn(t, "ann"), _upn(t, "carol"), _upn(t, "dan")
     staff = [p for p in people if p not in (admin, assistant, boss)] or people
@@ -2754,8 +2763,13 @@ def main() -> None:
     parser.add_argument(
         "--public",
         action="store_true",
-        help="for the public demo site: no admin, just the read-only analyst every visitor becomes "
-        "(with OFFICESENTRY_PUBLIC_DEMO=1; see officesentry/web/public_demo.py)",
+        help="for the public demo site: a whole MSP's clients (demo_msp.py) and no admin, just the read-only "
+        "analyst every visitor becomes (with OFFICESENTRY_PUBLIC_DEMO=1; see officesentry/web/public_demo.py)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="only work out the overview pages of an existing public demo again, as the worker does each day",
     )
     args = parser.parse_args()
 
@@ -2766,10 +2780,18 @@ def main() -> None:
     cfg = load_config(data_dir=args.data_dir)
     with closing(connect(cfg.db_path)) as db:
         migrate(db)
+        if args.refresh:
+            from officesentry.reports import precomputed
+
+            for tenant in db.execute("SELECT * FROM tenants").fetchall():
+                precomputed.refresh(db, tenant)
+            return
         if db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]:
             sys.exit(f"{args.data_dir} already has tenants; use a new data directory.")
-        ids = populate(db, Vault(cfg.encryption_keys))
         if args.public:
+            import demo_msp
+
+            ids = demo_msp.populate(db, Vault(cfg.encryption_keys), cfg)
             from officesentry.web import public_demo
 
             # Nobody signs in with a password: visitors are this account without one (public_demo.py).
@@ -2781,6 +2803,7 @@ def main() -> None:
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             print(f"Added {len(ids)} demo tenants to {cfg.db_path} for the public demo site")
             return
+        ids = populate(db, Vault(cfg.encryption_keys))
         generated = secrets.token_urlsafe(12) if args.password is None else None
         db.execute(
             "INSERT INTO users (username, password_hash, role, role_id, all_tenants, created_at)"

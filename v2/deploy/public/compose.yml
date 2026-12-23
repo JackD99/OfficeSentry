@@ -16,8 +16,8 @@ services:
       - ../website:/srv/website:ro
     networks: [default, public]
 
-  # The public demo: fictional tenants, made afresh in memory at every start and every night at 04:00 UTC
-  # (demo.sh). Nothing from the portal: no .env, no volume, no network, and no secrets of its own worth keeping.
+  # The public demo: a fictional MSP's clients, made afresh in memory at every start and every night at
+  # 04:00 UTC (demo.sh). Nothing from the portal: no .env, no volume, no network, and no secrets of its own worth keeping.
   demo:
     profiles: ["demo"]
     image: officesentry-demo:local
@@ -29,7 +29,8 @@ services:
       OFFICESENTRY_TIMEZONE: Europe/London
       OFFICESENTRY_REQUIRE_MFA: "off"
       OFFICESENTRY_TRUSTED_PROXIES: "1"
-    tmpfs: ["/data:uid=10001,gid=10001,mode=0700,size=128m", "/tmp"]
+    # Two nights' data for the minutes the new one takes to make: about 80 MB each. It counts towards mem_limit.
+    tmpfs: ["/data:uid=10001,gid=10001,mode=0700,size=256m", "/tmp"]
     networks: [public]
     restart: always
     init: true
@@ -44,7 +45,7 @@ services:
       test: ["CMD", "python", "-m", "officesentry", "healthcheck", "web"]
       interval: 30s
       timeout: 10s
-      start_period: 60s
+      start_period: 10m  # the first data is made before anything answers: a minute or two, more on a busy server
 
 networks:
   # Internal: no way out to the internet, so the demo can't send mail, call Microsoft or post to a webhook even
