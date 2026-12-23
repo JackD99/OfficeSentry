@@ -171,6 +171,16 @@ SECTIONS = [
                 "server-size",
                 blurb="How much disk to plan for, and how fast pages are with 25, 100 and 250 clients.",
             ),
+            Doc(
+                "v2/docs/securing-the-portal.md",
+                "securing",
+                blurb="What the portal does by itself, what you have to do, and reverse proxy setups.",
+            ),
+            Doc(
+                "v2/docs/if-someone-gets-in.md",
+                "if-someone-gets-in",
+                blurb="What to do about a compromised account, client or server, and what to set up before it happens.",
+            ),
         ],
     ),
     (
@@ -182,16 +192,6 @@ SECTIONS = [
                 blurb="Let your team sign in with their Microsoft account, with roles assigned in Entra.",
             ),
             Doc(
-                "v2/docs/if-someone-gets-in.md",
-                "if-someone-gets-in",
-                blurb="What to do about a compromised account, client or server, and what to set up before it happens.",
-            ),
-            Doc(
-                "v2/docs/securing-the-portal.md",
-                "securing",
-                blurb="What the portal does by itself, what you have to do, and reverse proxy setups.",
-            ),
-            Doc(
                 "v2/docs/audit-log-addon.md",
                 "audit-log-addon",
                 blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "
@@ -201,6 +201,16 @@ SECTIONS = [
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
+            ),
+            Doc(
+                "v2/docs/auditor-links.md",
+                "auditor-links",
+                blurb="Give an auditor or insurer one client's evidence pack, without an account.",
+            ),
+            Doc(
+                "v2/docs/mcp.md",
+                "mcp",
+                blurb="Let your team ask an assistant about their clients, over a read-only connection.",
             ),
         ],
     ),
