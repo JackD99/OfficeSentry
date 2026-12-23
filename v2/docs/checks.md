@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-73 checks, 45 data sources (collectors) and 63 detail reports.
+74 checks, 46 data sources (collectors) and 64 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -118,6 +118,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
+| **Every Cloud PC is being used**<br>`cloud_pcs_unused` | `users` |  | Ask whether each Cloud PC nobody uses is still needed, and copy off anything saved on it. Then take the Windows 365 licence back (Microsoft 365 admin center > Users, or the group that gives it), and drop the spare licence at renewal or give it to someone else. |
 | **Every licence assignment works**<br>`licence_assignment_errors` | `groups`, `tenant_profile`, `users` |  | Fix each failed licence from the group's Licenses page in the Entra admin center: buy more licences when there aren't enough, remove licences that conflict, and correct usage locations. The Licences and subscriptions report explains each error. |
 | **No licences on disabled accounts**<br>`licensed_disabled` | `mailbox_usage`, `mailboxes`, `users` |  | Remove licences from disabled accounts, or convert leavers' mailboxes to shared mailboxes (free up to 50 GB) before removing the licence. |
 | **No subscriptions are about to lapse**<br>`subscriptions_lapsing` | `tenant_profile` |  | Renew subscriptions in their grace period, buy or cancel trials people use before they end, and move people off suspended subscriptions. Billing > Your products in the Microsoft 365 admin center (or Partner Center for subscriptions you sell) shows each one. |
@@ -172,6 +173,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `auth_methods_policy` | Sign-in methods policy | Which sign-in methods the tenant allows and for whom, the registration campaign and system-preferred MFA. | `Policy.Read.All`, `Directory.Read.All` |
 | `auto_replies` | Automatic replies | Which mailboxes have an out-of-office reply on or scheduled, and who it goes to. | `MailboxSettings.Read` |
 | `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, and which devices Intune lets people enrol. | `DeviceManagementServiceConfig.Read.All` |
+| `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
@@ -226,6 +228,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, and the personal devices enrolled now. | `autopilot`, `devices` |
 | `ca-history` | Conditional Access change history | Policy additions, edits and removals between consecutive collections over the last 90 days. | `conditional_access` |
 | `ca-sessions` | Conditional Access session controls | How often people must sign in and what happens to their sessions in each policy. | `conditional_access` |
+| `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
 | `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
 | `deleted-items` | Deleted users and groups | Users, teams and Microsoft 365 groups in the recycle bin, with the licences they held and the days left to restore each before Microsoft deletes it for good after 30 days. | `deleted_items`, `tenant_profile` |
@@ -293,7 +296,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
 | `ChannelMember.Read.All` | Microsoft Graph | Who is in each private and shared channel, guests included | `teams` |
-| `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | not used by a collector yet |
+| `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | `cloud_pcs` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `intune_policies` |

@@ -46,6 +46,7 @@ from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
     autopilotdata,
+    cloudpcdata,
     devicedata,
     graphdata,
     groupdata,
@@ -209,6 +210,8 @@ GUEST_NAMES = {
 # Where sign-ins from outside the UK come from.
 ABROAD = {"FR": "Paris", "IE": "Dublin", "US": "New York"}
 
+CLOUD_PC = "CPC_B_2C_8GB_128GB"  # the Windows 365 licence
+
 # Monthly prices (GBP) the MSP has entered, so licence waste shows money.
 PRICES = {
     "SPB": 18.10,
@@ -218,6 +221,7 @@ PRICES = {
     "EXCHANGEENTERPRISE": 6.60,
     "ENTERPRISEPACK": 18.10,
     "AAD_PREMIUM_P2": 7.40,
+    CLOUD_PC: 32.90,
 }
 
 TENANTS = [
@@ -259,6 +263,7 @@ TENANTS = [
         storage=(0.84, 0.88),
         sites="dental",
         forwards=2,
+        cloud_pcs=7,  # Windows 365 Cloud PCs for the staff who work between practices
         cities=("Manchester", "Leeds"),
         people={
             "ann": "Anna Kowalski",
@@ -508,7 +513,7 @@ def mail_apps(active: list[dict]) -> list[dict]:
     return out
 
 
-def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0) -> list[dict]:
+def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0, assigned_cpc: int = 0) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
     basic = {
         "skuId": "sku-basic",
@@ -528,7 +533,16 @@ def skus(t: dict, assigned_bp: int, assigned_basic: int, assigned_p2: int = 0) -
         "consumedUnits": assigned_p2,
         "servicePlans": [{"servicePlanName": "AAD_PREMIUM_P2", "provisioningStatus": "Success"}],
     }
-    return [bp, basic, fixture_users.SKUS[1]] + ([p2] if t.get("p2") else [])
+    cpc = {
+        "skuId": "sku-cpc",
+        "skuPartNumber": CLOUD_PC,
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": assigned_cpc},
+        "consumedUnits": assigned_cpc,
+        "servicePlans": [],
+    }
+    return [bp, basic, fixture_users.SKUS[1]] + ([p2] if t.get("p2") else []) + ([cpc] if assigned_cpc else [])
 
 
 def fixture_people(t: dict, now: datetime) -> list[dict]:
@@ -2182,15 +2196,45 @@ def mfa_registration(t: dict, everyone: list[dict], staff_rows: list[dict]) -> l
     return rows + staff_rows
 
 
-def with_p2(u: dict, now: datetime) -> dict:
-    """The account with the Entra ID P2 add-on assigned directly, beside its other licences."""
-    u = dict(u, assignedLicenses=list(u.get("assignedLicenses") or []) + [{"skuId": "sku-p2"}])
+def with_licence(u: dict, sku: str, now: datetime) -> dict:
+    """The account with another licence assigned directly, beside its others."""
+    u = dict(u, assignedLicenses=list(u.get("assignedLicenses") or []) + [{"skuId": sku}])
     if isinstance(u.get("licenseAssignmentStates"), list):
         u["licenseAssignmentStates"] = [
             *u["licenseAssignmentStates"],
-            {"skuId": "sku-p2", "state": "Active", "lastUpdatedDateTime": _iso(now - timedelta(days=200))},
+            {"skuId": sku, "state": "Active", "lastUpdatedDateTime": _iso(now - timedelta(days=200))},
         ]
     return u
+
+
+def cloud_pc_users(t: dict, everyone: list[dict]) -> list[dict]:
+    """The staff with a Cloud PC: every fifth licensed one, and somebody whose account was blocked since."""
+    licensed = [u for u in everyone if u["userType"] == "Member" and u.get("assignedLicenses")]
+    blocked = [u for u in licensed if u.get("accountEnabled") is False][:1]
+    working = [u for u in licensed if u.get("accountEnabled") is not False][2::5]
+    return (blocked + working)[: t.get("cloud_pcs", 0)]
+
+
+def cloud_pcs(people: list[dict]) -> list[dict]:
+    """Their Cloud PCs: most used this week, two nobody has opened for months and one still being set up."""
+    used = [2, 0, 1, 74, 0, 131]
+    out = []
+    for n, u in enumerate(people):
+        last = used[n] if n < len(used) else None
+        out.append(
+            cloudpcdata.cloud_pc(
+                f"cpc-{u['id']}",
+                f"{u['displayName']}'s Cloud PC",
+                u["userPrincipalName"],
+                "Cloud PC Business 2vCPU/8GB/128GB",
+                status="provisioned" if last is not None else "provisioning",
+                used=last,
+                signed_out=last,
+                product="business",
+                set_up=190 if last is not None else 1,
+            )
+        )
+    return out
 
 
 def shared_accounts(t: dict) -> list[dict]:
@@ -2226,12 +2270,16 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         everyone = fixture_people(t, now) + [breakglass(t, now)] + users
         if t.get("p2"):  # the P2 add-on on every licensed member
             everyone = [
-                with_p2(u, now) if u["userType"] == "Member" and u.get("assignedLicenses") else u for u in everyone
+                with_licence(u, "sku-p2", now) if u["userType"] == "Member" and u.get("assignedLicenses") else u
+                for u in everyone
             ]
+        remote = cloud_pc_users(t, everyone)
+        cpc_ids = {u["id"] for u in remote}
+        everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
         bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
         basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
         p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
-        tenant_skus = skus(t, bp, basic, p2)
+        tenant_skus = skus(t, bp, basic, p2, len(remote))
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
         keys = recovery_keys(managed)
@@ -2255,6 +2303,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "LAPS_BACKUPS": laps_backups(entra),
             },
             autopilotdata: autopilot(t, managed),
+            cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],

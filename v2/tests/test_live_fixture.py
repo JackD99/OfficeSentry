@@ -206,9 +206,10 @@ def test_every_check_runs_on_real_data(db, live):
     # and nobody has a manager set. It hasn't approved the SharePoint permission, so site permissions and the
     # owners of its sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor
     # the BitLocker permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS
-    # and Defender alerts wait for those permissions, as enrolment restrictions do for the 2.8 batch.
+    # and Defender alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
     nothing_to_check = {
         "personal_enrolment",
+        "cloud_pcs_unused",
         "laps_backups",
         "defender_alerts",
         "site_guest_full_control",
@@ -305,7 +306,7 @@ def test_detail_reports_and_exports(db, live, key):
         assert "Entra ID P2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key in ("agents", "autopilot"):  # nor the 2.6 and 2.8 batches'
+    elif key in ("agents", "autopilot", "cloud-pcs"):  # nor the 2.6 and 2.8 batches'
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections

@@ -9,6 +9,7 @@ from . import (  # noqa: F401
     autopilot,
     ca_history,
     ca_sessions,
+    cloud_pcs,
     copilot,
     data_reports,
     deleted_items,

@@ -528,6 +528,7 @@ CATALOG: list[Project] = [
         [
             _cover("Leavers' accounts closed and their licences reclaimed", "stale_users", "licensed_disabled"),
             _cover("Unused paid licences cut at renewal", "unassigned_licences"),
+            _cover("Cloud PCs nobody uses taken back", "cloud_pcs_unused"),
             _cover("Licence assignment errors fixed", "licence_assignment_errors"),
             _cover("Renewals checked, so nothing lapses by accident", "subscriptions_lapsing"),
             _cover("Managers updated where people still report to a leaver", "blocked_manager"),
@@ -537,6 +538,7 @@ CATALOG: list[Project] = [
             "blocked_manager": Effort(each=0.1, most=4),
             "licensed_disabled": Effort(each=0.1),
             "unassigned_licences": Effort(each=0.25),
+            "cloud_pcs_unused": Effort(each=0.25, most=4),
             "licence_assignment_errors": Effort(each=0.25),
             "subscriptions_lapsing": Effort(each=0.5),
         },

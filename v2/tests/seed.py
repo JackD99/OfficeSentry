@@ -16,6 +16,7 @@ from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
 from tests import agentdata as agd
 from tests import autopilotdata as apd
+from tests import cloudpcdata as cpd
 from tests import devicedata as dd
 from tests import exchangedata as xd
 from tests import graphdata as gd
@@ -229,6 +230,7 @@ def mock_tenant(
     detected_apps=None,
     agents_kw=None,
     autopilot_kw=None,
+    cloud_pcs_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -348,6 +350,7 @@ def mock_tenant(
     mock_teams(rsps, **(teams_kw or {}))
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
+    mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
 
 
 def mock_security(rsps, *, alerts=None, incidents=None, health=None, issues=None, messages=None, status=None) -> None:
@@ -388,6 +391,18 @@ def mock_autopilot(rsps, *, computers=None, policies=None, status=None) -> None:
     ):
         if url in status:
             rsps.get(url, status=status[url][0], json=status[url][1])
+        else:
+            paged(rsps, url, items)
+
+
+def mock_cloud_pcs(rsps, *, cloud_pcs=None, status=None, v1_status=None) -> None:
+    """Windows 365 Cloud PCs in beta, and v1.0's shorter list (``cloudpcdata``). ``status`` and ``v1_status`` are
+    an (HTTP status, body) answer instead."""
+    pcs = cpd.CLOUD_PCS if cloud_pcs is None else cloud_pcs
+    short = [{k: v for k, v in p.items() if k not in cpd.BETA_ONLY} for p in pcs]
+    for url, items, answer in ((cpd.URL, pcs, status), (cpd.V1_URL, short, v1_status)):
+        if answer:
+            rsps.get(url, status=answer[0], json=answer[1])
         else:
             paged(rsps, url, items)
 

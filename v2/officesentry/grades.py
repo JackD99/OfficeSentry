@@ -184,6 +184,7 @@ UNGRADED = frozenset(
         "unassigned_licences",
         "licence_assignment_errors",
         "subscriptions_lapsing",
+        "cloud_pcs_unused",
         "mailbox_quota",
         "onedrive_quota",
         "sharepoint_storage_space",

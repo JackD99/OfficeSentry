@@ -803,6 +803,15 @@ Each report is listed under its area in the report menu, in menu order.
   Licence waste so nothing is counted twice. When the tenant hides names in
   usage reports, people show as short codes, licences are read from
   Microsoft's product names, and the page explains how to show names.
+<!-- since 2.8.0 -->
+- *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
+  it was last used and what its licence costs at your prices; and the ones
+  nobody uses, with no sign-in for 30 days or an account that's blocked or
+  gone. One Microsoft has no sign-in for is counted separately, never as
+  unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
+  in 2.8; until a client approves it the report says it's waiting. Not
+  offered in the US DoD cloud or in China.
+<!-- /since -->
 - *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
   the Office apps in the last 30 days (share of licensed people per
   service, and a trend from Office Sentry's own history), when each person
