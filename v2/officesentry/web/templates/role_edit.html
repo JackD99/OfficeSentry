@@ -30,7 +30,7 @@
         <p class="muted small m0">{{ help }}</p>
         <div class="check-grid">
         {% for c in caps %}
-        <label class="check" title="{{ c.help }}"><input type="checkbox" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}" data-title="{{ c.title }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
+        <label class="check" title="{{ c.help }}"><input type="checkbox" data-title="{{ c.title }}" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
           <span>{{ c.title }}{% if template and (c.key in template.capabilities) != (c.key in role.capabilities) %} <span class="faint small">({{ 'on' if c.key in template.capabilities else 'off' }} by default)</span>{% endif %}<span class="sub faint small">{{ c.help }}</span></span></label>
         {% endfor %}
         </div>
