@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import activity_alerts, alert_email, alerts, audit_alerts, autotask, delivery, mailer
+from .. import activity_alerts, alert_email, alerts, audit_alerts, autotask, client_settings, delivery, mailer
 from ..auditlog import addon
 from ..db import audit, transaction
+from . import client_overrides
 from .access import needs
 
 bp = Blueprint("alerts", __name__, url_prefix="/admin")
@@ -44,6 +45,7 @@ def settings():
         mail_ready=mailer.is_configured(mailer.mail_settings(g.db)),
         recent=recent,
         email_alerts=email_alerts,
+        differing=client_overrides.differing(*client_settings.ALERT_KEYS),
         autotask_on=autotask.ready(autotask.settings(g.db)),
     )
 

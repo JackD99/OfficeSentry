@@ -1,0 +1,66 @@
+{#- One client's settings beside the ones for all clients (web/client_overrides.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, page_link, tenant_header, ts with context %}
+{% block title %}Defaults and overrides · {{ tenant.name }}{% endblock %}
+
+{% macro fields(r) -%}
+{% if r.kind == 'number' %}
+<label>Keep for ({{ r.unit }}) <input type="number" name="{{ r.key.split('.')[1] }}" min="{{ r.limits[0] }}" max="{{ r.limits[1] }}" value="{{ r.value if r.value is not none else r.suggest }}" required>
+  <span class="hint">{{ '{:,}'.format(r.limits[0]) }} to {{ '{:,}'.format(r.limits[1]) }}.</span></label>
+{% if r.forever %}<label class="check"><input type="checkbox" name="{{ r.key.split('.')[1] }}_forever" value="1"{% if r.value is none %} checked{% endif %}> {{ r.forever }}</label>{% endif %}
+{% elif r.kind == 'severity' %}
+<label>New findings rated <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% elif r.kind == 'ticks' %}
+{% for v, label in r.options.items() %}<label class="check"><input type="checkbox" name="value" value="{{ v }}"{% if v in r.value %} checked{% endif %}> {{ label }}</label>
+{% endfor %}
+{% elif r.kind == 'support' %}
+<label>Contact name <input name="support_name" value="{{ r.value.name }}" maxlength="{{ support_limits.name }}"></label>
+<label>Email <input type="email" name="support_email" value="{{ r.value.email }}" maxlength="{{ support_limits.email }}"></label>
+<label>Phone <input name="support_phone" value="{{ r.value.phone }}" maxlength="{{ support_limits.phone }}"></label>
+{% elif r.kind == 'margin' %}
+<label>Margin (%) <input name="value" inputmode="decimal" value="{{ r.value }}" required></label>
+{% endif %}
+{%- endmacro %}
+
+{% block content %}
+{{ tenant_header(tenant, 'overrides', title='Defaults and overrides') }}
+<p class="sub lead">{% if own %}<strong>{{ own|plural('setting') }} {{ 'is' if own == 1 else 'are' }} set for {{ tenant.name }} only.</strong> Everything else follows the settings for all clients.{% else %}<strong>{{ tenant.name }} follows the settings for all clients.</strong> Give it a value of its own below when it needs one.{% endif %}</p>
+{% for a in areas if a.rows %}
+<section class="card flush overrides">
+  <div class="card-head"><h2>{{ a.title }}</h2></div>
+  <p class="footnote pad">{{ a.about }}</p>
+  <table class="stack-sm">
+    <thead><tr><th>Setting</th><th>For {{ tenant.name }}</th><th>All clients</th><th><span class="sr-only">Change</span></th></tr></thead>
+    <tbody>
+    {% for r in a.rows %}
+    <tr id="{{ anchor(r.key) }}">
+      <td><strong>{{ r.title }}</strong>{% if r.help %}<span class="sub">{{ r.help }}</span>{% endif %}</td>
+      <td class="wrap" data-label="For {{ tenant.name }}"><span class="value">{{ r.now }}</span> {% if r.own %}<span class="pill accent">This client only</span>{% else %}<span class="pill">Default</span>{% endif %}
+        {%- if r.own and r.at %}<span class="sub">{% if r.by %}{{ r.by }}, {% endif %}{{ ts(r.at) }}</span>{% endif %}</td>
+      <td class="wrap muted" data-label="All clients">{{ r.default }}</td>
+      <td class="wrap change">
+        {% if r.link %}{{ page_link(r.link[1], 'Open ' ~ r.link[0], class='btn sm') }}
+        {% elif editable %}
+        <details class="override">
+          <summary class="btn sm">Change for this client</summary>
+          <form method="post" action="{{ url_for('client_overrides.save', tenant_id=tenant.id) }}">
+            {{ csrf() }}<input type="hidden" name="key" value="{{ r.key }}">
+            {{ fields(r) }}
+            <div class="form-actions"><button class="primary sm" name="action" value="save">Save for this client</button></div>
+          </form>
+        </details>
+        {% if r.own %}
+        <form method="post" action="{{ url_for('client_overrides.save', tenant_id=tenant.id) }}">
+          {{ csrf() }}<input type="hidden" name="key" value="{{ r.key }}"><button class="sm ghost" name="action" value="clear">Use the default</button>
+        </form>
+        {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+{% if not editable %}<p class="footnote">Only someone who can change settings can give a client its own.</p>{% endif %}
+{% endblock %}

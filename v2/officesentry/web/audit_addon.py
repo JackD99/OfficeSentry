@@ -298,16 +298,16 @@ def _context(t) -> dict:
         "today": datetime.now(UTC),
         "words": addon.CLIENT_WORDS,
         "never": addon.NEVER_READS,
-        "retention": _retention(),
+        "retention": _retention(t["id"]),
         "last_run": last,
         "pending": tasks.pending(g.db, f"audit_stop:{t['id']}"),
     }
 
 
-def _retention() -> str:
+def _retention(tenant_id: int) -> str:
     from .. import retention
 
-    months = retention.load(g.db, _cfg()).history_activity_months
+    months = retention.load(g.db, _cfg(), tenant_id).history_activity_months
     return (
         "for as long as you use the add-on"
         if months is None

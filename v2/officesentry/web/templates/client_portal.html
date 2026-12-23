@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, tenant_header, ts with context %}
+{% from "_macros.html" import csrf, icon, tenant_header, ts with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Client portal &middot; {{ tenant.name if tenant else 'Settings' }}{% endblock %}
 {% block content %}
 {% set editable = not public_demo and (not tenant or can('clients.manage', tenant.id)) %}
@@ -43,6 +44,7 @@
 {% if editable %}<form method="post" action="{{ url_for('client_portal.save_client', tenant_id=tenant.id) if tenant else url_for('client_portal.save_settings', group=group.id if group else none) }}" class="card">
   {{ csrf() }}{% else %}<section class="card">{% endif %}
   <h2>What {{ tenant.name if tenant else group.name if group else 'clients' }} can see</h2>
+  {% if unreadable %}<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>The saved choice can't be read,</strong> so the home page is all that's shown. Choose what to show and save it again.</div></div>{% endif %}
   <p>These choices can only narrow account permissions. The home page stays available. Report history includes the files sent to the client, even if the corresponding live page is hidden.</p>
   {% if updated %}<p class="small muted">Last set by {{ updated.updated_by }} &middot; {{ ts(updated.updated_at) }}</p>
   {% elif not tenant %}<p class="small muted">Currently using {{ effective.where }}.</p>{% endif %}
@@ -78,4 +80,13 @@
   </div>
   {% endif %}
 {% if editable %}</form>{% else %}</section>{% endif %}
+{% if not tenant and not group %}
+{% if differing_groups %}
+<section class="card">
+  <h2>Client groups with their own choice</h2>
+  <p>{% for gr in differing_groups %}<a href="{{ url_for('client_portal.settings', group=gr.id) }}">{{ gr.name }}</a> <span class="muted">({{ gr.tenants|plural('client') }})</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+</section>
+{% endif %}
+{{ differing_list(differing, 'choice') }}
+{% endif %}
 {% endblock %}

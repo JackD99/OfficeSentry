@@ -599,7 +599,7 @@ def _history_job(ctx) -> None:
 # -- Retention -------------------------------------------------------------------------------------
 
 
-def _cuts(conn, before: str) -> list[tuple[int, str, int, int]]:
+def _cuts(conn, before: str, whose: store.Whose = store.EVERYONE) -> list[tuple[int, str, int, int]]:
     """(tenant ID, collector, first run kept, runs before it) of each data source with recorded runs that
     finished before ``before``. The runs from the first one finished since are kept, and each data source's
     latest recorded run always is: like the latest snapshot, it's the current state."""
@@ -607,8 +607,8 @@ def _cuts(conn, before: str) -> list[tuple[int, str, int, int]]:
     for r in conn.execute(
         "SELECT tenant_id, collector, MIN(CASE WHEN finished_at >= ? THEN run_id END) AS cut,"
         " MAX(run_id) AS latest, MIN(run_id) AS first, COUNT(*) AS n FROM state_runs"
-        " GROUP BY tenant_id, collector",
-        (before,),
+        f" WHERE {whose.sql} GROUP BY tenant_id, collector",
+        (before, *whose.args),
     ):
         cut = r["cut"] or r["latest"]
         if r["first"] < cut:
@@ -620,14 +620,14 @@ def _cuts(conn, before: str) -> list[tuple[int, str, int, int]]:
     return out
 
 
-def prune(conn, before: str, dry_run: bool = False) -> int:
+def prune(conn, before: str, dry_run: bool = False, whose: store.Whose = store.EVERYONE) -> int:
     """Forget the state before ``before``: the runs recorded before it (each data source's latest stays), the
     versions that ended by then and their fast-changing fields. Returns the recorded runs removed (or, with
-    ``dry_run``, that would be).
+    ``dry_run``, that would be). ``whose`` limits it to some tenants.
 
     One short transaction per data source, so the portal and collections aren't held up.
     """
-    cuts = _cuts(conn, before)
+    cuts = _cuts(conn, before, whose)
     if dry_run:
         return sum(n for *_, n in cuts)
     for tenant_id, collector, cut, _n in cuts:

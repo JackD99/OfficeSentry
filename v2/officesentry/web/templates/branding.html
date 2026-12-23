@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Branding · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates and times read.</div></div>
@@ -20,7 +21,7 @@
   <p class="footnote">The logo is also the portal's browser tab icon and is shown on the sign-in page.</p>
 
   <h2>Who clients should contact</h2>
-  <p class="footnote">Shown on the home page of client users, under their reports.</p>
+  <p class="footnote">Shown on the home page of client users, under their reports. A client can have a contact of its own.</p>
   <label>Contact name <input name="support_name" value="{{ b.support_name }}" maxlength="80" placeholder="e.g. Harbour IT service desk"></label>
   <div class="form-row">
     <label>Email <input type="email" name="support_email" value="{{ b.support_email }}" maxlength="254" placeholder="support@harbourit.co.uk"></label>
@@ -63,4 +64,5 @@
   {% if sample_tenant %}<p class="small"><a href="{{ url_for('reports.tenant_report', tenant_id=sample_tenant) }}">Open a real report to check it &rarr;</a></p>{% endif %}
 </section>
 </div>
+{{ differing_list(differing, 'contact') }}
 {% endblock %}

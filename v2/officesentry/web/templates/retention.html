@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Data retention · Office Sentry{% endblock %}
 {% macro number(key, value, suggest, forever_label=none, unit='Days', label='Keep for') -%}
 {% set low, high = limits[key] %}
@@ -12,7 +13,7 @@
 <p class="footnote">{% if n %}The next pass would delete <strong>about {{ n|counted(noun) }}</strong>.{% else %}Nothing to delete at the saved settings.{% endif %}</p>
 {%- endmacro %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Data retention</h2><div class="sub">How long Office Sentry keeps personal data about your clients' staff and your own team. The worker applies these settings once a day, deleting in small batches. Deleted rows are overwritten in the database file where that costs nothing extra; backups keep them until they rotate.</div></div></div>
+<div class="page-head"><div><h2 class="page-title">Data retention</h2><div class="sub">How long Office Sentry keeps personal data about your clients' staff and your own team. These settings are for all clients; a client can have its own. The worker applies them once a day, deleting in small batches. Deleted rows are overwritten in the database file where that costs nothing extra; backups keep them until they rotate.</div></div></div>
 <form method="post" action="{{ url_for('retention.save') }}" class="card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
@@ -82,7 +83,8 @@
   <p class="footnote">Never less than {{ issued_floor|plural('day') }}, and the latest file of each report for each client is always kept, because month-end reporting compares against it.</p>
   {{ next_run(counts.issued_days, 'issued report') }}
 
-  <div class="form-actions"><button class="primary">Save</button></div>
-  <p class="footnote">Changes are recorded in the activity log. Shortening a period deletes data at the next daily pass, and it can't be brought back except from a backup.</p>
+  <div class="form-actions"><button class="primary">Save for all clients</button></div>
+  <p class="footnote">Changes are recorded in the activity log. Shortening a period deletes data at the next daily pass, and it can't be brought back except from a backup. Office Sentry shows what would go before it saves.</p>
 </form>
+{{ differing_list(differing, 'retention periods') }}
 {% endblock %}

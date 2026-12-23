@@ -141,14 +141,14 @@
   {% if row.stale_data %}<p class="footnote warn-text">Some of this data is more than a day old.</p>{% endif %}
 </section>
 {#- Who to contact: the MSP's support details from the Branding page. -#}
-{% if brand.has_support or brand.contact %}
+{% if support.has_support or brand.contact %}
 <section class="card client-contact">
   <h2>Questions about your reports?</h2>
-  {% if brand.has_support %}
+  {% if support.has_support %}
   <dl>
-    <dt>Contact</dt><dd>{{ brand.support_name or brand.display_name }}</dd>
-    {% if brand.support_email %}<dt>Email</dt><dd><a href="mailto:{{ brand.support_email }}">{{ brand.support_email }}</a></dd>{% endif %}
-    {% if brand.support_phone %}<dt>Phone</dt><dd><a href="tel:{{ brand.support_phone|replace(' ', '') }}">{{ brand.support_phone }}</a></dd>{% endif %}
+    <dt>Contact</dt><dd>{{ support.support_name or brand.display_name }}</dd>
+    {% if support.support_email %}<dt>Email</dt><dd><a href="mailto:{{ support.support_email }}">{{ support.support_email }}</a></dd>{% endif %}
+    {% if support.support_phone %}<dt>Phone</dt><dd><a href="tel:{{ support.support_phone|replace(' ', '') }}">{{ support.support_phone }}</a></dd>{% endif %}
   </dl>
   {% else %}
   <p>{{ brand.display_name }} · {{ brand.contact }}</p>

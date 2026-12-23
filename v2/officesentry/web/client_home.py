@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from flask import g, render_template
 
 from .. import client_portal, grades, issued
-from ..reports import summary
+from ..reports import branding, summary
 from ..reports.monthly_review import build, leave_out
 from .access import can, can_open, portal_of
 from .email import _opens as opens_file
@@ -166,7 +166,8 @@ def render(tenants, single: bool = False):
     """The home page: one client's (``single``, or a client account with one client), or a card for each of
     several clients, each opening its own."""
     if tenants and (single or len(tenants) == 1):
-        return render_template("client_home.html", row=row(tenants[0]))
+        support = branding.load(g.db, tenants[0]["id"])  # the client's own contact, when it has one
+        return render_template("client_home.html", row=row(tenants[0]), support=support)
     cards = [
         {
             "tenant": t,

@@ -6,6 +6,7 @@ import json
 import sqlite3
 import zlib
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -487,7 +488,30 @@ def published_metric_history(conn, tenant_id: int, key: str, since: str | None =
     return conn.execute(sql + " ORDER BY m.captured_at", args).fetchall()
 
 
-def snapshots_to_keep(conn, keep_daily: int = 30, keep_monthly: int = 12, tz: str = "UTC") -> set[int]:
+@dataclass(frozen=True)
+class Whose:
+    """Which tenants a retention step is about, as a condition on a table's ``tenant_id``."""
+
+    sql: str = "1 = 1"
+    args: tuple = ()
+
+    @classmethod
+    def only(cls, tenant_ids) -> Whose:
+        ids = tuple(sorted(tenant_ids))
+        return cls(f"tenant_id IN ({','.join('?' * len(ids))})", ids)
+
+    @classmethod
+    def but(cls, tenant_ids) -> Whose:
+        ids = tuple(sorted(tenant_ids))
+        return cls(f"tenant_id NOT IN ({','.join('?' * len(ids))})", ids) if ids else cls()
+
+
+EVERYONE = Whose()
+
+
+def snapshots_to_keep(
+    conn, keep_daily: int = 30, keep_monthly: int = 12, tz: str = "UTC", whose: Whose = EVERYONE
+) -> set[int]:
     """Run IDs whose objects the retention policy keeps.
 
     Per tenant and collector, among successful runs: the last run of each of
@@ -504,8 +528,9 @@ def snapshots_to_keep(conn, keep_daily: int = 30, keep_monthly: int = 12, tz: st
     rows = conn.execute(
         "SELECT id, tenant_id, collector, finished_at FROM runs"
         " WHERE status IN ('succeeded', 'partial') AND finished_at IS NOT NULL"
-        " AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id)"
-        " ORDER BY tenant_id, collector, finished_at DESC, id DESC"
+        f" AND {whose.sql} AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id)"
+        " ORDER BY tenant_id, collector, finished_at DESC, id DESC",
+        whose.args,
     )
     for r in rows:
         group = (r["tenant_id"], r["collector"])
@@ -523,24 +548,35 @@ def snapshots_to_keep(conn, keep_daily: int = 30, keep_monthly: int = 12, tz: st
 
 
 def snapshots_to_prune(
-    conn, keep_daily: int = 30, keep_monthly: int = 12, tz: str = "UTC", grace_hours: int = 24
+    conn,
+    keep_daily: int = 30,
+    keep_monthly: int = 12,
+    tz: str = "UTC",
+    grace_hours: int = 24,
+    whose: Whose = EVERYONE,
 ) -> list[int]:
     """Run IDs whose objects ``prune_snapshots`` would delete now (also the settings page's dry run)."""
-    keep = snapshots_to_keep(conn, keep_daily, keep_monthly, tz)
+    keep = snapshots_to_keep(conn, keep_daily, keep_monthly, tz, whose)
     cutoff = (datetime.now(UTC) - timedelta(hours=grace_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return [
         r["id"]
         for r in conn.execute(
             "SELECT id FROM runs WHERE status IN ('succeeded', 'partial', 'failed') AND finished_at < ?"
-            " AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id) ORDER BY id",
-            (cutoff,),
+            f" AND {whose.sql} AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id) ORDER BY id",
+            (cutoff, *whose.args),
         )
         if r["id"] not in keep
     ]
 
 
 def prune_snapshots(
-    conn, keep_daily: int = 30, keep_monthly: int = 12, tz: str = "UTC", grace_hours: int = 24, batch: int = 200
+    conn,
+    keep_daily: int = 30,
+    keep_monthly: int = 12,
+    tz: str = "UTC",
+    grace_hours: int = 24,
+    batch: int = 200,
+    whose: Whose = EVERYONE,
 ) -> int:
     """Delete the objects of runs the retention policy doesn't keep. Returns runs pruned.
 
@@ -550,7 +586,7 @@ def prune_snapshots(
     inspectable until tomorrow. Deletes go in small batches so the portal
     stays responsive.
     """
-    candidates = snapshots_to_prune(conn, keep_daily, keep_monthly, tz, grace_hours)
+    candidates = snapshots_to_prune(conn, keep_daily, keep_monthly, tz, grace_hours, whose)
     for i in range(0, len(candidates), batch):
         chunk = candidates[i : i + batch]
         with transaction(conn, immediate=True):

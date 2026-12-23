@@ -2195,3 +2195,18 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 /* A DNS record or another long value without spaces in a table cell (the prospect check): it breaks anywhere
    rather than widening the page. */
 .record { overflow-wrap: anywhere; }
+
+/* A client's own settings beside the ones for all clients (client_overrides.html). The change form opens in its
+   row; the columns keep their widths when it does. */
+@media (min-width: 641px) {
+  .overrides table { table-layout: fixed; }
+  .overrides th:nth-child(1) { width: 28%; }
+  .overrides th:nth-child(2) { width: 24%; }
+  .overrides th:nth-child(3) { width: 20%; }
+}
+.overrides td { vertical-align: top; }
+.overrides .change form { margin: 0; }
+.overrides .change > form { margin-top: var(--space-2); }
+.overrides .override[open] > summary { margin-bottom: var(--space-3); }
+.overrides .override form { display: grid; gap: var(--space-3); max-width: 22rem; }
+.overrides tr:target > td { background: var(--accent-soft); }

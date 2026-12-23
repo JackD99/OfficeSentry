@@ -43,6 +43,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .client_overrides import set_margin
 from .printing import file_response, pdf_response
 from .reporting import report_extras
 from .saved_views import page_url
@@ -525,15 +526,7 @@ def _save_margins(clients) -> None:
         if raw.strip() and own is None:
             flash(f"Ignored the margin for {t['name']}: enter a percentage, or leave it blank.", "error")
             continue
-        if own != licences.own_margin(t):
-            g.db.execute("UPDATE tenants SET price_margin = ? WHERE id = ?", (own, t["id"]))
-            audit(
-                g.db,
-                g.user["username"],
-                "price_margin_changed",
-                t["id"],
-                "follows yours" if own is None else f"{own:g}%",
-            )
+        set_margin(t, own)
 
 
 @bp.route("/admin/prices", methods=["GET", "POST"])

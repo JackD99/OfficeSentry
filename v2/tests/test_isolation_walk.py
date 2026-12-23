@@ -158,6 +158,7 @@ NOT_POSTED = NO_NETWORK | {
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
     "client_portal.save_client": lambda ids: {"action": "inherit"},
+    "client_overrides.save": lambda ids: {"key": "alerts.min_severity", "action": "save", "value": "critical"},
     "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
     "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
     "client_portal.answer": lambda ids: {"id": ids["reply_id"], "answer": "Thanks"},

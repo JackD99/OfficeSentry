@@ -16,6 +16,7 @@ from ..auditlog import addon
 from ..db import audit
 from ..discovery import tenant_id_for_domain
 from ..text import one_line, plural
+from . import portal_changes
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .groups import group_aware, scope
 from .tenants import DOMAIN_RE, GUID_RE, _cfg, _consent_link, cloud_mismatch, not_connected
@@ -115,10 +116,24 @@ def set_groups(tenant_id: int):
         refused("tenant groups")
         abort(403)
     chosen = {int(x) for x in request.form.getlist("groups") if x.isdigit()}
-    added, removed = tenant_groups.set_tenant_groups(g.db, t["id"], chosen)
-    if added or removed:
-        names = [gr["name"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]]
-        audit(g.db, g.user["username"], "tenant_groups_changed", t["id"], ", ".join(names) or "no groups")
+
+    def change():
+        added, removed = tenant_groups.set_tenant_groups(g.db, t["id"], chosen)
+        if added or removed:
+            names = [gr["name"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]]
+            audit(g.db, g.user["username"], "tenant_groups_changed", t["id"], ", ".join(names) or "no groups")
+
+    # A group can carry its own choice of what clients see in their portal (portal_changes).
+    asked = portal_changes.saved(
+        change,
+        title=f"Change {t['name']}'s groups?",
+        button="Save and show it",
+        back=url_for("tenant_admin.manage", tenant_id=t["id"]),
+        tenant=t,
+        active="manage",
+    )
+    if asked:
+        return asked
     flash("Groups saved.", "success")
     return _manage(t["id"])
 

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
+{% from "_overrides.html" import differing as differing_list with context %}
 {% block title %}Autotask PSA · Office Sentry{% endblock %}
 {% macro field_select(name, field, label, optional=true, hint='') -%}
   {% set options = choices.get(field, []) %}
@@ -71,6 +72,7 @@
     <form method="post" action="{{ url_for('autotask.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button {% if missing %}disabled{% endif %}>Create a test ticket</button></form>
   </div>
 </section>
+{{ differing_list(differing, 'ticket severity') }}
 <section class="card flush" id="tickets">
   <div class="card-head"><h2>Recent tickets</h2></div>
   {% if tickets %}

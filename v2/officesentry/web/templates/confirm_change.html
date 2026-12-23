@@ -1,0 +1,48 @@
+{#- Asks before a change that deletes data or shows a client more is saved (web/confirm.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, tenant_header with context %}
+{% block title %}{{ title }}{% if tenant %} · {{ tenant.name }}{% endif %} · Office Sentry{% endblock %}
+{% block content %}
+{% if tenant %}{{ tenant_header(tenant, active, title=title) }}
+{% else %}<div class="page-head"><div><h2 class="page-title">{{ title }}</h2></div></div>{% endif %}
+<div class="callout {{ 'bad' if danger else 'warn' }}" role="alert">{{ icon('alert') }}<span class="grow"><strong>Nothing has been saved yet.</strong> {{ lead }}</span></div>
+{% if losses %}
+<section class="card flush">
+  <div class="card-head"><h2>What would be deleted</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Kept now</th><th>Would be kept</th><th>Deleted</th><th>What you lose</th></tr></thead>
+    <tbody>
+    {% for x in losses %}
+    <tr>
+      <td><strong>{{ x.label }}</strong><span class="sub">{{ x.old|capitalize }}</span></td>
+      <td data-label="Would be kept">{{ x.new|capitalize }}</td>
+      <td data-label="Deleted">About {{ x.count|counted(x.noun) }}{% if x.before %}<span class="sub">from before {{ x.before|day }}</span>{% endif %}</td>
+      <td data-label="What you lose">{{ x.effect }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% if gains %}
+<section class="card flush">
+  <div class="card-head"><h2>What people would newly see</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>Newly shown</th></tr></thead>
+    <tbody>
+    {% for x in gains %}
+    <tr><td><strong>{{ x.tenant }}</strong><span class="sub">{{ x.people|plural('client account') }}</span></td>
+      <td data-label="Newly shown">{{ x.words }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<form method="post" action="{{ action }}" class="card">
+  {{ csrf() }}
+  {% for name, value in form %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  {% for note in notes %}<p>{{ note }}</p>{% endfor %}
+  <div class="form-actions"><button class="{{ 'danger' if danger else 'primary' }}">{{ button }}</button><a class="btn" href="{{ back }}">Cancel</a></div>
+</form>
+{% endblock %}
