@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from ..collectors.service_health import MESSAGES
 from ..devices import parse_ts
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
-from .data_reports import DataReport, Highlight, Section
+from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
 
 SOURCE = "service_health"
@@ -24,6 +25,10 @@ FIELDS = {
     "end": "End",
     "updated": "Updated",
 }
+
+
+NOT_READ = "Message centre not fully read"
+NOT_APPROVED = "The client hadn't approved the permission yet"
 
 
 def _runs(snap, now):
@@ -48,22 +53,30 @@ def _runs(snap, now):
     )
 
 
-def _messages(snap, run):
+def _messages(snap, run) -> tuple[dict | None, str]:
+    """The posts a collection read, or None and why they weren't."""
     from .. import state_history
 
     if run["status"] not in ("succeeded", "partial") or run["truncated"] or not run["readable"]:
-        return None
+        return None, NOT_READ
     status = state_history.objects_of(snap.conn, run["id"], "service_health_status")
     parts = status[0].get("parts") if status else None
     if not isinstance(parts, dict) or parts.get("messages") != "read":
-        return None
+        return None, NOT_APPROVED if isinstance(parts, dict) and parts.get("messages") == "waiting" else NOT_READ
     return {
         m["_id"]: {field: _value(m.get(field)) for field in FIELDS}
         for m in state_history.objects_of(snap.conn, run["id"], "service_message")
-    }
+    }, ""
+
+
+def _when(iso: str) -> str:
+    """To the minute; a fraction of a second says nothing here."""
+    return iso[:16].replace("T", " ")
 
 
 def _value(value):
+    if isinstance(value, str) and re.match(r"\d{4}-\d\d-\d\dT", value):
+        return _when(value) if value[11:16] != "00:00" else value[:10]
     if isinstance(value, list):
         return ", ".join(sorted(str(item) for item in value)) or "Not set"
     if isinstance(value, bool):
@@ -96,16 +109,30 @@ def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         compare=False,
         empty="No listing changes observed.",
     )
-    gaps = Section("Not compared", ["Seen (UTC)", "Reason"], compare=False)
+    gaps = Section(
+        "Not compared",
+        ["From (UTC)", "To (UTC)", "Collections", "Reason"],
+        intro="Collections that couldn't be compared, one row for each run of them with the same reason. A change "
+        "made in that time shows at the next one that was read.",
+        compare=False,
+        empty="Every collection was compared.",
+    )
+    gap: dict | None = None
+    missed: list[dict] = []
     last_seen = {}
     previous = None
     for run in _runs(snap, now):
-        at = run["finished_at"]
-        current = _messages(snap, run)
+        at = _when(run["finished_at"])
+        current, why = _messages(snap, run)
         if current is None:
-            gaps.add([at, "Message centre not fully read"])
+            if gap and gap["why"] == why:
+                gap["to"], gap["n"] = at, gap["n"] + 1
+            else:
+                gap = {"from": at, "to": at, "n": 1, "why": why}
+                missed.append(gap)
             previous = None
             continue
+        gap = None
         if previous is not None:
             for key in sorted(previous.keys() ^ current.keys()):
                 post = current.get(key) or previous[key]
@@ -134,8 +161,14 @@ def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         else:
             report.unavailable = "No complete message centre collection in the last 90 days."
         return
+    for g in missed:
+        gaps.add([g["from"], g["to"], g["n"], g["why"]])
     for table in (revised, listings, gaps):
         table.rows.reverse()
         table.flags.reverse()
         report.sections.append(table)
-        report.highlights.append(Highlight(table.title, len(table.rows)))
+    report.highlights = [
+        Highlight(revised.title, len(revised.rows), rows=Rows(revised.title)),
+        Highlight(listings.title, len(listings.rows), rows=Rows(listings.title)),
+        Highlight("Collections not compared", sum(g["n"] for g in missed), rows=Rows(gaps.title)),
+    ]

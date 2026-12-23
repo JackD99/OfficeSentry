@@ -368,6 +368,25 @@ def attention(record: dict, op: Operation) -> str:
 # Someone deleting a file or folder. Emptying it from a recycle bin afterwards isn't deleting it again, and
 # clearing a file's version history leaves the file; both stay in the Files table under their own labels.
 DELETES = {"filedeleted", "filerecycled", "folderdeleted", "folderrecycled"}
+# Someone being given a way in. The other sharing records are links used or taken away, and permission changes that
+# SharePoint also makes by itself: setting up one site or list can record several.
+SHARES = {
+    "sharingset",
+    "sharinginvitationcreated",
+    "anonymouslinkcreated",
+    "securelinkcreated",
+    "addedtosecurelink",
+    "companylinkcreated",
+}
+SITE_PERMISSIONS = {
+    "sharinginheritancebroken",
+    "sitecollectionadminadded",
+    "sitecollectionadminremoved",
+    "permissionleveladded",
+    "permissionlevelmodified",
+    "permissionlevelremoved",
+    "sharingpolicychanged",
+}
 SAME_DELETE = 300  # seconds: one delete may be logged as both FileDeleted and FileRecycled
 RULE_CHANGES = {"new-inboxrule", "set-inboxrule", "enable-inboxrule", "updateinboxrules"}
 FIGURES = {  # key: title
