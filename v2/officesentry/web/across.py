@@ -35,7 +35,7 @@ from . import as_of
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
-from .reporting import report_extras
+from .reporting import left_out_checks, report_extras
 from .reports import exists, hidden_reports, report_capability
 from .saved_views import MAX_VIEWS, saved_note
 from .saved_views import store as store_view
@@ -655,6 +655,7 @@ def _tenant_changes(t) -> dict:
         slug = f"{period.start.isoformat()}-to-{end:%Y-%m-%d}"
         title = f"What changed from {period.start.day} {period.start:%b %Y} to {end.day} {end:%b %Y}"
     report = month_changes.only(report, opens_on(t["id"]))
+    report = month_changes.without_checks(report, left_out_checks(t["id"]))
     unchanged = [r for r in report.reports if not r.count and not r.note]
     return {
         "report": report,
