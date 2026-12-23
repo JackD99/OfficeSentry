@@ -117,6 +117,11 @@ client stays *Healthy*.
    new* page has the email, the link and a PDF that says what each permission reads. Press **Mark as sent**.
 3. **Wait for the next collection**, or press **Refresh all data**, and the waiting reports fill in.
 
+<!-- since 2.10.0 -->
+Defender for Endpoint isn't in this list. Its permissions are in [an app of their own](defender-app.md), with their own
+link, for the clients that have it.
+<!-- /since -->
+
 > Don't create the app again. That makes a second app, and your existing clients stay on the first one.
 
 Can't use the button? `python -m officesentry update-app` on the server does the same, or add the permissions by hand:

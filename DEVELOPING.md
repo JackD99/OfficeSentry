@@ -138,6 +138,9 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `crypto.py` | encryption of stored credentials (Fernet, rotatable) |
 | `db.py` | SQLite access and schema migrations |
 | `defender.py` | Microsoft Defender alerts and incidents in plain words |
+| `defender_api.py` | the read-only client for Defender for Endpoint: software, weaknesses and recommended updates | <!-- since 2.10.0 -->
+| `defender_app.py` | the Defender app: which clients are asked, what they approved and how that's checked | <!-- since 2.10.0 -->
+| `defender_jobs.py` | the hourly check on who has approved the Defender app | <!-- since 2.10.0 -->
 | `delivery.py` | scheduled emails: what gets sent, to whom and when |
 | `devices.py` | device helpers for the device checks and the Devices report, and the shared timestamp parsers |
 | `discovery.py` | which tenant a domain belongs to, from Microsoft's public sign-in metadata |
@@ -175,10 +178,12 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `partner.py` | adding clients from Partner Center: the MSP's GDAP customers, read once |
 | `passwords.py` | passwords people may not choose: common ones, and ones built from their username |
 | `permission_batch.py` | new read-only permissions released together, so each client approves once |
+| `permission_probe.py` | `live-test --permissions`: tries each new permission once and says whether Microsoft answered | <!-- since 2.10.0 -->
 | `permissions.py` | the capabilities, and the built-in roles made of them |
 | `price_list.py` | reading a reseller's price list from a CSV |
 | `projects.py` | recommended projects: the work a client's tenant shows it needs |
 | `prospects.py` | the prospect check: a domain judged from public information only |
+| `purview.py` | the Microsoft Purview client: data protection rules, `Get-` cmdlets only | <!-- since 2.10.0 -->
 | `ratelimit.py` | Microsoft's limits shared by every collector thread, and each run's request counts |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
@@ -340,6 +345,7 @@ only an empty one, and are tested with simulated data only:
 - **SharePoint recycle bin items**: Microsoft answered the recycle bin request
   with an empty list, though the site's storage figures count a deleted file.
 - **The audit log add-on**: `live-test` runs add-on collectors only when asked for them, and the recording has none, so Microsoft's activity feed is simulated (`tests/auditdata.py`).
+- **Teams phone, Microsoft Purview and Defender for Endpoint**: simulated until the test app has their permissions. `python -m officesentry live-test --permissions` tries each one and says whether it answered; `permission_batch.PROVISIONAL` lists those still to be tried, and a release can't go out with any left. <!-- since 2.10.0 -->
 
 ## Adding things
 

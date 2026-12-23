@@ -164,6 +164,12 @@ SECTIONS = [
                 "someone else's mailbox.",
             ),
             Doc(
+                "v2/docs/defender-app.md",
+                "defender-app",
+                blurb="A second app that reads the software on devices and its known weaknesses, for clients with "
+                "Defender for Endpoint.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",

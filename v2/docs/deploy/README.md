@@ -63,6 +63,8 @@ Whichever guide you follow, these hold. They explain most of the choices in the 
   client's SharePoint), to `ghcr.io` for updates, and once a day to `api.github.com` for the list of releases
   (*Settings → Updates* can turn that off).
   The audit log add-on also reads Microsoft's activity feed at `manage.office.com`.
+  Data protection reports read Microsoft Purview at `ps.compliance.protection.outlook.com` and the address of each client's region, such as `eur01b.ps.compliance.protection.outlook.com`: allow `*.ps.compliance.protection.outlook.com`. <!-- since 2.10.0 -->
+  The Defender app reads Defender for Endpoint at `api.security.microsoft.com`. <!-- since 2.10.0 -->
   Nothing from Microsoft ever connects in: only the people using the portal need to reach it, plus a
   client's administrator returning from Microsoft's consent page (`/consent/callback`).
 - **Updating.** Each guide says how: change the release and redeploy. *Settings → Updates* lists every new

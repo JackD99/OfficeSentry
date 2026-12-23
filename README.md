@@ -548,6 +548,7 @@ Office Sentry holds read access to many clients, so it is built to do as little 
   `Exchange.ManageAsApp`). The Graph client has no write methods, and the Exchange client refuses any cmdlet that
   isn't on a fixed allow-list of `Get-` cmdlets. It never creates or changes anything in a client's tenant.
 - **The audit log add-on is a second app with one permission** (`ActivityFeed.Read`), off until you turn it on and approved by each client you ask. It keeps file, sharing and mailbox events, never what's in a file or an email.
+- **The Defender app is another**, with four read permissions, approved only by the clients that have Defender for Endpoint. <!-- since 2.10.0 -->
 - **Certificate sign-in, no credential files.** The app signs in with a certificate whose private key is encrypted
   in the database. Secrets and private keys are never downloadable; only the public `.cer` is, by admins.
 - **Tenant isolation and roles.** Deny by default: people see only the clients they're granted, every client

@@ -453,9 +453,9 @@ def test_connection_health_on_real_data(db, live):
     assert result["app_found"] and result["global_reader"] and not health.missing
     assert "Exchange.ManageAsAppV2" in result["other"]  # granted, but not one Office Sentry asks for
     # Recorded with the 2.2 batch approved except BitLocker and SharePoint's own permission, and before the 2.4,
-    # 2.6 and 2.8 batches: those wait for approval, which is a step to do, not a problem.
+    # 2.6, 2.8 and 2.10 batches: those wait for approval, which is a step to do, not a problem.
     assert set(health.waiting) <= set(permission_batch.BATCH_OF)
-    later = [p for b in permission_batch.BATCHES if b.release in ("2.4", "2.6", "2.8") for p in b.permissions]
+    later = [p for b in permission_batch.BATCHES if b.release in ("2.4", "2.6", "2.8", "2.10") for p in b.permissions]
     assert sorted(health.waiting) == sorted(["BitlockerKey.ReadBasic.All", "SharePoint Sites.Read.All", *later])
     assert health.check("permissions").state in ("ok", "todo")
     assert health.onboarded

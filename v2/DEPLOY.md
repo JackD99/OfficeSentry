@@ -359,6 +359,8 @@ GCC High; login.microsoftonline.us, dod-graph.microsoft.us, webmail.apps.mil
 for DoD; login.chinacloudapi.cn, microsoftgraph.chinacloudapi.cn,
 partner.outlook.cn for China), so allow them if outbound traffic is filtered.
 The audit log add-on also reads manage.office365.us (GCC High) or manage.protection.apps.mil (DoD).
+Microsoft Purview is at ps.compliance.protection.office365.us (GCC High), compliance.dod.microsoft.com (DoD) and ps.compliance.protection.partner.outlook.cn (China), or an address that ends with one of those. <!-- since 2.10.0 -->
+The Defender app reads api-gov.securitycenter.microsoft.us (GCC High and DoD). <!-- since 2.10.0 -->
 
 Each of those clouds needs its own app registration, made in that cloud, and
 its own app connection in Office Sentry with the matching cloud: on **App connection**, open

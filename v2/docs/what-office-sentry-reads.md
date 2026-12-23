@@ -44,6 +44,7 @@ Office Sentry is built so that it can't change anything in your tenant.
   has `.Read` in its name (such as `User.Read.All`, `MailboxSettings.Read` or
   `Channel.ReadBasic.All`), except `Exchange.ManageAsApp`, which is explained
   under [Exchange Online](#exchange-online-and-the-global-reader-role).
+  Microsoft Purview has a permission of the same name, explained there too. <!-- since 2.10.0 -->
 - **The program can only read.** The part of Office Sentry that talks to
   Microsoft Graph has no way to send changes: it can only make "GET" (read)
   requests. The only other request it makes is to Microsoft's login service,
@@ -126,6 +127,7 @@ registered in your **MSP's** tenant:
   Office Sentry with. It can't read anything in your tenant: it only learns
   the name and sign-in address of whoever signs in with it.
 - **Office Sentry audit log add-on**, if your MSP uses it and you approve it ([below](#the-audit-log-add-on-if-you-approve-it)).
+- **Office Sentry for Defender (read-only)**, if your MSP uses it and you approve it ([below](#the-defender-app-if-you-approve-it)). <!-- since 2.10.0 -->
 
 Your MSP may also send report emails through an app of their own that can
 send mail from their mailbox; it has no access to your tenant either.
@@ -185,6 +187,9 @@ built from the checks, so they use all of the information below.
 | `DeviceManagementServiceConfig.Read.All` *(new in 2.8)* | Computers registered for Windows Autopilot (serial number, make, model, group tag and whether they've been set up) and Intune's enrolment settings, such as which platforms may enrol and whether personal devices may. | Computers that were bought but never set up, and personal devices enrolling without anyone deciding they may. | Autopilot and enrolment. Needs an Intune licence. |
 | `CloudPC.Read.All` *(new in 2.8)* | Your Windows 365 Cloud PCs: name, who each belongs to, its plan and size, its status and when someone last signed in to it. **Never** what's on it. | Cloud PCs are paid for each month, so ones nobody uses are licence waste. | Windows 365 Cloud PCs. Not offered in US Government DoD or Microsoft 365 operated by 21Vianet. |
 | `Exchange.ManageAsApp` | Lets the app use Exchange Online's admin commands. Office Sentry only runs the `Get-` commands listed above. | Mailbox forwarding, who has access to which mailbox, shared mailboxes, mailbox sizes, holds and archive mailboxes, which protocols each mailbox allows, phones and tablets syncing mail, distribution lists and how much mail they get, how much mail each domain sends and receives, organisation mail settings, whether the Microsoft 365 audit log is on, mail flow rules and connectors, and the spam, phishing and malware filtering policies. Works only with the Global Reader role (below). | Mail forwarding; Mailbox permissions; Shared mailboxes; Mailbox size; Mailbox size trend; Mailbox holds and archiving; Mobile devices; Distribution lists; Mail flow by domain; Mail rules and protection; Legacy sign-ins; email checks. |
+| `TeamsTelephoneNumber.Read.All` *(new in 2.10)* | Your Teams phone numbers: the number, its kind (such as a Microsoft calling plan or your own provider), its country or city, and who has it. | Numbers are paid for or reserved whether anyone uses them; this shows the spare ones and those left with people who have gone. | Phone numbers. Not offered in US Government GCC High or DoD, or Microsoft 365 operated by 21Vianet. | <!-- since 2.10.0 -->
+| `CallRecord-PstnCalls.Read.All` *(new in 2.10)* | Teams' log of calls to and from outside phone numbers: when, how long, what kind and what each cost. Added up by month as it's read; the log itself isn't kept. **Not** calls or meetings inside Teams, and never what was said. | What phone calls cost, by month and by person. | Phone calls. Not offered in Microsoft 365 operated by 21Vianet. | <!-- since 2.10.0 -->
+| `Exchange.ManageAsApp` on **Microsoft Exchange Online Protection** *(new in 2.10)* | The data protection rules in Microsoft Purview: data loss, sensitivity label, retention and alert rules. Microsoft gives it the same name as Exchange's permission above, and nothing narrower. Office Sentry only runs the nine `Get-` commands listed above, and the Global Reader role can't change anything. **Not** your files, messages or what a rule found. | Purview's rules aren't in Microsoft Graph. | Data protection; Ready for Copilot. | <!-- since 2.10.0 -->
 
 From Office Sentry 2.4, `Policy.Read.All` also reads the cross-tenant access settings (what other organisations' people can do in your tenant, and whether their MFA and devices are trusted) and Conditional Access named locations, for *Trusted organisations and locations*, and `DeviceManagementManagedDevices.Read.All` also reads which apps Intune has found on managed devices and how many devices have each, for *Installed apps*. No new permissions.
 
@@ -207,6 +212,7 @@ Office Sentry 2.2 added the ones marked *new in 2.2*.
 Office Sentry 2.4 added the ones marked *new in 2.4*.
 Office Sentry 2.6 added the one marked *new in 2.6*.
 Office Sentry 2.8 added the ones marked *new in 2.8*.
+Office Sentry 2.10 added the ones marked *new in 2.10*. <!-- since 2.10.0 -->
 Until you approve them,
 everything else keeps working, and the reports that need them say they're
 waiting for your approval. Your MSP sends you the same approval link as before,
@@ -232,6 +238,14 @@ This step is optional. Without it, the mailbox reports and the email checks
 that need Exchange stay empty, and everything else works. Inbox rules are read
 through Microsoft Graph instead, so they work either way; only the names of
 the folders they move mail to come from Exchange.
+
+<!-- since 2.10.0 -->
+**Microsoft Purview** works the same way: its data loss, sensitivity label,
+retention and alert rules only answer a program with an admin role, and Global
+Reader is enough. Office Sentry keeps a separate list of the nine commands it
+may run there, and refuses any other. Without the role, the *Data protection*
+report says it couldn't read them.
+<!-- /since -->
 
 ## What Office Sentry does not access
 
@@ -285,6 +299,26 @@ this page changes.
 
 It's removed the same way as the main app (see *How to remove access*,
 step 2), by deleting "Office Sentry audit log add-on" instead.
+
+<!-- since 2.10.0 -->
+## The Defender app, if you approve it
+
+If you have Microsoft Defender for Endpoint, your MSP may ask you to approve
+another separate app, **Office Sentry for Defender (read-only)**. It's
+optional: if you don't approve it, nothing else on this page changes.
+
+- **Four permissions**, all to read and all on Defender's own service
+  (*WindowsDefenderATP*): `Machine.Read.All`, `Software.Read.All`,
+  `Vulnerability.Read.All` and `SecurityRecommendation.Read.All`. It has none
+  of the permissions above, and needs no role.
+- **What it reads**: the devices Defender protects, the software on each one
+  and when support for it ends, known weaknesses in that software, and the
+  updates Microsoft recommends.
+- **What it never reads**: files, emails, messages or browsing history.
+
+It's removed the same way as the main app, by deleting "Office Sentry for
+Defender (read-only)" instead.
+<!-- /since -->
 
 ## Where the information is kept
 
@@ -400,6 +434,7 @@ enterprise apps and roles).
    called "Office Sentry sign-in"; your MSP can confirm the name). After that
    they can't sign in with it.
    Delete *Office Sentry audit log add-on* the same way, if you approved it.
+   Delete *Office Sentry for Defender (read-only)* the same way, if you approved it. <!-- since 2.10.0 -->
 
 To see what you approved without removing it, open the same enterprise app
 and choose *Permissions*.

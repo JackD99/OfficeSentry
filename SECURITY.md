@@ -136,6 +136,7 @@ keys.
   (its token request, creating its sign-in app, and letting that app accept
   other organisations' accounts for client sign-in).
   The audit log add-on adds one more: starting and stopping a client's audit feed (below).
+  Microsoft Purview's `Get-` commands are sent as Exchange's are, from a list of their own. <!-- since 2.10.0 -->
   Autotask PSA adds one more: creating tickets, and notes on them, in the MSP's own Autotask (below).
   `tests/test_isolation_walk.py` opens every tenant-scoped route with
   another client's IDs, as staff and as a client, and expects a refusal.
@@ -149,6 +150,8 @@ keys.
   warning until they confirm it, because without that limit a leaked
   credential could send as anyone in the MSP's company.
 - **The audit log add-on is its own app, with one permission.** It's off until an admin turns it on, and each client approves it separately. Its app has only `ActivityFeed.Read` on the Office 365 Management APIs and its own certificate, and Office Sentry keeps only a fixed list of file, sharing and mailbox events from it, without email subjects. Its only requests other than GET start and stop a client's audit feed: they tell Microsoft whether to make that client's audit records available to the add-on, and change nothing in the tenant.
+- **The Defender app is its own app too, with four read permissions.** Only clients with Defender for Endpoint are asked to approve it. It has its own certificate, no role in the client's tenant and no other permission. Its token is only asked for and sent to Defender for Endpoint's own addresses, and an approval only counts once Office Sentry has signed in and Microsoft's token names the permissions. <!-- since 2.10.0 -->
+- **Microsoft Purview is read with nine named commands.** Purview's permission is one Microsoft calls "manage", so what keeps it read-only is a list of nine `Get-` commands, separate from Exchange's, and the client's Global Reader role. Purview may send a request on to the client's region: Office Sentry only follows to Microsoft's own Purview addresses, and never sends the token anywhere else. <!-- since 2.10.0 -->
 - **Autotask PSA is the MSP's own Autotask, written to only with new tickets.** It's off until an admin connects an Autotask API user. Its secret and tracking identifier are encrypted, never shown again and only sent to Autotask's own hosts (`*.autotask.net`; a zone lookup that names any other host is refused). It reads the MSP's active companies (IDs and names) and the ticket fields' choices, and its only requests other than GET create a ticket for an alert and add a note to that ticket when the problem clears. It never changes, closes or deletes anything in Autotask, and its settings need *Manage settings*, which only counts for someone who sees every client.
 - **Bound consent links.** The admin-consent link's signed state carries a
   one-time nonce, stored server-side with the admin and the signed-in

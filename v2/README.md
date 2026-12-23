@@ -18,6 +18,7 @@ downloaded, by people who manage settings. Report emails sent through
 Microsoft 365 go from a mailbox in your own tenant, through a separate
 send-only app.
 The audit log add-on's own app also starts and stops the activity feed of each client who approves it: its only calls that aren't reads.
+Microsoft Purview's rules are read the same way as Exchange's, with a list of `Get-` commands of its own. <!-- since 2.10.0 -->
 
 **Certificates and extra access are watched.** People who manage settings see
 a banner, and the team gets an email and an alert, 60, 30 and 7 days before a
@@ -1189,6 +1190,7 @@ work without it.
   for Caddy, nginx, Traefik and a CDN.
 - [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server. <!-- since 2.9.0 -->
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
+- [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint. <!-- since 2.10.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.

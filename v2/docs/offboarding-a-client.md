@@ -31,6 +31,7 @@ Press **Offboard…** and work down the page:
    A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
    the audit log add-on, those apps are deleted the same way.
+   So is the [Defender app](defender-app.md). <!-- since 2.10.0 -->
 3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
    history, and which of your team lose access to this client.
 4. **Delete permanently.** Tick any of the client's own accounts that should go too, type the client's name and press
