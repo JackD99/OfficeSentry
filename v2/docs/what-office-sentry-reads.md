@@ -97,6 +97,25 @@ Office Sentry is built so that it can't change anything in your tenant.
   it, when it arrived and when it's deleted. It never keeps a subject, and it
   can't open, release or delete a quarantined message.
 
+  <!-- since 2.9.0 -->
+  Five more are for the report on what email protection stopped.
+  `Get-MailTrafficATPReport` returns how many messages Microsoft caught each day,
+  as what (phishing, malware or spam) and by which kind of detection. It's counts
+  only, with no message, sender or recipient. `Get-SafeLinksAggregateReport`
+  returns how many links people clicked and how many were blocked.
+  `Get-SafeLinksDetailReport` lists clicks one by one. Office Sentry asks only for
+  the clicks that were blocked, or that went ahead before or despite a warning,
+  never for ordinary ones. It keeps who clicked, when, in which app, what
+  happened and the link's domain, for 90 days. It never keeps the full link, the
+  message or its sender. These two are only run for clients with Defender for
+  Office 365. `Get-ConfigAnalyzerPolicyRecommendation` returns the email
+  protection settings weaker than Microsoft's Standard and Strict presets.
+  `Get-TenantAllowBlockListItems` returns the senders, links, files and addresses
+  someone has allowed past the filter or blocked. Office Sentry keeps each
+  allowed one with its note, dates and who changed it, and only counts the
+  blocked ones.
+  <!-- /since -->
+
 The only things Office Sentry ever creates or changes are its own apps, all
 registered in your **MSP's** tenant:
 
@@ -167,6 +186,12 @@ built from the checks, so they use all of the information below.
 | `Exchange.ManageAsApp` | Lets the app use Exchange Online's admin commands. Office Sentry only runs the `Get-` commands listed above. | Mailbox forwarding, who has access to which mailbox, shared mailboxes, mailbox sizes, holds and archive mailboxes, which protocols each mailbox allows, phones and tablets syncing mail, distribution lists and how much mail they get, how much mail each domain sends and receives, organisation mail settings, whether the Microsoft 365 audit log is on, mail flow rules and connectors, and the spam, phishing and malware filtering policies. Works only with the Global Reader role (below). | Mail forwarding; Mailbox permissions; Shared mailboxes; Mailbox size; Mailbox size trend; Mailbox holds and archiving; Mobile devices; Distribution lists; Mail flow by domain; Mail rules and protection; Legacy sign-ins; email checks. |
 
 From Office Sentry 2.4, `Policy.Read.All` also reads the cross-tenant access settings (what other organisations' people can do in your tenant, and whether their MFA and devices are trusted) and Conditional Access named locations, for *Trusted organisations and locations*, and `DeviceManagementManagedDevices.Read.All` also reads which apps Intune has found on managed devices and how many devices have each, for *Installed apps*. No new permissions.
+
+<!-- since 2.9.0 -->
+From Office Sentry 2.9, `DeviceManagementManagedDevices.Read.All` also reads, for each computer Intune manages: its serial number and storage; whether Microsoft Defender Antivirus is on, up to date and scanning; the threats it found (the threat's name and what happened to it, **not** the file or where it was); and, where the client uses Endpoint analytics, whether it can run Windows 11, how long it takes to start, and how often it restarted or crashed. For *Laptop replacement plan* and *Laptop protection*. No new permission.
+
+From Office Sentry 2.9, four permissions you've already approved read a little more. `RoleManagement.Read.Directory` also reads what each admin role asks for when someone activates it (approval, MFA, a reason, and for how long), for *Admins and roles*. `DeviceManagementServiceConfig.Read.All` also reads when Intune's Apple push certificate, app purchase tokens and enrolment tokens run out, and the Apple account each was made with, for *Coming up*. **Never** the certificate or the token itself. `Directory.Read.All` also reads whether a dynamic group that takes its members from other groups has moved to Microsoft's replacement for that rule, and `Exchange.ManageAsApp` whether Exchange Web Services is still on and which apps may use it, both for *Microsoft deadlines*. No new permission.
+<!-- /since -->
 
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
