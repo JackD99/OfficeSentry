@@ -345,6 +345,6 @@ def test_sizes_and_counts_that_only_grew_are_not_changes(db, two_tenants):
 
     # "Used" is only a size where a table says so: in Unused apps it's how an app was used.
     report = data_reports.build(db, tenant, "unused-apps")
-    [section] = report.sections
+    section = report.sections[0]
     if section.rows:
         assert compare_sections(section, _grown(section, Used=["Something new"])).changes

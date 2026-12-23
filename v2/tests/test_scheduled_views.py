@@ -9,9 +9,9 @@ import socket
 import pytest
 import responses
 
-from officesentry import alerts, delivery, mailer, month_end, tenant_groups
+from officesentry import alerts, delivery, grades, mailer, month_end, store, tenant_groups
 from officesentry.permissions import SEE
-from officesentry.reports import data_reports, views
+from officesentry.reports import data_reports, monthly_review, views
 from officesentry.reports.export import pdf_available
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -307,6 +307,12 @@ def test_report_ready_posts_a_link_never_the_files(client, db, two_tenants, vaul
         }
     ]
     assert card["body"][1]["text"] == "Emailed to the client: Monthly Security & Licensing Review."
+    facts = {f["title"]: f["value"] for f in card["body"][2]["facts"]}
+    row = monthly_review.rollup_row(db, store.get_tenant(db, alpha))
+    assert list(facts) == ["Grade", "Open findings", "Secure Score"]  # nothing to compare with in the first month
+    assert facts["Grade"].startswith(grades.assess(db, store.get_tenant(db, alpha)).letter)
+    assert f"{row['counts']['high']} high" in facts["Open findings"] and "info" not in facts["Open findings"]
+    assert facts["Secure Score"].startswith(f"{row['kpis']['secure_score.pct'].value:g}%")
     assert "security-review-alpha-ltd" not in body  # named, never attached
     assert "it@alpha.com" not in body and "base64" not in body and len(body) < 4000
     sent = db.execute("SELECT detail FROM audit_log WHERE action = 'alert_sent'").fetchone()
@@ -341,6 +347,48 @@ def test_published_month_end_reports_post_too(client, db, two_tenants, vault):
     assert posted["url"].endswith(f"/tenants/{alpha}/report-history")
     assert posted["text"] == "Published to the client portal: Monthly Security & Licensing Review."
     assert posted["reports"] == ["Monthly Security & Licensing Review"]
+
+
+@responses.activate
+def test_a_report_is_still_posted_when_its_figures_cannot_be_worked_out(app, db, two_tenants, vault, monkeypatch):
+    alpha, _ = two_tenants
+    responses.post(HOOK, status=202)
+    _hook(db, vault)
+
+    def broken(*args, **kwargs):
+        raise ValueError("bad row")
+
+    monkeypatch.setattr(monthly_review, "rollup_row", broken)
+    delivery.report_ready(app, db, vault, store.get_tenant(db, alpha), "2026-10", ["Monthly review"])
+    card = json.loads(responses.calls[0].request.body)["attachments"][0]["content"]
+    assert card["body"][0]["text"] == "The October 2026 report for Alpha Ltd is ready"
+    assert [b["type"] for b in card["body"]] == ["TextBlock", "TextBlock"]
+
+
+def test_a_client_nothing_was_checked_for_gets_no_figures(app, db, two_tenants):
+    # Never "Open findings: None" for a client Office Sentry couldn't check.
+    figures = delivery.ready_figures(db, store.get_tenant(db, two_tenants[0]))
+    assert figures.facts() == []
+
+
+def test_figures_in_each_format():
+    figures = alerts.Figures("B", "Up from C in October", {"critical": 0, "high": 1200, "info": 4}, 3, 7, 62.5, -4)
+    tenant = {"id": 1, "name": "Contoso", "tenant_ref": None}
+    message = alerts.report_ready_message("https://x.example", tenant, "2026-10", ["Review"], figures=figures)
+    expected = [
+        ("Grade", "B (up from C in October)"),
+        ("Open findings", "1,200 high"),
+        ("Last four weeks", "3 new, 7 fixed"),
+        ("Secure Score", "62.5% (-4)"),
+    ]
+    assert message.facts == expected
+    teams = alerts.build_payload("teams", message)["attachments"][0]["content"]["body"][2]
+    assert [(f["title"], f["value"]) for f in teams["facts"]] == expected
+    slack = alerts.build_payload("slack", message)["blocks"][2]
+    assert slack["fields"][1] == {"type": "mrkdwn", "text": "*Open findings*\n1,200 high"}
+    generic = alerts.build_payload("generic", message)
+    assert generic["figures"]["grade"] == "B" and generic["figures"]["open_findings"]["high"] == 1200
+    assert alerts.Figures(open_findings={"info": 2}).facts() == [("Open findings", "None")]
 
 
 def test_ready_titles():

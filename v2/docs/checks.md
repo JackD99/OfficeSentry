@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-75 checks, 47 data sources (collectors) and 65 detail reports.
+75 checks, 48 data sources (collectors) and 66 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -197,6 +197,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
 | `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
+| `quarantine` | Quarantine | How much mail was quarantined and why, who it was aimed at, and what people asked to have released (needs Global Reader). | `Exchange.ManageAsApp` |
 | `risky_users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and those resolved in the last 90 days (needs Entra ID P2). | `IdentityRiskyUser.Read.All` |
 | `secure_score` | Secure Score | Current Secure Score, per-control scores and up to 90 days of daily history. | `SecurityEvents.Read.All` |
 | `security_alerts` | Security alerts | Microsoft Defender's alerts and incidents: those still open, and those resolved in the last 30 days. | `SecurityAlert.Read.All`, `SecurityIncident.Read.All` |
@@ -267,6 +268,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
+| `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |
 | `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). | `risky_users`, `tenant_profile` |
 | `secure-score` | Secure Score trend | Secure Score over time, which controls changed, and where the points are. | `secure_score` |
 | `security-alerts` | Security alerts | What Microsoft Defender has flagged: open incidents and alerts, how severe, who is dealing with each, the accounts and devices they name, and what was resolved recently. | `security_alerts` |
@@ -282,7 +284,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, and teams nobody has used lately. | `teams` |
 | `tenant-settings` | Tenant settings | What users and guests can do by default, and whether users can ask an admin to approve apps. | `tenant_policies` |
 | `trusted-access` | Trusted organisations and locations | What other organisations' people can do here and whose MFA the tenant accepts (cross-tenant access), and the named locations Conditional Access trusts or blocks, with the policies using each. | `conditional_access`, `tenant_policies` |
-| `unused-apps` | Unused apps | Every app from outside Microsoft with when it last signed in, and those unused for 90 days that still hold permissions. | `app_consents`, `app_sign_ins` |
+| `unused-apps` | Unused apps | Every app from outside Microsoft and every app registered in the tenant, with when it last signed in and what it can reach. Those unused for 90 days that could still get in come first. | `app_consents`, `app_sign_ins` |
 | `usage` | Microsoft 365 usage | Who actually uses email, Teams, OneDrive, SharePoint and the Office apps, and when each person was last active. | `m365_usage`, `users` |
 
 ## Permissions
@@ -307,7 +309,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | not used by a collector yet |
 | `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `autopilot` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `teams`, `tenant_profile` |
-| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices` |
+| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
 | `IdentityRiskEvent.Read.All` | Microsoft Graph | Risk detections: why Entra ID Protection flagged a sign-in or an account | not used by a collector yet |
 | `IdentityRiskyUser.Read.All` | Microsoft Graph | Risky users (Entra ID P2) | `risky_users` |
 | `MailboxSettings.Read` | Microsoft Graph | Inbox rules | `auto_replies`, `inbox_rules` |

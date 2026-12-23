@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Branding · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates and times read.</div></div>
+<div class="page-head"><div><h2 class="page-title">Branding</h2><div class="sub">Your company name, logo and colour on every report and PDF your clients receive, and on the portal and its sign-in page, and how dates, times and numbers read.</div></div>
   {% if b.is_default %}<span class="pill warn">Not set up</span>{% else %}<span class="pill ok">Set up</span>{% endif %}</div>
 <div class="grid-main">
 <form method="post" class="card" enctype="multipart/form-data">
@@ -39,6 +39,23 @@
     <legend>Date style</legend>
     {% for key, label, example in styles %}
     <label class="choice"><input type="radio" name="date_style" value="{{ key }}"{% if key == display.style %} checked{% endif %}>
+      <span><span class="choice-title">{{ example }}</span><span class="hint">{{ label }}</span></span></label>
+    {% endfor %}
+  </fieldset>
+
+  <h2 id="numbers">Numbers and money</h2>
+  <p class="footnote" id="numbers-hint">How figures are written on pages, in emails, and in client reports and PDFs. CSV files and spreadsheets keep plain numbers, so they still add up and sort.</p>
+  <fieldset class="choices" aria-describedby="numbers-hint" data-verbatim>
+    <legend>Number style</legend>
+    {% for key, label, example in number_styles %}
+    <label class="choice"><input type="radio" name="numbers" value="{{ key }}"{% if key == display.numbers %} checked{% endif %}>
+      <span><span class="choice-title">{{ example }}</span><span class="hint">{{ label }}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="choices" data-verbatim>
+    <legend>Currency sign</legend>
+    {% for key, label, example in currency_places %}
+    <label class="choice"><input type="radio" name="currency_place" value="{{ key }}"{% if key == display.currency %} checked{% endif %}>
       <span><span class="choice-title">{{ example }}</span><span class="hint">{{ label }}</span></span></label>
     {% endfor %}
   </fieldset>

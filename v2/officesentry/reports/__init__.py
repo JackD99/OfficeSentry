@@ -36,6 +36,7 @@ from . import (  # noqa: F401
     mobile_devices,
     phishing_training,
     pim_activations,
+    quarantine,
     risky_users,
     security_alerts,
     service_health,

@@ -284,6 +284,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   "Signed webhooks"); only https URLs that
   resolve to public addresses are called (`OFFICESENTRY_ALLOW_PRIVATE_WEBHOOKS=1`
   allows internal ones).
+<!-- since 2.8.0 -->
+  The "report is ready" post is a summary card: the client's grade and how it
+  moved, open findings by severity, what's new and fixed in the last four weeks
+  and Secure Score, above the link to the report history. The generic webhook
+  carries the same as `figures`.
+<!-- /since -->
 - **Activity alerts** (Settings → Alerts, "Changes in a client's tenant"): the
   same webhook when someone makes a risky change in a client's tenant, read from
   its directory audit log each time it's collected: someone given an admin role
@@ -494,6 +500,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
+<!-- since 2.8.0 -->
+- **Numbers and money** (*Settings → Branding*, beside the date style): how
+  figures are written on pages, in emails and in client reports and PDFs:
+  1,234.56, 1.234,56, 1 234,56 or 1’234.56, with the currency sign before or
+  after the amount. CSV files and spreadsheets keep plain numbers, and what
+  you type yourself (commentary, messages, the report footer) is printed as
+  you typed it.
+<!-- /since -->
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
   a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a
@@ -637,6 +651,13 @@ Each report is listed under its area in the report menu, in menu order.
   addresses). Domains where more than 5% of mail fails are flagged. Also
   Microsoft's top 20 spam and phishing recipients for the last 30 days
   (`Get-MailTrafficSummaryReport`).
+<!-- since 2.8.0 -->
+- *Quarantine and threats*: mail Microsoft quarantined in the last 30 days by
+  kind (phishing, malware, spam, bulk, mail flow rules), the people sent the
+  most phishing and malware, messages people asked to have released that
+  nobody has answered, and phishing or malware that was released
+  (`Get-QuarantineMessage`; subjects are never kept).
+<!-- /since -->
 - *Mailbox holds and archiving*: which mailboxes are on litigation hold or
   have an online archive, leavers' mailboxes (blocked or converted) that
   aren't on hold, and large mailboxes without an archive that are close to
@@ -789,6 +810,11 @@ Each report is listed under its area in the report menu, in menu order.
   in (signing people in, on its own, or called as an API), from Entra ID's
   app sign-in activity (needs Entra ID P1). Apps unused for 90 days that
   still hold application permissions or consent are flagged.
+<!-- since 2.8.0 -->
+  Each app also shows the delegated permissions people or an admin gave it,
+  and the apps registered in the tenant have their own table: registrations
+  unused for 90 days whose secret or certificate still works are flagged.
+<!-- /since -->
 - *AI agents*: the AI agents with their own identity in Entra ID
   (Microsoft Entra Agent ID, from tools such as Copilot Studio): which app
   made each and from which blueprint, whether it's switched on, what it can

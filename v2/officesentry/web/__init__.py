@@ -14,7 +14,19 @@ from jinja2 import BaseLoader, TemplateNotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
-from .. import __version__, capabilities, formatting, grades, logs, store, system_alerts, system_health, totp, worker
+from .. import (
+    __version__,
+    capabilities,
+    formatting,
+    grades,
+    logs,
+    numerals,
+    store,
+    system_alerts,
+    system_health,
+    totp,
+    worker,
+)
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, load_config, setup_token
@@ -280,6 +292,15 @@ def create_app(cfg: Config | None = None) -> Flask:
         logs.pop(g.pop("log_token", None))
         if (token := g.pop("display_token", None)) is not None:
             formatting.reset_display(token)
+
+    @app.after_request
+    def _numbers(resp):
+        """Figures on the page in the install's number and currency style (numerals.py)."""
+        shown = formatting.current()
+        file = resp.is_streamed or resp.direct_passthrough
+        if resp.mimetype == "text/html" and not file and not numerals.is_standard(shown):
+            resp.set_data(numerals.document(resp.get_data(as_text=True), shown))
+        return resp
 
     @app.after_request
     def _security_headers(resp):

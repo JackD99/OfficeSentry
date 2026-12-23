@@ -52,6 +52,7 @@ def pytest_addoption(parser):
 DATED_DATA = (
     "tests.exchangedata",
     "tests.mailflowdata",
+    "tests.quarantinedata",
     "tests.mailprotectiondata",
     "tests.graphdata",
     "tests.licencedata",

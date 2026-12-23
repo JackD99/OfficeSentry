@@ -54,6 +54,7 @@ from tests import (  # noqa: E402
     licencedata,
     mailflowdata,
     phishingdata,
+    quarantinedata,
     securitydata,
     sharepoint_data,
     tenantsettingsdata,
@@ -986,7 +987,29 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-DistributionGroupMember": members,
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
+        "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
     }
+
+
+def quarantined(t: dict, staff: list[str], targets: list[str]) -> list[dict]:
+    """A month of quarantined mail for the quarantine report: mostly spam, phishing aimed at the same few people
+    as the top recipients, two requests nobody has answered and one phishing message somebody released."""
+    rng = random.Random(t["name"] + "quarantine")  # noqa: S311 (its own, so everything drawn after it stays the same)
+    phishers = ["accounts@paypa1-billing.example", "it-desk@passw0rd-reset.example", "ceo@quick-favour.example"]
+    junk = ["offers@deals.example", "win@prizes.example", "seo@rankings.example"]
+    held = []
+    for _ in range(len(staff) * 2):
+        kind = rng.choices(["Spam", "Bulk", "High Confidence Phish", "Phish", "Malware"], [40, 15, 20, 20, 5])[0]
+        spam = kind in ("Spam", "Bulk")
+        who = rng.choice(staff if spam else [t for n, t in enumerate(targets) for _ in range(len(targets) - n)])
+        sender = rng.choice(junk if spam else phishers)
+        held.append(quarantinedata.message(len(held), who, kind, rng.uniform(0.1, 29.5), sender=sender))
+    asked = [("Bulk", "tickets@events.example"), ("Phish", "invoices@supplierhub.example")]
+    for n, (kind, sender) in enumerate(asked):
+        who = rng.choice(staff)
+        held.append(quarantinedata.message(len(held), who, kind, 0.6 + n, "REQUESTED", sender=sender))
+    held.append(quarantinedata.message(len(held), targets[0], "Phish", 6.3, "RELEASED", sender=phishers[0]))
+    return held
 
 
 def mail_protection(t: dict, now: datetime) -> dict:
@@ -2492,6 +2515,8 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
+    # Newer metrics go last, so the history drawn for the others stays the same.
+    keys.sort(key=lambda k: k.startswith("quarantine."))
     for key in keys:
         rows = db.execute(
             "SELECT value, captured_at FROM metrics WHERE tenant_id = ? AND key = ? ORDER BY captured_at",
