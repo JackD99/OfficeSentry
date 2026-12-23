@@ -148,7 +148,12 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             f"{plural(unpriced, 'product')} not priced" if unpriced and priced else "Licences bought, at your prices",
             rows=Rows(SUBSCRIPTIONS),
         ),
-        Highlight("Licences in use", f"{assigned} of {bought}", "Paid licences assigned", rows=Rows(SUBSCRIPTIONS)),
+        Highlight(
+            "Licences in use",
+            f"{assigned} of {bought}",
+            "Paid licences assigned",
+            rows=Rows(SUBSCRIPTIONS, some=("Assigned",)),
+        ),
         Highlight(
             "Lapsing within 30 days",
             soon if known else "Not checked",
@@ -373,6 +378,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         intro="One row for each licence each account holds, and whether it was assigned directly or by a "
         "group. Filter by licence to see who has it.",
         empty="Nobody holds a licence.",
+        needs=("users",),
     )
     problems = Section(
         PROBLEMS,
@@ -380,6 +386,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         intro="Licences that couldn't be assigned, licensed accounts without a usage location, and "
         "licences assigned both directly and by a group.",
         empty="No licence assignment problems.",
+        needs=("users",),
     )
     by_group: dict[str, dict] = {}
     errors = 0

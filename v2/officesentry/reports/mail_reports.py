@@ -325,6 +325,7 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
             "Blocked, guest or outside accounts",
             "bad" if risky else "ok",
             Rows("By person", flagged=True),
+            needs=("users",),
         ),
     ]
     report.sections = [people, mailboxes, every]
@@ -425,6 +426,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             f"{unknown} not matched to an account" if unknown else "Should be none",
             "bad" if open_ else (None if unknown else "ok"),
             Rows(section.title, {"Sign-in allowed": "Yes"}, flagged=True),
+            needs=("users",),
         ),
         Highlight(
             "Shared mailboxes",
@@ -650,7 +652,14 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 Rows(LEGACY_ROWS.table, flagged=True),  # rows with a success; failed-only ones are flagged low
             )
         )
-        report.highlights.append(Highlight("Blocked attempts", attempts, "Usually password guessing", rows=LEGACY_ROWS))
+        report.highlights.append(
+            Highlight(
+                "Blocked attempts",
+                attempts,
+                "Usually password guessing",
+                rows=Rows(LEGACY_ROWS.table, some=("Failed",)),
+            )
+        )
     elif status is not None:
         report.notes.append("Legacy sign-ins need Entra ID P1, which this tenant doesn't have.")
     if cas is not None:

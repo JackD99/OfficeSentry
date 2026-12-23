@@ -85,6 +85,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         intro="Anyone here can change, lock or wipe devices as far as their role allows. Intune's own roles don't "
         "show on Admins and roles.",
         empty="Nobody can manage devices.",
+        needs=("admin_roles",),
     )
     entries = [(m, role, "Intune", through, over) for (_, role, through), (m, over) in people.items()]
     for r in snap.objects("admin_roles", "role_assignment") or []:
@@ -137,7 +138,14 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     own = {m["id"] for m, _, source, *_ in entries if source == "Intune" and m.get("accountEnabled") is not False}
     no_mfa = {i for i in live if reg.registered(i) is False}
     report.highlights = [
-        Highlight("Can manage devices", len(live), "People with a role that reaches Intune", rows=Rows(PEOPLE)),
+        Highlight(
+            "Can manage devices",
+            len(live),
+            "People with a role that reaches Intune",
+            # A disabled holder is the only one flagged low: leave them out, as the figure does.
+            rows=Rows(PEOPLE, {table.flag_name: ["critical", "high", "medium", "none"]}),
+            needs=("admin_roles",),
+        ),
         Highlight(
             "Through Intune's own roles", len(own), "Not on Admins and roles", rows=Rows(PEOPLE, {"From": "Intune"})
         ),
@@ -147,6 +155,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             "Can manage devices with only a password",
             "bad" if no_mfa else None,
             Rows(PEOPLE, {"MFA set up": "No"}, flagged=True),
+            needs=("admin_roles",),
         ),
     ]
     if reg.note:

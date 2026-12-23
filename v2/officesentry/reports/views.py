@@ -1105,6 +1105,12 @@ def rows_view(report: DataReport, rows: Rows) -> tuple[View, str]:
         view.filters[(table, FLAG)] = [f for f in REVIEW if f in section.flags] or list(REVIEW)
     if rows.age and rows.age[0] in names and rows.age[1] in AGES:
         view.ages[(table, names[rows.age[0]])] = rows.age[1]
+    for column in rows.some:
+        if column in section.columns:
+            at = section.columns.index(column)
+            nothing = sorted({v for r in section.rows for v in values_of(r[at])} & {"", "0"})
+            if nothing:  # with no such row, the table already shows only the ones that count
+                view.excluded[(table, names[column])] = nothing
     return view, anchor(table)
 
 

@@ -33,7 +33,7 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .charts import line_chart
-from .data_reports import Chart, DataReport, Highlight, Rows, Section, metric_trend
+from .data_reports import NOT_CHECKED, Chart, DataReport, Highlight, Rows, Section, metric_trend
 from .monthly_review import _secure_score_points, setting
 from .registry import report
 
@@ -400,6 +400,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Protected accounts",
         ["Account", "Admin roles", "Methods", "Required by"],
         empty="No account is both set up and required to use MFA.",
+        needs=("conditional_access", "mfa_registration"),
     )
     protected.chart = Chart("Methods", title="By method")
     guests = Section(
@@ -509,6 +510,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     "Gap": [GAP_TEXT[k][0] for k in ("none", "not_required", "not_registered")] + ["Not required"],
                 },
             ),
+            needs=("admin_roles",),
         ),
     ]
     if counts["unknown"]:
@@ -706,6 +708,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             if usable or not glass.rows
             else f"{plural(len(glass.rows), 'account')} named like one can't recover the tenant",
             None if usable else "warn",
+            needs=("conditional_access", "users"),
         ),
         Highlight(
             "Using PIM",
@@ -794,6 +797,7 @@ def _break_glass(
         "FIDO2 key or passkey kept somewhere safe.",
         empty="No break-glass account found: no Global Administrator is excluded from Conditional "
         "Access or named like one. Without one, a broken policy can lock every admin out.",
+        needs=("conditional_access", "users"),
     )
     candidates = {
         pid: p for pid, p in roles.items() if p["type"] == "user" and p["global_admin"] and p["enabled"] is not False
@@ -941,7 +945,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 line.purchased,
                 line.assigned,
                 line.unassigned,
-                line.on_disabled_users,
+                line.on_disabled_users if users is not None else NOT_CHECKED,
                 line.on_stale_users if summary.stale_available else "Not checked",
                 cash(line.monthly_price),
                 cash(waste) if line.wasted_units else Money(0, currency) if line.monthly_price is not None else "",
@@ -956,12 +960,14 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro=f"Disabled accounts, and accounts with no sign-in for {STALE_DAYS} days, that still hold "
         "paid licences. Most expensive first.",
         empty="No disabled or inactive account holds a paid licence.",
+        needs=("users",),
     )
     overlaps = Section(
         "Overlapping licences",
         ["Account", "Has", "Already included in", "Cost / month"],
         intro="People holding a licence whose features are all included in another licence they already have.",
         empty="Nobody holds overlapping licences.",
+        needs=("users",),
     )
     plans = {
         s["skuId"]: {p.get("servicePlanId") for p in s.get("servicePlans") or [] if p.get("servicePlanId")}
@@ -1018,33 +1024,37 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ),
             "warn" if summary.monthly_waste else None,
             WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Waste per year",
             Money(summary.monthly_waste * 12, currency) if summary.monthly_waste is not None else "Not priced",
             "If nothing changes",
             rows=WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Unused licences",
             wasted,
             f"{sum(x.unassigned for x in paid.values())} unassigned, "
-            f"{sum(x.on_disabled_users for x in paid.values())} on disabled, "
+            f"{sum(x.on_disabled_users for x in paid.values()) if users is not None else 'unknown'} on disabled, "
             f"{sum(x.on_stale_users for x in paid.values()) if summary.stale_available else 'unknown'} "
             "on inactive accounts",
             "warn" if wasted else "ok",
             WASTE_ROWS,
+            needs=("users",),
         ),
         Highlight(
             "Overlapping licences",
             len(overlaps.rows),
             "Features already included elsewhere",
             "warn" if overlaps.rows else None,
+            needs=("users",),
         ),
     ]
 
 
-WASTE_ROWS = Rows("Waste by subscription")
+WASTE_ROWS = Rows("Waste by subscription", {"Flag": ["medium", "low"]})  # low: wasted, but not priced
 
 # -- Inactive accounts ------------------------------------------------------------------------
 
@@ -1133,6 +1143,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Disabled accounts can't sign in, but their licences still cost money and their roles "
         "come back if someone re-enables them.",
         empty="None.",
+        needs=("tenant_profile", "admin_roles"),
     )
     member_rows, guest_rows = [], []
     counts = {"members": 0, "licensed": 0, "guests": 0}
@@ -1212,7 +1223,11 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Inactive members",
             figure(counts["members"]),
-            f"{counts['licensed']} with a paid licence" if activity else f"Needs {P1}",
+            f"Needs {P1}"
+            if not activity
+            else f"{counts['licensed']} with a paid licence"
+            if snap.has("tenant_profile")
+            else "Licences not collected yet",
             "warn" if counts["members"] else None,
         ),
         Highlight(
@@ -1230,6 +1245,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Licences or admin roles",
             "warn" if disabled.rows else None,
             Rows(disabled.title),
+            needs=("tenant_profile", "admin_roles"),
         ),
     ]
 

@@ -136,6 +136,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             _share(len(active), len(licensed)),
             f"{len(active)} of {len(licensed)} licensed used Microsoft 365",
             "ok" if len(active) == len(licensed) else "warn",
+            needs=("users",),
         )
     )
 
@@ -256,6 +257,9 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
 
 # -- Right-sizing ---------------------------------------------------------------------------
 
+# What tells a licence someone doesn't need from one they do: without these, more people look able to move.
+RELIES_ON = ("users", "tenant_profile", "mailbox_usage", "devices", "admin_roles")
+
 
 @report(
     "licence-rightsizing",
@@ -312,6 +316,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         "a device Intune manages or an admin role keeps a plan with Intune and Entra ID P1, and a mailbox that's "
         "large, archived or on hold keeps a plan that holds it.",
         empty="Everyone uses what their licence is for.",
+        needs=RELIES_ON,
     )
     unused = Section(
         "Licensed but not used",
@@ -398,12 +403,14 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             "From the suggestions below, at your prices",
             "warn" if total else None,
             Rows(moves.title),
+            needs=RELIES_ON,
         ),
         Highlight(
             "Saving / year",
             Money(total * 12, currency) if priced or not found else "Not priced",
             "If every suggestion is taken",
             rows=Rows(moves.title),
+            needs=RELIES_ON,
         ),
         Highlight(
             "People who could move",
@@ -411,6 +418,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             "To a cheaper licence, or none",
             "warn" if people_moving else "ok",
             Rows(moves.title),
+            needs=RELIES_ON,
         ),
         Highlight("Not using a service", len(unused.rows), f"In the last {ACTIVE_DAYS} days", rows=Rows(unused.title)),
     ]
