@@ -169,24 +169,19 @@
   window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(focusable, 150); });
 })();
 
-/* Tenant pages on laptops: the header's tab bar stays pinned to the top of the window as the page
+/* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
  * scrolls, with the tenant's name in it (.tenant-head[data-pin], app.css). Pure CSS position: sticky with
  * a negative top, so nothing changes height and the page never jumps; this only measures. The Reports tab's
  * picker scrolls to the open report. window.officeSentryHead runs again after a view loads in place. */
 (function () {
-  var wide = window.matchMedia ? window.matchMedia('(min-width: 961px)') : { matches: true };
+  var wide = window.matchMedia ? window.matchMedia('(min-width: 641px) and (min-height: 600px)') : { matches: true };
   var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
-  // The app's own bar across the top (the masthead, or the compact header below 1280px) stays in view
-  // too, so the tabs pin just under it instead of over it. Compact's side menu isn't a bar across the top.
+  // The menu's bar across the top stays in view too, so the tabs pin just under it instead of over it. Compact on a
+  // laptop has its menu down the side and no bar.
   function bar() {
-    var height = 0;
-    document.querySelectorAll('.sidebar, .compact-head').forEach(function (el) {
-      var style = window.getComputedStyle(el);
-      if (style.display === 'none' || (style.position !== 'sticky' && style.position !== 'fixed')) return;
-      if (el.offsetWidth > window.innerWidth / 2) height = Math.max(height, el.offsetHeight);
-    });
-    return height;
+    var el = document.querySelector('.topbar');
+    return el ? el.offsetHeight : 0;
   }
   function measure() {
     var root = document.documentElement;
@@ -243,31 +238,6 @@
   else start();
 })();
 
-/* The menu folds to its icons on laptops ([data-fold], .menu-folded on <html>), giving wide reports the
- * room, and stays folded from page to page (localStorage; previous/base.html applies it before the page draws).
- * Folded, each icon's name shows as its tooltip. Compare and inspect has no fold button, so this does nothing there. */
-(function () {
-  var button = document.querySelector('[data-fold]');
-  if (!button) return;
-  var root = document.documentElement;
-  var named = button.closest('.sidebar').querySelectorAll('.nav a, .account .links a, .account button.link, [data-fold]');
-  function show(folded) {
-    root.classList.toggle('menu-folded', folded);
-    button.querySelector('span').textContent = folded ? 'Unfold the menu' : 'Fold the menu';
-    named.forEach(function (el) {
-      if (folded) el.title = el.textContent.trim();
-      else el.removeAttribute('title');
-    });
-  }
-  show(root.classList.contains('menu-folded'));
-  button.addEventListener('click', function () {
-    var folded = !root.classList.contains('menu-folded');
-    show(folded);
-    try { localStorage.setItem('menu', folded ? 'folded' : 'open'); } catch (e) { /* kept for this page only */ }
-    window.dispatchEvent(new Event('resize'));  // tables and the pinned header measure again
-  });
-})();
-
 /* Report views swap only main. The menu and demo banner must return to the current view,
    even after sorting, filtering or going back. Account's own switch keeps its #appearance link. */
 document.addEventListener('submit', function (e) {
@@ -276,26 +246,6 @@ document.addEventListener('submit', function (e) {
     form.elements.namedItem('next').value = location.pathname + location.search + location.hash;
   }
 });
-
-/* Compact navigation overlays the page. Native details stays usable without script. */
-(function () {
-  var menu = document.querySelector('.mobile-bar');
-  if (!menu) return;
-  function close() {
-    menu.open = false;
-    menu.querySelector('summary').focus();
-  }
-  document.addEventListener('keydown', function (e) {
-    if (menu.open && e.key === 'Escape') {
-      e.preventDefault();
-      close();
-    }
-  });
-  document.addEventListener('click', function (e) {
-    if (menu.open && !menu.contains(e.target)) menu.open = false;
-  });
-  window.matchMedia('(min-width: 1280px)').addEventListener('change', function () { menu.open = false; });
-})();
 
 /* Copy buttons: data-copy="#id" copies that element's text (a textarea's value) to the clipboard and says so;
  * data-copy-text="..." copies the attribute's own text (a link); data-copy-rows="table-id" copies the rows shown

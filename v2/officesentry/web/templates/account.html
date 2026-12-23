@@ -107,7 +107,7 @@
 {% if homes %}
 <section class="card" id="home-page">
   <h2>Home page</h2>
-  <p class="muted">What opens when you sign in and when you select the logo. Either is a click away under Home in the menu.</p>
+  <p class="muted">What opens when you sign in and when you select the logo. It comes first in the menu; the other one is under More.</p>
   <form method="post" action="{{ url_for('home.choose') }}">{{ csrf() }}
     <input type="hidden" name="next" value="{{ url_for('auth.account') }}#home-page">
     <fieldset class="choices">

@@ -703,7 +703,7 @@ def _on_plan(s):
     plan = month_end.get_plan(g.db, s["plan_id"])
     flash(
         f"This email comes from the report plan “{plan['name']}”. Change it on the plan, or take the client off"
-        " the plan there, under Month-end, Report plans.",
+        " the plan there, under Reviews, Report plans.",
         "error",
     )
     return _back(s["tenant_id"])

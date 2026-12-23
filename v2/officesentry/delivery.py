@@ -468,7 +468,7 @@ def came_due(conn, cfg, now: datetime | None = None) -> list[dict]:
 def skip_missed(conn, tenant_id: int, default_tz: str, now: datetime | None = None) -> None:
     """A client resumed after a pause: its report emails count their latest send time as done, as resuming one
     schedule does, so what came due while it was paused isn't emailed the moment it's back. A month-end
-    month can still be approved and sent from Month-end. Never moves a schedule back."""
+    month can still be approved and sent from Reviews. Never moves a schedule back."""
     now = now or datetime.now(UTC)
     rows = conn.execute("SELECT * FROM email_schedules WHERE tenant_id = ? AND kind = 'report'", (tenant_id,))
     for s in rows.fetchall():
@@ -1921,7 +1921,7 @@ def _alert_resend(conn, delivery) -> tuple:
 def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | None = None) -> str | None:
     """Why Retry on a failed scheduled email would send something it shouldn't, or None. Retry sends the
     schedule's current period, so a row for an earlier one would send the wrong month; one that went out after
-    this attempt failed (the automatic retry) would go twice; and a month approved in Month-end goes as its
+    this attempt failed (the automatic retry) would go twice; and a month approved in Reviews goes as its
     approved files, which Send again there sends."""
     period, _ = schedule_slot(schedule, default_tz, now or datetime.now(UTC))
     if delivery["period"] and delivery["period"] != period:
@@ -1941,7 +1941,7 @@ def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | Non
         (schedule["tenant_id"], period),
     ).fetchone()
     if _field(schedule, "plan_id") and approved:
-        return "This month was approved in Month-end reporting; send it again from there, with its approved files"
+        return "This month was approved in Reviews; send it again from there, with its approved files"
     return None
 
 
@@ -1964,7 +1964,7 @@ def retry_delivery(app, conn, vault, delivery, user: str) -> str | None:
         if schedule is None:
             return "That schedule has been removed"
         if _field(schedule, "on_approval", 0):
-            return "This report goes out when its month-end review is approved; send it from Month-end reporting"
+            return "This report goes out when its month-end review is approved; send it from Reviews"
         if refused := retry_refused(conn, schedule, delivery, _cfg(app).timezone):
             return refused
         if being_sent(conn, schedule, _cfg(app).timezone):
@@ -1997,12 +1997,12 @@ def _due(conn, s, cfg, now: datetime) -> bool:
         if tenant is None or not tenant["enabled"] or tenant["archived_at"]:
             return False
         if _field(s, "plan_id") and _approving(conn, s["tenant_id"], period):
-            return False  # someone approved the month in Month-end: its approved files go instead
+            return False  # someone approved the month in Reviews: its approved files go instead
     return True
 
 
 def _approving(conn, tenant_id: int, period: str) -> bool:
-    """Whether the month is being approved, or was, in Month-end reporting (which sends its own files)."""
+    """Whether the month is being approved, or was, in Reviews (which sends its own files)."""
     from . import month_end  # imports this module
 
     return (

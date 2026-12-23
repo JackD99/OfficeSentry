@@ -213,14 +213,16 @@ EMAIL = "Reports and email"  # the settings area
 
 PAGES: tuple[Page, ...] = (
     Page("home.today", "Today", "home what needs attention technicians"),
-    Page("home.clients", "Accounts", "home account managers waste renewals month-end"),
+    Page(
+        "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
+    ),
     Page("tenants.dashboard", "Clients", "all clients list dashboard"),
     Page("reports.overview", "Reports", "library all reports catalogue saved views"),
     Page("across.changes", "What changed", "across all clients month history differences"),
     Page("across.checks", "Checks", "matrix every check every client"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
-    Page("reporting.index", "Month-end", "queue approve review commentary"),
+    Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
     Page(
         "auth.account",

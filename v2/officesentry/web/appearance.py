@@ -27,14 +27,20 @@ THEMES = {
     "plum": "Plum",
 }
 DESIGNS = {
-    "previous": ("Compact", "See all figures together. On a laptop the menu stays on the left."),
-    "compare": ("Modern", "Select a client to see their details beside the table, or below it on a narrow screen."),
+    "previous": ("Compact", "More rows, tighter spacing"),
+    "compare": ("Modern", "See details as you compare"),
 }
 # What each layout does on the screen it's being chosen on: from 1280px, where a client's details fit beside the
 # table, and under it.
 DESIGN_NOTES = {
-    "previous": ("See all figures together, with the menu on the left.", "See all figures together."),
-    "compare": ("Select a client to see details beside the table.", "Select a client to see details below."),
+    "previous": (
+        "More rows, tighter spacing. Every figure in one table, with the menu on the left.",
+        "More rows, tighter spacing. Every figure in one table.",
+    ),
+    "compare": (
+        "See details as you compare. Select a client and its details open beside the table.",
+        "See details as you compare. Select a client and its details open under it.",
+    ),
 }
 DEFAULT_MODE = "system"
 DEFAULT_THEME = "harbour"

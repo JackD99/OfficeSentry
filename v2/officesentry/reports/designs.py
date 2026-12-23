@@ -227,7 +227,7 @@ def b_summary_text(ctx: Context, s: dict) -> dict:
 def b_commentary(ctx: Context, s: dict) -> dict:
     text = (ctx.month_end.get("commentary") or "").strip()
     if not text:
-        return {"empty": "No commentary has been written for this month yet (Month-end → Review and annotate)."}
+        return {"empty": "No commentary has been written for this month yet (Reviews → Review and annotate)."}
     return {"paragraphs": [p for p in re.split(r"\n\s*\n", text) if p.strip()]}
 
 
@@ -599,7 +599,7 @@ WIDGETS: dict[str, Widget] = {
         Widget(
             "commentary",
             "This month's commentary",
-            "What the technical lead wrote for the month under Month-end. Left out until something is written.",
+            "What the technical lead wrote for the month under Reviews. Left out until something is written.",
             "Summary",
             (_heading("From your account team"),),
             b_commentary,

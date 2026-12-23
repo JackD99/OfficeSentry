@@ -53,19 +53,16 @@
   .look-preview[data-layout="previous"] .lp-menu { flex-direction: row; }
 }
 
-/* Compact keeps a persistent rail and tight rows without reducing touch targets. */
-[data-design="previous"] .sidebar .nav a.active { box-shadow: inset 3px 0 var(--sidebar-marker); }
-[data-design="previous"] .nav a.active svg { opacity: 1; }
+/* Compact keeps tight rows without reducing touch targets. */
 [data-design="previous"] .card { box-shadow: none; border-radius: var(--radius); }
 [data-design="previous"] .page-head h1 { letter-spacing: -.02em; }
 @media (min-width: 960px) and (pointer: fine) {
-  [data-design="previous"] .nav a { padding-block: 6px; }
   [data-design="previous"] #rollup-table td { padding-block: 9px; }
 }
 .compare-table tbody tr.is-selected:hover td.tenant-col, .compare-table tr.is-selected:hover td { background: var(--accent-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .nav a, .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
-  .menu[open] > .menu-panel, .mobile-bar[open] > .compact-panel { animation: reveal-panel .16s ease-out; }
+  .btn, .layout-options .choice, .compare-table td, .demo-design button { transition: background-color .12s, border-color .12s, box-shadow .12s; }
+  .menu[open] > .menu-panel { animation: reveal-panel .16s ease-out; }
   [data-panel]:not([hidden]) { animation: reveal-panel .12s ease-out; }
   .compare-table .pick .icon { transition: transform .12s ease; }
   @keyframes reveal-panel { from { translate: 0 -4px; } }
@@ -178,6 +175,10 @@
   .compare-head.toolbar:not(:has(.search)) { flex-wrap: nowrap; }
   .compare-head h2 { white-space: nowrap; }
   .compare-head p.muted { display: none; }
+}
+@media (max-width: 370px) {
+  .compare-head h2 { white-space: normal; }
+  .compare-table:not(.cards) :is(th, td) { padding-inline: var(--space-1-5); }
 }
 /* The counts above a comparison, on one low line. */
 [data-design] .count-strip { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-2); }

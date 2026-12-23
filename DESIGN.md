@@ -13,7 +13,7 @@ already live in admin centres, PSA and RMM tools, so the portal looks and behave
 plain and predictable. Many rows on a screen, figures that line up, a toolbar above every table, and nothing
 on a page that is there to look nice.
 
-Layout, navigation and controls stay predictable: a top menu, a client's tabs, tables
+Layout, navigation and controls stay predictable: one menu, a client's tabs, tables
 with sortable headings, ordinary buttons and forms. Staff compare clients, then inspect one without
 losing the list. The look comes from a tight type scale, one sturdy sans, cool grey surfaces and colour
 kept for what needs someone.
@@ -78,7 +78,7 @@ reports have their own type sizes and layout in `report.css`, which uses only `-
 
 Staff can pick a colour for their own screen on the My account page: Harbour (the default), Ink, bottle green, navy,
 claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff choose Compact
-(sidebar and full table) or Modern (top navigation and client comparison) on the same Appearance card.
+(menu at the side, more rows, tighter spacing) or Modern (menu at the top, a client's details as you compare) on the same Appearance card.
 The saved layout follows the person across devices. Until they save, an existing browser choice still works.
 The public demo opens in Compact and uses a browser cookie for its layout, leaving the shared account alone.
 Bottle green was the default in 2.4.0; a
@@ -101,8 +101,8 @@ licences (SIL Open Font License), so nothing is fetched from elsewhere:
   and PDFs (emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
   A client document keeps the MSP's branding, so a staff colour theme never reaches it.
 
-Modern and Compact share the family; Compact sets the same steps a little smaller. The website keeps its own
-serif headings; the build copies its font files from the same folder.
+Modern and Compact share the family; Compact sets the same steps a little smaller. The website uses the
+same family; its build copies the font files from the same folder.
 
 | Token | Size | For |
 |---|---|---|
@@ -151,14 +151,27 @@ Rules:
 - What a person types or picks in (fields, selects, the group picker) is outlined in `--control-edge`, which
   keeps 3:1 against every surface. Cards and rows keep the quieter `--border`.
 - A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow. A bar
-  down one side is only for the chosen row of a comparison (below); the top menu's current page is a filled row with its title at 600,
-  its icon in the menu's marker colour, and an underline, so the mark is not colour alone.
+  down one side marks the chosen row of a list: a comparison (below) or a list of places in the menu.
 
 ## Components
 
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
-- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Accounts, Coming up) is at
+- **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
+  the start page someone chose, Clients, Reports and Reviews; then the other start page, What changed, Coming up, Projects
+  and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line. Add a place to the list
+  once, in `base.html`, and every form of the menu has it.
+  - Up to 640px it is *Menu*, which opens over the page. The page behind can't be reached or scrolled until it closes. On a
+    client's pages the bar names the client.
+  - From 641px it is labels across the top. The second group is under *More*, each with a few words on what it's for.
+    Below 960px search is its icon, and *Settings* joins *More*.
+  - In Compact from 961px it is down the side, and folds to icons. A folded entry shows its name beside it on hover and
+    on keyboard focus.
+  - Where you are is a line (under a label, or beside an entry in a list) with the name at 600. What is open is a fill, so
+    *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
+  - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
+    browser title and back links.
+- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Renewals and costs, Coming up) is at
   `--fs-md` and 600, with one icon in the tone of the worst thing it counts and a line of detail under it in
   `--muted`. It sits on the page itself, never boxed or tinted. The figures under it carry the numbers, so it doesn't repeat them in
   colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
@@ -247,7 +260,7 @@ Rules:
 - **Motion**: short and only to explain a change. Hover takes 120ms, a menu 160ms, changing the
   chosen client 120ms, and nothing takes over 200ms or moves under the pointer. With reduced motion there is none: busy
   marks stand still and say so in words.
-- **The mark**: a flat-topped shield in solid white with its tick cut out, on a square ink tile with small
+- **The mark**: a flat-topped shield in solid white with its tick cut out, on a teal tile with rounded
   corners (`--logo-from`, `--logo-to`, `--logo-text`; one flat colour, no gradient). It sits in the menu, the
   browser tab (`v2/officesentry/web/static/favicon.svg`, also the sign-in page's logo when the MSP has none)
   and the website (`website/assets/`: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the link

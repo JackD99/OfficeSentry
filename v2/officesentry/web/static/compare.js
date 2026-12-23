@@ -218,6 +218,8 @@
       clear(root);
       say(root, pick.getAttribute('data-pick'), 'closed');
     } else show(root, pick.getAttribute('data-pick'), false);
+    var chosen = root.querySelector('[data-inspect].is-selected');
+    root.dispatchEvent(new CustomEvent('inspect', { bubbles: true, detail: chosen ? chosen.getAttribute('data-inspect') : '' }));  // place.js
     // Details closing further up move the page; keep the button under the pointer.
     window.scrollBy(0, pick.getBoundingClientRect().top - was);
   });
@@ -235,6 +237,13 @@
     document.fonts.ready.then(function () { document.querySelectorAll('[data-compare]').forEach(layout); });
   }
 
+  /* Back on a page left with this row chosen (place.js), or with none: '' closes the details where they can be. */
+  window.officeSentryInspect = function (id) {
+    document.querySelectorAll('[data-compare]').forEach(function (root) {
+      var row = id && root.querySelector('[data-inspect="' + id + '"]');
+      if (row && visible(row)) show(root, id, false);
+    });
+  };
   window.officeSentryCompare = boot;
   window.officeSentryCompareSync = syncAll;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

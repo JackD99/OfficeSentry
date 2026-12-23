@@ -53,7 +53,10 @@
 
   /* The list of shortcuts: its "Go to" part is the menu's own entries. */
   var go = box.querySelector('[data-keys-go]');
-  document.querySelectorAll('.sidebar a[data-go]').forEach(function (a) {
+  var listed = {};  // the menu is on the page once for each way it's drawn
+  document.querySelectorAll('.nav a[data-go]').forEach(function (a) {
+    if (listed[a.getAttribute('data-go')]) return;
+    listed[a.getAttribute('data-go')] = true;
     var label = a.querySelector('span');
     var dt = document.createElement('dt'), dd = document.createElement('dd');
     ['g', a.getAttribute('data-go')].forEach(function (k) {
@@ -75,7 +78,7 @@
     if (waiting) {  // g, then a letter
       clearTimeout(waiting);
       waiting = null;
-      var target = /^[a-z]$/.test(e.key) && document.querySelector('.sidebar a[data-go="' + e.key + '"]');
+      var target = /^[a-z]$/.test(e.key) && document.querySelector('.nav a[data-go="' + e.key + '"]');
       if (target) { e.preventDefault(); target.click(); }
       return;
     }

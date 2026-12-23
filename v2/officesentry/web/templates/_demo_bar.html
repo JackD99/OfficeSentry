@@ -8,7 +8,7 @@
       <button class="link" type="submit" aria-label="{{ label }}"
               aria-description="{{ about }}" title="{{ about }}"{% if look.design == key %} aria-current="true"{% endif %}>
         <span class="layout-symbol" aria-hidden="true"></span>
-        <span><strong>{{ label }}</strong><span class="layout-note">{{ 'Full table' if key == 'previous' else 'Compare & inspect' }}</span></span>
+        <span><strong>{{ label }}</strong><span class="layout-note">{{ about }}</span></span>
       </button>
     </form>
     {% endfor %}

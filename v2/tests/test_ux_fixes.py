@@ -46,10 +46,11 @@ def test_settings_are_one_sidebar_entry_with_their_areas_as_tabs(client, db):
     make_user(db, "admin")
     login(client, "admin")
     home = client.get("/").get_data(as_text=True)
-    sidebar = home[home.index('<aside class="sidebar"') : home.index("</aside>")]
-    assert sidebar.count(">Settings</span></a>") == 1
-    assert '<a href="/admin/tenants" data-go="s">' in sidebar  # Settings opens Client settings
-    assert "Client settings" not in sidebar and "Activity log" not in sidebar
+    listed = home[home.index('<nav class="nav" aria-label="Main"') :]  # the phone's list, which leaves nothing out
+    listed = listed[: listed.index("</nav>")]
+    assert listed.count(">Settings</span></a>") == 1
+    assert '<a href="/admin/tenants" data-go="s"' in listed  # Settings opens Client settings
+    assert "Client settings" not in listed and "Activity log" not in listed
     assert 'class="settings-nav"' not in home  # only on settings pages
     for area, paths in SETTINGS_AREAS.items():
         for path in paths:
@@ -62,8 +63,8 @@ def test_settings_are_one_sidebar_entry_with_their_areas_as_tabs(client, db):
             assert row.count("<a ") == len(paths), path
             assert f'href="{path}" class="active" aria-current="page"' in row, path
             assert nav.count('aria-current="page"') == 1, path
-            side = page[page.index('<aside class="sidebar"') : page.index("</aside>")]
-            assert 'class="active" aria-current="page">' in side and side.count('aria-current="page"') == 1, path
+            listed = page[page.index('<nav class="nav" aria-label="Main"') : page.index("</header>")]
+            assert re.findall(r'<a href="([^"]+)"[^>]*aria-current="page"', listed) == ["/admin/tenants"], path
             # The page opens like a client's: the "Settings" heading above the tabs, its own title under them.
             main = page[page.index("<main") :]
             assert main.count("<h1") == 1 and "<h1>Settings</h1>" in main, path
@@ -98,10 +99,10 @@ def test_staff_who_are_not_admins_see_no_settings(client, db):
     assert ">Settings</span>" not in page and "settings-nav" not in page
 
 
-def test_the_masthead_stays_in_view():
-    css = (STATIC / "app.css").read_text(encoding="utf-8")
-    rule = re.search(r"^\.sidebar \{[^}]*\}", css, re.M).group(0)
-    assert "position: sticky" in rule and "top: 0" in rule
+def test_the_menu_stays_in_view():
+    css = (STATIC / "menu.css").read_text(encoding="utf-8")
+    for menu in ("topbar", "sidebar"):
+        assert re.search(rf"^ *\.{menu} \{{ position: sticky; top: 0;", css, re.M), menu
 
 
 # -- Month-end review screen ----------------------------------------------------------------------
