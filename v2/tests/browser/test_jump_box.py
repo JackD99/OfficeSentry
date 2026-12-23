@@ -123,13 +123,15 @@ def test_the_empty_box_goes_back_to_what_was_opened_last(signed_in, remembering)
     expect(box.locator(".jump-label")).to_have_text(["Recently viewed", "Recent places"])
     expect(options.last).to_contain_text("Northwind Traders")
     page.keyboard.press("Escape")
+    expect(box).to_be_hidden()
     stale = [{"kind": "client", "title": "Someone Else Ltd", "href": "/tenants/99999"}]
     page.evaluate(
         "rows => localStorage.setItem('jump:' + document.getElementById('jump').dataset.who, JSON.stringify(rows))",
         stale,
     )
     page.keyboard.press("/")
-    expect(box.locator(".jump-label")).to_have_count(1)  # the list from before stays until the answer is in
+    expect(box).to_be_visible()
+    expect(box.locator(".jump-label")).to_have_count(1)
     expect(box.locator(".jump-label")).to_have_text("Recently viewed")
     expect(box).not_to_contain_text("Someone Else")
 
