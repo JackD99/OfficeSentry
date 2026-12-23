@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -1081,16 +1082,36 @@ def test_an_odd_restore_note_doesnt_count(server, planted):
     assert not updates.restore_under_way(server / "data", NOW)
 
 
-def test_no_room_for_the_database_copy_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
-    def full(folder, size, compress=True):
-        raise OSError(28, "a copy of the database needs about 900 MB free")
-
-    monkeypatch.setattr(up.backups, "check_space", full)
+def test_no_room_to_copy_the_database_and_go_back_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
+    size = (server / "data" / up.DATABASE).stat().st_size
+    needed = 3 * size + up.backups.SPARE_BYTES
+    free = [needed - 1]
+    monkeypatch.setattr(up.shutil, "disk_usage", lambda path: SimpleNamespace(free=free[0]))
     u = make(server, docker, clock)
     ask(server)
     u.tick()
     job = updates.status(server / "data").job
-    assert job.state == "refused" and "isn't enough disk space" in job.message and "900 MB" in job.message
+    assert job.state == "refused" and "isn't enough disk space" in job.message
+    assert f"about {needed // 2**20:,} MB free" in job.message
+    assert job.steps[0].state == "failed" and not composed(docker) and "@" not in env(server)
+
+
+def test_a_download_that_uses_up_the_room_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
+    free = [2**40]
+    monkeypatch.setattr(up.shutil, "disk_usage", lambda path: SimpleNamespace(free=free[0]))
+    pull = docker.pull
+
+    def filling(*args, **kwargs):
+        free[0] = 2**20
+        return pull(*args, **kwargs)
+
+    monkeypatch.setattr(docker, "pull", filling)
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and "there's 1 MB" in job.message
+    assert not composed(docker) and "@" not in env(server)
 
 
 def test_a_download_that_fails_changes_nothing(server, docker, clock):

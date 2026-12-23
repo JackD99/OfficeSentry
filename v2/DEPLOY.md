@@ -1304,8 +1304,8 @@ Pressing **Update** then:
 
 1. **Checks the release**: it's a published release of this repository on GitHub (not a draft or
    pre-release), newer than yours with the same major version, its tag is on a commit in `main`'s history,
-   its `docker-compose.yml` (and `Caddyfile`, when you run Caddy) is the same as yours, and there's room on
-   the disk for the copy of the database an upgrade makes.
+   any `docker-compose.yml` or `Caddyfile` it changes is one you haven't edited, and there's room on the disk
+   for the copy of the database an upgrade makes.
 2. **Verifies its signature**: the image GitHub's registry gives for that version must carry build
    provenance signed by Office Sentry's own release workflow, naming the commit the release's tag points
    at (checked with [cosign](https://github.com/sigstore/cosign)).
@@ -1333,6 +1333,11 @@ the database while nothing else is running. It keeps a fingerprint (SHA-256) of 
 portal can't write, and going back only restores a copy that still matches it. The copy's name also has 16
 random letters and digits after the time. The portal is down for a few seconds longer than before, about ten
 more for each 3 GB of database.
+
+It also needs more free disk space: about three times the size of the database, which is what going back
+takes at its fullest. It looks before the download and again after it, and with less it installs nothing and
+says how much it needs. If the disk fills up part way through an update all the same, free some space: the
+updater then goes back by itself within a few minutes.
 
 If the page says the copy *has changed since or is gone*, the updater restored nothing and Office Sentry
 stays stopped. Follow [Rolling back an update](#rolling-back-an-update), but in step 4 restore your newest
