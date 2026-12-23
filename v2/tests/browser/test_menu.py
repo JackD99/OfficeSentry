@@ -61,8 +61,11 @@ def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout)
                     assert all(a[1] <= b[0] + 0.5 for a, b in zip(ends, ends[1:], strict=False)), (width, ends)
                 opens.click()
                 expect(page.locator(".menu-panel:visible, .phone-panel:visible")).to_have_count(1)
-                panel = page.locator(".menu-panel:visible, .phone-panel:visible").bounding_box()
-                assert panel["x"] >= 0 and panel["x"] + panel["width"] <= width, width
+                # menu.js moves it inside the window just after it opens (a closed one measures nought)
+                page.wait_for_function(
+                    "() => [...document.querySelectorAll('.menu-panel, .phone-panel')]"
+                    ".map(e => e.getBoundingClientRect()).every(r => r.left >= 0 && r.right <= innerWidth)"
+                )
             assert _places(page) == longest, width
 
 
@@ -122,7 +125,7 @@ def test_the_phone_menu_sets_the_page_aside(browser, site):
     with signed_in(browser, site, "compare", 390, 600) as (page, url, ids, _):
         page.goto(f"{url}/tenants/{ids[0]}/findings")
         page.evaluate("scrollTo(0, 400)")
-        page.wait_for_function("scrollY === 400")
+        page.wait_for_function("() => scrollY === 400")
         menu = page.locator(".mobile-bar")
         menu.locator("summary").first.click()
         expect(page.locator(".content")).to_have_js_property("inert", True)

@@ -63,7 +63,7 @@ def test_a_refused_period_keeps_every_edit(site, contexts):
     assert page.locator("#history_audit_years").evaluate("el => el === document.activeElement")
     assert page.locator("#k-history_audit_years .field-error").is_visible()
     page.get_by_role("button", name="Undo changes").click()
-    page.wait_for_function("document.querySelector('#keep_daily').value !== '45'")
+    page.wait_for_function("() => document.querySelector('#keep_daily').value !== '45'")
     page.close()
 
 
