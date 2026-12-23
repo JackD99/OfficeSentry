@@ -42,6 +42,7 @@ from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
+from scripts.demo_laptops import laptops  # noqa: E402
 from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
@@ -52,6 +53,7 @@ from tests import (  # noqa: E402
     groupdata,
     hybriddata,
     identitydata,
+    laptopdata,
     licencedata,
     mailflowdata,
     phishingdata,
@@ -2361,6 +2363,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         tenant_skus = skus(t, bp, basic, p2, len(remote), defender)
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
+        managed, health = laptops(t["name"], managed)
         keys = recovery_keys(managed)
         rules = inbox_rules(everyone)
         group_extras, access_extras = site_people(t, everyone, random.Random(t["name"] + "sites"))  # noqa: S311
@@ -2382,6 +2385,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "LAPS_BACKUPS": laps_backups(entra),
             },
             autopilotdata: autopilot(t, managed),
+            laptopdata: health,
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             phishingdata: phishing(t, everyone, first),
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
@@ -2651,7 +2655,7 @@ def populate(
             "INSERT OR REPLACE INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES (?, ?, ?)",
             (part, price, utcnow()),
         )
-    settings = {"brand_name": msp, "brand_accent": accent, "brand_contact": contact}
+    settings = {"brand_name": msp, "brand_accent": accent, "brand_contact": contact, "laptops.price": "895.00"}
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
     for key, value in settings.items():
