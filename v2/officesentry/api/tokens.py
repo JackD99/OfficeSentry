@@ -30,6 +30,11 @@ from .. import secret_tokens
 from ..db import audit, try_write
 
 KIND = "api"  # secret_tokens kind: os_api_...
+# What a token is for (migration 0070): the API and the MCP server as its owner, as every token was before; one
+# person's AI assistant (the MCP server only, as its owner); or a connection the team shares (the MCP server only,
+# with access of its own: api/connections.py).
+API, ASSISTANT, TEAM = "api", "assistant", "team"
+PURPOSES = (API, ASSISTANT, TEAM)
 SETTING = "api.enabled"
 ASSISTANTS = "api.assistants"
 EXPIRY_DAYS = (30, 90, 180, 365)
@@ -124,6 +129,8 @@ class Token:
     last_address: str | None
     revoked_at: str | None
     revoked_by: str | None
+    purpose: str = API
+    mcp_used_at: str | None = None
 
     def state(self, now: datetime | None = None) -> str:
         """The token's state now: active, expired or revoked."""
@@ -152,12 +159,15 @@ def _token(row) -> Token:
         row["last_address"],
         row["revoked_at"],
         row["revoked_by"],
+        row["purpose"],
+        row["mcp_used_at"],
     )
 
 
 _SELECT = (
     "SELECT t.id, t.user_id, u.username, t.name, t.hint, t.scopes, t.created_at, t.expires_at, t.last_used_at,"
-    " t.last_address, t.revoked_at, t.revoked_by FROM api_tokens t JOIN users u ON u.id = t.user_id"
+    " t.last_address, t.revoked_at, t.revoked_by, t.purpose, t.mcp_used_at"
+    " FROM api_tokens t JOIN users u ON u.id = t.user_id"
 )
 
 
@@ -178,9 +188,11 @@ def get(conn, token_id: int) -> Token | None:
     return _token(row) if row else None
 
 
-def create(conn, user, name: str, days: int, now: datetime | None = None) -> tuple[Token, str]:
+def create(conn, user, name: str, days: int, now: datetime | None = None, purpose: str = API) -> tuple[Token, str]:
     """Make a token for ``user`` (a staff account) and return it with the token itself, which is never stored
     and can't be shown again. Raises ``TokenError`` with words for the page."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"unknown purpose {purpose!r}")
     now = now or datetime.now(UTC)
     name = " ".join((name or "").split())
     if user["role"] == "client":
@@ -197,11 +209,13 @@ def create(conn, user, name: str, days: int, now: datetime | None = None) -> tup
     issued = secret_tokens.issue(KIND)
     expires = now + timedelta(days=days)
     cur = conn.execute(
-        "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), _iso(now), _iso(expires)),
+        "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at, purpose)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), _iso(now), _iso(expires), purpose),
     )
-    audit(conn, user["username"], "api_token_created", detail=f"{name}, expires {expires:%Y-%m-%d}")
+    what = {API: "api_token_created", ASSISTANT: "assistant_connection_created"}.get(purpose)
+    if what:  # a team connection's maker says what it reads (connections.create)
+        audit(conn, user["username"], what, detail=f"{name}, expires {expires:%Y-%m-%d}")
     return get(conn, cur.lastrowid), issued.secret
 
 
@@ -303,15 +317,20 @@ def spend(conn, token_id: int, per_minute: int = PER_MINUTE, now: datetime | Non
     return 60 - now.second if used > per_minute else None
 
 
-def touch(conn, token, address: str, now: datetime | None = None) -> None:
-    """Note when and from where a token was last used: at most once a minute, or when the address changes.
-    Best effort, like a session's last seen time: a page never waits for the write lock for it."""
+def touch(conn, token, address: str, now: datetime | None = None, assistant: bool = False) -> None:
+    """Note when and from where a token was last used: at most once a minute, or when the address changes, or the
+    first time an ``assistant`` uses it (the MCP server). Best effort, like a session's last seen time: a page
+    never waits for the write lock for it."""
     now = now or datetime.now(UTC)
     last = token["last_used_at"]
-    if last and now - _parse(last) < TOUCH_EVERY and token["last_address"] == address:
+    first = assistant and not token["mcp_used_at"]
+    if last and now - _parse(last) < TOUCH_EVERY and token["last_address"] == address and not first:
         return
     try_write(
-        conn, "UPDATE api_tokens SET last_used_at = ?, last_address = ? WHERE id = ?", (_iso(now), address, token["id"])
+        conn,
+        "UPDATE api_tokens SET last_used_at = ?, last_address = ?,"
+        " mcp_used_at = CASE WHEN ? THEN ? ELSE mcp_used_at END WHERE id = ?",
+        (_iso(now), address, assistant, _iso(now), token["id"]),
     )
 
 

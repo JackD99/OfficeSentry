@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, ts with context %}
+{% block title %}Connect {{ token.name }} · AI assistants{% endblock %}
+{% block content %}
+{% set bearer = 'Bearer ' ~ (secret or 'YOUR_TOKEN') %}
+<div class="crumbs"><a href="{{ back }}">&larr; AI assistants</a></div>
+<div class="page-head"><div><h1>Connect {{ token.name }}</h1>
+  <div class="sub">{% if token.purpose == 'team' %}Team connection. Reads {{ reads.areas|plural('report area') }} on {% if reads.clients is none %}every client assistants may read{% else %}{{ reads.clients|plural('client') }}{% endif %}, for everyone who uses it.
+    {%- else %}Reads what {{ 'you' if token.user_id == current_user.id else token.username }} can open.{% endif %}
+    {% if token.active %}Expires {{ token.expires_at|day }}.{% endif %}</div></div></div>
+
+{% if secret %}
+<section class="card wizard">
+  <h2>1. Copy the token now</h2>
+  <p>You can't see it again after you leave this page. Anyone who has it can read {{ 'these reports' if token.purpose == 'team' else 'your reports' }}, so keep it in your password manager, never in a chat or an email.</p>
+  <div class="copy-row"><input id="token" class="mono" readonly autocomplete="off" spellcheck="false" aria-label="Token" value="{{ secret }}">
+    <button type="button" class="primary" data-copy="#token">{{ icon('copy') }} Copy token</button></div>
+</section>
+{% elif token.active and not token.mcp_used_at %}
+<p class="callout">{{ icon('alert') }}<span>The token was shown once, when this connection was made. If you didn't keep it, {% if token.purpose == 'team' %}<a href="{{ url_for('assistant_pages.edit_team', connection_id=token.id) }}">replace it</a>{% else %}turn this connection off and make a new one{% endif %}.</span></p>
+{% endif %}
+
+<section class="card">
+  <h2>{{ '2. ' if secret }}Add it to your assistant</h2>
+  <p>Every assistant needs the same two things: the address, and a header named <code>Authorization</code> that carries the token.</p>
+  <div class="copy-row"><input id="mcp-url" class="mono" readonly aria-label="Address" value="{{ mcp_url }}">
+    <button type="button" data-copy="#mcp-url">{{ icon('copy') }} Copy address</button></div>
+
+  <details class="how" name="how" open>
+    <summary>Claude, on the web, the desktop app or a phone</summary>
+    <ol class="steps">
+      <li>In Claude, open <strong>Customize</strong>, then <strong>Connectors</strong>, and choose <strong>Add custom connector</strong>.{% if token.purpose == 'team' %} On a Team or Enterprise plan an Owner does this once, and it's there for every member.{% endif %}</li>
+      <li>Paste the address above.</li>
+      <li>Under <strong>Request headers</strong>, add a header named <code>Authorization</code> with this value:
+        <div class="copy-row"><input id="header-value" class="mono" readonly aria-label="Header value" value="{{ bearer }}"><button type="button" data-copy="#header-value">{{ icon('copy') }} Copy</button></div></li>
+      <li>Save, then start a new chat and turn the connector on.</li>
+    </ol>
+    <p class="small muted">Claude connects from Anthropic's servers, not from your computer, so this server has to let Anthropic's addresses reach the address above.</p>
+  </details>
+  <details class="how" name="how">
+    <summary>Claude Code</summary>
+    <p>Run this in a terminal on your computer:</p>
+    <div class="copy-row"><input id="claude-code" class="mono" readonly aria-label="Command" value='claude mcp add --transport http officesentry {{ mcp_url }} --header "Authorization: {{ bearer }}"'><button type="button" data-copy="#claude-code">{{ icon('copy') }} Copy</button></div>
+    <p class="small muted">It connects from your own computer, so it works wherever you can open Office Sentry.</p>
+  </details>
+  <details class="how" name="how">
+    <summary>GitHub Copilot in VS Code</summary>
+    <ol class="steps">
+      <li>Run <strong>MCP: Add Server</strong> from the Command Palette and choose <strong>HTTP</strong>.</li>
+      <li>Paste the address above and name it <code>officesentry</code>.</li>
+      <li>Open the configuration it made and add the header, so the server reads:
+        <pre class="mono">"officesentry": {"type": "http", "url": "{{ mcp_url }}",
+  "headers": {"Authorization": "Bearer ${input:officesentry-token}"}}</pre>
+        The setup guide has the whole file, which asks for the token once and keeps it out of the file.</li>
+    </ol>
+  </details>
+  <details class="how" name="how">
+    <summary>Microsoft Copilot Studio</summary>
+    <ol class="steps">
+      <li>In your agent, open <strong>Tools</strong>, <strong>Add a tool</strong>, <strong>New tool</strong>, then <strong>Model Context Protocol</strong>.</li>
+      <li>Paste the address above. Choose <strong>API key</strong>, type <strong>Header</strong>, and the header name <code>Authorization</code>.</li>
+      <li>When you make the connection, enter the word <code>Bearer</code>, a space, then the token.</li>
+    </ol>
+    <p class="small muted">Copilot Studio connects from Microsoft's servers, so this server has to be reachable from the internet.</p>
+  </details>
+  <details class="how" name="how">
+    <summary>Another assistant</summary>
+    <p>Add an MCP server with the address above, the transport called HTTP or streamable HTTP, and the header <code>Authorization: Bearer</code> followed by the token. An assistant that can only sign in with OAuth can't connect.</p>
+  </details>
+</section>
+
+<section class="card" id="check">
+  <h2>{{ '3. ' if secret }}See that it worked</h2>
+  <p>Ask the assistant: <strong>"Which clients can you see in Office Sentry?"</strong></p>
+  <div class="reach {{ check.state }}" data-reach="{{ url_for('assistant_pages.status', connection_id=token.id) }}" aria-live="polite">
+    <span class="reach-mark" aria-hidden="true"></span>
+    <div><strong data-reach-title>{{ check.title }}</strong><div class="small" data-reach-text>{{ check.text }}</div></div>
+  </div>
+  <details class="help" id="not-connecting"{% if check.state == 'waiting' and server and server.limited and not server.assistants %} open{% endif %}>
+    <summary>If nothing arrives</summary>
+    <ul class="plain-list">
+      {% if server and server.limited %}
+      <li><strong>This server only lets listed addresses in.</strong>
+        {% if server.assistants %}Some are listed for assistants. One that connects from anywhere else is turned away before it reaches Office Sentry. <a href="{{ url_for('assistant_pages.settings') }}#reach">What to change</a>.
+        {% else %}None are listed for assistants, so Claude on the web, the desktop app and phones, and Copilot Studio, can't reach it yet. <a href="{{ url_for('assistant_pages.settings') }}#reach">What to change</a>.{% endif %}</li>
+      {% else %}
+      <li><strong>The assistant can't reach this server.</strong> Claude on the web, the desktop app and phones, and Copilot Studio, connect from their provider's servers. A firewall, a VPN or a list of allowed addresses in front of Office Sentry has to let those in, at <code>{{ mcp_url }}</code> only. Claude Code and VS Code connect from your own computer.</li>
+      {% endif %}
+      <li><strong>The address is wrong.</strong> It ends in <code>/mcp</code>, and starts with <code>https://</code>.</li>
+      <li><strong>The assistant uses the older SSE transport.</strong> Choose HTTP or streamable HTTP.</li>
+      <li><strong>It asks you to sign in.</strong> It hasn't sent the header. Its value is the word <code>Bearer</code>, a space, then the token.</li>
+    </ul>
+  </details>
+</section>
+
+{% if secret %}<div class="form-actions"><a class="btn" href="{{ back }}">Done</a></div>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var box = document.querySelector('[data-reach]');
+  if (!box || box.classList.contains('connected') || box.classList.contains('off')) return;
+  var title = box.querySelector('[data-reach-title]'), text = box.querySelector('[data-reach-text]'), tries = 0;
+  function ask() {
+    if (document.hidden) { setTimeout(ask, 5000); return; }
+    fetch(box.dataset.reach, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (now) {
+        if (!now) return;
+        box.className = 'reach ' + now.state;
+        title.textContent = now.title;
+        text.textContent = now.text;
+        if (now.state !== 'connected' && ++tries < 240) setTimeout(ask, 5000);
+      })
+      .catch(function () { if (++tries < 240) setTimeout(ask, 10000); });
+  }
+  setTimeout(ask, 5000);
+})();
+</script>
+{% endblock %}

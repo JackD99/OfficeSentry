@@ -30,8 +30,8 @@ NOTE = (
 )
 
 LEFT_OUT = (
-    "An administrator keeps some clients out of AI assistants, so this isn't every client the signed-in member of "
-    "staff looks after. Say so when you give a total or say that no client has something."
+    "An administrator chooses which clients AI assistants may read and has left some out, so this isn't every client. "
+    "Say so when you give a total or say that no client has something."
 )
 
 # Printable as far as Python is concerned, but drawn as nothing: variation selectors and blank letters.

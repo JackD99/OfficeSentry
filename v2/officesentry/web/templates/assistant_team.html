@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% from "_scope.html" import scope %}
+{% block title %}{{ token.name if token else 'New team connection' }} · AI assistants{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('assistant_pages.settings') }}">&larr; AI assistants</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ token.name if token else 'New team connection' }}</h2>
+  <p class="sub">One connection that everybody's assistant shares. It reads only what you tick here, whoever is asking.</p></div></div>
+{{ scope('Everyone who can use this connection sees these reports and clients, whatever their own access in Office Sentry.', "It isn't tied to anybody's account, so tick only what all of them may see. The activity log shows the connection, not which person asked.", 'users') }}
+
+<form method="post" action="{{ url_for('assistant_pages.save_team', connection_id=token.id) if token else url_for('assistant_pages.create_team') }}" class="grid-main">
+  {{ csrf() }}
+  <div>
+    <section class="card">
+      <div class="card-head"><h2>Which reports it reads</h2><span class="meta">Nothing else: no settings, no accounts, and it can't change anything</span></div>
+      <div class="check-grid areas" id="areas">
+        {% for key, title in areas %}
+        <label class="check"><input type="checkbox" name="areas" value="{{ key }}"{% if key in reads.areas %} checked{% endif %}> {{ title }}</label>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Which clients it reads</h2><span class="meta" id="member-count">{{ reads.clients|length }} of {{ tenants|length }} ticked</span></div>
+      <fieldset class="choices">
+        <legend class="sr-only">Which clients</legend>
+        <label class="choice"><input type="radio" name="clients" value="list"{% if not reads.every_client %} checked{% endif %}>
+          <span>Only the clients ticked below<span class="hint">A client you add later isn't read until you tick it here.</span></span></label>
+        <label class="choice"><input type="radio" name="clients" value="every"{% if reads.every_client %} checked{% endif %}>
+          <span>Every client assistants may read<span class="hint">Follows the list in Settings → AI assistants, including clients allowed there later.</span></span></label>
+      </fieldset>
+      {% if tenants %}
+      <div class="member-tools">
+        <input class="search" type="search" id="member-filter" placeholder="Filter clients…" aria-label="Filter clients">
+        <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
+        <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
+      </div>
+      <div class="member-grid" id="members">
+        {% for t in tenants %}
+        <label class="check" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}"><input type="checkbox" name="tenants" value="{{ t.id }}"{% if t.id in reads.clients %} checked{% endif %}>
+          <span>{{ t.name }}</span></label>
+        {% endfor %}
+      </div>
+      {% else %}<p class="muted">No client may be read by assistants yet. Tick some in <a href="{{ url_for('assistant_pages.settings') }}#clients">Settings → AI assistants</a> first.</p>{% endif %}
+      {% if left_out %}<p class="footnote">{{ left_out|plural('client') }} left out of AI assistants {{ 'is' if left_out == 1 else 'are' }}n't listed. No connection can read {{ 'it' if left_out == 1 else 'them' }}.</p>{% endif %}
+    </section>
+  </div>
+
+  <div>
+    <section class="card">
+      <h2>{{ 'Details' if not token else 'Save' }}</h2>
+      {% if not token %}
+      <label>Name <input name="name" value="{{ reads.name }}" maxlength="{{ name_max }}" placeholder="Claude for the team" required autocomplete="off">
+        <span class="hint">Say which assistant uses it.</span></label>
+      <label>Expires after<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label>
+      <p class="small muted">You'll hold its token: it stops if your account is disabled or stops being an administrator's, until another administrator replaces the token.</p>
+      {% else %}
+      <p class="small muted">Changes apply from the assistant's next request. Reading more asks you to confirm it's you.</p>
+      {% endif %}
+      <div class="form-actions"><button class="primary">{{ 'Save' if token else 'Create connection' }}</button><a class="btn ghost" href="{{ url_for('assistant_pages.settings') }}">Cancel</a></div>
+    </section>
+  </div>
+</form>
+
+{% if token %}
+<section class="card narrow-lg">
+  <h2>Replace its token</h2>
+  <p class="small muted">If the token may have leaked, or the person who made the connection has left. The old token stops at once, and you get a new one to enter in the assistant. It reads the same reports and clients.</p>
+  <form method="post" action="{{ url_for('assistant_pages.replace_team', connection_id=token.id) }}" data-confirm="Replace {{ token.name }}'s token? The assistant stops reading until you enter the new one.">{{ csrf() }}
+    <input type="hidden" name="days" value="{{ default_days }}">
+    <button>Replace token</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% include "_tick_clients.html" %}
+{% endblock %}

@@ -68,6 +68,11 @@ class Config:
     require_mfa_explicit: bool = False
     # Reverse proxies in front of the portal whose X-Forwarded-* headers are trusted.
     trusted_proxies: int = 0
+    # What the web server in front was told about who may connect, where the deployment says (the project's own
+    # Caddyfile, deploy/public/): the addresses that may open the portal ("" is everyone) and the ones let through
+    # to the MCP server alone, for AI assistants. Only read to explain why an assistant can't connect.
+    portal_ips: str = ""
+    assistant_ips: str = ""
     session_idle_minutes: int = 120
     session_hours: int = 8
     # The public demo site (web/public_demo.py): every visitor is the read-only demo user. Only takes effect on a
@@ -235,6 +240,8 @@ def load_config(**overrides) -> Config:
         require_mfa=_env("REQUIRE_MFA", "staff").strip().lower(),
         require_mfa_explicit=bool(_env("REQUIRE_MFA").strip()) or "require_mfa" in overrides,
         trusted_proxies=int(_env("TRUSTED_PROXIES", "0")),
+        portal_ips=" ".join(_env("PORTAL_IPS").split()),
+        assistant_ips=" ".join(_env("ASSISTANT_IPS").split()),
         session_idle_minutes=int(_env("SESSION_IDLE_MINUTES", "120")),
         session_hours=int(_env("SESSION_HOURS", "8")),
         public_demo=_env("PUBLIC_DEMO", "") == "1",

@@ -42,6 +42,7 @@ from . import (
     alerts,
     api,
     api_pages,
+    assistant_pages,
     appearance,
     auth,
     autotask,
@@ -292,6 +293,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     csrf.exempt(mcp.bp)  # signed in by token only, as the API is (bearer.py)
     app.register_blueprint(mcp.bp)
     app.register_blueprint(api_pages.bp)
+    app.register_blueprint(assistant_pages.bp)
     app.before_request(public_demo.refuse_changes)
     app.before_request(client_portal.preview_gate)
     app.after_request(public_demo.add_headers)
