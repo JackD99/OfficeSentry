@@ -883,6 +883,74 @@ def test_cut_off_part_way_the_files_go_back_too(server, docker, clock):
     assert job.state == "rolled_back" and project_files(server) == before
 
 
+@pytest.mark.parametrize("caddy", ["good", "broken"])
+def test_cut_off_before_caddy_took_the_new_files(server, docker, clock, caddy):
+    """The portal and the worker are on the new version, and the old Caddy still runs: healthy, on old files."""
+    before = project_files(server)
+    new_files(docker)
+    u = make(server, docker, clock)
+    ask(server)
+    real = u.compose
+
+    def cut(install, args, timeout=0):
+        if args[-1] == "caddy":
+            raise Killed
+        return real(install, args)
+
+    u.compose = cut
+    with pytest.raises(Killed):
+        u.tick()
+    assert docker.box["web"]["Image"] == NEW_ID
+    assert "restart" not in str(composed(docker)) and project_files(server) != before
+    if caddy == "broken":
+        docker.bad_caddyfile = NEW_CADDYFILE
+        make(server, docker, clock).resume()
+        job = updates.status(server / "data").job
+        assert job.state == "rolled_back" and "Caddy" in job.message
+        assert project_files(server) == before and docker.box["web"]["Image"] == OLD_ID
+        assert docker.box["caddy"]["Caddyfile"] == CADDYFILE
+        assert docker.box["caddy"]["Config"]["Image"] == f"caddy:2@{OLD_CADDY}"
+        return
+    with pytest.raises(Killed):  # it finishes, and restarts itself last
+        make(server, docker, clock).resume()
+    assert updates.status(server / "data").job.state == "done"
+    assert docker.box["caddy"]["Caddyfile"] == NEW_CADDYFILE
+    assert docker.box["caddy"]["Config"]["Image"] == f"caddy:2@{NEW_CADDY}"
+
+
+@pytest.mark.parametrize("name", ["docker-compose.yml", "Caddyfile"])
+@pytest.mark.parametrize("how", ["edited", "a link", "gone"])
+def test_a_file_changed_during_the_download_is_never_replaced(server, docker, clock, name, how):
+    new_files(docker)
+    folder = server / "project"
+    u = make(server, docker, clock)
+    ask(server)
+    real = docker.ensure
+
+    def meanwhile(ref, *args, **kwargs):
+        if ref.startswith("caddy:"):  # the last download, after the files were compared
+            path = folder / name
+            text = path.read_text(encoding="utf-8")
+            path.unlink()
+            if how == "edited":
+                path.write_text(text + "# mine\n", encoding="utf-8")
+            elif how == "a link":
+                (folder / "elsewhere").write_text(text, encoding="utf-8")
+                path.symlink_to(folder / "elsewhere")
+        return real(ref, *args, **kwargs)
+
+    docker.ensure = meanwhile
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and name in job.message and "changed while" in job.message
+    assert steps(job)["switch"] == "skipped" and not composed(docker)
+    assert not list(folder.glob("*.before-update"))
+    if how == "edited":
+        assert (folder / name).read_text(encoding="utf-8").endswith("# mine\n")
+    else:
+        assert (folder / name).is_symlink() == (how == "a link")
+
+
 def test_a_release_carries_its_own_files(tmp_path):
     """The Dockerfile puts them where ``release-files`` looks, and what it prints reads back the same."""
     v2 = Path(__file__).parents[1]

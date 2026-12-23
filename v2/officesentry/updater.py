@@ -282,9 +282,21 @@ def _write_like(path: Path, data: bytes, original: Path) -> None:
             pass
         os.chmod(tmp, st.st_mode & 0o777)
         os.replace(tmp, path)
+        _sync_folder(path.parent)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _sync_folder(folder: Path) -> None:
+    """Put a rename in ``folder`` on the disk, so a power cut can't bring back an older update's kept copy."""
+    if os.name == "nt":  # tests only: Windows can't open a folder
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def keep_copy(path: Path) -> Path:
@@ -969,6 +981,7 @@ class Updater:
 
     def switch(self, install: Install, checked: Checked) -> None:
         """Steps 4 to 6, going back by itself when 4 or 5 fails."""
+        self.unchanged()
         schema = database_version(self.data_dir / DATABASE)
         self.job.schema = "" if schema is None else str(schema)
         # Before the step starts, so going back always finds this update's copies.
@@ -998,6 +1011,22 @@ class Updater:
         self.job.state, self.job.message = "done", f"Office Sentry {checked.version} is running."
         self.job.finished_at = _stamp(self.clock())
         self.restart_self(install)
+
+    def unchanged(self) -> None:
+        """The files the update replaces are still what was compared. The downloads since can take minutes, long
+        enough for someone to edit one, and an edited file is never replaced."""
+        edited = []
+        for change in self.changes:
+            mine = self._read(change.name)
+            if mine is None or fingerprint(mine) != change.old:
+                edited.append(change.name)
+        if edited:
+            names = " and ".join(edited)
+            raise Refused(
+                f"{names} on this server changed while the update was downloading, so nothing was installed. If you "
+                "meant to change it, update by hand this time, with the files attached to the release (DEPLOY.md, "
+                '"Updating"), and keep changes of your own in docker-compose.override.yml.'
+            )
 
     def files(self) -> list[str]:
         """The files the update under way installs (from the job, so also after a restart part way)."""
@@ -1159,7 +1188,11 @@ class Updater:
             return
         if "rollback" not in states:
             try:
-                self.wait_healthy(self.install, job.image, also=self.caddy(self.install, self.files()))
+                self.wait_healthy(self.install, job.image)
+                # It may have been cut off before Caddy took the new files, and the old Caddy looks healthy.
+                if files := self.files():
+                    self.start_caddy(self.install, files)
+                    self.wait_healthy(self.install, job.image, also=self.caddy(self.install, files))
             except Broken as exc:
                 self.rollback(self.install, f"The update was cut off part way ({exc})")
                 return
