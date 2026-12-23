@@ -20,11 +20,9 @@
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
-{#- Admin settings: one menu entry, and on each settings page a row of its four areas with the open
-    area's pages under it, as a client's tabs have. Each page is (endpoint, label, other endpoints that
-    belong to the page, the capability that opens it; '' means any staff role, 'admin' only an Administrator). -#}
-{#- Settings: which pages this person may open (web/settings_pages.py). The entry shows once there's one beyond the
-    client list. -#}
+{#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template
+    settings_areas (the pages this person may open, in their groups) and setting_here (the one that's open). The
+    menu's entry shows once there's a page beyond the client list. -#}
 {% set SHOW_SETTINGS = settings_areas|length > 0 %}
 {% macro setting_link(s) -%}
 <a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title }}</a>

@@ -12,7 +12,7 @@
 {% if not user.disabled %}
 <section class="card danger-zone">
   <h2>{{ icon('shield') }} Shut it out</h2>
-  {% if mine %}<p>This is your own account. <a href="{{ url_for('auth.account') }}">Change your password</a> and choose <em>Sign out everywhere else</em>, or ask another Administrator to shut it out.</p>
+  {% if mine %}<p>This is your own account. <a href="{{ url_for('auth.account') }}#password">Change your password</a> and choose <em>Sign out everywhere else</em>, or ask another Administrator to shut it out.</p>
   {% else %}<p>Disables the account{% if browsers %}, signs it out of {{ browsers|plural('browser') }}{% endif %}, revokes its API tokens and auditor links, and ends its password and two-step sign-in. Nothing it made is deleted.</p>
   <form method="post" action="{{ url_for('trouble.secure', user_id=user.id) }}" class="form-actions">{{ csrf() }}<button class="danger">Shut {{ user.username }} out</button></form>{% endif %}
 </section>

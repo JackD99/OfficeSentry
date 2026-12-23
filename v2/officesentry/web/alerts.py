@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from .. import (
@@ -17,6 +20,7 @@ from .. import (
 )
 from ..auditlog import addon
 from ..db import audit, transaction
+from ..text import plural
 from . import client_overrides
 from .access import needs
 from .confirm import confirm_first
@@ -33,6 +37,97 @@ def _vault():
     return current_app.extensions["officesentry.vault"]
 
 
+@dataclass(frozen=True)
+class Place:
+    """Somewhere alerts go, and what it's sent."""
+
+    name: str
+    where: str
+    on: bool
+    gets: list[str]
+    href: str = ""
+
+    @property
+    def sent(self) -> str:
+        """What it's sent, as one line."""
+        said = ", ".join(self.gets)
+        return said[:1].upper() + said[1:]
+
+
+def _places(s: dict, team: int, mail_ready: bool, administrators: list[tuple[str, str]]) -> list[Place]:
+    """Every place alerts go, with what each is sent as things are saved now."""
+    found = [f"new findings, {s['alerts.min_severity']}{'' if s['alerts.min_severity'] == 'critical' else ' or worse'}"]
+    ticks = (
+        ("alerts.on_failures", "collections that fail"),
+        ("alerts.on_recovery", "collections that work again"),
+        ("alerts.on_reports", "reports that are ready"),
+    )
+    found += [words for key, words in ticks if s[key] == "1"]
+    changes = []
+    if kinds := alerts.activity_kinds(s):
+        changes.append(f"{plural(len(kinds), 'kind')} of change in a client's tenant")
+    if addon.enabled(g.db) and (kinds := alerts.audit_kinds(s)):
+        changes.append(f"{plural(len(kinds), 'kind')} of file and mailbox activity")
+    signs = [f"{plural(len(kinds), 'sign')} of a break-in"] if (kinds := alerts.portal_kinds(s)) else []
+    system = ["problems with Office Sentry"] if s["alerts.system"] == "1" else []
+    url = alerts.masked_url(_vault(), s)
+    reached = [address for _, address in administrators if address]
+    psa = autotask.settings(g.db)
+    return [
+        Place(
+            alerts.FORMATS[s["alerts.format"]],
+            url or "No webhook URL yet",
+            s["alerts.enabled"] == "1" and bool(url),
+            found + changes + signs + system,
+            "#webhook",
+        ),
+        Place(
+            "Email to your team contacts",
+            plural(team, "team contact") if team else "No team contacts yet",
+            bool(team) and mail_ready,
+            (changes if s["alerts.email"] == "1" else []) + system + (signs if not reached else []),
+            url_for("email.overview") + "#team",
+        ),
+        Place(
+            "Email to Administrators",
+            ", ".join(reached) or "No Administrator has added an address yet",
+            bool(reached) and mail_ready,
+            signs,
+            url_for("auth.account") + "#security-alerts",
+        ),
+        Place(
+            "Tickets in Autotask PSA",
+            "In each client's company",
+            autotask.ready(psa),
+            [
+                autotask.EVENTS[k][0].lower() + autotask.EVENTS[k][1:]
+                for k in autotask.EVENTS
+                if k in autotask.chosen_events(psa)
+            ],
+            url_for("autotask.settings"),
+        ),
+    ]
+
+
+def _previews() -> list[tuple[str, str, alerts.Message, list[tuple[str, str]]]]:
+    """Each kind of alert with made-up names, as it would be sent: (key, what it's for, the message, its lines)."""
+    base_url = current_app.extensions["officesentry.config"].base_url
+    built = [(key, title, build(base_url)) for key, (title, _, build) in _samples().items()]
+    return [(key, title, message, alerts.described(message)) for key, title, message in built]
+
+
+def _samples() -> dict[str, tuple[str, str, Callable[[str], alerts.Message]]]:
+    """The made-up alerts: (what it's for, what the message after a test calls it, how it's built)."""
+    found = {
+        "activity": ("A risky change", "Sample change", activity_alerts.sample_message),
+        "report": ("A report that's ready", "Sample report message", alerts.sample_report_message),
+        "portal": ("A sign of a break-in", "Sample security alert", portal_alerts.sample_message),
+    }
+    if addon.enabled(g.db):
+        found["audit"] = ("File and mailbox activity", "Sample audit log alert", audit_alerts.sample_message)
+    return found
+
+
 @bp.get("/alerts")
 @needs("settings.manage")
 def settings():
@@ -42,8 +137,12 @@ def settings():
         " WHERE a.action IN ('alert_sent', 'alert_failed') ORDER BY a.id DESC LIMIT 10"
     ).fetchall()
     email_alerts = g.db.execute("SELECT COUNT(*) FROM email_alerts WHERE enabled = 1").fetchone()[0]
+    team, mail_ready = len(delivery.team_contacts(g.db)), mailer.is_configured(mailer.mail_settings(g.db))
+    administrators = [(u["username"], portal_alerts.address_of(u)) for u in portal_alerts.administrators(g.db)]
     return render_template(
         "alerts.html",
+        destinations=_places(s, team, mail_ready, administrators),
+        previews=_previews(),
         s=s,
         url_hint=alerts.masked_url(_vault(), s),
         formats=alerts.FORMATS,
@@ -52,16 +151,15 @@ def settings():
         chosen=alerts.activity_kinds(s),
         portal=alerts.PORTAL_ALERTS,
         portal_chosen=alerts.portal_kinds(s),
-        administrators=[(u["username"], portal_alerts.address_of(u)) for u in portal_alerts.administrators(g.db)],
+        administrators=administrators,
         audit=alerts.AUDIT_ALERTS,
         audit_chosen=alerts.audit_kinds(s),
         addon_on=addon.enabled(g.db),
-        team=len(delivery.team_contacts(g.db)),
-        mail_ready=mailer.is_configured(mailer.mail_settings(g.db)),
+        team=team,
+        mail_ready=mail_ready,
         recent=recent,
         email_alerts=email_alerts,
         differing=client_overrides.differing(*client_settings.ALERT_KEYS),
-        autotask_on=autotask.ready(autotask.settings(g.db)),
     )
 
 
@@ -165,16 +263,11 @@ def _quieter(old: dict, new: dict, url_change: str, signing_state: str) -> str |
 def send_test():
     s = alerts.settings(g.db)
     base_url = current_app.extensions["officesentry.config"].base_url
-    samples = {
-        "report": ("Sample report message", alerts.sample_report_message),
-        "activity": ("Sample change", activity_alerts.sample_message),
-        "audit": ("Sample audit log alert", audit_alerts.sample_message),
-        "portal": ("Sample security alert", portal_alerts.sample_message),
-    }
+    samples = _samples()
     sample = request.form.get("sample")
     if sample == "email":
         return _email_test(s, base_url)
-    what, build = samples.get(sample, ("Test alert", alerts.test_message))
+    _, what, build = samples.get(sample, ("", "Test alert", alerts.test_message))
     try:
         alerts.send(g.db, _vault(), build(base_url), s)
     except alerts.AlertError as exc:

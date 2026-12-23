@@ -1,9 +1,11 @@
 {#- The audit log add-on for one client (web/audit_addon.client): send the link, check, switch on and off. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_scope.html" import scope with context %}
 {% block title %}Audit log add-on · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'audit_addon', title='Audit log add-on') }}
+{{ scope(tenant.name ~ ' only.', 'Asking for it, or switching it off, changes nothing for your other clients.') }}
 {% set sent = row and (row.sent_at or row.approved_at or row.consented_at) %}
 {% set confirmed = row and row.consented_at %}
 {% set started = row and row.started_at and not row.stopped_at %}
@@ -21,14 +23,31 @@
 </div>
 
 {% if problem and not row %}
-<div class="callout warn" role="status">{{ icon('alert') }}<div>{{ problem }}{% if 'App connection' in problem and can('settings.manage') %} <a href="{{ url_for('audit_addon.settings') }}">Set it up</a>.{% endif %}</div></div>
+<div class="callout warn" role="status">{{ icon('alert') }}<div>{{ problem }}{% if 'App connection' in problem and can('settings.manage') %} <a href="{{ url_for('audit_addon.settings', client=tenant.id) }}">Set it up</a>.{% endif %}</div></div>
 {% endif %}
+
+<div class="grid-2">
+<section class="card" id="needs">
+  <h2>What it needs</h2>
+  <ul class="list compact needs">
+    {% for ok, title, detail in needed %}<li><span class="pill {{ 'ok' if ok else 'warn' }}">{{ 'Ready' if ok else 'Not yet' }}</span><span class="grow"><strong>{{ title }}</strong><span class="sub">{{ detail }}</span></span></li>{% endfor %}
+  </ul>
+  {% if can_open('audit_addon.settings') %}<p class="footnote"><a href="{{ url_for('audit_addon.settings', client=tenant.id) }}">Your team's add-on setup</a></p>{% endif %}
+</section>
+<section class="card" id="without">
+  {% if started %}<h2>What {{ tenant.name|possessive }} reports now show</h2>
+  {% else %}<h2>Missing from {{ tenant.name|possessive }} reports</h2>{% endif %}
+  <ul>{% for line in words %}<li>{{ line }}</li>{% endfor %}</ul>
+  {% if not started %}<p class="muted small m0">{% if stored %}Reports still have the {{ stored|plural('event') }} read while it was on. Nothing newer is known.{% else %}The Files and mailbox access report isn't listed for {{ tenant.name }} until it's on.{% endif %}</p>{% endif %}
+</section>
+</div>
 
 <ol class="setup-steps card send-steps">
   <li class="{{ 'done' if sent else ('current' if link else '') }}">
     <div class="step-title">Send the add-on link and pack</div>
     <div class="step-body">
       {% if link %}
+      {% if confirmed %}<details><summary>Send it again</summary>{% endif %}
       <p class="m0">Email the client this message with the PDF attached. The link opens Microsoft's own approval page for the add-on, a second app with one read-only permission. It never expires, and it's the same link every time.</p>
       <label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>
       <label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="email-body">{{ body }}</textarea></label>
@@ -38,6 +57,7 @@
         <a class="btn" href="mailto:{{ contact.contact_email if contact and contact.contact_email else '' }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
         <a class="btn" href="{{ url_for('audit_addon.pack', tenant_id=tenant.id) }}">{{ icon('download') }} Add-on pack PDF</a>
       </div>
+      {% if confirmed %}</details>{% endif %}
       {% if not confirmed and not (row and row.stopped_at) %}
       <form method="post" action="{{ url_for('audit_addon.mark_sent', tenant_id=tenant.id) }}" class="sent-row">{{ csrf() }}
         {% if row and row.sent_at %}<span class="small">{{ icon('check') }} Sent {{ ts(row.sent_at) }}{% if row.sent_by %} by {{ row.sent_by }}{% endif %}.</span>
@@ -113,8 +133,7 @@
 
 <details class="card part">
   <summary class="card-head"><h2>What the client approves</h2></summary>
-  <p>One permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs, for the app <strong>{{ app }}</strong>. The reports then show:</p>
-  <ul>{% for line in words %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p>One permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs, for the app <strong>{{ app }}</strong>. It adds what's listed above to the reports.</p>
   <p>It never reads:</p>
   <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
 </details>

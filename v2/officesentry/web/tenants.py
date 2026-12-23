@@ -49,6 +49,15 @@ def _latest_runs(tenant_id: int) -> dict:
     return tenant_health.latest_runs(g.db, tenant_id)
 
 
+def _good_reads(tenant_id: int) -> dict[str, str]:
+    """When each source was last read with success, whatever has happened to it since."""
+    rows = g.db.execute(
+        "SELECT collector, MAX(finished_at) FROM runs WHERE tenant_id = ? AND status = 'succeeded' GROUP BY collector",
+        (tenant_id,),
+    )
+    return {collector: finished for collector, finished in rows}
+
+
 def not_connected(tenant) -> str | None:
     """Why collection can't run for this tenant yet, in plain words, or None when it can."""
     if tenant["archived_at"]:
@@ -362,6 +371,7 @@ def collection(tenant_id: int):
         capabilities=store.tenant_capabilities(t),
         runs=runs,
         latest=latest,
+        good=_good_reads(t["id"]),
         collectors=REGISTRY,
         sources=for_tenant(g.db, t),
         health=data_health(t, latest),

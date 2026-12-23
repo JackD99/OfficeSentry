@@ -548,7 +548,11 @@ def test_the_support_package_hides_a_clients_company_name(db, two_tenants):
 def test_the_alerts_page_points_to_autotask(client, db, vault):
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get("/admin/alerts").get_data(as_text=True)
-    assert '<a href="/admin/autotask">Autotask PSA</a>.</p>' in page
+
+    def row():
+        page = client.get("/admin/alerts").get_data(as_text=True)
+        return page.split('href="/admin/autotask">Tickets in Autotask PSA</a>')[1].split("</tr>")[0]
+
+    assert ">Off<" in row()
     connect(db, vault)
-    assert "Autotask PSA</a>. Tickets are on." in client.get("/admin/alerts").get_data(as_text=True)
+    assert ">On<" in row()

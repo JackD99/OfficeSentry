@@ -201,6 +201,7 @@ def edit(role_id: int):
         holds_more=holds_more,
         held_by_more=held_by_more,
         template=role.template,
+        others=[r for r in roles.all_roles(g.db) if r.kind == role.kind and r.id != role.id],
         groups=permissions.GROUPS,
         capabilities=_capabilities(role.kind),
         holders=_holders(role_id),

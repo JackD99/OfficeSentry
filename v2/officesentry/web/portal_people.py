@@ -88,6 +88,7 @@ class Seen:
     role: str = ""
     shown: list[Item] = field(default_factory=list)
     kept_back: list[Item] = field(default_factory=list)  # the portal shows it, but something about the account doesn't
+    off: list[Item] = field(default_factory=list)  # the portal shows it, but the add-on it comes from is off
 
     def titles(self, kind: str) -> list[str]:
         return [title(i) for i in self.shown if i[0] == kind]
@@ -96,23 +97,36 @@ class Seen:
     def missing(self) -> list[str]:
         return [title(i) for i in self.kept_back]
 
+    @property
+    def turned_off(self) -> list[str]:
+        return [title(i) for i in self.off]
+
+
+def _off(tenant_id: int, asked: Iterable[Item]) -> set[Item]:
+    """Those of ``asked`` nobody is shown here because the add-on they come from is off."""
+    hidden = data_reports.hidden(g.db, store.get_tenant(g.db, tenant_id))
+    return {i for i in asked if i[0] == "report" and i[1] in hidden}
+
 
 def seen(tenant_id: int) -> list[Seen]:
     """What each of this client's accounts is shown now, with those shown the same together."""
     chosen = items(portal.for_tenant(g.db, tenant_id).choice)
+    off = _off(tenant_id, chosen)
     alike: dict[tuple, Seen] = {}
     for user in accounts(tenant_id):
         shown, role = opened(user, tenant_id, chosen), access.access_of(user).role.name
         group = alike.setdefault((role, shown), Seen(role=role))
         group.names.append(user["username"])
         group.shown = [i for i in chosen if i in shown]
-        group.kept_back = [i for i in chosen if i not in shown]
+        group.kept_back = [i for i in chosen if i not in shown and i not in off]
+        group.off = [i for i in chosen if i in off]
     return list(alike.values())
 
 
 def nobody_opens(tenant_id: int, asked: Iterable[Item]) -> list[Item]:
-    """Those of ``asked`` that none of this client's accounts would be shown."""
-    left = list(asked)
+    """Those of ``asked`` that no account at this client would be shown, whatever add-ons are on."""
+    off = _off(tenant_id, asked := list(asked))
+    left = [i for i in asked if i not in off]
     for user in accounts(tenant_id):
         if not left:
             break

@@ -87,11 +87,20 @@ def _items(found: portal.Added) -> list[portal_people.Item]:
 
 
 def saved(
-    change: Callable[[], None], *, title: str, button: str, back: str, about: str = "", always: bool = False, **page
+    change: Callable[[], None],
+    *,
+    title: str,
+    button: str,
+    back: str,
+    less: tuple[str, str] | None = None,
+    about: str = "",
+    always: bool = False,
+    **page,
 ):
     """Make ``change`` (which also audits itself) and return None, or the page to show instead when it would change
-    what any client's people see and that hasn't been agreed to. ``about`` says what else the change means there, and
-    ``always`` asks even when nobody would see anything different."""
+    what any client's people see and that hasn't been agreed to. ``about`` says what else the change means there,
+    ``less`` is the title and button when nobody would see more than now, and ``always`` asks even when nobody would
+    see anything different."""
     reports, evidence = _keys()
     people = portal.people(g.db)
     try:
@@ -125,10 +134,12 @@ def saved(
     except _Ask as asked:
         g.pop("portals", None)
         n = asked.gains
+        if not n and less:
+            title, button = less
         return confirm_change.ask(
             title,
             token=asked.token,
-            button=button if n or always else "Save",
+            button=button,
             back=back,
             lead=f"This would show {plural(n, 'client')} more than {'it sees' if n == 1 else 'they see'} now."
             if n

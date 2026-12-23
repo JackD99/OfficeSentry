@@ -13,8 +13,17 @@
 <div class="callout {{ TONE[c.status] }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ c.label }}: {{ c.summary }}{{ '' if c.summary.endswith('.') else '.' }}</strong>
   {% if c.fix %}<span class="fix">{{ c.fix }}</span>{% endif %} <a href="{{ url_for('system.status') }}">See every check</a>.</span></div>
 {% else %}
-<div class="callout ok" role="status">{{ icon('check') }}<span><strong>Office Sentry's own checks pass.</strong> If a page or a report is still wrong, the steps on the right get it looked at fastest.</span></div>
+<div class="callout ok" role="status">{{ icon('check') }}<span><strong>Office Sentry's own checks pass.</strong> If something is still wrong, choose it below.</span></div>
 {% endif %}
+
+<section class="card flush" id="problem">
+  <div class="card-head"><h2>What's the problem?</h2></div>
+  <ul class="problems">
+    {% for title, detail, href in problems %}
+    <li><a href="{{ href }}"><strong>{{ title }}</strong><span>{{ detail }}</span>{{ icon('chevron') }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
 
 <div class="tiles">
   <div class="tile"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="foot">Say this in a bug report</div></div>
@@ -25,15 +34,17 @@
   <div class="tile"><div class="label">Log kept</div><div class="value">{{ '{:,}'.format(log_kb) }} <span class="unit">KB</span></div><div class="foot">{{ log_dir|wrappable }}</div></div>
 </div>
 
-<div class="grid-main">
+<div class="grid-main roomy">
 <section class="card" id="package">
   <div class="card-head"><h2>{{ icon('download') }} Support package</h2><span class="meta">one zip, made fresh each time</span></div>
   <p class="muted small">Everything a maintainer needs to see what went wrong, gathered from stored state and the logs in a few seconds. It never asks Microsoft for anything and is never saved on the server.</p>
+  <details class="inside"><summary>What's in it: {{ parts|length }} parts</summary>
   <ul class="list compact package-parts">
     {% for title, holds in parts %}
     <li><span class="grow"><div class="title">{{ title }}</div><div class="desc">{{ holds }}</div></span></li>
     {% endfor %}
   </ul>
+  </details>
   <div class="callout" role="note">{{ icon('shield') }}<span><strong>Never inside:</strong> encryption keys, certificates and private keys, passwords, session tokens, webhook URLs, e-mail and IP addresses, or anything a report shows. Clients appear as numbers, people as <span class="mono">[user]</span>.</span></div>
   <form method="post" action="{{ url_for('support.package') }}" class="package-form" data-no-busy>
     {{ csrf() }}
@@ -49,14 +60,19 @@
 </section>
 
 <div class="stack">
-<section class="card">
-  <div class="card-head"><h2>{{ icon('doc') }} Get help in three steps</h2></div>
+<section class="card" id="report">
+  <div class="card-head"><h2>{{ icon('doc') }} Report a bug, in public</h2></div>
   <ol class="steps">
     <li><strong>Check the usual causes.</strong> <a href="{{ url_for('system.status') }}">System status</a> says whether the worker, collection, backups and disk are fine; <a href="{{ troubleshooting_url }}">Troubleshooting</a> covers the setup and sign-in errors people meet most.</li>
-    <li><strong>Download the support package</strong> (left). It carries the version, settings, health, recent failures and logs, so nobody has to ask for them one by one.</li>
+    <li><strong><a href="#package">Download the support package</a></strong>. It carries the version, settings, health, recent failures and logs, so nobody has to ask for them one by one.</li>
     <li><strong><a href="{{ issue_url }}">Open a bug report</a></strong> on GitHub: what you did, what you saw and what you expected, the reference from the error page if there was one, and the zip attached. Issues are public; the package is written for that.</li>
   </ol>
-  <p class="footnote">Found a security problem? Don't post it: use <a href="{{ security_url }}">private vulnerability reporting</a>. More in <a href="{{ help_url }}">Getting help</a>.</p>
+  <p class="footnote">More in <a href="{{ help_url }}">Getting help</a>.</p>
+</section>
+
+<section class="card" id="private">
+  <div class="card-head"><h2>{{ icon('shield') }} Report a security hole, in private</h2></div>
+  <p class="m0">Found a way in that shouldn't be there? Don't open a public issue. Use <a href="{{ security_url }}">private vulnerability reporting</a>, which only the maintainer can read.</p>
 </section>
 
 <section class="card">

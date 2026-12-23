@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, status, csrf, tenant_header with context %}
 {% from "_tenant_health.html" import status_pill with context %}
+{% from "_scope.html" import scope with context %}
 {% block title %}Data collection · {{ tenant.name }}{% endblock %}
 {% block content %}
 {% call tenant_header(tenant, 'collection') %}
 <form method="post" action="{{ url_for('tenants.collect', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button{% if not_connected %} disabled title="{{ not_connected }}"{% endif %}>{{ icon('refresh') }} Refresh all data</button></form>
 {% endcall %}
+{{ scope(tenant.name ~ ' only.', 'Refresh all data reads every source again. A Refresh button beside a source reads that one. Both only read.') }}
 
 <div class="grid-2">
   <section class="card">
@@ -38,16 +40,16 @@
 {% for key in sources %}{% set r = latest.get(key) %}{% set _ = (fine if r and r.status == 'succeeded' else others).append(key) %}{% endfor %}
 {% macro source_rows(keys) %}
   <table class="stack-sm">
-    <thead><tr><th>Source</th><th>Status</th><th>Last collected</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Source</th><th>Last run</th><th>Last good read</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for key in keys %}{% set c = collectors[key] %}{% set r = latest.get(key) %}
     <tr>
       <td><span class="strong">{{ c.title }}</span><span class="sub">{{ c.description }}</span>
         {% if r and r.error %}<span class="sub {{ 'warn-text' if r.status == 'partial' else 'bad-text' }}">{{ r.error|run_error }}</span>{% endif %}
         {% if r|retrying %}<span class="sub">{{ r|retrying }}</span>{% endif %}</td>
-      <td data-label="Status">{% if r %}<a href="{{ url_for('tenants.run', run_id=r.id) }}">{{ status(r.status) }}</a>{% else %}{{ status(None) }}{% endif %}</td>
-      <td data-label="Last collected" class="nowrap">{{ ts(r.finished_at if r else None) }}</td>
-      <td class="num"><form method="post" action="{{ url_for('tenants.collect', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="collector" value="{{ key }}"><button class="sm ghost" title="{{ not_connected or 'Refresh ' ~ c.title }}"{% if not_connected %} disabled{% endif %}>{{ icon('refresh') }} Refresh</button></form></td>
+      <td data-label="Last run">{% if r %}<a href="{{ url_for('tenants.run', run_id=r.id) }}">{{ status(r.status) }}</a>{% if r.finished_at and r.status != 'succeeded' %}<span class="sub">{{ ts(r.finished_at) }}</span>{% endif %}{% else %}{{ status(None) }}{% endif %}</td>
+      <td data-label="Last good read" class="nowrap">{{ ts(good.get(key)) if good.get(key) else 'Never' }}</td>
+      <td class="num"><form method="post" action="{{ url_for('tenants.collect', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="collector" value="{{ key }}"><button class="sm ghost" title="{{ not_connected or 'Refresh ' ~ c.title }}"{% if not_connected %} disabled{% endif %}>{{ icon('refresh') }} Refresh<span class="sr-only"> {{ c.title }}</span></button></form></td>
     </tr>
     {% endfor %}
     </tbody>

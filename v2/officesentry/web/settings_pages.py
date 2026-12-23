@@ -173,7 +173,7 @@ SETTINGS: tuple[Setting, ...] = (
         "Email delivery",
         "Which mailbox do our emails come from?",
         "clients",
-        "Every scheduled email, sign-in link and alert is sent this way.",
+        "Every scheduled report, digest and emailed alert is sent this way.",
         keywords="smtp mail send graph sender from",
     ),
     Setting(
@@ -262,6 +262,7 @@ SETTINGS: tuple[Setting, ...] = (
         "Backups",
         "Could we get everything back?",
         "server",
+        "Each copy holds every client's data, and restoring one puts them all back together.",
         keywords="backup restore copies schedule",
         also=(
             "backups.cloud",
@@ -288,6 +289,7 @@ SETTINGS: tuple[Setting, ...] = (
         "Something's wrong",
         "Has somebody got in who shouldn't have?",
         "server",
+        "A lockdown reaches your whole team and every client. Below it, one account is dealt with alone.",
         keywords="security hacked compromised breach lock down lockdown recovery",
         also=("trouble.account",),
     ),

@@ -64,6 +64,7 @@ def _save(back: str, tenant=None, group=None):
         change,
         title=title,
         button=button,
+        less=(f"Show {tenant['name']} less?", "Save for this client") if tenant and action == "save" else None,
         back=back,
         about=about,
         always=action == "inherit" or tenant is None,

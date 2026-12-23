@@ -16,6 +16,10 @@
   <div class="sub">Office Sentry {{ version }} is running. New releases show here with what each one asks of you{% if docker %}, and the Update button installs them{% endif %}.</div></div>
   {% if plan.reason == 'current' %}{% if check.known %}<span class="pill ok">Up to date</span>{% elif check.error %}<span class="pill warn">Couldn't check</span>{% else %}<span class="pill">Not checked yet</span>{% endif %}{% elif target %}<span class="pill accent">{{ target.version }} available</span>{% endif %}</div>
 
+<dl class="versions">
+  <div><dt>Installed</dt><dd>{{ version }}</dd></div>
+  <div><dt>Newest release</dt><dd>{% if target %}{{ target.version }}{% if target.published_at %} <span class="muted small">released {{ target.published_at|day }}</span>{% endif %}{% elif check.known and plan.reason == 'current' %}{{ version }} <span class="muted small">the one you have</span>{% else %}Not known yet{% endif %}</dd></div>
+</dl>
 {% if busy %}
 <section class="card wizard update-progress" data-update-progress="{{ url_for('updates.progress') }}" data-signature="{{ signature }}">
   <div class="card-head"><h2>{% if state.running_job %}Updating to {{ state.running_job.target }}{% else %}Waiting for the updater{% endif %}</h2><span class="pill accent">In progress</span></div>
@@ -61,6 +65,7 @@
     <ol class="steps small">
       <li>checks {{ target.version }} is a genuine release, signed by Office Sentry's release workflow on GitHub, and downloads it;</li>
       <li>restarts the portal and the worker on it. The portal is unavailable for a minute or so{% if plan.upgrades_database %}, longer while the database is upgraded (a copy of it is made first){% endif %};</li>
+      <li>stops, with nothing installed, if the release changes a file next to <span class="mono">docker-compose.yml</span> that you've edited, and says what to do by hand;</li>
       <li>goes back to {{ version }} by itself{% if plan.upgrades_database %}, database included,{% endif %} if the new version doesn't start healthy.</li>
     </ol>
     {% if plan.asks %}<label class="check"><input type="checkbox" name="read" value="1" required><span>I've read <strong>Action required</strong> above{% if plan.cut %} and in the older releases on GitHub{% endif %}</span></label>{% endif %}

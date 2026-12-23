@@ -510,6 +510,20 @@ def _host(url: str) -> tuple[str, int | None]:
     return (parts.hostname or "", None if parts.port in (80, 443) else parts.port)
 
 
+def _last_reads() -> dict[int, dict]:
+    """For each app connection: how many clients use it, and when one of them was last read with success."""
+    found = {r["id"]: {"clients": 0, "last": None} for r in g.db.execute("SELECT id FROM app_connections")}
+    for row in g.db.execute(
+        "SELECT t.connection_id, (SELECT r.finished_at FROM runs r WHERE r.tenant_id = t.id AND r.status = 'succeeded'"
+        " ORDER BY r.finished_at DESC LIMIT 1) AS last FROM tenants t"
+        " WHERE t.archived_at IS NULL AND t.connection_id IS NOT NULL"
+    ):
+        read = found[row["connection_id"]]
+        read["clients"] += 1
+        read["last"] = max(filter(None, (read["last"], row["last"])), default=None)
+    return found
+
+
 def _address_problem() -> str | None:
     """The address this page was opened at, when it isn't the one consent links send people back to."""
     same = _host(current_app.extensions["officesentry.config"].base_url) == _host("//" + request.host)
@@ -547,6 +561,7 @@ def connections():
         "connections.html",
         connections=rows,
         addon_connections=addon_rows,
+        reads=_last_reads(),
         addon_on_for=len(addon.on_names(g.db)) if addon.enabled(g.db) else 0,
         permissions=entra.PERMISSIONS,
         batch=permission_batch.CURRENT,

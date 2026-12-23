@@ -138,3 +138,12 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
   .copy-row { flex-direction: column; }
   .copy-row > button { min-height: 44px; justify-content: center; }
 }
+.btn + details.help { margin-top: var(--space-3); }
+.older-sessions { padding: var(--space-2) var(--space-4) var(--space-3); }
+
+/* Cards side by side: the grid's own gap spaces them, so a stacked pair isn't spaced twice. */
+:is(.grid-2, .grid-3, .grid-main) > .card, :is(.grid-2, .grid-3, .grid-main) > div > .card:last-child { margin-bottom: 0; }
+:is(.grid-2, .grid-3, .grid-main):has(> .card, > div > .card) { margin-bottom: var(--space-5); }
+
+/* A figure that draws its own dot doesn't get a second one for its tone. */
+.tile > .label:has(> .dot)::before { content: none; }

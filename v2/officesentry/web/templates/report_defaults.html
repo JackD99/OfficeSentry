@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Report defaults · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Report defaults</h2><div class="sub">The view a report opens on for the whole team, on every client: its filters, values left out, columns, sort, first rows and tables left out. Its PDF, downloads and scheduled emails follow it; saved views and headline figures show their own rows.</div></div></div>
+{{ scope_here() }}
 <section class="card flush">
   {% if rows %}
   <table class="stack-sm">
@@ -20,5 +22,22 @@
   {% else %}
   <div class="empty"><h3>No team defaults yet</h3><p>On any client's report, shape the table, then choose <em>Views → Make this the team's default</em>.</p></div>
   {% endif %}
+</section>
+<section class="card">
+  <h2>What a default does</h2>
+  <p class="muted">A made-up client's MFA report as it comes, then with a team default that hides two columns and shows only people without MFA.</p>
+  <div class="grid-2">
+    <table class="mini">
+      <caption>Without a default</caption>
+      <thead><tr><th>Name</th><th>Department</th><th>MFA</th><th>Method</th></tr></thead>
+      <tbody><tr><td>Priya Shah</td><td>Sales</td><td>Yes</td><td>App</td></tr><tr><td>Tom Reed</td><td>Stores</td><td>No</td><td>–</td></tr><tr><td>Lena Fox</td><td>Finance</td><td>No</td><td>–</td></tr></tbody>
+    </table>
+    <table class="mini">
+      <caption>With the team's default</caption>
+      <thead><tr><th>Name</th><th>MFA</th></tr></thead>
+      <tbody><tr><td>Tom Reed</td><td>No</td></tr><tr><td>Lena Fox</td><td>No</td></tr></tbody>
+    </table>
+  </div>
+  <p class="muted small">Anyone can still show the rest for themselves. A view saved under a name is only for the person who saved it, and changes nothing for the team.</p>
 </section>
 {% endblock %}
