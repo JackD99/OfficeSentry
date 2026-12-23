@@ -1060,9 +1060,7 @@ class Updater:
                 log.info("Installed %s %s (was %s)", change.name, change.new, change.old)
             self.upgrade_database(install, checked)
             self.begin("switch", f"Starting {checked.version}…")
-            result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
-            if result.code != 0:
-                raise Broken(f"{checked.version} didn't start: {last_line(result.output)}")
+            self.start_new(install, str(checked.version))
             self.start_caddy(install, files)
             self.end("switch", f"Started {checked.version}" + (f" with its new {' and '.join(files)}" if files else ""))
             self.begin("health", "Waiting for the portal and the worker to report healthy…")
@@ -1075,6 +1073,25 @@ class Updater:
         self.job.state, self.job.message = "done", f"Office Sentry {checked.version} is running."
         self.job.finished_at = _stamp(self.clock())
         self.restart_self(install)
+
+    def start_new(self, install: Install, version: str) -> None:
+        result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
+        if result.code != 0:
+            raise Broken(f"{version} didn't start: {last_line(result.output)}")
+
+    def start_the_rest(self, install: Install) -> None:
+        """After a power cut Docker starts what was running, not what compose had only created: the worker, which
+        compose starts once the portal is healthy. Nothing else would, so the update would go back after waiting for
+        it, and lose what people did in the new portal meanwhile. Only when the database step is over and both
+        containers are the new version's: anything less is left for the wait to settle."""
+        both = [service(self.docker, install.project, name) for name in ("web", "worker")]
+        if not self.job.copy or any(c is None or c.get("Image") != self.job.image for c in both):
+            return
+        if not any((c.get("State") or {}).get("Status") == "created" for c in both):
+            return
+        log.info("Starting the rest of %s, which was cut off as it started", self.job.target)
+        self.remove_leftovers(self.helper_labels(install))  # still at it, if only the updater was cut off
+        self.start_new(install, self.job.target)
 
     def stop(self, install: Install, what: str) -> None:
         """The portal, the worker, and whatever an updater that was cut off left running: its compose helper first,
@@ -1330,6 +1347,12 @@ class Updater:
             return
         if "rollback" not in states:
             try:
+                try:
+                    self.start_the_rest(self.install)
+                except Broken:
+                    raise
+                except Exception as exc:  # Docker itself failed: go back, as switch does
+                    raise Broken(f"Something unexpected went wrong starting {job.target}: {exc}") from exc
                 self.wait_healthy(self.install, job.image)
                 # It may have been cut off before Caddy took the new files, and the old Caddy looks healthy.
                 if files := self.files():
