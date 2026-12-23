@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 import pytest
 import screenshots
 from playwright.sync_api import expect
@@ -13,14 +15,13 @@ from tests.test_home import _finding
 
 CLIENTS, CHECKS = 80, 17
 TIMING = "() => performance.getEntriesByType('navigation')[0].toJSON()"
-UNFOLD = "e => { const rest = e.closest('details.ledger-rest'); if (rest) rest.open = true; }"
 FULL = {"width": 1366, "height": 844}
 
 
-@pytest.fixture
-def portal(cfg, db, connection_id):
-    """Every finding of 80 clients new: over a thousand lines, each with a menu."""
-    for i in range(CLIENTS):
+@contextmanager
+def _portal(cfg, db, connection_id, clients):
+    """Every finding of these clients is new, and each has a line with a menu."""
+    for i in range(clients):
         tenant_id = store.create_tenant(db, f"Client {i:03}", f"client{i}.onmicrosoft.com", connection_id)
         for rule in RULES[:CHECKS]:
             _finding(db, tenant_id, rule.key, "high")
@@ -30,6 +31,20 @@ def portal(cfg, db, connection_id):
     with screenshots.Server(cfg) as server:
         server.beat()
         yield server.url
+
+
+@pytest.fixture
+def busy(cfg, db, connection_id):
+    """Over a thousand lines."""
+    with _portal(cfg, db, connection_id, CLIENTS) as url:
+        yield url
+
+
+@pytest.fixture
+def portal(cfg, db, connection_id):
+    """A few lines, for what's in a line's menu."""
+    with _portal(cfg, db, connection_id, 2) as url:
+        yield url
 
 
 @pytest.fixture
@@ -50,11 +65,11 @@ def today(browser, portal):
         yield page
 
 
-def test_a_thousand_lines_open_in_a_few_seconds(whole_browser, portal):
+def test_a_thousand_lines_open_in_a_few_seconds(whole_browser, busy):
     with whole_browser.new_context(viewport=FULL) as context:
-        screenshots.sign_in(context, portal, "admin", PASSWORD)
+        screenshots.sign_in(context, busy, "admin", PASSWORD)
         page = context.new_page()
-        page.goto(portal + "/today", timeout=120_000)
+        page.goto(busy + "/today", timeout=120_000)
         assert page.locator(".ledger-line").count() >= CLIENTS * CHECKS
         expect(page.locator("#review .count-badge").first).to_have_text(str(CLIENTS * CHECKS))
         assert page.locator(".ledger-line select").count() == 0
@@ -91,16 +106,16 @@ def test_a_lines_menu_has_its_lists_and_does_what_they_say(today, db):
 
 
 def test_a_lines_menu_works_without_script(browser, portal):
-    with browser.new_context(viewport=FULL, java_script_enabled=False) as context:
+    with browser.new_context(viewport=FULL, java_script_enabled=False, reduced_motion="reduce") as context:
         page = context.new_page()
         page.goto(portal + "/login")
         page.fill("input[name=username]", "admin")
         page.fill("input[name=password]", PASSWORD)
         page.press("input[name=password]", "Enter")
         page.wait_for_url(lambda url: "/login" not in url)
-        page.goto(portal + "/today", timeout=120_000)
+        page.goto(portal + "/today")
         menu = page.locator(".ledger-line .line-actions").first
         menu.locator("summary").click()
         menu.get_by_label("Hand to").select_option("analyst3")
         menu.get_by_role("button", name="Hand on").click()
-        expect(page.get_by_text("Handed to analyst3.")).to_be_visible(timeout=120_000)
+        expect(page.get_by_text("Handed to analyst3.")).to_be_visible()
