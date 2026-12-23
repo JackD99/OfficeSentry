@@ -206,6 +206,7 @@ back means restoring that copy.
 - A saved client portal choice that can't be read now shows the client only the home page.
 - On phones and small windows: comparison headings, activity log details, evidence figures and month-end notes no
   longer run past their edges, and a field reached with Tab no longer sits behind the buttons at the foot of a form.
+  On a slow connection, a client's open tab is still brought into view.
 - Each update left unused Docker volumes behind, and an update cut off while restarting Caddy also goes back when
   Docker itself fails. Removing old nightly backups only ever removes copies Office Sentry made.
 
