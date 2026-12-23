@@ -453,6 +453,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
+<!-- since 2.8.0 -->
+- **Numbers and money** (*Settings → Branding*, beside the date style): how
+  figures are written on pages, in emails and in client reports and PDFs:
+  1,234.56, 1.234,56, 1 234,56 or 1’234.56, with the currency sign before or
+  after the amount. CSV files and spreadsheets keep plain numbers, and what
+  you type yourself (commentary, messages, the report footer) is printed as
+  you typed it.
+<!-- /since -->
 - **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
   a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a

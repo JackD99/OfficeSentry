@@ -26,7 +26,7 @@
 
 {% macro w_commentary(item) -%}
 {{ head(item) }}
-<div class="summary-text commentary">{% for p in item.data.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>
+<div class="summary-text commentary" data-verbatim>{% for p in item.data.paragraphs %}<p>{{ p }}</p>{% endfor %}</div>
 {%- endmacro %}
 
 {% macro w_kpis(item) -%}

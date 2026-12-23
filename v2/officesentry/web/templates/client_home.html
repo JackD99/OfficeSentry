@@ -28,7 +28,7 @@
       <p class="m0 headline">{{ v.headline }}</p>
       {% if v.detail %}<p class="m0 verdict-detail">{{ v.detail }}</p>{% endif %}
       {% if row.commentary %}
-      <div class="client-note"><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
+      <div class="client-note" data-verbatim><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
       {% endif %}
       <div class="actions">
         <a class="btn primary" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}">Open your monthly review</a>

@@ -48,7 +48,7 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import issued, outbound
+from . import issued, numerals, outbound
 from .auditlog import watch
 from .checks import RULES, SEVERITIES, SEVERITY_RANK
 from .collectors import REGISTRY
@@ -628,7 +628,7 @@ def report_ready_message(
         text,
         report_history_link(base_url, tenant),
         dict(tenant),
-        facts=figures.facts() if figures else [],
+        facts=[(name, numerals.text(value)) for name, value in figures.facts()] if figures else [],
         extra={"period": period, "reports": list(titles), "emailed": emailed}
         | ({"figures": asdict(figures)} if figures else {}),
         button="Open the report history",

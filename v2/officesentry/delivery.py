@@ -37,7 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from . import alerts, grades, home, issued, mailer, schedule, store, tasks, tenant_groups, upcoming
+from . import alerts, grades, home, issued, mailer, numerals, schedule, store, tasks, tenant_groups, upcoming
 from .checks import RULES
 from .db import utcnow
 from .formatting import money
@@ -596,7 +596,8 @@ def render(app, template: str, **context) -> str:
     # run teardown and close the request's database connection.
     ctx = nullcontext() if has_request_context() else app.test_request_context(base_url=base)
     with ctx:
-        return render_template(template, link=link, **context)
+        page = render_template(template, link=link, **context)
+    return numerals.document(page) if template.endswith(".html") else page
 
 
 def _pdf(app, template: str, **context) -> bytes:
@@ -772,7 +773,8 @@ def build_report_email(
     if message:
         lines += [message, ""]
     # The answer first, as the HTML has it.
-    lines += [f"{verdict.label}: {verdict.headline}"] + ([verdict.detail] if verdict.detail else []) + [""]
+    lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
+    lines += ([numerals.text(verdict.detail)] if verdict.detail else []) + [""]
     if commentary:
         lines += [f"From {msp}:"] + [f"{p}" for p in commentary] + [""]
     if stale:
@@ -785,7 +787,7 @@ def build_report_email(
             continue
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
         change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
-        lines.append(f"  {k.label}: {value}{change}")
+        lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     if planned:
         lines += ["", "What we recommend next:"]
         for a in planned[:6]:

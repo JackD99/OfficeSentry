@@ -62,7 +62,7 @@
     page has a fixed height and the contents list to fit, they open the page after it. -#}
 {%- macro commentary() -%}
 {%- if me and me.commentary %}
-<div class="tl-commentary"><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
+<div class="tl-commentary" data-verbatim><div class="tl-label">From {{ brand.display_name }}</div>{% for p in me.commentary.split('\n\n') if p.strip() %}<p>{{ p.strip() }}</p>{% endfor %}</div>
 {%- endif %}
 {%- endmacro -%}
 {% block cover_status %}{{ ui.verdict(es.verdict) }}{% if compact_cover %}{{ commentary() }}{% endif %}{% endblock %}
