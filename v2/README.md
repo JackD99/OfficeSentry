@@ -344,7 +344,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)
   opens on its report catalogue: the summaries, your custom reports and saved views, and
-  every detail report by area, with a search box; the "All reports" menu above each
+  every detail report by area, with a search box; the "Change report" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, and the view can be saved by
@@ -370,7 +370,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   names its own view isn't touched, and *Settings → Report defaults* lists them,
   opens each one across every client and removes them.
 - **Favourite reports**: *Favourite* on a detail report puts it in your
-  favourites, which list first in the "All reports" menu and on the Reports tab
+  favourites, which list first in the "Change report" menu and on the Reports tab
   of every client you open that report on, in the order you starred them (up
   to 30). They're your own, not shared with the team; press it again to take
   the star off.
@@ -882,7 +882,7 @@ spend, and what's coming up in the next 90 days) or a blank page.
 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
-Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "All reports" menu
+Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "Change report" menu
 above a client's reports and the Reports page list them too, and a report plan or a client's email schedule
 can send one (as a PDF) alongside or instead of the monthly review: *Send on a schedule* beside a custom
 report on a client's Custom reports page starts a schedule with it ticked, and that page says which of the

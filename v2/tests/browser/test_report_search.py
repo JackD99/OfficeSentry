@@ -1,5 +1,6 @@
 """Report search (reportSearch in static/tables.js): the short forms technicians type find the report they mean
-first, on the Reports page and in the picker above a report, and clearing the search puts every report back."""
+first, on the Reports page and in the picker above a report, and clearing the search puts every report back. And the
+Reports page's jobs, which fold to two lines (static/library.js)."""
 
 from __future__ import annotations
 
@@ -61,6 +62,7 @@ def test_shorthand_finds_the_report_in_the_picker(page):
     url, tenant = page.portal
     page.goto(f"{url}/tenants/{tenant}/data/mfa")
     trigger = page.locator("#report-switch > summary")
+    expect(trigger).to_have_text("Change report")
     trigger.click()
     box = page.locator("#report-find")
     expect(box).to_be_focused()
@@ -77,3 +79,36 @@ def test_shorthand_finds_the_report_in_the_picker(page):
     box.fill("CA changes")
     box.press("Enter")
     page.wait_for_url(f"**/tenants/{tenant}/data/ca-history")
+
+
+def test_a_sections_count_follows_the_search(page):
+    url, _ = page.portal
+    page.goto(f"{url}/reports")
+    section = page.locator(".lib-area", has=page.get_by_role("heading", name="Email"))
+    every = section.locator("h2 .n").text_content()
+    page.locator('[data-report-search="library"]').fill("mailbox size")
+    assert int(section.locator("h2 .n").text_content()) == section.locator("[data-name]:not([hidden])").count()
+    page.locator('[data-report-search="library"]').fill("")
+    expect(section.locator("h2 .n")).to_have_text(every)
+
+
+def test_jobs_take_two_lines_on_a_laptop_and_the_open_one_on_a_phone(page):
+    url, _ = page.portal
+    page.goto(f"{url}/reports")
+    jobs, more = page.locator("#uses a"), page.locator("#uses .uses-more")
+    order = jobs.all_text_contents()
+    lines = "els => new Set(els.filter(e => e.offsetParent).map(e => e.offsetTop)).size"
+    page.set_viewport_size({"width": 800, "height": 700})
+    expect(more).to_be_visible()
+    assert page.locator("#uses > *").evaluate_all(lines) == 2
+    more.click()
+    expect(more).to_have_attribute("aria-expanded", "true")
+    assert page.locator("#uses a:visible").count() == len(order)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{url}/reports?use=offboarding")
+    assert page.locator("#uses a:visible").all_text_contents() == [t for t in order if t.startswith("Offboarding")]
+    more.click()
+    assert page.locator("#uses a:visible").all_text_contents() == order
+    page.locator("#uses a", has_text="All reports").click()
+    page.wait_for_url(f"{url}/reports")
+    assert page.locator("#uses a:visible").count() == 1

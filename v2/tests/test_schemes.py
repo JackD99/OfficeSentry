@@ -216,7 +216,7 @@ def test_searching_for_a_scheme_finds_the_evidence_page(typed):
     from officesentry.reports import library
 
     (entry,) = [e for e in library.catalogue()[0].entries if e.key == "evidence"]
-    assert typed in entry.search  # the All reports menu and the Reports page search these words
+    assert typed in entry.search  # the Change report menu and the Reports page search these words
 
 
 def test_frameworks_list_the_most_asked_for_first():

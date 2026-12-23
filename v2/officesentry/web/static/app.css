@@ -862,7 +862,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .connection-form > label { flex: 1 1 200px; }
 
 /* -- Reports tab: one report picker (report_picker) above the report ----------------
-   An "All reports" menu with the report's area beside it, so the report has the page's whole width: the
+   A "Change report" menu with the report's area beside it, so the report has the page's whole width: the
    menu shows every report in columns with a search box. A select on phones. */
 .report-layout { display: block; }
 .report-main { min-width: 0; }
@@ -872,7 +872,10 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .report-switch[open] > summary .chev { transform: rotate(180deg); }
 .report-area { color: var(--muted); font-size: var(--fs-sm); }
 .menu-panel.report-panel { left: 0; right: auto; width: min(1040px, calc(100vw - var(--sidebar-w) - var(--space-16))); max-height: none; overflow: visible; padding: var(--space-3) var(--space-4) var(--space-3); }
-.report-panel .picker-search { max-width: 320px; }
+.report-panel .picker-search { display: flex; align-items: center; gap: var(--space-3); }
+.report-panel .picker-search input[type=search] { flex: 0 1 320px; }
+.picker-for { color: var(--muted); font-size: var(--fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-for strong { color: var(--text); }
 .picker-search { position: relative; flex: none; }
 .picker-search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--decor); pointer-events: none; }
 .picker-search input[type=search] { margin: 0; padding: 6px 10px 6px 31px; font-size: var(--fs-sm); }
@@ -880,6 +883,10 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 /* The list scrolls; the groups inside it flow down balanced columns. Columns on the scrolling box itself
    would add columns to the side once the groups outgrow its height. */
 .report-panel .picker-list { max-height: min(72vh, 760px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A shade at the foot of the list only while there's more below it: the cover scrolls with the list and hides the
+   shade once the end is reached. Room above and below a report the keyboard reaches keeps all of it in view. */
+.report-panel .picker-list { scroll-padding-block: var(--space-2) var(--space-6);
+  background: linear-gradient(var(--surface), var(--surface)) bottom / 100% 16px no-repeat local, linear-gradient(to top, var(--border-strong), transparent) left 0 bottom 1px / 100% 10px no-repeat scroll; }
 .report-panel .picker-cols { columns: 4 200px; column-gap: var(--space-5); }
 /* Summaries, custom reports, favourites and saved views are short: a line each across the top, so the
    report areas under them fill even columns. */
@@ -895,6 +902,8 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .picker-list .report-group li a { display: block; padding: 4px var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }
 .picker-list .report-group li a:hover { background: var(--sunken); color: var(--text); text-decoration: none; }
 .picker-list .report-group li a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* The open report has a tick as well as its tint. */
+.report-panel .report-group li a[aria-current]::before { content: "\2713\00a0" / ""; }
 /* The menu's Custom reports group: a line to make one, and a saved view with its report under it. */
 .picker-list .report-group li a.picker-new { display: flex; align-items: center; gap: var(--space-1); color: var(--accent); font-weight: 500; }
 .picker-list .report-group li a.picker-new .icon { width: 13px; height: 13px; flex: none; }
@@ -1188,6 +1197,13 @@ main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7;
 .uses a.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .uses .n { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .uses a.active .n { color: inherit; }
+.uses-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 2px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
+.uses-more .icon { width: 14px; height: 14px; }
+.uses-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.uses-more[hidden], .uses a[hidden] { display: none; }
+@media (max-width: 640px) { .uses a, .uses-more { min-height: 44px; } }
+/* The search and the chosen client stay in view down the catalogue on a laptop. */
+@media (min-width: 961px) { .library-bar { position: sticky; top: 56px; z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
 .use-intro { color: var(--muted); margin: var(--space-1) 0 0; max-width: 720px; }
 .library { margin-top: var(--space-4); }
 .lib-area { margin-bottom: var(--space-5); }
@@ -1206,7 +1222,10 @@ main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7;
 .lib-across:hover { color: var(--accent); text-decoration: none; }
 .lib-across .icon { width: 14px; height: 14px; }
 /* Custom reports and the person's saved views, at the top of the Reports page */
-.lib-area h2 .lib-new { margin-left: auto; font-variant-caps: normal; letter-spacing: 0; }
+.lib-area h2 .lib-new { margin-left: var(--space-1); font-variant-caps: normal; letter-spacing: 0; }
+/* A single custom report: one row across the page, its name and state on the left and what it does on the right. */
+.lib-one .lib-card { flex-direction: row; align-items: center; }
+.lib-one .lib-foot { margin-block: var(--space-2); flex: none; }
 .lib-area h2 .meta { font-variant-caps: normal; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); color: var(--muted); }
 .lib-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin: 0 var(--space-3-5) var(--space-2-5); font-size: var(--fs-sm); }
 .lib-foot a { display: inline-flex; align-items: center; gap: var(--space-1-5); font-weight: 500; color: var(--muted); }
@@ -2002,7 +2021,7 @@ details.part:not([open]) > summary.card-head { margin-bottom: 0; }
 }
 
 /* -- Page review 3: reports use the page's width --------------------------------
-   The All reports menu sits above the report with "Show as it was on" at the other end of its row. */
+   The Change report menu sits above the report with "Show as it was on" at the other end of its row. */
 .report-layout:has(> .date-pick) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); align-items: center; }
 .report-layout > .report-main, .report-layout > .report-menu-sm { grid-column: 1 / -1; }
 .report-layout > .date-pick { grid-column: 2; grid-row: 1; margin: 0 0 var(--space-3); }

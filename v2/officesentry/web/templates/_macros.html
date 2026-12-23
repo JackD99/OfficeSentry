@@ -251,7 +251,7 @@
 {%- endmacro %}
 
 {# The Reports tab's one report picker: every report the tenant has, grouped, with a search box. On
-   laptops an "All reports" menu above the report (its area beside it), so the report has the page's whole
+   laptops a "Change report" menu above the report (its area beside it), so the report has the page's whole
    width; a select on phones. The page puts it in a .report-layout above
    <div class="report-main" id="report" tabindex="-1">. current: a detail report's key, 'review' or 'evidence'.
    on: the past day a detail report shows (?on=), kept when switching to another detail report. #}
@@ -270,11 +270,12 @@
 <nav class="report-menu" aria-label="Reports">
   <a class="skip-picker" href="#report">Skip to the report</a>
   <details class="menu report-switch" id="report-switch">
-    <summary class="btn sm" title="Every report for {{ tenant.name }}">{{ icon('library') }}<span>All reports</span>{{ icon('chevron', 'chev') }}</summary>
+    <summary class="btn sm" title="Every report for {{ tenant.name }}">{{ icon('library') }}<span>Change report</span>{{ icon('chevron', 'chev') }}</summary>
     <div class="menu-panel report-panel">
       <div class="picker-search">
         {{ icon('search') }}<label for="report-find" class="sr-only">Find a report</label>
         <input id="report-find" type="search" placeholder="Find a report" autocomplete="off" maxlength="100" data-report-search="report-list">
+        <span class="picker-for">for <strong>{{ tenant.name }}</strong></span>
       </div>
       <div class="picker-list" id="report-list"><div class="picker-cols">
         {% if favs %}

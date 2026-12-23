@@ -39,9 +39,12 @@
   {% endif %}
 </div>
 
-<nav class="uses" aria-label="Reports for a job">
-  <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports</a>
+{#- Jobs, always in the same order. static/library.js keeps this to two lines on a laptop and the open one on a
+    phone, with a button for the rest. -#}
+<nav class="uses" id="uses" aria-label="Reports for a job">
+  <a href="{{ tenant_query() }}"{% if not use %} class="active" aria-current="true"{% endif %}>All reports<span class="n">{{ total }}</span></a>
   {% for u, n in uses if n %}<a href="{{ tenant_query({'use': u.key}) }}"{% if use and use.key == u.key %} class="active" aria-current="true"{% endif %} title="{{ u.description }}">{{ u.title }}<span class="n">{{ n }}</span></a>{% endfor %}
+  <button type="button" class="uses-more" aria-expanded="false" aria-controls="uses" hidden><span>All tasks</span>{{ icon('chevron') }}</button>
 </nav>
 {% if use %}<p class="use-intro">{{ use.description }}</p>{% endif %}
 
@@ -51,18 +54,19 @@
   {% if not use and (custom or makes) %}
   {#- The MSP's own reports, built from blocks (web/designs.py); each opens on the chosen client. -#}
   <section class="report-group lib-area lib-custom">
-    <h2>Custom reports{% if custom %}<span class="n">{{ custom|length }}</span>{% endif %}
+    <h2>Custom reports{% if custom|length > 1 %}<span class="n">{{ custom|length }}</span>{% endif %}
       {% if makes %}<a class="btn sm lib-new" href="{{ url_for('designs.index') }}">{{ icon('plus') }} New custom report</a>{% endif %}</h2>
     {% if custom %}
-    <div class="lib-grid">
+    {#- One is a row the width of the page; several are cards to choose between. -#}
+    <div class="{{ 'lib-grid' if custom|length > 1 else 'lib-one' }}">
       {% for c in custom %}
       <article class="lib-card" data-name="{{ c.search }}">
-        <a class="lib-main" href="{{ c.href }}">
-          <span class="title">{{ c.name }}{{ icon('arrow', 'go') }}</span>
-          <span class="desc">{{ c.description or 'Your own client report, built from blocks.' }}</span>
-        </a>
-        <span class="lib-foot"><span class="muted">{% if c.sent_by %}Sent by {{ c.sent_by|plural('plan or schedule', 'plans and schedules') }}{% else %}Not sent yet{% endif %}</span>
-          {% if c.edit %}<a href="{{ c.edit }}">{{ icon('edit') }} Edit</a>{% endif %}</span>
+        <div class="lib-main">
+          <span class="title">{{ c.name }}</span>
+          <span class="desc">{% if c.sent_by %}Sent by {{ c.sent_by|plural('plan or schedule', 'plans and schedules') }}{% else %}Not sent yet{% endif %}{% if c.description %} &middot; {{ c.description }}{% endif %}</span>
+        </div>
+        <span class="lib-foot"><a class="btn sm" href="{{ c.href }}" aria-label="Open {{ c.name }}">Open</a>
+          {% if c.edit %}<a class="btn sm ghost" href="{{ c.edit }}" aria-label="Edit {{ c.name }}">{{ icon('edit') }} Edit</a>{% endif %}</span>
       </article>
       {% endfor %}
     </div>
@@ -124,4 +128,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='library.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

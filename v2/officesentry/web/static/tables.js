@@ -169,6 +169,7 @@
         var groups = Array.prototype.slice.call(list.querySelectorAll('.report-group')), all = [];
         groups.forEach(function (group) {
           var searchOnly = group.hasAttribute('data-search-only'), visible = 0;
+          var count = group.querySelector('h2 > .n');  // a section's count: how many of it match
           group.officeSentryScore = 0;
           group.querySelectorAll('[data-name]').forEach(function (item) {
             var score = words.length ? relevance(item.getAttribute('data-name'), words) : 0;
@@ -181,6 +182,9 @@
           });
           group.hidden = !visible;
           shown += visible;
+          if (!count) return;
+          if (count.officeSentryAll === undefined) count.officeSentryAll = count.textContent;
+          count.textContent = words.length ? visible : count.officeSentryAll;
         });
         function score(el) { return el.officeSentryScore; }
         arrange(all, score);
@@ -266,7 +270,7 @@
     all.querySelector('span').textContent = folded ? 'Expand all' : 'Collapse all';
   });
 
-  /* The All reports menu and the client switcher: their search box takes the typing as they open. */
+  /* The Change report menu and the client switcher: their search box takes the typing as they open. */
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if ((d.id === 'report-switch' || d.id === 'client-switch') && d.open) { var f = d.querySelector('input[type=search]'); if (f) f.focus(); }
