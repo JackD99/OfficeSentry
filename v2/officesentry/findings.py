@@ -85,7 +85,7 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
                         conn.execute(f"UPDATE findings SET {UNHAND}, {UNSNOOZE} WHERE id = ?", (row["id"],))
                         opened.append(row["id"])
             for key, row in existing.items():
-                if key not in current and key not in r.keep and row["resolved_at"] is None:
+                if key not in current and not r.keeps(key) and row["resolved_at"] is None:
                     # It keeps its holder and snooze (cleared only if it comes back), so what each person
                     # closed can be counted.
                     conn.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (ts, row["id"]))
@@ -123,7 +123,7 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
         waiting = [
             Finding(row["severity"], row["subject"], row["detail"] or "", row["object_id"])
             for row in stored.get(r.key, ())
-            if row["object_id"] not in found and (r.status == "unavailable" or row["object_id"] in r.keep)
+            if row["object_id"] not in found and (r.status == "unavailable" or r.keeps(row["object_id"]))
         ]
         r.findings = sorted(
             [*found.values(), *waiting], key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.subject.lower())

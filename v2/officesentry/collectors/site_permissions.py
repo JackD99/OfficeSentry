@@ -1,16 +1,20 @@
-"""Who holds which permission level on each SharePoint site, through which SharePoint group.
+"""Who is in each SharePoint site's groups, and which lists and subsites have permissions of their own.
 
-Graph can't say who is in a SharePoint group, which permission level each person or group holds, or which
-lists and subsites have permissions of their own. This collector reads those from each site's own REST API
-(``sharepoint_api.py``), signing in as the app with its certificate. It needs the application permission
-Sites.Read.All on the "Office 365 SharePoint Online" resource, which comes with the bundled consent batch;
-until the client approves it the collector stores that it's waiting, without making the run partial, and the
-report says so.
+Graph can't say who is in a SharePoint group, or which lists and subsites stopped following their site's
+permissions. This collector reads those from each site's own REST API (``sharepoint_api.py``), signing in as
+the app with its certificate. It needs the application permission Sites.Read.All on the "Office 365 SharePoint
+Online" resource, which comes with the bundled consent batch; until the client approves it the collector
+stores that it's waiting, without making the run partial, and the report says so.
 
-For every team site (OneDrives are the File and folder permissions report's): the site's permission levels
-(role assignments) with hidden ones such as Limited Access left out, its SharePoint groups and their members,
-which of them are the site's owners, members and visitors groups, the lists and libraries that don't inherit
-the site's permissions and what they grant, and the subsites that don't. Everything here is GET only.
+For every team site (OneDrives are the File and folder permissions report's): its SharePoint groups and their
+members, which of them are the site's owners, members and visitors groups, the lists and libraries that don't
+inherit the site's permissions, and the subsites that don't. Everything here is GET only.
+
+What it never asks for is ``/roleassignments``, on a site, list or subsite: who holds which permission level.
+SharePoint only answers that for someone with its Enumerate Permissions right, which comes with Full Control,
+so it refuses an app with Sites.Read.All everywhere. The report says what that leaves out. A group can also
+hide its members from anyone outside it; its ``members`` is then None, never an empty list, so nothing reads
+a hidden owners group as a site without an owner.
 """
 
 from __future__ import annotations
@@ -27,16 +31,19 @@ from .connection import granted
 from .sharepoint_logins import classify_login, guest_address
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site
 
-ROLE_PARAMS = {"$expand": "Member,RoleDefinitionBindings"}
 WEB_PARAMS = {
     "$select": "Id,Title,Url,HasUniqueRoleAssignments,AssociatedOwnerGroup/Id,AssociatedMemberGroup/Id,"
     "AssociatedVisitorGroup/Id",
     "$expand": "AssociatedOwnerGroup,AssociatedMemberGroup,AssociatedVisitorGroup",
 }
 GROUP_PARAMS = {
-    "$select": "Id,Title,LoginName,OwnerTitle,Users/Id,Users/Title,Users/LoginName,Users/Email,Users/PrincipalType",
+    "$select": "Id,Title,LoginName,OwnerTitle,OnlyAllowMembersViewMembership,Users/Id,Users/Title,"
+    "Users/LoginName,Users/Email,Users/PrincipalType",
     "$expand": "Users",
 }
+# Asked instead when one group that hides its members makes SharePoint refuse the call above.
+GROUP_LIST_PARAMS = {"$select": "Id,Title,LoginName,OwnerTitle,OnlyAllowMembersViewMembership"}
+USER_PARAMS = {"$select": "Id,Title,LoginName,Email,PrincipalType"}
 LIST_PARAMS = {
     "$select": "Id,Title,BaseType,Hidden,IsSystemList,HasUniqueRoleAssignments,ItemCount,RootFolder/ServerRelativeUrl",
     "$expand": "RootFolder",
@@ -48,40 +55,28 @@ WEB_LIST_PARAMS = {"$select": "Title,Url,HasUniqueRoleAssignments", "$top": "500
 SITES_READ = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # as the connection check names it
 MAX_SITES = 3000
 MAX_REQUESTS = 12_000  # per run, across every site
-UNIQUE_LISTS_READ = 50  # lists with their own permissions whose grants are read, per site
-SUBSITES_READ = 25  # subsites with their own permissions whose grants are read, per site
-GRANTS_KEPT = 200
+LISTS_KEPT = 500  # lists with their own permissions, per site
+SUBSITES_KEPT = 100
 MEMBERS_KEPT = 200
 GROUPS_KEPT = 100
 TIME_BUDGET = timedelta(hours=1)
 clock = time.monotonic
 
-# SharePoint principal types (SP.Utilities.PrincipalType).
-SHAREPOINT_GROUP = 8
-# Permission levels SharePoint grants by itself so people can reach something shared inside the site; they give
-# nothing on their own and are reported as file and folder sharing instead.
-HIDDEN_LEVELS = {"limited access", "web-only limited access"}
+ROLE_ORDER = {"owners": 0, "members": 1, "visitors": 2}
 
 
-def principal(member: dict, sp_groups: dict[int, dict] | None = None) -> dict | None:
-    """A role assignment's member or a SharePoint group's user, as ``{name, kind, id, outside}``.
+def principal(member: dict) -> dict | None:
+    """A SharePoint group's member, as ``{name, kind, id, outside}``.
 
     Kinds: ``person``, ``guest``, ``group_members`` and ``group_owners`` (a Microsoft 365 group, by id),
-    ``security_group`` (id), ``everyone``, ``everyone_but_guests`` and ``sp_group`` (the group's SharePoint
-    id). System accounts give None.
+    ``security_group`` (id), ``everyone`` and ``everyone_but_guests``. System accounts give None.
     """
     if not isinstance(member, dict):
         return None
     title = member.get("Title") if isinstance(member.get("Title"), str) else None
-    if member.get("PrincipalType") == SHAREPOINT_GROUP:
-        gid = member.get("Id")
-        name = title or (sp_groups or {}).get(gid, {}).get("name") or member.get("LoginName") or "?"
-        return {"name": name, "kind": "sp_group", "id": gid, "outside": False}
     kind, value = classify_login(member.get("LoginName"))
     if kind in ("system", "unknown"):
         return None
-    if kind == "sp_group":  # a group named without a principal type
-        return {"name": title or value, "kind": "sp_group", "id": member.get("Id"), "outside": False}
     if kind == "guest":
         address = guest_address(value, member.get("Email"))
         return {"name": title or address, "kind": "guest", "id": address, "outside": True}
@@ -93,31 +88,6 @@ def principal(member: dict, sp_groups: dict[int, dict] | None = None) -> dict | 
     if kind == "everyone_but_guests":
         return {"name": "Everyone except external users", "kind": kind, "id": value, "outside": False}
     return {"name": title or value, "kind": kind, "id": value, "outside": False}
-
-
-def levels(bindings) -> list[str]:
-    """The visible permission level names of one role assignment (Full Control, Edit, Read, a custom one)."""
-    out = []
-    for b in bindings if isinstance(bindings, list) else []:
-        if not isinstance(b, dict) or b.get("Hidden") is True:
-            continue
-        name = b.get("Name")
-        if isinstance(name, str) and name and name.lower() not in HIDDEN_LEVELS and name not in out:
-            out.append(name)
-    return out
-
-
-def grants(assignments: list, sp_groups: dict[int, dict] | None = None) -> list[dict]:
-    """Role assignments as ``[{principal, levels}]``, leaving out system accounts and Limited Access only."""
-    out = []
-    for a in assignments:
-        if not isinstance(a, dict):
-            continue
-        who = principal(a.get("Member"), sp_groups)
-        names = levels(a.get("RoleDefinitionBindings"))
-        if who is not None and names:
-            out.append({"principal": who, "levels": names})
-    return out[:GRANTS_KEPT]
 
 
 class _Budget:
@@ -143,8 +113,8 @@ class SitePermissions(Collector):
     key = "site_permissions"
     title = "Site permissions"
     description = (
-        "Permission levels on each SharePoint site, SharePoint groups and their members, and lists, libraries "
-        "and subsites with permissions of their own. Needs Sites.Read.All on SharePoint (not Graph)."
+        "Each SharePoint site's groups and their members, and the lists, libraries and subsites with "
+        "permissions of their own. Needs Sites.Read.All on SharePoint (not Graph)."
     )
     permissions = (label(SHAREPOINT_APP_ID, "Sites.Read.All"),)
     needs = ("sharepoint",)
@@ -243,6 +213,7 @@ class SitePermissions(Collector):
             )
             return
         ctx.objects("site", stored)
+        read = {site_id for site_id, _ in stored}
         ctx.objects(
             "permissions_status",
             [
@@ -252,6 +223,7 @@ class SitePermissions(Collector):
                         "available": True,
                         "sites": len(stored),
                         "unreadable": unreadable,
+                        "unread": [s["id"] for s in team_sites if s["id"] not in read],  # refused, or not reached
                         "requests": budget.requests,
                         "complete": not ctx.truncated,
                     },
@@ -259,120 +231,104 @@ class SitePermissions(Collector):
             ],
         )
         rows = [r for _, r in stored]
-        direct = [
-            g for r in rows for g in r["grants"] if g["principal"]["kind"] in ("person", "guest", "security_group")
-        ]
         ctx.metric("site_permissions.sites", len(rows))
-        ctx.metric("site_permissions.direct_grants", len(direct))
-        ctx.metric("site_permissions.unique_lists", sum(r["uniqueListCount"] for r in rows))
-        ctx.metric("site_permissions.groups", sum(len(r["groups"]) for r in rows))
+        ctx.metric("site_permissions.unique_lists", sum(r["uniqueListCount"] or 0 for r in rows))
+        ctx.metric("site_permissions.groups", sum(r["groupCount"] for r in rows))
 
-    @staticmethod
-    def _site(ctx: RunContext, client, site: dict, budget: _Budget) -> dict:
+    @classmethod
+    def _site(cls, ctx: RunContext, client, site: dict, budget: _Budget) -> dict:
         url = site["webUrl"]
 
-        def get(path, params, site_url=url):
-            budget.requests += 1
-            return client.get(site_url, path, params)
-
-        def get_all(path, params, site_url=url):
-            result = client.get_all(site_url, path, params)
+        def get_all(path, params):
+            result = client.get_all(url, path, params)
             budget.requests += max(result.pages, 1)
-            return result
+            return [x for x in result.items if isinstance(x, dict)]
 
-        web = get("/web", WEB_PARAMS)
+        def part(path, params, what):
+            """A part the rest of the site stands without: None when SharePoint won't say."""
+            try:
+                return get_all(path, params)
+            except SharePointError as exc:
+                if exc.status == 0:
+                    raise
+                budget.requests += 1
+                ctx.log(f"Couldn't read the {what} of {url}: {exc.message}", "warning")
+                return None
+
+        budget.requests += 1
+        web = client.get(url, "/web", WEB_PARAMS)
         roles = {
-            "owners": (web.get("AssociatedOwnerGroup") or {}).get("Id"),
-            "members": (web.get("AssociatedMemberGroup") or {}).get("Id"),
-            "visitors": (web.get("AssociatedVisitorGroup") or {}).get("Id"),
+            (web.get(f"Associated{name}Group") or {}).get("Id"): role
+            for role, name in (("visitors", "Visitor"), ("members", "Member"), ("owners", "Owner"))
         }
-        groups: dict[int, dict] = {}
-        result = get_all("/web/sitegroups", GROUP_PARAMS)
-        for g in result.items:
-            if not isinstance(g, dict) or not isinstance(g.get("Id"), int):
-                continue
-            users = g.get("Users") if isinstance(g.get("Users"), list) else []
-            members = [p for p in (principal(u) for u in users) if p is not None]
-            groups[g["Id"]] = {
-                "id": g["Id"],
-                "name": g.get("Title") or g.get("LoginName") or "?",
-                "owner": g.get("OwnerTitle"),
-                "role": next((k for k, v in roles.items() if v == g["Id"]), None),
-                "members": members[:MEMBERS_KEPT],
-                "memberCount": len(members),
-            }
-        site_grants = grants(get_all("/web/roleassignments", ROLE_PARAMS).items, groups)
-        granted_groups = {g["principal"]["id"] for g in site_grants if g["principal"]["kind"] == "sp_group"}
+        groups = cls._groups(get_all, part, budget, roles)
 
-        unique_lists: list[dict] = []
-        lists = [x for x in get_all("/web/lists", LIST_PARAMS).items if isinstance(x, dict)]
-        shown = [x for x in lists if not x.get("IsSystemList")]
-        for x in shown:
-            if x.get("HasUniqueRoleAssignments") is not True:
-                continue
-            entry = {
+        lists = part("/web/lists", LIST_PARAMS, "lists")
+        shown = [x for x in lists or [] if not x.get("IsSystemList")]
+        unique_lists = [
+            {
                 "id": x.get("Id"),
                 "title": x.get("Title") or "?",
                 "url": _absolute(url, (x.get("RootFolder") or {}).get("ServerRelativeUrl")),
                 "library": x.get("BaseType") == 1,
                 "items": x.get("ItemCount") if isinstance(x.get("ItemCount"), int) else None,
-                "grants": None,
             }
-            if len(unique_lists) < UNIQUE_LISTS_READ and not budget.spent and x.get("Id"):
-                try:
-                    assigned = get_all(f"/web/lists(guid'{x['Id']}')/roleassignments", ROLE_PARAMS).items
-                    entry["grants"] = grants(assigned, groups)
-                    granted_groups |= {
-                        g["principal"]["id"] for g in entry["grants"] if g["principal"]["kind"] == "sp_group"
-                    }
-                except SharePointError as exc:
-                    ctx.log(f"Couldn't read who can open {entry['title']} on {url}: {exc.message}", "warning")
-            unique_lists.append(entry)
-
-        subsites: list[dict] = []
-        for w in get_all("/web/webs", WEB_LIST_PARAMS).items:
-            if not isinstance(w, dict) or not isinstance(w.get("Url"), str):
-                continue
-            entry = {
-                "title": w.get("Title") or w["Url"],
-                "url": w["Url"],
-                "unique": w.get("HasUniqueRoleAssignments") is True,
-                "grants": None,
-            }
-            reading = sum(s["grants"] is not None for s in subsites) < SUBSITES_READ
-            if entry["unique"] and reading and not budget.spent and host_of(w["Url"]) == client.host:
-                try:
-                    entry["grants"] = grants(
-                        get_all("/web/roleassignments", ROLE_PARAMS, site_url=w["Url"]).items, groups
-                    )
-                except SharePointError as exc:
-                    ctx.log(f"Couldn't read who can open the subsite {w['Url']}: {exc.message}", "warning")
-            subsites.append(entry)
-
-        for gid, g in groups.items():
-            g["levels"] = next(
-                (
-                    x["levels"]
-                    for x in site_grants
-                    if x["principal"]["id"] == gid and x["principal"]["kind"] == "sp_group"
-                ),
-                [],
-            )
-            g["used"] = gid in granted_groups
-        order = {"owners": 0, "members": 1, "visitors": 2}
-        kept = sorted(groups.values(), key=lambda g: (order.get(g["role"], 3), not g["used"], g["name"].lower()))
+            for x in shown
+            if x.get("HasUniqueRoleAssignments") is True
+        ]
+        webs = part("/web/webs", WEB_LIST_PARAMS, "subsites")
+        subsites = [
+            {"title": w.get("Title") or w["Url"], "url": w["Url"], "unique": w.get("HasUniqueRoleAssignments") is True}
+            for w in webs or []
+            if isinstance(w.get("Url"), str)
+        ]
         return {
             "name": site.get("displayName") or web.get("Title") or url,
             "url": url,
-            "grants": site_grants,
-            "groups": kept[:GROUPS_KEPT],
+            "groups": groups[:GROUPS_KEPT],
             "groupCount": len(groups),
-            "lists": unique_lists,
-            "listCount": len(shown),
-            "uniqueListCount": len(unique_lists),
-            "subsites": subsites[: SUBSITES_READ * 4],
-            "subsiteCount": len(subsites),
+            # None, not zero, for a part SharePoint wouldn't say.
+            "lists": unique_lists[:LISTS_KEPT],
+            "listCount": None if lists is None else len(shown),
+            "uniqueListCount": None if lists is None else len(unique_lists),
+            "subsites": sorted(subsites, key=lambda w: not w["unique"])[:SUBSITES_KEPT],
+            "subsiteCount": None if webs is None else len(subsites),
         }
+
+    @staticmethod
+    def _groups(get_all, part, budget: _Budget, roles: dict) -> list[dict]:
+        """The site's SharePoint groups, owners first, each with its members or None when it hides them."""
+        try:
+            found, expanded = get_all("/web/sitegroups", GROUP_PARAMS), True
+        except SharePointAccessDenied:
+            # One group that only shows its members to its members is enough to refuse everyone's; ask for the
+            # groups alone, then for each one's members, so only the hidden ones go unread.
+            budget.requests += 1
+            found, expanded = get_all("/web/sitegroups", GROUP_LIST_PARAMS), False
+        out = []
+        found = [g for g in found if isinstance(g.get("Id"), int)]
+        for n, g in enumerate(sorted(found, key=lambda g: ROLE_ORDER.get(roles.get(g["Id"]), 3))):
+            name = g.get("Title") or g.get("LoginName") or "?"
+            if expanded:
+                users = g.get("Users") if isinstance(g.get("Users"), list) else None
+            elif n < GROUPS_KEPT and not budget.spent:
+                users = part(f"/web/sitegroups/getbyid({g['Id']})/users", USER_PARAMS, f"members of {name}")
+            else:
+                users = None
+            if not users and g.get("OnlyAllowMembersViewMembership") is True:
+                users = None  # hidden, which SharePoint may also answer with nobody
+            members = None if users is None else [p for p in (principal(u) for u in users) if p is not None]
+            out.append(
+                {
+                    "id": g["Id"],
+                    "name": name,
+                    "owner": g.get("OwnerTitle"),
+                    "role": roles.get(g["Id"]),
+                    "members": None if members is None else members[:MEMBERS_KEPT],
+                    "memberCount": None if members is None else len(members),
+                }
+            )
+        return sorted(out, key=lambda g: (ROLE_ORDER.get(g["role"], 3), g["name"].lower()))
 
 
 def _absolute(site_url: str, server_relative: str | None) -> str | None:

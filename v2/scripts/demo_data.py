@@ -1471,9 +1471,9 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     library grants. Realistic situations: a site whose only owner has left, sites with one owner, guests on
     the client-facing sites, and an intranet open to everyone in the organisation.
 
-    The same people make up each site's SharePoint groups and permission levels on SharePoint's own API, for
-    the Site permissions report: a guest accountant with full control of Finance, libraries and a subsite
-    with their own permissions, and the intranet open to everyone.
+    The same people make up each site's SharePoint groups on SharePoint's own API, for the Site permissions
+    report: a guest accountant in Finance's owners group, a group there that hides its members, libraries and a
+    subsite with their own permissions, and the intranet open to everyone.
 
     Returns the group fixtures to add (``GROUPS``, ``OWNERS``, ``MEMBERS``) and the SharePoint fixtures
     (``USER_INFO``, ``ROOT_PERMISSIONS``, ``SP_REST``)."""
@@ -1592,9 +1592,13 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
     def sp_everyone():
         return sp_principal(22, "Everyone except external users", EVERYONE_BUT_GUESTS, 4)
 
-    def assignment(member, *levels):
-        bindings = [{"Name": n, "Hidden": False} for n in levels] or [{"Name": "Limited Access", "Hidden": True}]
-        return {"PrincipalId": member["Id"], "Member": member, "RoleDefinitionBindings": bindings}
+    def sp_site_group(group, owner, users, hidden=False):
+        return {
+            **group,
+            "OwnerTitle": owner["Title"],
+            "OnlyAllowMembersViewMembership": hidden,
+            "Users": users,
+        }
 
     def rows_staff(rows):
         return [u for u in staff if any(r["fields"]["EMail"] == u["userPrincipalName"] for r in rows)][:4]
@@ -1609,8 +1613,8 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
             "RootFolder": {"ServerRelativeUrl": path},
         }
 
-    def site_rest(url, slug, title, groupset, outside):
-        """SharePoint's answers for one site: its three groups, who holds which level, its lists and subsites."""
+    def site_rest(url, slug, title, groupset):
+        """SharePoint's answers for one site: its groups and who is in them, its lists and subsites."""
         g_owners, g_members, g_visitors = (
             sp_principal(n, f"{title} {k}", f"{title} {k}", 8)
             for n, k in ((3, "Owners"), (5, "Members"), (4, "Visitors"))
@@ -1626,52 +1630,32 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
             "AssociatedVisitorGroup": {"Id": 4},
         }
         sitegroups = [
-            {**g, "OwnerTitle": g_owners["Title"], "Users": users}
+            sp_site_group(g, g_owners, users)
             for g, users in zip((g_owners, g_members, g_visitors), groupset, strict=True)
         ]
-        assignments = [
-            assignment(g_owners, "Full Control"),
-            assignment(g_members, "Edit"),
-            assignment(g_visitors, "Read"),
-        ]
-        assignments += [assignment(sp_guest(a), "Read") for a in outside]
         lists = [library(f"l-{slug}-docs", "Documents", f"{path}/Shared Documents", False, 120)]
-        answers = {}
         webs = []
         if slug == "finance":  # the outside accountant was made a site owner to fix a sharing problem
-            assignments.append(assignment(sp_guest(OUTSIDE_GUESTS[0]), "Full Control"))
+            sitegroups[0]["Users"].append(sp_guest(OUTSIDE_GUESTS[0]))
             lists.append(library("l-payroll", "Payroll", f"{path}/Payroll", True, 64))
-            answers["/web/lists(guid'l-payroll')/roleassignments"] = [
-                assignment(g_owners, "Full Control"),
-                assignment(sp_person(finance_head), "Edit"),
-            ]
+            readers = sp_principal(7, "Payroll readers", "Payroll readers", 8)
+            sitegroups.append(sp_site_group(readers, g_owners, [sp_person(finance_head)], hidden=True))
         if slug in ("clients", "patient-records"):
             shared = "Engagement letters" if slug == "clients" else "Lab referrals"
             lists.append(library("l-contracts", shared, f"{path}/{shared}", True, 38))
-            answers["/web/lists(guid'l-contracts')/roleassignments"] = [
-                assignment(g_owners, "Full Control"),
-                assignment(g_members, "Contribute"),
-                assignment(sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2]), "Read"),
-            ]
-        out = {}
+            readers = sp_principal(7, f"{shared} readers", f"{shared} readers", 8)
+            reader = sp_guest(OUTSIDE_GUESTS[3 if slug == "clients" else 2])
+            sitegroups.append(sp_site_group(readers, g_owners, [reader]))
         if slug == "intranet":  # HR policies kept from the rest of the intranet
-            hr = f"{url}/hr"
-            webs.append({"Title": "HR", "Url": hr, "HasUniqueRoleAssignments": True})
-            out[hr] = {
-                "/web/roleassignments": [
-                    assignment(g_owners, "Full Control"),
-                    assignment(sp_person(finance_head), "Edit"),
-                ]
+            webs.append({"Title": "HR", "Url": f"{url}/hr", "HasUniqueRoleAssignments": True})
+        return {
+            url: {
+                "/web": web,
+                "/web/sitegroups": sitegroups,
+                "/web/lists": lists,
+                "/web/webs": webs,
             }
-        out[url] = {
-            "/web": web,
-            "/web/sitegroups": sitegroups,
-            "/web/roleassignments": assignments,
-            "/web/lists": lists,
-            "/web/webs": webs,
-            **answers,
         }
-        return out
 
     groups, owners, members, user_info, perms, rest = [], {}, {}, {}, {}, {}
     for slug, title, _, _, template in DENTAL_SITES if t.get("sites") == "dental" else OFFICE_SITES:
@@ -1756,12 +1740,10 @@ def site_people(t: dict, users: list[dict], rng: random.Random) -> tuple[dict, d
         perms[sid] = grants
         if template == "Group":
             groupset = ([sp_claim(f"{gid}_o", title)], [sp_claim(gid, title)], [])
-            outside = [OUTSIDE_GUESTS[3]] if slug == "clients" else []
         else:
             visitors = [sp_everyone()] if slug == "intranet" else []
             groupset = ([sp_person(u) for u in admins], [sp_person(u) for u in rows_staff(rows)], visitors)
-            outside = []
-        rest.update(site_rest(f"{host}/sites/{slug}", slug, title, groupset, outside))
+        rest.update(site_rest(f"{host}/sites/{slug}", slug, title, groupset))
     access = {"USER_INFO": user_info, "ROOT_PERMISSIONS": perms, "SP_REST": rest}
     return {"GROUPS": groups, "OWNERS": owners, "MEMBERS": members}, access
 

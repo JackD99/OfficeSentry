@@ -323,10 +323,13 @@ only an empty one, and are tested with simulated data only:
   in its usage reports, so private and shared channels, guests and people from
   other organisations in them, custom apps and each team's activity are
   simulated.
-- **SharePoint groups and permission levels** (Site permissions, and owners
+- **SharePoint groups and inheritance** (Site permissions, and owners
   groups in Site access): `live-test` signs in with a client secret, which
   SharePoint's own API refuses, and the tenant hasn't approved its SharePoint
-  permission, so the replay covers the waiting state.
+  permission, so the replay covers the waiting state. The simulated
+  SharePoint (`tests/sharepoint_data.py`) refuses what the real one refuses
+  an app with `Sites.Read.All`: every `/roleassignments`, and the members of
+  a group that hides them.
 - **National clouds** (GCC High, DoD, China): there's no test tenant in
   them; the endpoints come from Microsoft's documentation.
 - **Risky sharing**: the tenant's shared file is shared with one person in the

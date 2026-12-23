@@ -132,15 +132,15 @@ See the full [example PDF](examples/sharepoint-storage.pdf) for a client at 88%.
 **Site access** shows who owns, administers and can reach each SharePoint site: sites with no enabled owner or
 only one, each site's owners, administrators, members and guests, what the default library grants and to whom,
 every guest with the sites they can reach, and who administers many sites. **Site permissions** goes a level
-deeper with SharePoint's own permissions: who is in each SharePoint group, the permission level each person and
-group holds, the lists, libraries and subsites with permissions of their own, and any guest with full control.
+deeper with SharePoint's own groups: who is in each site's owners, members, visitors and other groups, any guest in
+an owners group, and the lists, libraries and subsites with permissions of their own.
 **File and folder permissions** answers who can open what: every file and folder with permissions of its own, who
 shared it and when, links past or near their expiry, and people outside who can edit. **Teams channels, guests and
 apps** does the same for Teams: each team's private and shared channels with their members, the guests and people
 from other organisations in them, the apps added to each team (custom uploads flagged) and teams nobody has used in
 90 days.
 
-![Site permissions: guests with full control, access given directly, and who holds which permission level on each site](docs/screenshots/site-permissions.png)
+![Site permissions: guests in owners groups, sites open to everyone, and who is in each site's SharePoint groups](docs/screenshots/site-permissions.png)
 
 <table>
   <tr>
@@ -203,7 +203,7 @@ opened last.
 There are 62 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
 devices, distribution lists, mail flow per domain, legacy sign-ins, passwords and sign-in methods, admins and roles,
 administrative units, apps and consents, guests and sharing, groups and Teams, Teams channels with their guests and
-apps, empty, nested and expiring groups, who can reach each SharePoint site and its permission levels, who can open
+apps, empty, nested and expiring groups, who can reach each SharePoint site and who is in its groups, who can open
 each shared file and folder, email domains with SPF, DKIM, DMARC and MTA-STS, hybrid identity, admin activity,
 licence changes month by month, tenant settings, Microsoft 365 usage, Secure Score and more. The
 [technical reference](v2/README.md#reports) describes them by area, and the

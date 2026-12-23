@@ -53,7 +53,12 @@ class RuleResult:
     summary: str
     recommendation: str = ""
     findings: list[Finding] = field(default_factory=list)
-    keep: list[str] = field(default_factory=list)  # object ids that couldn't be checked: findings left as they are
+    # Object ids that couldn't be checked: findings left as they are. A finding about one thing on another
+    # ("site-1|pat@supplier.com") is left when either its own id or what comes before the "|" is here.
+    keep: list[str] = field(default_factory=list)
+
+    def keeps(self, object_id: str) -> bool:
+        return object_id in self.keep or object_id.split("|", 1)[0] in self.keep
 
     @property
     def severity(self) -> str | None:

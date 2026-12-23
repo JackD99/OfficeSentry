@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import site_groups
 from ..collectors.sharepoint import anyone_can_edit
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
@@ -152,7 +153,12 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     if sites and not known:
         return _unavailable(
             "No site's owners could be counted: the owners of sites with no Microsoft 365 group are in "
-            "SharePoint groups, which can't be read until the SharePoint permission is approved"
+            "SharePoint groups, "
+            + (
+                "which hide their members or hold another group"
+                if all(s.get("sharePointRead") for s in sites)
+                else "which can't be read until the SharePoint permission is approved"
+            )
         )
     if findings:
         none = sum(1 for f in findings if f.severity == "high")
@@ -172,9 +178,9 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     "site_guest_full_control",
     "Guests don't have full control of sites",
     "Sharing",
-    "Take guests out of each site's owners group and away from Full Control; give them Edit or Read through the "
-    "site's members or visitors group instead. Full Control lets someone outside the organisation change who "
-    "can open the site and delete anything on it. The Site permissions report lists them.",
+    "Take guests out of each site's owners group; give them Edit or Read through the site's members or visitors "
+    "group instead. Owners have Full Control, which lets someone outside the organisation change who can open "
+    "the site and delete anything on it. The Site permissions report lists them.",
     needs=("sharepoint",),
 )
 def site_guest_full_control(snap: TenantSnapshot, now: datetime):
@@ -196,35 +202,33 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     ]
     if not sites and status.get("unreadable"):
         return _unavailable("No site's permissions could be read on the last collection")
-    findings = []
-    for s in sites:
-        groups = {g.get("id"): g for g in s.get("groups") or [] if isinstance(g, dict)}
-        held: dict[str, str] = {}
-        for grant in s.get("grants") or []:
-            p = grant.get("principal") if isinstance(grant, dict) else None
-            if not isinstance(p, dict) or "Full Control" not in (grant.get("levels") or []):
-                continue
-            if p.get("kind") == "guest":
-                held.setdefault(str(p.get("id")), "given Full Control directly")
-            elif p.get("kind") == "sp_group":
-                g = groups.get(p.get("id")) or {}
-                for m in g.get("members") or []:
-                    if isinstance(m, dict) and m.get("kind") == "guest":
-                        held.setdefault(str(m.get("id")), f"in {g.get('name') or p.get('name')}")
-        for guest, how in sorted(held.items()):
-            findings.append(
-                Finding(
-                    "high",
-                    f"{guest} on {s.get('name') or s.get('url') or '?'}",
-                    f"Full Control, {how}",
-                    f"{s['_id']}|{guest}",
-                )
-            )
+    groups = {
+        g["_id"].lower(): g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")
+    }
+    findings = [
+        Finding(
+            "high",
+            f"{guest} on {s.get('name') or s.get('url') or '?'}",
+            f"Full Control, in {group}",
+            f"{s['_id']}|{guest}",
+        )
+        for s in sites
+        for guest, group in sorted(site_groups.guest_owners(s, groups).items())
+    ]
+    # Nor has a site whose owners group couldn't be read this time been fixed.
+    unread = [s["_id"] for s in sites if site_groups.owners_hidden(s)]
+    unread += [i for i in status.get("unread") or [] if isinstance(i, str)]
     if findings:
         guests = len({f.object_id.split("|", 1)[1] for f in findings})
         on = len({f.object_id.split("|", 1)[0] for f in findings})
-        return ("fail", f"{plural(guests, 'guest')} with full control of {plural(on, 'site')}", findings)
-    return ("pass", f"{plural(len(sites), 'site')} checked; no guest has full control", [])
+        return ("fail", f"{plural(guests, 'guest')} with full control of {plural(on, 'site')}", findings, None, unread)
+    hidden = sum(site_groups.owners_hidden(s) for s in sites)
+    if hidden and hidden == len(sites):
+        return _unavailable("Every site's owners group hides its members, so nobody can say if a guest is in one")
+    summary = f"{plural(len(sites) - hidden, 'site')} checked; no guest is in an owners group"
+    if hidden:
+        summary += f". The owners group of {plural(hidden, 'other site')} hides its members"
+    return ("pass", summary, [], None, unread)
 
 
 @rule(

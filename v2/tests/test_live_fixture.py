@@ -513,7 +513,7 @@ def test_site_access_on_real_data(db, live):
     report = data_reports.build(db, live, "site-access", RECORDED)
     tiles = {t.label: (t.value, t.foot) for t in report.tiles}
     assert tiles["Sites with no owner"][0] == 0 and tiles["Sites"] == (1, "Owners unknown for 1 site")
-    assert tiles["Open to everyone in the organisation"] == (0, "Not known for 1 site yet")
+    assert tiles["Open to everyone in the organisation"] == (0, "Not known for 1 site")
     every = _tables(report)["Who can access each site"]
     assert {r[6] for r in every.rows} == {"Unknown"}
 
