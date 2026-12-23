@@ -104,16 +104,9 @@ password manager: **Console** on `officesentry-web-1`, then `cat /keys/secrets.j
 The worker has a key file of its own. Save it too: **Console** on `officesentry-worker-1`, then
 `cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 
-Portainer doesn't schedule commands, so make the nightly backup with the Docker host's own scheduler
-(`crontab -e` as a user who can run Docker):
-
-```text
-45 3 * * * docker exec officesentry-web-1 python -m officesentry backup --keep 14
-```
-
-From 2.4.0 the crontab line is optional: the worker makes the same copy by itself every night at 03:30 and
-keeps the last 7 (`OFFICESENTRY_BACKUP_CRON` and `OFFICESENTRY_BACKUP_KEEP`, set as the settings above, change
-when and how many; see [Backups](../../DEPLOY.md#backups)).
+The worker backs up by itself every night at 03:30 and keeps the last 7 (`OFFICESENTRY_BACKUP_CRON` and
+`OFFICESENTRY_BACKUP_KEEP`, set as the settings above, change when and how many; see
+[Backups](../../DEPLOY.md#backups)).
 
 Copies go to the `backups` folder in the data volume (on the host,
 `/var/lib/docker/volumes/officesentry_officesentry-data/_data/backups`). Include that folder in whatever

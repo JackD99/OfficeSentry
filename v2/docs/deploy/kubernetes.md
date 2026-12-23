@@ -19,7 +19,6 @@ run as two containers in one pod with one volume: one copy, on block storage.
 | `namespace.yaml` | the `officesentry` namespace, enforcing the `restricted` Pod Security level |
 | `pvc.yaml` | the data volume: 20 GiB, `ReadWriteOnce`, on your cluster's default storage class |
 | `deployment.yaml` | one pod: `web` (the portal, port 8000) and `worker`, sharing the volume, as user 10001 with a read-only root |
-| `backup-cronjob.yaml` | the nightly database backup into `/data/backups`, on the same node as the pod |
 | `service.yaml` | the portal inside the cluster, port 8000 |
 | `ingress.yaml` | HTTPS from outside, through your ingress controller |
 | `httproute.yaml` | the same through the Gateway API, instead of `ingress.yaml` |
@@ -130,21 +129,29 @@ kubectl -n officesentry exec deploy/officesentry -c web -- python -m officesentr
 
 | Task | How |
 |---|---|
-| A backup now | `... -c web -- python -m officesentry backup --keep 14` |
+| A backup now | `kubectl -n officesentry exec deploy/officesentry -c worker -- python -m officesentry backup` |
 | What the backups did | `... -c web -- python -m officesentry backup-status` |
 | A copy of a backup on your machine | `kubectl -n officesentry cp -c web <pod>:/data/backups/<file>.db.gz ./<file>.db.gz` (`kubectl -n officesentry get pods` names the pod) |
 | The support package | `kubectl -n officesentry exec deploy/officesentry -c web -- python -m officesentry support-package --out - > support.zip` |
 | The worker's log | `kubectl -n officesentry logs deploy/officesentry -c worker` |
 
-The nightly CronJob keeps 14 backups in `/data/backups`, on the same volume. Keep copies off it too: volume
-snapshots (your cloud's, or Velero), or copy the newest file out with `kubectl cp` from a scheduled job of
-your own.
+The worker backs up by itself every night at 03:30 into `/data/backups`, on the same volume, and keeps the last 7
+([Backups](../../DEPLOY.md#backups)). Keep copies off it too: volume snapshots (your cloud's, or Velero), or copy
+the newest file out with `kubectl cp` from a scheduled job of your own.
 
-From 2.4.0 the CronJob is optional. The worker makes the same copy by itself every night and keeps the last 7
-([Backups](../../DEPLOY.md#backups)), skipping nights the CronJob has made one. To rely on the worker alone,
-take `backup-cronjob.yaml` out of `kustomization.yaml`, run
-`kubectl -n officesentry delete cronjob officesentry-backup`, and skip suspending and resuming it when you
-restore.
+<!-- since 2.9.0 -->
+To have it [sign them](../../DEPLOY.md#signed-backups), add a signing key to the worker's own Secret, which the
+portal is never given, then restart the pod:
+
+```bash
+kubectl -n officesentry patch secret officesentry-tenant-keys \
+  -p "{\"stringData\":{\"OFFICESENTRY_BACKUP_SIGNING_KEY\":\"$(openssl rand -base64 32)\"}}"
+kubectl -n officesentry rollout restart deploy/officesentry
+```
+
+Before 2.9.0 these files had a CronJob for a nightly backup. The worker's own replaces it:
+`kubectl -n officesentry delete cronjob officesentry-backup`.
+<!-- /since -->
 
 ## Updating
 
@@ -162,11 +169,10 @@ before the worker starts. The portal is down until then: seconds for a small dat
 
 ## Restoring a backup
 
-1. Stop Office Sentry and the nightly backup:
+1. Stop Office Sentry:
 
    ```bash
    kubectl -n officesentry scale deploy/officesentry --replicas=0
-   kubectl -n officesentry patch cronjob officesentry-backup -p '{"spec":{"suspend":true}}'
    ```
 
 2. Start the maintenance pod (set its `image:` to the release you run first), and copy in a backup if it
@@ -189,7 +195,6 @@ before the worker starts. The portal is down until then: seconds for a small dat
    ```bash
    kubectl -n officesentry delete pod officesentry-maintenance
    kubectl -n officesentry scale deploy/officesentry --replicas=1
-   kubectl -n officesentry patch cronjob officesentry-backup -p '{"spec":{"suspend":false}}'
    ```
 
 **On a new cluster**, create the `officesentry-keys` Secret with the values you saved (not new ones) before

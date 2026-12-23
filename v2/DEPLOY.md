@@ -451,21 +451,32 @@ what was typed.
 Everything is in the `officesentry-data` volume.
 
 The worker backs the database up by itself every night at 03:30 (in
-`OFFICESENTRY_TIMEZONE`): the same copy as the command below, into
-`/data/backups`, keeping the last 7. `OFFICESENTRY_BACKUP_CRON` in `.env`
-changes when (cron, as for collections, or `off`) and `OFFICESENTRY_BACKUP_KEEP`
-how many it keeps. If something else already runs the `backup` command every
-night (the crontab line below, the [off-site job](#off-site-backups), or a
-scheduled task of your own), the worker leaves the night to it, wherever that
-copy goes, so there's still one copy a night. If that copy stops coming, the
-worker makes one an hour after it was due. The worker only ever deletes copies
-it made itself, so a job of yours that writes to `/data/backups` keeps as many
-as its `--keep` says.
+`OFFICESENTRY_TIMEZONE`) into `/data/backups`, keeping the last 7.
+`OFFICESENTRY_BACKUP_CRON` in `.env` changes when (cron, as for collections, or
+`off`) and `OFFICESENTRY_BACKUP_KEEP` how many it keeps. It makes its own copy
+whatever else is in that folder, so a job of yours that runs the `backup`
+command as well makes a second one. The worker only ever deletes copies it
+made itself.
 
-To save a safe copy of the database while it's running:
+<!-- since 2.9.0 -->
+*Settings → Backups* shows whether backups are working, each copy on the server
+and when the next one is due. Anyone whose role includes *System* can press
+**Back up now**. An Administrator can change how often it backs up, when, and
+how many copies to keep; what's saved there is used instead of the two settings
+in `.env`. Copies made with the button are kept beside those, the last 3 of them,
+so pressing it never pushes a nightly copy out. Copies can't be downloaded in the portal, because each holds every
+client's data.
+
+The team gets a system alert when a backup fails, is late or is less than half
+the size of the one before, or when the newest copy is changed or goes missing.
+After an unusually small copy, the worker deletes no older ones until a copy is
+its usual size again.
+<!-- /since -->
+
+To save a safe copy of the database while it's running, from the server:
 
 ```bash
-docker compose exec web python -m officesentry backup
+docker compose exec worker python -m officesentry backup
 ```
 
 That writes to `/data/backups` inside the volume and keeps the last 7
@@ -482,8 +493,57 @@ back any history file the data folder is missing from the `events` folder next
 to the backup it restores. If you back up the volume some other way, include
 `/data/events`.
 
+<!-- since 2.9.0 -->
+### Signed backups
+
+The portal and the worker share the data volume, so someone who got into the
+portal could leave a file of their own in the backups folder, or change one
+that's there. So the worker signs each copy it makes with a key only it has. The
+signature is a small file beside the copy (`<copy>.sig`) and covers its name,
+when it was made and every byte of it. The worker also keeps its own list of its
+copies, where the portal can't write.
+
+- *Settings → Backups* lists files the worker didn't make apart from its own, and
+  they never count as a backup.
+- `check-backup` and `restore` say whether the worker made the file. `restore`
+  refuses one that was changed or isn't signed, and activity history files the
+  worker didn't make aren't put back. Copies from before 2.9.0 aren't signed: if
+  you know where one came from, add `--unsigned`. A signed copy isn't restored
+  without the key that checks it either: put back the newest `tenant-keys.json`
+  you saved first.
+- The [restore drill](#restore-drill) and the off-site restore take the newest
+  copy by its signature, not by the date in its name. If the off-site copy has
+  none that's signed, `bash deploy/jobs.sh restore --unsigned` goes by the name.
+- The backups folder has to be a folder, not a link to one: the worker saves
+  nothing through a link. To keep it elsewhere, mount it there.
+
+Run these commands with `worker`, not `web`: only the worker's container has the key.
+
+**The key** is in `tenant-keys.json`, the worker's own key file. The worker adds it
+at its first backup on 2.9.0, so **save that file again** after updating:
+
+```bash
+docker compose exec worker cat /tenant-keys/tenant-keys.json
+```
+
+Where the worker's keys come from the environment (Kubernetes, a container
+manager), give the worker one as `OFFICESENTRY_BACKUP_SIGNING_KEY`, and never the
+portal. `openssl rand -base64 32` makes one. Without it, backups work but aren't
+signed. To change it, put the new key first and keep the old one after a comma
+while there are copies signed with it.
+
+`rotate-keys --new` in the worker's container changes this key too, and goes on
+accepting copies signed with the old one. If the old key may have been stolen,
+add `--distrust-old-backups`. Every copy made before then shows as not made by the
+worker, so make a new backup straight away.
+
+A signature proves who made a copy and when, not that the data in it was good:
+someone who could change the live database could change what the next copy
+holds. After a break-in, pick a copy from before it.
+<!-- /since -->
+
 **Keep backups off the data volume.** A copy in the same volume is lost with
-the volume. Give the portal a second folder on the host (or a mounted network
+the volume. Give the portal and the worker a second folder on the host (or a mounted network
 share) and back up into it. Create the folder for the container's user
 (uid 10001):
 
@@ -497,18 +557,19 @@ then add a `docker-compose.override.yml` next to `docker-compose.yml`:
 services:
   web:
     volumes: ["/srv/officesentry-backups:/backups"]
+  worker:
+    volumes: ["/srv/officesentry-backups:/backups"]
 ```
 
 and run `docker compose up -d`. To back up every night at 03:30, add this
 line with `crontab -e` (change the folder):
 
 ```
-30 3 * * * cd /opt/officesentry && docker compose exec -T web python -m officesentry backup --dir /backups --keep 14
+30 3 * * * cd /opt/officesentry && docker compose exec -T worker python -m officesentry backup --dir /backups --keep 14
 ```
 
 Each run writes how it went to `/data/backup-status.json`, wherever the copy
-goes. *Settings → System status* shows it, and the team gets a system alert
-when a backup fails or is overdue. The [off-site copy](#off-site-backups) and
+goes. The team gets a system alert when one fails or is overdue. The [off-site copy](#off-site-backups) and
 the [restore drill](#restore-drill) record themselves in the same file:
 
 ```json
@@ -628,7 +689,7 @@ before it leaves the server with a password you choose; the storage provider
 only ever sees scrambled data.
 
 Every night at 03:45 (server time) `deploy/jobs.sh` makes the database copy
-(or takes the one made in the last hour), then sends the backups folder to the
+(or takes the one the worker made in the last hour), then sends the backups folder to the
 storage. It keeps one copy a day for two weeks, one a week for two months and
 one a month for a year. Only the backups folder goes: never the live
 database, and never `secrets.json`, which lives in its own volume.
@@ -694,7 +755,7 @@ own container reads; the portal never sees them.
 
 A backup is only proven once it has been restored. Every Sunday at 04:30
 (server time) `deploy/jobs.sh drill` checks the off-site storage, restores the
-newest database copy from it into a scratch volume, and has Office Sentry open
+newest database copy the worker signed from it into a scratch volume, and has Office Sentry open
 it read-only, run SQLite's integrity check and count the clients. It never
 touches the live database, and deletes the scratch volume afterwards. The
 result is the **Restore check** line in `status` and on *System status*.
@@ -725,7 +786,7 @@ data is erased from the database and activity history files by the worker
 within minutes; *System status* shows **Deleted clients** as needing attention
 (and the team is alerted) if that fails. Backups keep everything that was in the
 database when they were made. After you delete a client, its data stays
-in older backups until they rotate out (nightly ones after `--keep` runs;
+in older backups until they rotate out (nightly ones after as many as you keep;
 `pre-upgrade-*` and `pre-restore-*` copies only when 3 newer ones replace
 them) and in any copies you took off the server; delete those too if the
 client asks for their data to be erased.
@@ -743,7 +804,7 @@ client asks for their data to be erased.
    web ls /data/backups` lists them):
 
    ```bash
-   docker compose run --rm --no-deps web python -m officesentry restore /data/backups/officesentry-20261005-033000.db.gz
+   docker compose run --rm --no-deps worker python -m officesentry restore /data/backups/officesentry-20261005-033000.db.gz
    ```
 
    A backup in the `/backups` folder, if you mounted one, restores from there
@@ -800,7 +861,7 @@ is the activity history.
 
    ```bash
    docker compose stop worker
-   docker compose exec web python -m officesentry backup --dir /backups
+   docker compose run --rm --no-deps worker python -m officesentry backup --dir /backups
    docker compose stop
    ```
 
@@ -821,7 +882,7 @@ is the activity history.
    files it put back:
 
    ```bash
-   docker compose run --rm --no-deps web python -m officesentry restore /backups/officesentry-20261005-033000.db.gz
+   docker compose run --rm --no-deps worker python -m officesentry restore /backups/officesentry-20261005-033000.db.gz
    ```
 
 6. Start again: `docker compose up -d`, then point your domain at the new server.
@@ -1137,7 +1198,7 @@ restore.
 
    ```bash
    docker compose run --rm --no-deps web ls /data/backups
-   docker compose run --rm --no-deps web python -m officesentry restore /data/backups/pre-upgrade-v8-to-v9-20261005-020000-from-2.0.0.db
+   docker compose run --rm --no-deps worker python -m officesentry restore /data/backups/pre-upgrade-v8-to-v9-20261005-020000-from-2.0.0.db
    ```
 
    Versions from before the `restore` command: stop both containers, copy the

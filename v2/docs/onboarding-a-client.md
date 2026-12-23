@@ -576,16 +576,15 @@ Erasure, for a client's data-protection request:
 - **Database file**: the delete overwrites the removed rows
   (`secure_delete`), then compacts the file and empties the write-ahead log,
   so nothing can be read back from free space.
-- **Backups**: copies made by the `backup` command before the
-  delete still contain the client until they rotate out (the last 7 are
-  kept), and so do any copies you took off the server. Delete those yourself
+- **Backups**: copies made before the delete still contain the client
+  until they rotate out (the last 7 are kept unless you changed that), and so do any copies you took off the server. Delete those yourself
   if the client needs erasure sooner.
 
 Whoever runs the server can do the same without the portal. With Docker, from
 the `v2` folder on the server (back up first):
 
 ```bash
-docker compose exec web python -m officesentry backup
+docker compose exec worker python -m officesentry backup
 docker compose exec web python -m officesentry delete-tenant <number>   # asks you to type the client's name
 docker compose exec web python -m officesentry delete-tenant <number> --delete-client-users
 ```

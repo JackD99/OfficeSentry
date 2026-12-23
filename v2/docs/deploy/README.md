@@ -116,8 +116,9 @@ restart the worker, and remove the old one once
 
 Everything in [Running it on your own server](../../DEPLOY.md) that starts `docker compose exec web` works
 on every platform: run the same `python -m officesentry ...` command in the portal's container (a
-container manager's console, `docker exec`, or `kubectl exec`). Backups, the support package and rotating
-keys all work this way, and each guide says where its console is.
+container manager's console, `docker exec`, or `kubectl exec`). The support package and rotating keys work this
+way, and each guide says where its console is. Commands that start `docker compose exec worker`, backups among
+them, go in the worker's container.
 
 Restoring is the exception: it refuses while the worker runs, and the portal shouldn't be serving while its
 database is replaced. Stop both, run `restore` in a one-off container with the same two volumes, then start

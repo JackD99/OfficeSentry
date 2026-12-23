@@ -29,6 +29,7 @@ from tests.test_certificates import mock_sign_in
 
 V2 = Path(__file__).resolve().parents[1]
 CLIENT_ID = "11111111-2222-3333-4444-555555555555"
+NEW_KEYS = SimpleNamespace(new=True, distrust_old_backups=False)  # rotate-keys --new
 
 
 @pytest.fixture
@@ -341,7 +342,7 @@ def test_rotating_in_the_worker_changes_both_keys_and_a_running_worker_follows(
     running = _start(db, worker_cfg)
     pem, old = _pem(running, db, connection_id), running.tenant_keys.ids[0]
     db.execute("INSERT INTO settings (key, value) VALUES ('smtp_password_enc', ?)", (vault.encrypt("pw"),))
-    cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
+    cli.cmd_rotate_keys(NEW_KEYS, worker_cfg)
     said = capsys.readouterr().out
     [key] = json.loads(worker_cfg.tenant_keys_file.read_text(encoding="utf-8"))["tenant_keys"]
     now = TenantKeys([key])
@@ -358,7 +359,7 @@ def test_a_rotation_whose_worker_step_fails_still_records_the_rest(db, worker_cf
     _start(db, worker_cfg)
     worker_cfg.tenant_keys_file.write_text("{", encoding="utf-8")
     with pytest.raises(SystemExit, match="certificate key file"):
-        cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
+        cli.cmd_rotate_keys(NEW_KEYS, worker_cfg)
     assert "New keys written to" in capsys.readouterr().out
     assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'keys_rotated'").fetchone()[0] == 1
 
@@ -368,7 +369,7 @@ def test_rotating_never_seals_to_the_published_key(db, worker_cfg, connection_id
     _start(db, worker_cfg)
     theirs = TenantKeys([tenant_keys.new_key()])
     tenant_keys._set(db, tenant_keys.PUBLIC_SETTING, tenant_keys.base64.urlsafe_b64encode(theirs.public).decode())
-    cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
+    cli.cmd_rotate_keys(NEW_KEYS, worker_cfg)
     mine = tenant_keys.read(worker_cfg)
     assert tenant_keys.counts(db)["sealed"] == {mine.ids[0]: 1} and tenant_keys.published(db) == mine.public
 
@@ -379,7 +380,7 @@ def test_rotating_in_the_portals_container_leaves_the_workers_key_and_says_so(
     _with_secrets_file(cfg)
     running = _start(db, worker_cfg)
     before = store.get_connection(db, connection_id)["key_enc"]
-    cli.cmd_rotate_keys(SimpleNamespace(new=True), cfg)
+    cli.cmd_rotate_keys(NEW_KEYS, cfg)
     assert store.get_connection(db, connection_id)["key_enc"] == before
     assert "docker compose exec worker" in capsys.readouterr().out
     assert "PRIVATE KEY" in _pem(running, db, connection_id)
@@ -399,7 +400,7 @@ def test_a_rotation_cut_short_leaves_every_key_openable(db, worker_cfg, connecti
 
     with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
         m.setattr(tenant_keys, "_reseal" if cut == "while sealing" else "missing", crash)
-        cli.cmd_rotate_keys(SimpleNamespace(new=True), worker_cfg)
+        cli.cmd_rotate_keys(NEW_KEYS, worker_cfg)
     again = Vault([Fernet.generate_key().decode()], tenant_keys.read(worker_cfg))
     assert len(again.tenant_keys.ids) == 2 and _pem(again, db, connection_id) == pem
 

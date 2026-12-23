@@ -4,7 +4,7 @@
 # after setting the two lines marked "yours" below. It installs Docker, downloads the newest release's
 # docker-compose.yml, Caddyfile and env.example into /opt/officesentry, writes .env from them and starts
 # Office Sentry with automatic HTTPS, which gets its certificate once the domain points at the server. A
-# database backup runs every night at 03:45 (server time, UTC unless changed).
+# database backup runs every night at 03:30 by itself (Settings > Backups).
 # The guides are in v2/docs/deploy/. (deploy/cloud-init.yaml is the Hetzner deploy's, for its GitHub workflow.)
 
 package_update: true
@@ -15,9 +15,6 @@ write_files:
   - path: /etc/docker/daemon.json
     content: |
       {"log-driver": "local", "log-opts": {"max-size": "20m", "max-file": "5"}, "live-restore": true}
-  - path: /etc/cron.d/officesentry-backup
-    content: |
-      45 3 * * * root cd /opt/officesentry && docker compose exec -T web python -m officesentry backup --keep 14 >> /var/log/officesentry-backup.log 2>&1
   - path: /opt/officesentry/install.sh
     permissions: "0700"
     content: |

@@ -99,6 +99,7 @@ it, is in [What Office Sentry reads](v2/docs/what-office-sentry-reads.md).
 | Passwords, recovery codes, session tokens, staff API tokens | In the database | Only as hashes: scrypt for passwords, an HMAC under an encrypted key for recovery codes, SHA-256 for session and API tokens. An API token is shown once, when it is made. |
 | Session key and encryption key | `secrets.json`, in its own volume (`/keys`), readable only by Office Sentry | Never in the data volume or a backup. Keep a copy apart, in a password manager say. |
 | Nightly backups | `/data/backups`, or a folder you give it | Compressed. They hold the encrypted keys but not the key that decrypts them. |
+| Backup signatures | A `.sig` file beside each backup | Signed (Ed25519) by the background worker with a key the portal doesn't have. Each covers the backup's name, when it was made and its SHA-256. | <!-- since 2.9.0 -->
 | Off-site backups (optional) | S3-compatible storage you choose | Encrypted by restic with your password before they leave the server. |
 
 [v2/DEPLOY.md](v2/DEPLOY.md#backups) covers backups, restoring, moving to a new server and rotating
@@ -315,6 +316,12 @@ place, but nobody can sign in with the old one.
   certificate is replaced and the old one removed from the app registration, the certificate keys in those
   copies can't sign in to anything. The copies still hold your clients' collected data, so protect or delete
   them as before.
+<!-- since 2.9.0 -->
+- The worker signs its backups, so one that was changed, or left there by someone else, is found and isn't
+  restored unless you insist. A signature says who made a copy and when, not that the data in it was good: after
+  a break-in, restore a copy from before it. Someone who controls the portal can still delete backups on the
+  server, so keep a copy off it.
+<!-- /since -->
 - Review the Entra app's permissions and sign-in logs in your own tenant
   from time to time.
 

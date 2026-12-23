@@ -160,13 +160,12 @@ def _manifests() -> dict[str, dict]:
 def _pod_specs(docs: dict[str, dict]) -> dict[str, dict]:
     return {
         "deployment": docs["Deployment/officesentry"]["spec"]["template"]["spec"],
-        "backup": docs["CronJob/officesentry-backup"]["spec"]["jobTemplate"]["spec"]["template"]["spec"],
         "maintenance": docs["Pod/officesentry-maintenance"]["spec"],
     }
 
 
 def test_kubernetes_runs_one_pod_on_one_disk():
-    """One copy, stopped before the next starts, on a disk only one node mounts; backups run beside it."""
+    """One copy, stopped before the next starts, on a disk only one node mounts."""
     docs = _manifests()
     deployment = docs["Deployment/officesentry"]["spec"]
     assert deployment["replicas"] == 1 and deployment["strategy"] == {"type": "Recreate"}
@@ -179,10 +178,7 @@ def test_kubernetes_runs_one_pod_on_one_disk():
             p["httpGet"]["path"] == "/health" for k, p in container.items() if k.endswith("Probe") and "httpGet" in p
         )
     assert docs["PersistentVolumeClaim/officesentry-data"]["spec"]["accessModes"] == ["ReadWriteOnce"]
-    backup = docs["CronJob/officesentry-backup"]["spec"]
-    assert backup["concurrencyPolicy"] == "Forbid"
-    affinity = backup["jobTemplate"]["spec"]["template"]["spec"]["affinity"]["podAffinity"]
-    assert affinity["requiredDuringSchedulingIgnoredDuringExecution"][0]["topologyKey"] == "kubernetes.io/hostname"
+    assert not [name for name in docs if name.startswith("CronJob/")]  # the worker makes the backups, and signs them
 
 
 def test_kubernetes_pods_are_fenced_in_and_take_the_keys_from_a_secret():
@@ -224,13 +220,13 @@ def _install_script() -> str:
     return next(f for f in cloud_init["write_files"] if f["path"] == "/opt/officesentry/install.sh")["content"]
 
 
-def test_cloud_init_installs_the_newest_release_with_https_and_nightly_backups():
+def test_cloud_init_installs_the_newest_release_with_https():
     text = CLOUD_INIT.read_text(encoding="utf-8")
     assert text.startswith("#cloud-config\n")
     cloud_init = yaml.safe_load(text)
     files = {f["path"]: f for f in cloud_init["write_files"]}
     assert '"live-restore": true' in files["/etc/docker/daemon.json"]["content"]
-    assert "python -m officesentry backup --keep 14" in files["/etc/cron.d/officesentry-backup"]["content"]
+    assert "/etc/cron.d/officesentry-backup" not in files  # the worker makes the nightly backup by itself
     script = _install_script()
     assert files["/opt/officesentry/install.sh"]["permissions"] == "0700"
     assert "releases/latest" in script and "for f in docker-compose.yml Caddyfile env.example" in script
