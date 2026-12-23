@@ -113,7 +113,7 @@ client stays *Healthy*.
 
 1. **Update your own app, once.** Open *Settings → App connection*, press **Update the app** and sign in as a Global
    Administrator, Application Administrator or Cloud Application Administrator of your own tenant.
-2. **Ask each client.** *Settings → Client settings → Onboarding* lists them under *New permissions*. Each one's *What's
+2. **Ask each client.** *Settings → Onboarding* lists them under *New permissions*. Each one's *What's
    new* page has the email, the link and a PDF that says what each permission reads. Press **Mark as sent**.
 3. **Wait for the next collection**, or press **Refresh all data**, and the waiting reports fill in.
 

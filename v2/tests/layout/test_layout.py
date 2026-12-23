@@ -139,6 +139,29 @@ def test_tables_are_fitted_again_once_the_fonts_arrive(open_as, browser):
         context.close()
 
 
+def test_a_copys_restore_button_fits_in_compact(open_as, browser):
+    """Every page above is opened in Modern. Compact's menu leaves the Backups page's table of copies less room."""
+    where = open_as(next(p for p in PAGES if p.name == "stress/backups.index"))
+    context = browser.new_context(device_scale_factor=1, reduced_motion="reduce")
+    try:
+        screenshots.sign_in(context, where.site.server.url, where.user, where.site.passwords[where.user])
+        context.add_cookies([{"name": "officesentry_design", "value": "previous", "url": where.site.server.url}])
+        page = context.new_page()
+        found = {}
+        for width, height in [*LAPTOPS, PHONE]:
+            page.set_viewport_size({"width": width, "height": height})
+            page.goto(where.url, wait_until="load")
+            page.evaluate("document.fonts.ready")
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            assert page.locator("html").get_attribute("data-design") == "previous"
+            assert page.get_by_role("link", name="Restore the copy from").count() >= 4
+            if problems := page.evaluate(AUDIT, {"desktop": width != PHONE[0]}):
+                found[str(width)] = problems
+        assert not found, found
+    finally:
+        context.close()
+
+
 def test_every_route_is_a_page_or_says_why_not():
     """A route left out of the checks is a download or in NOT_PAGES; a NOT_PAGES entry names a real route."""
     from .pages import _routes

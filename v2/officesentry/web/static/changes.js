@@ -1,6 +1,6 @@
 /* A long settings form (form[data-changes]). Nothing shows until something is edited: then its own Save button
    follows the window as a bar that says how much has changed, with Undo beside it. A form the server refused keeps
-   what was typed (passwords and files aside). On Data retention each period also says the date it keeps back to. */
+   what was typed (passwords, files and web addresses aside). On Data retention each period also says the date it keeps back to. */
 (function () {
   var forms = document.querySelectorAll('form[data-changes]');
   if (!forms.length) return;
@@ -57,11 +57,12 @@
       form.querySelector('input:not([type=hidden]), select, textarea').focus({preventScroll: true});
     });
 
-    /* Kept in this tab until the next page: put back only when that page is this one saying no. */
+    /* Kept in this tab until the next page: put back only when that page is this one saying no. Not web addresses:
+       a webhook's works like a password. */
     form.addEventListener('submit', function () {
       try {
         sessionStorage.setItem(KEPT, JSON.stringify({at: location.pathname, form: form.getAttribute('action'),
-          values: fields(form).map(function (el) { return [el.name, ticked(el) ? el.value : null, now(el)]; })}));
+          values: fields(form).filter(function (el) { return el.type !== 'url'; }).map(function (el) { return [el.name, ticked(el) ? el.value : null, now(el)]; })}));
       } catch (e) { /* no room or not allowed: the form works as before */ }
     });
     var kept = null;

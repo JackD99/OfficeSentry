@@ -2,6 +2,7 @@
 way back to a field from the page that asks first, and what differs in a client's portal."""
 
 import pytest
+from playwright.sync_api import expect
 
 from .test_pages import _axe, _check_width
 
@@ -31,7 +32,8 @@ def test_the_save_bar_only_shows_after_an_edit(site, contexts, viewport):
     field, bar = page.locator("#issued_days").bounding_box(), page.locator(".change-bar").bounding_box()
     assert field["y"] + field["height"] <= bar["y"]
     undo.click()
-    assert box.input_value() == was and not undo.is_visible()
+    expect(undo).to_be_hidden()  # a moment after the form is put back
+    assert box.input_value() == was
     page.close()
 
 
@@ -62,6 +64,22 @@ def test_a_refused_period_keeps_every_edit(site, contexts):
     assert page.locator("#k-history_audit_years .field-error").is_visible()
     page.get_by_role("button", name="Undo changes").click()
     page.wait_for_function("document.querySelector('#keep_daily').value !== '45'")
+    page.close()
+
+
+def test_a_webhook_address_isnt_kept_in_the_browser(site, contexts):
+    server, _, _ = site
+    page = contexts("demo", "laptop", "light").new_page()
+    page.goto(server.url + "/admin/alerts")
+    address = page.locator("form[data-changes] input[type=url]").first
+    address.fill("https://example.com/hook/not-a-real-one")
+    assert page.locator(".change-count").first.inner_text() == "1 change not saved"  # it still counts as a change
+    # Sending the form keeps what was typed for a page that says no. Stop it there, so nothing is saved.
+    page.evaluate("addEventListener('submit', e => e.preventDefault())")
+    address.evaluate("el => el.form.requestSubmit()")
+    kept = page.evaluate("sessionStorage.getItem('settings-typed')")
+    assert "min_severity" in kept
+    assert "not-a-real-one" not in kept
     page.close()
 
 

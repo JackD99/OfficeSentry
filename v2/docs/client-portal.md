@@ -2,8 +2,8 @@
 
 Give your clients' people their own sign-in, and choose what they see. Each account only ever sees its own company.
 
-1. **Choose the pages.** Open **Settings → Clients → Client portal** and tick the default pages, detail reports and
-   evidence schemes for all clients.
+1. **Choose the pages.** Open **Settings → Client portal** and tick the default pages, detail reports and evidence schemes
+   for all clients.
 2. **Check it as they'd see it.** Open a client's **Settings → Client portal → See as this client**.
 3. **Let people in.** Add an account under **Settings → Users**, or let them
    [sign in with their own Microsoft account](client-sign-in.md).
@@ -56,13 +56,24 @@ If a saved choice can't be read, after a damaged restore for example, the client
 again.
 
 <!-- since 2.9.0 -->
-**Before anyone sees more, you're asked.** If a change would show a client's people something they can't see now, Office
-Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own
-choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one.
-Clients with no client accounts aren't counted. It also asks once when you change the default or a group's choice, or drop
-a saved choice, even if nobody would see more. Showing one client less saves straight away.
+## What their people see now
+
+A client's **Settings → Client portal** opens with what each of its people is really shown, not just what's ticked. That
+depends on their role, their own access and how they sign in too. It says when a role keeps back something you've ticked, and
+when a report needs an add-on that's off. Only people who manage users see the names; everyone else sees how many.
+
+## Before anyone sees more, or less
+
+If a change would show a client's people something new, or take something away, you're asked first. Office Sentry lists each
+client affected and what would change, and saves it once you agree. That covers a client's own choice, a group's, the
+default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client
+accounts aren't counted.
+
+It also asks once when you change the default or a group's choice, or drop a saved choice, even if nobody would see anything
+different.
 
 The default page lists the clients and groups with a choice of their own.
+
 <!-- /since -->
 
 ## Check the client view

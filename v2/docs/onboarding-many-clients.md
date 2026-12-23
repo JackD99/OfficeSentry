@@ -1,7 +1,7 @@
 # Adding many clients
 
 Import your clients from a spreadsheet or pick them from Partner Center, then follow each one through approval on one
-page: *Settings → Client settings → Onboarding*. Adding just one? Start with [Adding a client](onboarding-a-client.md).
+page: *Settings → Onboarding*. Adding just one? Start with [Adding a client](onboarding-a-client.md).
 
 You need to be allowed to manage clients. Administrators and Team leaders are.
 
