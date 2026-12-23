@@ -14,6 +14,7 @@ from typing import ClassVar
 from .. import store
 from ..auditlog.feed import FeedClient
 from ..db import transaction
+from ..defender_api import DefenderAccessDenied, DefenderClient, beside
 from ..exchange import ExchangeClient
 from ..graph import GraphClient
 from ..text import plural
@@ -57,6 +58,7 @@ class RunContext:
     _exchange: ExchangeClient | None = None
     feed_factory: Callable[[], FeedClient] | None = None
     _feed: FeedClient | None = None
+    _defender: DefenderClient | None = None
 
     @property
     def exchange(self) -> ExchangeClient:
@@ -76,6 +78,16 @@ class RunContext:
                 raise RuntimeError("no audit feed client configured for this run")
             self._feed = self.feed_factory()
         return self._feed
+
+    @property
+    def defender(self) -> DefenderClient:
+        """Defender for Endpoint's API (``defender_api.py``), signed in as the same app as Graph, created on first
+        use."""
+        if self._defender is None:
+            self._defender = beside(self.graph)
+            if self._defender is None:
+                raise DefenderAccessDenied(401, "no_certificate", "this app connection can't sign in to Defender")
+        return self._defender
 
     def log(self, message: str, level: str = "info") -> None:
         store.log_event(self.conn, self.run_id, level, message)

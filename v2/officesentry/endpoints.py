@@ -1,9 +1,8 @@
 """Every call Office Sentry makes to Microsoft: path, version, permission, throttle limits and fallback.
 
-One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT`` and, for the audit log add-on, ``MANAGEMENT``) says, for each
-Graph path, Exchange cmdlet, SharePoint REST path and audit feed path the collectors use, which permission it needs,
-which of Microsoft's
-throttling limits (``LIMITS``) it counts against and how many units it costs,
+One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT``, ``DEFENDER`` and, for the audit log add-on, ``MANAGEMENT``) says,
+for each Graph path, Exchange cmdlet, SharePoint REST path, Defender path and audit feed path the collectors use, which
+permission it needs, which of Microsoft's throttling limits (``LIMITS``) it counts against and how many units it costs,
 and what the collector does when Microsoft can't answer. The shared limiter
 (``ratelimit.py``) reads it before each request, and run telemetry groups
 requests by its paths. ``tests/test_ratelimit.py`` fails when a collector
@@ -21,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
-from .entra import SHAREPOINT_APP_ID, label
+from .entra import DEFENDER_APP_ID, SHAREPOINT_APP_ID, label
 
 GRAPH_DOCS = "https://learn.microsoft.com/graph/throttling-limits"
 SHAREPOINT_DOCS = (
@@ -32,6 +31,8 @@ FEED_DOCS = (
     "https://learn.microsoft.com/office/office-365-management-api/"
     "office-365-management-activity-api-reference#api-throttling"
 )
+DEFENDER_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-assessment-software-vulnerabilities"
+DEFENDER_MACHINE_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-machines"
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,11 @@ LIMITS: dict[str, Limit] = {
         ),
         # The audit log add-on's feed: a baseline per tenant that Microsoft raises for larger and E5 tenants.
         Limit("audit_feed", 2_000, 60, "tenant", "Microsoft 365 audit log feed", FEED_DOCS),
+        # Defender for Endpoint: Microsoft gives each call its own rate, by the minute and by the hour.
+        Limit("defender_export", 30, 60, "api", "Defender for Endpoint exports", DEFENDER_DOCS),
+        Limit("defender_export_hour", 1_000, 3_600, "api", "Defender for Endpoint exports, an hour", DEFENDER_DOCS),
+        Limit("defender", 100, 60, "tenant", "Defender for Endpoint", DEFENDER_MACHINE_DOCS),
+        Limit("defender_hour", 1_500, 3_600, "tenant", "Defender for Endpoint, an hour", DEFENDER_MACHINE_DOCS),
     )
 }
 
@@ -126,6 +132,8 @@ class Endpoint:
             return f"Exchange {self.path}"
         if self.api == "sharepoint":
             return f"SharePoint {self.path}"
+        if self.api == "defender":
+            return f"Defender {self.path}"
         if self.api == "management":
             return f"Audit feed {self.path}"
         return f"{version or self.versions[0]} {self.path}" + (f" ({self.select})" if self.select else "")
@@ -810,6 +818,37 @@ MANAGEMENT: tuple[Endpoint, ...] = tuple(
     )
 )
 
+# Defender for Endpoint's own API (``defender_api.py``), read once a night. Paths are what follows ``/api``.
+DEFENDER: tuple[Endpoint, ...] = tuple(
+    Endpoint(path, ("v1.0",), label(DEFENDER_APP_ID, permission), limits, api="defender", fallback=fallback)
+    for path, permission, limits, fallback in (
+        (
+            "/machines",
+            "Machine.Read.All",
+            ("defender", "defender_hour"),
+            "Without it devices are named by the exports, and how recently each reported isn't known",
+        ),
+        (
+            "/machines/SoftwareInventoryByMachine",
+            "Software.Read.All",
+            ("defender_export", "defender_export_hour"),
+            "Without it the report says software out of support couldn't be read",
+        ),
+        (
+            "/machines/SoftwareVulnerabilitiesByMachine",
+            "Vulnerability.Read.All",
+            ("defender_export", "defender_export_hour"),
+            "Without it the report says weaknesses couldn't be read",
+        ),
+        (
+            "/recommendations",
+            "SecurityRecommendation.Read.All",
+            ("defender", "defender_hour"),
+            "Without it the report can't say which version to update to",
+        ),
+    )
+)
+
 _EXCHANGE = {e.path: e for e in EXCHANGE}
 _ID = re.compile(
     r"/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|b![^/]+|[^/]*,[^/]*)(?=/|$)", re.IGNORECASE
@@ -872,6 +911,22 @@ def sharepoint_key(url: str) -> str:
     if endpoint is not None:
         return endpoint.key()
     return "SharePoint " + re.sub(r"\(guid'[^']*'\)", "({id})", sharepoint_path(url))
+
+
+def defender_path(url: str) -> str:
+    """The part of a Defender for Endpoint URL after ``/api`` (``/machines``)."""
+    return urlsplit(url).path.removeprefix("/api")
+
+
+def defender(url: str) -> Endpoint | None:
+    """The catalogue entry for a Defender for Endpoint request (full URL)."""
+    path = defender_path(url)
+    return next((e for e in DEFENDER if e.pattern.match(path)), None)
+
+
+def defender_key(url: str) -> str:
+    endpoint = defender(url)
+    return endpoint.key() if endpoint is not None else "Defender " + defender_path(url)
 
 
 def management_path(url: str) -> str:

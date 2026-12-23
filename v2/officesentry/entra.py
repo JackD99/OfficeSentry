@@ -35,6 +35,7 @@ from .certs import key_credential
 GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
 EXCHANGE_APP_ID = "00000002-0000-0ff1-ce00-000000000000"  # Office 365 Exchange Online
 SHAREPOINT_APP_ID = "00000003-0000-0ff1-ce00-000000000000"  # Office 365 SharePoint Online
+DEFENDER_APP_ID = "fc780465-2017-40d4-a0c5-307022471b92"  # WindowsDefenderATP (Defender for Endpoint)
 GRAPH_CLI_CLIENT_ID = "14d82eec-204b-4c2f-b7e8-296a70dab67e"
 
 # The complete set of application permissions Office Sentry requests.

@@ -60,6 +60,7 @@ from .config import Config
 from .connection_check import explain
 from .crypto import Vault
 from .db import connect, migrate, prune_audit, utcnow
+from .defender_api import DefenderError
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
 from .reports import benchmark, monthly_review, precomputed
@@ -291,6 +292,7 @@ def _run_collector(
         ExchangeError,
         FeedError,
         SharePointError,
+        DefenderError,
         addon.AddonError,
     ) as exc:
         _rollback(conn)  # whatever the collector left half-written isn't wanted, and mustn't hold the next write

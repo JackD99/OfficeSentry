@@ -26,6 +26,13 @@ its own per cloud (``management``): ``manage.office.com``, ``manage.office365.us
 GCC (moderate) tenants read theirs from ``manage-gcc.office.com``, which the commercial cloud can't tell
 apart yet, so the add-on doesn't serve them.
 
+Defender for Endpoint's API (``defender_api.py``) has its own host too (``defender``): ``api.security.microsoft.com``,
+and ``api-gov.securitycenter.microsoft.us`` for GCC High and DoD. Its tokens are asked for under the older name,
+``api.securitycenter.microsoft.com`` (``defender_resource``): some calls answer 403 to a token for the new one.
+None is documented for China. GCC tenants on Defender's government service answer at
+``api-gcc.securitycenter.microsoft.us``, which the commercial cloud can't tell apart yet either: their report says
+it couldn't be read.
+
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
 ``*.sharepoint-mil.us``, ``*.sharepoint.cn``). Office Sentry never builds SharePoint
 URLs itself: it reads sites through Graph and uses the ``webUrl`` Microsoft returns.
@@ -55,6 +62,8 @@ class Cloud:
     sharepoint_suffix: str
     admin_centre: str  # where the MSP registers this cloud's app
     management: str = ""  # Office 365 Management Activity feed root (also the token resource), "" where none
+    defender: str = ""  # Defender for Endpoint API root, "" where none
+    defender_resource: str = ""  # what its tokens are asked for: Microsoft's older name for the same API
     # Collectors or parts of one that Microsoft doesn't offer in this cloud -> the reason, for ctx.warn
     # and a report's "unavailable". Keys are a collector key or "<collector>.<part>".
     missing: dict[str, str] = field(default_factory=dict)
@@ -96,6 +105,8 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint.com",
         admin_centre="https://entra.microsoft.com",
         management="https://manage.office.com",
+        defender="https://api.security.microsoft.com",
+        defender_resource="https://api.securitycenter.microsoft.com",
     ),
     "gcc_high": Cloud(
         "gcc_high",
@@ -106,6 +117,8 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint.us",
         admin_centre="https://entra.microsoft.us",
         management="https://manage.office365.us",
+        defender="https://api-gov.securitycenter.microsoft.us",
+        defender_resource="https://api-gov.securitycenter.microsoft.us",
         missing={
             "usage.apps": "Microsoft doesn't offer the Microsoft 365 Apps usage report in GCC High.",
             "usage.copilot": "Microsoft doesn't offer the Copilot usage report in GCC High.",
@@ -122,6 +135,8 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint-mil.us",
         admin_centre="https://entra.microsoft.us",
         management="https://manage.protection.apps.mil",
+        defender="https://api-gov.securitycenter.microsoft.us",
+        defender_resource="https://api-gov.securitycenter.microsoft.us",
         missing={
             "usage.apps": f"Microsoft doesn't offer the Microsoft 365 Apps usage report in {_DOD}.",
             "usage.copilot": f"Microsoft doesn't offer the Copilot usage report in {_DOD}.",
@@ -148,6 +163,7 @@ CLOUDS: dict[str, Cloud] = {
             "add-on isn't available there.",
             "security_alerts": f"Microsoft doesn't offer Defender alerts and incidents through Graph in {_CHINA}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 in {_CHINA}.",
+            "software_weaknesses": f"Microsoft doesn't document Defender for Endpoint's API for {_CHINA}.",
             "phishing_training": f"Microsoft doesn't offer Attack simulation training in {_CHINA}.",
         },
         no_permissions=(
