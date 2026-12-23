@@ -124,6 +124,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     preview = client.get(f"/reporting/{PERIOD}/{alpha}/preview?report=review")
     assert preview.status_code == 200 and "script-src 'none'" in preview.headers["Content-Security-Policy"]
     assert f'id="check-{rule.key}"' in _text(preview) and 'id="licences"' in _text(preview)
+    assert "<script" not in _text(preview)  # it would only be blocked
 
     resp = _out(client, alpha, f"check:{rule.key}", "kpi:waste", f"block:{board}:{contact}")
     assert resp.get_json() == {"left_out": sorted([f"check:{rule.key}", "kpi:waste", f"block:{board}:{contact}"])}
