@@ -1285,7 +1285,8 @@ out.
 <!-- since 2.9.0 -->
 A check you leave out is also left out of that client's Findings and What changed pages, its lists of people,
 mailboxes, groups and sites and the page for each one, and their downloads, for the month. Your team's pages still
-list it.
+list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
+follow the data.
 <!-- /since -->
 
 ### Exchange data

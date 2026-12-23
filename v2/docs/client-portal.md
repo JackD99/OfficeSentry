@@ -41,6 +41,9 @@ portal.
 A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, of
 their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
 they agree with their home page and review. Your team's own pages still list it.
+
+Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
+person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
 <!-- /since -->
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
