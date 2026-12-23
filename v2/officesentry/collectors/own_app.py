@@ -49,6 +49,11 @@ SIGNIN_FIELDS = ",".join(
         "uniqueTokenIdentifier",
     )
 )
+# The smaller apps: what a warning calls each, and what it asks for, as ``permissions_held`` names it.
+ASKED = {
+    store.AUDIT: ("the audit log add-on's app", set(entra.AUDIT_PERMISSIONS)),
+    store.DEFENDER: ("the Defender app", {entra.label(entra.DEFENDER_APP_ID, p) for p in entra.DEFENDER_PERMISSIONS}),
+}
 
 
 def _why(exc: GraphError) -> str:
@@ -131,11 +136,12 @@ class OwnApp(Collector):
             allowed = {KNOWN_ROLES[GLOBAL_READER]}
         else:
             allowed = set()
+            name, asked = ASKED[app.kind]
             try:
-                permissions = permissions_held(ctx, sp_id) - set(entra.AUDIT_PERMISSIONS)
+                permissions = permissions_held(ctx, sp_id) - asked
                 roles = roles_held(ctx, sp_id)
             except PermissionMissing as exc:
-                ctx.warn(f"Couldn't read what the audit log add-on's app may do here: {exc.message}")
+                ctx.warn(f"Couldn't read what {name} may do here: {exc.message}")
         signs += own_app.access_signs(permissions or (), [r for r in roles or () if r not in allowed])
         looked |= {
             (kind, "granted") for kind, read in (("permission", permissions), ("role", roles)) if read is not None

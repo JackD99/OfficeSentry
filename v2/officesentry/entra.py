@@ -299,6 +299,8 @@ def create_app_registration(
         "web": {"redirectUris": [redirect_uri]},
         "requiredResourceAccess": ACCESS_FOR[kind](http, headers, base),
         "keyCredentials": [key_credential(cert_pem)],
+        # Nobody can add a secret or certificate to it in a client's own tenant, where we never put any (``own_app``).
+        "servicePrincipalLockConfiguration": {"isEnabled": True, "allProperties": True},
     }
     resp = http.post(f"{base}/applications", headers=headers, json=body, timeout=60)
     resp.raise_for_status()

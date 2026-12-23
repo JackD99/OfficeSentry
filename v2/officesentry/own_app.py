@@ -1,5 +1,5 @@
-"""Watching for misuse of Office Sentry's own Microsoft app: the one that reads every client, and the audit log
-add-on's.
+"""Watching for misuse of Office Sentry's own Microsoft apps: the one that reads every client, the audit log add-on's
+and the Defender app.
 
 Each night the ``own_app`` collector reads, in each client, what can sign in as the app and which sign-ins there
 were. This module decides what in it isn't ours and keeps it (``own_app_signs``) until an Administrator says what it
@@ -59,7 +59,7 @@ class OurApp:
     """An app Office Sentry signs in to one client as."""
 
     client_id: str
-    kind: str  # store.MAIN or store.AUDIT
+    kind: str  # store.MAIN, store.AUDIT or store.DEFENDER
     certificates: dict = field(default_factory=dict)  # thumbprint -> when we stopped using it, or None
 
     def uses(self, thumbprint: str, at: datetime | None = None) -> bool:
@@ -81,13 +81,14 @@ def _app(connection) -> OurApp:
 
 
 def apps_for(conn, tenant) -> list[OurApp]:
-    """The apps Office Sentry signs in to ``tenant`` as: its app connection, and the audit log add-on's once the
-    client has approved that."""
+    """The apps Office Sentry signs in to ``tenant`` as: its app connection, and the audit log add-on's and the
+    Defender app once the client has approved them."""
     ids = [tenant["connection_id"]]
-    feed = conn.execute(
-        "SELECT connection_id FROM audit_feeds WHERE tenant_id = ? AND consented_at IS NOT NULL", (tenant["id"],)
-    ).fetchone()
-    ids += [feed["connection_id"]] if feed else []
+    for table in ("audit_feeds", "defender_approvals"):
+        approved = conn.execute(
+            f"SELECT connection_id FROM {table} WHERE tenant_id = ? AND consented_at IS NOT NULL", (tenant["id"],)
+        ).fetchone()
+        ids += [approved["connection_id"]] if approved else []
     found = [store.get_connection(conn, i) for i in ids if i]
     return [_app(c) for c in found if c and c["client_id"]]
 

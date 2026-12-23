@@ -90,8 +90,9 @@ What it can't see:
 - It runs on the server it watches over. Someone who controls the server can
   change what it says, so after a break-in there, look in Entra yourself.
 
-Turn on the *App instance property lock* for the app too: then nobody can add
-a secret to it in a client. The page says whether it's on, and where to find it.
+The *App instance property lock* stops anybody adding a secret to the app in a
+client. Apps made by Office Sentry 2.10 or later have it from the start. Turn it
+on yourself for an older one: the page says whether it's on, and where to find it.
 
 ## Download limits
 

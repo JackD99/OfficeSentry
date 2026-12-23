@@ -181,6 +181,7 @@ def test_fresh_install_reaches_first_tenant_consent_link_without_the_command_lin
     body = json.loads(created.calls[0].request.body)
     connection = store.list_connections(db)[0]
     assert body["signInAudience"] == "AzureADMultipleOrgs" and body["displayName"] == "Office Sentry (read-only)"
+    assert body["servicePrincipalLockConfiguration"] == {"isEnabled": True, "allProperties": True}
     assert body["web"]["redirectUris"] == ["http://localhost:8000/consent/callback"]
     assert body["keyCredentials"] == [key_credential(connection["cert_pem"])]
     roles = {app_id: {r["id"]: r["value"] for r in sp["appRoles"]} for app_id, sp in RESOURCES.items()}

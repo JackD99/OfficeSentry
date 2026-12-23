@@ -8,13 +8,14 @@ import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 import responses
 
 from officesentry import own_app, portal_alerts, store, token_ids
 from officesentry.db import iso
+from officesentry.entra import DEFENDER_APP_ID
 from officesentry.graph import GraphClient
 from officesentry.worker import execute_run
 from tests import graphdata as gd
@@ -501,6 +502,41 @@ def test_the_next_look_carries_on_from_the_last(db, alpha):
     asked = next(parse_qs(p.query)["$filter"][0] for p in t.asked if p.path.endswith("/signIns"))
     since = datetime.fromisoformat(re.search(r"ge (\S+)", asked).group(1))
     assert since > NOW - timedelta(hours=13) and second["from"] == first["from"]
+
+
+def test_the_defender_app_is_looked_at_once_approved(db, alpha):
+    """What it asked for is fine; anything else it was given is a sign, as for the main app."""
+    app_id = "33333333-4444-5555-6666-777777777777"
+    connection = db.execute(
+        "INSERT INTO app_connections (name, client_id, thumbprint, kind, cert_pem, key_enc, not_after, created_at)"
+        " VALUES ('Defender', ?, ?, 'defender', 'x', 'x', 'x', 'x')",
+        (app_id, "AB" * 20),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO defender_approvals (tenant_id, connection_id, created_at) VALUES (?, ?, 'x')", (alpha, connection)
+    )
+    tenant = store.get_tenant(db, alpha)
+    assert app_id not in [a.client_id for a in own_app.apps_for(db, tenant)]
+    db.execute("UPDATE defender_approvals SET consented_at = 'x'")
+    assert [(a.client_id, a.kind) for a in own_app.apps_for(db, tenant)][1:] == [(app_id, store.DEFENDER)]
+
+    class Both(Tenant):
+        def answer(self, request):
+            path = urlsplit(request.url).path
+            if path.endswith("/appRoleAssignments"):
+                rows = [{"resourceId": "mde", "appRoleId": n} for n in ("Machine.Read.All", "Machine.Isolate")]
+            elif path.endswith("/servicePrincipals/mde"):
+                roles = [{"id": n, "value": n} for n in ("Machine.Read.All", "Machine.Isolate")]
+                return 200, {}, json.dumps({"appId": DEFENDER_APP_ID, "appRoles": roles})
+            elif path.endswith("/roleAssignments"):
+                rows = []
+            else:
+                self.sp["appId"] = app_id if app_id in unquote(request.url) else APP
+                return super().answer(request)
+            return 200, {}, json.dumps({"value": rows})
+
+    look(db, alpha, Both())
+    assert signs(db) == [("permission", "Defender Machine.Isolate")]
 
 
 def test_only_a_client_with_a_connection_is_looked_at(db, alpha):
