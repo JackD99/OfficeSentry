@@ -79,7 +79,7 @@ def test_no_page_counts_them_as_new_or_fixed(client, db, two_tenants):
         f"/tenants/{alpha}/findings/{home['id']}"
     ).get_data(as_text=True)
     tiles = {t.label: t for t in findings_report.build(db, tenant).tiles}
-    assert "check" in tiles["New in 30 days"].foot
+    assert "1 because a check changed, not the client" in tiles["First seen in 30 days"].foot
     after = db.execute(f"SELECT COUNT(*) FROM findings WHERE resolved_at IS NULL AND severity IN {severe}").fetchone()
     assert after[0] == before  # one opened, one closed
 

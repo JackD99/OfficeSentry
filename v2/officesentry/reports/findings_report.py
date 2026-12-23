@@ -230,9 +230,9 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
             rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}),
         ),
         Tile(
-            "New in 30 days",
+            "First seen in 30 days",
             new,
-            f"first seen since {since.day} {since:%b}"
+            f"since {since.day} {since:%b}"
             + (f", {updated} because a check changed, not the client" if updated else ""),
             rows=Rows(OPEN, age=(FIRST_SEEN, "lt30")),
         ),
