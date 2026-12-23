@@ -122,7 +122,8 @@ def _member_of(snap: TenantSnapshot, now: datetime) -> Match:
     dynamic = sum(bool(g.get("dynamic")) for g in groups)
     return Match(
         CLEAR,
-        f"Looked at {counted(dynamic, 'dynamic group')}: no old rules" if dynamic else "No dynamic groups",
+        (f"Looked at {counted(dynamic, 'dynamic group')}: no old rules" if dynamic else "No dynamic groups")
+        + ". Access packages aren't checked",
     )
 
 
@@ -424,7 +425,8 @@ DEADLINES: tuple[Deadline, ...] = (
         "Dynamic groups using the memberOf preview",
         date(2026, 11, 3),
         "Microsoft stopped updating these groups. Each keeps the members it had that day, so joiners don't get "
-        "access and leavers keep it.",
+        "access and leavers keep it. The same went for access packages that assign themselves by this rule, which "
+        "Office Sentry doesn't read.",
         "Set each group's priority to Standard in Entra, which moves it to MemberOf Next and needs Entra ID "
         "Governance, or write its rule another way.",
         LEARN + "entra/identity/users/groups-dynamic-rule-member-of",
@@ -447,13 +449,13 @@ DEADLINES: tuple[Deadline, ...] = (
         date(2027, 1, 31),
         "Microsoft starts turning it off by default, a few tenants at a time. Printers, scanners and apps that send "
         "with a username and password stop sending.",
-        "Move each one to modern sign-in (OAuth) or another way of sending. An admin can turn it back on for now; "
-        "Microsoft will give the final date in the second half of 2027.",
+        "Move each one to modern sign-in (OAuth) or another way of sending. If one can't move in time, Microsoft's "
+        "diagnostic (aka.ms/SMTPBasicAuthDiag) exempts up to 50 mailboxes until 31 March 2027. Turning SMTP AUTH on "
+        "for a mailbox doesn't exempt it.",
         "https://techcommunity.microsoft.com/blog/exchange/"
         "reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078",
         _smtp_auth,
         said="From the end of January 2027",
-        every_cloud=True,
     ),
     Deadline(
         "text-codes",

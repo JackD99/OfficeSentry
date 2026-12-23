@@ -348,7 +348,7 @@ def test_other_clouds_only_get_dates_microsoft_gave_them(db, two_tenants):
     snap = TenantSnapshot(db, dict(store.get_tenant(db, alpha)) | {"cloud": "gcc_high"})
     results = deadlines.check(snap, NOW)
     known = {r.deadline.key for r in results if "this client's cloud" not in r.match.summary}
-    assert known == {"smtp-auth", "ews", "windows"}
+    assert known == {"ews", "windows"}
     assert all(r.state == deadlines.UNKNOWN for r in results if r.deadline.key not in known)
 
 
