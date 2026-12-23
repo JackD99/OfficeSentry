@@ -115,7 +115,9 @@ class Rollup:
             elif c.kind in ("num", "money"):
                 nums = [v for v in values if isinstance(v, (int, float))]
                 if c.kind == "money" and len(nums) != len(values):
-                    total.values[c.key] = "Not priced"
+                    # Not a sum of the rest: say why when every client without an amount gives the same reason.
+                    why = {v for v in values if not isinstance(v, (int, float))}
+                    total.values[c.key] = why.pop() if why == {"Not priced"} else "Not known"
                 elif nums:
                     total.values[c.key] = round(sum(nums), 2)
             elif c.kind == "status":

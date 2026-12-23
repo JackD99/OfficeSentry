@@ -73,13 +73,17 @@ def external_forwarding(snap: TenantSnapshot, now: datetime):
                     f"rule:{r['_id']}",
                 )
             )
-    scope = "" if mailboxes is not None else " (inbox rules only; Exchange data not collected)"
+    # With only one of the two, what was found is true, and finding nothing isn't a pass.
+    gone = "mailbox settings" if mailboxes is None else "inbox rules" if rules is None else ""
     if not findings:
-        return ("pass", f"Nothing forwards outside the organisation{scope}", [])
+        if gone:
+            return _unavailable(f"Nothing found so far, but {gone} haven't been collected yet")
+        return ("pass", "Nothing forwards outside the organisation", [])
     external = len(findings) - unresolved
     parts = [plural(external, "external forward")] if external else []
     if unresolved:
         parts.append(f"{plural(unresolved, 'forward')} to an address Office Sentry couldn't resolve")
+    scope = f" (there may be more: {gone} haven't been collected yet)" if gone else ""
     return ("fail", ", ".join(parts) + scope, findings)
 
 

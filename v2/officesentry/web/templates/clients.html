@@ -65,7 +65,7 @@
 {% set counts = row.values.get('open') if can('reports.security', t.id) else none %}
 {% set state = health[t.id] if review and health and t.id in health else none %}
 {% if state and state[0] != 'ok' %}
-<p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2] }}{% endif %}. This is collection health, not a security grade.</span></p>
+<p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2]|trim('.') }}{% endif %}. This is collection health, not a security grade.</span></p>
 {% endif %}
 {% if row.note %}
 <div class="inspect-group">

@@ -8,7 +8,9 @@ from types import SimpleNamespace
 from openpyxl import load_workbook
 
 from officesentry import grades, store
+from officesentry.checks import evaluate
 from officesentry.reports import export, identity_reports, monthly_review, rollups, summary
+from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import SKUS, seed_tenant
 from tests.test_api import BASE, issue
@@ -136,6 +138,7 @@ def test_a_client_few_checks_ran_for_shows_no_zero_findings(client, db, two_tena
     assert not whole.partly and set(whole.values["open"]) >= {"critical", "high", "medium", "low"}
     table = review.to_table()
     assert table.rows[0][table.columns.index("Open findings: critical")] == "" and table.rows[0][-1] == note
+    assert row.values["waste"] == "Users not collected yet" and review.total_row().values["waste"] == "Not known"
     assert review.total_row().values["open"]["critical"] == whole.values["open"]["critical"]
 
     # Nor does it count as better than its peers.
@@ -227,3 +230,27 @@ def test_unused_licences_say_which_accounts_could_not_be_counted():
     assert where([line], True, True) == "5 unassigned, 1 on disabled, 3 on inactive accounts"
     assert where([line], True, False) == "5 unassigned, 1 on disabled accounts; inactive accounts not known"
     assert where([line], False, False) == "5 unassigned"  # the figure's own note says Users wasn't collected
+
+
+def test_forwarding_does_not_pass_on_half_the_data(db, two_tenants):
+    """Mailbox settings and inbox rules both forward mail. With one never collected, what the other shows is true,
+    but finding nothing isn't a pass."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+
+    def check(without=None, empty=()):
+        snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+        snap.runs.pop(without, None)
+        real = snap.objects
+        snap.objects = lambda c, k: [] if (k in empty and c in snap.runs) else real(c, k)
+        return next(r for r in evaluate(snap, NOW) if r.key == "external_forwarding")
+
+    both = check()
+    assert both.status == "fail" and "there may be more" not in both.summary
+    half = check(without="inbox_rules")
+    assert half.status == "fail" and "there may be more: inbox rules haven't been collected yet" in half.summary
+    nothing = check(without="inbox_rules", empty=("mailbox",))
+    assert nothing.status == "unavailable" and "inbox rules haven't been collected yet" in nothing.summary
+    nothing = check(without="mailboxes", empty=("inbox_rule",))
+    assert nothing.status == "unavailable" and "mailbox settings haven't been collected yet" in nothing.summary
+    assert check(empty=("mailbox", "inbox_rule")).status == "pass"
