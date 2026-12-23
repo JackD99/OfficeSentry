@@ -346,6 +346,13 @@ def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
     assert page.locator(".layout-add").count() == 0
 
 
+def _switch(page, view):
+    """Tap the bar at the foot of the window. Playwright's click() scrolls the page to the button first, which nobody
+    tapping it does."""
+    box = page.locator(f'[data-show="{view}"]').bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+
 @pytest.mark.parametrize("width", [390, 1064])
 def test_layout_and_preview_take_turns_and_keep_their_place(editor, width):
     opened, stored = editor
@@ -353,14 +360,14 @@ def test_layout_and_preview_take_turns_and_keep_their_place(editor, width):
     _phone(page, width)
     frame = page.frame_locator("#preview")
     page.evaluate("window.scrollTo(0, 500)")
-    page.click('[data-show="preview"]')
+    _switch(page, "preview")
     expect(page.locator(".designer-layout")).to_be_hidden()
     expect(frame.locator("#ba")).to_be_visible()
     page.evaluate("document.getElementById('preview').contentWindow.scrollTo(0, 300)")
-    page.click('[data-show="layout"]')
+    _switch(page, "layout")
     expect(page.locator(".designer-layout")).to_be_visible()
     assert page.evaluate("scrollY") == 500
-    page.click('[data-show="preview"]')
+    _switch(page, "preview")
     assert page.evaluate("document.getElementById('preview').contentWindow.scrollY") == 300
     frame.locator("#bm").click()  # a block in the preview opens its settings in the layout
     expect(page.locator("#f-m-heading")).to_be_visible()

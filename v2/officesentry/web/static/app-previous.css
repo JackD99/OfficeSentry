@@ -1008,6 +1008,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 /* -- Tenant overview: report directory ------------------------------------------------ */
 .report-links.featured { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-bottom: 18px; }
 .report-directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px 24px; padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.report-directory .pill { white-space: normal; } /* a long licence name wraps in a phone's narrow column */
 .report-group h3 { margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 /* The client's own reports (custom reports, saved views) between the featured cards and the directory. */
 .report-own { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
