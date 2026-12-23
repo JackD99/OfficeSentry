@@ -122,6 +122,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   still at p=none, and accepted risks whose review date comes up. Office
   Sentry's own certificates are added for admins. It filters and downloads
   (PDF, XLSX, CSV) like a report table, and comes as a weekly email too (below).
+  <!-- since 2.9.0 -->
+  It also lists Apple's push certificate, app purchase tokens and enrolment
+  tokens in Intune: once the push certificate runs out, no iPhone, iPad or Mac
+  can be managed until it's renewed.
+  <!-- /since -->
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
 - **Search all clients** (the box at the top of the menu, `/search`, for
@@ -592,6 +597,12 @@ Each report is listed under its area in the report menu, in menu order.
   Someone who holds a role through a group for a limited time (PIM for groups)
   shows until when. Needs `PrivilegedAssignmentSchedule.Read.AzureADGroup`,
   added in 2.8.
+  <!-- since 2.9.0 -->
+  With Entra ID P2 it also shows what each privileged role asks for when someone
+  activates it (approval, MFA, a reason) and how long it then lasts. If someone
+  is eligible for a role that doesn't ask for MFA it's flagged, and so is
+  Global Administrator without approval.
+  <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -830,6 +841,10 @@ Each report is listed under its area in the report menu, in menu order.
   levels deep), dynamic groups with their rule, flagging paused ones, teams
   and groups about to expire (and whether an owner can renew them),
   role-assignable groups, and blocked accounts still in groups.
+  <!-- since 2.9.0 -->
+  Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
+  3 November 2026, are flagged until they're moved to its replacement.
+  <!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Devices and apps
@@ -850,6 +865,10 @@ Each report is listed under its area in the report menu, in menu order.
   lets personal devices in. Needs Intune and
   `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
   approves it the report says it's waiting.
+  <!-- since 2.9.0 -->
+  It also lists Intune's Apple push certificate, app purchase tokens and
+  enrolment tokens, when each runs out and the Apple account it was made with.
+  <!-- /since -->
 <!-- since 2.9.0 -->
 - *Laptop replacement plan*: which of a client's laptops to replace now,
   within 12 months and in each year after, with why, and what to budget when
@@ -904,6 +923,21 @@ Each report is listed under its area in the report menu, in menu order.
   are: each control's points now against the most possible, with its user
   impact and effort.
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
+  <!-- since 2.9.0 -->
+  Alerts from data loss prevention and insider risk management are counted
+  apart, and the table filters by where an alert came from.
+  <!-- /since -->
+<!-- since 2.9.0 -->
+- *Microsoft deadlines*: the changes Microsoft has given a date for, and which
+  ones affect this client: text and voice codes, security questions, email sent
+  with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
+  OneDrive plans sold on their own, custom controls in Conditional Access, older
+  versions of Entra Connect Sync, the old memberOf rule and Windows 11 versions.
+  For each: the date, who and what is affected, what happens and what to do,
+  with a link to Microsoft's page. A change that couldn't be checked is listed
+  as that, with the reason, never as fine. The dates come with each version of
+  Office Sentry; the report says when they were last checked.
+<!-- /since -->
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every

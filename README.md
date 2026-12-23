@@ -214,6 +214,13 @@ of them by name or by the job you're doing ("Offboarding check", "Insurance rene
 New in 2.9: **Laptop replacement plan** shows which laptops to replace now and over the next few years, why, and what to
 budget, from their age and whether they can run Windows 11. **Laptop protection** shows whether Microsoft Defender
 Antivirus is on, up to date and scanning on every Windows computer, and which threats still need someone.
+
+**Microsoft deadlines** takes the changes Microsoft has given a date for, such as the end of text and voice
+codes, Exchange Web Services and email sent with just a password, and shows which ones affect this client, who and what
+is affected, and what to do before the day. Each links to the Microsoft page the date comes from.
+**Coming up** adds Apple's certificate and tokens in Intune before they run out, **Admins and roles** shows what
+each role asks for when someone activates it, and **Security alerts** shows data loss and insider risk alerts apart from
+the rest. None of it needs a new permission.
 <!-- /since -->
 
 New in 2.8: **Quarantine and threats** shows what Exchange Online quarantined, who is sent the most phishing and
