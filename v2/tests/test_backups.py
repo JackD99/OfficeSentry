@@ -12,7 +12,7 @@ from contextlib import closing
 
 import pytest
 
-from officesentry import backup_copies, backups, store, tenant_keys, worker
+from officesentry import backup_copies, backup_signing, backups, store, tenant_keys, worker
 from officesentry import db as db_module
 from officesentry.__main__ import main
 from officesentry.config import SETUP_TOKEN_FILE, load_config, setup_token
@@ -484,6 +484,7 @@ def test_backups_started_at_once_wait_for_each_other(env, db, two_tenants, monke
         keys = tmp_path / "tenant-keys" / tenant_keys.FILE_NAME
         tenant_keys.write_file(keys, [tenant_keys.new_key()])
         monkeypatch.setenv("OFFICESENTRY_TENANT_KEYS_FILE", str(keys))
+        backup_signing.ensure(load_config())  # Windows can't replace the file while another process reads it
     command = [sys.executable, "-m", "officesentry", "backup"]
     running = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for _ in range(3)]  # noqa: S603
     for process in running:
