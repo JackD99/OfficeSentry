@@ -18,6 +18,7 @@ from officesentry import (
     gate,
     nightly_backup,
     portal_alerts,
+    restoring,
     s3,
     system_health,
     tasks,
@@ -384,6 +385,65 @@ def test_turning_it_off_and_on_again_finds_the_copies_already_there(cloud):
     assert cloud.state["copies"][0]["file"] == first["file"] and len(cloud.state["copies"]) == 3
     cloud.connect(bucket="another")
     assert cloud_backups.destination(cloud.db)["folder"] != was
+
+
+def test_a_copy_known_by_a_stolen_keys_signature_alone_is_never_restored(cloud, cfg):
+    cloud.night()
+    (real,) = cloud.state["copies"]
+    where = cloud_backups.destination(cloud.db)["folder"]
+    planted = {k: v for k, v in real.items() if k != "manifest"}
+    planted |= {"name": "officesentry-20991231-000000.db.gz", "made_at": cloud_backups.iso(Clock.at)}
+    signed = _signer(cloud).sign(planted, backup_signing.CLOUD)
+    cloud.storage.put(f"{where}/copies/officesentry-20991231-000000.json", signed.encode())
+    cloud_backups.disconnect(cloud.db)
+    cloud.minute()
+    cloud.connect()
+    cloud.dont_wait()
+    assert cloud.night(1) == []  # connected again, it goes by the signatures
+    *found, own = [c["name"] for c in cloud.state["copies"]]
+    assert sorted(found) == sorted([real["name"], planted["name"]])
+    assert backup_signing.rotate(cloud.own, distrust_old=True)
+    backup_copies.distrust(cloud.db, cloud.own)
+    record = backup_copies.record(cloud.own)
+    assert [restoring._facts(record, n)[1] is None for n in (planted["name"], real["name"], own)] == [True, True, False]
+    assert [c["name"] for c in backup_copies.published(cloud.db)["cloud"]["copies"]] == [own]
+    # They're still tidied up in time, and aren't reported as somebody else's files.
+    assert cloud.night(2) == [] and not cloud.state["strangers"]
+    assert [bool(c.get("distrusted")) for c in cloud.state["copies"]].count(True) == 2 == len(cloud.state["copies"]) - 2
+    for day in (400, 401):
+        assert cloud.night(day) == []
+    assert not {planted["name"], real["name"]} & {c["name"] for c in cloud.state["copies"]}
+    assert not cloud.storage.objects.get(planted["file"]["key"])
+
+
+def test_a_key_distrusted_while_a_copy_is_being_sent(cloud, monkeypatch):
+    cloud.night()
+    cloud_backups.disconnect(cloud.db)
+    cloud.minute()
+    cloud.connect()
+    cloud.dont_wait()
+    upload = cloud_backups._upload
+
+    def slow(*args):
+        made = upload(*args)
+        backup_signing.rotate(cloud.own, distrust_old=True)
+        backup_copies.distrust(cloud.db, cloud.own)
+        return made
+
+    monkeypatch.setattr(cloud_backups, "_upload", slow)
+    cloud.night(1)
+    old, new = cloud.state["copies"]
+    assert old["distrusted"] and not new.get("distrusted")  # one it found, and one it stored
+
+
+def test_distrusted_copies_never_take_the_place_of_others():
+    def copy(name, made_at, **also):
+        return {"name": name, "made_at": f"{made_at}T00:00:00Z", **also}
+
+    ours = [copy("a", "2026-06-02"), copy("b", "2026-06-20"), copy("c", "2026-12-20")]
+    doubted = [copy(n, d, distrusted=True) for n, d in (("a", "2026-06-01"), ("x", "2025-01-01"), ("y", "2099-01-01"))]
+    staying, longer = cloud_backups.kept([*ours, *doubted], NIGHT)
+    assert [id(c) for c in staying] == [id(c) for c in (ours[0], ours[2], doubted[0])] and longer == {"a", "c"}
 
 
 @pytest.mark.parametrize(

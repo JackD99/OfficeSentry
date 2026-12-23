@@ -171,7 +171,7 @@ def _facts(record: dict | None, name: str) -> tuple[dict | None, dict | None, bo
     record = record or {}
     here = next((c for c in record.get("copies") or [] if c["name"] == name), None)
     safety = next((c for c in record.get("safety") or [] if c["name"] == name), None)
-    there = next((c for c in cloud_backups.state(record).get("copies") or [] if c["name"] == name), None)
+    there = next((c for c in backup_copies.in_cloud(cloud_backups.state(record)) if c["name"] == name), None)
     return here or safety, there, safety is not None
 
 

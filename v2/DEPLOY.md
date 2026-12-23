@@ -552,8 +552,10 @@ while there are copies signed with it.
 accepting copies signed with the old one. If the old key may have been stolen,
 add `--distrust-old-backups`. Every copy on the server from before then shows as not
 made by the worker and can't be restored from the portal, so make a new backup
-straight away. Copies the worker stored in the cloud, and the safety copy from a
-restore, stay: it has its own record of those.
+straight away. Copies the worker stored in the cloud itself, and the safety copy
+from a restore, stay: it has its own record of those. Cloud copies it only found
+there by their signature, after cloud backups were turned off and on again, can't
+be restored from the portal either.
 
 A signature proves who made a copy and when, not that the data in it was good:
 someone who could change the live database could change what the next copy

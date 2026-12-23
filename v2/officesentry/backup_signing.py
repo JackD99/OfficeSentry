@@ -84,6 +84,9 @@ class Checker:
         if also:
             self._accepted |= also._accepted
 
+    def accepts(self, ident: str) -> bool:
+        return ident in self._accepted
+
     def read(self, text: str, what: str = COPY) -> dict | None:
         """What ``Signer.sign`` was given, or None when it isn't something an accepted key signed as ``what``."""
         try:
