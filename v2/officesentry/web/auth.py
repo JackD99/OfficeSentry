@@ -421,6 +421,9 @@ def two_step_setup():
                 continue_url = url_for("auth.account")
             else:
                 continue_url = _finish_login(user)
+                # The password and a code from the app, both just now: what "Confirm it's you" asks for. Asking again
+                # would hold a new admin up at their first step until the app shows another code.
+                sessions.confirm()
             return render_template("recovery_codes.html", codes=codes, continue_url=continue_url, first_time=True)
         if attempt and attempt.failed("two_step_setup_failed"):
             session.pop("pending", None)

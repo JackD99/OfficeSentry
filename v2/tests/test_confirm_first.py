@@ -8,7 +8,8 @@ import re
 
 import pytest
 
-from officesentry.config import load_config
+from officesentry import totp
+from officesentry.config import load_config, setup_token
 from officesentry.web import create_app
 from officesentry.web.confirm import MAX_FAILURES
 from tests.conftest import PASSWORD, login, make_user
@@ -253,6 +254,7 @@ def test_a_password_without_the_code_isnt_enough(cfg, db, vault):
     make_user(db, "boss")
     boss = _app(cfg).test_client()
     secret, _ = enrol(boss, db, vault, "boss")
+    db.execute("UPDATE sessions SET confirmed_at = NULL")  # setting up two-step counts for a few minutes
     page = boss.post("/admin/users", data=NEW).get_data(as_text=True)
     assert 'name="confirm_code"' in page
     for answer in ({}, {"confirm_code": ""}, {"confirm_code": "000000"}):
@@ -331,3 +333,28 @@ def test_a_clients_own_alerts_and_retention_ask_and_its_contact_doesnt(boss, two
 
 def test_changing_when_backups_are_made_asks(boss):
     assert _asked(boss.post("/admin/backups/schedule", data={"times": "1", "first": "02:00", "keep": "7"}))
+
+
+def test_a_new_admins_first_step_doesnt_ask_for_what_they_just_typed(cfg, db, vault):
+    """Setting up two-step sign-in while signing in takes the password and a code. The code works once, so asking
+    again straight away would mean waiting for the app's next one. An ordinary sign-in still asks."""
+    portal = _app(cfg)
+    browser = portal.test_client()
+    browser.get("/setup", query_string={"token": setup_token(cfg.data_dir)})
+    data = {"username": "owner", "password": PASSWORD, "confirm": PASSWORD}
+    assert browser.post("/setup", data=data).headers["Location"].endswith("/two-step/setup")
+    browser.get("/two-step/setup")
+    secret = vault.decrypt(db.execute("SELECT totp_pending_enc FROM users").fetchone()[0])
+    assert not _asked(browser.post("/two-step/setup", data={"code": totp.code(secret)}))
+    new = {"username": "sam", "password": PASSWORD, "role": "analyst"}
+    assert not _asked(browser.post("/admin/users", data=new, follow_redirects=True))
+    assert _users(db) == ["owner", "sam"]
+
+    db.execute("UPDATE sessions SET confirmed_at = '2026-01-01T00:00:00Z'")
+    assert _asked(browser.post("/admin/users", data={**new, "username": "alex"}))
+
+    again = portal.test_client()
+    login(again, "owner")
+    db.execute("UPDATE users SET totp_last_step = 0")
+    assert again.post("/login/code", data={"code": totp.code(secret)}).status_code == 302
+    assert _asked(again.post("/admin/users", data={**new, "username": "alex"}))
