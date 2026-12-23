@@ -53,7 +53,7 @@ def _flag(result: d.Result, days: int) -> str:
     order=12,
     keywords="retirement retiring deprecated deprecation end of support ending dates smtp auth basic authentication "
     "ews exchange web services sms text voice codes security questions custom controls memberof entra connect "
-    "windows 11 sharepoint plan onedrive plan",
+    "windows 11 sharepoint plan onedrive plan mfa",
     uses=("quarterly",),
 )
 def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:

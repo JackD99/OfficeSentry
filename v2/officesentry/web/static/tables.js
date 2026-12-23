@@ -144,13 +144,21 @@
    * type for a report ("ca sessions") before its description. One or two letters inside a word only count in a
    * title, or "ca" would find every report about locations. The jump box ranks the same way (web/jump.py). */
   var FIELDS = [1, 0.75, 0.25];
+  var LINKING = ['a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to'];
+  /* The words typed, without those that only join the others ("malware on laptops"). The last stays: it may be the
+   * start of a longer one. */
+  function typedWords(text) {
+    return text.trim().toLowerCase().split(/\s+/).filter(function (word, i, all) {
+      return word && (i === all.length - 1 || LINKING.indexOf(word) === -1);
+    });
+  }
   function relevance(name, words) {
     var fields = name.split(' | ').map(function (text) { return ' ' + text.replace(/[^a-z0-9]+/g, ' ') + ' ' + text + ' '; });
     var total = 0;
     var all = words.every(function (word, n) {
-      var best = 0;
+      var best = 0, one = word.length > 2 && word.slice(-1) === 's' ? word.slice(0, -1) : '';  // "pcs" finds "pc"
       fields.forEach(function (text, i) {
-        var score = text.indexOf(' ' + word + ' ') !== -1 ? 3 : text.indexOf(' ' + word) !== -1 ? 2
+        var score = text.indexOf(' ' + word + ' ') !== -1 ? 3 : text.indexOf(' ' + word) !== -1 || one && text.indexOf(' ' + one + ' ') !== -1 ? 2
           : text.indexOf(word) !== -1 && (word.length > 2 || !i) ? 1 : 0;
         best = Math.max(best, score * (FIELDS[i] || 0.25));
       });
@@ -182,7 +190,7 @@
       var none = list.parentNode.querySelector('.no-match');
       var best = null;  // what Enter opens
       function run() {
-        var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+        var words = typedWords(input.value), shown = 0;
         var groups = Array.prototype.slice.call(list.querySelectorAll('.report-group')), all = [];
         groups.forEach(function (group) {
           var searchOnly = group.hasAttribute('data-search-only'), visible = 0;

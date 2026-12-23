@@ -193,7 +193,7 @@ def overview():
     compares = staff and len(tenants) > 1  # one client has nothing to stand beside
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
-    use = next((u for u in library.USES if u.key == request.args.get("use")), None)
+    use = next((u for u in library.jobs() if u.key == request.args.get("use")), None)
     areas = library.catalogue(hidden_reports(tenant["id"] if tenant else None))
     for area in areas:
         if use:
@@ -211,7 +211,7 @@ def overview():
         staff=staff,
         compares=compares,
         use=use,
-        uses=library.uses(),
+        uses=[(u, n) for u, n in library.uses() if is_staff() or u.key != library.NEW],
         total=library.count(),
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],

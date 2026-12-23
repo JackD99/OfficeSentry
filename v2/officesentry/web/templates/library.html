@@ -51,6 +51,14 @@
 {% set makes = can_open('designs.index') %}
 <p class="muted no-match" hidden>Nothing matches that. Try a word like mailbox, admin, guest or licence.</p>
 <div class="library" id="library">
+  {% set recents = [] if use else (recent_reports(tenant) if tenant else recently_viewed()) %}
+  {% if recents %}
+  {#- What the person opened last (web/recent.py): on the client chosen, or wherever each was opened. -#}
+  <section class="report-group lib-area lib-views">
+    <h2>Recently viewed{% if tenant and tenants|length > 1 %}<span class="meta">Open on {{ tenant.name }}</span>{% endif %}</h2>
+    <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }} {{ r.where|lower }} recent" title="{{ r.description }}">{{ r.title }}{% if not tenant %}<span class="n">{{ r.where }}</span>{% endif %}</a>{% endfor %}</div>
+  </section>
+  {% endif %}
   {% if not use and (custom or makes) %}
   {#- The MSP's own reports, built from blocks (web/designs.py); each opens on the chosen client. -#}
   <section class="report-group lib-area lib-custom">

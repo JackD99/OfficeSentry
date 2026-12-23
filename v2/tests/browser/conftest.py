@@ -32,6 +32,8 @@ THEMES = ("light", "dark")
 def site(tmp_path_factory):
     """(server, tenant ids, passwords): the demo portal on a free port, with time stopped at FROZEN."""
     from officesentry import system_health, web
+    from officesentry.reports import library
+    from officesentry.web import recent
 
     traveller = time_machine.travel(FROZEN, tick=False)
     traveller.start()
@@ -42,6 +44,11 @@ def site(tmp_path_factory):
         # screenshots, so that's pinned too.
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(web, "__version__", VERSION)
+            mp.setattr(
+                library, "__version__", VERSION
+            )  # no "New in ..." on the Reports page, which every release changes
+            # Recently viewed would show whichever pages a run opened before; test_jump_box.py turns it back on.
+            mp.setattr(recent, "keeps", lambda: False)
             mp.setattr(system_health, "schema_version", lambda conn: SCHEMA)
             mp.setattr(system_health, "latest_version", lambda: SCHEMA)
             cfg, ids, passwords, _ = screenshots.build_site(tmp_path_factory.mktemp("ui") / "data")
