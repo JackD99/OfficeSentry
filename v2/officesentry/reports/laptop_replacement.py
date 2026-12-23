@@ -34,6 +34,12 @@ def _gigabytes(size: int) -> str:
     return f"{size / 10**9:,.0f} GB"
 
 
+def _model(device: dict) -> str:
+    """The make and model, and whether the name leaves room for doubt that it's a laptop."""
+    name = " ".join(v for v in (device.get("manufacturer"), device.get("model")) if v) or "Not known"
+    return f"{name} (may be a desktop)" if laptops.kind(device) == laptops.UNKNOWN_KIND else name
+
+
 def _start(seconds: int | None) -> str:
     if seconds is None:
         return "Not known"
@@ -65,15 +71,13 @@ def _table(found: list[laptops.Laptop], order: list[str]) -> Section:
             "Windows 11",
             "Start-up",
             "Blue screens, 30 days",
-            "Restarts, 30 days",
             "Free storage",
             "Serial number",
-            "Type",
         ],
         intro=f"{AGE} Problems are worth a look before you spend money: some can be fixed.",
         empty="Intune manages no company laptops here.",
-        optional=("Start-up", "Blue screens, 30 days", "Restarts, 30 days", "Free storage", "Serial number", "Type"),
-        drifts=("Start-up", "Blue screens, 30 days", "Restarts, 30 days", "Free storage"),
+        optional=("Start-up", "Blue screens, 30 days", "Free storage", "Serial number"),
+        drifts=("Start-up", "Blue screens, 30 days", "Free storage"),
         filter_columns=("Replace", "Problems", "Windows 11"),
         chart=Chart("Replace", title="When laptops are due", ranked=False),
     )
@@ -84,12 +88,12 @@ def _table(found: list[laptops.Laptop], order: list[str]) -> Section:
     for p in sorted(found, key=key):
         d = p.device
         space = laptops.storage(d)
-        crashes, restarts = laptops.crashes(p.performance), laptops.number(p.performance.get("restarts"))
+        crashes = laptops.crashes(p.performance)
         table.add(
             [
                 d.get("deviceName") or "Unnamed laptop",
                 d.get("userPrincipalName") or "",
-                " ".join(v for v in (d.get("manufacturer"), d.get("model")) if v) or "Not known",
+                _model(d),
                 p.when,
                 p.why,
                 p.problems,
@@ -97,10 +101,8 @@ def _table(found: list[laptops.Laptop], order: list[str]) -> Section:
                 p.windows_11,
                 _start(p.start_seconds),
                 "Not known" if crashes is None else crashes,
-                "Not known" if restarts is None else restarts,
                 f"{_gigabytes(space[0])} of {_gigabytes(space[1])}" if space else "Not known",
                 d.get("serialNumber") or "Not known",
-                laptops.kind(d),
             ],
             FLAGS.get(p.when) or ("low" if p.problems else None),
         )
@@ -164,8 +166,8 @@ def _notes(snap: TenantSnapshot, left_out: Counter, unnamed: int) -> list[str]:
         one = unnamed == 1
         notes.append(
             f"{plural(unnamed, 'computer')} {'is' if one else 'are'} counted as {'a laptop' if one else 'laptops'} "
-            f"though {'its model name' if one else 'their model names'} can't confirm it. Show the "
-            "Type column to check."
+            f"though {'its model name' if one else 'their model names'} can't confirm it. "
+            f"{'It says' if one else 'They say'} “may be a desktop” under Model."
         )
     return notes
 

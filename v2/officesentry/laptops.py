@@ -327,7 +327,7 @@ FLAGS = {
     CLEANUP: "high",
     OFF: "high",
     OUTDATED: "medium",
-    OVERDUE: "low",
+    OVERDUE: "medium",
     SILENT: "low",
     PROTECTED: None,
 }

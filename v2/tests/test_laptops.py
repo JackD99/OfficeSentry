@@ -206,7 +206,7 @@ def test_endpoint_analytics_not_collecting_is_said_not_guessed(db, two_tenants):
     bob = table(report, PLAN)["LAPTOP-BOB"]
     assert bob["Replace"] == "In 1 to 2 years" and bob["Windows 11"] == "Not known"
     assert "Whether it can run Windows 11 isn't known" in bob["Why"]
-    assert {bob[c] for c in ("Start-up", "Blue screens, 30 days", "Restarts, 30 days")} == {"Not known"}
+    assert {bob[c] for c in ("Start-up", "Blue screens, 30 days")} == {"Not known"}
     assert report.notes[0].startswith("Endpoint analytics has no data for this client, so whether each laptop can run")
 
 

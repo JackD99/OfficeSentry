@@ -12,6 +12,16 @@ from tests import laptopdata
 
 TROJAN, UNWANTED = "2147735503", "2147694406"
 
+# Computers whose processors are too old for Windows 11, for the ones still on Windows 10.
+OLD_MODELS = {
+    "Latitude 7450": "Latitude 7480",
+    "ThinkPad T14 Gen 5": "ThinkPad T470",
+    "EliteBook 840 G10": "EliteBook 840 G4",
+    "EliteBook 840 G5": "EliteBook 840 G4",
+    "Surface Laptop 6": "Surface Laptop",
+    "OptiPlex 7010": "OptiPlex 7050",
+}
+
 
 def laptops(client: str, managed: list[dict]) -> tuple[list[dict], dict]:
     """The devices with their serial numbers and storage, and ``laptopdata``'s constants for them."""
@@ -22,7 +32,7 @@ def laptops(client: str, managed: list[dict]) -> tuple[list[dict], dict]:
     pcs = 0
     for d in managed:
         if not d["id"].startswith("md-") or d.get("operatingSystem") != "Windows":
-            out.append(d)
+            out.append({**d, "model": OLD_MODELS[d["model"]]} if d.get("model") == "EliteBook 840 G5" else d)
             continue
         i, pcs = pcs, pcs + 1
         id_, name, old = d["id"], d["deviceName"], d["osVersion"].startswith("10.0.19045")
@@ -30,6 +40,7 @@ def laptops(client: str, managed: list[dict]) -> tuple[list[dict], dict]:
         out.append(
             {
                 **d,
+                "model": OLD_MODELS.get(d["model"], d["model"]) if old else d["model"],
                 "serialNumber": "".join(rng.choice("0123456789BCDFGHJKLMNPQRSTVWXYZ") for _ in range(7)),
                 "totalStorageSpaceInBytes": total,
                 "freeStorageSpaceInBytes": int(total * (0.05 if i % 12 == 6 else rng.uniform(0.2, 0.75))),
@@ -67,7 +78,7 @@ def laptops(client: str, managed: list[dict]) -> tuple[list[dict], dict]:
             )
         )
         ready.append(
-            laptopdata.readiness(id_, name, "notCapable", "processorFamily", "tpm")
+            laptopdata.readiness(id_, name, "notCapable", "processorFamily")
             if old
             else laptopdata.readiness(id_, name, "upgraded")
         )

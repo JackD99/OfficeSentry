@@ -138,7 +138,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             "Computer",
             "User",
             "Protection",
-            "Problems",
+            "Why",
             "Antivirus on",
             "Up to date",
             "Last quick scan",
@@ -152,7 +152,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         f"protection are on, up to date and scanning, in a report from the last {laptops.REPORT_DAYS} days.",
         empty="Intune manages no Windows computers here.",
         optional=("Last full scan", "Last reported", "Real-time protection", "Tamper protection", "Owner"),
-        filter_columns=("Protection", "Problems"),
+        filter_columns=("Protection", "Why"),
         chart=Chart("Protection"),
     )
     rows = []

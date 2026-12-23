@@ -202,6 +202,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   discount. A client with a different reseller or a discount can have **its own
   margin**, which replaces yours on its licences. Priced reports tell the team
   where their prices came from; clients and downloads never see the margin.
+<!-- since 2.9.0 -->
+- **Laptops** (at the foot of *Settings → Licence prices*): what you'd quote
+  for a new laptop and the age you replace one at, for every client. The
+  *Laptop replacement plan* uses both. With no price it leaves the cost out.
+<!-- /since -->
 - **Import a price list** (*Settings → Licence prices → Import a price list*):
   paste or upload whatever your reseller exports, in any currency. The columns
   don't have to be in any order: the headings on the first row say which holds
@@ -818,6 +823,26 @@ Each report is listed under its area in the report menu, in menu order.
   lets personal devices in. Needs Intune and
   `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
   approves it the report says it's waiting.
+<!-- since 2.9.0 -->
+- *Laptop replacement plan*: which of a client's laptops to replace now,
+  within 12 months and in each year after, with why, and what to budget when
+  you've set a price. A laptop is due when it reaches the age you replace them
+  at (4 years unless you change it) or can't run Windows 11. Microsoft gives
+  no purchase date, so age counts from the day a laptop was enrolled in
+  Intune: one bought earlier, or wiped and enrolled again, is older than it
+  looks. Slow starts, blue screens, a nearly full drive, a hard disk and an
+  unsupported Windows version are listed as problems to look at first. Those,
+  and whether a laptop can run Windows 11, need Endpoint analytics; without it
+  the plan goes by age and says so. Desktops, personal and virtual computers
+  are left out and counted.
+- *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
+  and scanning on every Windows laptop and desktop Intune manages, and each
+  threat it found with what happened to it, the ones that still need someone
+  first. A computer with no report in the last 30 days, or a report with gaps,
+  is *Not known*, never *Protected*. Intune only knows about Microsoft's
+  antivirus, so one that's off may have another product: the report says to
+  check.
+<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration
