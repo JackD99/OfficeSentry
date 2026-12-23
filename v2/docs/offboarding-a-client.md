@@ -49,6 +49,7 @@ If the client has asked for their data to be erased, these are the places to kno
 - **The activity log.** It still says who did what and when, including who deleted the client. Details that name the
   client's people are removed, and their deleted accounts show as *deleted client account #N*. The offboarding entry
   lists those accounts' usernames, as the record of what was erased.
+- **The activity log's copy**, if you turned that on. It keeps the names for up to a year ([A copy of the activity log](../DEPLOY.md#a-copy-of-the-activity-log)). <!-- since 2.10.0 -->
 - **The database.** Deleted data is overwritten, not just hidden.
 
 ### From the command line

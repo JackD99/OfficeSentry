@@ -136,6 +136,8 @@ it usually does, or more than 25 in its first week.
    there.
 3. Look at what it **downloaded** and where it **signed in from**. The
    activity log records every download, not pages someone only read.
+   If an intruder may have changed the log itself, read
+   [its copy outside the server](../DEPLOY.md#a-copy-of-the-activity-log), if you turned that on. <!-- since 2.10.0 -->
 4. To let the person back in, set a new password on their page under
    *Settings → Users* and untick *Disable this account*. If they sign in with
    Microsoft, secure that account in Entra first.

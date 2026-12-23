@@ -661,6 +661,55 @@ The restic jobs under [Off-site backups](#off-site-backups) do a similar job fro
 the command line; you don't need both.
 <!-- /since -->
 
+<!-- since 2.10.0 -->
+### A copy of the activity log
+
+Someone who takes over the server can also change its activity log. With cloud
+storage connected, you can have each entry copied there as it's written: *Settings
+→ Backups → Copy of the activity log → Turn it on* (Administrators only). It's off
+until you do.
+
+- **When:** once a minute, if there's anything new, also during a lockdown. In the
+  first day after the storage is connected or changed nothing goes, and then all
+  of it does.
+- **What:** each entry's number, time, person, action, client, address and detail.
+  Anything that looks like a password, token or key is taken out first. An entry
+  that counts something, such as refused sign-ins, goes when it's written and again
+  when its hour is over.
+- **Who can read it:** only somebody with the recovery key. This server can't.
+- **How long:** with Object Lock, nobody can delete a file for 90 days. After that,
+  somebody in control of this server could, because its storage key may delete. The
+  worker deletes files after a year. A lifecycle rule at your provider that does the
+  same also covers a server that's gone.
+- **Names stay in it** for up to a year after you delete a person or a client here.
+  Say so in your own privacy notice if you turn it on.
+
+Every Administrator is told when it's turned on or off. When it's turned off, the
+entries up to that one still go. They're also told when entries that were already
+copied are gone from the log on the server, or the last file is gone from the
+storage, and the team gets a system alert when nothing could be sent for three
+hours. New entries wait on the server meanwhile.
+
+**What it can't do:** someone in control of the server can stop new entries, or have
+false ones sent, from then on. What had gone before stays as it was.
+
+To read it, use any computer with Docker, not a server that may have been broken
+into. Have the note you saved with your recovery key to hand:
+
+```bash
+docker run -it --name activity-log ghcr.io/jackd99/officesentry:2 python -m officesentry cloud-log /data/activity-log.csv
+docker cp activity-log:/data/activity-log.csv .
+docker rm -v activity-log
+```
+
+It asks for each part of the note and how many days back to look, and saves one file
+that opens in Excel. It says when files are missing, were replaced or don't come
+from your server, and when entries were gone from the log before they could be
+copied. The last thing it can't know: whether more happened after the last file. If
+the worker's keys or the recovery key were changed in that time, it asks for the
+ones from the older note too.
+<!-- /since -->
+
 **Keep backups off the data volume.** A copy in the same volume is lost with
 the volume. Give the portal and the worker a second folder on the host (or a mounted network
 share) and back up into it. Create the folder for the container's user

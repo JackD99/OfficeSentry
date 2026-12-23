@@ -421,6 +421,7 @@ your contract.
   without your people's names or addresses. The MSP's backups keep a copy
   until they rotate out: by default the nightly copies on the server go after
   two weeks, and off-site copies, if your MSP keeps them, after a year.
+- **A copy of the activity log**, if your MSP turned that on, is encrypted in cloud storage of theirs and deleted after a year. Names removed from the log here stay in it until then. <!-- since 2.10.0 -->
 
 ### Who at your MSP can see it
 

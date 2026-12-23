@@ -151,9 +151,12 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         compare=False,
         chart=Chart("Month", (charted,), title=f"{charted} by month", ranked=False, top=13),
     )
+    named = {}
     for month in sorted(months, reverse=True):
         row = months[month]
-        name = _name(month) + (" so far" if month == this else "") + (" (not all of it)" if month in cut else "")
+        name = named[month] = (
+            _name(month) + (" so far" if month == this else "") + (" (not all of it)" if month in cut else "")
+        )
         history.add(
             [
                 name,
@@ -196,9 +199,18 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
     silent = rung = None
     # Only when every month was read whole and against the client's list of numbers can none mean none.
-    if held and all(m.get("numbers") and not m.get("cut") for m in covered):
+    if (
+        held
+        and snap.objects(phones.COLLECTOR, "phone_number") is not None
+        and all(m.get("numbers") and not m.get("cut") for m in covered)
+    ):
         silent, rung = _numbers(snap, [used.get(m, {}) for m in recent], since)
         out.sections += [silent, rung]
+
+    def adds_up(column: str) -> Rows:
+        """The months a figure is the sum of: those covered, less any where ``column`` has nothing or isn't known."""
+        known = [m for m in recent if column == "Calls made" or not _direct_only([months[m]])]
+        return Rows(MONTHS, {} if len(known) == len(named) else {"Month": [named[m] for m in known]}, some=(column,))
 
     last = calls.month_back(this, 1)
     so_far = _money(_cost([months[this]]), usual) if this in months else None
@@ -217,7 +229,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             "Calls made",
             least(f"{made:,}" if cut else made, recent),
             f"{counted(minutes, 'minute')} in and out since {since}" if since else "",
-            rows=Rows(MONTHS),
+            rows=adds_up("Calls made"),
         )
     )
     abroad = _sum(covered, "abroad")
@@ -225,7 +237,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         note = f"Since {since}" if since else ""
         if direct:
             note += ", without Direct Routing calls"
-        out.tiles.append(Tile("Calls abroad", least(abroad, recent), note, rows=Rows(COUNTRIES)))
+        out.tiles.append(Tile("Calls abroad", least(abroad, recent), note, rows=adds_up("Calls abroad")))
     if silent is not None:
         out.tiles.append(
             Tile(

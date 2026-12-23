@@ -80,7 +80,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         optional=("Line",),
         chart=Chart("Used for"),
     )
-    idle = unassigned = failed = 0
+    idle = unassigned = 0
+    failed = []  # their states, as shown
     rows = []
     for n in held:
         number = phones.shown(n.number, full)
@@ -90,7 +91,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             unassigned += nobody
             unused.add([number, why, n.holder, n.kind, n.place], "low" if nobody else "medium")
         bad = n.row.get("state") in phones.FAILED_STATES
-        failed += bad
+        failed += [n.state] if bad else []
         rows.append((not bad, [number, n.use, n.holder, n.kind, n.place, n.state, n.line], "medium" if bad else None))
     for _, row, flag in sorted(rows, key=lambda r: r[0]):
         every.add(row, flag)
@@ -159,7 +160,13 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         )
     if failed:
         out.tiles.append(
-            Tile("Assigning failed", failed, "Microsoft couldn't assign or change them", "warn", Rows(EVERY))
+            Tile(
+                "Assigning failed",
+                len(failed),
+                "Microsoft couldn't assign or change them",
+                "warn",
+                Rows(EVERY, where={"State": sorted({*failed})}),
+            )
         )
     if cut:
         out.notice = "Microsoft's list of numbers was cut short, so some are missing. See the collection's log."
