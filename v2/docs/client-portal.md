@@ -39,9 +39,11 @@ New installations start with the first five pages, every evidence scheme and ten
 <!-- since 2.9.0 -->
 ## Before anyone sees more
 
-A change that would show a client's people something they can't see now isn't saved straight away. Office Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted, and showing less never asks.
+A change that would show a client's people something they can't see now isn't saved straight away. Office Sentry lists each client affected and what it would newly show, and saves it once you agree. That covers a client's own choice, a group's, the default, going back to inherited settings, and moving clients in or out of a group or deleting one. Clients with no client accounts aren't counted.
 
-The default page lists the clients and groups with a choice of their own. If a saved choice can't be read, those clients see the home page only until you save it again.
+It also asks once when you change the default or a group's choice, or drop a saved choice, even if nobody would see more. Showing one client less saves straight away.
+
+The default page lists the clients and groups with a choice of their own.
 
 <!-- /since -->
 
