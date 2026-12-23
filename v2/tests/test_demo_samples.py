@@ -57,11 +57,11 @@ def _website_example_matches(db, tenants) -> None:
     assert finding["demo"].startswith(f"/tenants/{client['id']}/data/mfa?") and critical == [finding["account"]]
     rows = {c["name"]: c["open"] for c in shown["clients"]}
     assert rows == {t["name"]: [build(db, t).counts[s] for s in ("critical", "high", "medium", "low")] for t in tenants}
-    saved = json.loads((Path(__file__).resolve().parents[2] / "website" / "example.json").read_text("utf-8"))
+    saved = json.loads((Path(__file__).resolve().parents[2] / "website" / "example.json").read_text(encoding="utf-8"))
     assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
     assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
     # The MFA guide follows the same client, so it names the same accounts.
-    guide = (Path(__file__).resolve().parents[2] / "website/pages/how-to/mfa-report.md").read_text("utf-8")
+    guide = (Path(__file__).resolve().parents[2] / "website/pages/how-to/mfa-report.md").read_text(encoding="utf-8")
     named = [finding["account"], *(account.removesuffix(" (guest)") for account, _ in finding["unknown"])]
     assert all(account in guide for account in named), named
 
