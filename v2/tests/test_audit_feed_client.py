@@ -13,7 +13,7 @@ import requests
 import responses
 
 from officesentry import connection_check
-from officesentry.auditlog import feed
+from officesentry.auditlog import addon, feed
 from officesentry.auditlog.feed import FeedAccessDenied, FeedClient, FeedError, FeedExpired, FeedNotStarted
 from officesentry.certs import generate_certificate
 from officesentry.ratelimit import Limiter
@@ -158,6 +158,26 @@ def test_microsofts_wait_is_kept_and_capped():
         assert client.subscriptions() == {"Audit.Exchange": "enabled"}
     assert slept == [7.0, feed.MAX_RETRY_AFTER, 4.0]  # the third try waits 2**2 without a Retry-After
     assert client.telemetry.totals()["requests"] == 4 and client.telemetry.totals()["throttled"] == 1
+
+
+TOO_MANY = {"error": {"code": "AF429", "message": "Too many requests. Method=GetBlob, PublisherId=0"}}
+
+
+def test_too_many_requests_sent_as_a_403_is_waited_out_not_read_as_a_removed_addon():
+    """Microsoft documents this feed's throttling as a 403 whose code is AF429."""
+    slept = []
+    with responses.RequestsMock() as rsps:
+        rsps.get(f"{ROOT}/audit/1", status=403, json=TOO_MANY, headers={"Retry-After": "7"})
+        rsps.get(f"{ROOT}/audit/1", json=[{"Id": "1"}])
+        client = _client(sleep=slept.append)
+        assert client.blob(f"{ROOT}/audit/1") == [{"Id": "1"}]
+    assert slept == [7.0] and client.telemetry.totals()["throttled"] == 1
+    with responses.RequestsMock() as rsps:
+        rsps.get(f"{ROOT}/audit/1", status=403, json=TOO_MANY)
+        with pytest.raises(FeedError) as caught:
+            _client(max_retries=0).blob(f"{ROOT}/audit/1")
+    assert type(caught.value) is FeedError and caught.value.status == 429
+    assert not addon.removed(caught.value)  # the client stays on, with its approval
 
 
 def test_an_outage_is_retried_then_reported_as_a_network_error():
