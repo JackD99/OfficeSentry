@@ -302,6 +302,8 @@ def test_a_clients_custom_reports_fit_a_small_phone(editor, site):
 
 def _phone(page, width=390):
     page.set_viewport_size({"width": width, "height": 844})
+    if width <= 760:  # drawn again with a + between blocks, which moves the page if the test has scrolled it by then
+        expect(page.locator(".layout-add").first).to_be_attached()
 
 
 def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
@@ -343,7 +345,7 @@ def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
 
     page.set_viewport_size({"width": 1366, "height": 900})  # a wide window has the palette beside the layout again
     expect(page.locator(".designer-body > .designer-palette")).to_be_visible()
-    assert page.locator(".layout-add").count() == 0
+    expect(page.locator(".layout-add")).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [390, 1064])

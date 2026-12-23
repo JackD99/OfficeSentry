@@ -103,6 +103,25 @@ STAND_INS: dict[str, dict] = {
             },
         ]
     },
+    # Quarantine and threats (collectors/quarantine.py), as Exchange lists a held message: one that nobody has asked
+    # to have released.
+    "Get-QuarantineMessage": {
+        "value": [
+            {
+                "Identity": "c14401cf-aa9a-465b-cfd5-08d0f0ca37c5\\4c2ca98e-94ea-db3a-7eb8-3b63657d4db7",
+                "ReceivedTime": "2026-10-10T09:12:44.1234567+00:00",
+                "Expires": "2026-11-09T09:12:44.1234567+00:00",
+                "SenderAddress": "bank@phish.example",
+                "RecipientAddress": ["person@tenant.example"],
+                "Subject": "Your account",
+                "Type": "High Confidence Phish",
+                "PolicyType": "HostedContentFilterPolicy",
+                "PolicyName": "Default",
+                "ReleaseStatus": "NOTRELEASED",
+                "SystemReleased": False,
+            }
+        ]
+    },
     # Outlook and mail apps (collectors/usage.py), in Microsoft's documented shape: the one person active in email
     # (names hidden), on Outlook on the web.
     "/beta/reports/getEmailAppUsageUserDetail(period='D30')": {
@@ -206,8 +225,11 @@ def test_every_check_runs_on_real_data(db, live):
     # and nobody has a manager set. It hasn't approved the SharePoint permission, so site permissions and the
     # owners of its sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor
     # the BitLocker permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS
-    # and Defender alerts wait for those permissions.
+    # and Defender alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
     nothing_to_check = {
+        "personal_enrolment",
+        "cloud_pcs_unused",
+        "phishing_training",
         "laps_backups",
         "defender_alerts",
         "site_guest_full_control",
@@ -222,6 +244,8 @@ def test_every_check_runs_on_real_data(db, live):
         "device_checkin",
         "risky_sign_ins",
         "risky_users",
+        # Access reviews need the 2.8 permission, and Entra ID P2 or Governance. It has no guests to review.
+        "admin_access_reviews",
     }
     assert {k for k, r in results.items() if r.status == "unavailable"} == nothing_to_check
     assert results["legacy_auth_blocked"].status == "pass"
@@ -300,11 +324,13 @@ def test_first_collection_is_a_baseline(db, live):
 @pytest.mark.parametrize("key", list(data_reports.REPORTS))
 def test_detail_reports_and_exports(db, live, key):
     report = data_reports.build(db, live, key, RECORDED)
-    if key == "risky-users":  # the test tenant has no Entra ID P2
+    if key in ("risky-users", "risk-detections", "access-reviews"):  # the test tenant has no Entra ID P2
         assert "Entra ID P2" in report.unavailable and not report.sections
+    elif key == "phishing-training":  # nor Defender for Office 365 Plan 2
+        assert "Defender for Office 365 Plan 2" in report.unavailable and not report.sections
     elif key == "site-permissions":  # nor the SharePoint permission
         assert report.unavailable.startswith("Waiting for the client to approve") and not report.sections
-    elif key == "agents":  # nor the 2.6 batch's
+    elif key in ("agents", "autopilot", "cloud-pcs", "intune-admins"):  # nor the 2.6 and 2.8 batches'
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
@@ -439,12 +465,12 @@ def test_directory_reports_on_real_data(db, live):
     apps = data_reports.build(db, live, "unused-apps", RECORDED)
     rows = {r[0]: (r, f) for r, f in zip(apps.sections[0].rows, apps.sections[0].flags, strict=True)}
     # Office Sentry's own test app signs in every night and is left out; Entra Connect's app signed in the day
-    # before; two in-house apps (one made that day) and a third party's from an unverified publisher, all
-    # consented for everyone, have never signed in.
+    # before; two in-house apps (one made that day, so it's new rather than unused) and a third party's from an
+    # unverified publisher, all consented for everyone, have never signed in.
     assert len(rows) == 4
     assert sorted((r[1], r[3], f) for r, f in rows.values()) == [
         ("This organisation", "Last 30 days", None),
-        ("This organisation", "No sign-in on record", "medium"),
+        ("This organisation", "New, no sign-in yet", None),
         ("This organisation", "No sign-in on record", "medium"),
         ("Unknown publisher", "No sign-in on record", "medium"),
     ]
@@ -487,7 +513,7 @@ def test_site_access_on_real_data(db, live):
     report = data_reports.build(db, live, "site-access", RECORDED)
     tiles = {t.label: (t.value, t.foot) for t in report.tiles}
     assert tiles["Sites with no owner"][0] == 0 and tiles["Sites"] == (1, "Owners unknown for 1 site")
-    assert tiles["Open to everyone in the organisation"] == (0, "Not known for 1 site yet")
+    assert tiles["Open to everyone in the organisation"] == (0, "Not known for 1 site")
     every = _tables(report)["Who can access each site"]
     assert {r[6] for r in every.rows} == {"Unknown"}
 

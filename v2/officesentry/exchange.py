@@ -59,6 +59,7 @@ READ_ONLY_CMDLETS = frozenset(
         "Get-DistributionGroupMember",
         "Get-MessageTraceV2",
         "Get-MailTrafficSummaryReport",
+        "Get-QuarantineMessage",
         "Get-TransportRule",
         "Get-InboundConnector",
         "Get-OutboundConnector",

@@ -1,0 +1,14 @@
+{#- Public: a link for an auditor that doesn't open (web/share.closed). The same words whatever the reason, so a guess
+    learns nothing. -#}
+{% extends "base.html" %}
+{% block title %}Link not available · {{ brand.display_name }}{% endblock %}
+{% block auth %}
+{% if code in (429, 500, 503) %}
+<h1>Try again later</h1>
+<p>This link can't be opened right now. Wait a few minutes, then try again.</p>
+{% else %}
+<h1>This link doesn't work</h1>
+<p>It may have expired, been withdrawn, or been copied without its last few characters. Ask the person who sent it for a new one.</p>
+{% endif %}
+{% if brand.contact %}<p class="small">{{ brand.display_name }} · {{ brand.contact }}</p>{% endif %}
+{% endblock %}

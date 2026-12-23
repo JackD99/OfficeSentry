@@ -34,9 +34,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 
 from . import devices, hybrid
-from .checks import SEVERITY_RANK, Finding, RuleResult, evaluate
+from .checks import SEVERITY_RANK, Finding, RuleResult
 from .db import utcnow
-from .findings import finding_key, lifecycle_map
+from .findings import finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import WHOLE_ORGANISATION, plural
@@ -534,6 +534,7 @@ CATALOG: list[Project] = [
         [
             _cover("Leavers' accounts closed and their licences reclaimed", "stale_users", "licensed_disabled"),
             _cover("Unused paid licences cut at renewal", "unassigned_licences"),
+            _cover("Cloud PCs nobody uses taken back", "cloud_pcs_unused"),
             _cover("Licence assignment errors fixed", "licence_assignment_errors"),
             _cover("Renewals checked, so nothing lapses by accident", "subscriptions_lapsing"),
             _cover("Managers updated where people still report to a leaver", "blocked_manager"),
@@ -543,6 +544,7 @@ CATALOG: list[Project] = [
             "blocked_manager": Effort(each=0.1, most=4),
             "licensed_disabled": Effort(each=0.1),
             "unassigned_licences": Effort(each=0.25),
+            "cloud_pcs_unused": Effort(each=0.25, most=4),
             "licence_assignment_errors": Effort(each=0.25),
             "subscriptions_lapsing": Effort(each=0.5),
         },
@@ -665,7 +667,7 @@ def assess(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | Non
     snap = snap or TenantSnapshot(conn, tenant)
     if not snap.runs:
         return Assessment()
-    results = {r.key: r for r in evaluate(snap, now)}
+    results = {r.key: r for r in standing(snap, now)}
     life = lifecycle_map(conn, tenant["id"], now)
     saved = statuses(conn, tenant["id"])
     out = Assessment()

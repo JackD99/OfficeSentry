@@ -25,6 +25,8 @@ from datetime import UTC, datetime, timedelta
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from . import plainfile
+
 FORMAT = "%(asctime)s %(levelname)s %(name)s%(ctx)s: %(message)s"
 DATE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 LOG_BYTES = 2 * 1024 * 1024
@@ -113,6 +115,12 @@ class SharedRotatingFileHandler(RotatingFileHandler):
     def __init__(self, path: Path) -> None:
         super().__init__(path, maxBytes=LOG_BYTES, backupCount=LOG_FILES - 1, encoding="utf-8", delay=True)
         self._ident: tuple[int, int] | None = None
+
+    def _open(self):
+        """The log itself, never what a link in its place points at (``plainfile.py``): such a link is removed."""
+        if os.path.islink(self.baseFilename):
+            os.unlink(self.baseFilename)
+        return open(self.baseFilename, self.mode, encoding=self.encoding, errors=self.errors, opener=plainfile.plain)
 
     def _stat(self) -> tuple[int, int] | None:
         try:
@@ -205,7 +213,7 @@ def tail(data_dir: Path, process: str, max_bytes: int) -> str:
             break
         try:
             size = path.stat().st_size
-            with path.open("rb") as fh:
+            with open(path, "rb", opener=plainfile.plain) as fh:
                 if size > left:
                     fh.seek(size - left)
                 data = fh.read(left)
@@ -227,7 +235,7 @@ def recent_errors(data_dir: Path, hours: int = 24, now: datetime | None = None) 
         n = 0
         for path in files(data_dir, process):
             try:
-                with path.open("r", encoding="utf-8", errors="replace") as fh:
+                with open(path, encoding="utf-8", errors="replace", opener=plainfile.plain) as fh:
                     for line in fh:
                         m = LINE.match(line)
                         if m and m.group(1) >= since and m.group(2) in ("ERROR", "CRITICAL"):

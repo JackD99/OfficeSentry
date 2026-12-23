@@ -44,6 +44,7 @@ from . import (
     state_history,
     store,
     tasks,
+    tenant_keys,
     throttle,
 )
 from .auditlog import addon
@@ -56,7 +57,7 @@ from .crypto import Vault
 from .db import connect, migrate, prune_audit, utcnow
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
-from .reports import monthly_review, precomputed
+from .reports import benchmark, monthly_review, precomputed
 from .sharepoint_api import SharePointError
 from .text import plural
 
@@ -126,7 +127,7 @@ def default_graph_factory(vault: Vault):
         return GraphClient.from_certificate(
             tenant["tenant_ref"],
             connection["client_id"],
-            vault.decrypt(connection["key_enc"]),
+            tenant_keys.private_key(vault, connection),
             connection["thumbprint"],
             cloud=cloud,
             session=_session(),
@@ -142,7 +143,7 @@ def default_exchange_factory(vault: Vault):
         return ExchangeClient.from_certificate(
             tenant["tenant_ref"],
             connection["client_id"],
-            vault.decrypt(connection["key_enc"]),
+            tenant_keys.private_key(vault, connection),
             connection["thumbprint"],
             cloud=cloud,
             session=_session(),
@@ -575,6 +576,7 @@ TASK_MODULES = (
     "officesentry.auditlog.addon",
     "officesentry.nightly_backup",
     "officesentry.prospects",
+    "officesentry.signin_checks",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 
@@ -588,6 +590,12 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
     """The once-a-minute work: queue scheduled collections, then run the periodic jobs."""
     _load_modules()
     now = now or datetime.now(UTC)
+    if vault.tenant_keys:
+        try:
+            tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
+        except Exception:  # the key file gone, say: collections go on with the keys already read
+            log.exception("Couldn't check the certificate keys; trying again in a minute")
+            _rollback(conn)
     queued = schedule_tick(conn, cfg, now)
     if queued:
         log.info("Queued %s", plural(queued, "scheduled run"))
@@ -733,6 +741,11 @@ def _daily(conn, cfg: Config) -> None:
         log.exception("Pruning old snapshots failed")
         _rollback(conn)
     warm_rollups(conn)
+    try:
+        benchmark.freeze(conn)  # the month's ranges for peer comparison, on its first day
+    except sqlite3.Error:
+        log.exception("Keeping the month's figures for peer comparison failed")
+        _rollback(conn)
     # The day moved on (what's new, ages, the periods' start), and pruning may have removed a period's
     # starting data, which the stored rows' fingerprints can't see: rebuild them all then.
     _queue_precompute(conn, rebuild=bool(removed))
@@ -771,13 +784,18 @@ def run_worker(
 ) -> None:
     conn = connect(cfg.db_path)
     migrate(conn)
-    vault = Vault(cfg.encryption_keys)
+    try:
+        vault = Vault(cfg.encryption_keys, tenant_keys.open_for_worker(conn, cfg))
+    except tenant_keys.TenantKeyError:
+        conn.close()
+        raise
+    tenant_keys.seal_everything(conn, vault)
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
     feed_factory = feed_factory or default_feed_factory(vault)
     from .web import create_app
 
-    app = create_app(cfg)  # for rendering emailed reports and alert emails
+    app = create_app(cfg, portal=False)  # for rendering emailed reports and alert emails
     alerting = alerts.Alerting(cfg.base_url, vault, app)
     _load_modules()
     expire_leases(conn)  # left by a worker that stopped (and, from before leases, any run left running)

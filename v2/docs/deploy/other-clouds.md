@@ -35,6 +35,10 @@ exactly the Docker setup in [Running it on your own server](../../DEPLOY.md).
    in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)). A database backup runs
    every night at 03:45 UTC; turn on the host's own backups or snapshots too, and add
    [Off-site backups](../../DEPLOY.md#off-site-backups) with another provider.
+<!-- since 2.8.0 -->
+   Save the worker's key file too: `sudo docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
+<!-- /since -->
 
 Updating and every other command are as in [Running it on your own server](../../DEPLOY.md), in
 `/opt/officesentry`, including [the Update button](../../DEPLOY.md#the-update-button). If a release

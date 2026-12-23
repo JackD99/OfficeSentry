@@ -89,6 +89,16 @@ Office Sentry is built so that it can't change anything in your tenant.
   whether your Microsoft 365 audit log is recording; Office Sentry keeps only
   that yes or no.
 
+<!-- since 2.8.0 -->
+  `Get-QuarantineMessage` is on the list too. It returns the mail Microsoft held
+  back in the last 30 days. Office Sentry keeps counts from it: how many messages
+  of each kind (phishing, malware, spam and so on) each person was sent per day.
+  For a message someone asked to have released, and for phishing or malware that
+  was released, it also keeps who sent it, who it was to, the policy that held
+  it, when it arrived and when it's deleted. It never keeps a subject, and it
+  can't open, release or delete a quarantined message.
+<!-- /since -->
+
 The only things Office Sentry ever creates or changes are its own apps, all
 registered in your **MSP's** tenant:
 
@@ -142,7 +152,7 @@ built from the checks, so they use all of the information below.
 | `BitlockerKey.ReadBasic.All` *(new in 2.2)* | Whether each device has a BitLocker recovery key saved in Entra ID, and when. **Never** the key itself. | So a lost or locked computer can be recovered: devices without a saved key are listed. | Devices (BitLocker recovery keys); the BitLocker recovery key check. |
 | `DeviceManagementConfiguration.Read.All` *(new in 2.2)* | Intune configuration and compliance policies, such as firewall, screen lock, encryption and update settings, and which devices they apply to. | To show what each compliance policy requires, which platforms have none, update rings and endpoint security policies, and who each applies to. | Intune policies; the compliance policy coverage check. Needs an Intune licence. |
 | `DeviceManagementApps.Read.All` *(new in 2.2)* | Intune app protection policies and the apps Intune deploys, with their versions. | To show whether company data in apps on phones (including personal ones) is protected by a PIN and kept inside managed apps. | Intune policies (app protection). Needs an Intune licence. |
-| `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | SharePoint's own permission lists: who is in each SharePoint group and who has access to each site and list (it needs the app's certificate). Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Not** what's inside the files. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
+| `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | Who is in each site's SharePoint groups, and which lists and subsites have permissions of their own (it needs the app's certificate). **Not** who holds which permission level: SharePoint only tells that to an app with full control of every site, which Office Sentry never asks for. Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Not** what's inside the files. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
 | `DeviceLocalCredential.ReadBasic.All` *(new in 2.4)* | Whether each computer backs up its local administrator password in Entra ID with Windows LAPS, when it last did and when the password next changes. **Never** the password itself. | A local admin password that's the same on every computer, or never changes, lets one leak open them all: computers without a backup are listed. | Devices (Local admin passwords); the Windows LAPS check. |
 | `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, files or commands behind an alert. | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
 | `SecurityIncident.Read.All` *(new in 2.4)* | Defender's incidents, which group related alerts: name, severity, status, who it's assigned to and when. | So one attack shows once, with whoever is dealing with it. | Security alerts. Not offered in Microsoft 365 operated by 21Vianet. |
@@ -268,6 +278,10 @@ depend on your MSP. Ask them where their server is and who can access it.
   setting, or keeps it in a separate file readable only by Office Sentry. The key never
   leaves Office Sentry and can't be downloaded; only the public half of the
   certificate can be.
+<!-- since 2.8.0 -->
+- **Who can open it.** In Docker and Kubernetes, only the background worker that collects the data has the
+  key that opens the certificate's private key. The web portal people sign in to doesn't have it.
+<!-- /since -->
 - **Email delivery.** If your MSP schedules monthly reports by email, the
   report is sent as PDF and spreadsheet attachments, through your MSP's own
   mail server or Microsoft 365 mailbox, to the addresses they enter.

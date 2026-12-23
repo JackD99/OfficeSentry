@@ -2,7 +2,7 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 62 detail reports, a page for
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 69 detail reports, a page for
 every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
@@ -40,7 +40,7 @@ review it and send it, or let it email itself.
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 62 detail reports and 72 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 69 detail reports and 77 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -132,15 +132,15 @@ See the full [example PDF](examples/sharepoint-storage.pdf) for a client at 88%.
 **Site access** shows who owns, administers and can reach each SharePoint site: sites with no enabled owner or
 only one, each site's owners, administrators, members and guests, what the default library grants and to whom,
 every guest with the sites they can reach, and who administers many sites. **Site permissions** goes a level
-deeper with SharePoint's own permissions: who is in each SharePoint group, the permission level each person and
-group holds, the lists, libraries and subsites with permissions of their own, and any guest with full control.
+deeper with SharePoint's own groups: who is in each site's owners, members, visitors and other groups, any guest in
+an owners group, and the lists, libraries and subsites with permissions of their own.
 **File and folder permissions** answers who can open what: every file and folder with permissions of its own, who
 shared it and when, links past or near their expiry, and people outside who can edit. **Teams channels, guests and
 apps** does the same for Teams: each team's private and shared channels with their members, the guests and people
 from other organisations in them, the apps added to each team (custom uploads flagged) and teams nobody has used in
 90 days.
 
-![Site permissions: guests with full control, access given directly, and who holds which permission level on each site](docs/screenshots/site-permissions.png)
+![Site permissions: guests in owners groups, sites open to everyone, and who is in each site's SharePoint groups](docs/screenshots/site-permissions.png)
 
 <table>
   <tr>
@@ -164,7 +164,7 @@ in a file or an email. Every client, with the add-on or not, is also checked for
 
 ### Detail reports you can filter, save and export
 
-62 detail reports across identity, email, files and Teams, devices and licences. Every table can be filtered by its
+69 detail reports across identity, email, files and Teams, devices and licences. Every table can be filtered by its
 values (or by age, for dates), sorted and have columns hidden; the view can be saved and reused on any client, and
 the PDF, XLSX and CSV downloads contain exactly the rows shown. Every headline figure opens the rows behind it.
 Trim a long report before it goes to a client: leave out the rows with a value you don't need, keep only the first 10,
@@ -200,15 +200,23 @@ opened last.
   </tr>
 </table>
 
-There are 62 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
+There are 69 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
 devices, distribution lists, mail flow per domain, legacy sign-ins, passwords and sign-in methods, admins and roles,
 administrative units, apps and consents, guests and sharing, groups and Teams, Teams channels with their guests and
-apps, empty, nested and expiring groups, who can reach each SharePoint site and its permission levels, who can open
+apps, empty, nested and expiring groups, who can reach each SharePoint site and who is in its groups, who can open
 each shared file and folder, email domains with SPF, DKIM, DMARC and MTA-STS, hybrid identity, admin activity,
 licence changes month by month, tenant settings, Microsoft 365 usage, Secure Score and more. The
 [technical reference](v2/README.md#reports) describes them by area, and the
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
+
+<!-- since 2.8.0 -->
+New in 2.8: **Autopilot and enrolment** lists the computers registered with Windows Autopilot, which of them were never
+set up, and whether Intune lets people enrol their own devices. **Windows 365 Cloud PCs** shows who has a Cloud PC,
+when each was last used, and what the ones nobody uses cost a month. **Phishing simulations and training** shows what
+each of Microsoft Defender's simulated phishing emails caught, who keeps falling for them and who still has training to
+finish, and answers the insurance and compliance questions about staff training where it shows enough.
+<!-- /since -->
 
 New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with
 the values before and after, and **Conditional Access session controls** shows how often people must sign in and what
@@ -415,6 +423,20 @@ figures on their Overview, and its own page shows what moves each part, the grad
 month-ends, and how the client compares with the others you look after of about the same size (the median grade,
 Secure Score, MFA coverage, open critical and high findings and licence waste per user), without naming any of
 them. Nothing about a client leaves your install. The rules are in [Client grades](v2/docs/client-grades.md).
+
+<!-- since 2.8.0 -->
+You can show a client how they compare, too: their grade and key figures beside the usual range of your other
+clients, as a block in a custom report or on their home page. It's off until you choose it, never names or counts
+another client, and leaves out any figure fewer than five others have.
+<!-- /since -->
+
+<!-- since 2.8.0 -->
+### Links for auditors
+
+Give an auditor or insurer one client's evidence pack without an account. The link opens a copy of that pack, with
+your branding and its downloads, for 30 days at most. You can revoke it at any time and see when it was opened. It's
+off until an administrator turns it on ([Auditor links](v2/docs/auditor-links.md)).
+<!-- /since -->
 
 ### A view for clients
 

@@ -14,7 +14,20 @@ from jinja2 import BaseLoader, TemplateNotFound
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.routing import IntegerConverter
 
-from .. import __version__, capabilities, formatting, grades, logs, store, system_alerts, system_health, totp, worker
+from .. import (
+    __version__,
+    capabilities,
+    formatting,
+    grades,
+    logs,
+    numerals,
+    store,
+    system_alerts,
+    system_health,
+    tenant_keys,
+    totp,
+    worker,
+)
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, load_config, setup_token
@@ -62,6 +75,7 @@ from . import (
     saved_views,
     search,
     sessions,
+    share,
     site_pages,
     styleguide,
     support,
@@ -169,19 +183,20 @@ class _Id(IntegerConverter):
 
 
 class _Sessions(SecureCookieSessionInterface):
-    """API requests must neither consume a browser identity nor refresh its cookie."""
+    """API requests and links for auditors must neither consume a browser identity nor refresh its cookie."""
 
     def open_session(self, app, req):
-        if bearer.is_token_path(req.path):
+        if bearer.ignores_session(req.path):
             return self.session_class()
         return super().open_session(app, req)
 
     def save_session(self, app, session, response):
-        if not bearer.is_token_path(request.path):
+        if not bearer.ignores_session(request.path):
             super().save_session(app, session, response)
 
 
-def create_app(cfg: Config | None = None) -> Flask:
+def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
+    """The Flask app. ``portal`` is false in the worker, which only draws emails and reports with it."""
     cfg = cfg or load_config()
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
@@ -218,12 +233,14 @@ def create_app(cfg: Config | None = None) -> Flask:
     conn = connect(cfg.db_path)
     try:
         migrate(conn)
+        if portal:
+            tenant_keys.note_portal(conn, cfg)
         try:
             if rekeyed := totp.rekey_old_codes(conn, app.extensions["officesentry.vault"]):
                 log.info("Recovery codes stored before 2.2.0 now use the recovery code key (%d).", rekeyed)
         except Exception:  # those codes stop working until it succeeds; the portal still starts
             log.exception("Couldn't re-key recovery codes stored before 2.2.0")
-        if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
+        if portal and conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
             app.logger.warning(
                 "No admin account yet. To create one, open %s/setup?token=%s",
                 cfg.base_url,
@@ -282,6 +299,15 @@ def create_app(cfg: Config | None = None) -> Flask:
             formatting.reset_display(token)
 
     @app.after_request
+    def _numbers(resp):
+        """Figures on the page in the install's number and currency style (numerals.py)."""
+        shown = formatting.current()
+        file = resp.is_streamed or resp.direct_passthrough
+        if resp.mimetype == "text/html" and not file and not numerals.is_standard(shown):
+            resp.set_data(numerals.document(resp.get_data(as_text=True), shown))
+        return resp
+
+    @app.after_request
     def _security_headers(resp):
         nonce = getattr(g, "csp_nonce", "")
         # A rendered email preview sets its own, stricter policy and may be framed by the portal.
@@ -294,6 +320,9 @@ def create_app(cfg: Config | None = None) -> Flask:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["X-Frame-Options"] = "SAMEORIGIN" if override else "DENY"
         resp.headers["Referrer-Policy"] = "same-origin"
+        if bearer.is_link_path(request.path):  # its address is a secret: never sent on, never in a search engine
+            resp.headers["Referrer-Policy"] = "no-referrer"
+            resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         if request_id := g.get("request_id"):
             resp.headers["X-Request-ID"] = request_id
         resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
@@ -402,6 +431,8 @@ def create_app(cfg: Config | None = None) -> Flask:
     def _error(code: int, message: str, detail: str = ""):
         if bearer.is_token_path(request.path):
             return api.error_for(code)
+        if bearer.is_link_path(request.path):
+            return share.closed(code)
         return render_template("error.html", code=code, message=message, detail=detail), code
 
     @app.errorhandler(sqlite3.OperationalError)
@@ -413,6 +444,8 @@ def create_app(cfg: Config | None = None) -> Flask:
         log.warning("The database was locked for %s %s; asked the person to try again", request.method, request.path)
         if bearer.is_token_path(request.path):
             return api.error_for(503, {"Retry-After": "10"})
+        if bearer.is_link_path(request.path):
+            return share.closed(503, {"Retry-After": "10"})
         page = render_template(
             "error.html",
             code=503,
@@ -481,6 +514,8 @@ def create_app(cfg: Config | None = None) -> Flask:
     def _failed(_e):
         if bearer.is_token_path(request.path):
             return api.error_for(500)
+        if bearer.is_link_path(request.path):
+            return share.closed(500)
         # Flask has already logged the traceback with this request's id in its context.
         return render_template(
             "error.html",
@@ -548,6 +583,7 @@ def create_app(cfg: Config | None = None) -> Flask:
     app.register_blueprint(styleguide.bp)
     app.register_blueprint(designs.bp)
     app.register_blueprint(evidence.bp)
+    app.register_blueprint(share.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)

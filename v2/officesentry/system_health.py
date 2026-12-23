@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import os
 import secrets
 import shutil
 from collections import Counter
@@ -32,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import __version__, backups, cert_lifecycle, lifecycle, schedule, store, worker
+from . import __version__, backups, cert_lifecycle, lifecycle, schedule, store, tenant_keys, worker
 from .db import latest_version, schema_version
 from .devices import parse_ts
 from .text import duration, plural
@@ -440,9 +441,41 @@ def check_disk(conn, cfg, now) -> Check:
 
 def check_certificates(conn, cfg, now) -> Check:
     found = cert_lifecycle.expiring(conn, now)
+    held = tenant_keys.counts(conn)
+    sealing = tenant_keys.published(conn) is not None
     data = {
-        "expiring": [{"kind": e.kind, "name": e.name, "days_left": e.days, "not_after": e.not_after} for e in found]
+        "expiring": [{"kind": e.kind, "name": e.name, "days_left": e.days, "not_after": e.not_after} for e in found],
+        "worker_only_keys": sealing,
+        "keys_portal_can_open": held["with_portal"],
     }
+    if tenant_keys.portal_sees(conn):
+        return Check(
+            "certificates",
+            "Certificates",
+            WARN,
+            "The portal can see the worker's own keys",
+            "Only the worker should have them. Take OFFICESENTRY_TENANT_KEYS and OFFICESENTRY_TENANT_KEYS_FILE out of "
+            ".env (both containers read it), and the /tenant-keys volume off the portal's container. Then restart, and "
+            'change the keys: DEPLOY.md, "Rotating keys".',
+            data,
+        )
+    # Where the keys are in a volume of their own, the worker can have its own too. Without Docker the portal and
+    # the worker run as one user, who could read any file either has.
+    if (
+        not found
+        and held["with_portal"]
+        and not sealing
+        and (cfg.secrets_file or os.environ.get("OFFICESENTRY_ENCRYPTION_KEYS"))
+    ):
+        return Check(
+            "certificates",
+            "Certificates",
+            WARN,
+            "The portal can open the certificate keys that sign in to your clients",
+            "From 2.8.0 only the worker needs them, under a key of its own. With Docker, use this release's "
+            'docker-compose.yml and run docker compose up -d. DEPLOY.md, "Where the keys are", covers the rest.',
+            data,
+        )
     if not found:
         return Check("certificates", "Certificates", OK, "None expires in the next 60 days", data=data)
     soonest = found[0]

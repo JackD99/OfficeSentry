@@ -15,6 +15,8 @@ PUBLIC = {
     "auth.setup",
     "branding.brand_css",
     "branding.logo",
+    "share.pack",  # links for auditors: a secret in the address, or 404 (tests/test_share_links.py)
+    "share.download",
     "sso.start",  # 404 until Microsoft sign-in is set up (tests/test_staff_sign_in.py)
     "sso.callback",
 }

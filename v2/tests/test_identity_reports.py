@@ -1,5 +1,6 @@
 """Identity and licence detail reports: MFA coverage, admins, licence waste, inactive accounts, Secure Score."""
 
+import copy
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import patch
@@ -562,3 +563,17 @@ def test_break_glass_needs_more_than_one_exclusion(db, two_tenants):
     glass = sections(build(db, store.get_tenant(db, alpha), "admins", NOW))["Break-glass accounts"]
     assert [r[0] for r in glass.rows] == ["bg@x.com", "emergency@x.com"]  # not ann@x.com
     assert "Doesn't hold Global Administrator" in glass.rows[1][7]
+
+
+def test_an_account_only_named_like_break_glass_isnt_counted_as_one(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    named = dict(CARL, id="u8", displayName="Emergency planning", userPrincipalName="planning@x.com")
+    everyone = copy.deepcopy(gd.CA_MFA_ALL)
+    everyone["conditions"]["users"]["excludeUsers"] = []
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [r for r in gd.ROLE_ASSIGNMENTS if r["principalId"] != "u4"])
+    seed_tenant(db, alpha, users=[*USERS, named], ca=[everyone])
+    report = build(db, store.get_tenant(db, alpha), "admins", NOW)
+    glass = sections(report)["Break-glass accounts"]
+    assert [r[0] for r in glass.rows] == ["planning@x.com"] and "can't recover the tenant" in glass.rows[0][-1]
+    tile = next(h for h in report.highlights if h.label == "Break-glass accounts")
+    assert tile.value == "None found" and tile.tone == "warn" and "1 account named like one" in tile.foot

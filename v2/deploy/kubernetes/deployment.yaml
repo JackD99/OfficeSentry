@@ -20,8 +20,9 @@ spec:
     spec:
       # Lets a running collection finish when the pod stops (the worker stops cleanly on SIGTERM).
       terminationGracePeriodSeconds: 120
-      # The pause process becomes process 1 and reaps leftover child processes, as tini does in Docker.
-      shareProcessNamespace: true
+      # Each container sees only its own processes, so the portal can't read the worker's keys from its memory or
+      # environment.
+      shareProcessNamespace: false
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
@@ -80,7 +81,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: tmp
+            - name: web-tmp
               mountPath: /tmp
         - name: worker
           image: ghcr.io/jackd99/officesentry
@@ -95,6 +96,11 @@ spec:
                 name: officesentry-settings
             - secretRef:
                 name: officesentry-keys
+            # OFFICESENTRY_TENANT_KEYS: the worker's own keys, which open the certificate keys that sign in to your
+            # clients. Never add this to the portal above. Optional so an install from before 2.8.0 still starts.
+            - secretRef:
+                name: officesentry-tenant-keys
+                optional: true
           startupProbe:
             exec:
               command: ["python", "-m", "officesentry", "healthcheck", "worker"]
@@ -121,12 +127,16 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: tmp
+            - name: worker-tmp
               mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: officesentry-data
-        - name: tmp
+        # One each: what the worker keeps in its temporary folder isn't the portal's to read or change.
+        - name: web-tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: worker-tmp
           emptyDir:
             sizeLimit: 1Gi

@@ -392,7 +392,7 @@ nothing about another), and its tenant ID or domain. The tenant ID can't change 
 data has been collected, except from a domain to the tenant ID it stands for
 (checked against Microsoft's public sign-in metadata for that domain):
 to report on a different tenant, add it as a new client. *Test sign-in* there
-signs in from the portal straight away without checking permissions.
+signs in straight away without checking permissions.
 
 ## 6. Read the Data collection page
 

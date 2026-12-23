@@ -14,7 +14,7 @@
 <div style="color:#5a5f64;margin-bottom:18px;">Security report for {{ label }}</div>
 
 {% if message %}
-<div style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
+<div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
 {% endif %}
 
 {#- The answer first: how it's going, and does anything need doing? -#}
@@ -34,7 +34,7 @@
 {% if commentary %}
 <div style="margin:16px 0 0;padding:12px 14px;border:1px solid #e0e1df;border-radius:8px;">
   <div style="font-size:12px;font-weight:600;color:#5a5f64;">From {{ msp_name }}</div>
-  {% for p in commentary %}<p style="margin:6px 0 0;color:#1c1e20;white-space:pre-line;">{{ p }}</p>{% endfor %}
+  {% for p in commentary %}<p data-verbatim style="margin:6px 0 0;color:#1c1e20;white-space:pre-line;">{{ p }}</p>{% endfor %}
 </div>
 {% endif %}
 

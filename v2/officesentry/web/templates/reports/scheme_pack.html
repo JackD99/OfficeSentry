@@ -7,12 +7,21 @@
 {% block doc_title %}{{ r.scheme.title }} evidence{% endblock %}
 {% block client %}{{ r.tenant.name }}{% endblock %}
 {% block toolbar %}
+{%- if shared is defined and shared %}
+  {#- The page a link for an auditor opens (web/share.py): no links into the portal, and relative downloads. -#}
+  <span class="back">Shared with <strong>{{ shared.name }}</strong> until {{ shared.expires_at|day }}</span>
+  <span class="spacer"></span>
+  {% for href, label in shared.files %}<a class="button{{ ' primary' if loop.first }}" href="{{ href }}">{{ label }}</a>
+  {% endfor %}
+{%- else %}
   <a class="back" href="{{ url_for('evidence.scheme_page', tenant_id=r.tenant.id, scheme=r.scheme.key) }}">&larr; {{ r.tenant.name }}</a>
   <span class="spacer"></span>
   <a class="button primary" href="{{ url_for('evidence.scheme_pdf', tenant_id=r.tenant.id, scheme=r.scheme.key) }}"><span class="wide">Download </span>PDF</a>
   <a class="button" href="{{ url_for('evidence.scheme_docx', tenant_id=r.tenant.id, scheme=r.scheme.key) }}"><span class="wide">Download </span>Word</a>
+{%- endif %}
 {% endblock %}
 {% block cover_meta %}
+  {% if shared is defined and shared %}{{ ui.meta('Shared with', shared.name ~ ' until ' ~ (shared.expires_at|day)) }}{% endif %}
   {{ ui.meta('Prepared by', brand.display_name) }}
   {{ ui.meta('Date', r.generated_at.day ~ ' ' ~ r.generated_at.strftime('%B %Y')) }}
   {{ ui.meta('Evidence date', r.oldest_data|day if r.oldest_data else 'Not collected yet') }}

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
 from .schemes import (
+    TRAINING,
     Audit,
     Control,
     Scheme,
@@ -249,8 +250,7 @@ PEOPLE = Theme(
             "",
             "Security and data protection training",
             "Staff and contractors are briefed on their responsibilities when they start and trained regularly.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "leavers",

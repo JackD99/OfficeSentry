@@ -414,10 +414,12 @@ def dry_run(conn, policy: Policy, tz: str = "UTC", now: datetime | None = None) 
 
 def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
     """The worker's daily prune under the stored policy. Returns what each step removed."""
+    from . import share_links
     from .api import tokens
 
     policy = load(conn, cfg)
     tokens.prune(conn, now)
+    share_links.prune(conn, now)
     done = {"snapshots": store.prune_snapshots(conn, policy.keep_daily, _months(policy), cfg.timezone)}
     if done["snapshots"]:
         log.info("Retention: removed the stored objects of %s", plural(done["snapshots"], "older run"))

@@ -12,7 +12,7 @@ from contextlib import closing
 
 from werkzeug.security import generate_password_hash
 
-from . import alerts, autotask, logs, mailer, sso, store, totp
+from . import alerts, autotask, logs, mailer, sso, store, tenant_keys, totp
 from .config import clear_setup_token, load_config, new_secrets, setup_token, write_private
 from .crypto import Vault
 from .db import audit, connect, migrate, transaction, utcnow
@@ -35,7 +35,11 @@ def cmd_worker(args, cfg):
     from .worker import run_worker
 
     logs.setup(cfg.data_dir, "worker")
-    run_worker(cfg, once=args.once)
+    try:
+        run_worker(cfg, once=args.once)
+    except tenant_keys.TenantKeyError as exc:
+        logging.getLogger(__name__).error("The worker can't start: %s", exc)
+        sys.exit(1)
 
 
 def cmd_migrate(args, cfg):
@@ -199,6 +203,8 @@ def reencrypt_all(conn, vault) -> int:
         for table, key, column in ENCRYPTED_COLUMNS:
             rows = conn.execute(f"SELECT {key}, {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != ''")
             for row in rows.fetchall():
+                if tenant_keys.is_sealed(row[1]):
+                    continue  # under the worker's own key, which cmd_rotate_keys changes
                 conn.execute(f"UPDATE {table} SET {column} = ? WHERE {key} = ?", (vault.rotate(row[1]), row[0]))
                 count += 1
         # Mail passwords and secrets, and the alert webhook, are encrypted with the same keys.
@@ -217,7 +223,9 @@ def cmd_rotate_keys(args, cfg):
 
     With --new and keys kept in secrets.json: make a new session key and a new
     encryption key, re-encrypt everything, then drop the old encryption key.
-    Everyone has to sign in again.
+    Everyone has to sign in again. Run in the worker's container, it does the
+    same for the worker's own keys (``tenant_keys.py``); the portal's container
+    doesn't have them, so there it says they weren't changed.
     """
     with closing(connect(cfg.db_path)) as conn:
         migrate(conn)
@@ -251,9 +259,76 @@ def cmd_rotate_keys(args, cfg):
                 f"New keys written to {cfg.secrets_path} and {plural(count, 'value')} re-encrypted. "
                 "Restart the web and worker processes; everyone will need to sign in again."
             )
+            # Last, so that if it can't, what did change is done, recorded and said.
+            _rotate_tenant_keys(conn, Vault(fresh["encryption_keys"]), cfg, new=True)
             return
         audit(conn, "cli", "keys_reencrypted", detail=plural(count, "value"))
         print(f"Re-encrypted {plural(count, 'value')}. Old keys can now be removed from the configuration.")
+        _rotate_tenant_keys(conn, Vault(keys), cfg, new=False)
+
+
+def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
+    """Seal every certificate key to the worker's first key, a new one with ``new``."""
+    held = tenant_keys.counts(conn)
+    try:
+        keys = tenant_keys.read(cfg)
+        if keys is None:
+            if held["sealed"]:
+                print(
+                    "The app connections' certificate keys are under the worker's own key, which this didn't change. "
+                    "To change it too, run this in the worker's container: "
+                    "docker compose exec worker python -m officesentry rotate-keys --new"
+                )
+            return
+        if lost := tenant_keys.missing(conn, keys):
+            print(f"The certificate keys sealed to {', '.join(lost)} weren't changed: that key isn't here.")
+            return
+        if new and cfg.tenant_keys:
+            print(
+                "The worker's own keys come from OFFICESENTRY_TENANT_KEYS, so change them there: put a new key first "
+                "(keep the old one after it), restart the worker, run rotate-keys, then remove the old key."
+            )
+        if new and not cfg.tenant_keys:
+            changed = tenant_keys.rotate(conn, vault, cfg)
+            print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
+            keys = vault.tenant_keys
+        else:
+            vault.tenant_keys = keys
+            changed = tenant_keys.seal_everything(conn, vault)
+        print(f"Sealed {plural(changed, 'certificate key')} to the worker's key {keys.ids[0]}.")
+    except tenant_keys.TenantKeyError as exc:
+        sys.exit(str(exc))
+
+
+def cmd_tenant_keys(args, cfg):
+    """Say how the certificate keys are kept, or start again with new ones after losing the worker's key file."""
+    with closing(connect(cfg.db_path)) as conn:
+        migrate(conn)
+        try:
+            keys = tenant_keys.read(cfg)
+            lost = tenant_keys.missing(conn, keys)
+            if not args.lost:
+                held = tenant_keys.counts(conn)
+                print(f"Worker's keys here: {', '.join(keys.ids) if keys else 'none'}")
+                print(f"Certificate keys the portal's key still opens: {held['with_portal']}")
+                for name, n in held["sealed"].items():
+                    print(f"Sealed to {name}: {n}" + (" (that key isn't here)" if name in lost else ""))
+                sys.exit(1 if lost else 0)
+            if not lost:
+                sys.exit("Nothing is lost: this worker's keys open every certificate key. Nothing was changed.")
+            if not args.yes:
+                sys.exit(
+                    f"This makes a new certificate for each app connection whose key is sealed to "
+                    f"{', '.join(lost)}, for good. If you still have that {tenant_keys.FILE_NAME}, put it back "
+                    "instead. To go ahead, run this again with --yes. Nothing was changed."
+                )
+            names = tenant_keys.start_again(conn, Vault(cfg.encryption_keys), cfg)
+        except tenant_keys.TenantKeyError as exc:
+            sys.exit(str(exc))
+    print(f"New certificates made for {', '.join(names) or 'no app connection'}. Next, for each one:")
+    print("1. In the portal, open Settings > App connection and download its new .cer file.")
+    print("2. In Entra, add it to the app registration under Certificates & secrets > Certificates.")
+    print('3. Start the worker, and save a copy of its new key file (DEPLOY.md, "Where the keys are").')
 
 
 def cmd_healthcheck(args, cfg):
@@ -287,8 +362,8 @@ def cmd_backup(args, cfg):
         sys.exit(str(exc))
     print(f"Saved {dest}" + (f" (removed {plural(len(old), 'older backup')})" if old else ""))
     print(
-        "Also keep a copy of secrets.json (or your OFFICESENTRY_ENCRYPTION_KEYS) somewhere safe:"
-        " without it the stored certificates can't be decrypted."
+        "Also keep copies of secrets.json and the worker's tenant-keys.json (or the keys you set as environment"
+        " variables) somewhere safe: without them what's encrypted in it can't be read."
     )
 
 
@@ -339,6 +414,9 @@ def cmd_restore(args, cfg):
         "Put back the secrets.json (or OFFICESENTRY_ENCRYPTION_KEYS) from the same time as the backup, "
         "then start the portal and the worker."
     )
+    with closing(connect(cfg.db_path)) as conn:
+        if note := tenant_keys.backup_note(conn, cfg):
+            print(note)
 
 
 def cmd_backup_status(args, cfg):
@@ -379,7 +457,7 @@ def cmd_check_backup(args, cfg):
 
     source = Path(args.file)
     try:
-        found = inspect(source)
+        found = inspect(source, cfg)
     except (RestoreError, OSError, sqlite3.Error) as exc:
         if args.record:
             record_status(cfg.data_dir, "restore_check", False, f"{source.name}: {exc}")
@@ -392,6 +470,8 @@ def cmd_check_backup(args, cfg):
         f"OK: {source.name} opens and passes SQLite's integrity check; {summary}, "
         f"{found['bytes'] / 2**20:,.1f} MB unpacked."
     )
+    if found["keys_note"]:
+        print(found["keys_note"])
 
 
 def cmd_compact(args, cfg):
@@ -664,9 +744,18 @@ def main(argv=None):
 
     rotate = sub.add_parser("rotate-keys", help="re-encrypt credentials with the newest key")
     rotate.add_argument(
-        "--new", action="store_true", help="replace the keys in secrets.json with new ones (signs everyone out)"
+        "--new",
+        action="store_true",
+        help="make new keys (in the worker's container, the worker's own too); signs everyone out",
     )
     rotate.set_defaults(func=cmd_rotate_keys)
+
+    own = sub.add_parser(
+        "tenant-keys", help="say whether the worker's own key opens the app connections' certificate keys"
+    )
+    own.add_argument("--lost", action="store_true", help="the key file is gone for good: make new certificates")
+    own.add_argument("--yes", action="store_true", help="with --lost: go ahead")
+    own.set_defaults(func=cmd_tenant_keys)
 
     link = sub.add_parser("setup-link", help="print the one-time link for creating the first admin")
     link.set_defaults(func=cmd_setup_link)

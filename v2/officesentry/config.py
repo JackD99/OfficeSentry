@@ -14,6 +14,8 @@ Two secrets are deliberately separate:
   encrypts; every key decrypts, so a new key can be prepended to rotate.
 
 Both can be replaced with ``python -m officesentry rotate-keys --new``.
+
+The worker has keys of its own as well, which the portal is never given (``tenant_keys.py``).
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+
+from . import plainfile
 
 ENV_PREFIX = "OFFICESENTRY_"
 SECRETS_FILE = "secrets.json"
@@ -74,6 +78,10 @@ class Config:
     extra: dict = field(default_factory=dict)
     # Where secrets.json is kept, when not in the data folder (OFFICESENTRY_SECRETS_FILE).
     secrets_file: Path | None = None
+    # The worker's own keys (tenant_keys.py), which open the certificate keys that sign in to clients: a file it
+    # makes (OFFICESENTRY_TENANT_KEYS_FILE), or the keys themselves. Only ever set for the worker.
+    tenant_keys_file: Path | None = None
+    tenant_keys: list[str] = field(default_factory=list, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -111,19 +119,9 @@ def tighten(path: Path) -> None:
 def write_private(path: Path, text: str, exclusive: bool = False) -> None:
     """Write a file created as 0600 from the start. Non-exclusive writes replace it atomically."""
     if exclusive:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        return
-    tmp = path.with_name(path.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
+        plainfile.write_new(path, text)
+    else:
+        plainfile.replace(path, text)
 
 
 def new_secrets() -> dict:
@@ -147,11 +145,12 @@ def move_secrets(old: Path, new: Path) -> None:
     if old == new or not old.exists():
         return
     try:
+        kept = plainfile.read(old)  # never through a link: the portal could point one at the worker's own keys
         new.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
-            write_private(new, old.read_text(encoding="utf-8"), exclusive=True)
+            write_private(new, kept, exclusive=True)
         except FileExistsError:
-            if new.read_bytes() != old.read_bytes():
+            if new.read_text(encoding="utf-8") != kept:
                 raise ValueError(
                     f"Configuration problem: there are two different key files, {old} and {new}. Office Sentry "
                     f"won't guess which one decrypts your data. Keep the right one at {new} and delete {old} "
@@ -194,7 +193,7 @@ def setup_token(data_dir: Path) -> str:
         write_private(path, secrets.token_urlsafe(24), exclusive=True)
     except FileExistsError:
         tighten(path)
-    return path.read_text(encoding="utf-8").strip()
+    return plainfile.read(path).strip()
 
 
 def clear_setup_token(data_dir: Path) -> None:
@@ -209,6 +208,9 @@ def load_config(**overrides) -> Config:
     secret_key = _env("SECRET_KEY")
     keys = [k.strip() for k in _env("ENCRYPTION_KEYS").split(",") if k.strip()]
     secrets_file = Path(f).resolve() if (f := overrides.pop("secrets_file", None)) else _secrets_file()
+    tenant_keys_file = Path(path).resolve() if (path := _env("TENANT_KEYS_FILE").strip()) else None
+    if tenant_keys_file and tenant_keys_file == secrets_file:  # say, through a link in the folder the portal shares
+        raise ValueError(f"Configuration problem: {secrets_file} can't also be the worker's own key file.")
     if not secret_key or not keys:
         if secrets_file:
             move_secrets(data_dir / SECRETS_FILE, secrets_file)
@@ -238,6 +240,8 @@ def load_config(**overrides) -> Config:
         public_demo=_env("PUBLIC_DEMO", "") == "1",
         public_demo_link=_env("PUBLIC_DEMO_LINK", "").strip(),
         secrets_file=secrets_file,
+        tenant_keys_file=tenant_keys_file,
+        tenant_keys=[k.strip() for k in _env("TENANT_KEYS").split(",") if k.strip()],
     )
     if cfg.require_mfa not in MFA_POLICIES:
         raise ValueError(f"{ENV_PREFIX}REQUIRE_MFA must be one of {', '.join(MFA_POLICIES)}")

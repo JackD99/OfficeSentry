@@ -68,6 +68,8 @@ LIMITS: dict[str, Limit] = {
         # Microsoft counts any call on Secure Score or Defender alerts against this one.
         Limit("secure_score", 150, 60, "tenant", "Secure Score and Defender alerts"),
         Limit("intune", 2_000, 20, "tenant", "Intune devices"),
+        # Microsoft gives each app half of the tenant's 180 a minute.
+        Limit("cloud_pcs", 90, 60, "tenant", "Windows 365 Cloud PCs"),
         # Microsoft also allows no more than 800 an hour; Office Sentry makes three calls a collection.
         Limit("service_health", 240, 60, "tenant", "Service health and message centre"),
         Limit("outlook", 10_000, 600, "tenant", "Outlook mail settings"),  # Microsoft's is per mailbox
@@ -384,6 +386,22 @@ GRAPH: tuple[Endpoint, ...] = (
         "actions aren't known without it",
         beta="Microsoft offers it in beta only (a preview)",
     ),
+    # Attack simulation training (permission added in 2.8; skipped while the client hasn't approved it).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "AttackSimulation.Read.All",
+            fallback="Shown as waiting until the client approves the permission (2.8); needs Defender for Office 365 "
+            "Plan 2, and offered in the commercial cloud only",
+        )
+        for path in (
+            "/security/attackSimulation/simulations",
+            "/security/attackSimulation/simulations/{id}/report/simulationUsers",
+            "/reports/security/getAttackSimulationRepeatOffenders",
+            "/reports/security/getAttackSimulationTrainingUserCoverage",
+        )
+    ),
     # Security and devices.
     Endpoint("/security/secureScores", V1, "SecurityEvents.Read.All", ("secure_score",)),
     Endpoint("/security/secureScoreControlProfiles", V1, "SecurityEvents.Read.All", ("secure_score",)),
@@ -464,6 +482,32 @@ GRAPH: tuple[Endpoint, ...] = (
             "/deviceManagement/roleDefinitions/{id}/roleAssignments",
             "/deviceManagement/roleAssignments",
         )
+    ),
+    # Windows Autopilot and who may enrol (permission added in 2.8; skipped while the client hasn't approved it).
+    Endpoint(
+        "/deviceManagement/windowsAutopilotDeviceIdentities",
+        V1,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; shown as waiting until the client approves the permission (2.8)",
+    ),
+    Endpoint(
+        "/deviceManagement/deviceEnrollmentConfigurations",
+        BOTH,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; read from v1.0 if beta fails, and the report says which restrictions it couldn't read",
+        beta="v1.0 has no Android work profile restriction and leaves the settings out of a policy for one platform",
+    ),
+    # Windows 365 (permission added in 2.8; skipped while the client hasn't approved it).
+    Endpoint(
+        "/deviceManagement/virtualEndpoint/cloudPCs",
+        BOTH,
+        "CloudPC.Read.All",
+        ("cloud_pcs",),
+        fallback="Read from v1.0, without when each was last used, if beta fails; shown as waiting until the client "
+        "approves the permission (2.8)",
+        beta="v1.0 doesn't say a Cloud PC's state or when it was last used",
     ),
     Endpoint(
         "/deviceManagement/configurationPolicies",
@@ -566,6 +610,15 @@ EXCHANGE: tuple[Endpoint, ...] = tuple(
         fallback="Undocumented InvokeCommand endpoint; the top spam and phishing recipients are left out without it",
     ),
     Endpoint(
+        "Get-QuarantineMessage",
+        ("beta",),
+        "Exchange.ManageAsApp and Global Reader",
+        ("exchange",),
+        api="exchange",
+        fallback="Lists at most 30 days, 1,000 messages a page; without it the Quarantine report says why and "
+        "Mail flow by domain still counts quarantined mail",
+    ),
+    Endpoint(
         "Get-AdminAuditLogConfig",
         ("beta",),
         "Exchange.ManageAsApp and Global Reader",
@@ -616,9 +669,10 @@ EXCHANGE += tuple(
     for cmdlet in cmdlets
 )
 
-# SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members,
-# permission levels and inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against
-# the same tenant SharePoint limits as Graph's SharePoint calls.
+# SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and
+# inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against the same tenant
+# SharePoint limits as Graph's SharePoint calls. ``/roleassignments`` (permission levels) isn't here on purpose:
+# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All.
 _SP_PERMISSION = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # "SharePoint Sites.Read.All", not Graph's
 SHAREPOINT: tuple[Endpoint, ...] = tuple(
     Endpoint(path, ("rest",), _SP_PERMISSION, ("sharepoint",), cost=cost, api="sharepoint", fallback=fallback)
@@ -628,10 +682,14 @@ SHAREPOINT: tuple[Endpoint, ...] = tuple(
             SP_ONE,
             "Asked first on each site; a refusal means the client hasn't approved the SharePoint permission yet",
         ),
-        ("/web/roleassignments", SP_MANY, ""),
         ("/web/sitegroups", SP_MANY, ""),
+        (
+            "/web/sitegroups/getbyid({group})/users",
+            SP_MANY,
+            "One group at a time, only on a site where a group that hides its members gets all of them refused; the "
+            "report says which can't be read",
+        ),
         ("/web/lists", SP_MANY, ""),
-        ("/web/lists(guid'{list}')/roleassignments", SP_MANY, "Read for lists with their own permissions only"),
         ("/web/webs", SP_MANY, ""),
     )
 )

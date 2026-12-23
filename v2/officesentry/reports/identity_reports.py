@@ -118,8 +118,17 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
                 "privileged_eligible_roles": [],  # as the role columns show them: "Global Administrator (eligible)"
                 "global_admin": False,
                 "groups": [],
+                "for_good": False,  # holds an active role with no end date
+                "ends": "",  # else when the last of them ends (PIM for groups)
+                "activated": False,  # and whether that's one they switched on for a few hours
             },
         )
+        if r.get("assignment") == "active":
+            ends = r.get("membershipEnds")
+            if not isinstance(ends, str) or not ends:
+                p["for_good"] = True
+            elif ends > p["ends"]:
+                p["ends"], p["activated"] = ends, r.get("activated") is True
         # Someone who can activate membership of the group (PIM for groups) holds its roles as eligible.
         via = f"{r['viaGroup']} (eligible member)" if r.get("viaGroup") and r.get("viaPim") else r.get("viaGroup")
         if via and via not in p["groups"]:
@@ -139,6 +148,13 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
                 p["privileged_eligible_roles"].append(f"{name} (eligible)")
         p["global_admin"] |= r.get("roleName") == "Global Administrator" and r.get("assignment") == "active"
     return out
+
+
+def _held(p: dict) -> str:
+    """How someone holds their active roles: "Permanent", or until when."""
+    if p["for_good"] or not p["ends"]:
+        return "Permanent"
+    return f"{'Activated (PIM)' if p['activated'] else 'Time-limited'} until {_day(p['ends'])}"
 
 
 def _through(p: dict) -> str:
@@ -492,6 +508,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 # -- Admins and privileged roles ------------------------------------------------------------
 
 PIM_GROUPS = "PrivilegedEligibilitySchedule.Read.AzureADGroup"
+PIM_GROUPS_ACTIVE = "PrivilegedAssignmentSchedule.Read.AzureADGroup"
 
 
 @report(
@@ -525,6 +542,11 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.notes.append(
             "People who can make themselves a member of a group that holds an admin role (PIM for groups) aren't "
             "listed yet. " + waiting_text(snap.tenant["name"], [PIM_GROUPS])
+        )
+    if pim_groups and isinstance(pim_groups[0], dict) and pim_groups[0].get("limits") == "waiting":
+        report.notes.append(
+            "Someone who holds a role through a group shows as permanent even if their membership ends on a date. "
+            + waiting_text(snap.tenant["name"], [PIM_GROUPS_ACTIVE])
         )
 
     privileged = Section(
@@ -560,7 +582,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "group": "Group",
             "servicePrincipal": "App",
         }.get(p["type"], p["type"].title())
-        how = " and ".join(x for x, has in (("Permanent", p["active"]), ("Eligible (PIM)", p["eligible"])) if has)
+        how = " and ".join(x for x, has in ((_held(p), p["active"]), ("Eligible (PIM)", p["eligible"])) if has)
         role_text = p["active"] + [f"{n} (eligible)" for n in p["eligible"]]
         if not p["privileged"]:
             others.add([p["label"], kind, role_text, how])
@@ -617,7 +639,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     for _, row, severity in sorted(rows, key=lambda r: r[0]):
         privileged.add(row, severity)
 
-    glass = _break_glass(roles, users, reg, enf)
+    glass, usable = _break_glass(roles, users, reg, enf)
     report.sections = [privileged, glass, others]
 
     people = [p for p in roles.values() if p["privileged_active"] and p["type"] == "user"]
@@ -629,7 +651,9 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Highlight(
             "Privileged accounts",
             len(people),
-            "People with a permanent admin role",
+            "People who hold an admin role now"
+            if any(not p["for_good"] for p in people)
+            else "People with a permanent admin role",
             rows=Rows(privileged.title, {"Kind": person, "Roles": _privileged_names(people)}),
         ),
         Highlight(
@@ -657,9 +681,11 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         Highlight(
             "Break-glass accounts",
-            len(glass.rows) or "None found",
-            "Emergency accounts kept out of Conditional Access",
-            None if glass.rows else "warn",
+            usable or "None found",
+            "Global Administrators for emergencies"
+            if usable or not glass.rows
+            else f"{plural(len(glass.rows), 'account')} named like one can't recover the tenant",
+            None if usable else "warn",
         ),
         Highlight(
             "Using PIM",
@@ -670,7 +696,12 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     ]
 
 
-def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registration, enf: Enforcement) -> Section:
+def _break_glass(
+    roles: dict[str, dict], users: dict[str, dict], reg: Registration, enf: Enforcement
+) -> tuple[Section, int]:
+    """The accounts that are, or are named like, a break-glass account, and how many hold Global Administrator:
+    one that doesn't is listed, since someone may count on it, but isn't one."""
+    usable = 0
     section = Section(
         "Break-glass accounts",
         [
@@ -713,6 +744,7 @@ def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registrati
         user = users.get(p["id"]) or {}
         row = reg.get(p["id"])
         problems = []
+        usable += bool(p["global_admin"])
         if not p["global_admin"]:
             problems.append(("high", "Doesn't hold Global Administrator, so it can't recover the tenant"))
         if user.get("onPremisesSyncEnabled"):
@@ -742,7 +774,7 @@ def _break_glass(roles: dict[str, dict], users: dict[str, dict], reg: Registrati
             ],
             severity,
         )
-    return section
+    return section, usable
 
 
 # -- Licence waste ---------------------------------------------------------------------------

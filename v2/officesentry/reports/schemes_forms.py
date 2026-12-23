@@ -9,7 +9,7 @@ and from the engineer's saved answer where it can't, with the form's own wording
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "Not something Microsoft 365 shows; answer from the client's own records."
 M365_ONLY = "Judged for Microsoft 365 sign-ins only. Add VPNs, remote desktop and other systems."
@@ -80,6 +80,7 @@ ACCESS = Theme(
             "Administrator access is limited to a small number of named internal people: no guests, no "
             "unnecessary Global Administrators, no apps with admin roles.",
             rules=("global_admin_count", "guest_admins", "service_principal_admins", "cloud_only_admins"),
+            support=("admin_access_reviews",),
             topic="admin_count",
             report="admins",
             figures=figures_admins,
@@ -292,8 +293,7 @@ NETWORK = Theme(
             "",
             "Security awareness training",
             "Staff receive regular security awareness and phishing training.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
     ),
 )
@@ -416,6 +416,7 @@ S_ACCESS = Theme(
             "Privileged access restricted and tracked",
             "Few named administrators, no guests or apps with admin roles, and the list is reviewed.",
             rules=("global_admin_count", "guest_admins", "service_principal_admins", "cloud_only_admins"),
+            support=("admin_access_reviews",),
             topic="admin_count",
             report="admins",
             figures=figures_admins,
@@ -456,9 +457,11 @@ S_ACCESS = Theme(
             "Guest access reviewed",
             "Guests and external users are reviewed and pending invitations cleared.",
             rules=("pending_guests", "guest_access_level"),
+            licensed=("guest_access_reviews",),
             topic="guest_review",
             report="guests",
-            scope="Judged from guest accounts and the external collaboration settings.",
+            scope="Judged from guest accounts, the external collaboration settings and, with Entra ID P2, access "
+            "reviews.",
         ),
     ),
 )
@@ -687,8 +690,7 @@ THIRD_PARTIES = Theme(
             "",
             "Security awareness training",
             "Staff receive security awareness training.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "staff_vetting",

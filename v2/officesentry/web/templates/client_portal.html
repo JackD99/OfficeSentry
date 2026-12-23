@@ -32,7 +32,8 @@
 </section>
 {% else %}
 <div class="page-head"><div><h2 class="page-title">Client portal</h2>
-  <p class="sub">Set a starting point for all clients or for one group. A client's own settings take priority. Where groups overlap, clients see only what all those groups share.</p></div></div>
+  <p class="sub">Set a starting point for all clients or for one group. A client's own settings take priority. Where groups overlap, clients see only what all those groups share.</p></div>
+  {% if can_open('share.settings') and not public_demo %}<a class="btn" href="{{ url_for('share.settings') }}">Auditor links</a>{% endif %}</div>
 {% if groups %}
 <nav class="tab-pages" aria-label="Portal settings for">
   <a href="{{ url_for('client_portal.settings') }}"{% if not group %} class="active" aria-current="page"{% endif %}>Every client</a>

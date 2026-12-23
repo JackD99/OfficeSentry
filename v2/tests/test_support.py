@@ -40,6 +40,12 @@ def _bytes(pkg: support.Package) -> bytes:
         (f"Bearer {TOKEN} was refused", [TOKEN], ["was refused"]),
         (f"Authorization: Bearer {TOKEN}", [TOKEN], ["Authorization: [removed]"]),
         ("stored gAAAAABnZ2dkZ2dkZ2dkZ2dkZ2dkZ2dkZ2dkZ2dkZ2dkZ2dk= for later", ["gAAAAAB"], ["stored", "for later"]),
+        ("stored sealed1:0a1b2c3d4e5f:q83vEjRWeJCrze8SNFZ4kKvN7w== for later", ["q83vEj"], ["stored", "for later"]),
+        (
+            '{"tenant_keys": ["mDH4C6cH3iZc0V6l9Wm1TnXx_-1rj1V0c1m0p7S1x2E="]}',
+            ["mDH4C6cH3"],
+            ['{"tenant_keys": ["[key removed]"]}'],
+        ),
         (
             "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBg\n-----END PRIVATE KEY-----",
             ["MIIEvQ"],
