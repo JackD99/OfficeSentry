@@ -16,6 +16,7 @@ from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit
 from ..discovery import tenant_id_for_domain
+from ..reports.summary import possessive
 from ..text import one_line, plural
 from . import portal_changes
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
@@ -141,7 +142,7 @@ def set_groups(tenant_id: int):
     # A group can carry its own choice of what clients see in their portal (portal_changes).
     asked = portal_changes.saved(
         change,
-        title=(title := f"Change {t['name']}'s groups?"),
+        title=(title := f"Change {possessive(t['name'])} groups?"),
         button="Save and show it",
         less=(title, "Save"),
         back=url_for("tenant_admin.manage", tenant_id=t["id"]),

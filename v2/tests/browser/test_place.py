@@ -29,6 +29,9 @@ def demo(browser, cfg, db, two_tenants, connection_id):
 
 
 def _switch(page, layout: str) -> None:
+    brief = page.locator(".demo-brief:not([open]) > summary")
+    if brief.is_visible():  # on a phone the notice is one line, and the choice opens from it
+        brief.click()
     with page.expect_navigation():
         page.locator(".demo-bar").get_by_role("button", name=layout).press("Enter")
 
@@ -52,8 +55,8 @@ def test_a_switch_of_layout_keeps_the_client_the_sort_and_the_focus(browser, dem
         for layout in ("Compact", "Modern"):
             _switch(page, layout)
             expect(page).to_have_url(address)
-            expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name(layout)
-            expect(page.locator(".demo-bar [aria-current]")).to_be_focused()
+            expect(page.locator(".demo-bar [aria-current]:visible")).to_have_accessible_name(layout)
+            expect(page.locator(".demo-bar [aria-current]:visible")).to_be_focused()
         assert names.evaluate_all("rows => rows.map(r => r.dataset.nameLabel)") == order
         expect(page.locator("#compare-table tr.is-selected")).to_have_attribute("data-name-label", chosen)
         # A fresh visit starts afresh.

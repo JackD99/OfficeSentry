@@ -6,6 +6,7 @@ Only collected with ``pytest --ui`` (tests/conftest.py); README.md in this folde
 from __future__ import annotations
 
 import sys
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,6 +19,8 @@ V2 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(V2 / "scripts"))
 
 import screenshots  # noqa: E402
+
+from officesentry.db import connect  # noqa: E402
 
 # Every page shows the same dates on every run: the demo data and "3 days ago" are relative to this.
 FROZEN = datetime(2026, 10, 5, 9, 30, tzinfo=UTC)
@@ -75,6 +78,16 @@ def browser():
         chromium = p.chromium.launch()  # the Chromium this Playwright version pins
         yield chromium
         chromium.close()
+
+
+@pytest.fixture(autouse=True)
+def looks_put_back(request):
+    """A look or a home page a test saved goes when it ends: the site and its people are shared by every test."""
+    yield
+    if "site" not in request.fixturenames:
+        return
+    with closing(connect(request.getfixturevalue("site")[0].cfg.db_path)) as conn, conn:
+        conn.execute("UPDATE users SET layout = NULL, theme = 'system', accent = 'green', home = 'today'")
 
 
 @pytest.fixture(scope="session")

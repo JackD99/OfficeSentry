@@ -35,7 +35,7 @@ On the same installs, on 4 cores with nothing else running. "Normal" is an ordin
 |---|---|---|---|---|---|
 | Dashboard | 0.2 s | 1.6 s | 0.6 s | 9 s | 2 s |
 | Today | 0.3 s | 0.5 s | 0.7 s | 1.5 s | 1.8 s |
-| Accounts | 0.1 s | 4 s | 0.5 s | 24 s | 1.6 s |
+| Renewals and costs | 0.1 s | 4 s | 0.5 s | 24 s | 1.6 s |
 | Clients: checks | 0.05 s | 0.7 s | 0.2 s | 6 s | 0.5 s |
 | Clients: insurance evidence | 0.05 s | 1.5 s | 0.2 s | 11 s | 0.3 s |
 | Clients: another report | 0.05 s | 0.3 s | 0.1 s | 1.9 s | 0.3 s |
@@ -43,11 +43,11 @@ On the same installs, on 4 cores with nothing else running. "Normal" is an ordin
 | What changed, every client | 0.5 s | 4 s | 0.6 s | 4 s | 1.8 s |
 | Projects | 0.05 s | 0.8 s | 0.1 s | 6 s | 0.3 s |
 | Coming up | 0.2 s | 0.3 s | 0.6 s | 1.4 s | 1.1 s |
-| Month-end queue | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
+| Reviews | 0.1 s | 2 s | 0.1 s | 9 s | 0.3 s |
 | Search for a name or an IP address | 0.1 s | 0.3 s | 0.3 s | 1.4 s | 0.7 s |
 
 After an upgrade at 250 clients, the worker has the home pages ready in about 3 minutes; before that,
-Accounts can take a minute and a half. What changed takes the worker 15 to 20 minutes to finish. Until
+Renewals and costs can take a minute and a half. What changed takes the worker 15 to 20 minutes to finish. Until
 then the page opens in about 7 seconds (up to 30 on a server that has just restarted), shows new and
 fixed findings and scores for everyone, and says which clients' changes are still being worked out.
 

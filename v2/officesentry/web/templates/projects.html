@@ -4,7 +4,7 @@
 {% from "_projects.html" import status_form, why with context %}
 {% block title %}Projects · Office Sentry{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Recommended projects</h1>
+<div class="page-head"><div><h1>Projects</h1>
   <div class="sub">Work each client needs, half a day or more each, from the latest collection. Smaller jobs are quick fixes on each client's page.</div></div>
   {% if can_open('prospects.index') %}<div class="actions"><a class="btn" href="{{ url_for('prospects.index') }}" title="A company that isn't a client yet: its Microsoft 365 and email set-up from public information, with a PDF for the sales meeting">{{ icon('search') }} Check a prospect</a></div>{% endif %}
 </div>

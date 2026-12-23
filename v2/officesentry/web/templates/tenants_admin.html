@@ -35,8 +35,13 @@
   </div>
   {% endif %}
   <div class="inspect-actions">
-    {% if can_open('tenants.collection', tenant_id=t.id) %}<a class="btn primary" href="{{ url_for('tenants.collection', tenant_id=t.id) }}">Open data collection {{ icon('arrow') }}</a>{% endif %}
-    <a class="btn ghost quiet" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">Manage {{ t.name }}</a>
+    {#- The page that puts it right leads: Manage says what each problem needs, unless a source is what failed. -#}
+    {% set next = not c.failing and (h.problems or not h.onboarded) and not t.archived_at %}
+    {% set data = can_open('tenants.collection', tenant_id=t.id) %}
+    {% if next %}<a class="btn primary" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">See what to do next {{ icon('arrow') }}</a>
+    {% elif data %}<a class="btn primary" href="{{ url_for('tenants.collection', tenant_id=t.id) }}">Open data collection {{ icon('arrow') }}</a>{% endif %}
+    {% if not next %}<a class="btn ghost quiet" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">Manage {{ t.name }}</a>
+    {% elif data %}<a class="btn ghost quiet" href="{{ url_for('tenants.collection', tenant_id=t.id) }}">Data collection</a>{% endif %}
   </div>
 </article>
 {%- endmacro %}

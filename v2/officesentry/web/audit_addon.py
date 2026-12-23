@@ -27,6 +27,7 @@ from ..certs import generate_certificate
 from ..db import audit, audit_counted
 from ..entra import admin_consent_url
 from ..reports import tables
+from ..reports.summary import possessive
 from . import public_demo
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
@@ -325,7 +326,7 @@ def _needed(t, row, connection) -> list[tuple[bool, str, str]]:
         ),
         (
             approved,
-            f"{t['name']}'s approval",
+            f"{possessive(t['name'])} approval",
             "Its administrator approved the one read-only permission."
             if approved
             else "Its administrator approves one read-only permission, from the link below.",

@@ -140,7 +140,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   <!-- /since -->
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
-- **Search all clients** (the box at the top of the menu, `/search`, for
+- **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
   people, groups, mailboxes, addresses mail is forwarded to (by an admin or an
@@ -149,7 +149,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or "who signed in from this IP?" is one search. Each result opens the
   person's or object's page, or the detail report filtered to that row, and it
   only finds what you can open.
-  Press `/` (or Ctrl+K, ⌘K on a Mac), or click that box, to open the **jump
+  Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
   of your saved views, a page or a setting, or a person, mailbox, forwarding
@@ -176,8 +176,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   subscriptions that have lapsed and need a decision, then shows each client's
   licence waste, renewals in the next 30 days, this month's reports to approve
   (when a client has a report plan) and projects to propose. Pick yours on the
-  *My account* page or with *Make this my home page*: the menu marks it *Home*,
-  the logo opens it, and signing in lands there. Until the first collection has
+  *My account* page or with *Make this my home page*: the menu lists it
+  first, marked *Home*, the logo opens it, and signing in lands there. The other
+  one is under *More*. Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
   <!-- since 2.9.0 -->
@@ -213,7 +214,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you set it), so the TV is signed in again each morning.
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
-  and the Accounts page. A licence's price is your own price for it when you've
+  and the Renewals and costs page. A licence's price is your own price for it when you've
   entered one, else Microsoft's list price, plus your margin. Microsoft's US
   list prices are built in and dated (`officesentry/list_prices.py`, updated in
   a release when Microsoft changes them); they apply when the currency is USD,
@@ -580,13 +581,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client group or one client. A client's own choice wins, then what all its
   groups share, then the choice for every client. Clients can mark a
   recommendation done on their side or ask about it; open replies are lines on
-  Today, answered on the client's page. *See as this client* is a read-only
+  Today, answered on the client's page. The page shows what each of the client's
+  people really sees now, and a change that would show or hide something says
+  what, and to whom, before it saves. *See as this client* is a read-only
   preview. It only ever narrows what a client account's role allows.
 - **Read-only API** (`/api/v1`, *Settings → API*; [docs/api.md](docs/api.md)):
   the clients, findings, reports, changes, evidence and comparisons on the
   portal's pages, as JSON for scripts and reporting tools. Off until someone
   who manages settings turns it on. Staff with *API tokens* make their own
-  tokens under *Account → API tokens*; each request uses that person's role and
+  tokens under *My account → API tokens*; each request uses that person's role and
   client grants as they are at that moment.
 - **Branding** (`/admin/branding`): the MSP's name, logo and colour on report
   covers, the portal, the sign-in page and every browser tab's icon and title ("Powered by
@@ -609,8 +612,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you typed it.
 - **Appearance** (each person's My account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
-  a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a
-  comparison with details for the selected client. Save to use your layout across devices. Client reports,
+  a layout. Compact puts the menu on the left and fits more rows. Modern puts it across the top, and opens a
+  client's details beside the list as you compare. Both have the same pages in the same order, and both use one
+  *Menu* on a phone. Save to use your layout across devices. Client reports,
   PDFs and emails keep the MSP's branding. In the public demo, the banner changes only this browser's layout.
   A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
   and Cancel puts your choices back.
@@ -622,7 +626,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and trend figures are kept for good. The page sets how long snapshots, the
   daily history, sign-in detail (IP addresses and locations), the activity
   history, resolved findings, run logs, the activity log and issued reports are
-  kept, with a count of what the next daily pass would delete. Every default
+  kept, with a count of what the next daily pass would delete and the date each
+  goes back to. A shorter period lists what it would delete before it saves. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
 <!-- since 2.9.0 -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
@@ -1338,7 +1343,7 @@ work without it.
   reports, managing clients, users or settings) and a scope (every client, or
   the clients and groups granted to them). There are seven built-in roles
   (Administrator, Team leader, Second line, First line, Account manager,
-  Auditor, Client viewer). *Settings → Users → Roles* changes what a built-in
+  Auditor, Client viewer). *Settings → Roles* changes what a built-in
   role holds (not Administrator) or puts it back to its default, and adds custom roles,
   from scratch or as a copy, with a preview of the menu and client tabs they
   open; changing a role signs out everyone holding it. On a person's page,
@@ -1491,7 +1496,14 @@ and follows it through consent, Global Reader and its first collection.
 
 ## Managing clients
 
-- **Settings** in the menu opens *Client settings*. Every settings page opens with the Settings heading, its four areas as tabs and the open area's pages under them, then the page's own title: *Clients* (Client settings, Client groups, Client portal, App connection, Audit log add-on), *Reports and email* (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, API, Microsoft sign-in, Activity log) and *System* (System status, Data retention, Updates, Support). These docs name the page, as in *Settings → Email delivery*.
+- **Settings** in the menu opens one list of every settings page: what each answers and who a change there reaches
+  (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
+  *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, Audit log
+  add-on), *Reports and email*
+  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, Roles, API, AI
+  assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
+  wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
+  offers *Save* and *Undo changes* until you do. These docs name the page, as in *Settings → Email delivery*.
 - **Switch client**, beside a client's name (staff who see more than one client): opens the page you're on for another client you see, within the client group you picked, with a box to find one by name. From an account, mailbox, group or site it opens that client's list, and a report the other client doesn't have, or that you can't open there, opens its Reports tab.
 - **Recent clients**: *Switch client* lists the clients you opened last first, under *Recent*: the client
   you're on, then up to five more. They're kept in the browser for your account, so another computer starts
@@ -1501,7 +1513,7 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
-- **Onboarding many clients** (*Settings → Client settings → Onboarding*, for
+- **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and
   the cloud), showing every row and what's wrong with any of them before
@@ -1537,7 +1549,7 @@ and follows it through consent, Global Reader and its first collection.
   the only way a group grants access is someone who manages users ticking it
   on a person's user page, which then covers every client in it, including
   ones added later. Client accounts are never given clients through a group.
-- **What's new** (*Settings → Client settings → Onboarding*): when a release
+- **What's new** (*Settings → Onboarding*): when a release
   adds permissions, the tracker lists the clients still to approve them, and
   each client's *What's new* page has the email to send, the approval link and
   a PDF saying what each new permission reads and adds. *Settings → App

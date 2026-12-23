@@ -52,6 +52,11 @@ add-on** page to each client's Settings tab.
 
 The client has to be [connected to the main app](onboarding-a-client.md) first.
 
+<!-- since 2.9.0 -->
+A client's page lists what has to be in place first (the add-on's app, the client's approval and nightly collection) and what
+its reports are missing until then. **Your team's add-on setup** opens the settings page, with a button back to that client.
+<!-- /since -->
+
 1. Open the client, then **Settings → Audit log add-on**. If the client can't be asked yet, the page says why.
 2. Send their Global Administrator the link, with the email text and the **Add-on pack PDF** from the same page. The pack
    says what the add-on reads and never reads, how long it's kept, and how they remove it.

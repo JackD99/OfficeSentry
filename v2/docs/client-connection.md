@@ -12,7 +12,7 @@ The **Manage** page has one line for each thing that can go wrong, with the fix 
 
 | Line | If it isn't OK |
 |---|---|
-| App connection | Choose one under *Settings* on the same page, or finish it under *Settings → App connection*. |
+| App connection | Choose one under *Name and connection* on the same page, or finish it under *Settings → App connection*. |
 | Admin consent | [Get admin consent](onboarding-a-client.md#2-get-admin-consent). |
 | Sign-in | Usually the certificate or the client's approval. The line says which ([Errors on failed runs](#errors-on-failed-runs)). |
 | Permissions | A Global Administrator of the client opens the consent link again. It grants everything at once. |
@@ -113,7 +113,7 @@ client stays *Healthy*.
 
 1. **Update your own app, once.** Open *Settings → App connection*, press **Update the app** and sign in as a Global
    Administrator, Application Administrator or Cloud Application Administrator of your own tenant.
-2. **Ask each client.** *Settings → Client settings → Onboarding* lists them under *New permissions*. Each one's *What's
+2. **Ask each client.** *Settings → Onboarding* lists them under *New permissions*. Each one's *What's
    new* page has the email, the link and a PDF that says what each permission reads. Press **Mark as sent**.
 3. **Wait for the next collection**, or press **Refresh all data**, and the waiting reports fill in.
 
