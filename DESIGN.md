@@ -260,7 +260,7 @@ Rules:
 - **Motion**: short and only to explain a change. Hover takes 120ms, a menu 160ms, changing the
   chosen client 120ms, and nothing takes over 200ms or moves under the pointer. With reduced motion there is none: busy
   marks stand still and say so in words.
-- **The mark**: a flat-topped shield in solid white with its tick cut out, on a square ink tile with small
+- **The mark**: a flat-topped shield in solid white with its tick cut out, on a teal tile with rounded
   corners (`--logo-from`, `--logo-to`, `--logo-text`; one flat colour, no gradient). It sits in the menu, the
   browser tab (`v2/officesentry/web/static/favicon.svg`, also the sign-in page's logo when the MSP has none)
   and the website (`website/assets/`: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png` and the link

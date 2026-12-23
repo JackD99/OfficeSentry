@@ -277,6 +277,7 @@
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='return.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if look.design != 'previous' %}<script src="{{ url_for('static', filename='compare.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='place.js') }}" nonce="{{ csp_nonce }}"></script>
 {% if current_user and current_user.role != 'client' %}
 {% include "_jump.html" %}
 <script src="{{ url_for('static', filename='jump.js') }}" nonce="{{ csp_nonce }}"></script>
