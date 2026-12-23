@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 from . import backups, schedule, tasks
@@ -25,6 +26,8 @@ from .devices import parse_ts
 
 log = logging.getLogger(__name__)
 
+# A copy the worker makes (backups.backup), and nothing with a folder in it.
+OWN = re.compile(re.escape(backups.BACKUP_PREFIX) + r"[0-9]{8}-[0-9]{6}\.db" + re.escape(backups.COMPRESSED))
 LAST_SLOT = "backup.last_slot"  # the latest slot seen to (queued or skipped)
 MADE = "backup.made"  # the name of the last copy the worker made
 MINE = "backup.mine"  # the names of the copies the worker made and still keeps, oldest first (JSON)
@@ -110,13 +113,23 @@ def _backup(ctx) -> dict:
     return {"file": dest.name, "removed": len(old)}
 
 
+def _own(conn) -> list[str]:
+    """The names of the copies the worker made, oldest first. Only names it gives a copy: they're read back from a
+    setting, and what they name is deleted."""
+    try:
+        stored = json.loads(_setting(conn, MINE) or "[]")
+    except ValueError:
+        stored = []
+    names = (stored if isinstance(stored, list) else []) or [_setting(conn, MADE)]
+    return [n for n in names if isinstance(n, str) and OWN.fullmatch(n)]
+
+
 def _rotate(conn, cfg, made: str) -> list:
     """Delete the worker's own copies beyond ``cfg.backup_keep``, oldest first, and never a copy something else
     made: a server job writing to the same folder may keep more (``backup --keep 14``), and the night the
     worker stands in for it mustn't trim that job's copies to the worker's number. Returns the deleted files."""
-    names = json.loads(_setting(conn, MINE) or "[]") or [n for n in (_setting(conn, MADE),) if n]
     # dict.fromkeys: each name once, in order. A copy that's gone was rotated by a server job, or deleted by hand.
-    there = [folder(cfg) / n for n in dict.fromkeys([*names, made]) if (folder(cfg) / n).exists()]
+    there = [folder(cfg) / n for n in dict.fromkeys([*_own(conn), made]) if (folder(cfg) / n).exists()]
     old, kept = there[: -cfg.backup_keep], there[-cfg.backup_keep :]
     for path in old:
         path.unlink(missing_ok=True)

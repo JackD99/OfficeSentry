@@ -1,15 +1,17 @@
 """The worker's own keys against a portal someone else controls: whatever is put in the folders both write
-(the data folder and /keys), the worker never reads its key file into them, nor writes over it (plainfile.py)."""
+(the data folder and /keys), the worker never reads its key file into them, writes over it (plainfile.py) or
+deletes it."""
 
 import json
 import logging
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from officesentry import backups, config, events, logs, plainfile
+from officesentry import backups, config, events, logs, nightly_backup, plainfile
 from officesentry.db import connect
 from officesentry.web import create_app
 
@@ -84,6 +86,57 @@ def test_a_link_with_the_old_files_number_isnt_the_same_file(tmp_path, key):
     _link(path, key)
     with pytest.raises(OSError):
         plainfile.same(path, plainfile._identity(path.lstat()))
+
+
+def _names(path: Path, folder: Path) -> list[str]:
+    """The ways a list kept in ``folder`` could name a file outside it."""
+    return [str(path), os.path.relpath(path, folder)]
+
+
+def test_rotating_backups_only_removes_the_workers_own_copies(db, cfg, tmp_path):
+    folder = nightly_backup.folder(cfg)
+    folder.mkdir(parents=True)
+    outside = tmp_path / "officesentry-20261201-033000.db.gz"
+    server_job = folder / "officesentry-monthly.db.gz"
+    old, made = folder / "officesentry-20261202-033000.db.gz", folder / "officesentry-20261223-033000.db.gz"
+    for path in (outside, server_job, old, made):
+        path.write_bytes(b"x")
+    listed = [*_names(outside, folder), server_job.name, "..", "", old.name + "\n", 7, None, ["x"], old.name]
+    nightly_backup._store(db, nightly_backup.MINE, json.dumps(listed))
+    assert nightly_backup._rotate(db, replace(cfg, backup_keep=1), made.name) == [old]
+    assert outside.exists() and server_job.exists() and made.exists() and not old.exists()
+    assert json.loads(nightly_backup._setting(db, nightly_backup.MINE)) == [made.name]
+
+
+@pytest.mark.parametrize("stored", ["not json", "7", '"officesentry"', '{"a": 1}', "null", "[]"])
+def test_a_damaged_list_of_copies_removes_nothing(db, cfg, tmp_path, stored):
+    folder = nightly_backup.folder(cfg)
+    folder.mkdir(parents=True)
+    outside, made = tmp_path / "keep.db.gz", folder / "officesentry-20261223-033000.db.gz"
+    for path in (outside, made):
+        path.write_bytes(b"x")
+    nightly_backup._store(db, nightly_backup.MINE, stored)
+    for name in _names(outside, folder):
+        nightly_backup._store(db, nightly_backup.MADE, name)
+        assert nightly_backup._rotate(db, replace(cfg, backup_keep=1), made.name) == []
+        nightly_backup._store(db, nightly_backup.MINE, stored)
+    assert outside.exists() and made.exists()
+
+
+def test_the_activity_historys_copies_only_remove_its_own_months(tmp_path):
+    source, dest = tmp_path / "events", tmp_path / "backups" / "events"
+    (source / "signins").mkdir(parents=True)
+    (dest / "signins").mkdir(parents=True)
+    outside, old = tmp_path / "2026-01.db.gz", dest / "signins" / "2026-01.db.gz"
+    for path in (outside, old):
+        path.write_bytes(b"x")
+    listed = [n.removesuffix(".gz") for n in _names(outside, dest)]
+    listed += ["other/2026-01.db", "signins/../../2026-01.db", "signins/2026-01.db"]
+    (dest / backups.MANIFEST).write_text(json.dumps(dict.fromkeys(listed, [1])), encoding="utf-8")
+    assert backups.mirror_events(source, dest) == (0, 1)
+    assert outside.exists() and not old.exists()
+    (dest / backups.MANIFEST).write_text("[1]", encoding="utf-8")
+    assert backups.mirror_events(source, dest) == (0, 0)
 
 
 def test_the_workers_log_never_writes_through_a_link(cfg, key):

@@ -218,10 +218,7 @@ def mirror_events(source: Path, dest: Path) -> tuple[int, int]:
     if not files and not dest.exists():
         return 0, 0
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        manifest = json.loads(plainfile.read(dest / MANIFEST))
-    except (OSError, ValueError):
-        manifest = {}
+    manifest = _read_manifest(dest)
     copied = removed = 0
     for rel, path in files.items():
         target = dest / f"{rel}{COMPRESSED}"
@@ -244,6 +241,25 @@ def mirror_events(source: Path, dest: Path) -> tuple[int, int]:
             stray.unlink()
     _write_manifest(dest, manifest)
     return copied, removed
+
+
+def _read_manifest(dest: Path) -> dict:
+    """What was copied last time: ``<store>/<month>.db``, and nothing else, since a copy whose name is no longer in
+    the history is deleted."""
+    from .events import MONTH, STORES
+
+    try:
+        manifest = json.loads(plainfile.read(dest / MANIFEST))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(manifest, dict):
+        return {}
+
+    def ours(rel: str) -> bool:
+        store, _, file = rel.partition("/")
+        return store in STORES and file.endswith(".db") and bool(MONTH.fullmatch(file.removesuffix(".db")))
+
+    return {rel: stamp for rel, stamp in manifest.items() if ours(rel)}
 
 
 def _write_manifest(dest: Path, manifest: dict) -> None:
