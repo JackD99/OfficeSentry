@@ -15,7 +15,7 @@
   <div class="actions">{{ group_picker() }}{{ home_switch('clients') }}</div>
 </div>
 
-{% if not data.rows %}
+{% if get_started_alone or not data.rows %}
 {% if get_started %}{{ get_started_card(get_started) }}{% else %}
 <div class="card empty">
   <h3>No clients yet</h3>

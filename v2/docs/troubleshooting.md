@@ -23,6 +23,7 @@ part in the virtual environment.
 
 - [The address doesn't load, or the browser warns about the certificate](#the-address-doesnt-load-or-the-browser-warns-about-the-certificate)
 - [The first-admin link doesn't work](#the-first-admin-link-doesnt-work)
+- [Office Sentry doesn't start](#office-sentry-doesnt-start) <!-- since 2.9.0 -->
 - [Signing in fails with "The CSRF session token is missing"](#signing-in-fails-with-the-csrf-session-token-is-missing)
 - [Creating the app fails](#creating-the-app-fails)
 - [Adding clients from Partner Center fails](#adding-clients-from-partner-center-fails)
@@ -56,6 +57,11 @@ the connection isn't private. `docker compose logs caddy` says why; the usual ca
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.
 
+<!-- since 2.9.0 -->
+Before the first admin exists, `docker compose exec web python -m officesentry setup-link` checks all of this from the
+server and says which one it is.
+<!-- /since -->
+
 ## The first-admin link doesn't work
 
 The link on the **No admin account yet** line in `docker compose logs web` is
@@ -69,6 +75,15 @@ open Office Sentry on, the link points to the wrong place.
 
 The link stops working once the first admin exists. To add more people, sign
 in as that admin and use **Settings → Users**.
+
+<!-- since 2.9.0 -->
+## Office Sentry doesn't start
+
+`docker compose up -d` says *dependency failed to start: container officesentry-web-1 is unhealthy*. That's nearly
+always a setting in `.env`. `docker compose logs --tail 5 web` names it, on a line starting **Office Sentry can't
+start**. Fix it in `.env` and run `docker compose up -d` again. The usual one is the timezone: it's a name such as
+`Europe/London`, not `London` or `GMT+1`.
+<!-- /since -->
 
 ## Signing in fails with "The CSRF session token is missing"
 

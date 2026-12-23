@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import secrets
 import sqlite3
+import time
 from datetime import timedelta
 from urllib.parse import urlencode
 
@@ -17,6 +18,7 @@ from werkzeug.routing import IntegerConverter
 
 from .. import (
     __version__,
+    address_check,
     capabilities,
     formatting,
     grades,
@@ -31,7 +33,7 @@ from .. import (
 )
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
-from ..config import Config, load_config, setup_token
+from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
 from ..updates import available as release_available
@@ -112,6 +114,9 @@ WEB_BUSY_TIMEOUT_MS = 5_000
 
 # The largest integer SQLite stores. Python's are unbounded, and a bigger one stops the query with OverflowError.
 SQLITE_MAX_INT = 2**63 - 1
+
+# How long after the portal the worker has to start for the first time before pages say it isn't running.
+WORKER_STARTS = 120
 
 
 class _DesignLoader(BaseLoader):
@@ -208,7 +213,12 @@ class _Sessions(SecureCookieSessionInterface):
 
 def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     """The Flask app. ``portal`` is false in the worker, which only draws emails and reports with it."""
-    cfg = cfg or load_config()
+    if cfg is None:  # started by gunicorn
+        try:
+            cfg = load_config()
+        except ValueError as exc:
+            cant_start(exc)
+    started = time.monotonic()
     logs.setup(cfg.data_dir, "web")
     app = Flask(__name__)
     app.session_interface = _Sessions()
@@ -264,6 +274,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
                     "(docker compose logs web), or run: python -m officesentry setup-link"
                 },
             )
+            if wrong := address_check.problem(cfg):
+                app.logger.warning("That link won't open yet. %s", wrong)
     finally:
         conn.close()
 
@@ -413,6 +425,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # nothing is collected and no scheduled email goes out.
         admin = bool(user and "db" in g and access.can("settings.manage"))
         worker_down = admin and not worker.is_alive(g.db)
+        if worker_down and time.monotonic() - started < WORKER_STARTS and worker.last_seen(g.db) is None:
+            worker_down = False  # it starts after the portal, so for the first minutes this says nothing
         # ...and when a certificate Office Sentry signs in with is within 60 days of expiring.
         # Not on the page that already says so in full.
         here = {"admin.connections": "connection", "email.settings": "mail", "sso.settings_page": "sign_in"}.get(

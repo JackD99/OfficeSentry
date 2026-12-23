@@ -335,6 +335,13 @@ def _run_collector(
         queued = lifecycle.queue_first_collection(conn, run["tenant_id"])
         if queued:
             store.log_event(conn, run_id, "info", f"Consent confirmed; queued {plural(queued, 'data source')}")
+    elif run["collector"] == "connection" and run["trigger"] == "manual":
+        # Someone pressed "Check again" after assigning Global Reader: collect what Exchange had refused.
+        found = store.run_objects(conn, run_id, "connection")
+        if found and found[0].get("global_reader"):
+            queued = lifecycle.queue_mailbox_collection(conn, run["tenant_id"])
+            if queued:
+                store.log_event(conn, run_id, "info", f"Global Reader found; queued {plural(queued, 'data source')}")
     return status
 
 
