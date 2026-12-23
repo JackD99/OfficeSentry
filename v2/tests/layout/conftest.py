@@ -61,6 +61,7 @@ class Site:
     ids: dict[str, int] = field(default_factory=dict)  # stress, empty: tenant ids
     staff_id: int = 0
     contexts: dict = field(default_factory=dict)
+    link: str = ""  # a link for an auditor to the stress client's evidence, once a page needs it
 
     def context(self, browser, user: str, phone: bool):
         key = (user, phone)
@@ -112,6 +113,20 @@ def _period(site, browser, page, tenant):
     return month_end.current_period("Europe/London")
 
 
+def _shared_link(site, browser, page, tenant):
+    """The secret of a link for an auditor, made once as staff make one."""
+    if site.link:
+        return site.link
+    made = site.context(browser, screenshots.ADMIN, False).new_page()
+    made.goto(f"{site.server.url}/tenants/{tenant}/evidence/cyber-essentials/share")
+    made.fill('input[name="name"]', "Northern Mutual Insurance and Professional Indemnity Underwriters Ltd")
+    made.click('main form[action$="/share"] button')
+    link = made.input_value("#share-url", timeout=120_000)  # the PDF is drawn first
+    made.close()
+    site.link = re.search(r"/shared/([^/]+)/", link).group(1)
+    return site.link
+
+
 # How each URL argument is filled in: (site, browser, page, tenant id) -> value. A route with an argument not
 # listed here fails, naming it.
 RESOLVERS = {
@@ -146,6 +161,7 @@ RESOLVERS = {
         "SELECT id FROM prospect_assessments ORDER BY id LIMIT 1"
     ),
     "period": _period,
+    "secret": _shared_link,
 }
 
 

@@ -60,8 +60,9 @@ CLIENT_PAGES = [
     "/tenants/<int:tenant_id>/report-history",
     "/account",
 ]
-SIGNED_OUT_PAGES = ["/login"]
-SIGNED_OUT_ONLY = {"auth.login"}  # someone signed in is sent on from these
+SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/"]
+# Someone signed in is sent on from the first; the second is the same page for everyone.
+SIGNED_OUT_ONLY = {"auth.login", "share.pack"}
 # On the client with no data, a detail report and an evidence scheme stand for all of them.
 EMPTY_KEY, EMPTY_SCHEME = "mfa", "cyber-essentials"
 
@@ -120,6 +121,8 @@ def every_page() -> list[Page]:
         choices = [{}]
         if "key" in args:
             choices = [{"key": k} for k in reports.get(rule.endpoint, reports[""])]
+        elif rule.endpoint == "share.manage":  # one page for every scheme, but for the name on it
+            choices = [{"scheme": EMPTY_SCHEME}]
         elif "scheme" in args:
             choices = [{"scheme": s} for s in schemes]
         for values in choices:

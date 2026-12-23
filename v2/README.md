@@ -237,6 +237,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   report block or on their home page. A figure needs five other clients that
   have it, and no client is named or counted. See
   [docs/client-grades.md](docs/client-grades.md#showing-a-client-how-they-compare).
+- **Auditor links**: one client's evidence pack for an auditor or insurer, with no
+  account. The link opens a frozen, branded copy with its downloads, for 30 days
+  at most; it can be revoked, every open is counted, and it stops when the person
+  who made it loses access to the client. Off until an admin turns it on. See
+  [docs/auditor-links.md](docs/auditor-links.md).
 <!-- /since -->
 - **Since last month**: new and fixed findings, admin role changes, new,
   disabled and deleted accounts, licences people were given or lost, and
@@ -1094,6 +1099,7 @@ work without it.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server. <!-- since 2.8.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
+- [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account. <!-- since 2.8.0 -->
 
 ## Sign-in security
 

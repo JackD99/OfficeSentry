@@ -27,6 +27,7 @@ The defaults are the secure ones. Nothing below needs switching on.
 | Error pages | The portal's own pages, with no stack traces, versions or server names. |
 | Containers | The portal and worker run read-only, as a non-root user, with every Linux capability dropped, `no-new-privileges` and a process limit. The compose file binds the portal to `127.0.0.1` only. |
 | Logs | The access log records the path, status and timing of each request, never the query string or the referer. |
+| Auditor link addresses | Left out of the access log, which says `[os_link removed]` instead. A reverse proxy's own log can still have them: the included Caddy logs the full address of a request that fails while the portal is down or restarting. Treat those logs as private until the links end. | <!-- since 2.8.0 -->
 | PDFs | Rendered on the server from the app's own templates, with a fetcher that loads only the app's static files: no other files, no network. |
 | Microsoft 365 | Read-only Graph permissions and `Get-` Exchange cmdlets only; the certificate's private key never leaves the server. [What Office Sentry reads](what-office-sentry-reads.md) lists every permission. Emailing reports through Microsoft 365 uses a separate app in your own tenant, with `Mail.Send` only. |
 | Audit log add-on | A second app with one permission, `ActivityFeed.Read`, that only clients you ask approve. Its only calls that aren't reads start and stop that client's activity feed. |

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, tenant_header with context %}
+{% from "_share_links.html" import share_list with context %}
+{% block title %}Share {{ scheme.title }} · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'evidence', title='Share with an auditor', back=(scheme.title, url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=scheme.key))) }}
+{% if made %}
+<section class="card" id="made">
+  <h2>Copy the link now</h2>
+  <p>Send it to the person it's for. You can't see it again: if it gets lost, revoke it and make another. Anyone who has it can open the pack.</p>
+  <label>Link<input id="share-url" readonly autocomplete="off" spellcheck="false" value="{{ made }}"></label>
+  <div class="form-actions">
+    <button type="button" class="primary" data-copy="#share-url" data-copied="Copied the link">{{ icon('copy') }} Copy link</button>
+    <a class="btn" href="{{ url_for('share.manage', tenant_id=tenant.id, scheme=scheme.key) }}">Done</a>
+  </div>
+</section>
+{% elif not tenant.archived_at %}
+<section class="card">
+  <h2>Share the {{ scheme.title }} pack for {{ tenant.name }}</h2>
+  <p>An auditor or insurer opens it without an account. They see this pack and its downloads as they are now, and nothing else about this client. A copy goes in the report history.</p>
+  <form method="post" action="{{ url_for('share.create', tenant_id=tenant.id, scheme=scheme.key) }}">{{ csrf() }}
+    <div class="form-row">
+      <label>Who it's for<input name="name" maxlength="{{ name_max }}" placeholder="Northgate Insurance" required><span class="hint">Shown on the page</span></label>
+      <label>Works for<select name="days">{% for n in days %}<option value="{{ n }}"{% if n == default_days %} selected{% endif %}>{{ n }} days</option>{% endfor %}</select></label>
+    </div>
+    <p class="small muted">You can revoke the link at any time. Files they've already downloaded stay with them.</p>
+    <button class="primary">Make the link</button>
+  </form>
+</section>
+{% endif %}
+<section class="card{{ ' flush' if links }}">
+  <div class="card-head"><h2>Links for {{ tenant.name }}</h2></div>
+  {% if links %}{{ share_list(links) }}{% else %}<p class="muted">No links yet.</p>{% endif %}
+</section>
+{% endblock %}

@@ -430,6 +430,14 @@ clients, as a block in a custom report or on their home page. It's off until you
 another client, and leaves out any figure fewer than five others have.
 <!-- /since -->
 
+<!-- since 2.8.0 -->
+### Links for auditors
+
+Give an auditor or insurer one client's evidence pack without an account. The link opens a copy of that pack, with
+your branding and its downloads, for 30 days at most. You can revoke it at any time and see when it was opened. It's
+off until an administrator turns it on ([Auditor links](v2/docs/auditor-links.md)).
+<!-- /since -->
+
 ### A view for clients
 
 Client users can sign in too. They see only their own organisation's reports, key numbers and downloads, never
