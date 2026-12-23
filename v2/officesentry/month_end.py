@@ -722,6 +722,11 @@ def valid_item(conn, tenant_id: int, item: str) -> bool:
     return kind == "notes" or any(b["id"] == block_id for b in designs.document(row)["blocks"])
 
 
+def checks_left_out(items) -> frozenset[str]:
+    """The checks among what's left out of a client's copy (``hidden``), by key."""
+    return frozenset(item.removeprefix("check:") for item in items or () if item.startswith("check:"))
+
+
 def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
     conn.execute(
         "INSERT INTO report_hidden (tenant_id, period, item, created_by, created_at) VALUES (?, ?, ?, ?, ?)"

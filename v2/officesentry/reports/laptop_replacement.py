@@ -228,6 +228,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             else "No company laptops",
             "bad" if due else None,
             Rows(PLAN, {"Replace": laptops.NOW}),
+            needs=(laptops.COLLECTOR,),
         ),
         Tile(
             laptops.SOON,

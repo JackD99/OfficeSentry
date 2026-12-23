@@ -95,7 +95,7 @@
 {%- endmacro %}
 
 {% macro sev_counts(counts, levels=('critical', 'high', 'medium', 'low')) -%}
-<span class="sevbar" role="img" aria-label="{% for s in levels %}{{ counts[s] }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for s in levels %}<span class="sev sev-{{ s }}{{ ' zero' if not counts[s] }}" title="{{ counts[s] }} {{ s }}">{{ counts[s] }}</span>{% endfor %}</span>
+<span class="sevbar" role="img" aria-label="{% for s in levels %}{{ counts.get(s, 'unknown') }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for s in levels %}<span class="sev sev-{{ s }}{{ ' zero' if not counts.get(s) }}" title="{{ counts.get(s, 'unknown') }} {{ s }}">{{ counts.get(s, '–') }}</span>{% endfor %}</span>
 {%- endmacro %}
 
 {# Key for the sev_counts bubbles, shown once above a table of them. #}

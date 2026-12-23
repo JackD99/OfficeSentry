@@ -7,12 +7,13 @@ the XLSX export only format them. Nothing here calls Microsoft.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
-from .. import adminactivity, coverage, devices, dnscheck, hybrid
+from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -90,6 +91,9 @@ class Section:
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
+    # Collectors without which an empty table would read as good news. When one has never run, the table says
+    # it wasn't checked instead (``say_what_is_missing``).
+    needs: tuple[str, ...] = ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -264,13 +268,16 @@ class Rows:
 
     ``where`` maps column names to a value (or a list of values, any of which match);
     ``age`` is (date column, preset), a key of ``views.AGES`` such as "gt90";
-    ``flagged`` keeps the rows flagged for review.
+    ``flagged`` keeps the rows flagged for review;
+    ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
+    ("Anyone links").
     """
 
     table: str
     where: dict = field(default_factory=dict)
     age: tuple[str, str] | None = None
     flagged: bool = False
+    some: tuple[str, ...] = ()
 
 
 @dataclass
@@ -320,6 +327,9 @@ class Tile:
     tone: str | None = None
     rows: Rows | None = None  # what clicking it shows; a figure named like a table links to that table
     trend: Trend | None = None  # a sparkline of its history (``metric_trend()``)
+    # Collectors the figure can't do without: when one has never run, a 0 says "Not checked" and any other
+    # number says it may be incomplete (``say_what_is_missing``).
+    needs: tuple[str, ...] = ()
 
 
 @dataclass
@@ -332,6 +342,7 @@ class Highlight:
     tone: str | None = None  # bad | warn | ok, for the dot next to the label
     rows: Rows | None = None  # what clicking it shows, as for Tile
     trend: Trend | None = None  # a sparkline of its history, as for Tile
+    needs: tuple[str, ...] = ()  # collectors the figure can't do without, as for Tile
 
 
 @dataclass
@@ -424,6 +435,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Every place mail leaves a mailbox automatically: the mailbox's forwarding setting and inbox rules. "
         "A forward outside that the outbound spam policy blocks bounces, but someone set it up: check why.",
         empty="No mailbox forwards mail.",
+        needs=("mailboxes", "inbox_rules"),
     )
 
     def add(mailbox, target, set_by, on: bool, keeps) -> None:
@@ -468,12 +480,14 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             else "Turned on, by mailbox setting or inbox rule",
             ("warn" if allowed == "No" else "bad") if outside else "ok",
             Rows("Forwarding", flagged=True),
+            needs=("mailboxes", "inbox_rules"),
         ),
         Highlight(
             "Forwarding inside",
             sum(row[3] == "No" for row in fwd.rows),
             "To colleagues in the organisation",
             rows=Rows("Forwarding", {"Outside the organisation": "No"}),
+            needs=("mailboxes", "inbox_rules"),
         ),
     ]
 
@@ -1024,7 +1038,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if users is None and policy is None:
         report.unavailable = "User and sharing data hasn't been collected yet."
         return
-    settings = Section("External access settings", ["Setting", "Value"])
+    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",))
     if policy:
         settings.add(
             ["Who can invite guests", INVITES.get(policy.get("allowInvitesFrom"), policy.get("allowInvitesFrom"))],
@@ -2060,10 +2074,9 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             intro="Admins whose account comes from on-premises AD. Anyone who takes over AD can reset "
             "their password and sign in as them, so admin roles belong on cloud-only accounts.",
             empty="No admin account is synced from on-premises AD.",
+            needs=("admin_roles", "users"),
         )
         found = hybrid.synced_admins(snap)
-        if found is None:
-            admins.empty = "Admin role and user data haven't been collected yet."
         for a in found or []:
             admins.add([a["label"], a["roles"], a["accountEnabled"]], "high" if a["accountEnabled"] else "medium")
         sections.append(admins)
@@ -2086,7 +2099,12 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     if users is not None:
         synced = sum(bool(u.get("onPremisesSyncEnabled")) for u in users)
         report.tiles.append(
-            Tile("Synced accounts", synced, f"Of {plural(len(users), 'account')}", rows=Rows(source.title))
+            Tile(
+                "Synced accounts",
+                synced,
+                f"Of {plural(len(users), 'account')}",
+                rows=Rows(source.title, {"Accounts": "All accounts"}),
+            )
         )
     admin_rows = next((s for s in sections if s.title == "Synced admin accounts"), None)
     if admin_rows is not None:
@@ -2097,6 +2115,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Taking over AD takes over these",
                 ("bad" if "high" in admin_rows.flags else "warn") if admin_rows.rows else "ok",
                 Rows(admin_rows.title),
+                needs=admin_rows.needs,
             )
         )
     report.tiles.append(
@@ -2189,12 +2208,63 @@ def build(
         logging.getLogger(__name__).exception("Report %s failed", key)
         report.sections = []
         report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
+    say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
         link_people(report.sections, report.tenant["id"], people_index(snap))
         link_pages(report.sections, page_index(snap))
     elif snap.as_of:
         _no_longer_held(conn, snap, collectors, report)
     return report
+
+
+NOT_CHECKED = "Not checked"  # a figure whose data was never collected
+# Figures that say there is nothing: 0, "0 of 4", "0%", "£0.00", "0 bytes", "None found".
+_NOTHING = re.compile(r"^(\D?0(\.0+)?(%| of .*| bytes)?|None\b.*)$")
+
+
+def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
+    """Never let a data source that was never collected read as zero or as good news.
+
+    A builder names what a figure or table can't do without (``needs``). For each one with no successful run,
+    a figure of nothing becomes "Not checked", any other says it may be incomplete, neither is marked as fine,
+    an empty table says it wasn't checked, and the report's notes name the source and what it leaves out.
+    """
+    if report.unavailable:
+        return
+    figures = report.tiles + report.highlights
+    affected: dict[str, list[str]] = {}  # collector: what it leaves out
+    when = "by then" if snap.as_of else "yet"
+    for item in [*figures, *report.sections]:
+        gone = [c for c in item.needs if not snap.has(c)]
+        if not gone:
+            continue
+        for c in gone:
+            names = affected.setdefault(c, [])
+            name = item.title if isinstance(item, Section) else item.label
+            if name not in names:
+                names.append(name)
+        why = f"{' and '.join(REGISTRY[c].title for c in gone)} not collected {when}"
+        if isinstance(item, Section):
+            if not item.rows:
+                item.empty = f"{NOT_CHECKED}: {why}."
+        elif item.value == NOT_CHECKED:
+            item.tone = None
+        elif _NOTHING.match(str(item.value)):
+            item.value, item.foot, item.tone, item.rows, item.trend = NOT_CHECKED, why, None, None, None
+        else:
+            item.foot = f"{item.foot}. {why}, so this may be wrong" if item.foot else f"{why}, so this may be wrong"
+            item.tone = None if item.tone == "ok" else item.tone
+    cloud = clouds.of(snap.tenant)
+    notes = []
+    for c, names in affected.items():
+        title = REGISTRY[c].title
+        if any(title.lower() in n.lower() and "collected" in n for n in report.notes):
+            continue  # the builder says it, with more about what it means
+        fix = clouds.missing(cloud, c) or ("" if snap.as_of else f'Refresh "{title}" on the client page.')
+        notes.append(
+            f"{title} not collected {when}, so these may be missing something: {', '.join(names)}. {fix}".strip()
+        )
+    report.notes = notes + report.notes
 
 
 def detail_removed(conn, collector: str, run) -> bool:

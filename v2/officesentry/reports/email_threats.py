@@ -302,13 +302,14 @@ def _caught(
     else:
         out.notes.append(missing)
     for label, verdict in (("Phishing caught", PHISH), ("Malware caught", MALWARE), ("Spam caught", SPAM)):
+        column = label.removesuffix(" caught")
         out.tiles.append(
             Tile(
                 label,
                 totals[verdict] if known else NO_FIGURES if read else NOT_READ,
                 foot,
                 None,
-                Rows(HOW),
+                Rows(HOW, some=(column,)),
                 metric_trend(snap, f"{COLLECTOR}.{verdict}", now) if known else None,
             )
         )

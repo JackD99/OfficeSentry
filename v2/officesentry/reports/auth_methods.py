@@ -674,6 +674,7 @@ def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             pw["never_expires"],
             "Fine with MFA: expiry is no longer advised",
             rows=Rows(PASSWORDS, {"Never expires": "Yes"}),
+            needs=("directory_sync",),
         ),
         Highlight(
             "Password over a year old",

@@ -103,12 +103,14 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Mailbox", "Type", "Why it looks like a leaver", "Archive", "Mailbox size"],
         drifts=("Mailbox size",),
         empty="Every leaver's mailbox is on hold, or there are no leavers.",
+        needs=("users",),
     )
     large = Section(
         LARGE,
         ["Mailbox", "Type", "Mailbox size", "Stops sending at", "Used"],
         drifts=("Mailbox size", "Used"),
         empty="No mailbox without an archive is close to its quota.",
+        needs=("mailbox_usage",),
     )
     org = org_holds(snap)
     held = kept = archived = 0
@@ -165,9 +167,7 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "needs to keep a leaver's mail, put the mailbox on hold (Exchange admin centre, Recipients > "
         "Mailboxes > the mailbox > Others > Manage litigation hold) before removing the licence."
     )
-    if size_rows is None:
-        large.intro = "Mailbox sizes haven't been collected yet. Refresh Mailbox size on the client page."
-    else:
+    if size_rows is not None:
         large.intro = (
             f"{plural(len(large.rows), 'mailbox')} without an archive "
             f"{verb(len(large.rows), 'is', 'are')} over {NEAR_QUOTA:.0%} of quota (or over "
@@ -194,6 +194,7 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Blocked or converted, on no hold",
             "warn" if leavers.rows else "ok",
             Rows(LEAVERS),
+            needs=("users",),
         ),
     ]
     report.sections = [every, leavers, large]

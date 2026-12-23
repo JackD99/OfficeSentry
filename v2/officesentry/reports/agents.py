@@ -210,8 +210,10 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             with_roles,
             "Hold a directory role",
             "warn" if with_roles else "ok",
+            Rows(AGENTS, some=("Admin roles",)),
+            needs=("admin_roles",),
         ),
-        Tile(f"New in {NEW_DAYS} days", new, "Agents created recently"),
+        Tile(f"New in {NEW_DAYS} days", new, "Agents created recently", rows=Rows(AGENTS, age=("Created", "lt30"))),
     ]
     if status.get("unread"):
         out.notes.append(f"The permissions of {plural(status['unread'], 'agent')} couldn't be read.")

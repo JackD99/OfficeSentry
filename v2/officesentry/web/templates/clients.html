@@ -36,7 +36,7 @@
 {% elif v is none or v == '' %}<span class="faint">–</span>
 {% elif c.key in fractions %}{{ v }}
 {% elif c.kind == 'status' %}<span class="pill {{ row.tones.get(c.key, '') }}">{{ v }}</span>
-{% elif c.kind == 'money' %}{% if v is string %}{{ v }}{% else %}{{ v|money(rollup.currency) }}{% endif %}
+{% elif c.kind == 'money' %}{% if v is string %}{{ v }}{% else %}{{ v|money(rollup.currency, 2) }}{% endif %}
 {% elif c.kind == 'pct' %}{{ '%g'|format(v) }}%
 {% elif c.kind == 'num' %}{{ '%g'|format(v) }}
 {% else %}{% if row.tones.get(c.key) %}<span class="dot {{ row.tones[c.key] }}"></span><span class="sr-only">{{ TONE_WORDS.get(row.tones[c.key], '') }}</span> {% endif %}{{ v }}{% endif %}
@@ -66,7 +66,7 @@
 {% set counts = row.values.get('open') if can('reports.security', t.id) else none %}
 {% set state = health[t.id] if review and health and t.id in health else none %}
 {% if state and state[0] != 'ok' %}
-<p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2] }}{% endif %}. This is collection health, not a security grade.</span></p>
+<p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2]|trim('.') }}{% endif %}. This is collection health, not a security grade.</span></p>
 {% endif %}
 {% if row.note %}
 <div class="inspect-group">
@@ -111,6 +111,7 @@
   <a class="btn ghost quiet" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">Client overview</a>
 </div>
 {% else %}
+{% if row.partly and can('reports.security', t.id) %}<p class="inspect-lead">{{ row.partly }}</p>{% endif %}
 {% if counts %}
 <p class="inspect-lead">{{ counts.values()|sum }} open findings</p>
 {{ sev_split(counts) }}
@@ -263,7 +264,8 @@
           <td class="tenant-col" data-sort="{{ t.name|lower }}">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}<span class="picked" aria-hidden="true">Selected</span>
             {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
             {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
-            {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
+            {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
+            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
           {% if row.note %}
           {# On the Clients page a phone drops the wide columns, so the merged cell is in two parts. #}
           {% if review %}<td class="no-data muted" colspan="{{ 2 if columns|selectattr('key', 'equalto', 'open')|list else 1 }}">No data yet</td>
@@ -271,8 +273,8 @@
           {% else %}<td class="no-data muted" colspan="{{ compare_columns|length }}">Not available</td>{% endif %}
           {% else %}
           {% if columns|selectattr('key', 'equalto', 'open')|list %}
-          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('critical') or 0 }}{% endif %}</td>
-          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('high') or 0 }}{% endif %}</td>
+          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('critical', '–') }}{% endif %}</td>
+          <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('high', '–') }}{% endif %}</td>
           {% endif %}
           {% for c in compare_columns %}
           {% set link = row.links.get(c.key) if detail else none %}{% set sv = row.sort_value(c) if detail else none %}
@@ -327,7 +329,8 @@
         {%- if shown_grades and shown_grades.get(t.id) %}{% set letter = shown_grades.get(t.id) %} {{ badge(letter, 'xs', href=url_for('grade.page', tenant_id=t.id), title='Grade ' ~ letter ~ ': how ' ~ t.name ~ ' is graded') }}{% endif %}</span>
         {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
-        {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
+        {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
+            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
       {% if row.note %}
       <td colspan="{{ columns|length + (1 if reviews else 0) }}" class="muted" data-label="Status">{{ 'No data yet' if review else 'Not available' }}</td>
       {% else %}

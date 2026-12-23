@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
-from ..findings import finding_key, lifecycle_map
+from ..findings import ISO, finding_key
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
 from . import evidence_answers, questionnaires
@@ -213,8 +213,9 @@ class Context:
 
 def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = None) -> Context:
     """The latest data (``as_of`` None), or the data as it stood at ``as_of``: the runs finished by then
-    and the checks judged as of then. The engineer's saved answers are today's in both cases, so a
-    comparison shows what the data changed, not what someone wrote since."""
+    and the checks judged as of then, with the licences and accepted risks of that day. The engineer's
+    saved answers are today's in both cases, so a comparison shows what the client changed, not what
+    someone wrote since."""
     now = now or datetime.now(UTC)
     if as_of is None:
         review = build_review(conn, tenant, now)
@@ -223,7 +224,7 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
         generated_at = review.generated_at
     else:
         snap = TenantSnapshot(conn, tenant, as_of)
-        results = {r.key: r for r in _accepted(evaluate(snap, as_of), lifecycle_map(conn, tenant["id"], as_of))}
+        results = {r.key: r for r in _accepted(evaluate(snap, as_of), _accepted_on(conn, tenant["id"], as_of))}
         generated_at = as_of
     answers = evidence_answers.apply_overrides(
         evidence_answers.suggest(snap, results), evidence_answers.overrides(conn, tenant["id"])
@@ -232,13 +233,27 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
 
 
-def _accepted(results: list[RuleResult], lifecycle: dict) -> list[RuleResult]:
+def _accepted_on(conn, tenant_id: int, day: datetime) -> set[tuple[str, str]]:
+    """The findings accepted as risks on ``day``, by (check, account or item): not those accepted since, and with
+    those fixed since."""
+    at = day.strftime(ISO)
+    return {
+        (r["rule_key"], r["object_id"])
+        for r in conn.execute(
+            "SELECT rule_key, object_id FROM findings WHERE tenant_id = :t AND accepted_at <= :at"
+            " AND (accepted_until IS NULL OR accepted_until > :at) AND (resolved_at IS NULL OR resolved_at > :at)",
+            {"t": tenant_id, "at": at},
+        )
+    }
+
+
+def _accepted(results: list[RuleResult], accepted: set[tuple[str, str]]) -> list[RuleResult]:
     """Leave accepted risks out, as the monthly review does: a check whose every finding is accepted is
     ``accepted``, not failing."""
     for r in results:
         if r.status != "fail":
             continue
-        active = [f for f in r.findings if not ((life := lifecycle.get((r.key, finding_key(f)))) and life.accepted)]
+        active = [f for f in r.findings if (r.key, finding_key(f)) not in accepted]
         if not active:
             r.status = "accepted"
         r.findings = active

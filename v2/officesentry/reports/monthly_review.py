@@ -85,6 +85,16 @@ class Kpi:
         return round(self.value - self.previous, 1)
 
     @property
+    def unchanged(self) -> bool:
+        """The same as at the start of the period. A figure there's no value for now hasn't stayed the same."""
+        return self.delta == 0
+
+    @property
+    def shown_note(self) -> str:
+        """The note for under the figure: nothing when the note stands in for the figure itself."""
+        return "" if self.key == "waste" and self.value is None else self.note
+
+    @property
     def trend(self) -> str:
         d = self.delta
         if not d or self.better == "none":
@@ -99,6 +109,11 @@ class Freshness:
     finished_at: str | None
     status: str | None
     stale: bool
+
+    @property
+    def partial(self) -> bool:
+        """Collected, with part of it missing (``CollectContext.warn``)."""
+        return self.status == "partial"
 
 
 @dataclass
@@ -507,6 +522,31 @@ def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
         "checked": report.ran,
         "stale_data": any(f.stale for f in report.freshness),
     }
+
+
+def mostly_unchecked(row: dict) -> bool:
+    """Whether most of the checks behind a rollup row couldn't run, as for a review that says "Partly checked"
+    (``summary.monthly``): what it found is true, and what it didn't find isn't known."""
+    return row.get("unavailable", 0) > row.get("checked", 1)
+
+
+def open_counts(row: dict) -> dict | None:
+    """A rollup row's open findings by severity, as the lists show them. None when no check could run, and
+    without the severities at 0 when most couldn't: a 0 there would read as a clean client."""
+    if not row.get("checked", 1):
+        return None
+    if mostly_unchecked(row):
+        return {s: n for s, n in row["counts"].items() if n} or None
+    return row["counts"]
+
+
+def checks_note(row: dict) -> str:
+    """Why a rollup row's findings may be missing some: "Only 2 of 77 checks could run"."""
+    if not row.get("checked", 1):
+        return "No check could run yet"
+    if mostly_unchecked(row):
+        return f"Only {row['checked']} of {row['checked'] + row['unavailable']} checks could run"
+    return ""
 
 
 def _fingerprint(conn, tenant, now: datetime) -> str:

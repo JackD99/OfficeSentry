@@ -44,6 +44,10 @@ Report data needs the **Download files** capability, as downloading the same dat
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
+<!-- since 2.9.0 -->
+When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 77 checks could run"), and a severity nothing was found at is `null` in its open findings.
+<!-- /since -->
+
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 
 Revoke individual tokens in My account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.

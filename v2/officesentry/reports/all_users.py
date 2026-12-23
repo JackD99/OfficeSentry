@@ -222,6 +222,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Enabled accounts whose manager can't sign in",
             "warn" if every.flagged else "ok",
             Rows(EVERY, flagged=True),
+            needs=("user_details",),
         ),
         Tile(
             "Members with no manager",

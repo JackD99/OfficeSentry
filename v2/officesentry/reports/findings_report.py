@@ -9,6 +9,7 @@ headings (``Section.group``); row keys are finding ids, for the accept and undo 
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
@@ -115,10 +116,18 @@ class _Builder:
         return section
 
 
-def build(conn, tenant, resolved: bool = False, now: datetime | None = None, compact: bool = False) -> DataReport:
+def build(
+    conn,
+    tenant,
+    resolved: bool = False,
+    now: datetime | None = None,
+    compact: bool = False,
+    without: Collection[str] = (),
+) -> DataReport:
     """Open findings and accepted risks, or (``resolved``) the findings a later collection no longer saw.
     ``compact`` (a finding's sheet open beside the table) starts each table on the columns that fit a
-    laptop with the sheet; the rest are in Columns, and downloads keep them."""
+    laptop with the sheet; the rest are in Columns, and downloads keep them. ``without`` are the checks left out
+    of the client's copy of the month (``web/reporting.left_out_checks``)."""
     now = now or datetime.now(UTC)
     b = _Builder(conn, tenant, now)
     aside = COMPACT_OPTIONAL if compact else {}
@@ -135,6 +144,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
         rows = conn.execute(
             f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NOT NULL ORDER BY {_ORDER}", (tenant["id"],)
         ).fetchall()
+        rows = [f for f in rows if f["rule_key"] not in without]
         section = b.section(
             RESOLVED,
             ["Account or item", CHECK, "Detail", FIRST_SEEN, "Resolved"],
@@ -170,6 +180,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL ORDER BY {_ORDER}", (tenant["id"],)
     ).fetchall()
+    rows = [f for f in rows if f["rule_key"] not in without]
     open_rows = [f for f in rows if not is_accepted(f, now)]
     accepted = [f for f in rows if is_accepted(f, now)]
     category = {r.key: r.category for r in RULES}

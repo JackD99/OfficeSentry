@@ -235,6 +235,11 @@ def group(name: str) -> str:
     return found.group if found else ""
 
 
+def opens_mailbox(name: str) -> bool:
+    """True when the event means someone else was in a mailbox, rather than sending from its address."""
+    return group(name) == "mailbox" and name.lower() not in ("sendas", "sendonbehalf")
+
+
 # -- What each record is about, in a line ----------------------------------------------------------------
 
 
@@ -419,7 +424,7 @@ def figures(activities) -> dict[str, int]:
             out["rules_changed"] += 1
         elif name == "set-mailbox" and a.attention == FORWARDING_SET:
             out["forwarding_set"] += 1
-        if group(a.operation) == "mailbox" and a.operation not in ("SendAs", "SendOnBehalf"):
+        if opens_mailbox(a.operation):
             opened.add((a.owner or a.object).lower())
     out["mailboxes_opened"] = len(opened)
     return out

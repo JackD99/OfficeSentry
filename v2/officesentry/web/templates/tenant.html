@@ -5,7 +5,7 @@
 {% from "_peers.html" import peers_table %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
-{% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
+{% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
 {%- endmacro %}
 {% block content %}
 {% set open_total = report.open_count %}
@@ -48,9 +48,9 @@
     <div class="value{{ ' has-spark' if spark }}"><span>{{ kpi_value(k) }}</span>{% if spark %}{{ sparkline(k.spark, label=k.spark_label)|safe }}{% endif %}</div>
     <div class="foot">
       {% if k.delta %}<span class="delta {{ k.trend }}">{{ '%+g'|format(k.delta) }}{{ ' pts' if k.unit == '%' }}</span> in 4 weeks
-      {% elif k.note %}{{ k.note }}
-      {% elif k.previous is not none %}No change in 4 weeks
-      {% elif k.value is none %}Not collected yet
+      {% elif k.shown_note %}{{ k.shown_note }}
+      {% elif k.unchanged %}No change in 4 weeks
+      {% elif k.value is none and not k.note %}Not collected yet
       {% else %}&nbsp;{% endif %}
     </div>
   </{{ 'a' if target else 'div' }}>

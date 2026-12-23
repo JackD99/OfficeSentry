@@ -413,6 +413,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The busiest tables have a bar chart that follows the filters (click a bar for
   its rows), and headline figures carry a line of their last 90 days.
   Every headline number opens the rows behind it, here and on the Clients page.
+  <!-- since 2.9.0 -->
+  When a figure relies on data that was never collected for that client, it says
+  *Not checked* instead of 0, or that it may be wrong, and a note at the top of
+  the report names what to refresh.
+  <!-- /since -->
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
@@ -1211,6 +1216,11 @@ the monthly review or any key figure out of one client's copy for that month, an
 same for one check or recommendation. The custom report and other clients stay as they are, the preview beside
 it shows the client's copy, and the sent PDFs, spreadsheet, email and portal copy never have what was left
 out.
+
+<!-- since 2.9.0 -->
+A check you leave out is also left out of that client's Findings page and its downloads for the month. Your
+team's Findings page still lists it.
+<!-- /since -->
 
 ### Exchange data
 

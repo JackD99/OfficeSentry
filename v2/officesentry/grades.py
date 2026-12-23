@@ -50,6 +50,7 @@ LETTERS = "ABCDE"
 # What a part's worst open finding makes it. "info" isn't here: a note, not a problem, it doesn't count.
 SEVERITY_GRADE = {"critical": "E", "high": "D", "medium": "C", "low": "B"}
 GRADE_SEVERITY = {v: k for k, v in SEVERITY_GRADE.items()}
+NO_DATA = "no data has been collected yet"  # why a client nothing was ever read for has no grade
 MONTHS = 12  # months of history
 MIN_PEERS = 2  # other clients a comparison needs before anything is said
 # Shown in the client's monthly review unless the MSP switches it off (Settings → Branding).
@@ -410,8 +411,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
     ran = sum(p.ran for p in parts)
     total = sum(p.total for p in parts)
     if not graded:
-        reason = "no data has been collected yet" if not ran else "too few checks could run"
-        return Grade(None, parts, ran, total, reason)
+        return Grade(None, parts, ran, total, "too few checks could run" if results else NO_DATA)
     letter = max(p.grade for p in graded)
     # One critical gap keeps a client out of A and B, even when that check's part is ungraded.
     if any(pull.severity == "critical" for p in parts for pull in p.pulls):
@@ -426,7 +426,7 @@ def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] 
     if results is None:
         snap = TenantSnapshot(conn, tenant)
         if not snap.runs:
-            return Grade(None, grade([]).parts, 0, sum(len(p.checks) for p in PARTS), "no data has been collected yet")
+            return Grade(None, grade([]).parts, 0, sum(len(p.checks) for p in PARTS), NO_DATA)
         results = standing(snap, now)
     return grade(results, lifecycle_map(conn, tenant["id"], now))
 
@@ -667,7 +667,7 @@ def compare(mine: Peer, others: list[Peer]) -> Comparison | None:
 
 def peer_of(letter: str | None, kpis: dict, counts: dict) -> Peer:
     """A client's figures from a monthly review's key figures (``monthly_review.Kpi`` by key) and severity
-    counts, as the review and the rollup rows carry them. ``counts`` is empty when no check could run: the
+    counts, as the review and the rollup rows carry them. ``counts`` is empty when most checks couldn't run: the
     client then has no figure for findings, rather than a 0 that would read as better than every other client
     and pull their median down."""
 
@@ -712,10 +712,17 @@ def peers_by_tenant(conn, tenant_ids: list[int]) -> dict[int, Peer]:
     }
 
 
+def _enough(row: dict) -> bool:
+    """At least half its checks could run, as a part needs to be graded: with fewer, its findings are too few to
+    set beside another client's."""
+    checked = row.get("checked", 1)
+    return bool(checked) and checked >= row.get("unavailable", 0)
+
+
 def _peer_row(letter: str | None, data: dict) -> Peer:
     """A peer from a stored rollup row (``monthly_review.rollup_row``: the review's key figures and counts)."""
     kpis = {k["key"]: _Value(k.get("value")) for k in data.get("kpis", [])}
-    return peer_of(letter, kpis, (data.get("counts") or {}) if data.get("checked", 1) else {})
+    return peer_of(letter, kpis, (data.get("counts") or {}) if _enough(data) else {})
 
 
 def comparison(conn, tenant_id: int, letter: str | None, others: list[int]) -> Comparison | None:

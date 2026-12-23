@@ -114,6 +114,14 @@ def _kpi_value(k):
     return f"{k.value:g}%" if k.unit == "%" else k.value
 
 
+def _collected(f) -> str:
+    if not f.finished_at:
+        return "Not collected"
+    if f.stale:
+        return "Out of date, partial" if f.partial else "Out of date"
+    return "Partial" if f.partial else "Up to date"
+
+
 def to_xlsx(report: Report, brand=None) -> bytes:
     book = Book(brand.accent if brand else "")
     book.table(
@@ -180,9 +188,7 @@ def to_xlsx(report: Report, brand=None) -> bytes:
             (
                 f.title,
                 f.finished_at,
-                "Out of date"
-                if f.stale and f.finished_at
-                else ("Not collected" if not f.finished_at else "Up to date"),
+                _collected(f),
             )
             for f in report.freshness
         ],
@@ -195,7 +201,8 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         before = (
             "" if k.previous is None else (f"{k.previous:,.2f}" if k.unit == "currency" else f"{k.previous:g}{k.unit}")
         )
-        note = k.note or (f"{before} on {since}" if before else "")
+        # With no figure, its place says why; saying it again beside it adds nothing.
+        note = (k.note if k.value is not None else "") or (f"{before} on {since}" if before else "")
         facts.append((k.label + (f" ({report.currency})" if k.unit == "currency" else ""), _kpi_value(k), note))
     by_sev = [f"{n} {s}" for s, n in report.counts.items() if n]
     facts += [
