@@ -24,6 +24,16 @@ PLATFORMS = {
     "allPlatforms": "Every platform",
 }
 
+# Intune's links to Apple (``collectors/apple_tokens.py``): the parts read, and how each is named.
+PUSH, APPS, ENROLMENT = "push certificate", "app purchase tokens", "enrolment tokens"
+APPLE = {PUSH: "Apple push certificate", APPS: "Apple app purchase token", ENROLMENT: "Apple enrolment token"}
+APPLE_ENDS = {
+    PUSH: "Intune stops managing every iPhone, iPad and Mac until it's renewed, and Apple allows 30 days after the "
+    "date to do it",
+    APPS: "Intune can no longer hand out or update apps bought through Apple Business Manager",
+    ENROLMENT: "New iPhones, iPads and Macs stop setting themselves up through Apple Business Manager",
+}
+
 SET_UP = "Set up"
 NEVER = "Never set up"
 GONE = "No longer in Intune"
@@ -39,6 +49,34 @@ def status(snap: TenantSnapshot) -> dict | None:
     if rows is None:
         return None
     return rows[0] if rows and isinstance(rows[0], dict) else {}
+
+
+def apple_status(snap: TenantSnapshot) -> dict[str, str] | None:
+    """The state of each of Apple's parts (read, waiting, unavailable or failed); None when never collected."""
+    rows = snap.objects("apple_tokens", "apple_status")
+    if rows is None:
+        return None
+    return {part: str((rows[0] if rows else {}).get(part)) for part in APPLE}
+
+
+def apple_links(snap: TenantSnapshot) -> list[dict]:
+    """Every Apple certificate and token Intune holds, those that run out first at the top."""
+    rows = [r for r in snap.objects("apple_tokens", "apple_link") or [] if r.get("kind") in APPLE]
+    return sorted(rows, key=lambda r: (str(r.get("expires") or "9"), str(r.get("name") or "").lower()))
+
+
+def renew(link: dict) -> str:
+    """How to renew one. Apple only accepts the account that made a push certificate: with another, every device
+    has to be enrolled again."""
+    account = link.get("account")
+    if link["kind"] == PUSH:
+        same = f"the same Apple account ({account})" if account else "the Apple account it was made with"
+        return f"Renew it in Intune with {same}: with another one, every device has to be enrolled again."
+    return (
+        "Download a new one from Apple Business Manager"
+        + (f" as {account}" if account else "")
+        + (" and upload it to Intune.")
+    )
 
 
 def managed_id(device: dict) -> str | None:

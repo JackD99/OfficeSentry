@@ -21,6 +21,8 @@ from .registry import report
 COMPUTERS = "Autopilot computers"
 WHO = "Who may enrol"
 PERSONAL = "Personal devices in Intune"
+APPLE = "Apple certificates and tokens"
+APPLE_SOON, APPLE_NEAR = 30, 90  # days left that flag one
 EVERYONE = "Everyone else"  # whom the default policy applies to
 NOT_COLLECTED = (
     'Autopilot and enrolment haven\'t been collected yet. Refresh "Autopilot and enrolment" on the client page.'
@@ -203,16 +205,59 @@ def _personal(snap: TenantSnapshot) -> Section | None:
     return table
 
 
+def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | None:
+    """Intune's links to Apple and when each runs out; None when they weren't read, with a note saying so."""
+    states = enrolment.apple_status(snap)
+    if states is None:
+        out.notes.append(f'{APPLE} haven\'t been collected yet. Refresh "{APPLE}" on the client page.')
+        return None
+    if failed := [part for part, state in states.items() if state != "read"]:
+        out.notes.append(
+            f"Couldn't read every one of Intune's links to Apple ({', '.join(failed)}); see the {APPLE} "
+            "collection's log."
+        )
+        if len(failed) == len(states):
+            return None
+    table = Section(
+        APPLE,
+        ["What", "Name", "Apple account", "Runs out", "Days left", "What stops", "How to renew"],
+        intro="Intune manages iPhones, iPads and Macs through these. Each lasts a year and has to be renewed by hand.",
+        empty="Intune isn't linked to Apple, so it manages no iPhones, iPads or Macs.",
+    )
+    for link in enrolment.apple_links(snap):
+        end = devices.parse_ts(link.get("expires"))
+        days = (end.date() - now.date()).days if end else None
+        invalid = link.get("state") == "invalid"
+        table.add(
+            [
+                enrolment.APPLE[link["kind"]],
+                link.get("name") or "",
+                link.get("account") or "",
+                _day(link.get("expires")) or "Not known",
+                "" if days is None else days if days >= 0 else "Expired",
+                ("Apple says it's no longer valid. " if invalid else "") + enrolment.APPLE_ENDS[link["kind"]] + ".",
+                enrolment.renew(link),
+            ],
+            "high"
+            if invalid or (days is not None and days <= APPLE_SOON)
+            else "medium"
+            if days is not None and days <= APPLE_NEAR
+            else None,
+        )
+    return table
+
+
 @report(
     "autopilot",
     "Autopilot and enrolment",
     "Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, "
-    "and the personal devices enrolled now.",
-    ("autopilot", "devices"),
+    "the personal devices enrolled now, and when Intune's Apple certificates and tokens run out.",
+    ("autopilot", "devices", "apple_tokens"),
     group="devices",
     order=14,
     keywords="windows autopilot zero touch registered hardware hash serial number group tag enrollment enrolment "
-    "restrictions byod personal devices platform intune never enrolled new computers stock",
+    "restrictions byod personal devices platform intune never enrolled new computers stock apple push certificate "
+    "apns mdm vpp volume purchase token dep ade enrolment program iphone ipad mac",
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     status = enrolment.status(snap)
@@ -221,7 +266,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
     names = {enrolment.AUTOPILOT: "Autopilot computers", enrolment.RESTRICTIONS: "Enrolment restrictions"}
     states = {part: status.get(part) for part in names}
-    out.parts = {part: str(state) for part, state in states.items()}
+    apple = enrolment.apple_status(snap) or {}
+    out.parts = {part: str(state) for part, state in (*states.items(), *apple.items())}
     if "read" not in states.values():
         if "waiting" in states.values():
             out.unavailable = waiting_text(snap.tenant["name"], [enrolment.PERMISSION])
@@ -248,6 +294,20 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if (personal := _personal(snap)) is not None:
         out.sections.append(personal)
         out.tiles.append(Tile(PERSONAL, len(personal.rows), "Enrolled now", rows=Rows(PERSONAL)))
+    if (table := _apple(snap, now, out)) is not None:
+        out.sections.append(table)
+        soon = sum(flag is not None for flag in table.flags)
+        out.tiles.append(
+            Tile(
+                APPLE,
+                len(table.rows),
+                (f"{soon} to renew within {APPLE_NEAR} days" if soon else "None run out soon")
+                if table.rows
+                else "None",
+                ("bad" if "high" in table.flags else "warn") if soon else None,
+                Rows(APPLE),
+            )
+        )
     out.footnote = (
         "From Microsoft Intune. Set up and remove Autopilot computers and enrolment restrictions in the Intune admin "
         "center (Devices > Enrollment); Office Sentry only reads them."

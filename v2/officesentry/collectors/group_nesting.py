@@ -9,6 +9,7 @@ anyone to them.
 
 from __future__ import annotations
 
+from ..deadlines import uses_member_of
 from ..graph import GraphError, PermissionMissing
 from .base import Collector, RunContext, register
 from .groups import OWNER_FIELDS, OWNERS_KEPT, _owner, group_kind
@@ -76,6 +77,7 @@ class GroupNesting(Collector):
                 break
             except GraphError as exc:  # e.g. deleted since the list was read
                 ctx.log(f"Could not read the members of {rows[gid]['displayName']}: {exc.message}", "warning")
+        self._priorities(ctx, rows)
         ctx.objects("group", list(rows.items()))
 
         examined = [g for g in rows.values() if g["examined"]]
@@ -83,6 +85,31 @@ class GroupNesting(Collector):
         ctx.metric("group_nesting.empty", sum(g["memberCount"] == 0 for g in examined))
         ctx.metric("group_nesting.containing_groups", sum(bool(g["groupIds"]) for g in examined))
         ctx.metric("group_nesting.dynamic", sum(g["dynamic"] for g in rows.values()))
+
+    @staticmethod
+    def _priorities(ctx: RunContext, rows: dict[str, dict]) -> None:
+        """Whether each group whose rule uses memberOf was moved to the preview's replacement, which looks the same
+        in the rule. Only beta says; without it the report asks someone to check."""
+        old = [g for g in rows.values() if uses_member_of(g["rule"])]
+        if not old:
+            return
+        try:
+            groups = ctx.graph.get_all(
+                "/groups",
+                params={
+                    "$select": "id,dynamicMembershipPriority",
+                    "$filter": "groupTypes/any(t:t eq 'DynamicMembership')",
+                    "$top": "999",
+                },
+                version="beta",
+            )
+        except GraphError as exc:
+            ctx.log(f"Whether groups using memberOf moved to its replacement wasn't readable: {exc.message}")
+            return
+        for g in groups.items:
+            row = rows.get(g.get("id"))
+            if row and uses_member_of(row["rule"]) and isinstance(g.get("dynamicMembershipPriority"), str):
+                row["rulePriority"] = g["dynamicMembershipPriority"]
 
     @staticmethod
     def _members(ctx: RunContext, gid: str) -> dict:

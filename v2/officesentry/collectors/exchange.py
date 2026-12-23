@@ -157,6 +157,7 @@ class Mailboxes(Collector):
                         "InPlaceHolds": org.get("InPlaceHolds") if isinstance(org.get("InPlaceHolds"), list) else None,
                         "SmtpClientAuthenticationDisabled": transport.get("SmtpClientAuthenticationDisabled"),
                         "UnifiedAuditLogIngestionEnabled": self._audit_log(ctx),
+                        **self._web_services(ctx, org),
                     },
                 )
             ],
@@ -182,6 +183,25 @@ class Mailboxes(Collector):
         ctx.metric(
             "mailboxes.forwarding", sum(bool(r["ForwardingSmtpAddress"] or r["ForwardingAddress"]) for r in data)
         )
+
+    @staticmethod
+    def _web_services(ctx: RunContext, org: dict) -> dict:
+        """Whether Exchange Web Services is on (None: Microsoft's default), and the apps allowed to use it while
+        it is (None: not readable). Exchange only gives that list when asked for it by name."""
+        if "EwsEnabled" not in org:
+            return {}
+        enabled = org["EwsEnabled"] if isinstance(org["EwsEnabled"], bool) else None
+        out = {"EwsEnabled": enabled}
+        if enabled:
+            try:
+                answer = ctx.exchange.invoke("Get-OrganizationConfig", {"RetrieveEwsOperationAccessPolicy": True})
+            except ExchangeError as exc:
+                ctx.log(f"The apps allowed to use Exchange Web Services weren't readable: {exc.message}")
+                return out | {"EwsAllowedAppIDs": None}
+            ids = (answer or [{}])[0].get("EwsAllowedAppIDs")
+            parts = ids if isinstance(ids, list) else str(ids or "").split(",")
+            out["EwsAllowedAppIDs"] = sorted({str(i).strip().lower() for i in parts if str(i).strip()})
+        return out
 
     @staticmethod
     def _audit_log(ctx: RunContext) -> bool | None:

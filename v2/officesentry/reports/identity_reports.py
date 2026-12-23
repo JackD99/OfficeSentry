@@ -9,6 +9,7 @@ can't provide is listed in ``report.notes`` rather than shown as a pass.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
@@ -523,11 +524,13 @@ PIM_GROUPS_ACTIVE = "PrivilegedAssignmentSchedule.Read.AzureADGroup"
 @report(
     "admins",
     "Admins and roles",
-    "Every admin role holder with MFA, PIM and sign-in status, and a break-glass check.",
+    "Every admin role holder with MFA, PIM and sign-in status, a break-glass check, and what activating each "
+    "privileged role asks for.",
     ("admin_roles", "users", "mfa_registration", "conditional_access"),
     group="identity",
     order=30,
-    keywords="administrators global admins privileged roles pim rbac entra roles break-glass",
+    keywords="administrators global admins privileged roles pim rbac entra roles break-glass activation approval "
+    "activate role settings justification",
 )
 def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     roles = _roles(snap)
@@ -645,7 +648,8 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         privileged.add(row, severity)
 
     glass, usable = _break_glass(roles, users, reg, enf)
-    report.sections = [privileged, glass, others]
+    asks = _activation(snap, roles, report)
+    report.sections = [privileged, glass, *([asks] if asks else []), others]
 
     # The same accounts as the "Privileged accounts" figure everywhere else (the collector's
     # admins.privileged_principals): everyone and every app with a privileged role now. Groups aren't
@@ -710,6 +714,61 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             None if p2 is False or eligible else "warn",
         ),
     ]
+
+
+ASKS = "What activating a role asks for"
+
+
+def _length(hours) -> str:
+    if not isinstance(hours, (int, float)) or hours <= 0:
+        return "Not known"
+    return plural(round(hours), "hour") if hours >= 1 else plural(round(hours * 60), "minute")
+
+
+def _activation(snap: TenantSnapshot, roles: dict[str, dict], report: DataReport) -> Section | None:
+    """What PIM asks of someone activating each privileged role: roles people are eligible for first. None, with
+    a note saying why, when it wasn't read; the note about Entra ID P2 is already there without it."""
+    state = (snap.objects("admin_roles", "role_setting_status") or [{}])[0].get("state")
+    if state != "read":
+        if state == "failed":
+            report.notes.append(f"{ASKS} couldn't be read; see the Admin roles collection's log.")
+        elif state is None and snap.capabilities.get("entra_p2"):
+            report.notes.append(f"{ASKS} shows after Admin roles is next collected.")
+        return None
+    section = Section(
+        ASKS,
+        ["Role", "People eligible", "MFA", "Approval", "Reason", "Ticket number", "Lasts up to"],
+        intro="What someone eligible for a role has to do each time they activate it (Privileged Identity "
+        "Management). A role people can activate without MFA is flagged, and so is Global Administrator without "
+        "another person's approval.",
+        empty="Microsoft gave no settings for these roles.",
+        optional=("Ticket number",),
+    )
+    eligible = Counter(n for p in roles.values() if p["type"] == "user" for n in p["eligible"])
+    answer = {True: "Required", False: "Not required"}
+    settings = snap.objects("admin_roles", "role_setting") or []
+    for s in sorted(settings, key=lambda s: (-eligible[s.get("roleName")], str(s.get("roleName")))):
+        role, context = s.get("roleName"), s.get("context")
+        mfa = f"By Conditional Access ({context})" if context else answer.get(s.get("mfa"), "Not known")
+        flag = None
+        if eligible[role]:
+            if mfa == answer[False]:
+                flag = "medium"
+            elif role == "Global Administrator" and s.get("approval") is False:
+                flag = "low"
+        section.add(
+            [
+                role,
+                eligible[role],
+                mfa,
+                answer.get(s.get("approval"), "Not known"),
+                answer.get(s.get("reason"), "Not known"),
+                answer.get(s.get("ticket"), "Not known"),
+                _length(s.get("hours")),
+            ],
+            flag,
+        )
+    return section
 
 
 def _break_glass(

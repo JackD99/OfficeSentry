@@ -47,6 +47,7 @@ from tests import (  # noqa: E402
     auditdata,
     autopilotdata,
     cloudpcdata,
+    deadlinesdata,
     devicedata,
     graphdata,
     groupdata,
@@ -816,13 +817,22 @@ def exchange(t: dict, users: list[dict], first: bool, rng: random.Random) -> dic
     return {
         **graphdata.EXCHANGE,
         "Get-AcceptedDomain": [{"DomainName": domain, "DomainType": "Authoritative", "Default": True}],
-        "Get-OrganizationConfig": [{**graphdata.EXCHANGE["Get-OrganizationConfig"][0], "InPlaceHolds": []}],
+        "Get-OrganizationConfig": organisation(t),
         "Get-Mailbox": boxes,
         "Get-MailboxPermission": perms,
         "Get-MailboxStatistics": stats,
         "Get-CASMailbox": cas,
         "Get-RecipientPermission": send_as,
     }
+
+
+def organisation(t: dict):
+    """Get-OrganizationConfig: Contoso has turned Exchange Web Services off, the others allow a few apps to use it,
+    a list Exchange only gives when asked for it by name."""
+    on = t["base"] != "contoso"
+    row = {**graphdata.EXCHANGE["Get-OrganizationConfig"][0], "InPlaceHolds": [], "EwsEnabled": on}
+    listed = row | {"EwsAllowedAppIDs": "app-evil,app-zoom" if t["base"] == "fabrikam" else "app-evil"}
+    return lambda asked: [listed if asked else row]
 
 
 def inbox_rules(users: list[dict]) -> dict:
@@ -1350,6 +1360,62 @@ def autopilot(t: dict, managed: list[dict]) -> dict:
         closed = {k: {**v, "personalDeviceEnrollmentBlocked": True} for k, v in default.items() if isinstance(v, dict)}
         default = {**default, **closed}
     return {"COMPUTERS": computers, "POLICIES": [default, *autopilotdata.POLICIES[1:]]}
+
+
+def deadlines(t: dict) -> dict:
+    """What Microsoft deadlines and Coming up show beside the rest: Apple's certificate and tokens in Intune, what
+    activating each admin role asks for, and whether a group on the old memberOf rule was moved. Fabrikam has the
+    certificate nobody renewed; Contoso, with Entra ID P2, moved its group and needs approval for the top roles."""
+    fabrikam, legal = t["base"] == "fabrikam", t["base"] == "contoso"
+    account = f"devices@{t['base']}.{t['tld']}"
+    apps = deadlinesdata.apps_token("vpp1", t["name"], 74 if fabrikam else 190)
+    phones = deadlinesdata.enrolment_token("dep1", f"{t['name']} phones", 52 if legal else 230)
+    top = ("Global Administrator", "Privileged Role Administrator", "Privileged Authentication Administrator")
+    return {
+        "APPLE_PUSH": deadlinesdata.push(16 if fabrikam else 140, account),
+        "APPLE_APPS": [apps | {"appleId": account}],
+        "APPLE_ENROLMENT": [phones | {"appleIdentifier": account}],
+        "ROLE_POLICIES": [
+            deadlinesdata.role_policy(
+                rid,
+                approval=name in top,
+                lasts="PT4H" if name in top else "PT8H",
+                # One nobody tightened when the others were set up.
+                asks=("Justification",) if name == "Exchange Administrator" else deadlinesdata.ASKED,
+            )
+            for rid, name in ADMIN_ROLES.items()
+        ],
+        "GROUP_PRIORITY": {"s5": "Standard" if legal else "High"},
+    }
+
+
+def security_questions(rows: list[dict], t: dict) -> list[dict]:
+    """The staff's MFA rows with security questions still set up for some at Fabrikam, a few with nothing else."""
+    if t["base"] != "fabrikam":
+        return rows
+    return [
+        {**r, "methodsRegistered": [*r["methodsRegistered"], "securityQuestion"]} if i % 6 == 1 else r
+        for i, r in enumerate(rows)
+    ]
+
+
+def security_alerts(t: dict) -> dict:
+    """Contoso also has Microsoft Purview, so its alerts include data loss and insider risk ones."""
+    if t["base"] != "contoso":
+        return {}
+    who = [securitydata._user(_upn(t, "carol"))]
+    kinds = (
+        ("dlp-1", "Card numbers sent to someone outside", "medium", "dataLossPrevention", 2),
+        ("dlp-2", "Client file shared with anyone with the link", "low", "dataLossPrevention", 5),
+        ("irm-1", "Unusual number of files downloaded by a leaver", "medium", "microsoftInsiderRiskManagement", 3),
+    )
+    return {
+        "alerts": securitydata.ALERTS
+        + [
+            securitydata._alert(i, title, severity, "new", source, devicedata.days_ago(days), evidence=who)
+            for i, title, severity, source, days in kinds
+        ]
+    }
 
 
 def _list_item(
@@ -2068,7 +2134,12 @@ def directory_groups(now: datetime) -> dict:
     rows.append(
         groupdata._group("s4", "Helpdesk admins", unified=False, mail=False, security=True, isAssignableToRole=True)
     )
-    members = {**groupdata.MEMBERS, "s4": [groupdata._member("u1"), groupdata._member("u3")]}
+    rows.append(deadlinesdata.member_of_group("s5", "All client-facing staff"))  # on the old memberOf rule
+    members = {
+        **groupdata.MEMBERS,
+        "s5": [groupdata._member("u1"), groupdata._member("u5")],
+        "s4": [groupdata._member("u1"), groupdata._member("u3")],
+    }
     return {"GROUPS": rows, "MEMBERS": members}
 
 
@@ -2127,7 +2198,9 @@ def ca_policies(t: dict) -> list[dict]:
             "sessionControls": None if grant else {"signInFrequency": {"value": 8, "type": "hours", "isEnabled": True}},
         }
 
-    return [
+    duo = policy(12, "Old Duo MFA prompt", {"includeUsers": ["All"]}, state="enabledForReportingButNotEnforced")
+    duo["grantControls"] |= {"builtInControls": [], "customAuthenticationFactors": ["RequireDuoMfa"]}
+    return ([duo] if t["base"] == "fabrikam" else []) + [
         policy(1, "Admins: Require phishing-resistant MFA", {"includeRoles": roles}),
         policy(2, "All users: Require MFA", {"includeUsers": ["All"], "excludeRoles": roles}),
         {
@@ -2383,6 +2456,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             },
             autopilotdata: autopilot(t, managed),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
+            deadlinesdata: deadlines(t),
             phishingdata: phishing(t, everyone, first),
             sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
             groupdata: {
@@ -2401,7 +2475,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 deleted_users=deleted_people(t, now),
                 ca=seed.pop("ca", None) or ca_policies(t),
                 skus=tenant_skus,
-                registration=mfa_registration(t, everyone, registration),
+                registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t["score"][0] - 4, t["score"][0], now)
                 if first
                 else secure_scores(t["score"][0] - 4, t["score"][1], now, 105),
@@ -2412,6 +2486,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 },
                 inbox_rules=rules,
                 auto_replies=replies(t, everyone, now, first),
+                security_kw=security_alerts(t),
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
                 **seed,

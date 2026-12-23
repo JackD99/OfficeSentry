@@ -17,6 +17,7 @@ from tests import adminactivitydata as ad
 from tests import agentdata as agd
 from tests import autopilotdata as apd
 from tests import cloudpcdata as cpd
+from tests import deadlinesdata as dld
 from tests import devicedata as dd
 from tests import exchangedata as xd
 from tests import graphdata as gd
@@ -237,6 +238,7 @@ def mock_tenant(
     autopilot_kw=None,
     cloud_pcs_kw=None,
     laptops_kw=None,
+    deadlines_kw=None,
     phishing_kw=None,
     **phase4,
 ):
@@ -372,6 +374,7 @@ def mock_tenant(
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
     lap.mock_laptops(rsps, **(laptops_kw or {}))
+    dld.mock_deadlines(rsps, **(deadlines_kw or {}))
     mock_phishing(rsps, **(phishing_kw or {}))
 
 

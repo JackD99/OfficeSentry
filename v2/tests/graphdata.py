@@ -666,7 +666,7 @@ EXCHANGE = {
         {"Identity": "Info", "Trustee": "ann@x.com", "AccessRights": ["SendAs"]},
         {"Identity": "Ann", "Trustee": "NT AUTHORITY\\SELF", "AccessRights": ["SendAs"]},
     ],
-    "Get-OrganizationConfig": [{"AuditDisabled": False}],
+    "Get-OrganizationConfig": [{"AuditDisabled": False, "EwsEnabled": None}],
     "Get-AdminAuditLogConfig": [{"UnifiedAuditLogIngestionEnabled": True}],
     "Get-TransportConfig": [{"SmtpClientAuthenticationDisabled": False}],
     "Get-HostedOutboundSpamFilterPolicy": [{"Name": "Default", "AutoForwardingMode": "Automatic", "IsDefault": True}],

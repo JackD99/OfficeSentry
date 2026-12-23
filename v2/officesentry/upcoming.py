@@ -13,6 +13,7 @@ Each item has a date when it becomes a problem, and is sorted into a window:
   and the mail app's. Only for admins and the MSP team's email.
 * **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
   sending them, one item for each of its dates.
+* **Apple certificates and tokens** in Intune: the push certificate, app purchase tokens and enrolment tokens.
 * **Mailboxes near their quota**: at 90% of the send limit now, or forecast to
   reach it from their growth since a collection two to eight weeks earlier.
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
@@ -29,7 +30,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import cert_lifecycle, dnscheck, mailer, phone_codes, store
+from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, store
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
@@ -37,7 +38,7 @@ from .reports import auth_methods, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
-from .text import day, plural
+from .text import day, plural, verb
 
 log = logging.getLogger(__name__)
 
@@ -45,9 +46,8 @@ KEY = "upcoming"
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
-    "secrets and certificates, people whose text or voice codes end, teams and groups about to expire, "
-    "mailboxes filling up, DMARC still at "
-    "p=none and accepted risks due for review."
+    "secrets and certificates, Apple certificates and tokens in Intune, people whose text or voice codes end, teams "
+    "and groups about to expire, mailboxes filling up, DMARC still at p=none and accepted risks due for review."
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
@@ -69,7 +69,9 @@ GROUP = "Team or group expiry"
 DMARC = "DMARC"
 RISK = "Accepted risk"
 CODES = "Text and voice codes"
-TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, CODES, GROUP, QUOTA, DMARC, RISK)
+APPLE = "Apple certificate or token"
+APPLE_PART = "Apple certificates and tokens"
+TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, APPLE, CODES, GROUP, QUOTA, DMARC, RISK)
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 RULE_TITLES = {r.key: r.title for r in RULES}
@@ -129,6 +131,7 @@ class Upcoming:
     generated_at: datetime
     tenants: int
     without: list[tuple[dict, str]] = field(default_factory=list)  # tenants a source couldn't be read for
+    apple_waiting: int = 0  # tenants that haven't approved the permission Apple certificates and tokens need
 
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(WINDOWS, 0)
@@ -270,6 +273,24 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                 )
                 severity = "high" if days <= 30 else "medium"
             out.append(Item(tenant, kind, f"{app}: {label}{noun}", detail, end.date(), days, severity, href=href))
+    return out
+
+
+def _apple(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
+    """Intune's links to Apple. Each lasts a year, and is only renewed when someone remembers."""
+    href = f"/tenants/{tenant['id']}/data/autopilot"
+    out = []
+    for link in enrolment.apple_links(snap):
+        end = parse_ts(link.get("expires"))
+        if end is None:
+            continue
+        days = _days(end.date(), today)
+        if days > HORIZON or days < -EXPIRED_DAYS:
+            continue
+        what = enrolment.APPLE[link["kind"]] + (f" “{link['name']}”" if link.get("name") else "")
+        detail = f"{enrolment.APPLE_ENDS[link['kind']]}. {enrolment.renew(link)}"
+        severity = "high" if days <= 30 else "medium"
+        out.append(Item(tenant, APPLE, what, detail, end.date(), days, severity, href=href))
     return out
 
 
@@ -534,6 +555,7 @@ def _our_certificates(conn, now: datetime, today: date) -> list[Item]:
 PARTS = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
+    (APPLE_PART, lambda snap, t, now, today: _apple(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
     ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, now, today)),
@@ -552,6 +574,7 @@ def collect(conn, tenants, now: datetime | None = None, *, ours: bool = False) -
     today = now.date()
     items: list[Item] = []
     without: list[tuple[dict, str]] = []
+    waiting = 0
     active = [t for t in tenants if t["enabled"] and not t["archived_at"]]
     for t in active:
         tenant = dict(t)
@@ -562,10 +585,14 @@ def collect(conn, tenants, now: datetime | None = None, *, ours: bool = False) -
             except Exception:
                 log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
                 without.append((tenant, title))
+        apple = (enrolment.apple_status(snap) or {}).values()
+        waiting += "waiting" in apple
+        if "failed" in apple:
+            without.append((tenant, APPLE_PART))
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
-    return Upcoming(items, now, len(active), without)
+    return Upcoming(items, now, len(active), without, waiting)
 
 
 # -- As a table ---------------------------------------------------------------------------------
@@ -622,4 +649,10 @@ def report(up: Upcoming) -> DataReport:
     if counts[NO_DATE]:
         data.tiles.append(Tile(NO_DATE, counts[NO_DATE], "DMARC still at p=none", "warn", Rows(TABLE, {WHEN: NO_DATE})))
     data.notes = [f"{t['name']}: {part} couldn't be read from the latest data." for t, part in up.without]
+    if up.apple_waiting:
+        approved = verb(up.apple_waiting, "hasn't", "haven't")
+        data.notes.append(
+            f"{APPLE_PART} aren't listed for {plural(up.apple_waiting, 'client')} that "
+            f"{approved} approved Office Sentry's newer permissions yet."
+        )
     return data

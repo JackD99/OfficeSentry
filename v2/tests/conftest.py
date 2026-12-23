@@ -59,6 +59,7 @@ DATED_DATA = (
     "tests.usagedata",
     "tests.teamsdata",
     "tests.adminactivitydata",
+    "tests.deadlinesdata",
     "tests.devicedata",
     "tests.laptopdata",
     "tests.hybriddata",
