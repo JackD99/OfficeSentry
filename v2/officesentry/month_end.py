@@ -659,7 +659,7 @@ def steps(conn, tenant, period: str, *, task=None, state: str | None = None) -> 
     if r and r["approved_at"]:
         out.append(Step("Approved", f"by {r['approved_by']}" if r["approved_by"] else "", r["approved_at"], "ok"))
     elif by_hand:
-        out.append(Step("Approved", tone="ok") if state == "approved" else Step("Approved", "Not yet"))
+        out.append(Step("Approved", "", tone="ok") if state == "approved" else Step("Approved", "Not yet"))
     elif state != "sent":
         out.append(Step("Approved", f"Not needed: “{plan['name']}” sends by itself"))
     portal = plan is not None and plan["delivery"] == "portal"

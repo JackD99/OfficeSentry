@@ -103,6 +103,19 @@ def test_a_queued_review_hasnt_been_sent(db, two_tenants):
     assert month_end.going(db, tenant, TZ).last is None  # it was issued, but it never went
 
 
+def test_an_approved_month_without_a_date_still_opens(client, db, two_tenants):
+    """A month marked approved with no record of when says approved, not "not yet"."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _plan(db, [alpha])
+    month_end.update_review(db, alpha, this_month(), "admin", state="approved")
+    steps = {s.name: s.tone for s in month_end.steps(db, store.get_tenant(db, alpha), this_month())}
+    assert steps == {"Prepared": "ok", "Approved": "ok", "Sent": ""}
+    make_user(db, "admin")
+    login(client, "admin")
+    assert "Review for Alpha Ltd" in _text(client.get(f"/tenants/{alpha}"))
+
+
 def test_an_automatic_plan_gives_its_next_date_and_zone(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
