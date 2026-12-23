@@ -44,7 +44,7 @@
 
     {% if admin %}
     <section class="card" id="collection">
-      <div class="card-head"><h2>Collection {% if tenant.archived_at %}<span class="pill">Archived</span>{% elif tenant.enabled %}<span class="pill ok">Every night</span>{% else %}<span class="pill warn">Paused</span>{% endif %}</h2><a class="small" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">Data collection</a></div>
+      <div class="card-head"><h2>Collection {% if tenant.archived_at %}<span class="pill">Archived</span>{% elif tenant.enabled %}<span class="pill ok">Every night</span>{% else %}<span class="pill warn">Paused</span>{% endif %}</h2>{% if can_open('tenants.collection', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">Data collection</a>{% endif %}</div>
       {% if tenant.archived_at %}
       <p class="small muted">Archived clients aren't collected. Restore it, then resume it.</p>
       <form method="post" action="{{ url_for('tenant_admin.restore', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button>Restore</button></form>

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import ast
 import re
+from pathlib import Path
 
 import pytest
+from jinja2 import nodes
 
 from officesentry.reports import data_reports, designs
 from tests import auditdata
@@ -377,3 +380,38 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
         "<span>/</span><span>New report plan</span></div>" in plan
         and 'href="/reporting/plans">Report plans</a>' in plan
     )
+
+
+def test_the_layouts_own_names_never_replace_a_pages(app):
+    """What base.html sets is seen by every page drawn in it, over what the page was given or set itself. ``staff``
+    did: an account's page then called everyone "you", and evidence showed its forms to people who can't answer."""
+    web = Path(app.root_path)
+    env = app.jinja_env
+
+    def set_by(source: str) -> set[str]:
+        names = set()
+        for node in env.parse(source).body:
+            if isinstance(node, nodes.Macro):
+                names.add(node.name)
+            elif not isinstance(node, nodes.Block):
+                for put in (node, *node.find_all((nodes.Assign, nodes.AssignBlock))):
+                    target = getattr(put, "target", None)
+                    if isinstance(put, nodes.Assign | nodes.AssignBlock):
+                        names |= {n.name for n in (target, *target.find_all(nodes.Name)) if hasattr(n, "name")}
+        return names
+
+    layout = set_by((web / "templates" / "base.html").read_text(encoding="utf-8")) - {"_"}
+    assert "menu_staff" in layout and "menu_places" in layout
+    given = set()
+    for module in web.glob("*.py"):
+        for node in ast.walk(ast.parse(module.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.keyword) and node.arg:
+                given.add(node.arg)
+            elif isinstance(node, ast.Dict):
+                given |= {k.value for k in node.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    for page in (web / "templates").rglob("*.html"):
+        source = page.read_text(encoding="utf-8")
+        if page.name != "base.html" and '{% extends "base.html" %}' in source:
+            given |= set_by(source)
+    assert {"staff", "mine", "tenant"} <= given
+    assert not layout & given
