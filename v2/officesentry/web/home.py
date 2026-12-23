@@ -17,10 +17,12 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, month_end
+from .. import findings, first_run, formatting, home, month_end, upcoming
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
+from ..reports import views
+from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
 from . import finding, public_demo
@@ -371,7 +373,16 @@ def clients():
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency)),
         states=month_end.STATES,
+        renewals_link=_renewals_link(),
         get_started=get_started(),
+    )
+
+
+def _renewals_link() -> str:
+    """Coming up, showing only what Accounts counts as a renewal in the next 30 days."""
+    rows = Rows(upcoming.TABLE, {upcoming.WHEN: [upcoming.NOW, upcoming.DAYS_30], "Type": list(home.RENEWAL_TYPES)})
+    return views.rows_link(
+        upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0)), rows, url_for("upcoming.index")
     )
 
 

@@ -36,7 +36,7 @@
     <div class="label">Licence waste / month{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ data.waste|money(data.currency) if data.waste is not none else '–' }}</div>
     <div class="foot">{% if data.waste is none %}set licence prices to count it{% else %}across {{ data.wasting|plural('client') }}{% endif %}</div></a>
-  <a class="tile link{{ ' tone-warn' if data.renewals }}" href="{{ url_for('upcoming.index') }}">
+  <a class="tile link{{ ' tone-warn' if data.renewals }}" href="{{ renewals_link }}">
     <div class="label">Renewals in 30 days{{ icon('arrow', 'go') }}</div><div class="value">{{ data.renewals }}</div>
     <div class="foot">subscriptions and trials</div></a>
   {% set queue = url_for('reporting.queue', period=data.period) if can_open('reporting.queue', period=data.period) %}

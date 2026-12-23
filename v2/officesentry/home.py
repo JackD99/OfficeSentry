@@ -121,6 +121,15 @@ class Entry:
     deadlines: list[upcoming.Item] = field(default_factory=list)
 
     @property
+    def due_now(self) -> int:
+        """How many of a due line's items need attention whatever their date: expired, lapsing or nearly full."""
+        if self.kind != "due":
+            return 0
+        if self.deadlines:
+            return sum(i.window == upcoming.NOW for i in self.deadlines)
+        return self.count if self.level == "now" else 0
+
+    @property
     def acts(self) -> bool:
         """Whether the line can be handed on or snoozed (a fixed finding can't)."""
         return bool(self.key) and self.kind != "fixed"
@@ -171,11 +180,59 @@ class Today:
     def fine(self) -> int:
         return self.tenants - self.clients
 
+    @property
+    def needing(self) -> list[Entry]:
+        """The new lines someone has to act on now, worst first. A collection the worker is trying again by itself
+        and what only falls due later this week are said apart from these."""
+        return [e for e in self.new if e.kind != "fixed" and e.word != "Retrying" and (e.kind != "due" or e.due_now)]
+
+    @property
+    def overdue(self) -> int:
+        """Of ``due``, how many have expired, are lapsing or are nearly full, new or seen before."""
+        return sum(e.due_now for e in self.entries)
+
+    @property
+    def due_later(self) -> int:
+        """New things due this week that aren't needed yet."""
+        return sum(e.count - e.due_now for e in self.new if e.kind == "due")
+
     def sentence(self) -> str:
-        """The page's opening line: what's new, counted, then what was fixed."""
+        """The page's opening line: what needs someone, counted, then what's due this week, what's being tried
+        again and what was fixed."""
         if not self.tenants:
             return "No active clients to look after yet."
         new = self.new
+        after = []
+        if self.due_later:
+            after.append(f"{plural(self.due_later, 'thing')} {'is' if self.due_later == 1 else 'are'} due this week.")
+        retrying = sum(e.kind == "collection" and e.word == "Retrying" for e in new)
+        if retrying:
+            after.append(f"{plural(retrying, 'collection')} {'is' if retrying == 1 else 'are'} being tried again.")
+        if self.fixed:
+            after.append(f"{plural(self.fixed, 'finding')} {'was' if self.fixed == 1 else 'were'} fixed.")
+        parts = self._needs()
+        if parts:
+            n = sum(p[0] for p in parts)
+            verb = "needs" if n == 1 else "need"
+            counted = [plural(*p) for p in parts]
+            lead = (
+                f"{counted[0]} {verb} attention."
+                if len(parts) == 1
+                else f"{plural(n, 'thing')} {verb} attention: {join(counted)}."
+            )
+        elif self.due_later or retrying:
+            lead = "Nothing needs attention now."
+        elif self.seen:
+            n = len(self.seen)
+            still = f"{plural(n, 'thing')} you'd seen {'is' if n == 1 else 'are'} still open."
+            lead = f"Nothing new since {self.since_label}. {still}"
+        else:
+            lead = self.quiet()
+        return " ".join([lead, *after])
+
+    def _needs(self) -> list[tuple]:
+        """What needs someone, by kind: (count, one of them[, several of them])."""
+        needing = self.needing
         parts = []
         if self.new_severe:
             word = (
@@ -184,34 +241,23 @@ class Today:
                 else ("critical or high" if self.new_critical else "high")
             )
             parts.append((self.new_severe, f"new {word} finding"))
-        failed = [e for e in new if e.kind == "collection" and e.level == "bad"]
+        collections = [e for e in needing if e.kind == "collection"]
+        failed = sum(e.level == "bad" for e in collections)
         if failed:
-            parts.append((len(failed), "failed collection"))
-        retrying = [e for e in new if e.kind == "collection" and e.level == "warn" and e.word == "Retrying"]
-        if retrying:
-            parts.append((len(retrying), "collection being tried again", "collections being tried again"))
-        stale = [e for e in new if e.kind == "collection" and e.word == "Out of date"]
+            parts.append((failed, "failed collection"))
+        stale = sum(e.word == "Out of date" for e in collections)
         if stale:
-            parts.append((len(stale), "client out of date", "clients out of date"))
-        waiting = [e for e in new if e.kind == "access"]
+            parts.append((stale, "client out of date", "clients out of date"))
+        waiting = sum(e.kind == "access" for e in needing)
         if waiting:
-            parts.append((len(waiting), "client waiting for access", "clients waiting for access"))
-        due = sum(e.count for e in new if e.kind == "due")
+            parts.append((waiting, "client waiting for access", "clients waiting for access"))
+        due = sum(e.due_now for e in needing)
         if due:
-            parts.append((due, "thing due this week", "things due this week"))
-        replies = [e for e in new if e.kind == "reply"]
+            parts.append((due, "expired or nearly full item", "expired or nearly full items"))
+        replies = sum(e.kind == "reply" for e in needing)
         if replies:
-            parts.append((len(replies), "client reply", "client replies"))
-        fixed = f" {plural(self.fixed, 'finding')} {'was' if self.fixed == 1 else 'were'} fixed." if self.fixed else ""
-        if not parts:
-            seen = self.seen
-            if seen:
-                still = f"{plural(len(seen), 'thing')} you'd seen {'is' if len(seen) == 1 else 'are'} still open."
-                return f"Nothing new since {self.since_label}. {still}{fixed}"
-            return self.quiet() + fixed
-        n = sum(p[0] for p in parts)
-        lead = f"{plural(n, 'thing')} {'needs' if n == 1 else 'need'} someone today"
-        return f"{lead}: {join([plural(*p) for p in parts])}.{fixed}"
+            parts.append((replies, "client reply", "client replies"))
+        return parts
 
     def quiet(self) -> str:
         """The opening line when nothing is new or open, claiming only what the person sees: a role that

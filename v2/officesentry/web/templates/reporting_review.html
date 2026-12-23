@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, page_link with context %}
+{% from "_scope.html" import seen_by %}
 {% from "_progress.html" import progress_script with context %}
 {% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
 {% set STATE_PILLS = {'draft': '', 'in_review': 'info', 'approved': 'accent', 'sent': 'ok'} %}
 {% set editable = state in ('draft', 'in_review') %}
 {% set approving = task and task.status in pending %}
+{% set EVIDENCE = 8 %}
 {% set nobody = plan and plan.delivery == 'email' and not emailed %}
 {% block title %}Review · {{ tenant.name }} · {{ label }} · Office Sentry{% endblock %}
 {% macro month_select(name, value) -%}
@@ -33,6 +35,18 @@
   <span class="grow">{{ s.title }}<span class="effort">{{ s.effort }}{% if s.kind == 'quick' %} · {{ s.detail }}{% endif %}</span></span>{% if s.severity %}<span class="pill {{ TONES.get(s.severity, '') }}">{{ s.severity }}</span>{% endif %}
   <button class="sm" aria-label="Add: {{ s.title }}">{{ icon('plus') }} Add</button>
 </form></li>
+{%- endmacro %}
+{#- One check's notes of one kind, under a heading that says who reads them. -#}
+{% macro note_group(kind, title, notes) -%}
+{% set these = notes|selectattr('visibility', 'equalto', kind)|list %}
+{% if these %}
+<div class="note-group">
+  <h3>{{ title }} {{ seen_by(kind) }}</h3>
+  <ul class="note-list">{% for n in these %}<li>
+    <span class="grow">{% if n.subject %}<strong>{{ n.subject }}:</strong> {% endif %}{{ n.body }} <span class="muted small">· {{ n.created_by }}</span></span>
+    <form method="post" action="{{ url_for('reporting.delete_note', note_id=n.id) }}">{{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><button class="sm ghost" aria-label="Remove note: {{ n.body|truncate(60) }}">Remove</button></form></li>{% endfor %}</ul>
+</div>
+{% endif %}
 {%- endmacro %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reporting.index') }}">Month-end</a><span>/</span><a href="{{ url_for('reporting.queue', period=period) }}">{{ label }}</a><span>/</span><span>{{ tenant.name }}</span></div>
@@ -71,7 +85,7 @@
     <p class="small">{{ verdict.headline }}</p>
     <form method="post" action="{{ url_for('reporting.save_commentary', period=period, tenant_id=tenant.id) }}">
       {{ csrf() }}
-      <label>Your commentary <span class="muted">(printed under the verdict on the report and PDF)</span>
+      <label>Your commentary {{ seen_by('client') }} <span class="muted">printed under the verdict on the report and PDF</span>
         <textarea class="commentary" name="commentary" maxlength="4000" placeholder="What happened this month and what you'd like the client to know.">{{ review.commentary if review else '' }}</textarea>
         <span class="hint">Leave a blank line between paragraphs.</span></label>
       <button class="primary sm">Save commentary</button>
@@ -79,7 +93,7 @@
   </section>
 
   <section class="card flush" id="actions">
-    <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">Kept from month to month</span></div>
+    <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">{{ seen_by('client') }} · kept from month to month</span></div>
     {% if not actions %}<p class="intro">None yet, so the report suggests its own from the failing checks. Add your own to replace them.</p>{% endif %}
     {% for a in actions %}
     {% set item = 'action:' ~ a.id %}
@@ -152,7 +166,7 @@
   </section>
 
   <section class="card flush" id="notes">
-    <div class="card-head toolbar"><h2>Findings</h2><span class="meta">Notes show under the check on the report</span></div>
+    <div class="card-head toolbar"><h2>Findings</h2><span class="meta">The evidence, your team's discussion and what the client reads, for each check</span></div>
     {% set failing = report.failing %}
     {% if not failing %}<p class="intro">No failing checks this month.</p>{% endif %}
     {% for r in failing %}
@@ -161,10 +175,13 @@
     <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
       <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity }}</span> <span class="strong grow">{{ r.summary|trim('.') }} <span class="pill left-out-tag">Left out</span></span>
         {{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}</div>
-      {% if mine %}<ul class="note-list">{% for n in mine %}<li><span class="pill {{ 'warn' if n.visibility == 'staff' else 'info' }}">{{ visibility[n.visibility] }}</span>
-        <span class="grow">{% if n.subject %}<strong>{{ n.subject }}:</strong> {% endif %}{{ n.body }} <span class="muted small">· {{ n.created_by }}</span></span>
-        <form method="post" action="{{ url_for('reporting.delete_note', note_id=n.id) }}">{{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><button class="sm ghost" aria-label="Remove note">Remove</button></form></li>{% endfor %}</ul>{% endif %}
-      <details><summary>Add a note</summary>
+      {% if r.findings %}
+      <details class="review-evidence"><summary>Evidence <span class="faint">· {{ r.findings|length|plural('item') }}</span></summary>
+        <ul>{% for f in r.findings[:EVIDENCE] %}<li><span class="strong">{{ f.subject }}</span>{% if f.detail %} <span class="muted">{{ f.detail }}</span>{% endif %}</li>{% endfor %}</ul>
+        {% if can_open('reports.tenant_findings', tenant_id=tenant.id) %}<p class="small m0">{% if r.findings|length > EVIDENCE %}And {{ r.findings|length - EVIDENCE }} more. {% endif %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">Open in Findings</a></p>{% endif %}
+      </details>
+      {% endif %}
+      <details class="add-note"><summary>Add a note</summary>
         <form method="post" action="{{ url_for('reporting.add_note', tenant_id=tenant.id) }}">
           {{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ r.key }}">
           <div class="form-row">
@@ -175,6 +192,8 @@
           <button class="sm">Add note</button>
         </form>
       </details>
+      {{ note_group('staff', 'Staff discussion', mine) }}
+      {{ note_group('client', 'Commentary for the client', mine) }}
     </div>
     {% endfor %}
   </section>
@@ -220,7 +239,7 @@
       <div class="callout warn">{{ icon('alert') }}<div><strong>Nobody to email.</strong> <span class="small">{{ tenant.name }} has no contacts on this plan. Approving keeps the report in the client's report history; it's emailed when you add a contact and send it.</span>
         {% if can_open('email.tenant_emails', tenant_id=tenant.id) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) }}#contacts">Add a contact</a></div>{% endif %}</div></div>
       {% endif %}
-      <p class="small muted">The report is frozen as it is now, with your commentary, recommendations and client-visible notes, and {{ 'emailed to the client' if emailed else 'kept in the client\'s report history' if nobody else 'published to the client\'s report history' }}.</p>
+      <p class="small muted">The report is frozen as it is now, with your commentary, recommendations and the notes marked “Visible to client”, and {{ 'emailed to the client' if emailed else 'kept in the client\'s report history' if nobody else 'published to the client\'s report history' }}.</p>
       <form method="post" action="{{ url_for('reporting.approve', period=period, tenant_id=tenant.id) }}" data-busy="Approving…" id="approve-form">{{ csrf() }}<button class="primary">{{ icon('send') }} {{ 'Approve and send' if emailed else 'Approve' if nobody else 'Approve and publish' }}</button></form>
       {% else %}
       <p class="small muted">{% if edited %}Already issued, and changed since. {{ tenant.name }} gets your changes with a new version.{% else %}Already issued. To change what the client has, issue a new version.{% endif %}</p>
@@ -253,7 +272,7 @@
       <a class="small" id="preview-open" href="{{ first }}" target="_blank" rel="noopener">Open full size {{ icon('external') }}</a>
     </div>
     <div class="paper" data-paper><iframe id="review-preview" title="Preview of {{ tenant.name }}'s report" src="{{ first }}" data-base="{{ url_for('reporting.preview', period=period, tenant_id=tenant.id) }}" data-report="{{ contents[0].key }}" loading="lazy"></iframe></div>
-    <p class="small muted m0">As it goes out if you approve now: client-visible notes only, without what's left out.</p>
+    <p class="small muted m0">As it goes out if you approve now: notes marked “Visible to client” only, without what's left out.</p>
   </section>
 </div>
 </div>

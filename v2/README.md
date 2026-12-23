@@ -157,6 +157,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the logo opens it, and signing in lands there. *Today* and *Accounts* are the
   first items in the top menu. Until the first collection has run,
   admins see the **Get started** checklist there instead.
+  <!-- since 2.8.0 -->
+  Today's sentence counts what needs someone now (new findings, failed
+  collections, items that have expired or are nearly full) and says apart what
+  is only due this week, what is being tried again and what was fixed. On
+  Accounts, *Renewals in 30 days* opens Coming up on those renewals.
+  <!-- /since -->
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
   sentence. A client's Findings tab has a *Handed to me* view of the open
@@ -869,6 +875,12 @@ minute per mailbox, waiting out Microsoft's "too many messages" answers.
 Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
+
+<!-- since 2.8.0 -->
+On the review screen each failing check opens its evidence and keeps your team's
+discussion apart from your commentary for the client. Every note says *Staff
+only* or *Visible to client* beside it, and so does the finding's own page.
+<!-- /since -->
 
 ### Custom reports: your own client reports
 

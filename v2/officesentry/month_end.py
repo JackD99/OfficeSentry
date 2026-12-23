@@ -44,7 +44,7 @@ STATES = {"draft": "Draft", "in_review": "In review", "approved": "Approved", "s
 ACTION_STATUSES = {"planned": "Planned", "in_progress": "In progress", "waiting": "Waiting on you", "done": "Done"}
 MODES = {"auto": "Send automatically", "approval": "Send on approval"}
 DELIVERIES = {"email": "Email the client's contacts", "portal": "Publish to the client portal only"}
-VISIBILITY = {"client": "Client can see", "staff": "Staff only"}
+VISIBILITY = {"client": "Visible to client", "staff": "Staff only"}
 STALE_DATA = timedelta(hours=24)
 PERIOD_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 DEFAULT_SUBJECT = "{client} security report · {month}"

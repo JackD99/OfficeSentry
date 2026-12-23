@@ -5,6 +5,7 @@
     the fix and Copy for a ticket, never the team's notes or who holds it. -#}
 {% from "_macros.html" import icon, csrf %}
 {% from "_report_table.html" import cell %}
+{% from "_scope.html" import seen_by %}
 {% set s = sheet %}
 {% set back = url_for('reports.resolved_findings' if s.status == 'resolved' else 'reports.tenant_findings', tenant_id=tenant.id) ~ (('?' ~ page_query) if page_query is defined and page_query else '') %}
 <aside class="sheet card flush" id="finding-sheet" aria-labelledby="sheet-title" data-finding="{{ finding.id }}">
@@ -80,7 +81,7 @@
       {% endif %}
     </div>
     {% if finding.note and manages %}
-    <div class="team-note"><strong>Team note</strong> <span class="muted small">{{ finding.note_by }}, {{ finding.note_at|day }}</span><p class="m0">{{ finding.note }}</p></div>
+    <div class="team-note"><strong>Team note</strong> {{ seen_by('staff') }} <span class="muted small">{{ finding.note_by }}, {{ finding.note_at|day }}</span><p class="m0">{{ finding.note }}</p></div>
     {% endif %}
   </div>
 
@@ -113,10 +114,13 @@
       <dt>In reports</dt>
       <dd>{% for a in s.actions %}"{{ a.title }}" is in this client's What we recommend next{% if a.status == 'done' %} (done){% elif a.target_month %} (by {{ a.target_month }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}</dd>
       {% endif %}
-      {% if s.notes %}
-      <dt>Review notes</dt>
-      <dd>{% for n in s.notes %}<span class="block">{{ n.body }} <span class="muted small">{{ n.created_by or 'the team' }}, {{ n.created_at|day }}{% if n.visibility == 'staff' %}, staff only{% endif %}</span></span>{% endfor %}</dd>
+      {% for kind, title in [('staff', 'Staff discussion'), ('client', 'Commentary')] %}
+      {% set these = s.notes|selectattr('visibility', 'equalto', kind)|list %}
+      {% if these %}
+      <dt>{{ title }}</dt>
+      <dd>{{ seen_by(kind) }}{% for n in these %}<span class="block">{{ n.body }} <span class="muted small">{{ n.created_by or 'the team' }}, {{ n.created_at|day }}</span></span>{% endfor %}</dd>
       {% endif %}
+      {% endfor %}
       {% if s.project %}
       <dt>Project</dt>
       <dd>{% if can_open(s.project[1]) %}<a href="{{ s.project[1] }}">{{ s.project[0] }}</a>{% else %}{{ s.project[0] }}{% endif %}, in Recommended projects</dd>

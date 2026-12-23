@@ -1138,8 +1138,8 @@ def ledger_data(conn, schedule, default_tz: str, now: datetime) -> tuple[home.To
 
 
 def ledger_subject(data: home.Today, when: date, group: str | None = None) -> str:
-    """The answer first: "Today's ledger · Mon 26 Oct: 3 things need someone"."""
-    lead = re.split(r"[:.]", data.sentence(), maxsplit=1)[0].removesuffix(" today")
+    """The answer first: "Today's ledger · Mon 26 Oct: 3 things need attention"."""
+    lead = re.split(r"[:.]", data.sentence(), maxsplit=1)[0]
     lead = lead if lead[:1].isdigit() else lead[:1].lower() + lead[1:]
     stamp = f"{when.strftime('%a')} {when.day} {when.strftime('%b')}"
     return " · ".join([LEDGER_TITLE, *([group] if group else []), stamp]) + f": {lead}"
