@@ -5,7 +5,7 @@
 {% set document = true %}
 {% set wide = true %}
 {% macro delta(f) -%}
-{% if f is none or f.after is none %}<span class="muted">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="{{ f.trend }} small">{{ '%+g'|format(f.delta) }}</span>{% endif %}{% endif %}
+{% if f is none or f.after is none %}<span class="muted">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="{{ f.trend }} small">{{ '%+g'|format(f.delta) }}{{ ' pts' if f.unit == '%' }}</span>{% endif %}{% endif %}
 {%- endmacro %}
 
 {% block doc_title %}What changed{% endblock %}

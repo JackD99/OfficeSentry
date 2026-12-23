@@ -8,7 +8,7 @@
 </nav>
 {%- endmacro %}
 {% macro delta(f) -%}
-{% if f is none or f.after is none %}<span class="faint">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="delta {{ f.trend }} tiny">{{ '%+g'|format(f.delta) }}</span>{% endif %}{% endif %}
+{% if f is none or f.after is none %}<span class="faint">–</span>{% else %}{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="delta {{ f.trend }} tiny">{{ '%+g'|format(f.delta) }}{{ ' pts' if f.unit == '%' }}</span>{% endif %}{% endif %}
 {%- endmacro %}
 {% block content %}
 <div class="page-head">
@@ -73,7 +73,7 @@
   </table>
   </div>
 </div>
-<p class="footnote">Each client's latest collection against its data from {{ days }} days ago. +2 is the change (green is better, red is worse). Something that changed and was put back in between doesn't show: each client's Activity history has every sign-in and admin change.</p>
+<p class="footnote">Each client's latest collection against its data from {{ days }} days ago. +2 pts is a change of two percentage points (green is better, red is worse). Something that changed and was put back in between doesn't show: each client's Activity history has every sign-in and admin change.</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

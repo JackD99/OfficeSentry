@@ -40,7 +40,7 @@
 {% elif c.kind == 'pct' %}{{ '%g'|format(v) }}%
 {% elif c.kind == 'num' %}{{ '%g'|format(v) }}
 {% else %}{% if row.tones.get(c.key) %}<span class="dot {{ row.tones[c.key] }}"></span><span class="sr-only">{{ TONE_WORDS.get(row.tones[c.key], '') }}</span> {% endif %}{{ v }}{% endif %}
-{% set d = row.deltas.get(c.key) %}{% if d %} <span class="delta {{ 'flat' if not c.better else ('better' if (d > 0) == (c.better == 'up') else 'worse') }} tiny">{{ '%+g'|format(d) }}</span>{% endif %}
+{% set d = row.deltas.get(c.key) %}{% if d %} <span class="delta {{ 'flat' if not c.better else ('better' if (d > 0) == (c.better == 'up') else 'worse') }} tiny">{{ '%+g'|format(d) }}{{ ' pts' if c.kind == 'pct' }}</span>{% endif %}
 {%- endmacro %}
 {#- On the Clients page a Secure Score or MFA figure carries its last 90 days under it, as the tiles do. -#}
 {% macro figure(row, c) -%}
@@ -363,7 +363,7 @@
 </details>
 {% endif %}
 {% endif %}
-<p class="footnote">{% if review %}+2 is the change in 4 weeks (green is better, red is worse); the line is the last 90 days. Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>. Download applies to every client you look after, not the filter. Review PDF is for the named client only.{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
+<p class="footnote">{% if review %}+2 pts is the change in 4 weeks, in percentage points (green is better, red is worse); the line is the last 90 days. Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>. Download applies to every client you look after, not the filter. Review PDF is for the named client only.{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}
