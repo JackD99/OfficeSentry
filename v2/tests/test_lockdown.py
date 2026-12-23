@@ -3,6 +3,7 @@ cutting one client off."""
 
 from __future__ import annotations
 
+import inspect
 import re
 from datetime import UTC, datetime
 
@@ -76,11 +77,15 @@ def test_narrowed_to_one_person_until_they_cant_sign_in(app, boss, db, cfg):
     boss.post("/admin/trouble/lock", data={"only": "1"})
     login(second, "second")
     assert not _in(second) and _in(boss)
+    last = db.execute("SELECT detail FROM audit_log WHERE username = 'second' ORDER BY id DESC").fetchone()
+    assert last["detail"] == "turned away: locked down"
     # That account is disabled, deleted or demoted: the lockdown opens to every Administrator, never to nobody.
     for change in ("disabled = 1", "disabled = 0, role = 'analyst'"):
         db.execute(f"UPDATE users SET {change} WHERE username = 'boss'")
         login(second, "second")
         assert _in(second), change
+        last = db.execute("SELECT action, detail FROM audit_log WHERE username = 'second' ORDER BY id DESC").fetchone()
+        assert tuple(last) == ("login", None)
     db.execute("DELETE FROM users WHERE username = 'boss'")
     assert _in(second)
     assert gate.LOCKDOWN in gate.closed(cfg.data_dir)
@@ -239,8 +244,27 @@ def test_every_kept_name_is_real(app):
     worker._load_modules()
     assert set(gate.OPEN_JOBS) <= set(schedule.PERIODIC)
     assert set(gate.OPEN_TASKS) <= set(tasks.HANDLERS)
-    named = web_gate.ALWAYS + web_gate.SIGN_IN + web_gate.KEPT_DOWNLOADS
+    named = web_gate.ALWAYS + web_gate.SIGN_IN + web_gate.KEPT_DOWNLOADS + web_gate.OTHER_DOWNLOADS
     assert set(named) <= set(app.view_functions)
+
+
+def test_every_download_is_refused_before_its_written_down(app):
+    """What the activity log calls a download left: during a lockdown the page is refused before it says so."""
+    from officesentry.web import gate as web_gate
+
+    known = web_gate.KEPT_DOWNLOADS + web_gate.OTHER_DOWNLOADS
+    logs = {n: v for n, v in app.view_functions.items() if '_downloaded"' in inspect.getsource(inspect.unwrap(v))}
+    assert len(logs) > 20
+    assert not {n for n, v in logs.items() if "export" not in getattr(v, "needs", ()) and n not in known}
+
+
+def test_the_packs_for_a_client_arent_written_down_as_downloaded(boss, db, two_tenants):
+    boss.post("/admin/trouble/lock")
+    for url in ("pack.pdf", "whats-new.pdf"):
+        assert boss.get(f"/admin/onboarding/{two_tenants[0]}/{url}").status_code == 503
+    assert boss.get("/admin/onboarding/export.csv").status_code == 503
+    assert boss.get(f"/tenants/{two_tenants[0]}/audit-addon/pack.pdf").status_code == 503
+    assert not [a for a in _actions(db) if a.endswith("_downloaded")]
 
 
 # -- Resetting every sign-in -----------------------------------------------------------------------
