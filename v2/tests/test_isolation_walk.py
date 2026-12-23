@@ -113,7 +113,7 @@ OTHER_ARGS = {
     "role_id",
     "ticket_id",
     "prospect_id",
-    "secret",  # a link for an auditor opens on this alone (test_share_links.py, test_share_link_attacks.py)
+    "secret",  # a link for an auditor opens on this alone (test_share_links.py)
     "check_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
