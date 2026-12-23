@@ -892,6 +892,12 @@ from an executive summary, a full security review, a licensing review, a quarter
 of Secure Score and findings, what was fixed, the projects on the table and where each stands, licence
 spend, and what's coming up in the next 90 days) or a blank page.
 
+<!-- since 2.8.0 -->
+On a tablet or a half-width window the layout and the preview take turns, with a bar at the foot of the window
+to switch between them. A phone opens on the layout: press **+** between two blocks, or *Add block* at the end,
+to pick a block for that place from a searchable list.
+<!-- /since -->
+
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
 Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "All reports" menu
