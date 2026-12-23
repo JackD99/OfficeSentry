@@ -45,7 +45,7 @@ SETTINGS = {
     "sign_in_certificate_switched": ("Microsoft sign-in", "sso.settings_page"),
     "role_created": ("Roles", "roles.index"),
     "role_updated": ("Roles", "roles.index"),
-    "retention_shortened": ("Data retention", "retention.settings"),
+    "backup_schedule_updated": ("Backup schedule", "backups.index"),
     "connection_created": ("App connections", "admin.connections"),
     "connection_client_id_set": ("App connections", "admin.connections"),
     "certificate_switched": ("App connections", "admin.connections"),
@@ -61,10 +61,14 @@ _PEOPLE = {
     "user_password_reset": "Account it set a password for",
     "user_two_step_reset": "Account it reset two-step sign-in for",
 }
-# Settings that are one client's, or every client's when the log row names none: (label, client's page, everyone's).
+# Settings that are one client's, or every client's when the log row names none: (label, client's page, everyone's or
+# None where there are only clients' own).
 _CLIENTS = {
     "client_portal_changed": ("What clients see", "client_portal.client", "client_portal.settings"),
     "email_schedule_updated": ("Scheduled emails", "email.tenant_emails", "email.overview"),
+    "retention_shortened": ("Data retention", "client_overrides.page", "retention.settings"),
+    "client_setting_changed": ("A client's own settings", "client_overrides.page", None),
+    "client_setting_cleared": ("A client's own settings", "client_overrides.page", None),
 }
 
 
@@ -134,6 +138,8 @@ def _settings(conn, username: str, after: str) -> list[Left]:
             label, one, every = _CLIENTS[r["action"]]
             tenant_id, endpoint = r["tenant_id"], one if r["tenant_id"] else every
             if tenant_id and not conn.execute("SELECT 1 FROM tenants WHERE id = ?", (tenant_id,)).fetchone():
+                continue
+            if endpoint is None:  # the client has been deleted since
                 continue
             args = {"tenant_id": tenant_id} if tenant_id else {}
         found.setdefault((label, tenant_id), Left("Setting it changed", label, r["ts"], endpoint, args, tenant_id))

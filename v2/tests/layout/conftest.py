@@ -121,6 +121,8 @@ def _shared_link(site, browser, page, tenant):
     made.goto(f"{site.server.url}/tenants/{tenant}/evidence/cyber-essentials/share")
     made.fill('input[name="name"]', "Northern Mutual Insurance and Professional Indemnity Underwriters Ltd")
     made.click('main form[action$="/share"] button')
+    made.fill('input[name="confirm_password"]', site.passwords[screenshots.ADMIN])
+    made.click('main button:has-text("Confirm and continue")')
     link = made.input_value("#share-url", timeout=120_000)  # the PDF is drawn first
     made.close()
     site.link = re.search(r"/shared/([^/]+)/", link).group(1)
