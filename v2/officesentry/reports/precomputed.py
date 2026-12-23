@@ -30,8 +30,10 @@ A stored row is used only while its fingerprint matches what the row would be bu
   of them are accepted risks now; ``projects`` also what the account manager set on each project.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
-sees a figure built from older data than the live page would use. New and fixed findings and the
-key figures on What changed are always read live: they're cheap, and they move as findings sync.
+sees a figure built from older data than the live page would use. What changed stops building after a
+few seconds, says which clients are still being worked out and leaves them to the worker
+(``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
+they're cheap, and they move as findings sync.
 The daily retention pass can remove a period's starting data, so after it removes anything every
 row is built again.
 
@@ -201,6 +203,15 @@ def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
             "UPDATE tasks SET payload = ? WHERE id = ? AND status = 'queued'", (json.dumps({"rebuild": True}), task_id)
         )
     return task_id
+
+
+def queue_missing(conn, tenant_ids: list[int]) -> None:
+    """Ask the worker for the rows a page left out. A busy database only means the next page view asks."""
+    try:
+        for tenant_id in tenant_ids:
+            queue(conn, tenant_id)
+    except sqlite3.OperationalError:
+        log.warning("Couldn't queue the rows a page left out", exc_info=True)
 
 
 def queue_all(conn, rebuild: bool = False) -> int:

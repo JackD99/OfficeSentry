@@ -460,7 +460,7 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
         from officesentry.reports.month_changes import Summary
 
         summaries = [Summary(t, 1, 0, 0, 0, {}, True, ["Accounts"]) for t in tenants]
-        totals = {"changed": 25, "new_severe": 0, "new": 0, "fixed": 0, "score": None, "no_baseline": 0}
+        totals = {"changed": 25, "new_severe": 0, "new": 0, "fixed": 0, "score": None, "no_baseline": 0, "pending": 0}
         printing.pdf_response(
             "reports/changes.html",
             "changes",

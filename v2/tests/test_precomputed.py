@@ -494,3 +494,39 @@ def test_an_older_snapshot_goes_back_to_the_last_run_it_can_read(db, two_tenants
     runs = TenantSnapshot(db, tenant, as_of=datetime(2026, 9, 5, tzinfo=UTC)).runs
     assert {k: r["id"] for k, r in runs.items()} == {"users": kept, "groups": empty}
     assert TenantSnapshot(db, tenant).runs["devices"]["object_count"] == 9  # the latest data needs no such look
+
+
+def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, db, history, monkeypatch):
+    """After an upgrade no row is current: the page says so rather than build every client's while you wait."""
+    from officesentry.web import across
+
+    alpha, bravo = history
+    make_user(db, "admin")
+    login(client, "admin")
+    db.execute("DELETE FROM summary_cache")
+    db.execute("DELETE FROM tasks")
+    live = month_changes.across(db, _tenants(db), 30, now=datetime.now(UTC))
+    monkeypatch.setattr(across, "CHANGES_WAIT", 0)
+    page = client.get("/changes").get_data(as_text=True)
+    assert "2 clients still being worked out." in page and page.count("Not ready yet") == 2
+    csv = client.get("/changes.csv").get_data(as_text=True)
+    assert csv.count(month_changes.PENDING) == 2
+    assert "changes:30" not in {r["kind"] for r in db.execute("SELECT kind FROM summary_cache")}
+    # Findings and scores are read live, so they're right already.
+    late = month_changes.across(db, _tenants(db), 30, wait=0)
+    assert [(s.new_findings, s.fixed, s.has_baseline) for s in late] == [
+        (s.new_findings, s.fixed, s.has_baseline) for s in live
+    ]
+    queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute' ORDER BY tenant_id").fetchall()
+    assert [r["tenant_id"] for r in queued] == [alpha, bravo]  # once each, however often the page is opened
+
+    # With time to spare a page builds what's missing itself, but never a very large client's.
+    db.execute("UPDATE runs SET object_count = 5000 WHERE tenant_id = ? AND collector = 'users'", (alpha,))
+    waited = month_changes.across(db, _tenants(db), 30, wait=60)
+    assert {s.tenant["id"] for s in waited if s.pending} == {alpha}
+
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    page = client.get("/changes").get_data(as_text=True)
+    assert "still being worked out" not in page and "Not ready yet" not in page
+    assert _summaries(month_changes.across(db, _tenants(db), 30, wait=0)) == _summaries(live)

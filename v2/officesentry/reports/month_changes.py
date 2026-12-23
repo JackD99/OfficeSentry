@@ -26,6 +26,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 
 from ..changes import Change, all_changes
 from ..checks import RULES
@@ -34,7 +35,7 @@ from ..findings import resolved_since
 from ..snapshot import TenantSnapshot
 from ..text import verb
 from . import data_reports
-from .precomputed import Rows
+from .precomputed import Rows, queue_missing
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -614,6 +615,7 @@ class Summary:
     error: str = ""
     area_reports: list[str] = field(default_factory=list)  # the report each of ``areas`` comes from
     by_report: dict[str, int] = field(default_factory=dict)  # changes per report, key changes under theirs
+    pending: bool = False  # the worker is still working out its changes, so ``changes`` and ``areas`` are empty
 
 
 def summarise(tc: TenantChanges) -> Summary:
@@ -668,6 +670,19 @@ class Current:
     reports: dict = field(default_factory=dict)
 
 
+BIG = 1_000  # accounts
+
+
+def _accounts(conn, tenant_id: int) -> int:
+    """How many objects the client's latest Users collection stored: near enough its accounts, for one lookup."""
+    row = conn.execute(
+        "SELECT object_count FROM runs WHERE tenant_id = ? AND collector = 'users' AND status = 'succeeded'"
+        " ORDER BY finished_at DESC LIMIT 1",
+        (tenant_id,),
+    ).fetchone()
+    return row["object_count"] if row else 0
+
+
 def across(
     conn,
     tenants,
@@ -676,6 +691,7 @@ def across(
     rebuild: bool = False,
     opens: Callable[[int], Callable[[str], bool]] | None = None,
     current: Current | None = None,
+    wait: float | None = None,
 ) -> list[Summary]:
     """Every tenant's summary, most important first.
 
@@ -684,28 +700,48 @@ def across(
     isn't (always, with ``rebuild``). New and fixed findings and the key figures are read live.
     ``opens(tenant id)`` says what the person opens on each client (``narrowed``); stored rows hold every
     area's counts, never one person's.
+
+    ``wait`` is how many seconds a page may spend before it stops building rows: after an upgrade every
+    client's is out of date, and building hundreds takes minutes. A client of over ``BIG`` accounts is never
+    built then, since one can take half a minute. The clients left are ``pending``, and queued for the worker.
     """
     live = now is None
+    stop = monotonic() + wait if wait is not None else None
     now = now or datetime.now(UTC)
     stored = Rows(conn, f"changes:{days}", tenants, now, rebuild) if live else None
     out = []
     for t in tenants:
         try:
-            summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None)
+            late = stop is not None and (monotonic() > stop or _accounts(conn, t["id"]) > BIG)
+            summary = _summary(conn, t, days, now, stored, current if len(tenants) == 1 else None, late)
         except Exception as exc:
             logging.getLogger(__name__).exception("Change report failed for tenant %s", t["id"])
             summary = Summary(dict(t), 0, 0, 0, 0, {}, False, [], error=type(exc).__name__)
         out.append(narrowed(summary, opens(t["id"])) if opens else summary)
+    queue_missing(conn, [s.tenant["id"] for s in out if s.pending])
     out.sort(key=lambda s: (-s.new_severe, -s.changes - s.new_findings, s.tenant["name"].lower()))
     return out
 
 
-def _summary(conn, tenant, days: int, now: datetime, stored: Rows | None, current: Current | None = None) -> Summary:
+def _summary(
+    conn,
+    tenant,
+    days: int,
+    now: datetime,
+    stored: Rows | None,
+    current: Current | None = None,
+    late: bool = False,
+) -> Summary:
+    """One tenant's summary. ``late`` leaves its changes to the worker when they aren't stored."""
     if stored is None:
         return summarise(build(conn, tenant, days, now))
     since = now - timedelta(days=days)
     fingerprint = stored.fingerprint(tenant, since)
     data = stored.get(tenant, fingerprint)
+    pending = data is None and late
+    if pending:
+        started = any(r["finished_at"] for r in TenantSnapshot(conn, tenant, as_of=since).runs.values())
+        data = {"changes": 0, "areas": [], "has_baseline": started}
     if data is None:
         summary = summarise(build(conn, tenant, days, now, current=current))
         stored.save(
@@ -733,7 +769,11 @@ def _summary(conn, tenant, days: int, now: datetime, stored: Rows | None, curren
         data["areas"],
         area_reports=data.get("area_reports", []),
         by_report=data.get("by_report", {}),
+        pending=pending,
     )
+
+
+PENDING = "Changes are still being worked out. Download this again in a few minutes."
 
 
 def across_table(summaries: list[Summary], days: int) -> Table:
@@ -744,7 +784,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
             [
                 s.tenant["name"],
                 s.tenant["tenant_ref"],
-                s.changes,
+                None if s.pending else s.changes,
                 s.new_findings,
                 s.new_severe,
                 s.fixed,
@@ -753,7 +793,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
                 mfa.after if mfa else None,
                 mfa.delta if mfa else None,
                 ", ".join(s.areas),
-                "" if s.has_baseline else f"No data from {days} days ago to compare with",
+                PENDING if s.pending else "" if s.has_baseline else f"No data from {days} days ago to compare with",
             ]
         )
     return Table(
