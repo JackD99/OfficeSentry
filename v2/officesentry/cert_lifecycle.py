@@ -407,14 +407,12 @@ def _email(app, conn, vault, e: Expiry) -> str | None:
         inline=inline,
         text=f"{e.headline}\n\n{e.consequence}\n\n{fix_steps(e)}\n\n{href}",
     )
-    try:
-        used, error = mailer.send(conn, vault, email), None
-    except mailer.MailError as exc:
-        used, error = None, str(exc)
-    delivery.record(
-        conn, kind="alert", email=email, subject=subject, error=error, transport=used, trigger="schedule", user=None
-    )
-    return error or ""
+    return delivery.send_team(conn, vault, email, _step(e)) or ""
+
+
+def _step(e: Expiry) -> str:
+    """Names one warning (``once.py``), so one that went before the worker stopped isn't sent again."""
+    return f"certificate:{e.kind}:{e.thumbprint}:{e.level}"
 
 
 def _retry_key(e: Expiry) -> str:
@@ -433,7 +431,9 @@ def warn(app, conn, vault, base_url: str, now: datetime | None = None) -> int:
         if retry and (at := parse_ts(retry["value"])) and now < at:
             continue  # the last try reached nobody; wait before the next
         error = _email(app, conn, vault, e)
-        hooked = alerts.deliver(conn, alerts.Alerting(base_url, vault, app), _message(base_url, e), s=s)
+        message = _message(base_url, e)
+        message.once = _step(e)
+        hooked = alerts.deliver(conn, alerts.Alerting(base_url, vault, app), message, s=s)
         # Marked warned once a channel took it, or when none is set up (the banner is all there is). When every
         # channel set up refused it, it goes again after RETRY instead of never.
         nobody = (error is not None or hooked is not None) and error != "" and not hooked

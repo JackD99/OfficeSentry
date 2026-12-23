@@ -1,6 +1,8 @@
 """The jump box: press "/" (or Ctrl+K, ⌘K on a Mac), type a few letters and land on any client, report,
 person, page or setting. ``GET /jump?q=`` answers the box's typeahead (``static/jump.js``,
-``templates/_jump.html``) with JSON rows ranked for what was typed, each a link.
+``templates/_jump.html``) with JSON rows ranked for what was typed, each a link. ``GET /jump/recent`` answers the
+empty box: the reports the person opened last (``recent.py``), and which of the other places this browser remembers
+they can still open.
 
 What it finds:
 
@@ -24,7 +26,8 @@ one of theirs.
 Ranking: what was typed is split into words. A client, report or page matches when every word matches a
 word of its name (the whole word 3, the start of a word 2, inside a word 1; a keyword counts for three
 quarters of that and a word of the description for half a point), with a point more when the first word
-typed starts its name and half a point when the words cover the whole name. A report at a client matches
+typed starts its name and half a point when the words cover the whole name. A plural finds the singular, and words that
+only join the others ("for", "on") don't have to match. A report at a client matches
 when the words split between the two, and ranks above either alone; so does a report for the client whose
 page is open. Index hits rank by where the typed text falls in the name. Ties go to the kind of thing people
 jump to most: a report at a client, then clients, pages and the index.
@@ -36,15 +39,18 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from urllib.parse import unquote, urlsplit
 
-from flask import Blueprint, g, jsonify, request, url_for
+from flask import Blueprint, current_app, g, jsonify, request, url_for
+from werkzeug.exceptions import HTTPException
+from werkzeug.routing import RequestRedirect
 
 from .. import search_index
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from . import search
+from . import recent, search
 from .access import can, can_open, manages_groups, needs, visible_tenants
-from .reports import _library_href, custom_reports, entry_capability, hidden_reports, my_views
+from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
 bp = Blueprint("jump", __name__)
 
@@ -85,14 +91,22 @@ def words_of(text: str) -> list[str]:
     return out
 
 
+LINKING = frozenset(("a", "an", "and", "at", "for", "in", "of", "on", "the", "to"))
+
+
 def tokens_of(q: str) -> list[str]:
-    return [t for t in q.lower().split() if t]
+    """The words typed, without those that only join the others ("mfa for contoso"). The last one stays, since it
+    may be the start of a longer word ("contoso on", on the way to OneDrive)."""
+    tokens = q.lower().split()
+    return [t for i, t in enumerate(tokens, 1) if i == len(tokens) or t not in LINKING]
 
 
 def word_score(token: str, word: str) -> int:
     if word == token:
         return 3
     if word.startswith(token):
+        return 2
+    if len(token) >= 3 and token.endswith("s") and word == token[:-1]:  # "pcs", "retirements"
         return 2
     if len(token) >= 3 and token in word:
         return 1
@@ -231,6 +245,7 @@ PAGES: tuple[Page, ...] = (
     Page("admin.users", "Users", "people access roles accounts staff team sign-in", "Team"),
     Page("roles.index", "Roles", "permissions capabilities access", "Team"),
     Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
+    Page("assistant_pages.settings", "AI assistants", "claude copilot mcp connections team connection", "Team"),
     Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
     Page("activity.index", "Activity log", "audit who did what", "Team"),
     Page("system.status", "System status", "health worker database disk", "System"),
@@ -548,3 +563,43 @@ def index():
     found = results(g.db, tenants, q, here)
     more = url_for("search.index", q=q) if q and len(q) >= search.MIN_LENGTH and can("clients.compare") else None
     return jsonify(q=q, rows=[r.json() for r in found.rows], more=more, partial=found.partial)
+
+
+MAX_PLACES = 12  # remembered places looked at (static/jump.js keeps as many)
+
+
+def _place(href: str, clients: dict[int, str]) -> dict | None:
+    """A place this browser remembers, with today's name of the client it's about, or None when it doesn't open for
+    this person any more. A report the portal remembers itself (``recent.py``) is left out here, unless the link
+    carries a view of its own (a saved view, the row a search found)."""
+    parts = urlsplit(href)
+    if parts.scheme or parts.netloc or not parts.path.startswith("/"):
+        return None
+    try:
+        endpoint, values = current_app.url_map.bind("").match(unquote(parts.path), method="GET")
+    except (HTTPException, RequestRedirect):
+        return None
+    tenant_id = values.get("tenant_id")
+    if (tenant_id is not None and tenant_id not in clients) or not can_open(href):
+        return None
+    if endpoint.startswith("reports.data_report") and not exists(values["key"], tenant_id):
+        return None
+    if endpoint in recent.PAGES and not parts.query and recent.keeps():
+        return None
+    return {"href": href, "client": clients.get(tenant_id, "")}
+
+
+@bp.get("/jump/recent")
+@needs(kind="staff")
+def recently():
+    """What the empty box shows, as JSON: ``rows``, the reports the person opened last but the one they're on
+    (``at``), and ``places``, those of the links in ``open`` (kept by this browser: clients, people, pages) they
+    can still open."""
+    rows = []
+    for r in recent.everywhere(current=recent.page_of(request.args.get("at", ""))):
+        kind = "report" if r.kind == "data" else r.kind
+        detail = f"Report · {r.area}" if r.kind == "data" else r.area
+        rows.append(Row(kind if r.client else "across", r.title, r.href, r.where, detail))
+    clients = {t["id"]: t["name"] for t in visible_tenants(g.db, g.user)}
+    places = [_place(href, clients) for href in request.args.getlist("open")[:MAX_PLACES]]
+    return jsonify(rows=[r.json() for r in rows], places=[p for p in places if p])

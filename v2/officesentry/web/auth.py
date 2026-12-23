@@ -37,7 +37,7 @@ from .. import home, passwords, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
 from ..db import audit, audit_counted, transaction, utcnow
 from ..text import plural
-from . import appearance, sessions
+from . import appearance, gate, sessions
 from .access import login_required, safe_next
 from .confirm import MAX_FAILURES, confirm_first, confirm_password, use_code
 from .home import home_url, open_to
@@ -181,7 +181,7 @@ def _finish_login(user, next_url: str | None = None) -> str:
         (utcnow(), user["id"]),
     )
     sessions.start(user)
-    audit(g.db, user["username"], "login")
+    audit(g.db, user["username"], "login", detail=gate.sign_in_detail(user))
     return next_url
 
 
@@ -420,7 +420,12 @@ def two_step_setup():
                 sessions.keep_current(user["id"], user["session_version"])
                 continue_url = url_for("auth.account")
             else:
+                first_admin = session.get("first_admin") == user["id"]
                 continue_url = _finish_login(user)
+                if first_admin:
+                    # They chose the password and typed a code a moment ago, which is what "Confirm it's you" asks
+                    # for. Asking again would hold a new install up until their app shows another code.
+                    sessions.confirm()
             return render_template("recovery_codes.html", codes=codes, continue_url=continue_url, first_time=True)
         if attempt and attempt.failed("two_step_setup_failed"):
             session.pop("pending", None)
@@ -517,6 +522,7 @@ def setup():
             user = _user(cur.lastrowid)
             if _needs_enrolment(user):
                 _set_pending(user, enroll=True, next_url=None)
+                session["first_admin"] = user["id"]
                 return redirect(url_for("auth.two_step_setup"))
             return redirect(_finish_login(user))
     return render_template(

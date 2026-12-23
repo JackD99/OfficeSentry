@@ -29,7 +29,17 @@ from datetime import UTC, datetime, timedelta
 from .. import secret_tokens
 from ..db import audit, try_write
 
-KIND = "api"  # secret_tokens kind: os_api_...
+# What a token is for (migration 0070): the API and the MCP server as its owner, as every token was before; one
+# person's AI assistant (the MCP server only, as its owner); or a connection the team shares (the MCP server only,
+# with access of its own: api/connections.py).
+API, ASSISTANT, TEAM = "api", "assistant", "team"
+PURPOSES = (API, ASSISTANT, TEAM)
+# Each has a prefix of its own (secret_tokens kind: os_api_, os_mcp_, os_team_), so code that only knows API tokens,
+# an older version included, can't take a team connection's token for its holder's own.
+KIND_OF = {API: "api", ASSISTANT: "mcp", TEAM: "team"}
+AT_API = ("api",)  # the kinds the read-only API accepts
+AT_MCP = ("api", "mcp", "team")  # and the MCP server
+MAX_TEAM = 20  # team connections that are neither expired nor revoked, whoever holds them
 SETTING = "api.enabled"
 ASSISTANTS = "api.assistants"
 EXPIRY_DAYS = (30, 90, 180, 365)
@@ -107,6 +117,35 @@ def switch_assistants(conn, on: bool, actor: str) -> bool:
     return True
 
 
+# -- Whether anything reaches the MCP server at all ---------------------------------------------------------
+
+KNOCK = "api.assistants.knock"
+KNOCK_EVERY = timedelta(minutes=1)
+
+
+def note_knock(conn, now: datetime | None = None) -> None:
+    """Note that a request with no token reached the MCP server: when, and nothing else. An assistant asks the
+    address what's there before it has been given a token, so this tells "it can't reach this server" from "it
+    hasn't sent its token" on the page that sets one up. One value, written at most once a minute and never
+    waited for, whoever asks and however often."""
+    now = now or datetime.now(UTC)
+    last = last_knock(conn)
+    if last is None or now - last >= KNOCK_EVERY:
+        try_write(
+            conn,
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (KNOCK, _iso(now)),
+        )
+
+
+def last_knock(conn) -> datetime | None:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (KNOCK,)).fetchone()
+    try:
+        return _parse(row[0]) if row else None
+    except ValueError:
+        return None
+
+
 # -- Tokens -------------------------------------------------------------------------------------------------
 
 
@@ -124,6 +163,8 @@ class Token:
     last_address: str | None
     revoked_at: str | None
     revoked_by: str | None
+    purpose: str = API
+    mcp_used_at: str | None = None
 
     def state(self, now: datetime | None = None) -> str:
         """The token's state now: active, expired or revoked."""
@@ -152,12 +193,15 @@ def _token(row) -> Token:
         row["last_address"],
         row["revoked_at"],
         row["revoked_by"],
+        row["purpose"],
+        row["mcp_used_at"],
     )
 
 
 _SELECT = (
     "SELECT t.id, t.user_id, u.username, t.name, t.hint, t.scopes, t.created_at, t.expires_at, t.last_used_at,"
-    " t.last_address, t.revoked_at, t.revoked_by FROM api_tokens t JOIN users u ON u.id = t.user_id"
+    " t.last_address, t.revoked_at, t.revoked_by, t.purpose, t.mcp_used_at"
+    " FROM api_tokens t JOIN users u ON u.id = t.user_id"
 )
 
 
@@ -178,9 +222,11 @@ def get(conn, token_id: int) -> Token | None:
     return _token(row) if row else None
 
 
-def create(conn, user, name: str, days: int, now: datetime | None = None) -> tuple[Token, str]:
+def create(conn, user, name: str, days: int, now: datetime | None = None, purpose: str = API) -> tuple[Token, str]:
     """Make a token for ``user`` (a staff account) and return it with the token itself, which is never stored
     and can't be shown again. Raises ``TokenError`` with words for the page."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"unknown purpose {purpose!r}")
     now = now or datetime.now(UTC)
     name = " ".join((name or "").split())
     if user["role"] == "client":
@@ -189,19 +235,28 @@ def create(conn, user, name: str, days: int, now: datetime | None = None) -> tup
         raise TokenError(f"Give the token a name of up to {NAME_MAX} characters, saying where it's used.")
     if days not in EXPIRY_DAYS or days > MAX_DAYS:
         raise TokenError("Pick when the token expires.")
-    mine = [t for t in for_user(conn, user["id"]) if t.state(now) == "active"]
-    if any(t.name.lower() == name.lower() for t in mine):
-        raise TokenError("You already have a token with that name. Pick another, or revoke the old one first.")
-    if len(mine) >= MAX_ACTIVE:
-        raise TokenError(f"You have {MAX_ACTIVE} tokens already. Revoke one you no longer use first.")
-    issued = secret_tokens.issue(KIND)
+    if purpose == TEAM:  # the team's, so they don't count as the holder's own, and their names are the team's
+        teams = [t for t in everyone(conn) if t.purpose == TEAM and t.state(now) == "active"]
+        if any(t.name.lower() == name.lower() for t in teams):
+            raise TokenError("There's a team connection with that name already. Pick another, or turn the old one off.")
+        if len(teams) >= MAX_TEAM:
+            raise TokenError(f"There are {MAX_TEAM} team connections already. Turn off one that isn't used first.")
+    else:
+        mine = [t for t in for_user(conn, user["id"]) if t.purpose != TEAM and t.state(now) == "active"]
+        if any(t.name.lower() == name.lower() for t in mine):
+            raise TokenError("You already have a token with that name. Pick another, or revoke the old one first.")
+        if len(mine) >= MAX_ACTIVE:
+            raise TokenError(f"You have {MAX_ACTIVE} tokens already. Revoke one you no longer use first.")
+    issued = secret_tokens.issue(KIND_OF[purpose])
     expires = now + timedelta(days=days)
     cur = conn.execute(
-        "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), _iso(now), _iso(expires)),
+        "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at, purpose)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), _iso(now), _iso(expires), purpose),
     )
-    audit(conn, user["username"], "api_token_created", detail=f"{name}, expires {expires:%Y-%m-%d}")
+    what = {API: "api_token_created", ASSISTANT: "assistant_connection_created"}.get(purpose)
+    if what:  # a team connection's maker says what it reads (connections.create)
+        audit(conn, user["username"], what, detail=f"{name}, expires {expires:%Y-%m-%d}")
     return get(conn, cur.lastrowid), issued.secret
 
 
@@ -241,14 +296,19 @@ def revoke_all(conn, user_id: int, actor: str, why: str = "", now: datetime | No
     return len(rows)
 
 
-def verify(conn, raw: str | None, now: datetime | None = None):
-    """``(token row, user row)`` for a token that works now, or None: an API token's shape, a stored digest, not
-    revoked or expired, and an account that still exists, isn't disabled and isn't a client's. Whether the
-    account may use the API (``api.tokens``) is the access check's question, asked on every request."""
-    if secret_tokens.kind_of(raw) != KIND:
+def verify(conn, raw: str | None, kinds: tuple[str, ...], now: datetime | None = None):
+    """``(token row, user row)`` for a token that works now, or None: the shape of one of the ``kinds`` its caller
+    accepts (``AT_API``, ``AT_MCP``), a stored digest whose purpose is that kind's, not revoked or expired, and an
+    account that still exists, isn't disabled and isn't a client's. Whether the account may use the API
+    (``api.tokens``) is the access check's question, asked on every request; whose access a team connection has
+    is ``web/bearer.py``'s."""
+    kind = secret_tokens.kind_of(raw)
+    if kind is None or kind not in kinds:
         return None
     token = conn.execute("SELECT * FROM api_tokens WHERE token_hash = ?", (secret_tokens.digest(raw),)).fetchone()
-    if token is None or token["revoked_at"] or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
+    if token is None or KIND_OF.get(token["purpose"]) != kind:
+        return None
+    if token["revoked_at"] or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
         return None
     user = conn.execute("SELECT * FROM users WHERE id = ?", (token["user_id"],)).fetchone()
     if user is None or user["disabled"] or user["role"] == "client":
@@ -303,15 +363,20 @@ def spend(conn, token_id: int, per_minute: int = PER_MINUTE, now: datetime | Non
     return 60 - now.second if used > per_minute else None
 
 
-def touch(conn, token, address: str, now: datetime | None = None) -> None:
-    """Note when and from where a token was last used: at most once a minute, or when the address changes.
-    Best effort, like a session's last seen time: a page never waits for the write lock for it."""
+def touch(conn, token, address: str, now: datetime | None = None, assistant: bool = False) -> None:
+    """Note when and from where a token was last used: at most once a minute, or when the address changes, or the
+    first time an ``assistant`` uses it (the MCP server). Best effort, like a session's last seen time: a page
+    never waits for the write lock for it."""
     now = now or datetime.now(UTC)
     last = token["last_used_at"]
-    if last and now - _parse(last) < TOUCH_EVERY and token["last_address"] == address:
+    first = assistant and not token["mcp_used_at"]
+    if last and now - _parse(last) < TOUCH_EVERY and token["last_address"] == address and not first:
         return
     try_write(
-        conn, "UPDATE api_tokens SET last_used_at = ?, last_address = ? WHERE id = ?", (_iso(now), address, token["id"])
+        conn,
+        "UPDATE api_tokens SET last_used_at = ?, last_address = ?,"
+        " mcp_used_at = CASE WHEN ? THEN ? ELSE mcp_used_at END WHERE id = ?",
+        (_iso(now), address, assistant, _iso(now), token["id"]),
     )
 
 

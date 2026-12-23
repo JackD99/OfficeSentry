@@ -30,7 +30,7 @@ from itsdangerous import URLSafeTimedSerializer
 from officesentry import alerts, permissions, roles, system_health, totp, worker
 from officesentry.db import audit
 from officesentry.web import alerts as web_alerts
-from officesentry.web import auth, create_app
+from officesentry.web import auth, create_app, recent
 from tests import test_staff_sign_in as ms
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_isolation_walk import _url, world  # noqa: F401 (world is a fixture)
@@ -66,6 +66,10 @@ WRITES_WHEN_OPENED = {
     # still the page in front of them), and forgets hand-offs and snoozes on lines that have cleared.
     "home.today": {"users", "item_state"},
 }
+# A report's page puts itself first in the person's own recently viewed list (web/recent.py). A visit from elsewhere
+# only adds a report they can already open to a list nobody else sees.
+for _page in recent.PAGES:
+    WRITES_WHEN_OPENED[_page] = WRITES_WHEN_OPENED.get(_page, set()) | {"recent_reports"}
 
 
 # -- Helpers ------------------------------------------------------------------------------------------------

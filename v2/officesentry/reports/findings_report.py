@@ -9,11 +9,14 @@ headings (``Section.group``); row keys are finding ids, for the accept and undo 
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
+from ..findings import OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
+from .monthly_review import checks_note, rollup_row
 from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
@@ -114,10 +117,18 @@ class _Builder:
         return section
 
 
-def build(conn, tenant, resolved: bool = False, now: datetime | None = None, compact: bool = False) -> DataReport:
+def build(
+    conn,
+    tenant,
+    resolved: bool = False,
+    now: datetime | None = None,
+    compact: bool = False,
+    without: Collection[str] = (),
+) -> DataReport:
     """Open findings and accepted risks, or (``resolved``) the findings a later collection no longer saw.
     ``compact`` (a finding's sheet open beside the table) starts each table on the columns that fit a
-    laptop with the sheet; the rest are in Columns, and downloads keep them."""
+    laptop with the sheet; the rest are in Columns, and downloads keep them. ``without`` are the checks left out
+    of the client's copy of the month (``web/reporting.left_out_checks``)."""
     now = now or datetime.now(UTC)
     b = _Builder(conn, tenant, now)
     aside = COMPACT_OPTIONAL if compact else {}
@@ -134,6 +145,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
         rows = conn.execute(
             f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NOT NULL ORDER BY {_ORDER}", (tenant["id"],)
         ).fetchall()
+        rows = [f for f in rows if f["rule_key"] not in without]
         section = b.section(
             RESOLVED,
             ["Account or item", CHECK, "Detail", FIRST_SEEN, "Resolved"],
@@ -169,14 +181,20 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL ORDER BY {_ORDER}", (tenant["id"],)
     ).fetchall()
+    rows = [f for f in rows if f["rule_key"] not in without]
     open_rows = [f for f in rows if not is_accepted(f, now)]
     accepted = [f for f in rows if is_accepted(f, now)]
     category = {r.key: r.category for r in RULES}
+    judged = judged_at(conn, tenant["id"], now)
+
+    def detail(f) -> str:
+        return with_note(f["detail"], not_rechecked(f["last_seen"], judged))
+
     findings = b.section(
         OPEN,
         ["Account or item", CHECK, "Detail", "Category", FIRST_SEEN],
         open_rows,
-        lambda f, check: [f["subject"], check, f["detail"], category.get(f["rule_key"], ""), _day(f["first_seen"])],
+        lambda f, check: [f["subject"], check, detail(f), category.get(f["rule_key"], ""), _day(f["first_seen"])],
         "",
         "No open findings. Either everything passed or no data has been collected yet.",
     )
@@ -187,7 +205,7 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
         lambda f, check: [
             f["subject"],
             check,
-            f["detail"],
+            detail(f),
             f["accepted_by"],
             f["accepted_note"],
             _day(f["accepted_until"]),
@@ -207,28 +225,41 @@ def build(conn, tenant, resolved: bool = False, now: datetime | None = None, com
     month_ago = since.strftime(_ISO)
     new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
     old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(_ISO))
+    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and (f["first_seen"] or "") >= month_ago)
     checks = len({f["rule_key"] for f in open_rows})
     if not rows and not b.checked():
         # No check could run: "0 open" in green would say the client is clean.
         findings.empty = "No findings yet. No check has been able to run on this client's data."
         report.tiles = [Tile(OPEN, "–", NOT_CHECKED), Tile("Critical or high", "–", NOT_CHECKED)]
         return report
+    # With most checks unable to run, what was found is true, and a 0 isn't known to be one.
+    partly = checks_note(rollup_row(conn, tenant, cached=True))
+    if partly and not open_rows:
+        findings.empty = f"Nothing found yet. {partly}, so there may be more to find."
+
+    def known(n: int):
+        return n if n or not partly else "–"
+
     report.tiles = [
         Tile(
             OPEN,
-            len(open_rows),
-            f"from {checks} check{'s' if checks != 1 else ''}" if open_rows else "",
-            "warn" if open_rows else "ok",
+            known(len(open_rows)),
+            partly or (f"from {checks} check{'s' if checks != 1 else ''}" if open_rows else ""),
+            "warn" if open_rows else None if partly else "ok",
         ),
         Tile(
             "Critical or high",
-            severe,
-            "fix these first" if severe else "",
-            "bad" if severe else "ok",
-            rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}),
+            known(severe),
+            "fix these first" if severe else NOT_CHECKED if partly else "",
+            "bad" if severe else None if partly else "ok",
+            rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}) if severe or not partly else None,
         ),
         Tile(
-            "New in 30 days", new, f"first seen since {since.day} {since:%b}", rows=Rows(OPEN, age=(FIRST_SEEN, "lt30"))
+            "First seen in 30 days",
+            known(new),
+            f"since {since.day} {since:%b}"
+            + (f", {updated} because a check changed, not the client" if updated else ""),
+            rows=Rows(OPEN, age=(FIRST_SEEN, "lt30")) if new or not partly else None,
         ),
         Tile("Open over 90 days", old, "", "warn" if old else None, rows=Rows(OPEN, age=(FIRST_SEEN, "gt90"))),
         Tile(ACCEPTED, len(accepted), "left out of the totals"),

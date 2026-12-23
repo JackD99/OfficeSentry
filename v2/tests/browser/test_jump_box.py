@@ -1,5 +1,5 @@
 """The jump box (static/jump.js, templates/_jump.html): "/" opens it over the page, two words find a report for a
-client, the keyboard works, what was opened is remembered, and the open box passes axe."""
+client, the keyboard works, the empty box lists what was opened last, and the open box passes axe."""
 
 from __future__ import annotations
 
@@ -7,7 +7,11 @@ import pytest
 import screenshots
 from playwright.sync_api import expect
 
+from officesentry.db import connect
+from officesentry.web import recent
 from tests.browser.test_pages import _axe
+
+KEEPS = recent.keeps  # before the site fixture turns it off
 
 
 @pytest.fixture
@@ -40,7 +44,7 @@ def test_slash_opens_it_and_two_words_find_a_report_for_a_client(signed_in):
     page.keyboard.press("/")
     expect(box).to_be_visible()
     expect(page.locator("#jump-q")).to_be_focused()
-    expect(box.locator("[data-jump-hint]")).to_be_visible()  # nothing opened yet: the hint, no "Recent"
+    expect(box.locator("[data-jump-hint]")).to_be_visible()  # nothing opened yet: the hint
     page.keyboard.type("north mfa")
     options = box.locator("[role=option]")
     first = options.first
@@ -62,13 +66,6 @@ def test_slash_opens_it_and_two_words_find_a_report_for_a_client(signed_in):
     expect(page.locator("h1")).to_have_text("MFA coverage")
     expect(page.locator(".client-name")).to_have_text("Northwind Traders")
 
-    # Remembered: the box opens on what was last opened, and Escape closes it.
-    page.keyboard.press("/")
-    expect(box.locator(".jump-label")).to_have_text("Recent")
-    expect(box.locator("[role=option]").first).to_contain_text("MFA coverage · Northwind Traders")
-    page.keyboard.press("Escape")
-    expect(box).to_be_hidden()
-
     # Nothing matched: the full search is the one row, and Enter goes there.
     page.keyboard.press("Control+k")
     expect(box).to_be_visible()
@@ -77,6 +74,64 @@ def test_slash_opens_it_and_two_words_find_a_report_for_a_client(signed_in):
     expect(box.locator("[role=option]")).to_have_count(1)
     page.keyboard.press("Enter")
     page.wait_for_url("**/search?q=xyzzy")
+
+
+@pytest.fixture
+def remembering(site):
+    """Recently viewed switched on (conftest.py turns it off), and emptied again for the other tests' pages."""
+    keeps = recent.keeps
+    recent.keeps = KEEPS
+    try:
+        yield
+    finally:
+        recent.keeps = keeps
+        db = connect(site[0].cfg.db_path)
+        db.execute("DELETE FROM recent_reports")
+        db.close()
+
+
+def test_the_empty_box_goes_back_to_what_was_opened_last(signed_in, remembering):
+    page = signed_in()
+    box, options = page.locator("#jump"), page.locator("#jump [role=option]")
+    page.goto(page.url.replace("/today", "/across/domains"))
+    page.keyboard.press("/")
+    page.keyboard.type("north mfa")
+    expect(options.first).to_contain_text("MFA coverage · Northwind Traders")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/data/mfa")
+    # The report before this one is first, so "/" and Enter goes back to it, then back again.
+    page.keyboard.press("/")
+    expect(box.locator(".jump-label")).to_have_text("Recently viewed")
+    expect(options).to_have_count(1)
+    expect(options.first).to_contain_text("Email domains · All clients")
+    assert _axe(page) == []
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/across/domains")
+    page.keyboard.press("/")
+    page.keyboard.press("Enter")  # before the answer is in: opens the first once it is
+    page.wait_for_url("**/data/mfa")
+
+    # A client opened from the box is a place of its own, and gone once this person can't open it.
+    page.keyboard.press("/")
+    page.keyboard.type("northwind")
+    expect(options.first).to_contain_text("Northwind Traders")
+    page.keyboard.press("Enter")
+    page.wait_for_url(lambda url: "/data/" not in url)
+    client = page.url
+    page.goto(client.split("/tenants/")[0] + "/today")
+    page.keyboard.press("/")
+    expect(box.locator(".jump-label")).to_have_text(["Recently viewed", "Recent places"])
+    expect(options.last).to_contain_text("Northwind Traders")
+    page.keyboard.press("Escape")
+    stale = [{"kind": "client", "title": "Someone Else Ltd", "href": "/tenants/99999"}]
+    page.evaluate(
+        "rows => localStorage.setItem('jump:' + document.getElementById('jump').dataset.who, JSON.stringify(rows))",
+        stale,
+    )
+    page.keyboard.press("/")
+    expect(box.locator(".jump-label")).to_have_count(1)  # the list from before stays until the answer is in
+    expect(box.locator(".jump-label")).to_have_text("Recently viewed")
+    expect(box).not_to_contain_text("Someone Else")
 
 
 def test_a_late_close_event_leaves_the_box_opened_again_alone(signed_in):

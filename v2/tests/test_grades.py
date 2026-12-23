@@ -142,7 +142,7 @@ def test_no_grade_without_data():
     assert g.letter is None and g.reason == "no data has been collected yet"
     assert g.sentence("Alpha") == "Alpha isn't graded yet: no data has been collected yet."
     g = grades.grade([_result(k, "unavailable") for k in ADMINS + MAIL])
-    assert g.letter is None and g.reason == "no data has been collected yet"  # nothing could run
+    assert g.letter is None and g.reason == "too few checks could run"  # there is data, and nothing could run
     g = grades.grade([_result(p.checks[0]) for p in grades.PARTS])  # one check a part: too few for a grade
     assert g.letter is None and g.reason == "too few checks could run" and g.ran == 5
     missing = {k: _result(k, "unavailable") for k in ADMINS + MAIL + grades.BY_KEY["sharing"].checks}
@@ -295,6 +295,9 @@ def test_compare_uses_the_size_band_when_it_has_enough_peers_else_everyone():
     c = grades.compare(mine, [grades.Peer(None, 30, 10), grades.Peer("C", 30, 30)])
     assert c.graded == 1 and c.better_than == 0 and {f.key: f.standing for f in c.figures}["grade"] == "same"
     assert grades.compare(grades.Peer(None, 30), same).better_than == 0
+    # A client nothing was collected from isn't counted as one compared with.
+    empty = grades.Peer(None, None)
+    assert grades.compare(mine, [*same, empty]).peers == 3 and grades.compare(mine, [same[0], empty]) is None
 
 
 def test_median_grade_reads_as_the_better_of_a_tie():

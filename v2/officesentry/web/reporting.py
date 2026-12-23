@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import delivery, month_end, tasks, worker
+from .. import delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, summary
 from ..reports.data_reports import grouped as report_groups
@@ -54,6 +54,15 @@ def report_extras(tenant, *, page: bool) -> dict:
     if staff and page:
         extras["review_href"] = url_for("reporting.review", period=period, tenant_id=tenant["id"])
     return extras
+
+
+def left_out_checks(tenant_id: int) -> frozenset[str]:
+    """The checks a client account doesn't see on its Findings and What changed pages: those the reviewer left out
+    of the client's copy of this month, so they agree with the portal home and the review. None for staff."""
+    if is_staff():
+        return frozenset()
+    month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
+    return month_end.checks_left_out(month["hidden"])
 
 
 # -- Plans --------------------------------------------------------------------------------------
@@ -340,7 +349,9 @@ def approve_many(period: str):
             t = visible[tenant_id]
             r = month_end.review(g.db, tenant_id, period)
             state = month_end.state_of(g.db, tenant_id, period, r)
-            send_again = state == "approved" and r is not None and bool(r["error"])
+            # One that may have arrived is for a person to look at first, on its review.
+            failed = state == "approved" and r is not None and bool(r["error"])
+            send_again = failed and not mailer.not_confirmed(r["error"])
             plan = month_end.plan_for(g.db, tenant_id)[0]
             if (state in ("approved", "sent") and not send_again) or not t["enabled"] or not plan:
                 skipped += 1  # bulk approval never re-issues; that needs a reason, one client at a time
@@ -658,6 +669,19 @@ def send_again(period: str, tenant_id: int):
         if month_end.state_of(g.db, t["id"], period) != "approved":
             abort(400)
         month_end.queue_approval(g.db, t, period, g.user["username"], send_only=True)
+    return _review_url(t["id"], period, "approve")
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/arrived")
+@needs("month_end.approve")
+def arrived(period: str, tenant_id: int):
+    """The email that couldn't be confirmed did arrive: the month is Sent, and nothing is sent again."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    if tasks.pending(g.db, month_end.approval_key(t["id"], period)):
+        flash("It's being sent again right now.", "error")
+    elif month_end.arrived(g.db, t, period, g.user["username"]):
+        flash("Marked as sent.", "success")
     return _review_url(t["id"], period, "approve")
 
 

@@ -7,12 +7,13 @@ the XLSX export only format them. Nothing here calls Microsoft.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
-from .. import adminactivity, coverage, devices, dnscheck, hybrid
+from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -31,7 +32,7 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import workbook
-from .registry import GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
+from .registry import DECLARED, GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
 from .tables import Table
 
 
@@ -93,6 +94,9 @@ class Section:
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
+    # Collectors without which an empty table would read as good news. When one has never run, the table says
+    # it wasn't checked instead (``say_what_is_missing``).
+    needs: tuple[str, ...] = ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -267,13 +271,16 @@ class Rows:
 
     ``where`` maps column names to a value (or a list of values, any of which match);
     ``age`` is (date column, preset), a key of ``views.AGES`` such as "gt90";
-    ``flagged`` keeps the rows flagged for review.
+    ``flagged`` keeps the rows flagged for review;
+    ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
+    ("Anyone links").
     """
 
     table: str
     where: dict = field(default_factory=dict)
     age: tuple[str, str] | None = None
     flagged: bool = False
+    some: tuple[str, ...] = ()
 
 
 @dataclass
@@ -323,6 +330,9 @@ class Tile:
     tone: str | None = None
     rows: Rows | None = None  # what clicking it shows; a figure named like a table links to that table
     trend: Trend | None = None  # a sparkline of its history (``metric_trend()``)
+    # Collectors the figure can't do without: when one has never run, a 0 says "Not checked" and any other
+    # number says it may be incomplete (``say_what_is_missing``).
+    needs: tuple[str, ...] = ()
 
 
 @dataclass
@@ -335,6 +345,7 @@ class Highlight:
     tone: str | None = None  # bad | warn | ok, for the dot next to the label
     rows: Rows | None = None  # what clicking it shows, as for Tile
     trend: Trend | None = None  # a sparkline of its history, as for Tile
+    needs: tuple[str, ...] = ()  # collectors the figure can't do without, as for Tile
 
 
 @dataclass
@@ -358,6 +369,19 @@ class DataReport:
     # For a report read in parts, what each part held: "read", "waiting" (for the client to approve a new
     # permission) or "failed". What changed only compares two days that read the same parts.
     parts: dict[str, str] = field(default_factory=dict)
+    # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
+    usable: frozenset[str] = frozenset()
+
+    def may_use(self, key: str) -> bool:
+        """Whether what the report ``key`` shows may be used here, for a report declared with ``draws_on``."""
+        if key not in _draws_on(self.key):
+            raise ValueError(f"Report {self.key!r} uses {key!r}, which its draws_on doesn't name")
+        return key in self.usable
+
+    @property
+    def sees_all(self) -> bool:
+        """Whether nothing was left out for the person reading."""
+        return self.usable == set(_draws_on(self.key))
 
 
 def _cell(value):
@@ -414,6 +438,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Every place mail leaves a mailbox automatically: the mailbox's forwarding setting and inbox rules. "
         "A forward outside that the outbound spam policy blocks bounces, but someone set it up: check why.",
         empty="No mailbox forwards mail.",
+        needs=("mailboxes", "inbox_rules"),
     )
 
     def add(mailbox, target, set_by, on: bool, keeps) -> None:
@@ -458,12 +483,14 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             else "Turned on, by mailbox setting or inbox rule",
             ("warn" if allowed == "No" else "bad") if outside else "ok",
             Rows("Forwarding", flagged=True),
+            needs=("mailboxes", "inbox_rules"),
         ),
         Highlight(
             "Forwarding inside",
             sum(row[3] == "No" for row in fwd.rows),
             "To colleagues in the organisation",
             rows=Rows("Forwarding", {"Outside the organisation": "No"}),
+            needs=("mailboxes", "inbox_rules"),
         ),
     ]
 
@@ -571,6 +598,9 @@ def _describe_actions(r: dict) -> str:
 # -- Apps ----------------------------------------------------------------------------
 
 
+ONE_EXPIRING = "One expiring soon"  # and another that lasts
+
+
 @report(
     "apps",
     "Apps and consents",
@@ -603,9 +633,10 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     regs = Section(
         "App registrations and their credentials",
-        ["App", "Created", "Credentials", "Next expiry", "Status"],
+        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status"],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
-        "working, or the app is no longer used.",
+        "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
+        "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
     )
     soon = now.timestamp() + 30 * 86400
@@ -620,6 +651,8 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             status, flag = "All expired", "low"
         elif _ts(future[-1]) < soon:
             status, flag = "Expiring soon", "medium"
+        elif _ts(future[0]) < soon:
+            status, flag = ONE_EXPIRING, "low"
         else:
             status, flag = "OK", None
         kinds = ", ".join(
@@ -633,13 +666,15 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 _date(a.get("createdDateTime")),
                 kinds or "None",
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
+                _date(future[-1]) if status == ONE_EXPIRING else "",
                 status,
             ],
             flag,
         )
     report.sections = [third, regs]
     statuses = [row[-1] for row in regs.rows]
-    expiring, expired = statuses.count("Expiring soon"), statuses.count("All expired")
+    covered = statuses.count(ONE_EXPIRING)
+    expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
         Tile(
             "Third-party apps",
@@ -657,9 +692,11 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "Credentials expiring",
             expiring,
-            "Within 30 days: renew them or the app stops working",
+            f"Apps, within 30 days; {covered} {verb(covered, 'has', 'have')} another that lasts"
+            if covered
+            else "Apps, within 30 days: renew them or the app stops working",
             "warn" if expiring else "ok",
-            Rows(regs.title, {"Status": "Expiring soon"}),
+            Rows(regs.title, {"Status": ["Expiring soon", ONE_EXPIRING]}),
         ),
         Tile(
             "Every credential expired",
@@ -724,12 +761,14 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 "tenant's audit log"
             )
     events = sorted(events, key=lambda e: e.get("time") or "", reverse=True)
+    adminactivity.mark_own(events, snap.own_app_ids)
 
     review = Section(
         "Changes to review",
         ["When (UTC)", "Change", "By", "Target", "Detail", "Why it matters"],
         compare=False,
-        intro="Domain sign-in (federation) changes, new app secrets and certificates, admin roles granted, and "
+        intro="Domain sign-in (federation) changes, new app secrets and certificates, powerful permissions approved "
+        "for an app across the whole organisation, admin roles granted, and "
         f"Conditional Access policies deleted or switched off, in {covered}. Each is worth confirming with the "
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",
@@ -856,11 +895,13 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         + (" The tenant has no Entra ID P1." if snap.capabilities.get("entra_p1") is False else ""),
     )
     states = {"On": 0, "Report-only": 0, "Off": 0}
+    idle = 0  # switched on, but asking for something the licences don't include
     for p in sorted(policies, key=lambda p: (order.get(p.get("state"), 3), (p.get("displayName") or "").lower())):
         row = coverage.describe(p, d, snap.capabilities)
         state = f"{row.state}, but never applies (needs Entra ID P2)" if row.warning else row.state
         if state in states:
             states[state] += 1
+        idle += bool(row.warning and row.state == "On")
         pol.add(
             [
                 row.name,
@@ -931,7 +972,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         Tile(
             "Policies on",
             states["On"],
-            f"{states['Report-only']} report-only, {states['Off']} off",
+            f"{states['Report-only']} report-only, {states['Off']} off"
+            + (f". {idle} more can't apply without Entra ID P2" if idle else ""),
             rows=Rows(pol.title, {"State": "On"}),
         ),
         Tile(
@@ -1012,7 +1054,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if users is None and policy is None:
         report.unavailable = "User and sharing data hasn't been collected yet."
         return
-    settings = Section("External access settings", ["Setting", "Value"])
+    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",))
     if policy:
         settings.add(
             ["Who can invite guests", INVITES.get(policy.get("allowInvitesFrom"), policy.get("allowInvitesFrom"))],
@@ -1147,13 +1189,14 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         intro="What users and guests can do without an admin. Most of these are allowed by default.",
     )
 
-    def add(label: str, key: str, recommended: bool, severity: str | None = None) -> None:
+    def add(label: str, key: str, recommended: bool, severity: str = "low") -> None:
+        # Every setting that isn't as recommended is flagged, so the headline counts what the table shows.
         v = policy.get(key)
         flag = severity if v is not None and v != recommended else None
         settings.add([label, "Not reported" if v is None else v, recommended], flag)
 
-    add("Users can create tenants", "allowedToCreateTenants", False, "low")
-    add("Users can register apps", "allowedToCreateApps", False, "low")
+    add("Users can create tenants", "allowedToCreateTenants", False)
+    add("Users can register apps", "allowedToCreateApps", False)
     guest_role = policy.get("guestUserRoleId")
     level = GUEST_ROLES.get(guest_role)
     settings.add(
@@ -1164,8 +1207,8 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         ],
         "medium" if level == "member" else None,
     )
-    add("People can join by verifying an email address", "allowEmailVerifiedUsersToJoinOrganization", False, "low")
-    add("Users can sign up for trials and free subscriptions", "allowedToSignUpEmailBasedSubscriptions", False, "low")
+    add("People can join by verifying an email address", "allowEmailVerifiedUsersToJoinOrganization", False)
+    add("Users can sign up for trials and free subscriptions", "allowedToSignUpEmailBasedSubscriptions", False)
     add("Users can create security groups", "allowedToCreateSecurityGroups", False)
     add("Users can look up other users in the directory", "allowedToReadOtherUsers", True)
     add("Admins can reset their own password (self-service)", "allowedToUseSSPR", True)
@@ -1547,17 +1590,21 @@ HYBRID_NO_RECOVERY_KEY = "Encrypted, no BitLocker recovery key in Entra ID (chec
 def _device_issues(
     d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
 ) -> tuple[list[str], str | None]:
-    """A managed device's problems, worst first by flag. ``keys`` (``devices.recovery_keys``) is given when the
+    """A managed device's problems and the worst one's flag (``_device_problems``)."""
+    found = _device_problems(d, now, keys, joins)
+    return [text for text, _ in found], min((s for _, s in found), key=("high", "medium", "low").index, default=None)
+
+
+def _device_problems(
+    d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """What's wrong with a managed device, each with its flag. ``keys`` (``devices.recovery_keys``) is given when the
     recovery key list was read, with ``joins``: each Entra device's join type by lower-cased ``deviceId``, since
     only joined computers can save a recovery key there."""
-    issues, flag = [], None
-    rank = {"high": 0, "medium": 1, "low": 2}
+    found: list[tuple[str, str]] = []
 
     def add(text: str, severity: str) -> None:
-        nonlocal flag
-        issues.append(text)
-        if flag is None or rank[severity] < rank[flag]:
-            flag = severity
+        found.append((text, severity))
 
     if str(d.get("jailBroken")).lower() == "true":
         add("Jailbroken or rooted", "high")
@@ -1586,7 +1633,7 @@ def _device_issues(
     days = devices.days_since(d.get("lastSyncDateTime"), now)
     if days is not None and days > devices.NO_SYNC_DAYS:
         add(f"No check-in for {days} days", "low")
-    return issues, flag
+    return found
 
 
 def _support_advice(support: devices.OsSupport) -> str:
@@ -1626,22 +1673,12 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     key_state = devices.bitlocker_state(snap)
     keys = devices.recovery_keys(snap) if key_state == "read" else None
 
-    # Operating systems: Intune's view when there is one, otherwise devices active in Entra.
-    if managed:
-        population, version_key = managed, "osVersion"
-    else:
-        population = [
-            d
-            for d in entra
-            if d.get("accountEnabled")
-            and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-        ]
-        version_key = "operatingSystemVersion"
+    population = devices.in_use(snap, now) or []
     counts: dict[tuple[str, str], int] = {}
     advice: dict[tuple[str, str], str] = {}
     for d in population:
         if devices.is_windows(d):
-            support = devices.windows_support(d.get(version_key), now.date())
+            support = devices.windows_support(devices.version(d), now.date())
             key = (support.release, support.status)
             advice[key] = _support_advice(support)
         else:
@@ -1651,7 +1688,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         "Operating systems",
         ["Operating system", "Devices", "Security updates", "What it means"],
         intro=(
-            "Devices enrolled in Intune."
+            f"Devices enrolled in Intune, and others that signed in to Entra ID in the last {devices.STALE_DAYS} days."
             if managed
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
@@ -2054,10 +2091,9 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             intro="Admins whose account comes from on-premises AD. Anyone who takes over AD can reset "
             "their password and sign in as them, so admin roles belong on cloud-only accounts.",
             empty="No admin account is synced from on-premises AD.",
+            needs=("admin_roles", "users"),
         )
         found = hybrid.synced_admins(snap)
-        if found is None:
-            admins.empty = "Admin role and user data haven't been collected yet."
         for a in found or []:
             admins.add([a["label"], a["roles"], a["accountEnabled"]], "high" if a["accountEnabled"] else "medium")
         sections.append(admins)
@@ -2080,7 +2116,12 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     if users is not None:
         synced = sum(bool(u.get("onPremisesSyncEnabled")) for u in users)
         report.tiles.append(
-            Tile("Synced accounts", synced, f"Of {plural(len(users), 'account')}", rows=Rows(source.title))
+            Tile(
+                "Synced accounts",
+                synced,
+                f"Of {plural(len(users), 'account')}",
+                rows=Rows(source.title, {"Accounts": "All accounts"}),
+            )
         )
     admin_rows = next((s for s in sections if s.title == "Synced admin accounts"), None)
     if admin_rows is not None:
@@ -2091,6 +2132,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Taking over AD takes over these",
                 ("bad" if "high" in admin_rows.flags else "warn") if admin_rows.rows else "ok",
                 Rows(admin_rows.title),
+                needs=admin_rows.needs,
             )
         )
     report.tiles.append(
@@ -2121,6 +2163,33 @@ def _sync_tile(status: dict, now: datetime, enabled: bool) -> Tile:
 # -- Registry ----------------------------------------------------------------------------
 
 Builder = Callable[[TenantSnapshot, datetime, DataReport], None]
+Opens = Callable[[str], bool]  # whether the person reading may open a report on this client, by its key
+
+NONE_OPEN = "This report is put together from other reports, and you can't open any of them."
+
+
+def everything(key: str) -> bool:
+    """The ``opens`` of a report nobody's access narrows: an email someone who opens all of it set up, or a stored
+    row that is checked again before anyone sees it."""
+    return True
+
+
+def _draws_on(key: str) -> tuple[str, ...]:
+    return DECLARED[key].draws_on if key in DECLARED else ()
+
+
+def usable(key: str, opens: Opens | None) -> frozenset[str]:
+    """The reports ``key`` draws on that ``opens`` allows. Without one, only those in its own area, which whoever
+    opens the report can open: a caller that doesn't say who is reading never shows more than that."""
+    if opens is None:
+        area = (DECLARED[key].group, DECLARED[key].capability)
+        return frozenset(k for k in _draws_on(key) if (DECLARED[k].group, DECLARED[k].capability) == area)
+    return frozenset(k for k in _draws_on(key) if opens(k))
+
+
+def whole(key: str, opens: Opens | None) -> bool:
+    """Whether someone with this access sees the whole report, not one with parts left out."""
+    return usable(key, opens) == set(_draws_on(key))
 
 
 def build(
@@ -2130,8 +2199,10 @@ def build(
     now: datetime | None = None,
     as_of: datetime | None = None,
     snap: TenantSnapshot | None = None,
+    opens: Opens | None = None,
 ) -> DataReport:
-    """Build one detail report from the latest data, or from the data held at ``as_of``."""
+    """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
+    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
@@ -2139,12 +2210,23 @@ def build(
     report.sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
     ]
+    draws_on = _draws_on(key)
+    report.usable = usable(key, opens)
     try:
-        builder(snap, now, report)
+        if draws_on and not report.usable:
+            report.unavailable = NONE_OPEN
+        else:
+            builder(snap, now, report)
+            if closed := [DECLARED[k].title for k in draws_on if k not in report.usable]:
+                report.notes.append(
+                    f"What {verb(len(closed), 'this report shows', 'these reports show')} is left out, because you "
+                    f"can't open {verb(len(closed), 'it', 'them')}: {', '.join(closed)}."
+                )
     except Exception as exc:  # show the page with a reason rather than an error
         logging.getLogger(__name__).exception("Report %s failed", key)
         report.sections = []
         report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
+    say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
         link_people(report.sections, report.tenant["id"], people_index(snap))
         link_pages(report.sections, page_index(snap))
@@ -2169,6 +2251,56 @@ def to_send(report: DataReport) -> DataReport:
         highlights=[h for h in report.highlights if h.rows is None or h.rows.table not in private],
         notes=[*report.notes, note],
     )
+
+
+NOT_CHECKED = "Not checked"  # a figure whose data was never collected
+# Figures that say there is nothing: 0, "0 of 4", "0%", "£0.00", "0 bytes", "None found".
+_NOTHING = re.compile(r"^(\D?0(\.0+)?(%| of .*| bytes)?|None\b.*)$")
+
+
+def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
+    """Never let a data source that was never collected read as zero or as good news.
+
+    A builder names what a figure or table can't do without (``needs``). For each one with no successful run,
+    a figure of nothing becomes "Not checked", any other says it may be incomplete, neither is marked as fine,
+    an empty table says it wasn't checked, and the report's notes name the source and what it leaves out.
+    """
+    if report.unavailable:
+        return
+    figures = report.tiles + report.highlights
+    affected: dict[str, list[str]] = {}  # collector: what it leaves out
+    when = "by then" if snap.as_of else "yet"
+    for item in [*figures, *report.sections]:
+        gone = [c for c in item.needs if not snap.has(c)]
+        if not gone:
+            continue
+        for c in gone:
+            names = affected.setdefault(c, [])
+            name = item.title if isinstance(item, Section) else item.label
+            if name not in names:
+                names.append(name)
+        why = f"{' and '.join(REGISTRY[c].title for c in gone)} not collected {when}"
+        if isinstance(item, Section):
+            if not item.rows:
+                item.empty = f"{NOT_CHECKED}: {why}."
+        elif item.value == NOT_CHECKED:
+            item.tone = None
+        elif _NOTHING.match(str(item.value)):
+            item.value, item.foot, item.tone, item.rows, item.trend = NOT_CHECKED, why, None, None, None
+        else:
+            item.foot = f"{item.foot}. {why}, so this may be wrong" if item.foot else f"{why}, so this may be wrong"
+            item.tone = None if item.tone == "ok" else item.tone
+    cloud = clouds.of(snap.tenant)
+    notes = []
+    for c, names in affected.items():
+        title = REGISTRY[c].title
+        if any(title.lower() in n.lower() and "collected" in n for n in report.notes):
+            continue  # the builder says it, with more about what it means
+        fix = clouds.missing(cloud, c) or ("" if snap.as_of else f'Refresh "{title}" on the client page.')
+        notes.append(
+            f"{title} not collected {when}, so these may be missing something: {', '.join(names)}. {fix}".strip()
+        )
+    report.notes = notes + report.notes
 
 
 def detail_removed(conn, collector: str, run) -> bool:

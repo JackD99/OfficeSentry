@@ -5,49 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import devices
+from ..app_access import HIGH_RISK_PERMISSIONS, SENSITIVE_DELEGATED
 from ..snapshot import TenantSnapshot
-from ..text import day, every, nouns, plural
+from ..text import day, every, nouns, plural, verb
 from .base import SEVERITY_RANK, Finding, _unavailable, rule
-
-HIGH_RISK_PERMISSIONS = {
-    "Mail.Read",
-    "Mail.ReadWrite",
-    "Mail.Send",
-    "MailboxSettings.ReadWrite",
-    "full_access_as_app",
-    "Exchange.ManageAsApp",
-    "Files.Read.All",
-    "Files.ReadWrite.All",
-    "Sites.Read.All",
-    "Sites.ReadWrite.All",
-    "Sites.FullControl.All",
-    "Directory.ReadWrite.All",
-    "User.ReadWrite.All",
-    "Group.ReadWrite.All",
-    "RoleManagement.ReadWrite.Directory",
-    "Application.ReadWrite.All",
-    "AppRoleAssignment.ReadWrite.All",
-    "Policy.ReadWrite.ConditionalAccess",
-    "UserAuthenticationMethod.ReadWrite.All",
-    "Domain.ReadWrite.All",
-}
-SENSITIVE_DELEGATED = {
-    "Mail.Read",
-    "Mail.ReadWrite",
-    "Mail.Send",
-    "Mail.Read.Shared",
-    "Mail.ReadWrite.Shared",
-    "full_access_as_user",
-    "EWS.AccessAsUser.All",
-    "Files.Read.All",
-    "Files.ReadWrite.All",
-    "Sites.Read.All",
-    "Sites.ReadWrite.All",
-    "Directory.ReadWrite.All",
-    "Directory.AccessAsUser.All",
-    "User.ReadWrite.All",
-    "MailboxSettings.ReadWrite",
-}
 
 
 def app_risks(snap: TenantSnapshot) -> list[dict] | None:
@@ -240,6 +201,7 @@ def app_credentials(snap: TenantSnapshot, now: datetime):
     if apps is None:
         return _unavailable("App data hasn't been collected yet")
     findings = []
+    covered = 0  # apps with a credential inside 30 days and another that lasts
     renewing = 0  # Entra Connect certificates inside 30 days that it will renew itself
     for a in apps:
         ends = [c["endDateTime"] for c in a.get("credentials") or [] if devices.parse_ts(c.get("endDateTime"))]
@@ -250,6 +212,9 @@ def app_credentials(snap: TenantSnapshot, now: datetime):
         days = _warn_days(a)
         soon = now.timestamp() + days * 86400
         renewing += days < CREDENTIAL_DAYS and soon <= latest_ts < now.timestamp() + CREDENTIAL_DAYS * 86400
+        covered += days == CREDENTIAL_DAYS and any(
+            now.timestamp() <= devices.parse_ts(e).timestamp() < soon <= latest_ts for e in ends
+        )
         if latest_ts < now.timestamp():
             findings.append(
                 Finding(
@@ -271,9 +236,8 @@ def app_credentials(snap: TenantSnapshot, now: datetime):
             )
     if findings:
         return ("fail", f"{plural(len(findings), 'app registration')} with expiring or expired credentials", findings)
-    return (
-        "pass",
-        "No app registration credentials expire in the next 30 days"
-        + (" other than Entra Connect certificates, which it renews itself" if renewing else ""),
-        [],
-    )
+    connect = " other than Entra Connect certificates, which it renews itself" if renewing else ""
+    if covered:
+        has = f"{plural(covered, 'app registration')} {verb(covered, 'has', 'have')}"
+        return ("pass", f"{has} a credential that expires in the next 30 days and another that lasts", [])
+    return ("pass", f"No app registration credentials expire in the next 30 days{connect}", [])

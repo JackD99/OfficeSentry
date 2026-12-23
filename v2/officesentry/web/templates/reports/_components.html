@@ -28,9 +28,10 @@
 {%- endmacro %}
 
 {# Bar plus text legend. items: [(label, count, status)] #}
-{% macro breakdown(title, items) -%}
+{% macro breakdown(title, items, note='') -%}
 <div class="breakdown keep">
   <div class="breakdown-title">{{ title }}</div>
+  {% if note %}<p class="breakdown-note">{{ note }}</p>{% endif %}
   {{ stacked_bar(items, label=title)|safe }}
   <div class="legend">{% for label, n, status in items %}<span class="k-{{ status }}"><b>{{ n }}</b> {{ label }}</span>{% endfor %}</div>
 </div>
@@ -100,6 +101,11 @@
 {% set missing = sources|rejectattr('1')|map(attribute='0')|list %}
 {%- if done %}{% set first, last = done|min, done|max %}Data collected {% if first[:10] == last[:10] %}{{ last|when }}{% else %}between {{ first|day }} and {{ last|day }}{% endif %}.{% endif %}
 {%- if missing %} Not collected yet: {{ missing|join(', ') }}.{% endif %}
+{%- endmacro %}
+
+{# Data sources that were read with part of them missing, in a sentence. #}
+{% macro partly_read(partial) -%}
+{% if partial %}<p><span class="stale">Partial:</span> {% if partial|length > 3 %}{{ partial|length|plural('data source') }} were{% else %}{{ partial|map(attribute='title')|join(', ') }} {{ 'was' if partial|length == 1 else 'were' }}{% endif %} only partly collected, so figures that rely on {{ 'it' if partial|length == 1 else 'them' }} may be missing something.</p>{% endif %}
 {%- endmacro %}
 
 {# Data sources that are out of date (``monthly_review.Freshness`` with ``stale``), in a sentence. #}

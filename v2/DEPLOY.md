@@ -561,12 +561,18 @@ Where the worker's keys come from the environment (Kubernetes, a container
 manager), give the worker one as `OFFICESENTRY_BACKUP_SIGNING_KEY`, and never the
 portal. `openssl rand -base64 32` makes one. Without it, backups work but aren't
 signed. To change it, put the new key first and keep the old one after a comma
-while there are copies signed with it.
+while there are copies signed with it. If the old one may have been stolen, leave
+it out, restart the worker and run `rotate-keys --distrust-old-backups` there.
 
 `rotate-keys --new` in the worker's container changes this key too, and goes on
 accepting copies signed with the old one. If the old key may have been stolen,
-add `--distrust-old-backups`. Every copy made before then shows as not made by the
-worker, so make a new backup straight away.
+add `--distrust-old-backups`. Every copy on the server from before then shows as not
+made by the worker and can't be restored from the portal, so make a new backup
+straight away. Cloud copies the worker both made and stored, and the safety copy
+from a restore, stay: it has its own record of those. Cloud copies it knew only by
+their signature can't be restored from the portal either: ones it found in the
+storage after cloud backups were turned off and on again, or sent from a file put
+back in the backups folder.
 
 A signature proves who made a copy and when, not that the data in it was good:
 someone who could change the live database could change what the next copy
@@ -1319,8 +1325,8 @@ Pressing **Update** then:
 
 1. **Checks the release**: it's a published release of this repository on GitHub (not a draft or
    pre-release), newer than yours with the same major version, its tag is on a commit in `main`'s history,
-   its `docker-compose.yml` (and `Caddyfile`, when you run Caddy) is the same as yours, and there's room on
-   the disk for the copy of the database an upgrade makes.
+   any `docker-compose.yml` or `Caddyfile` it changes is one you haven't edited, and there's room on the disk
+   for the copy of the database an upgrade makes.
 2. **Verifies its signature**: the image GitHub's registry gives for that version must carry build
    provenance signed by Office Sentry's own release workflow, naming the commit the release's tag points
    at (checked with [cosign](https://github.com/sigstore/cosign)).
@@ -1348,6 +1354,11 @@ the database while nothing else is running. It keeps a fingerprint (SHA-256) of 
 portal can't write, and going back only restores a copy that still matches it. The copy's name also has 16
 random letters and digits after the time. The portal is down for a few seconds longer than before, about ten
 more for each 3 GB of database.
+
+It also needs more free disk space: about three times the size of the database, which is what going back
+takes at its fullest. It looks before the download and again after it, and with less it installs nothing and
+says how much it needs. If the disk fills up part way through an update all the same, free some space: the
+updater then goes back by itself within a few minutes.
 
 If the page says the copy *has changed since or is gone*, the updater restored nothing and Office Sentry
 stays stopped. Follow [Rolling back an update](#rolling-back-an-update), but in step 4 restore your newest
@@ -1469,6 +1480,21 @@ restore.
 `docker compose down` stops everything and keeps your data. A collection in
 progress is given up to two minutes to finish. Never use `down -v` unless you
 mean to delete all data.
+
+<!-- since 2.9.0 -->
+### If it stopped without warning
+
+After a power cut, a crash or a full disk, start it again and leave it. It picks up where it was within about
+five minutes:
+
+- A collection that was cut off is marked as failed and tried again about 20 minutes later.
+- Findings are brought up to date, and alerts that hadn't gone out yet are sent. A Teams, Slack or webhook message
+  that was going out at that very moment can arrive twice. The generic webhook's `key` is the same both times.
+- Reports that were being made or sent carry on. An email that was being handed over at that moment isn't sent
+  again, since it may have arrived: it shows as *Not confirmed*
+  ([what to do](docs/troubleshooting.md#an-email-says-not-confirmed)).
+- A clean-up of old data that was cut off is finished, and the figures worked out from it are made again.
+<!-- /since -->
 
 ## Removing Office Sentry
 

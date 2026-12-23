@@ -420,6 +420,37 @@ def test_a_worker_that_dies_part_way_finds_out_at_its_next_start(install, db, mo
     assert outcome["state"] == ("done" if swapped else "failed")
     assert install.value("SELECT value FROM settings WHERE key = 'brand_name'") == ("Before" if swapped else "After")
     assert not gate.closed(install.cfg.data_dir)
+    # Emails wait for somebody to look over what was restored, and for nobody when nothing was.
+    assert gate.holding(install.cfg.data_dir) is swapped
+
+
+def test_a_restore_that_fails_leaves_the_hold_of_the_one_before_it(install, db, monkeypatch):
+    name = install.backup()
+    assert install.restore(name)["state"] == "done"
+
+    def dies(conn, plain):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(restoring, "_swap", dies)
+    restoring.ask(install.cfg, name, carry_over.LOST, "boss")
+    with pytest.raises(KeyboardInterrupt):
+        install.start()
+    install.start()
+    assert restoring.read(install.cfg.data_dir)["state"] == "failed" and gate.holding(install.cfg.data_dir)
+
+
+def test_who_sees_a_client_that_comes_back_is_said(install, db, two_tenants):
+    for person in ("helper", "taken off", "disabled"):
+        make_user(db, person, role="analyst", tenants=two_tenants)
+    db.execute("UPDATE users SET disabled = 1 WHERE username = 'disabled'")
+    name = install.backup()
+    taken_off = install.user("taken off")["id"]
+    db.execute("DELETE FROM user_tenants WHERE tenant_id = ? AND user_id = ?", (two_tenants[1], taken_off))
+    db.execute("DELETE FROM tenants WHERE id = ?", (two_tenants[1],))
+    assert install.restore(name)["said"]["came_back"] == []
+    db.execute("DELETE FROM tenants WHERE id = ?", (two_tenants[1],))
+    said = install.restore(name, bring_back=(two_tenants[1],))["said"]
+    assert said["came_back"] == [{"client": "Bravo Inc", "people": ["helper", "taken off"]}]
 
 
 def test_a_copy_from_before_the_keys_changed_is_refused(install, db):

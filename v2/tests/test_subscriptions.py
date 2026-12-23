@@ -73,7 +73,7 @@ def test_products_with_cost_and_what_needs_action_first(db, two_tenants):
     assert by_name["Power Automate Free"][0][7] == "Free"
     figures = {h.label: h for h in report.highlights}
     assert float(figures["Monthly cost"].value) == round(10 * 18.10, 2)  # the Copilot trial costs nothing yet
-    assert figures["Monthly cost"].foot == "Licences bought, at your prices"  # lapsed Visio isn't bought any more
+    assert figures["Monthly cost"].foot == "1 product not priced"  # Visio, which still works in its grace period
     # Suspended Exchange licences aren't in use, and the Copilot trial's aren't paid licences.
     assert figures["Licences in use"].value == "13 of 13"
 
@@ -322,3 +322,10 @@ def test_an_active_state_for_a_licence_no_longer_assigned_is_left_out():
     no_teams = "Microsoft_365_ Business_ Premium_(no Teams)"  # Microsoft's own part number, spaces included
     assert licences.sku_name(no_teams) == "Microsoft 365 Business Premium (no Teams)"
     assert licences.sku_name("FLOW_FREE") == "Power Automate Free"
+
+
+def test_one_licence_stops_working(db, two_tenants):
+    alpha, _ = two_tenants
+    lapsed = ld.subscription("s-visio", "sku-visio", "VISIOCLIENT", total=1, ends_in=-3, status="Warning")
+    results = _results(db, _licensing(db, alpha, subscriptions=[lapsed]))
+    assert "1 licence stops working" in results["subscriptions_lapsing"].findings[0].detail

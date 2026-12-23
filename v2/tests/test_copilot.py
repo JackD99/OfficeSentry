@@ -141,7 +141,7 @@ def test_a_day_microsoft_wont_give_is_left_out_and_an_error_leaves_the_week_out(
     assert usage.status(snap)["copilotWeek"] is None and usage.person(snap, "ann@x.com")["copilotWeek"] is None
     assert snap.history("copilot.actions_7d") == []
     report = _report(db, bravo)
-    assert report.parts == {"copilot": "read", "week": "failed"}
+    assert report.parts == {"names": "shown", "copilot": "read", "week": "failed"}
     tile = next(t for t in report.tiles if t.label == "Copilot actions, last 7 days")
     assert (tile.value, tile.foot) == ("Not known", "Microsoft's daily Copilot report couldn't be read")
     people, _ = _rows(report, "People with Copilot")
@@ -156,7 +156,7 @@ def test_usage_collected_before_the_daily_report_was_read(db, two_tenants, monke
     old["read"] = {k: v for k, v in status["read"].items() if k != "copilot_week"}
     monkeypatch.setattr(usage, "status", lambda snap: old)
     report = _report(db, alpha)
-    assert report.parts == {"copilot": "read"}
+    assert report.parts == {"names": "shown", "copilot": "read"}
     tile = next(t for t in report.tiles if t.label == "Copilot actions, last 7 days")
     assert tile.value == "Not known" and tile.foot.startswith("Not collected yet")
 
@@ -172,7 +172,7 @@ def test_daily_counts_are_only_asked_for_when_someone_holds_copilot(db, two_tena
     assert not any("ByDate" in e for e in asked)
     # Not asked isn't a failure: the report says nobody holds Copilot rather than that it couldn't be read.
     report = _report(db, alpha)
-    assert report.parts == {"copilot": "read"}
+    assert report.parts == {"names": "shown", "copilot": "read"}
     tile = next(t for t in report.tiles if t.label == "Copilot actions, last 7 days")
     assert (tile.value, tile.foot) == ("No one licensed", "In every app, the last 7 days")
     # With Copilot, a failure is noted and the report leaves the chart out.
@@ -187,7 +187,7 @@ def test_copilot_report(db, two_tenants):
     _seed(db, alpha)
     _price(db, "Microsoft_365_Copilot", 25.0)
     report = _report(db, alpha)
-    assert not report.unavailable and report.parts == {"copilot": "read", "week": "read"}
+    assert not report.unavailable and report.parts == {"names": "shown", "copilot": "read", "week": "read"}
     tiles = {t.label: t for t in report.tiles}
     assert (tiles["Copilot licences"].value, tiles["Copilot licences"].foot) == (4, "5 bought, 1 not assigned")
     # Of the three in Copilot's report, Ann used it.
@@ -247,6 +247,8 @@ def test_without_copilot_the_report_still_says_who_could_use_it(db, two_tenants)
     assert tiles["Copilot licences"].value == 0
     assert tiles["Copilot licences"].foot == "Nobody here has Microsoft 365 Copilot"
     assert tiles["Using Copilot"].value == "No one licensed"
+    unused = next(s for s in report.sections if s.title.startswith("Unused"))
+    assert unused.empty == "Nobody here has Microsoft 365 Copilot." and tiles["Unused licences"].tone is None
     assert "Copilot licences" not in [s.title for s in report.sections]
     nxt, _ = _rows(report, "Who could use Copilot next")
     assert list(nxt)[0] == "erin@x.com" and "free@x.com" not in nxt and "bob@x.com" not in nxt
@@ -257,7 +259,9 @@ def test_when_copilots_report_fails_nobody_is_called_unused(db, two_tenants):
     alpha, _ = two_tenants
     _seed(db, alpha, copilot_status=400)
     report = _report(db, alpha)
-    assert report.parts == {"copilot": "failed"} and report.notes[0].startswith("Microsoft's Copilot usage report")
+    assert report.parts == {"names": "shown", "copilot": "failed"} and report.notes[0].startswith(
+        "Microsoft's Copilot usage report"
+    )
     tiles = {t.label: t for t in report.tiles}
     assert tiles["Using Copilot"].value == "Not known"
     unused, _ = _rows(report, "Unused Copilot licences")

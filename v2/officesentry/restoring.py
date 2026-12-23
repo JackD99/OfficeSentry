@@ -171,7 +171,7 @@ def _facts(record: dict | None, name: str) -> tuple[dict | None, dict | None, bo
     record = record or {}
     here = next((c for c in record.get("copies") or [] if c["name"] == name), None)
     safety = next((c for c in record.get("safety") or [] if c["name"] == name), None)
-    there = next((c for c in cloud_backups.state(record).get("copies") or [] if c["name"] == name), None)
+    there = next((c for c in backup_copies.in_cloud(cloud_backups.state(record)) if c["name"] == name), None)
     return here or safety, there, safety is not None
 
 
@@ -237,7 +237,7 @@ def _ready(cfg, vault, plain: Path, asked: carry_over.Asked, made_at: str, ident
         said["kept_longer"], said["was_shorter"] = longer.than_copy, longer.than_today
         _keys_fit(copy, vault)
         said["disabled"], said["resets"] = done.disabled, asked.resets
-        said["regained"] = carry_over.regained(copy, live)
+        said["regained"], said["came_back"] = carry_over.regained(copy, live), carry_over.came_back(copy, live)
         if asked.resets:
             reset_access.reset_every_sign_in(copy, asked.by, way_in=done.asked_by)
         tenant_keys.seal_everything(copy, vault)
@@ -401,8 +401,6 @@ def at_start(conn, cfg, vault) -> bool:
 
 
 def _restore(conn, cfg, vault, found: dict) -> bool:
-    held = gate.holding(cfg.data_dir)
-
     def step(key: str) -> None:
         log.info("Restore: %s", dict(STEPS)[key].lower())
         _write(cfg.data_dir, step=key)
@@ -429,7 +427,8 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
                     folder / backups.EVENTS, cfg.data_dir / backups.EVENTS, _history(cfg, facts, folder)
                 )
                 step("swap")
-                gate.hold(cfg.data_dir, asked.by, found["id"])
+                if not gate.holding(cfg.data_dir):  # an earlier restore's, still to be looked over, stays its own
+                    gate.hold(cfg.data_dir, asked.by, found["id"])
                 _swap(conn, plain)
     except (Problem, backups.RestoreError, cloud_backups.CloudError, s3.StorageError) as exc:
         problem = str(exc)
@@ -441,8 +440,6 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
     else:
         _write(cfg.data_dir, step="start")
         return True
-    if not held:
-        gate.let_go(cfg.data_dir)
     _failed(conn, cfg, found, f"{problem} Nothing was changed.")
     return False
 
@@ -484,6 +481,7 @@ def _failed(conn, cfg, found: dict, problem: str) -> None:
     audit(conn, str(found.get("by") or "?"), "backup_restore_failed", detail=problem[:500])
     with suppress(backup_signing.SigningKeyError, OSError):
         _history_thats_back(conn, cfg)
+    gate.let_go(cfg.data_dir, str(found.get("id")))  # nothing was restored, so there's nothing to look over
     gate.lift(cfg.data_dir, gate.RESTORE)
 
 

@@ -27,10 +27,20 @@ from ..mailer import Email, MailError
 from ..reports import data_reports, designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
-from .access import can, is_staff, needs, portal_of, require, tenant_or_404, visible_tenants
+from .access import (
+    can,
+    can_open,
+    is_staff,
+    needs,
+    portal_of,
+    require,
+    tenant_or_404,
+    visible_tenants,
+    whole_report_capabilities,
+)
 from .confirm import confirm_first
 from .filters import _strftime as datefmt
-from .reports import hidden_reports, report_capability
+from .reports import hidden_reports
 from .warn import warn_first
 
 bp = Blueprint("email", __name__)
@@ -78,16 +88,16 @@ def _schedule_or_404(schedule_id: int):
 def _needs(key: str) -> set[str]:
     """What sending or downloading a report needs on its tenant. ``key`` is a report a schedule sends
     (``delivery.catalog``), an issued file's kind, or ``view:<report key>`` for a saved view: a detail
-    report needs its area's capability; the reviews, evidence and Findings need security findings, and a
-    design those and the area of each detail report it shows."""
+    report needs its area's capability, and those of the reports it draws on; the reviews, evidence and Findings
+    need security findings, and a design those and what each detail report it shows needs."""
     report = key.removeprefix("view:").removeprefix("data:")
     if report != key and report not in findings_report.TITLES:
         # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
         # wait for someone who sees everything.
-        return {report_capability(report)} if report in data_reports.REPORTS else set(permissions.KEYS)
+        return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)
     needs = {"reports.security"}
     if (design_id := designs.id_of(key)) is not None and (row := designs.get(g.db, design_id)) is not None:
-        needs |= {report_capability(k) for k in designs.detail_reports(row)}
+        needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}
     return needs
 
 
@@ -144,7 +154,15 @@ def _alert_or_404(alert_id: int):
     return a
 
 
+def _failed(what: str, error: str) -> str:
+    return error if mailer.not_confirmed(error) else f"{what}: {error}"
+
+
 def _back(tenant_id: int | None):
+    """To the list the change was made from, or the client's overview for someone who sets emails up without
+    seeing the list (``emails.manage`` without ``emails.view``)."""
+    if tenant_id and not can_open("email.tenant_emails", tenant_id=tenant_id):
+        return redirect(url_for("tenants.tenant", tenant_id=tenant_id))
     return redirect(url_for("email.tenant_emails", tenant_id=tenant_id) if tenant_id else url_for("email.overview"))
 
 
@@ -754,7 +772,7 @@ def send_now(schedule_id: int):
     error = delivery.send_schedule(current_app, g.db, _vault(), s, trigger="manual", user=g.user["username"])
     # The delivery history has the error; the activity log only says it failed.
     audit(g.db, g.user["username"], "email_send_failed" if error else "email_sent", s["tenant_id"], s["kind"])
-    flash(f"Sending failed: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed", error) if error else "Sent.", "error" if error else "success")
     if request.form.get("from") == "preview":
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     return _back(s["tenant_id"])
@@ -997,7 +1015,7 @@ def retry(delivery_id: int):
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
     error = delivery.retry_delivery(current_app, g.db, _vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
-    flash(f"Sending failed again: {error}" if error else "Sent.", "error" if error else "success")
+    flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
     return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
 
 

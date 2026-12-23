@@ -4,9 +4,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..api import assistants, tokens
 from ..store import atomic
-from .access import needs, tenant_or_404, visible_tenants
-from .api import portal_path
-from .bearer import MCP_PATH
+from .access import needs, tenant_or_404
 from .confirm import confirm_first
 
 bp = Blueprint("api_pages", __name__)
@@ -15,11 +13,6 @@ bp = Blueprint("api_pages", __name__)
 def _page(admin=False, secret=None):
     if g.public_demo:
         abort(404)
-    new, readable, tenants = None, set(), []
-    if admin:
-        tenants = visible_tenants(g.db, g.user, archived=True)
-        chosen = assistants.choice(g.db)
-        new, readable = chosen.new, {t["id"] for t in tenants if chosen.reads(t["id"])}
     return render_template(
         "api_tokens.html",
         admin_page=admin,
@@ -30,10 +23,6 @@ def _page(admin=False, secret=None):
         default_days=tokens.DEFAULT_DAYS,
         name_max=tokens.NAME_MAX,
         secret=secret,
-        mcp_url=portal_path(MCP_PATH),
-        tenants=tenants,
-        readable=readable,
-        new_clients=new,
     )
 
 
@@ -79,21 +68,25 @@ def _assistants_read_more() -> bool:
 @confirm_first("let AI assistants in", when=_assistants_read_more)
 def switch_assistants():
     """Turn AI assistants off, or on with the clients they may read. Sent again while they're on, "on" saves that
-    choice."""
+    choice. The form on Settings → AI assistants (``assistant_pages``) says when turning them on turns the API on
+    as well, and sends ``api`` to ask for it."""
+    back = redirect(url_for("assistant_pages.settings"))
     if _on_or_off() == "off":
         tokens.switch_assistants(g.db, False, g.user["username"])
-        return redirect(url_for(".settings"))
+        return back
     new = request.form.get("new")
     if new not in assistants.CHOICES:
         abort(400)
     ticked, shown = _ticked()
     who = g.user["username"]
     with atomic(g.db):  # the choice first, so nobody is let in without it
+        if request.form.get("api") == "on":
+            tokens.switch(g.db, True, who)
         if tokens.enabled(g.db):
             assistants.save(g.db, new, ticked, shown, who)
             if not tokens.switch_assistants(g.db, True, who):
                 flash("Saved.", "success")
-    return redirect(url_for(".settings"))
+    return back
 
 
 def _on_or_off() -> str:

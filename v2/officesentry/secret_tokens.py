@@ -12,9 +12,9 @@ import re
 import secrets
 from dataclasses import dataclass
 
-KINDS = ("api", "inv", "link")
-PATTERN = re.compile(r"os_(api|inv|link)_[A-Za-z0-9_-]{43}")
-_EXACT = re.compile(r"^os_(api|inv|link)_[A-Za-z0-9_-]{43}$")
+KINDS = ("api", "inv", "link", "mcp", "team")
+PATTERN = re.compile(r"os_(api|inv|link|mcp|team)_[A-Za-z0-9_-]{43}")
+_EXACT = re.compile(r"^os_(api|inv|link|mcp|team)_[A-Za-z0-9_-]{43}$")
 
 
 @dataclass(frozen=True)

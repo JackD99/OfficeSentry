@@ -9,8 +9,8 @@ So the most a compromised portal can do is ask for a newer, genuine, signed rele
 Installing release X.Y.Z, each step shown on the Updates page:
 
 1. **check**: X.Y.Z is a published GitHub release of this repository, newer than the one running, with the
-   same major version, its tag is on a commit in main's history, and there's room for the copy of the
-   database an upgrade makes first.
+   same major version, its tag is on a commit in main's history, and there's room to copy the database and to
+   go back (looked at again after the download).
 2. **verify**: the image digest GHCR gives for the tag has build provenance signed by this repository's own
    release workflow, naming the commit the release tag points at (cosign, as a helper container pinned by
    digest, so the image gains no tools).
@@ -49,6 +49,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import signal
 import socket
 import sqlite3
@@ -122,6 +123,8 @@ STOP_TIMEOUT = 5 * 60  # the worker gets 2 minutes to finish a collection
 VERIFY_TIMEOUT = 5 * 60
 PULL_TIMEOUT = 30 * 60
 FILES_TIMEOUT = 60
+# Free space an update needs, in databases. Going back takes the most: 2.6 of them, measured with the copy it restores.
+ROOM_IN_DATABASES = 3
 HEALTHY_WITHIN = timedelta(minutes=6)  # once compose is done: the worker's first health check is a minute in
 SETTLE = timedelta(seconds=30)  # a container without a health check counts as healthy once up this long
 SELF_RESTART_WAIT = timedelta(minutes=2)
@@ -959,18 +962,20 @@ class Updater:
         return [ref for ref in pinned_images(compose.data.decode("utf-8")) if repository(ref) in used]
 
     def room(self) -> None:
-        """Refuse, before any downtime, when there's no room for the copy of the database an upgrade makes first
-        and for keeping the upgraded one if it has to go back."""
+        """Refuse, before any downtime, when there's no room for the update to go back by itself: for the copy of
+        the database an upgrade makes, the upgraded one a restore keeps, and what the restore writes as it goes."""
         db = self.data_dir / DATABASE
         if not db.exists():
             return
         size = sum(p.stat().st_size for p in (db, db.with_name(DATABASE + "-wal")) if p.exists())
-        try:
-            backups.check_space(self.data_dir, size, compress=True)
-        except OSError as exc:
+        needed = ROOM_IN_DATABASES * size + backups.SPARE_BYTES
+        free = shutil.disk_usage(self.data_dir).free
+        if free < needed:
             raise Refused(
-                f"There isn't enough disk space to update safely: {exc.strerror}. Free some and press Update again."
-            ) from exc
+                f"There isn't enough disk space to update safely, so nothing was installed. It needs about "
+                f"{needed // 2**20:,} MB free, enough to copy the database and to go back if the new version doesn't "
+                f"start, and there's {free // 2**20:,} MB. Free some and press Update again."
+            )
 
     def verify(self, checked: Checked) -> None:
         try:
@@ -1034,6 +1039,7 @@ class Updater:
         """Steps 4 to 6, going back by itself when 4 or 5 fails."""
         self.unchanged()
         self.no_restore()  # asked for during the download, say; one asked for from here on waits for the update
+        self.room()  # the download took some
         # Before the step starts, so going back always finds this update's copies.
         text = install.env_path.read_bytes().decode("utf-8")
         keep_copy(install.env_path)
@@ -1054,9 +1060,7 @@ class Updater:
                 log.info("Installed %s %s (was %s)", change.name, change.new, change.old)
             self.upgrade_database(install, checked)
             self.begin("switch", f"Starting {checked.version}…")
-            result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
-            if result.code != 0:
-                raise Broken(f"{checked.version} didn't start: {last_line(result.output)}")
+            self.start_new(install, str(checked.version))
             self.start_caddy(install, files)
             self.end("switch", f"Started {checked.version}" + (f" with its new {' and '.join(files)}" if files else ""))
             self.begin("health", "Waiting for the portal and the worker to report healthy…")
@@ -1069,6 +1073,25 @@ class Updater:
         self.job.state, self.job.message = "done", f"Office Sentry {checked.version} is running."
         self.job.finished_at = _stamp(self.clock())
         self.restart_self(install)
+
+    def start_new(self, install: Install, version: str) -> None:
+        result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
+        if result.code != 0:
+            raise Broken(f"{version} didn't start: {last_line(result.output)}")
+
+    def start_the_rest(self, install: Install) -> None:
+        """After a power cut Docker starts what was running, not what compose had only created: the worker, which
+        compose starts once the portal is healthy. Nothing else would, so the update would go back after waiting for
+        it, and lose what people did in the new portal meanwhile. Only when the database step is over and both
+        containers are the new version's: anything less is left for the wait to settle."""
+        both = [service(self.docker, install.project, name) for name in ("web", "worker")]
+        if not self.job.copy or any(c is None or c.get("Image") != self.job.image for c in both):
+            return
+        if not any((c.get("State") or {}).get("Status") == "created" for c in both):
+            return
+        log.info("Starting the rest of %s, which was cut off as it started", self.job.target)
+        self.remove_leftovers(self.helper_labels(install))  # still at it, if only the updater was cut off
+        self.start_new(install, self.job.target)
 
     def stop(self, install: Install, what: str) -> None:
         """The portal, the worker, and whatever an updater that was cut off left running: its compose helper first,
@@ -1324,6 +1347,12 @@ class Updater:
             return
         if "rollback" not in states:
             try:
+                try:
+                    self.start_the_rest(self.install)
+                except Broken:
+                    raise
+                except Exception as exc:  # Docker itself failed: go back, as switch does
+                    raise Broken(f"Something unexpected went wrong starting {job.target}: {exc}") from exc
                 self.wait_healthy(self.install, job.image)
                 # It may have been cut off before Caddy took the new files, and the old Caddy looks healthy.
                 if files := self.files():

@@ -22,7 +22,7 @@
 </div>
 
 {% for s in failing %}{% set d = last.get(s.id) %}
-<div class="callout bad">{{ icon('alert') }}<div class="grow"><strong>The “{{ s.titles|join(' + ') }}” email didn't send{% if d %} {{ ts(d.created_at) }}{% endif %}.</strong>
+<div class="callout bad">{{ icon('alert') }}<div class="grow"><strong>The “{{ s.titles|join(' + ') }}” email {% if d and not_confirmed(d.error) %}may not have arrived{% else %}didn't send{% endif %}{% if d %} {{ ts(d.created_at) }}{% endif %}.</strong>
   {% if d and d.error %}<div class="small">{{ d.error }}</div>{% endif %}</div>
   {% if d and can_open('email.retry', delivery_id=d.id, tenant=tenant.id) %}<form method="post" action="{{ url_for('email.retry', delivery_id=d.id) }}" data-busy="Sending…">{{ csrf() }}<button class="sm">{{ icon('refresh') }} Retry</button></form>{% endif %}
 </div>

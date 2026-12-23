@@ -15,7 +15,16 @@ import yaml
 from cryptography.fernet import Fernet, InvalidToken
 
 from officesentry import __main__ as cli
-from officesentry import backups, cert_lifecycle, store, system_health, tasks, tenant_keys
+from officesentry import (
+    backup_copies,
+    backup_signing,
+    backups,
+    cert_lifecycle,
+    store,
+    system_health,
+    tasks,
+    tenant_keys,
+)
 from officesentry.certs import generate_certificate
 from officesentry.config import load_config
 from officesentry.crypto import Vault
@@ -333,6 +342,51 @@ def _with_secrets_file(cfg):
     write_private(
         cfg.secrets_path, json.dumps({"secret_key": cfg.secret_key, "encryption_keys": list(cfg.encryption_keys)})
     )
+
+
+def test_new_worker_keys_can_leave_the_backups_the_old_one_signed_off_the_list(
+    db, vault, connection_id, worker_cfg, capsys
+):
+    _with_secrets_file(worker_cfg)
+    _start(db, worker_cfg)
+    made, _ = backup_copies.make(db, worker_cfg, "asked")
+    cli.cmd_rotate_keys(NEW_KEYS, worker_cfg)  # they stay unless they're said to go
+    assert "Make a new one now" not in capsys.readouterr().out
+    assert [c["name"] for c in backup_copies.look(db, worker_cfg)["copies"]] == [made.name]
+    cli.cmd_rotate_keys(SimpleNamespace(new=True, distrust_old_backups=True), worker_cfg)
+    assert "Make a new one now" in capsys.readouterr().out
+    assert backup_copies.look(db, worker_cfg)["copies"] == [] and made.exists()
+
+
+@pytest.mark.parametrize(
+    "where", ["no key in the file", "key from the environment", "all from the environment", "portal"]
+)
+def test_backups_are_distrusted_whatever_the_signing_key_is_and_it_says_when_they_arent(
+    db, vault, connection_id, worker_cfg, cfg, monkeypatch, capsys, where
+):
+    _with_secrets_file(worker_cfg)
+    _start(db, worker_cfg)
+    backup_copies.make(db, worker_cfg, "asked")
+    args = SimpleNamespace(new=True, distrust_old_backups=True)
+    if where == "no key in the file":  # put back from before the first signed backup
+        stored = json.loads(worker_cfg.tenant_keys_file.read_text(encoding="utf-8"))
+        del stored[backup_signing.ENTRY]
+        worker_cfg.tenant_keys_file.write_text(json.dumps(stored), encoding="utf-8")
+    elif where != "portal":
+        worker_cfg = replace(worker_cfg, backup_signing_keys=[backup_signing.new_key()])  # the stolen one is gone
+    if where == "all from the environment":
+        monkeypatch.setenv("OFFICESENTRY_ENCRYPTION_KEYS", ",".join(cfg.encryption_keys))
+        with pytest.raises(SystemExit, match="environment variables"):
+            cli.cmd_rotate_keys(args, worker_cfg)
+    else:
+        cli.cmd_rotate_keys(args, cfg if where == "portal" else worker_cfg)
+    said = capsys.readouterr().out
+    listed = backup_copies.look(db, worker_cfg)["copies"]
+    if where == "portal":
+        assert "The old backups still count" in said and len(listed) == 1
+    else:
+        assert "Make a new one now" in said and listed == []
+        assert ("OFFICESENTRY_BACKUP_SIGNING_KEY" in said) is (where != "no key in the file")
 
 
 def test_rotating_in_the_worker_changes_both_keys_and_a_running_worker_follows(

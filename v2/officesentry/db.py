@@ -7,6 +7,7 @@ so a failure leaves the database at the previous version.
 
 from __future__ import annotations
 
+import logging
 import re
 import sqlite3
 import time
@@ -17,6 +18,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+log = logging.getLogger(__name__)
 
 
 def iso(dt: datetime) -> str:
@@ -64,6 +67,26 @@ def try_write(conn: sqlite3.Connection, sql: str, params=(), wait_ms: int = QUIC
         return False
     finally:
         conn.execute(f"PRAGMA busy_timeout = {int(usual)}")
+
+
+BUSY_TRIES = 10  # each waits out the 30-second busy timeout first, so about 5 minutes in all
+BUSY_WAIT = 2  # seconds between tries
+
+
+def while_locked(conn: sqlite3.Connection, step, tries: int = BUSY_TRIES) -> None:
+    """Run ``step`` (one transaction), trying again while another writer keeps the database locked. For what can't
+    be done again if it isn't recorded: a finished run, an email that has gone."""
+    for attempt in range(tries):
+        try:
+            step()
+            return
+        except sqlite3.OperationalError as exc:
+            if not is_locked(exc) or attempt + 1 == tries:
+                raise
+            log.warning("The database is busy; trying again to record what was done")
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            time.sleep(BUSY_WAIT)
 
 
 @contextmanager

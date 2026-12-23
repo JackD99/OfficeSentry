@@ -23,6 +23,7 @@ part in the virtual environment.
 
 - [The address doesn't load, or the browser warns about the certificate](#the-address-doesnt-load-or-the-browser-warns-about-the-certificate)
 - [The first-admin link doesn't work](#the-first-admin-link-doesnt-work)
+- [Office Sentry doesn't start](#office-sentry-doesnt-start) <!-- since 2.9.0 -->
 - [Signing in fails with "The CSRF session token is missing"](#signing-in-fails-with-the-csrf-session-token-is-missing)
 - [Creating the app fails](#creating-the-app-fails)
 - [Adding clients from Partner Center fails](#adding-clients-from-partner-center-fails)
@@ -31,6 +32,7 @@ part in the virtual environment.
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
+- [An email says Not confirmed](#an-email-says-not-confirmed) <!-- since 2.9.0 -->
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
@@ -56,6 +58,11 @@ the connection isn't private. `docker compose logs caddy` says why; the usual ca
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.
 
+<!-- since 2.9.0 -->
+Before the first admin exists, `docker compose exec web python -m officesentry setup-link` checks all of this from the
+server and says which one it is.
+<!-- /since -->
+
 ## The first-admin link doesn't work
 
 The link on the **No admin account yet** line in `docker compose logs web` is
@@ -69,6 +76,15 @@ open Office Sentry on, the link points to the wrong place.
 
 The link stops working once the first admin exists. To add more people, sign
 in as that admin and use **Settings → Users**.
+
+<!-- since 2.9.0 -->
+## Office Sentry doesn't start
+
+`docker compose up -d` says *dependency failed to start: container officesentry-web-1 is unhealthy*. That's nearly
+always a setting in `.env`. `docker compose logs --tail 5 web` names it, on a line starting **Office Sentry can't
+start**. Fix it in `.env` and run `docker compose up -d` again. The usual one is the timezone: it's a name such as
+`Europe/London`, not `London` or `GMT+1`.
+<!-- /since -->
 
 ## Signing in fails with "The CSRF session token is missing"
 
@@ -217,6 +233,22 @@ so nothing new arrives until it's back.
 
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
+
+<!-- since 2.9.0 -->
+## An email says Not confirmed
+
+Office Sentry stopped, or the mail server went quiet, just as the email was handed over. It may have arrived, so it
+isn't sent again by itself.
+
+1. Look in the sending mailbox's *Sent Items* (Microsoft 365), or your mail server's log (SMTP), or ask someone it
+   was for.
+2. If it didn't arrive, press **Retry** beside it under the client's *Emails*.
+3. For a month-end report, open the client's review under *Month-end*. Press **It arrived** to mark the month as
+   sent, or **Send again** to send the same files.
+
+If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test
+under *Settings → Email delivery*.
+<!-- /since -->
 
 ## Other sign-in errors (AADSTS codes)
 

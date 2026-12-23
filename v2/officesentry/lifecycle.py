@@ -56,6 +56,29 @@ def queue_first_collection(conn, tenant_id: int, requested_by: str = "Onboarding
     return len(keys)
 
 
+def queue_mailbox_collection(conn, tenant_id: int, requested_by: str = "Onboarding") -> int:
+    """Queue every data source Exchange refused on its latest run, now that the app has Global Reader, so mailbox
+    reports don't wait for the night. Returns how many."""
+    from . import store
+    from .collectors import for_tenant
+    from .exchange import REFUSED
+
+    refused = [
+        r["collector"]
+        for r in conn.execute(
+            "SELECT r.collector, r.error FROM runs r JOIN (SELECT MAX(id) AS id FROM runs WHERE tenant_id = ?"
+            " GROUP BY collector) latest ON latest.id = r.id WHERE r.status IN ('failed', 'partial') ORDER BY r.id",
+            (tenant_id,),
+        )
+        if REFUSED in (r["error"] or "")
+    ]
+    sources = for_tenant(conn, store.get_tenant(conn, tenant_id))
+    keys = [k for k in refused if k in sources]
+    for key in keys:
+        store.enqueue_run(conn, tenant_id, key, requested_by=requested_by)
+    return len(keys)
+
+
 def _drop_queued(conn, tenant_id: int) -> int:
     return conn.execute("DELETE FROM runs WHERE tenant_id = ? AND status = 'queued'", (tenant_id,)).rowcount
 

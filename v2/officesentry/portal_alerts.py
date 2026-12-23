@@ -192,6 +192,22 @@ _ACTIONS = {
     "api_assistants_turned_on": ("tokens", "high", "{who} let AI assistants read through the API"),
     "assistants_new_clients_allowed": ("tokens", "medium", "{who} let AI assistants read clients added from now on"),
     "api_token_created": ("tokens", "medium", "{who} made an API token: {detail}"),
+    "assistant_connection_created": ("tokens", "medium", "{who} connected an AI assistant of their own: {detail}"),
+    "assistant_team_connection_created": (
+        "tokens",
+        "high",
+        "{who} made a connection for AI assistants that a whole team shares: {detail}",
+    ),
+    "assistant_team_connection_widened": (
+        "tokens",
+        "high",
+        "{who} let a team's connection for AI assistants read more: {detail}",
+    ),
+    "assistant_team_connection_replaced": (
+        "tokens",
+        "medium",
+        "{who} gave a team's connection for AI assistants a new token: {detail}",
+    ),
     "share_links_turned_on": ("tokens", "high", "{who} turned links for auditors on"),
     "share_link_created": ("tokens", "medium", "{who} made a link that opens evidence without signing in: {detail}"),
     "locked_down": ("lockdown", "critical", "{who} locked Office Sentry down: {detail}"),

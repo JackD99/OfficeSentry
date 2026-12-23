@@ -215,6 +215,10 @@ New in 2.9: **Laptop replacement plan** shows which laptops to replace now and o
 budget, from their age and whether they can run Windows 11. **Laptop protection** shows whether Microsoft Defender
 Antivirus is on, up to date and scanning on every Windows computer, and which threats still need someone.
 
+**People to look at first** shows whose account would worry you most if it were stolen, with the reasons in words, and
+**Leavers, fully closed** lists everyone who has left with what's still open on their account: licences, forwarding,
+phones, shared files, devices and groups.
+
 **Microsoft deadlines** takes the changes Microsoft has given a date for, such as the end of text and voice
 codes, Exchange Web Services and email sent with just a password, and shows which ones affect this client, who and what
 is affected, and what to do before the day. Each links to the Microsoft page the date comes from.
@@ -395,7 +399,8 @@ problem, with the priority set by its severity and a note added when it clears.
 The **Evidence page** starts with the scheme the client is going for. **Cyber Essentials** and **Cyber
 Essentials Plus** are judged from the data as an assessor would, control by control: *Pass*, *Fail* (any gap
 fails; the auto-fail questions are marked), *Partly*, or *Your evidence* where Microsoft 365 can't show it
-(firewalls, patching, anti-malware), with the figures, the fix and a text to paste. The page leads with what to
+(firewalls, patching, anti-malware), with the figures, the fix and a text to paste. A control isn't a Pass while
+something it rests on couldn't be checked. The page leads with what to
 fix before applying, compares with last month or last year, says what the CE Plus assessor will test, and
 carries the answers for the IASME portal with one-tap copy; downloads come as PDF, Word, text, XLSX and CSV.
 **IASME Cyber Assurance**, **ISO/IEC 27001 Annex A** and **UK GDPR** (the ICO's security outcomes and the

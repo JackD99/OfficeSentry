@@ -61,7 +61,7 @@
       {% elif s.key == 'consent' %}
         {% if s.done %}Granted {{ ts(tenant.consented_at) }}.
         {% else %}
-          A Global Administrator of {{ tenant.name }} approves Office Sentry's read-only permissions. Open the link yourself, in this browser, if you are one (or hold Privileged Role Administrator through GDAP): Office Sentry then records it and starts collecting straight away. Or send the client their own link with <em>Send to client</em>: Office Sentry notices when they've approved.
+          <strong>If you're a Global Administrator of {{ tenant.name }}</strong>, or hold Privileged Role Administrator there through GDAP, press <em>Grant admin consent</em> and sign in with that account. <strong>If not</strong>, press <em>Send to client</em> for a link and a message their Global Administrator can use. Either way, collection starts by itself.
           {% if not consent_link and not admin %}<p class="small muted m0">Only an Office Sentry admin can open the consent link.</p>{% endif %}
           {% if nxt and s.key == nxt.key %}
           <div class="step-action">{{ consent_button(consent_link, 'Grant admin consent', 'btn primary') }}{% if admin %}<a class="btn" href="{{ url_for('onboarding.send', tenant_id=tenant.id) }}">{{ icon('send') }} Send to client</a>{% endif %}{% if can_check %}{{ check_button(tenant, back, 'Check connection now', '') }}{% endif %}</div>
@@ -73,14 +73,27 @@
       {% elif s.key == 'global_reader' %}
         {% if s.done %}Assigned. Mailbox reports can be collected.
         {% else %}
-          In {{ tenant.name }}: Microsoft Entra admin centre → <em>Roles and admins</em> → <em>Global Reader</em> → <em>Add assignments</em>, then select {{ r.app_name or 'the Office Sentry app' }}. It can view settings but not change them. Without it, mailbox reports can't be collected.
-          {% if r.roles_checked %}<span class="muted">Not assigned at the last check, {{ ts(r.checked_at) }}.</span>{% elif tenant.consented_at %}<span class="muted">Checked after consent.</span>{% endif %}
-          {% if tenant.consented_at and can_check %}<div class="step-action">{{ check_button(tenant, back, 'Check again', 'sm') }}</div>{% endif %}
+          {% if not tenant.consented_at %}After consent, someone gives the app this read-only role in {{ tenant.name }}. Mailbox reports need it; everything else works without it.
+          {% else %}
+          Mailbox reports need this read-only role; everything else works without it.
+          <ol class="small">
+            <li><a href="{{ cloud_of(tenant).admin_centre }}/{{ tenant.tenant_ref }}" target="_blank" rel="noopener">Open {{ tenant.name }}'s Entra admin centre {{ icon('external') }}</a> as its Global Administrator.</li>
+            <li>Go to <em>Roles and admins</em>, then <em>Global Reader</em>, then <em>Add assignments</em>.</li>
+            <li>Search for <strong>{{ health.app_name }}</strong>, select it and save. If Microsoft asks for the assignment type, choose <em>Active</em>.</li>
+            <li>Press <em>Check again</em> here. Mailbox data is then collected straight away. Microsoft can take up to an hour to apply the role.</li>
+          </ol>
+          {% if r.roles_checked %}<span class="muted">Not assigned at the last check, {{ ts(r.checked_at) }}.</span>{% endif %}
+          {% if can_check %}<div class="step-action">{{ check_button(tenant, back, 'Check again', 'sm') }}</div>{% endif %}
+          {% endif %}
         {% endif %}
       {% elif s.key == 'collection' %}
         {% if s.done %}Every data source has been collected{% if health.last_success %}, most recently {{ ts(health.last_success) }}{% endif %}.
-        {% elif health.collecting %}Collecting now. The first results appear within a few minutes; a large tenant takes longer.
-        {% elif tenant.consented_at %}Starts automatically after consent, or tonight with the nightly collection.
+        {% elif health.collecting %}Collecting now. It usually takes a few minutes, longer for a large tenant, and this page updates when it's done.
+          {% if can_check %}<div class="progress-box" data-progress="{{ url_for('tenants.setup_progress', tenant_id=tenant.id) }}">
+            <progress max="{{ health.sources }}" value="{{ health.sources_done }}" aria-label="Data sources collected"></progress>
+            <span class="muted small" data-progress-text role="status">{{ health.sources_done }} of {{ health.sources }} data sources done</span></div>{% endif %}
+        {% elif tenant.consented_at %}{% if health.sources_done == health.sources %}{{ health.failing|length|plural('data source') }} of {{ health.sources }} couldn't be collected{% if not r.global_reader and health.waits_for_role %}, {{ ('because %s' if health.waits_for_role == health.failing|length else (health.waits_for_role ~ ' of them because %s'))|format('it needs' if health.failing|length == 1 else 'they need') }} Global Reader{% endif %}. The rest are in the reports. Office Sentry tries again tonight.
+          {% else %}Starts by itself after consent, or tonight with the nightly collection.{% endif %}
           {% if can_check %}<div class="step-action"><form method="post" action="{{ url_for('tenants.collect', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="back" value="{{ back }}"><button class="sm">{{ icon('refresh') }} Collect everything now</button></form></div>{% endif %}
         {% else %}Starts automatically once consent is granted.{% endif %}
       {% elif s.key == 'permissions' %}

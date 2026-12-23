@@ -15,11 +15,12 @@ load fast. ``assess()`` returns:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from . import permission_batch, store
 from .collectors import REGISTRY
 from .entra import PERMISSIONS
+from .exchange import REFUSED
 from .formatting import capability
 from .schedule import nightly_collectors
 from .text import plural
@@ -73,6 +74,9 @@ class Health:
     last_success: str | None
     full_collection: bool
     collecting: bool
+    app_name: str = "Office Sentry"  # as the client's admin finds it when assigning Global Reader
+    sources_done: int = 0  # nightly data sources that have been tried in this collection, of ``sources``
+    sources: int = 0
     failing: list[tuple[str, str, str]] = field(default_factory=list)  # (key, title, error)
 
     @property
@@ -102,6 +106,11 @@ class Health:
         return permission_batch.waiting(self.result)
 
     @property
+    def waits_for_role(self) -> int:
+        """How many of the failing data sources Exchange refused: they need Global Reader, not another try."""
+        return sum(1 for _, _, error in self.failing if REFUSED in error)
+
+    @property
     def next_step(self) -> Step | None:
         return next((s for s in self.steps if not s.done), None)
 
@@ -117,6 +126,19 @@ def latest_runs(conn, tenant_id: int) -> dict:
         (tenant_id,),
     ).fetchall()
     return {r["collector"]: dict(r, status="failed") if _refused(conn, r) else r for r in rows}
+
+
+def _being_tried_again(conn, tenant_id: int, now: datetime) -> set[str]:
+    """Sources Office Sentry is trying again by itself soon after a try that just finished. They were counted as done
+    then, and the count on the setup checklist shouldn't go backwards."""
+    lately = (now - timedelta(hours=1)).strftime(ISO)
+    rows = conn.execute(
+        "SELECT DISTINCT r.collector FROM runs r JOIN runs before ON before.tenant_id = r.tenant_id"
+        " AND before.collector = r.collector AND before.id < r.id AND before.finished_at > ?"
+        " WHERE r.tenant_id = ? AND r.status IN ('queued', 'running') AND r.trigger = 'schedule'",
+        (lately, tenant_id),
+    )
+    return {r["collector"] for r in rows}
 
 
 # Sources that finish their run, and say why in a status record, when Microsoft refuses all of what they read.
@@ -176,7 +198,9 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
     result = connection_result(conn, tenant["id"])
     nightly = nightly_collectors()
     full = all(k in succeeded for k in nightly)
-    collecting = any(r["status"] in ("queued", "running") for r in latest.values())
+    busy = {k for k, r in latest.items() if r["status"] in ("queued", "running")}
+    collecting = bool(busy)
+    again = _being_tried_again(conn, tenant["id"], now) if collecting else set()
     last_success = max(succeeded.values(), default=None)
     name = tenant["name"]
     checks: list[Check] = []
@@ -325,7 +349,7 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
     if failing:
         first = failing[0][2]
         fix = _explain(first)
-        if "Global Reader" in first or "Exchange refused access" in first:
+        if "Global Reader" in first or REFUSED in first:
             fix = f"Assign Global Reader: {GLOBAL_READER_STEPS}."
         checks.append(
             Check(
@@ -389,6 +413,9 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
         last_success=last_success,
         full_collection=full,
         collecting=collecting,
+        app_name=(result or {}).get("app_name") or (connection["name"] if connection else "") or "Office Sentry",
+        sources_done=sum(1 for k in nightly if k in latest and (k not in busy or k in again)),
+        sources=len(nightly),
         failing=failing,
     )
 

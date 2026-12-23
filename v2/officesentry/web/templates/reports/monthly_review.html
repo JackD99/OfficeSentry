@@ -41,6 +41,7 @@
 {% block toolbar %}
   <a class="back" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}">&larr; {{ report.tenant.name }}</a>
   <span class="spacer"></span>
+  {% if can_open('reports.tenant_report_pdf', tenant_id=report.tenant.id) %}
   <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}">Download PDF</a>
   <details class="more-formats">
     <summary class="button">More formats</summary>
@@ -50,6 +51,7 @@
       <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>Findings CSV</strong> Every finding, one row per affected account</a>
     </div>
   </details>
+  {% endif %}
 {% endblock %}
 {#- For whoever writes this month's commentary (reporting.py gives the address to them alone), apart from what the
     client gets too. -#}
@@ -98,6 +100,8 @@
   {% if review_href is defined and review_href %}<a href="{{ review_href }}#left-out">Change what's left out</a>{% endif %}</div>
 {% endif %}
 {% if not compact_cover %}{{ commentary() }}{% endif %}
+{#- Data that has stopped coming in is said before the figures it affects; what never came in is at the end. -#}
+{{ ui.out_of_date(report.freshness|selectattr('stale')|selectattr('finished_at')|list) }}
 {% if glance %}
 <section id="summary" class="exec">
   <h2>At a glance</h2>
@@ -114,9 +118,9 @@
       {%- if k.delta -%}
         {%- set amount = money(k.delta|abs) if k.unit == 'currency' else ('%g'|format(k.delta|abs) ~ (' pts' if k.unit == '%' else '')) -%}
         {%- set delta_text = ('↑ ' if k.delta > 0 else '↓ ') ~ amount ~ ' <span class="vs">since ' ~ since ~ '</span>' -%}
-      {%- elif k.previous is not none -%}{% set delta_text = 'No change since ' ~ since %}
+      {%- elif k.unchanged -%}{% set delta_text = 'No change since ' ~ since %}
       {%- else -%}{% set delta_text = '' %}{%- endif -%}
-      {{ ui.kpi(k.label, value, delta_text, trend, k.note, k.value if k.unit == '%' else none, k.spark, k.spark_label) }}
+      {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note, k.value if k.unit == '%' else none, k.spark, k.spark_label) }}
     {% endfor %}
   </div>
   {% endif %}
@@ -124,7 +128,7 @@
   {% if failing and 'part:breakdown' not in off %}
   {% set items = [] %}
   {% for key, label in ui.SEVERITIES %}{% set n = failing|selectattr('severity', 'equalto', key)|list|length %}{% if n %}{% set _ = items.append((label, n, key)) %}{% endif %}{% endfor %}
-  {{ ui.breakdown(failing|length ~ ' of ' ~ (report.results|length - report.unavailable|length) ~ ' checks need attention', items) }}
+  {% set counted, uncounted = es.tally %}{{ ui.breakdown(counted, items, uncounted) }}
   {% endif %}
 </section>
 {% endif %}
@@ -153,7 +157,7 @@
     {% if report.fixed|length > 6 %}<li class="muted">…and {{ (report.fixed[6:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
   </ul>
   {% elif report.first_report %}
-  <p class="muted">This is the first report for your organisation, so fixes are tracked from here on.</p>
+  <p class="muted">Collection for your organisation started in this period, so fixes are tracked from here on.</p>
   {% else %}
   <p class="muted">Nothing was fixed since {{ since }}.</p>
   {% endif %}
@@ -188,7 +192,7 @@
 <section id="changes">
   <h2>What changed since {{ since }}</h2>
   {% if report.first_report and not report.changes and not report.resolved and not report.new_count %}
-  <p class="muted">This is the first report for your organisation, so the findings below are the starting point. Changes are tracked from here on.</p>
+  <p class="muted">Collection for your organisation started in this period, so the findings below are the starting point. Changes are tracked from here on.</p>
   {% elif not report.changes and not report.resolved and not report.new_count %}
   <p class="muted">No changes recorded in this period{% if not report.changes %}. Change tracking starts once there are two collections at least 4 weeks apart{% endif %}.</p>
   {% else %}
@@ -347,6 +351,7 @@
   {%- set fresh = [] %}{% for f in report.freshness if not f.stale %}{% set _ = fresh.append((f.title, f.finished_at)) %}{% endfor %}
   {{ ui.collected(fresh) }}</p>
   {% if not with_appendix %}<p>This is the summary of the monthly review. Ask {{ brand.display_name }} for the full report, with every check, change and licence in detail.</p>{% endif %}
-  {{ ui.out_of_date(stale) }}
+  {{ ui.out_of_date(stale|rejectattr('finished_at')|list) }}
+  {{ ui.partly_read(report.freshness|selectattr('partial')|list) }}
 </footer>
 {% endblock %}

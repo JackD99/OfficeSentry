@@ -14,7 +14,7 @@ from officesentry.collectors import sharepoint
 from officesentry.collectors.sharepoint import anyone_can_edit, concealed, describe_permissions, outside_can_edit
 from officesentry.collectors.sharepoint_lookup import is_system_site
 from officesentry.graph import GraphClient
-from officesentry.reports import data_reports
+from officesentry.reports import data_reports, site_page
 from officesentry.reports.data_reports import Link
 from officesentry.reports.sharepoint import nice_max, site_name, size, storage_points
 from officesentry.rules import evaluate
@@ -70,6 +70,73 @@ def test_concealed_names_are_detected(db, two_tenants):
     assert "admin.microsoft.com" in report.notice
     row = _section(report, "Sites shared outside the organisation").rows[0]
     assert str(row[0]) == "Name hidden by Microsoft (group or team site)"
+
+
+def _without_addresses(monkeypatch):
+    """The site usage report as Microsoft sends it since SP676147: each site's ID, and no address, though the
+    tenant shows names. SharePoint's list of sites has both."""
+    host = "x.sharepoint.com"
+    guid = {r["siteUrl"]: r["siteId"] for r in sd.SITE_USAGE}
+    ids = {s["id"]: f"{host},{guid[s['webUrl']]},web-{s['id']}" for s in sd.SITES if s["webUrl"] in guid}
+    listed = [{**s, "id": ids.get(s["id"], s["id"])} for s in sd.SITES]
+    listed.append(  # a subsite is in the list too, in the same collection
+        {"id": ids["site-fin"] + "-sub", "displayName": "Payroll", "webUrl": sd.FINANCE + "/payroll"}
+    )
+    monkeypatch.setattr(sd, "SITES", listed)
+    for name in ("DRIVES", "LISTS", "USER_INFO", "ROOT_PERMISSIONS", "SITE_QUOTA", "RECYCLE_BIN"):
+        monkeypatch.setattr(sd, name, {ids.get(k, k): v for k, v in getattr(sd, name).items()})
+    return [dict(r, siteUrl=None) for r in sd.SITE_USAGE]
+
+
+def test_sites_whose_address_microsoft_leaves_out_are_looked_up_by_id(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, sharepoint_kw={"sites": _without_addresses(monkeypatch)})
+    report = _report(db, alpha, "sharepoint")
+    assert not report.notice  # nobody turned name hiding on
+    every = {str(r[0]): r for r in _section(report, "All sites").rows}
+    assert set(every) == {"Finance", "Old Projects", "Address not given by Microsoft (system)"}
+    assert every["Finance"][-1] == sd.FINANCE and every["Finance"][0].page_href.startswith(f"/tenants/{alpha}/sites/")
+    assert (
+        "leaves out the address of 1 site" in report.notes[0] and "SharePoint's list of sites either" in report.notes[0]
+    )
+    # The other reports find the site's activity, type and external sharing by its ID too.
+    access = {str(r[0]): r for r in _section(_report(db, alpha, "site-access"), "Who can access each site").rows}
+    assert access["Finance"][1] == "Group or Team site" and access["Finance"][7] == "Yes"
+    assert access["Finance"][8] == sd.days_ago(5)
+    directory = site_page.directory(db, store.get_tenant(db, alpha))
+    assert {r.name for r in directory[0]} == {"Finance", "Old Projects"} and not directory[2]
+
+
+def test_sites_without_an_address_or_a_list_of_sites_say_so(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    rows = _without_addresses(monkeypatch)
+    seed_tenant(db, alpha, sharepoint_kw={"sites": rows, "files": False}, our_app={"missing": ("Sites.Read.All",)})
+    report = _report(db, alpha, "sharepoint")
+    assert "Address not given by Microsoft (group or team site)" in [
+        str(r[0]) for r in _section(report, "All sites").rows
+    ]
+    assert "until it can read this tenant's sites" in report.notes[0]
+
+
+def test_external_sharing_microsoft_does_not_report_is_unknown_not_off(db, two_tenants):
+    alpha, _ = two_tenants
+    rows = [dict(sd.SITE_USAGE[0], externalSharing=None), dict(sd.SITE_USAGE[1], externalSharing=False)]
+    seed_tenant(db, alpha, sharepoint_kw={"sites": rows})
+    every = {str(r[0]): r for r in _section(_report(db, alpha, "sharepoint"), "All sites").rows}
+    assert every["Finance"][7] == "Unknown" and every["Old Projects"][7] == "No"
+
+
+def test_link_figures_open_the_sites_they_count(db, two_tenants):
+    alpha, _ = two_tenants
+    guest_only = sd._site("https://x.sharepoint.com/sites/hr", "Team Site", guest=3)
+    seed_tenant(db, alpha, sharepoint_kw={"sites": [*sd.SITE_USAGE, guest_only]})
+    report = _report(db, alpha, "sharepoint")
+    rows = _section(report, "Sites shared outside the organisation").rows
+    for tile, column in (("Anyone links", 1), ("Guest links", 2)):
+        found = next(t for t in report.tiles if t.label == tile)
+        wanted = found.rows.where[tile]
+        assert sum(r[column] for r in rows if str(r[column]) in wanted) == found.value > 0
+        assert all(str(r[column]) in wanted for r in rows if r[column])
 
 
 def test_hidden_owners_show_as_the_usage_reports_show_people(db, two_tenants, monkeypatch):
@@ -132,7 +199,7 @@ def test_shared_files_collector(db, two_tenants):
         ("bob@x.com", "person", "Edit"),
         ("Sales", "group", "View"),
     ]
-    assert all(i["firstSeen"] for i in items.values())
+    assert not any(i["firstSeen"] for i in items.values())  # all shared some time before this first read
     holiday = items["holiday.jpg"]
     assert holiday["personal"] and holiday["owner"] == "ann@x.com" and not holiday["neverExpires"]
     status = snap.objects("shared_files", "scan_status")[0]
@@ -156,22 +223,27 @@ def test_shared_files_scan_asks_for_changes_only_the_next_night(db, two_tenants,
             dict(sd._item("it-policy", "Policy.docx", "root-fin"), deleted={}),  # deleted
             sd._item("it-budget", "Budget.xlsx", "root-fin", shared=False),  # no longer shared
             sd._item("it-new", "Tender.docx", "root-fin", by="bob@x.com", at=sd.days_ago(1) + "T08:00:00Z"),
-            sd._item("it-inside", "Clients plan.docx", "it-clients"),  # inside the shared folder: no lookup
+            sd._item("it-inside", "Clients plan.docx", "it-clients", shared=False),  # only inherits: no lookup
             sd._item("it-internal", "Internal.docx", "root-fin"),  # changed: permissions read again
         ]
     }
     monkeypatch.setattr(sd, "DELTA_CHANGES", changes)
+    inherited = [dict(p, inheritedFrom={}) for p in sd.LIBRARY_PERMISSIONS["drv-fin"]]
+    budget = sd.PERMISSIONS["it-budget"]
+    monkeypatch.setitem(sd.PERMISSIONS, "it-budget", inherited)
     monkeypatch.setitem(
         sd.PERMISSIONS, "it-new", [{"id": "p9", "roles": ["write"], "grantedToV2": {"user": {"email": "eve@x.com"}}}]
     )
     paths, status, items = _scan(db, alpha)
     assert [p for p in paths if "/root/delta" in p] == ["/drives/drv-ann/root/delta", "/drives/drv-fin/root/delta"]
     assert [p for p in paths if "/permissions" in p] == [
+        "/drives/drv-fin/root/permissions",
+        "/drives/drv-fin/items/it-budget/permissions",  # listed before, so it's asked rather than taken off
         "/drives/drv-fin/items/it-new/permissions",
         "/drives/drv-fin/items/it-internal/permissions",
     ]
     assert set(items) == {"Clients", "Internal.docx", "Tender.docx", "holiday.jpg"}
-    assert items["Clients"]["firstSeen"] == first_seen["Clients"]
+    assert items["Clients"]["firstSeen"] == first_seen["Clients"] is None
     assert items["Tender.docx"]["firstSeen"] == status["at"]  # new since the last scan
     assert items["Internal.docx"]["firstSeen"] == first_seen["Internal.docx"]  # read again, first seen before
     assert status["full_scans"] == 0 and status["kept"] == 2 and status["changed"] == 2 and status["items"] == 4
@@ -187,6 +259,7 @@ def test_shared_files_scan_asks_for_changes_only_the_next_night(db, two_tenants,
     # A month on, every library is walked whole again.
     _age_sharepoint_runs(db, alpha, 31)
     monkeypatch.setattr(sd, "DELTA_CHANGES", {})
+    monkeypatch.setitem(sd.PERMISSIONS, "it-budget", budget)
     paths, status, items = _scan(db, alpha)
     assert status["full_scans"] == 2 and set(items) == SHARED
     # A delta link Microsoft no longer honours (410 Gone) means a whole walk of that library, not a failed run.
@@ -214,6 +287,124 @@ def test_shared_files_scan_asks_for_changes_only_the_next_night(db, two_tenants,
     snap = _snap(db, alpha)
     assert {i["name"] for i in snap.objects("shared_files", "shared_item")} == SHARED
     assert snap.objects("shared_files", "drive_cursor") == []  # no delta link came back, so none is kept
+
+
+def _library(monkeypatch, items: list[dict], permissions: dict[str, list]) -> None:
+    monkeypatch.setitem(sd.DELTA, "drv-fin", [{"id": "root-fin", "root": {}, "folder": {}, "shared": {}}, *items])
+    for item_id, perms in permissions.items():
+        monkeypatch.setitem(sd.PERMISSIONS, item_id, perms)
+
+
+def _undated(iid: str, name: str, parent: str, **kwargs) -> dict:
+    """An item Microsoft marks with sharing but no date, as it does one that isn't shared by a link."""
+    return dict(sd._item(iid, name, parent, **kwargs), shared={"scope": "users"})
+
+
+BOB = {"id": "b1", "roles": ["write"], "grantedToV2": {"user": {"email": "bob@x.com"}}}
+ANYONE = {"id": "a1", "roles": ["read"], "link": {"scope": "anonymous", "type": "view"}}
+
+
+def test_shared_files_leaves_out_what_only_inherits(db, two_tenants, monkeypatch):
+    """An ordinary file carries its site's groups too. Only what a file or folder was given itself is listed."""
+    alpha, _ = two_tenants
+    owners, members, limited = library = sd.LIBRARY_PERMISSIONS["drv-fin"]
+    _library(
+        monkeypatch,
+        [
+            _undated("i-marked", "Marked inherited.docx", "root-fin"),
+            _undated("i-copied", "Same as the library.docx", "root-fin"),
+            _undated("i-bob", "Given to Bob.docx", "root-fin"),
+            _undated("i-less", "Members only.docx", "root-fin"),
+            _undated("i-folder", "Bids", "root-fin", folder=True),
+            _undated("i-child", "Inherits from Bids.docx", "i-folder"),
+            _undated("i-linked", "Linked inside Bids.docx", "i-folder"),
+        ],
+        {
+            "i-marked": [dict(p, inheritedFrom={}) for p in library],  # there but empty, as SharePoint sends it
+            "i-copied": [owners, members],
+            "i-bob": [owners, members, BOB],
+            "i-less": [members],
+            "i-folder": [owners, members, limited, BOB],
+            "i-child": [owners, members, BOB],
+            "i-linked": [owners, members, BOB, ANYONE],
+        },
+    )
+    seed_tenant(db, alpha)
+    items = {i["name"]: i for i in _snap(db, alpha).objects("shared_files", "shared_item") if not i["personal"]}
+    assert {name: [g["who"] for g in i["grants"]] for name, i in items.items()} == {
+        "Given to Bob.docx": ["bob@x.com"],
+        "Members only.docx": ["Sales Members"],  # the library's owners were taken off it, so what's left is its own
+        "Bids": ["bob@x.com"],
+        "Linked inside Bids.docx": ["Anyone with the link"],  # a link of its own, in a folder that's shared too
+    }
+    assert items["Linked inside Bids.docx"]["exposure"] == "anyone"
+
+
+def test_shared_files_when_the_library_itself_cant_be_read(db, two_tenants, monkeypatch):
+    """Without the library's own permissions, only what Microsoft marks as inherited is left out."""
+    alpha, _ = two_tenants
+    owners, members, _ = sd.LIBRARY_PERMISSIONS["drv-fin"]
+    monkeypatch.delitem(sd.LIBRARY_PERMISSIONS, "drv-fin")
+    _library(
+        monkeypatch,
+        [_undated("i-marked", "Marked.docx", "root-fin"), _undated("i-bob", "Bob.docx", "root-fin")],
+        {
+            "i-marked": [dict(owners, inheritedFrom={}), dict(members, inheritedFrom={})],
+            "i-bob": [dict(owners, inheritedFrom={}), dict(members, inheritedFrom={}), BOB],
+        },
+    )
+    seed_tenant(db, alpha)
+    items = {i["name"]: i for i in _snap(db, alpha).objects("shared_files", "shared_item") if not i["personal"]}
+    assert [g["who"] for g in items["Bob.docx"]["grants"]] == ["bob@x.com"] and "Marked.docx" not in items
+
+
+def test_shared_files_gives_up_inside_folders_that_only_inherit(db, two_tenants, monkeypatch):
+    """A library that marks everything inside a shared folder as shared isn't read one file at a time."""
+    alpha, _ = two_tenants
+    monkeypatch.setattr(sharepoint, "NESTED_TRIES", 3)
+    owners, members, _ = sd.LIBRARY_PERMISSIONS["drv-fin"]
+    inside = [f"i-in{n}" for n in range(10)]
+    _library(
+        monkeypatch,
+        [_undated("i-folder", "Bids", "root-fin", folder=True)]
+        + [_undated(i, f"{i}.docx", "i-folder") for i in inside],
+        {"i-folder": [owners, members, BOB], **{i: [owners, members, BOB] for i in inside}},
+    )
+    seed_tenant(db, alpha)
+    _age_sharepoint_runs(db, alpha, 31)
+    paths, _, items = _scan(db, alpha)
+    assert set(items) == {"Bids", "holiday.jpg"}
+    assert len([p for p in paths if "/items/i-in" in p]) == 3
+
+
+def test_shared_files_reads_an_older_versions_libraries_again(db, two_tenants, monkeypatch):
+    """What an earlier version stored is replaced by a whole read, and its first read's date isn't kept as when
+    things were shared."""
+    alpha, _ = two_tenants
+    for i in sd.DELTA["drv-fin"]:  # no dates from Microsoft, so the first-seen date is all there is
+        if i.get("shared"):
+            monkeypatch.setitem(i, "shared", {"scope": "users"})
+    seed_tenant(db, alpha)
+    unpack(db)
+    first, later = sd.days_ago(9) + "T02:00:00Z", sd.days_ago(4) + "T02:00:00Z"
+    db.execute("UPDATE objects SET data = json_remove(data, '$.scan') WHERE kind = 'drive_cursor'")
+    db.execute("UPDATE objects SET data = json_set(data, '$.firstSeen', ?) WHERE kind = 'shared_item'", (first,))
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.firstSeen', ?) WHERE kind = 'shared_item'"
+        " AND json_extract(data, '$.name') = 'Policy.docx'",
+        (later,),
+    )
+    monkeypatch.setattr(sharepoint, "MAX_PAGES", 1)
+    _, status, _ = _scan(db, alpha)
+    assert status["full_scans"] == 1 and status["outdated"] == 1  # one read again, the other the next night
+    report = data_reports.build(db, store.get_tenant(db, alpha), "file-permissions")
+    assert "1 library or OneDrive still shows what an earlier version read" in report.notice
+    _, status, items = _scan(db, alpha)
+    assert status["full_scans"] == 1 and status["outdated"] == 0
+    assert items["Policy.docx"]["firstSeen"] == later and items["Internal.docx"]["firstSeen"] is None
+    report = data_reports.build(db, store.get_tenant(db, alpha), "file-permissions")
+    assert not report.notice
+    assert {t.label: t.value for t in report.tiles}["Newly shared in 30 days"] == 1
 
 
 def test_shared_files_without_permission(db, two_tenants):
@@ -340,7 +531,9 @@ def test_shared_files_scan_stops_at_its_time_budget(db, two_tenants, monkeypatch
     monkeypatch.setattr(sharepoint, "describe_permissions", slow_describe)
     paths, status, items = _scan(db, alpha)
     assert [p for p in paths if "/permissions" in p] == [
+        "/drives/drv-ann/root/permissions",
         "/drives/drv-ann/items/it-holiday/permissions",
+        "/drives/drv-fin/root/permissions",
         "/drives/drv-fin/items/it-clients/permissions",
     ]
     assert set(items) == SHARED
@@ -379,7 +572,8 @@ def test_shared_files_skips_onedrives_the_site_listing_gave(db, two_tenants):
     assert paths.count("/users/u1/drive") == 0
     assert paths.count("/users/u2/drive") == 1  # not in the listing, so still asked for (404: never opened)
     assert paths.count("/sites/site-ann/drives") == 1 and paths.count("/sites/getAllSites") == 1
-    assert len(paths) == 1 + 3 + 1 + 2 + 5  # sites, their drives, Bob's OneDrive, two deltas, five shared items
+    # Sites, their drives, Bob's OneDrive, two deltas, two libraries' own permissions, five shared items.
+    assert len(paths) == 1 + 3 + 1 + 2 + 2 + 5
     assert _snap(db, alpha).objects("shared_files", "scan_status")[0]["full_scans"] == 2  # a month on: whole
     snap = _snap(db, alpha)
     assert {i["_id"]: i for i in snap.objects("shared_files", "shared_item")} == before

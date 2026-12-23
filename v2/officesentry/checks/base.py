@@ -8,8 +8,10 @@ Each check returns ``(status, summary, findings)``, where status is
 
 and may add advice that replaces the default recommendation (None keeps it),
 then the object ids it couldn't check this time (``RuleResult.keep``), whose
-stored findings stay as they are. Checks never call Graph; they only read
-stored snapshots.
+stored findings stay as they are, then why there's nothing to check
+(``RuleResult.absent``). ``_unavailable``, ``_absent`` and ``_nothing``
+build the unavailable ones. Checks never call Graph; they only read stored
+snapshots.
 """
 
 from __future__ import annotations
@@ -34,6 +36,9 @@ class Finding:
     detail: str
     object_id: str = ""
     new: bool = False  # set by reports: first seen (or reopened) in the period
+    # The id the same thing was found under before (a computer's Entra ID record, once it's in Intune), so its
+    # finding carries on rather than closing and a new one opening.
+    former: str = ""
 
     def __post_init__(self):
         # A name read from a damaged stored object may not be text; fall back to the ID so the
@@ -56,6 +61,13 @@ class RuleResult:
     # Object ids that couldn't be checked: findings left as they are. A finding about one thing on another
     # ("site-1|pat@supplier.com") is left when either its own id or what comes before the "|" is here.
     keep: list[str] = field(default_factory=list)
+    # Unavailable because there's nothing to check (no SharePoint licence, no teams), not because it couldn't be
+    # read, so evidence doesn't count it as something left unchecked. What was found before stays as it is for
+    # "kept", and is gone for "none".
+    absent: str = ""
+    # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
+    # checks of the same severity that were.
+    unconfirmed: bool = False
 
     def keeps(self, object_id: str) -> bool:
         return object_id in self.keep or object_id.split("|", 1)[0] in self.keep
@@ -84,14 +96,30 @@ class Rule:
     # Licence capabilities (``capabilities.FLAGS``) without which this check can't run, so pages can say
     # which licence a client is missing rather than only that the check is unavailable.
     needs: tuple[str, ...] = ()
+    # The release that added this check or last changed what it finds ("2.9"). The first time a client is judged
+    # with it, what opens and closes isn't news about the client (``findings.sync``).
+    revised: str = ""
+    # For a changed check whose data takes several nights to be read again: whether this client's has been. Until
+    # then every judgement counts as the first one, or the later nights would read as news about the client
+    # (``findings.SETTLE_DAYS`` at most).
+    settled: Callable[[TenantSnapshot], bool] | None = None
 
 
 RULES: list[Rule] = []
 
 
-def rule(key: str, title: str, category: str, recommendation: str, *, needs: tuple[str, ...] = ()):
+def rule(
+    key: str,
+    title: str,
+    category: str,
+    recommendation: str,
+    *,
+    needs: tuple[str, ...] = (),
+    revised: str = "",
+    settled: Callable[[TenantSnapshot], bool] | None = None,
+):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs))
+        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled))
         return fn
 
     return decorator
@@ -99,6 +127,17 @@ def rule(key: str, title: str, category: str, recommendation: str, *, needs: tup
 
 def _unavailable(reason: str) -> tuple:
     return ("unavailable", reason, [])
+
+
+def _absent(reason: str) -> tuple:
+    """Unavailable because the client has none of what this check is about. Earlier findings stay, in case the
+    licence or the data comes back."""
+    return ("unavailable", reason, [], None, [], "kept")
+
+
+def _nothing(reason: str) -> tuple:
+    """Like ``_absent``, but earlier findings are closed: the check no longer applies to what they were about."""
+    return ("unavailable", reason, [], None, [], "none")
 
 
 def _subjects(findings: list[Finding]) -> int:
@@ -149,7 +188,15 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
         advice = extra[0] if extra and extra[0] is not None else r.recommendation
         results.append(
             RuleResult(
-                r.key, r.title, r.category, status, summary, advice, findings, list(extra[1]) if len(extra) > 1 else []
+                r.key,
+                r.title,
+                r.category,
+                status,
+                summary,
+                advice,
+                findings,
+                list(extra[1]) if len(extra) > 1 else [],
+                extra[2] if len(extra) > 2 and status == "unavailable" else "",
             )
         )
     return results

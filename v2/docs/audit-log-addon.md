@@ -130,6 +130,11 @@ give the past through the feed: the report fills from the day the feed started.
   then a table per kind of activity, who did most, and OneDrive sync per person
   and day. Like every detail report it has filters, saved views, PDF, XLSX and CSV, one row per client
   on the Clients page, and schedules.
+  <!-- since 2.9.0 -->
+  In *Who did most*, **Shared** counts links created and people given access. SharePoint also records changes it
+  makes itself while somebody sets up a site or a list; those are under *Rules and permissions*, and anything it
+  records under its own account is listed as "SharePoint itself".
+  <!-- /since -->
 - **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did
   to their mailbox.
 - **The client's Activity history page** says how many records are kept and where the add-on is up to.

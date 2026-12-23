@@ -16,6 +16,7 @@ install with an admin and nothing else.
 
 from __future__ import annotations
 
+import copy
 import json
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -269,6 +270,91 @@ def audit_addon(db, vault, tenant: int) -> None:
             batches[kind].append((at + timedelta(minutes=20), rows))
     status, _ = auditdata.collect(db, tenant, batches, now)
     assert status == "succeeded", f"the stress client's audit records weren't collected ({status})"
+
+
+def backups(db, cfg) -> None:
+    """A backup made by the worker, and cloud storage with a long name connected a moment ago, so that the Backups
+    page is full and the page behind the button in the alert about it opens."""
+    from officesentry import backup_copies, cloud_backups, tenant_keys
+    from officesentry.crypto import Vault
+
+    own = copy.copy(cfg)
+    own.is_worker, own.tenant_keys_file = True, cfg.data_dir.parent / "worker" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(own.tenant_keys_file, [tenant_keys.new_key()])
+    vault = Vault(cfg.encryption_keys, tenant_keys.read(own))
+    tenant_keys.seal_everything(db, vault)
+    backup_copies.make(db, own, "nightly")
+    storage = {
+        "provider": "b2",
+        "endpoint": "https://s3.eu-central-003.backblazeb2.com",
+        "region": "eu-central-003",
+        "bucket": "northern-mutual-managed-services-office-sentry-backups",
+        "key_id": "0031234567890ab0000000001",
+        "recovery_public": cloud_backups.new_identity()[1],
+    }
+    cloud_backups.save(db, vault, storage, secrets.token_urlsafe(30), "demo")
+    cloud_backups.notice(db, own, cloud_backups.destination(db))
+
+
+def restore(db, cfg) -> None:
+    """What the worker says about the backup before it's restored, and after one was: many people and long names."""
+    from officesentry import backup_copies, carry_over, restoring, tasks
+    from officesentry.db import utcnow
+
+    copy_made = backup_copies.published(db)["copies"][0]
+    others = [NAME, "Contoso Dental Group", "Fabrikam Legal", "Northwind Logistics", "Tailspin Architects"]
+    regained = [
+        {"username": STAFF_USER, "admin": True, "clients": others, "more": 12, "on": [], "portal": []},
+        {"username": f"second.{STAFF_USER}", "admin": False, "clients": others, "more": 4, "on": others, "portal": []},
+        {"username": CLIENT_USER, "admin": False, "clients": [], "more": 0, "on": [], "portal": [NAME]},
+    ]
+    found = {
+        "clients": 5,
+        "lost": [
+            f"1 client added: {NAME}",
+            f"2 accounts added: {STAFF_USER} and {CLIENT_USER}",
+            "14 changes to settings",
+        ],
+        "deleted": [{"id": n, "name": name} for n, name in enumerate(others, 900)],
+        "regained": regained,
+        "regained_broke_in": regained[:1],
+        "resets": False,
+    }
+    name = copy_made["name"]
+    looked = restoring.look_into(db, name, carry_over.LOST, "demo")
+    db.execute(
+        "UPDATE tasks SET status = 'succeeded', finished_at = ?, result = ? WHERE id = ?",
+        (utcnow(), json.dumps(found), looked),
+    )
+    assert tasks.latest(db, restoring.look_key(name))["status"] == "succeeded"
+    said = {
+        "disabled": [STAFF_USER, CLIENT_USER],
+        "regained": regained,
+        "came_back": [{"client": NAME, "people": [STAFF_USER, CLIENT_USER]}, {"client": others[1], "people": []}],
+        "kept_longer": [f"{NAME}: findings and changes, 7 years instead of 13 months"],
+        "was_shorter": ["Activity log: 2 years instead of 1 year"],
+    }
+    when = {"asked_at": utcnow(), "started_at": utcnow(), "finished_at": utcnow(), "made_at": copy_made["made_at"]}
+    done = {"id": "layout", "state": restoring.DONE, "why": carry_over.LOST, "by": "demo", "name": name}
+    (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}), encoding="utf-8")
+
+
+def assistants(db) -> None:
+    """AI assistants turned on for every client, with a connection the team shares and one of the staff member's
+    own, each named as long as a name may be, so the list of connections and a connection's page are tried at
+    their widest."""
+    from officesentry.api import assistants as choice
+    from officesentry.api import connections, tokens
+
+    admin = db.execute("SELECT * FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").fetchone()
+    staff = db.execute("SELECT * FROM users WHERE username = ?", (STAFF_USER,)).fetchone()
+    tokens.switch(db, True, admin["username"])
+    choice._save(db, choice.SETTING, choice.ALLOWED)
+    tokens.switch_assistants(db, True, admin["username"])
+    name = "Assistant for the whole service desk and the out-of-hours escalation team"
+    connections.create(db, admin, name[: tokens.NAME_MAX], 365, connections.AREAS, [], every_client=True)
+    tokens.create(db, staff, name[: tokens.NAME_MAX], 365, purpose=tokens.ASSISTANT)
+    db.commit()
 
 
 def _domain() -> str:

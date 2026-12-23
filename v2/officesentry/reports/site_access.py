@@ -12,6 +12,7 @@ from datetime import datetime
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..usage_sites import finder
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .sharepoint import site_type
@@ -31,6 +32,11 @@ def _site_cell(row: dict):
     name = row.get("name") or row.get("url") or "?"
     url = row.get("url")
     return Link(name, url) if isinstance(url, str) and url else name
+
+
+def _admins(r: dict) -> list[str] | str:
+    """A site's administrators: people, then the groups and Entra roles that administer it."""
+    return [*_names(r.get("admins") or []), *(r.get("adminGroups") or [])] or "None recorded"
 
 
 def _names(people: list, key: str = "name") -> list[str]:
@@ -155,13 +161,23 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         if isinstance(r, dict) and not is_system_site(r.get("url"), r.get("template"))  # collected before 2.4.0
     ]
     groups = {g["_id"]: g for g in snap.objects("groups", "group") or [] if isinstance(g, dict) and g.get("_id")}
-    usage = {(s.get("url") or "").lower(): s for s in snap.objects("sharepoint_usage", "site") or [] if s.get("url")}
+    usage = finder(snap)
+
+    def used(r):
+        return usage(r.get("_id"), r.get("url"))
 
     def activity(r):
-        return _date((usage.get((r.get("url") or "").lower()) or {}).get("lastActivityDate")) or "None recorded"
+        if not used(r):
+            return "Not known"  # not in Microsoft's usage report
+        return _date(used(r).get("lastActivityDate")) or "None recorded"
 
-    def kind(r):
-        return site_type({"template": r.get("template")}) if r.get("template") else "Unknown"
+    def kind(r):  # collected without it while the usage report left the address out
+        template = r.get("template") or used(r).get("template")
+        return site_type({"template": template}) if template else "Unknown"
+
+    def sharing(r):
+        found = used(r).get("externalSharing") if r.get("externalSharing") is None else r["externalSharing"]
+        return "Unknown" if found is None else bool(found)
 
     ownerless = [r for r in rows if _problem(r) == "No owner"]
     single = [r for r in rows if _problem(r) == "One owner"]
@@ -246,7 +262,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 kind(r),
                 _problem(r),
                 _owners(r) or "None",
-                _names(r.get("admins") or []) or "None",
+                _admins(r),
                 activity(r),
             ],
             "high" if _problem(r) == "No owner" else "low",
@@ -278,11 +294,11 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 _site_cell(r),
                 kind(r),
                 _owners(r) or ("Unknown" if r.get("ownerCount") is None else "None"),
-                _names(r.get("admins") or []) or "None",
+                _admins(r),
                 _members(r),
                 r.get("guestCount") or 0,
                 everyone,
-                "Unknown" if r.get("externalSharing") is None else bool(r.get("externalSharing")),
+                sharing(r),
                 activity(r),
             ],
             "medium" if r.get("everyone") == "all" else ("low" if r.get("guestCount") else None),
@@ -339,12 +355,18 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             who = a.get("upn") or a.get("email") or a.get("name") or "?"
             entry = by_admin.setdefault(who, {"name": a.get("name") or who, "sites": []})
             entry["sites"].append(r.get("name") or r.get("url") or "?")
+        for name in r.get("adminGroups") or []:
+            entry = by_admin.setdefault(name, {"name": name, "sites": []})
+            entry["sites"].append(r.get("name") or r.get("url") or "?")
     admins = Section(
         "Site administrators",
-        ["Person", "Sites", "Which sites"],
+        ["Person or group", "Sites", "Which sites"],
         intro="Site collection administrators have full control of everything on the site, whatever its groups "
-        "say. People who administer many sites are usually IT staff; check anyone else.",
-        empty="No site administrators recorded.",
+        "say. People who administer many sites are usually IT staff; check anyone else. Microsoft adds the Global "
+        "Administrator and SharePoint Administrator roles to some sites itself. From each site's user list, which "
+        "doesn't always mark every administrator.",
+        empty="No site's user list marks an administrator. SharePoint doesn't always mark them there, so this doesn't "
+        "mean there are none.",
     )
     for who, entry in sorted(by_admin.items(), key=lambda kv: (-len(kv[1]["sites"]), kv[0])):
         sites = sorted(entry["sites"])

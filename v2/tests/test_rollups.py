@@ -448,3 +448,33 @@ def test_change_report_without_history_explains_itself(db, two_tenants, days):
     report = month_changes.build(db, db.execute("SELECT * FROM tenants WHERE id = ?", (bravo,)).fetchone(), days)
     assert not report.has_baseline and report.total == 0
     assert all(r.note for r in report.reports)
+
+
+def test_the_clients_page_names_only_the_figures_a_role_sees(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, precompute=True)
+    make_user(db, "admin")
+    login(client, "admin")
+    assert "Findings, Secure Score, MFA, admins and licence waste for every client" in client.get("/").text
+    client.post("/logout")
+    role_user(db, "desk", "first_line", tenants=[alpha, bravo])  # no findings or licences
+    login(client, "desk")
+    [said] = re.findall(
+        r'<p class="muted small m0">([^<]*for every client, with the change over 4 weeks\.)', client.get("/").text
+    )
+    assert "Secure Score" not in said and "findings" not in said.lower() and "licence" not in said
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_a_comparison_says_its_dots_and_its_total_in_words(client, db, two_tenants, layout):
+    """A dot's colour has a word beside it for a screen reader, and the total says how many clients it adds up."""
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, precompute=True)
+    seed_tenant(db, bravo, precompute=True)
+    make_user(db, "admin")
+    login(client, "admin")
+    client.set_cookie("officesentry_design", layout)
+    page = client.get("/across/admins").text + client.get("/across/devices").text
+    dots = re.findall(r'<span class="dot (bad|warn|ok)"></span>(<span class="sr-only">[^<]+:</span>)?', page)
+    assert dots and all(words for _, words in dots), dots
+    assert "Total for 2 clients" in client.get("/").text
