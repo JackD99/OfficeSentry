@@ -254,7 +254,6 @@ def test_a_password_without_the_code_isnt_enough(cfg, db, vault):
     make_user(db, "boss")
     boss = _app(cfg).test_client()
     secret, _ = enrol(boss, db, vault, "boss")
-    db.execute("UPDATE sessions SET confirmed_at = NULL")  # setting up two-step counts for a few minutes
     page = boss.post("/admin/users", data=NEW).get_data(as_text=True)
     assert 'name="confirm_code"' in page
     for answer in ({}, {"confirm_code": ""}, {"confirm_code": "000000"}):
@@ -335,9 +334,9 @@ def test_changing_when_backups_are_made_asks(boss):
     assert _asked(boss.post("/admin/backups/schedule", data={"times": "1", "first": "02:00", "keep": "7"}))
 
 
-def test_a_new_admins_first_step_doesnt_ask_for_what_they_just_typed(cfg, db, vault):
-    """Setting up two-step sign-in while signing in takes the password and a code. The code works once, so asking
-    again straight away would mean waiting for the app's next one. An ordinary sign-in still asks."""
+def test_the_first_admins_first_step_doesnt_ask_for_what_they_just_typed(cfg, db, vault):
+    """Creating the first admin takes a password and a code. The code works once, so asking again straight away would
+    mean waiting for the app's next one. It counts for a few minutes, on that browser, for that account only."""
     portal = _app(cfg)
     browser = portal.test_client()
     browser.get("/setup", query_string={"token": setup_token(cfg.data_dir)})
@@ -358,3 +357,8 @@ def test_a_new_admins_first_step_doesnt_ask_for_what_they_just_typed(cfg, db, va
     db.execute("UPDATE users SET totp_last_step = 0")
     assert again.post("/login/code", data={"code": totp.code(secret)}).status_code == 302
     assert _asked(again.post("/admin/users", data={**new, "username": "alex"}))
+
+    make_user(db, "second")
+    second = portal.test_client()
+    enrol(second, db, vault, "second")
+    assert _asked(second.post("/admin/users", data={**new, "username": "alex"}))

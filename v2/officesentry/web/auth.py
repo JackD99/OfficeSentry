@@ -420,10 +420,12 @@ def two_step_setup():
                 sessions.keep_current(user["id"], user["session_version"])
                 continue_url = url_for("auth.account")
             else:
+                first_admin = session.get("first_admin") == user["id"]
                 continue_url = _finish_login(user)
-                # The password and a code from the app, both just now: what "Confirm it's you" asks for. Asking again
-                # would hold a new admin up at their first step until the app shows another code.
-                sessions.confirm()
+                if first_admin:
+                    # They chose the password and typed a code a moment ago, which is what "Confirm it's you" asks
+                    # for. Asking again would hold a new install up until their app shows another code.
+                    sessions.confirm()
             return render_template("recovery_codes.html", codes=codes, continue_url=continue_url, first_time=True)
         if attempt and attempt.failed("two_step_setup_failed"):
             session.pop("pending", None)
@@ -520,6 +522,7 @@ def setup():
             user = _user(cur.lastrowid)
             if _needs_enrolment(user):
                 _set_pending(user, enroll=True, next_url=None)
+                session["first_admin"] = user["id"]
                 return redirect(url_for("auth.two_step_setup"))
             return redirect(_finish_login(user))
     return render_template(
