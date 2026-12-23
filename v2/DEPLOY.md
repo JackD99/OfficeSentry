@@ -879,6 +879,15 @@ OK: officesentry-20261009-034500.db.gz opens and passes SQLite's integrity check
 Read the client count and the newest collection date: they should match what
 the portal shows.
 
+<!-- since 2.10.0 -->
+It also looks for missing months of activity history (sign-ins, directory changes, files and mailbox events). The
+drill compares the files in the off-site storage with the list the worker made when it backed them up, without
+downloading them, and `check-backup` on the server also checks that each is unchanged. The check fails, and names the
+months, when one is gone. When a month was already gone from the server before the backup, the line after `OK` says
+*There's nothing for sign-ins for August 2026*: look for it in an older copy, unless your clients really had nothing
+that month. `restore` says the same about the copy it puts back.
+<!-- /since -->
+
 Once a year, rehearse the whole recovery below on a scratch server, so the
 steps are known before they're needed.
 

@@ -17,7 +17,9 @@ Shadow mode, for now: collections still write ``objects`` and every page reads t
 also recorded here as it finishes (``record_finished``), once its data source's earlier runs are. The worker
 records the rest, oldest first, a few seconds a minute (``catch_up``), which backfills the snapshots kept from
 before the upgrade; it pauses while the disk is over ``system_health.DISK_WARN`` full. Every recorded run is
-read back and compared with its snapshot (``verify_run``); a difference is logged and counted (``status``).
+read back and compared with its snapshot (``verify_run``). One that differs isn't kept as it is, or everything
+built on it would be wrong too: the kinds that differ start again from that run's snapshot, and if they still
+don't match, the run is left out of the history (``_check``). Both are logged and counted (``status``).
 ``python -m officesentry history`` shows progress, and ``--dry-run`` estimates the room and time the backfill
 needs without writing anything.
 
@@ -154,13 +156,17 @@ def _moving_at(conn, series_id: int, run_id: int) -> tuple[dict[str, dict], int]
     return state, rows
 
 
-def _write_moving(conn, series_id: int, run_id: int, previous: int | None, moving: dict[str, dict]) -> None:
+def _write_moving(
+    conn, series_id: int, run_id: int, previous: int | None, moving: dict[str, dict], again: bool = False
+) -> None:
     """Store a run's fast-changing fields for one series: what changed since ``previous`` (the series' last
-    recorded run), or every value when a full row is due."""
+    recorded run), or every value when a full row is due, or when the series starts ``again``."""
+    if again:
+        previous = None
     before, rows = _moving_at(conn, series_id, previous) if previous is not None else ({}, 0)
     changed: dict[str, dict | None] = {oid: m for oid, m in moving.items() if before.get(oid) != m}
     changed.update(dict.fromkeys(before.keys() - moving.keys()))
-    if not changed:
+    if not changed and not again:
         return
     full = not rows or rows >= KEYFRAME_ROWS or 2 * len(changed) > len(moving)
     conn.execute(
@@ -200,12 +206,12 @@ def _last_recorded(conn, tenant_id: int, collector: str) -> int | None:
     ).fetchone()[0]
 
 
-def record_run(conn, run, objects: dict[str, dict[str, object]] | None = None) -> bool:
+def record_run(conn, run, objects: dict[str, dict[str, object]] | None = None, again=()) -> bool:
     """Record one successful run: close the versions it no longer has, and add what's new or changed.
 
     ``objects`` ({kind: {object id: data}}) is what the run stored, read from its snapshot by default. Returns
     False, recording nothing, when this run or a later one of its data source is recorded already: a data
-    source's runs go in in order.
+    source's runs go in in order. The kinds in ``again`` are stored whole, whatever the history holds of them.
     """
     if objects is None:
         objects = _snapshot(conn, run["id"])
@@ -232,19 +238,21 @@ def record_run(conn, run, objects: dict[str, dict[str, object]] | None = None) -
                     (series_id,),
                 )
             }
-            ends += [
-                (run_id, series_id, oid, from_run)
-                for oid, (from_run, digest) in current.items()
-                if oid not in now or now[oid][0] != digest
-            ]
-            new = {oid: v[1] for oid, v in now.items() if oid not in current or current[oid][1] != v[0]}
+            kept = {
+                oid
+                for oid, (_from_run, digest) in current.items()
+                if kind not in again and oid in now and now[oid][0] == digest
+            }
+            ends += [(run_id, series_id, oid, from_run) for oid, (from_run, _) in current.items() if oid not in kept]
+            new = {oid: v[1] for oid, v in now.items() if oid not in kept}
             for ids, blob in _packs(new):
                 pack = conn.execute(
                     "INSERT INTO state_packs (tenant_id, run_id, kind, data) VALUES (?, ?, ?, ?)",
                     (tenant_id, run_id, kind, blob),
                 ).lastrowid
                 starts += [(series_id, oid, run_id, now[oid][0], pack) for oid in ids]
-            _write_moving(conn, series_id, run_id, last, {oid: v[2] for oid, v in now.items() if v[2] is not None})
+            moving = {oid: v[2] for oid, v in now.items() if v[2] is not None}
+            _write_moving(conn, series_id, run_id, last, moving, kind in again)
         conn.executemany(
             "UPDATE state_versions SET to_run = ? WHERE series_id = ? AND object_id = ? AND from_run = ?", ends
         )
@@ -478,15 +486,43 @@ def _series_of_run(conn, run_id: int) -> set[str]:
     }
 
 
-def _check(conn, run_id: int) -> None:
-    """Compare a run just recorded with its snapshot; a difference is a bug, logged and counted for ``status``."""
+def _take_back(conn, run) -> bool:
+    """Undo ``record_run`` for a data source's latest recorded run. False when it isn't the latest any more."""
+    tenant_id, collector, run_id = run["tenant_id"], run["collector"], run["id"]
+    if _last_recorded(conn, tenant_id, collector) != run_id:
+        return False
+    for series_id in _series(conn, tenant_id, collector).values():
+        conn.execute("DELETE FROM state_versions WHERE series_id = ? AND from_run = ?", (series_id, run_id))
+        conn.execute("UPDATE state_versions SET to_run = NULL WHERE series_id = ? AND to_run = ?", (series_id, run_id))
+        conn.execute("DELETE FROM state_volatile WHERE series_id = ? AND run_id = ?", (series_id, run_id))
+    conn.execute("DELETE FROM state_packs WHERE tenant_id = ? AND run_id = ?", (tenant_id, run_id))
+    conn.execute("DELETE FROM state_runs WHERE run_id = ?", (run_id,))
+    return True
+
+
+def _check(conn, run_id: int) -> bool:
+    """Compare a run just recorded with its snapshot. One that differs isn't kept: the kinds that do start again
+    from the snapshot, which is right whatever was wrong with the history before it, and if even that reads back
+    differently the run is taken out again. Later runs then follow on from the last one that matched. Returns
+    whether the run is in the history."""
     differ = verify_run(conn, run_id)
-    if differ:
-        log.error("State history: run %s reads back differently from its snapshot (%s)", run_id, ", ".join(differ))
-        with store.atomic(conn):
-            count = int(_setting(conn, MISMATCHES) or 0) + 1
-            _set(conn, MISMATCHES, str(count))
-            _set(conn, LAST_MISMATCH, f"run {run_id}: {', '.join(differ)}")
+    if not differ:
+        return True
+    kinds = ", ".join(differ)
+    log.error("State history: run %s reads back differently from its snapshot (%s)", run_id, kinds)
+    run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    with store.atomic(conn):
+        kept = _take_back(conn, run) and record_run(conn, run, again=frozenset(differ))
+        if kept and verify_run(conn, run_id):
+            _take_back(conn, run)
+            kept = False
+        _set(conn, MISMATCHES, str(int(_setting(conn, MISMATCHES) or 0) + 1))
+        _set(conn, LAST_MISMATCH, f"run {run_id}: {kinds} ({'started again' if kept else 'left out'})")
+    if kept:
+        log.warning("State history: started %s again from run %s", kinds, run_id)
+    else:
+        log.error("State history: left run %s out, since it can't be stored so that it reads back the same", run_id)
+    return kept
 
 
 def _setting(conn, key: str) -> str | None:
@@ -528,10 +564,7 @@ def record_finished(conn, run_id: int) -> bool:
         (run["tenant_id"], run["collector"], last or 0, run_id),
     ).fetchone():
         return False
-    if not record_run(conn, run):
-        return False
-    _check(conn, run_id)
-    return True
+    return record_run(conn, run) and _check(conn, run_id)
 
 
 def catch_up(
@@ -570,9 +603,8 @@ def catch_up(
                     and recorded(conn, run["id"]) is None
                     and conn.execute(f"SELECT 1 FROM runs WHERE id = ? AND {HOLDS_OBJECTS}", (run["id"],)).fetchone()
                 ):
-                    if record_run(conn, run):
+                    if record_run(conn, run) and _check(conn, run["id"]):
                         done += 1
-                        _check(conn, run["id"])
                         if report and done % 1000 == 0:
                             report(done)
                 position = run["id"]
