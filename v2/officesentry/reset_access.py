@@ -11,6 +11,7 @@ from .db import audit, transaction
 from .share_links import revoke_every
 from .sso import NO_PASSWORD
 from .text import plural
+from .totp import KEY_SETTING
 
 
 def end_sessions(conn, actor: str, keep: int | None = None) -> int:
@@ -42,6 +43,7 @@ def reset_every_sign_in(conn, actor: str, way_in: int | None = None) -> dict[str
             " totp_last_step = NULL, session_version = session_version + 1"
         )
         conn.execute("DELETE FROM user_recovery_codes")
+        conn.execute("DELETE FROM settings WHERE key = ?", (KEY_SETTING,))  # a new one is made with the next codes
         audit(
             conn,
             actor,

@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
 {% block title %}Our app · {{ s.client }}{% endblock %}
-{% set here = detail.place == 'registration' %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('own_app.index') }}">&larr; Our app</a></div>
 <div class="page-head"><div><h2 class="page-title">{{ what }}</h2>
@@ -23,9 +22,9 @@
   {% if s.kind in ('address', 'certificate_used', 'secret_used', 'federated_used') %}
     <li><strong>{% if s.kind == 'address' %}If it isn't, someone has a copy of the certificate.{% else %}Someone else has a way in to your clients.{% endif %} Turn the app off.</strong> In your own Entra: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It stops new sign-ins in every client and can be undone. Access already given out can last up to about 90 minutes.</li>
     <li><strong>Lock Office Sentry down</strong> if the certificate may have come from this server: <a href="{{ url_for('trouble.index') }}#lockdown">Something's wrong</a>.</li>
-    <li><strong>Replace every key</strong> before you turn the app back on.</li>
+    <li><strong>Replace every key</strong> before you turn the app back on: <a href="{{ url_for('key_checklist.index') }}">the checklist</a> has them in order.</li>
     <li><strong>Find out what was read.</strong> The app only reads, so nothing in {{ s.client }} was changed with what Office Sentry asks for. Treat everything it can read there as copied, and tell them.</li>
-  {% elif here %}
+  {% elif detail.place == 'registration' %}
     <li><strong>Ask whoever looks after the app</strong> in {{ s.client }} whether they added it. It opens every client, so it should be there for a good reason or not at all.</li>
     <li><strong>If nobody knows it, turn the app off first.</strong> In Entra: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It can be undone.</li>
     <li><strong>Delete it</strong> under <em>Certificates &amp; secrets</em>. Leave the certificate Office Sentry uses: its thumbprint is on <a href="{{ url_for('admin.connections') }}">App connection</a>.</li>

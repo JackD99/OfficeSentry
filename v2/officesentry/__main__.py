@@ -327,6 +327,8 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool, distrust: bool = False) -> 
             changed = tenant_keys.rotate(conn, vault, cfg)
             with transaction(conn):
                 backup_signing.rotate(cfg, distrust_old=distrust)
+            if not cfg.backup_signing_keys:  # that one is changed where it comes from
+                audit(conn, "cli", "worker_keys_rotated")
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:

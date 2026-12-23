@@ -553,6 +553,7 @@ def test_every_kind_of_sign_has_a_page(boss, db, alpha):
     for row in own_app.open_signs(db):
         page = boss.get(f"/admin/trouble/our-app/{row['id']}")
         assert page.status_code == 200 and "What to do" in page.get_data(as_text=True)
+        assert ("Revoke permission" in page.get_data(as_text=True)) == (row["kind"] == "permission")
     assert boss.get("/admin/trouble/our-app").status_code == 200
     assert boss.get("/admin/trouble/our-app/9999").status_code == 404
 

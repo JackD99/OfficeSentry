@@ -66,6 +66,7 @@ from . import (
     history,
     home,
     jump,
+    key_checklist,
     mailboxes,
     mcp,
     onboarding,
@@ -556,6 +557,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(auth.bp)
     app.register_blueprint(trouble.bp)
     app.register_blueprint(own_app.bp)
+    app.register_blueprint(key_checklist.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(board.bp)

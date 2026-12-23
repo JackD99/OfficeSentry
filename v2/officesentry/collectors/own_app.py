@@ -167,6 +167,9 @@ class OwnApp(Collector):
             status["registration"] = _why(exc)
             return
         status["registration"] = READ
+        marks = [own_app.thumbprint(c.get("customKeyIdentifier")) for c in registration["keyCredentials"]]
+        # Public, and None when one can't be read: the key checklist looks here for the old one.
+        status["certificates"] = marks if all(marks) else None
         status["locked"] = _locked(registration.get("servicePrincipalLockConfiguration"))
         status["owners"] = [
             str(o.get("userPrincipalName") or o.get("displayName") or o.get("id") or "Someone")
