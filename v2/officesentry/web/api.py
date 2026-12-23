@@ -654,7 +654,11 @@ def findings(tenant_id: int):
             r["id"]: r["username"]
             for r in g.db.execute(f"SELECT id, username FROM users WHERE id IN ({marks})", tuple(held))
         }
-    return _page(rows, lambda f: _finding(f, now, names), client=_client(t))
+    # An empty list from a client no check could run for isn't a clean client: say so, as the summary does.
+    checked = rollup_row(g.db, t, cached=True).get("checked", 1)
+    return _page(
+        rows, lambda f: _finding(f, now, names), client=_client(t), note=None if checked else "No check could run yet"
+    )
 
 
 # -- Detail reports -------------------------------------------------------------------------------------------

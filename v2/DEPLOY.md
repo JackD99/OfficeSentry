@@ -803,8 +803,10 @@ is the activity history.
    `/opt/officesentry`): `docker-compose.yml`, `Caddyfile` and `.env`, and, when you have them,
    `.env.backup`, `.env.uptime`, `docker-compose.override.yml` and `deploy/jobs.sh`. If you don't have the
    override, make the one from [Backups](#backups) that mounts the backups folder at `/backups`.
-4. Start Office Sentry (`docker compose up -d`), then stop both containers and put back `secrets.json` as
-   in step 3 of [Restoring a backup](#restoring-a-backup).
+4. Start Office Sentry (`docker compose up -d`), then stop both containers and put back `secrets.json` and,
+   for a backup made on 2.8.0 or later, the worker's `tenant-keys.json`, as in step 3 of
+   [Restoring a backup](#restoring-a-backup). A new server needs both every time: its first start makes new
+   key files, and the worker won't start on a backup its own key can't open.
 5. Restore the newest backup from the folder. It says how many activity history
    files it put back:
 

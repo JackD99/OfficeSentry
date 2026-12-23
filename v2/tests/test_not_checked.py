@@ -52,6 +52,9 @@ def test_the_api_gives_null_findings_with_a_note_when_no_check_ran(client, db, t
         "fixed_4_weeks": None,
         "note": "No check could run yet",
     }
+    found = client.get(f"{BASE}/clients/{alpha}/findings", headers=header).json
+    assert found["total"] > 0 and found["note"] is None
+    assert client.get(f"{BASE}/clients/{bravo}/findings", headers=header).json["note"] == "No check could run yet"
     listed = {c["id"]: c for c in client.get(f"{BASE}/clients", headers=header).json["data"]}
     assert listed[bravo]["figures"]["open_findings"] is None
     assert isinstance(listed[alpha]["figures"]["open_findings"], dict)
@@ -72,8 +75,12 @@ def test_the_client_home_and_findings_pages_say_not_checked_yet(client, db, two_
     login(client, "admin")
     page = client.get(f"/tenants/{bravo}/findings").get_data(as_text=True)
     assert page.count("Not checked yet") == 2 and "tone-ok" not in page
-    assert "Nothing has been collected, so no check has run." in page
+    assert "No check has been able to run" in page
     assert "Not checked yet" not in client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
+    # The same once only a Secure Score is held: data was collected, and still no check can run.
+    db.execute("DELETE FROM findings WHERE tenant_id = ?", (alpha,))
+    _only_secure_score(db, alpha)
+    assert client.get(f"/tenants/{alpha}/findings").get_data(as_text=True).count("Not checked yet") == 2
     client.post("/logout")
     make_user(db, "reader", role="client", tenants=[bravo])
     login(client, "reader")
