@@ -593,6 +593,18 @@ def _left_out(opens: Callable[[str], bool]) -> list[str]:
     return out + [g.title for g in data_reports.grouped() if not all(opens(key) for key, *_ in g.reports)]
 
 
+def without_checks(tc: TenantChanges, checks: frozenset[str]) -> TenantChanges:
+    """``tc`` without the new and fixed findings of ``checks``: those left out of the client's copy of the month
+    (``web/reporting.left_out_checks``)."""
+    if not checks:
+        return tc
+    return replace(
+        tc,
+        new_findings=[f for f in tc.new_findings if f["rule_key"] not in checks],
+        fixed_findings=[f for f in tc.fixed_findings if f["rule_key"] not in checks],
+    )
+
+
 def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
     """``tc`` with only what ``opens`` allows: ``opens(<report key>)`` for each report's changes and the key
     changes and figures that come from it, and ``opens(FINDINGS)`` for new and fixed findings. Someone who

@@ -1218,8 +1218,8 @@ it shows the client's copy, and the sent PDFs, spreadsheet, email and portal cop
 out.
 
 <!-- since 2.9.0 -->
-A check you leave out is also left out of that client's Findings page and its downloads for the month. Your
-team's Findings page still lists it.
+A check you leave out is also left out of that client's Findings and What changed pages, and their downloads,
+for the month. Your team's pages still list it.
 <!-- /since -->
 
 ### Exchange data

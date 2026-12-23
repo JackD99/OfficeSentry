@@ -4,6 +4,9 @@ import re
 from contextlib import closing
 from datetime import UTC, datetime
 from html import unescape
+from io import BytesIO
+
+from openpyxl import load_workbook
 
 from officesentry import client_portal as portal
 from officesentry import db as database
@@ -301,3 +304,40 @@ def test_a_check_left_out_of_the_month_is_left_out_of_the_clients_findings(clien
 
     month_end.put_back(db, alpha, period)
     assert all(title in text for text in seen())
+
+
+def test_a_check_left_out_of_the_month_is_left_out_of_what_changed(client, db, two_tenants, full_client_portal):
+    """New and fixed findings, on the page and in its workbook, for a client account; staff still see them. (The
+    CSV has no findings.)"""
+    alpha, beta = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("UPDATE runs SET finished_at = ? WHERE tenant_id = ?", ("2026-01-01T00:00:00Z", alpha))
+    rules = [r["rule_key"] for r in db.execute("SELECT DISTINCT rule_key FROM findings WHERE tenant_id = ?", (alpha,))]
+    new, fixed, kept = rules[:3]
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE findings SET resolved_at = ? WHERE tenant_id = ? AND rule_key = ?", (now, alpha, fixed))
+    period = month_end.current_period("UTC")
+    for key in (new, fixed):
+        month_end.leave_out(db, alpha, period, f"check:{key}", "admin")
+    month_end.leave_out(db, beta, period, f"check:{kept}", "admin")  # another client's month changes nothing here
+
+    def seen() -> list[str]:
+        page = unescape(client.get(f"/tenants/{alpha}/changes").get_data(as_text=True))
+        book = load_workbook(BytesIO(client.get(f"/tenants/{alpha}/changes.xlsx").data))
+        cells = [str(c) for sheet in book for row in sheet.iter_rows(values_only=True) for c in row if c is not None]
+        return [page, "\n".join(cells)]
+
+    make_user(db, "admin")
+    login(client, "admin")
+    assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed, kept))
+    client.post("/logout")
+    make_user(db, "reader", role="client", tenants=[alpha])
+    login(client, "reader")
+    assert all(RULE_TITLES[key] not in text for text in seen() for key in (new, fixed))
+    assert all(RULE_TITLES[kept] in text for text in seen())
+    left = db.execute(
+        "SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND rule_key NOT IN (?, ?)", (alpha, new, fixed)
+    ).fetchone()[0]
+    assert re.search(rf'New findings</div><div class="value">{left}<', seen()[0])
+    month_end.put_back(db, alpha, period)
+    assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed))
