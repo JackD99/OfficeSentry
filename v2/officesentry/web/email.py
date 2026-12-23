@@ -404,7 +404,13 @@ def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) 
     """The saved views the form offers, by report: the person's own, then copies the schedule already sends."""
     mine = _my_views(across, tenant_id)
     options = [
-        {"value": f"s{r['id']}", "name": r["name"], "report": delivery.view_report_title(r["report_key"]), "note": ""}
+        {
+            "value": f"s{r['id']}",
+            "name": r["name"],
+            "report": delivery.view_report_title(r["report_key"]),
+            "query": r["query"],
+            "note": "",
+        }
         for r in mine.values()
     ]
     for v in delivery.schedule_views(g.db, schedule_id):
@@ -414,6 +420,7 @@ def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) 
                     "value": f"k{v.id}",
                     "name": v.name,
                     "report": v.report_title,
+                    "query": v.query,
                     "note": "saved by someone else" if v.saved_view_id else "its saved view was deleted",
                 }
             )

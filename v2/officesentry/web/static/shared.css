@@ -212,3 +212,44 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .jump-counts + .jump-counts { margin-top: calc(-1 * var(--space-2)); }
 .jump-counts strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }
+
+/* -- The Reports page (library.html): where the person left off, questions, then every report by area ----------- */
+.lib-carry { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 var(--space-6); }
+.lib-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.lib-rows li { border-bottom: 1px solid var(--border); }
+.report-group .lib-rows a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-2) 0; color: var(--text); }
+.report-group .lib-rows a:hover { text-decoration: none; }
+.report-group .lib-rows a:hover .title { color: var(--accent); }
+.lib-rows .title { font-weight: 600; }
+.lib-rows .where { color: var(--muted); font-size: var(--fs-sm); }
+.lib-rows .words { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.lib-carry h2 { min-height: 32px; align-items: center; }
+.lib-area h2 .lib-clear { margin-left: auto; font-weight: 400; }
+.lib-more > summary { padding: var(--space-2) 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+details.lib-area > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+details.lib-area > summary::-webkit-details-marker { display: none; }
+details.lib-area > summary h2 { margin: 0; }
+details.lib-area > summary .chev { width: 16px; height: 16px; color: var(--muted); }
+details.lib-area[open] > summary { margin-bottom: var(--space-2); }
+details.lib-area[open] > summary .chev { transform: rotate(180deg); }
+details.lib-area { scroll-margin-top: 4.5rem; }
+.lib-card .needs { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.lib-card.without .title { color: var(--muted); }
+.library.searching :is(.uses, .use-intro, .lib-jump, .lib-clear) { display: none; }
+@media (max-width: 640px) {
+  .lib-jump { display: none; }
+  details.lib-area { margin-bottom: 0; border-top: 1px solid var(--border); }
+  details.lib-area > summary { min-height: 48px; }
+  details.lib-area[open] { padding-bottom: var(--space-4); }
+  .report-group .lib-rows a { min-height: 44px; }
+}
+
+/* -- The saved view a report is on (_views.html), and what a change of report kept ------------------------------- */
+.view-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); padding-left: var(--space-3); border-left: 3px solid var(--accent); }
+.view-line.changed { border-left-color: var(--warn); }
+.view-line p { min-width: 0; overflow-wrap: anywhere; }
+.view-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.view-acts .save-view { margin: 0; padding: 0; border: 0; }
+.view-words { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.carried { margin: 0 0 var(--space-4); }
+@media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }

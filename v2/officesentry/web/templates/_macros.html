@@ -267,8 +267,8 @@
    width; a select on phones. The page puts it in a .report-layout above
    <div class="report-main" id="report" tabindex="-1">. current: a detail report's key, 'review' or 'evidence'.
    on: the past day a detail report shows (?on=), kept when switching to another detail report. #}
-{% macro _picker_href(tenant, e, on) %}{% if e.kind == 'review' %}{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}{% elif e.kind == 'evidence' %}{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}{% else %}{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key, on=on) }}{% endif %}{% endmacro %}
-{% macro report_picker(tenant, current, on=None) -%}
+{% macro _picker_href(tenant, e, on, carry=none) %}{% if e.kind == 'review' %}{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}{% elif e.kind == 'evidence' %}{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}{% else %}{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key, on=on, was=carry) }}{% endif %}{% endmacro %}
+{% macro report_picker(tenant, current, on=None, carry=none) -%}
 {% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
 {% set areas = report_catalogue(tenant.id) %}
 {% set shown = ('data', 'review', 'evidence') %}
@@ -295,7 +295,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-favourites">Your favourites</p>
           <ul aria-labelledby="picker-favourites">
-            {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}">{{ e.title }}</a></li>
+            {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ _picker_href(tenant, e, on, carry) }}" title="{{ e.description }}">{{ e.title }}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -304,7 +304,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-recent">Recently viewed</p>
           <ul aria-labelledby="picker-recent">
-            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else _picker_href(tenant, r, on) }}" title="{{ r.description }}">{{ r.title }}</a></li>
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else _picker_href(tenant, r, on, carry) }}" title="{{ r.description }}">{{ r.title }}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -313,7 +313,7 @@
         <div class="report-group{% if area.key == 'summaries' %} lead{% endif %}">
           <p class="picker-label" id="picker-{{ area.key }}">{{ area.title }}</p>
           <ul aria-labelledby="picker-{{ area.key }}">
-            {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ _picker_href(tenant, e, on) }}" title="{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}>{{ e.title }}{% if needs %} <span class="picker-sub">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
+            {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ _picker_href(tenant, e, on, carry) }}" title="{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}>{{ e.title }}{% if needs %} <span class="picker-sub">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -353,7 +353,7 @@
     {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
     {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}
   </select>
-  {% if on %}<input type="hidden" name="on" value="{{ on }}">{% endif %}
+  {% if on %}<input type="hidden" name="on" value="{{ on }}">{% endif %}{% if carry %}<input type="hidden" name="was" value="{{ carry }}">{% endif %}
   <noscript><button class="btn sm">Show</button></noscript>
 </form>
 {%- endmacro %}

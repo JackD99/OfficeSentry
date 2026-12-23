@@ -3,7 +3,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, downloads with context %}
 {% from "_across.html" import across_head with context %}
-{% from "_report_table.html" import report_table, saved_views with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_views.html" import saved_views, view_line with context %}
 {% set report = data.report %}
 {% block title %}{{ report.title }} · Every row · Clients · Office Sentry{% endblock %}
 {% block content %}
@@ -18,16 +19,18 @@
   {% if tv %}
   <div class="toolbar-actions">
     {#- The same Views menu as a client's report: the views are per report, so one saved here opens there too. -#}
-    {{ saved_views(saved, view_query, key, save_action=url_for('across.save_rows_view', key=key, table=table),
+    {{ saved_views(saved, view_query, key, on_view, save_action=url_for('across.save_rows_view', key=key, table=table),
                    email=('email.new_views', {}) if can('settings.manage') else false, email_label='Email this view to your team',
                    empty_note="None yet. Filter, sort, hide or move columns, then save the view here. It opens on this page and on each client's own report.") }}
     {% set q = ('?' ~ download_query) if download_query else '' %}
     {{ downloads([('PDF', url_for('across.rows_pdf', key=key, table=table) ~ q, 'The rows and columns shown, as a PDF'),
                   ('XLSX', url_for('across.rows_download', key=key, table=table, ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
-                  ('CSV', url_for('across.rows_download', key=key, table=table, ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}
+                  ('CSV', url_for('across.rows_download', key=key, table=table, ext='csv') ~ q, 'The rows and columns shown, as CSV')], label='Download this view' if view_query else 'Download') }}
   </div>
   {% endif %}
 </div>
+
+{% if tv %}{{ view_line(on_view, view_query, key, 'All clients', save_action=url_for('across.save_rows_view', key=key, table=table)) }}{% endif %}
 
 {% if not tv %}
 <div class="card empty"><h2>No rows to show</h2><p>{{ report.unavailable or 'This report has no tables yet.' }}</p></div>

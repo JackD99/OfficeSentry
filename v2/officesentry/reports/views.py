@@ -537,6 +537,91 @@ def describe(report: DataReport, view: View) -> list[str]:
     return out
 
 
+_WORDS = {
+    "mfa": "MFA",
+    "ip": "IP",
+    "id": "ID",
+    "url": "URL",
+    "dns": "DNS",
+    "spf": "SPF",
+    "dkim": "DKIM",
+    "dmarc": "DMARC",
+}
+
+
+def column_words(column: str) -> str:
+    """A column by its slug, in words, where the report itself isn't at hand ("last-sign-in": "Last sign-in")."""
+    words = [_WORDS.get(w, w) for w in column.split("-")]
+    text = " ".join(words)
+    return text[:1].upper() + text[1:]
+
+
+def filter_words(view: View) -> list[str]:
+    """The view's filters in words without its report ("Admin: Yes", "Status: not Disabled"), one per column."""
+
+    def said(column: str, value: str) -> str:
+        return FLAGS.get(value, value) if column == FLAG else value or "Blank"
+
+    out = []
+    for (_t, c), values in view.filters.items():
+        if c == FLAG and set(values) >= {"critical", "high"} and set(values) <= set(REVIEW):
+            out.append("To review")
+        else:
+            out.append(f"{column_words(c)}: {' or '.join(said(c, v) for v in values)}")
+    out += [
+        f"{column_words(c)}: not {' or '.join(said(c, v) for v in values)}" for (_t, c), values in view.excluded.items()
+    ]
+    out += [f"{column_words(c)}: {AGES[preset].lower()}" for (_t, c), preset in view.ages.items()]
+    return out
+
+
+def in_words(view: View) -> list[str]:
+    """Everything a view does, in words without its report: its filters, then its sort, rows, columns and tables."""
+    out = filter_words(view)
+    out += [f"first {n} rows" for n in view.tops.values()]
+    out += [f"sorted by {column_words(c)}{', highest first' if d else ''}" for c, d in view.sorts.values()]
+    for count, one, many in (
+        (len(view.hidden), "column hidden", "columns hidden"),
+        (len(view.shown), "column added", "columns added"),
+        (len(view.omitted), "table left out", "tables left out"),
+    ):
+        if count:
+            out.append(f"{count} {one if count == 1 else many}")
+    if view.orders:
+        out.append("columns moved")
+    return out
+
+
+def carry(view: View, report: DataReport) -> tuple[View, View]:
+    """The filters of ``view`` (on another report) that ``report`` can use too, and those it can't: (kept, dropped).
+    One carries to each table with the same column when a row there has one of its values, so moving from a report
+    to the next keeps to the same department or person and never opens on no rows. The sort and columns stay behind,
+    since each report has its own."""
+    kept, dropped = View(), View()
+    tables = [
+        (table, section, dict(zip(column_slugs(section), range(len(section.columns)), strict=True)))
+        for table, section in zip(table_slugs(report), report.sections, strict=True)
+    ]
+    for name in ("filters", "excluded", "ages"):
+        for (old, column), wanted in getattr(view, name).items():
+            found = False
+            for table, section, at in tables:
+                if column == FLAG:
+                    fits = name != "ages" and bool(set(section.flags) & set(wanted))
+                elif column not in at:
+                    fits = False
+                elif name == "ages":
+                    fits = any(as_date(row[at[column]]) for row in section.rows)
+                else:
+                    fits = any(v in wanted for row in section.rows for v in values_of(row[at[column]]))
+                if fits:
+                    getattr(kept, name)[(table, column)] = wanted if name == "ages" else list(wanted)
+                    found = True
+            if not found:
+                getattr(dropped, name)[(old, column)] = wanted
+    return kept, dropped
+
+
 def apply(report: DataReport, view: View) -> DataReport:
     """A copy of the report with the view applied to its tables (and their charts drawn), for downloads."""
     if not view or not report.sections:

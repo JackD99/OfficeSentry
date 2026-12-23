@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, report_picker, csrf, downloads with context %}
 {% from "_figure.html" import figure, figure_class %}
-{% from "_report_table.html" import report_table, saved_views with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
 {% block title %}{{ report.title }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data', slim=true) }}
 <div class="report-layout">
-{{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None) }}
+{{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none) }}
 <div class="report-main" id="report" tabindex="-1">
 {#- The report's name, the date of its data and its description, then what can be done with it. -#}
 <div class="report-top">
@@ -32,7 +33,7 @@
   <div class="toolbar-actions">
     <span class="on-wide">{{ star(report.key) }}</span>
     {% if compare_href %}<a class="btn sm on-wide" href="{{ compare_href }}" title="Compare this report across every client">{{ icon('tenants') }} All clients</a>{% endif %}
-    {{ saved_views(saved, view_query, report.key, tenant, base=base, team=team_default if current_user.role != 'client' else none) }}
+    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none) }}
     <details class="menu more-actions">
       <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
       <div class="menu-panel">
@@ -43,11 +44,17 @@
     </details>
     {% set shown = [day_query, download_query]|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
-                      ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')]) }}
+                      ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
   {% endif %}
   </div>
 </div>
+{{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=base) }}
+{% if carried %}
+<p class="carried muted">{% if carried.kept %}Still filtered as on {{ carried.title }}: {{ filter_words(carried.kept)|join(', ') }}.{% endif %}
+  {%- if carried.dropped %} Not kept, because this report doesn't have it: {{ carried.dropped|join(', ') }}.{% endif %}
+  <a href="{{ carried.href }}">Back to {{ carried.title }}</a></p>
+{% endif %}
 {% if day.on %}
 <div class="callout as-of">{{ icon('clock') }}<div><strong>As it was on {{ day.label }}</strong>
   <p class="m0">{{ day.note or 'This is the data Office Sentry held at the end of that day.' }}

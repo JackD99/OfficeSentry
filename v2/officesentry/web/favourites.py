@@ -12,7 +12,8 @@ from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from ..db import transaction, utcnow
 from ..reports import data_reports, library
-from .access import can, login_required, safe_next
+from . import recent
+from .access import can, login_required, needs, safe_next
 from .reports import entry_capability, hidden_reports, report_capability
 
 bp = Blueprint("favourites", __name__)
@@ -82,3 +83,15 @@ def toggle(key: str):
             g.db.execute("DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?", (user_id, key))
         flash(f"{title} is no longer in your favourites.", "success")
     return redirect(back)
+
+
+@bp.post("/reports/recent/clear")
+@needs(kind="staff")
+def clear_recent():
+    """Empty the person's Recently viewed list (``recent.py``)."""
+    if not recent.keeps():
+        abort(403)
+    with transaction(g.db):
+        recent.clear(g.db, g.user["id"])
+    flash("Your recently viewed list is empty. It starts again with the next report you open.", "success")
+    return redirect(safe_next(request.form.get("next"), url_for("reports.overview")))

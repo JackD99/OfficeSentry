@@ -1,0 +1,85 @@
+{# A person's saved views on a report page (web/saved_views.py): the Views menu, and the line that says which one is
+   open and whether it's still what was saved. Both layouts use this file. #}
+{% from "_macros.html" import icon, csrf with context %}
+
+{# The Views menu: a person's saved views of this page (saved_views rows), and saving the current one.
+   key: the saved_views report key; tenant: the tenant the page is for, or none on a cross-client page.
+   base: the page the views apply to, when it carries its own query (a past day, ?on=...).
+   on_view: the saved view the page is on or was opened from (saved_views.Opened), or none.
+   save_action: where the form posts (views.save for a client's report); email: (endpoint, kwargs) of the
+   page that emails the current view, given its id as view=, with email_label as its words, or false for
+   none (a client's report offers a schedule to whoever manages its emails); empty_note: the words when the
+   person has no views yet. team: a detail report's team default (reports.defaults.Chosen), offered to whoever
+   holds settings.manage, or none where reports have no defaults. #}
+{% macro saved_views(saved, view_query, key, on_view=none, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none) -%}
+{% set base = base or request.path %}{% set sep = '&' if '?' in base else '?' %}
+{% set kept = on_view if on_view and not on_view.changed else none %}
+{% set team_on = team is not none and team.applied %}
+{% set manages = team is not none and can('settings.manage') %}
+{% if email is none %}{% set email = ('email.new_schedule', {'tenant_id': tenant.id}) if tenant and can('emails.manage', tenant.id) else false %}{% endif %}
+<details class="menu" id="views-menu">
+  <summary class="btn sm{{ ' on' if view_query }}" title="Save the filters, columns and sort you use often">{{ icon('eye') }} {{ (on_view.name ~ (', changed' if on_view.changed else '')) if on_view else ('Team default' if team_on else ('Custom view' if view_query else 'Views')) }}</summary>
+  <div class="menu-panel right">
+    <div class="menu-head"><strong>Saved views</strong>{% if view_query %}<a href="{{ base }}{{ (sep ~ 'default=off') if team is not none and team.default }}" data-view>Reset</a>{% endif %}</div>
+    {% if team is not none and team.default %}
+    <div class="view-row{{ ' on' if team_on }}">
+      <a href="{{ base }}" data-view title="The view this report opens on for the whole team">Team default</a>
+      {% if manages %}<form method="post" action="{{ url_for('views.remove_default', key=key) }}" class="inline">{{ csrf() }}{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}<button class="link faint" title="Remove the team default: the report opens on every row" aria-label="Remove the team default">×</button></form>{% endif %}
+    </div>
+    {% endif %}
+    {% for v in saved %}
+    <div class="view-row{{ ' on' if kept and kept.id == v.id }}">
+      <a href="{{ view_href(base, v) }}" data-view>{{ v.name }}<span class="view-words">{{ view_words(v.query)|join(', ') }}</span></a>
+      <form method="post" action="{{ url_for('views.delete', view_id=v.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Delete this view" aria-label="Delete {{ v.name }}">×</button></form>
+    </div>
+    {% else %}
+    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort, hide or move columns, then save the view here to use it on any client.' }}</p>{% endif %}
+    {% endfor %}
+    {% if kept and email %}
+    <a class="menu-link small" href="{{ url_for(email[0], view=kept.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>
+    {% endif %}
+    {% if manages and view_query and not team_on %}
+    <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
+      <button class="link" title="Open this report on this view for the whole team, on every client">{{ icon('check') }} Make this the team's default</button></form>
+    {% endif %}
+    {% if view_query and not on_view %}
+    {{ _save_form(view_query, save_action or url_for('views.save', key=key), tenant, placeholder) }}
+    {% endif %}
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro _save_form(view_query, action, tenant, placeholder, label='Save this view as') -%}
+<form method="post" action="{{ action }}" class="save-view">{{ csrf() }}
+  <input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
+  <label class="small">{{ label }} <input name="name" maxlength="80" required placeholder="{{ placeholder }}"></label>
+  <button class="sm primary">Save view</button>
+</form>
+{%- endmacro %}
+
+{# The saved view a page is on: its name, who it's shown for and what it does, with Rename while it's as saved, and
+   Update, Save as new and Back to the saved one once it's been changed. scope: the client, or the clients. #}
+{% macro view_line(on_view, view_query, key, scope, tenant=none, base='', save_action='', placeholder='e.g. Forwarding outside') -%}
+{% if on_view %}{% set base = base or request.path %}
+<div class="view-line{{ ' changed' if on_view.changed }}" role="group" aria-label="Saved view">
+  <p class="m0"><strong>{{ on_view.name }}</strong>{% if on_view.changed %}, changed{% endif %} <span class="muted">&middot; {{ scope }}{% if on_view.words %} &middot; {{ on_view.words|join(', ') }}{% else %} &middot; every row{% endif %}</span></p>
+  <div class="view-acts">
+  {% if on_view.changed %}
+    {% if view_query %}
+    <form method="post" action="{{ save_action or url_for('views.save', key=key) }}" class="inline">{{ csrf() }}
+      <input type="hidden" name="query" value="{{ view_query }}"><input type="hidden" name="name" value="{{ on_view.name }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
+      <button class="btn sm" title="Save what's shown now as “{{ on_view.name }}”">Update</button></form>
+    <details class="menu" id="view-new"><summary class="btn sm ghost">Save as new</summary><div class="menu-panel right">
+      {{ _save_form(view_query, save_action or url_for('views.save', key=key), tenant, placeholder) }}</div></details>
+    {% endif %}
+    <a class="btn sm ghost" href="{{ view_href(base, {'id': on_view.id, 'query': on_view.query}) }}" data-view data-done="Back to the saved view">Back to saved</a>
+  {% else %}
+    <details class="menu" id="view-name"><summary class="btn sm ghost">Rename</summary><div class="menu-panel right">
+      <form method="post" action="{{ url_for('views.rename', view_id=on_view.id) }}" class="save-view">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+        <label class="small">Name <input name="name" maxlength="80" required value="{{ on_view.name }}"></label>
+        <button class="sm primary">Rename</button></form></div></details>
+  {% endif %}
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
