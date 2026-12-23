@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from officesentry import backup_copies, permissions, roles, tasks, tenant_keys
+from officesentry import backup_copies, backups, permissions, roles, tasks, tenant_keys
 from tests.conftest import login, make_user
 
 
@@ -22,7 +22,9 @@ def _page(client):
     return client.get("/admin/backups").get_data(as_text=True)
 
 
-def test_back_up_now_queues_one_backup_and_shows_it(worker, client, db):
+def test_back_up_now_queues_one_backup_and_shows_it(worker, client, db, monkeypatch):
+    stamps = iter(("20261223-033100", "20261223-101500"))  # not both in the same second
+    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
     make_user(db, "admin")
     login(client, "admin")
     assert "No copies yet" in _page(client)

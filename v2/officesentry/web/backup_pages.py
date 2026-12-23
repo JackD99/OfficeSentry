@@ -1,20 +1,23 @@
-"""Settings > Backups: are they working, which copies are there, back up now, and when and how many to keep.
+"""Settings > Backups: are they working, which copies are there, back up now, when and how many to keep, and the
+cloud storage they also go to.
 
 The page shows what the worker published (``backup_copies.published``) and queues work for it: the portal never
-makes, reads or offers a copy for download itself, because a backup holds every client's data.
+makes, reads or offers a copy for download itself, because a backup holds every client's data. It takes the
+cloud storage's key and passes it to the worker, sealed: nothing here can read it back.
 """
 
 from __future__ import annotations
 
+import hmac
 from datetime import UTC, datetime
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import backup_copies, backups, nightly_backup, schedule, system_health
+from .. import backup_copies, backups, cloud_backups, nightly_backup, schedule, system_health, tasks
 from ..db import audit, transaction
 from ..text import plural
 from .access import needs
-from .confirm import confirm_first
+from .confirm import confirm_first, confirmed_lately
 
 bp = Blueprint("backups", __name__, url_prefix="/admin")
 
@@ -65,6 +68,24 @@ def _expression(times: int, first: str) -> str | None:
     return f"{at.minute} {','.join(map(str, hours))} * * *"
 
 
+def _cloud(told: dict) -> dict | None:
+    """What the worker last said about the storage that's connected now, or None when it hasn't said anything."""
+    d, cloud = cloud_backups.destination(g.db), told.get("cloud") or {}
+    return cloud if d and cloud.get("for") == cloud_backups.fingerprint(d) else None
+
+
+def _copies(told: dict, cloud: dict | None) -> list[dict]:
+    """Every copy, newest first, once each: ``here`` is what the worker says of the one on this server, and
+    ``there`` of the one in the cloud."""
+    found = {c["name"]: {**c, "here": c, "there": None} for c in told["copies"]}
+    for c in (cloud or {}).get("copies") or []:
+        found.setdefault(c["name"], {**c, "here": None})["there"] = c
+    tested = (cloud or {}).get("test") or {}
+    for c in found.values():
+        c["tested"] = tested["at"] if tested.get("ok") and tested.get("name") == c["name"] else None
+    return sorted(found.values(), key=lambda c: c.get("made_at") or "", reverse=True)
+
+
 @bp.get("/backups")
 @needs("system.manage")
 def index():
@@ -74,11 +95,19 @@ def index():
     times, first = _chosen(expr)
     jobs = {k: j for k, j in backups.read_status(cfg.data_dir).items() if not j.get("off")}
     alive = system_health.check_worker(g.db, cfg, now)
+    storage, cloud = cloud_backups.destination(g.db), _cloud(told)
     return render_template(
         "backups.html",
         check=system_health.check_backup(g.db, cfg, now),
         worker=alive,
-        copies=sorted(told["copies"], key=lambda c: c.get("made_at") or "", reverse=True),
+        copies=_copies(told, cloud),
+        cloud=cloud,
+        cloud_busy=tasks.pending(g.db, nightly_backup.CLOUD),
+        storage=storage,
+        provider=cloud_backups.provider_name(storage) if storage else None,
+        note=_sheet(storage, key=False) if storage else None,
+        kept_days=cloud_backups.LOCKED.days,
+        waits=cloud_backups.waits_until(cloud, now) if cloud else None,
         others=told.get("others") or [],
         signed=told.get("signed"),
         newest=next(iter(backup_copies.good(told)), None),
@@ -115,7 +144,7 @@ def now():
 @needs("system.manage")
 def progress():
     """Asked by the page while a backup is being made, to show the new copy when it's there."""
-    return jsonify(done=not _waiting())
+    return jsonify(done=not _waiting() and tasks.pending(g.db, nightly_backup.CLOUD) is None)
 
 
 @bp.post("/backups/schedule")
@@ -148,3 +177,264 @@ def save():
 
 def _tidy_or(expr: str) -> str:
     return _tidy(expr) if backup_copies.EVERY_DAY.fullmatch(expr) else expr
+
+
+# -- Cloud storage ---------------------------------------------------------------------------------------
+
+# How to make a bucket that can lock files, and a key for it alone, at each provider.
+GUIDES = (
+    (
+        "Backblaze B2",
+        "Buckets, Create a Bucket. Keep it Private, and set Object Lock to Enable.",
+        "The bucket's Endpoint is the address to enter here.",
+        "Application Keys, Add a New Application Key. Choose this bucket only, and Read and Write.",
+        "The key can only be seen once. Its keyID and applicationKey go in here.",
+    ),
+    (
+        "Wasabi",
+        "Create Bucket. Turn on Bucket Versioning, then Object Locking.",
+        "The address is s3.<region>.wasabisys.com, with the bucket's region.",
+        "Make a user with programmatic access that can only use this bucket, and copy its access key and secret key.",
+    ),
+    (
+        "Amazon S3",
+        "Create bucket. Block all public access, and under Advanced settings turn on Object Lock.",
+        "The address is s3.<region>.amazonaws.com, with the bucket's region.",
+        "In IAM, make a user for this bucket alone that may use s3:ListBucketVersions, GetObject, GetObjectVersion, "
+        "PutObject, PutObjectRetention, GetObjectRetention, DeleteObject and DeleteObjectVersion, then an access key.",
+    ),
+    (
+        "Hetzner",
+        "Object Storage. Object Lock has to be on from the start: if Create Bucket doesn't offer it, make the bucket "
+        "with the command on Hetzner's page about Object Lock.",
+        "The address is <location>.your-objectstorage.com, such as fsn1.your-objectstorage.com.",
+        "Security, S3 credentials, Generate credentials. They open every bucket in the project, so use one project "
+        "for this bucket alone.",
+    ),
+)
+
+
+def _sheet(stored=None, key: bool = True) -> str:
+    """What Copy puts beside the recovery key: all that's needed to find and check the copies from a new server.
+    ``{key}`` and ``{where}`` (from the form's own fields) are filled in by the browser (``recovery.js``)."""
+    signer = (backup_copies.published(g.db) or {}).get("signer")
+    lines = ["Office Sentry cloud backups", *(["Recovery key: {key}"] if key else [])]
+    if stored:
+        lines += [f"Storage: {stored['endpoint']}", f"Bucket: {stored['bucket']}", f"Region: {stored['region']}"]
+    else:
+        lines.append("{where}")
+    if signer:
+        lines.append(f"Signature check: {signer}")
+    lines.append("How to use it: DEPLOY.md, Restoring from the cloud")
+    return "\n".join(lines)
+
+
+def _connect_page(form: dict, stored) -> str:
+    if cloud_backups.recipient_problem(form["recovery_public"]):
+        form = {**form, "recovery_public": ""}  # a private key pasted there by mistake isn't sent back
+    guides = [{"name": name, "steps": steps} for name, *steps in GUIDES]
+    return render_template(
+        "backup_cloud.html",
+        form=form,
+        stored=stored,
+        guides=guides,
+        sheet=_sheet(),
+        confirmed=confirmed_lately(),
+        locked_days=cloud_backups.LOCKED.days,
+        nightly_days=cloud_backups.NIGHTLY.days,
+    )
+
+
+FIELDS = ("endpoint", "bucket", "region", "key_id", "recovery_public")
+
+
+@bp.get("/backups/cloud")
+@needs("system.manage", kind="admin")
+def cloud():
+    stored = cloud_backups.destination(g.db)
+    form = {k: stored[k] if stored else "" for k in FIELDS}
+    form["endpoint"] = form["endpoint"].removeprefix("https://")
+    return _connect_page(form, stored)
+
+
+def _sent(stored) -> tuple[dict, dict, str | None]:
+    """The connect form as it was sent: what was typed, the storage that makes, and what's wrong with it."""
+    typed = {k: request.form.get(k, "").strip() for k in FIELDS}
+    fields = typed | {"endpoint": cloud_backups.address(typed["endpoint"])}
+    if stored:  # changed on its own page, because the browser has to make it
+        fields["recovery_public"] = stored["recovery_public"]
+    fields["provider"], region = cloud_backups.provider_of(fields["endpoint"])
+    fields["region"] = region or fields["region"] or "us-east-1"
+    return typed, fields, _problem(fields, _secret(), stored)
+
+
+def _secret() -> str | None:
+    return request.form.get("secret", "").strip() or None
+
+
+# The page that asks for a password carries the form it interrupts. So only a form that would be saved is
+# interrupted: a private key pasted where the public one goes is refused by the view, and never sent back.
+def _storage_is_right() -> bool:
+    return _asked()[3] is None
+
+
+def _asked() -> tuple:
+    """The stored row, and what the form asks for against it (``_sent``). Worked out once for a request, so what's
+    saved is what was looked at before the password was asked for."""
+    if "cloud_asked" not in g:
+        stored = cloud_backups.destination(g.db)
+        g.cloud_asked = (stored, *_sent(stored))
+    return g.cloud_asked
+
+
+REASONS = ("lost", "leaked")  # for a new recovery key
+
+
+def _recovery_key_is_right() -> bool:
+    public, why = (request.form.get(f, "").strip() for f in ("recovery_public", "why"))
+    return cloud_backups.recipient_problem(public) is None and why in REASONS
+
+
+@bp.post("/backups/cloud")
+@needs("system.manage", kind="admin")
+@confirm_first("change where backups go", when=_storage_is_right, again={"secret": "The storage's secret key, again"})
+def save_cloud():
+    if g.public_demo:
+        abort(404)
+    stored, typed, fields, problem = _asked()
+    if problem:
+        flash(problem, "error")
+        return _connect_page(typed, stored), 400
+    secret = _secret()
+    same = stored and (stored["endpoint"], stored["bucket"]) == (fields["endpoint"], fields["bucket"])
+    with transaction(g.db):
+        cloud_backups.save(g.db, current_app.extensions["officesentry.vault"], fields, secret, g.user["username"])
+        nightly_backup.check_cloud_now(g.db, g.user["username"])
+        audit(
+            g.db,
+            g.user["username"],
+            "backup_cloud_changed" if stored else "backup_cloud_connected",
+            detail=f"{fields['bucket']} at {fields['endpoint']}",
+        )
+    said = "" if same else " Nothing else goes there for a day."
+    flash(f"Saved. Office Sentry is checking the storage now.{said}", "success")
+    return redirect(url_for("backups.index"))
+
+
+def _problem(fields: dict, secret: str | None, stored) -> str | None:
+    if problem := cloud_backups.storage_problem(fields, secret):
+        return problem
+    same = stored and all(fields[k] == stored[k] for k in ("endpoint", "bucket", "key_id"))
+    if secret is None and not same:
+        return "Enter the secret key too: the one saved only works for the storage it was saved for."
+    return cloud_backups.recipient_problem(fields["recovery_public"])
+
+
+@bp.post("/backups/cloud/check")
+@needs("system.manage")
+def check_cloud():
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    nightly_backup.check_cloud_now(g.db, g.user["username"])
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/off")
+@needs("system.manage", kind="admin")
+@confirm_first("turn off cloud backups")
+def cloud_off():
+    if g.public_demo or (stored := cloud_backups.destination(g.db)) is None:
+        abort(404)
+    with transaction(g.db):
+        cloud_backups.disconnect(g.db)
+        audit(
+            g.db, g.user["username"], "backup_cloud_disconnected", detail=f"{stored['bucket']} at {stored['endpoint']}"
+        )
+    flash("Cloud backups are off. The copies already there stay until you delete them at your provider.", "success")
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/stop")
+@needs("system.manage", kind="admin")
+def cloud_stop():
+    """For an Administrator who was told of a change that nobody on the team made. Quicker than ``cloud_off``: it
+    doesn't ask who they are, since it only keeps data from leaving, and is only there for the first day."""
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    cloud = _cloud(backup_copies.published(g.db) or {})
+    if cloud and cloud_backups.waits_until(cloud, datetime.now(UTC)) is None:
+        flash("Copies are going there already. Turn cloud backups off under Cloud storage.", "error")
+        return redirect(url_for("backups.index"))
+    _stop(g.user["username"])
+    flash(
+        "Cloud backups are stopped. Now find out who made the change, in the activity log, and reset their sign-in "
+        "before you connect storage again.",
+        "success",
+    )
+    return redirect(url_for("backups.index"))
+
+
+def _stop(user: str | None) -> None:
+    with transaction(g.db):
+        if (stored := cloud_backups.destination(g.db)) is not None:
+            cloud_backups.disconnect(g.db)
+            audit(g.db, user, "backup_cloud_stopped", detail=f"{stored['bucket']} at {stored['endpoint']}")
+
+
+@bp.route("/backups/stop/<code>", methods=["GET", "POST"])
+def stop_from_alert(code: str):
+    """The button in the alert every Administrator gets when cloud storage or the recovery key changes. It works
+    without signing in, because whoever made the change may have locked them out, and all it can do is keep data from
+    leaving. The code is good for that one change, and only until copies go. Opening the page does nothing, since
+    mail filters open links too."""
+    cloud = _cloud(backup_copies.published(g.db) or {})
+    good = cloud and cloud_backups.waits_until(cloud, datetime.now(UTC)) is not None
+    right = cloud_backups.stop_code(_cfg(), cloud) if good else ""
+    # Compared as bytes: a code can hold anything, and compare_digest refuses text that isn't plain letters.
+    if g.public_demo or not good or not hmac.compare_digest(code.encode("utf-8", "replace"), right.encode()):
+        return render_template("backup_stop.html", state="over"), 404
+    if request.method == "POST":
+        _stop(g.user["username"] if g.user else None)
+        return render_template("backup_stop.html", state="stopped")
+    return render_template("backup_stop.html", state="ask", key=cloud["changed"] == "key")
+
+
+@bp.get("/backups/recovery-key")
+@needs("system.manage", kind="admin")
+def recovery_key():
+    if (stored := cloud_backups.destination(g.db)) is None:
+        abort(404)
+    return _recovery_page(stored)
+
+
+def _recovery_page(stored) -> str:
+    why = request.form.get("why")
+    return render_template("backup_recovery_key.html", sheet=_sheet(stored), why=why)
+
+
+@bp.post("/backups/recovery-key")
+@needs("system.manage", kind="admin")
+@confirm_first("change the recovery key", when=_recovery_key_is_right)
+def save_recovery_key():
+    if g.public_demo or (stored := cloud_backups.destination(g.db)) is None:
+        abort(404)
+    public = request.form.get("recovery_public", "").strip()
+    why = request.form.get("why")
+    if problem := cloud_backups.recipient_problem(public):
+        flash(problem, "error")
+        return _recovery_page(stored), 400
+    if why not in REASONS:
+        flash("Choose why you're making a new key.", "error")
+        return _recovery_page(stored), 400
+    with transaction(g.db):
+        vault = current_app.extensions["officesentry.vault"]
+        fields = {**dict(stored), "recovery_public": public}
+        cloud_backups.save(g.db, vault, fields, None, g.user["username"], leaked=why == "leaked")
+        detail = "somebody else may have the one before" if why == "leaked" else None
+        audit(g.db, g.user["username"], "backup_recovery_key_changed", detail=detail)
+    if why == "leaked":
+        said = "No copies go to the cloud for a day, then they open with this key alone. Change the storage key too."
+    else:
+        said = "Copies open with this key from a day from now, and with the one before until then."
+    flash(f"Saved. {said}", "success")
+    return redirect(url_for("backups.index"))

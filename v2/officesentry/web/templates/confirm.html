@@ -8,6 +8,8 @@
 <form method="post" class="card narrow">{{ csrf() }}
   {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">
   {% endfor %}
+  {% for name, label in again.items() %}<label>{{ label }} <input type="password" name="{{ name }}" autocomplete="off" required></label>
+  {% endfor %}
   <label>Your password <input type="password" name="confirm_password" autocomplete="current-password" required autofocus></label>
   {% if two_step %}<label>Code from your authenticator app <input class="code" name="confirm_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required>
     <span class="hint">Lost your phone? Enter a recovery code.</span></label>{% endif %}

@@ -43,10 +43,14 @@ webhook, within a minute or two when:
 - data is set to be kept for less time;
 - someone is refused many pages in an hour;
 - someone downloads far more than they usually do;
-- Office Sentry is locked down, or that is lifted.
+- Office Sentry is locked down, or that is lifted;
+- cloud backups are turned on or off, or where they go or their recovery key is
+  changed. For a day nothing goes to the new place, and the email has a **Stop
+  cloud backups** button that works without signing in
+  ([Cloud copies](../DEPLOY.md#cloud-copies)).
 
-Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown is
-always sent. They need *Email delivery* or a webhook to be set up, and the
+Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown and a
+change to cloud backups are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
 
 ## An account may be compromised

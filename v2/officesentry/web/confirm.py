@@ -63,15 +63,16 @@ def use_code(user, value: str) -> str | None:
     return "recovery"
 
 
-def confirm_first(what: str, when: Callable[[], bool] | None = None):
+def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict[str, str] | None = None):
     """The view makes a change an intruder would want, so a signed-in browser isn't enough for a POST to it: the
     person confirms it's them first, with their password and two-step code, or by signing in to Microsoft again if
     they have no password. That counts on this browser for ``sso.CONFIRM_MINUTES``.
 
     ``what`` finishes "Confirm it's you to ..." on the page that asks. That page carries the form they sent and
-    sends it again with the answer, so nothing typed is lost. ``when`` limits it to some of the view's posts. Goes
-    under ``needs`` or ``login_required``. ``tests/test_confirm_first.py`` lists every POST route without it, and
-    why."""
+    sends it again with the answer, so nothing typed is lost. ``again`` names the fields it asks for once more
+    instead (and what to call them), because a page never sends a secret back. ``when`` limits it to some of the
+    view's posts. Goes under ``needs`` or ``login_required``. ``tests/test_confirm_first.py`` lists every POST route
+    without it, and why."""
 
     def decorator(view):
         @wraps(view)
@@ -80,7 +81,7 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None):
             if asks and not _confirmed():
                 if g.user is None:  # signed out after too many wrong answers
                     return redirect(url_for("auth.login"))
-                return _ask_to_confirm(what)
+                return _ask_to_confirm(what, again or {})
             return view(*args, **kwargs)
 
         wrapper.confirms = what
@@ -90,6 +91,12 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None):
 
 
 CONFIRM_FIELDS = ("confirm_password", "confirm_code")
+
+
+def confirmed_lately() -> bool:
+    """Whether ``confirm_first`` won't ask now. A form can ask along with its own fields (``confirm_here`` in
+    ``_macros.html``) where the page in between would be a nuisance."""
+    return bool(_cfg().extra.get("disable_confirm")) or sessions.recently_confirmed(g.session_row, sso.CONFIRM_MINUTES)
 
 
 def _confirmed() -> bool:
@@ -117,14 +124,16 @@ def _confirmed() -> bool:
     return True
 
 
-def _ask_to_confirm(what: str):
+def _ask_to_confirm(what: str, again: dict[str, str]):
     ref = urlparse(request.referrer or "")
     back = ref.path + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else None
-    fields = [(k, v) for k, v in request.form.items(multi=True) if k not in CONFIRM_FIELDS and k != "csrf_token"]
+    left_out = (*CONFIRM_FIELDS, "csrf_token", *again)
+    fields = [(k, v) for k, v in request.form.items(multi=True) if k not in left_out]
     return render_template(
         "confirm.html",
         what=what,
         fields=fields,
+        again={k: label for k, label in again.items() if request.form.get(k)},
         back=safe_next(back),
         two_step=bool(g.user["totp_enabled_at"]),
         has_password=sso.has_password(g.user),

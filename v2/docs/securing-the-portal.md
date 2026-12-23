@@ -51,7 +51,7 @@ The defaults are the secure ones. Nothing below needs switching on.
   same host reaches it and nothing else does. Don't change the bind address to
   put a proxy on another host without a private network between them.
 - **Back up, and keep the keys apart.** Nightly backups go in the data volume;
-  copy them off the server encrypted (`DEPLOY.md`, "Off-site backups") and run
+  copy them off the server encrypted (`DEPLOY.md`, "Cloud copies" or "Off-site backups") and run
   the restore drill. Keep a copy of `secrets.json` somewhere safe that isn't
   with the backups: without the encryption key the stored certificate can't be
   read and must be replaced.

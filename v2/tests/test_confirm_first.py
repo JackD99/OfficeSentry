@@ -57,7 +57,12 @@ NOT_CONFIRMED = {
     "autotask.companies": STAFF_WORK,
     "autotask.retry": SENT_TO_KNOWN,
     "autotask.test": SENT_TO_KNOWN,
+    # The copies stay where an Administrator already sends them; changing where, or how often, is confirmed.
+    "backups.check_cloud": STAFF_WORK,
     "backups.now": STAFF_WORK,
+    # They only keep data from leaving, in the first day after somebody changed where it goes.
+    "backups.cloud_stop": STOPS_ACCESS,
+    "backups.stop_from_alert": STOPS_ACCESS,
     "branding.settings": STAFF_WORK,
     "client_portal.answer": STAFF_WORK,
     "client_portal.leave": OWN_SCREEN,
