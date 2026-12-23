@@ -1,0 +1,54 @@
+/* Settings: the directory (settings.html), and the pages list beside each settings page (base.html). Both layouts. */
+
+/* -- The directory ----------------------------------------------------------------------------------------- */
+.settings-find { max-width: 560px; margin: 0 0 var(--space-5); }
+.settings-find label { display: block; margin-bottom: var(--space-1-5); font-weight: 600; }
+.settings-find .search { width: 100%; max-width: none; min-height: 44px; }
+.settings-list section { margin-bottom: var(--space-5); break-inside: avoid; }
+.settings-list h2 { margin: 0 0 var(--space-2); font-size: var(--fs-md); }
+.settings-list ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.settings-list li + li { border-top: 1px solid var(--border); }
+.settings-list li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) var(--space-4); color: var(--text); text-decoration: none; }
+.settings-list li a:hover { background: var(--surface-2); }
+.settings-list li a:focus-visible { outline-offset: -2px; }
+.setting-name { font-weight: 600; }
+.settings-list li a:hover .setting-name { color: var(--accent); }
+.setting-question { grid-column: 1; color: var(--text-2); font-size: var(--fs-sm); }
+.setting-who { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
+@media (min-width: 60.01em) { .settings-list { columns: 2; column-gap: var(--space-6); max-width: 1240px; } }
+@media (max-width: 40em) { .setting-who { grid-row: 1; font-size: var(--fs-xs); } .setting-question { grid-column: 1 / -1; } }
+.settings-head h1 .back { width: 16px; height: 16px; transform: rotate(180deg); }
+
+/* -- Beside a settings page -------------------------------------------------------------------------------- */
+.settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; margin-bottom: var(--space-3); }
+.settings-head h1 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.settings-head h1 a { display: inline-flex; align-items: center; gap: var(--space-1-5); min-height: 36px; color: var(--text-2); }
+.settings-head h1 a:hover { color: var(--accent); }
+.settings-group .menu-panel { padding: var(--space-2); }
+.settings-group .menu-panel a { display: flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-sm); color: var(--text); }
+.settings-group .menu-panel a.active { background: var(--accent-soft); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+.settings-nav { display: none; }
+.settings-body { min-width: 0; }
+
+/* Room for the list beside the page: Modern from a small laptop up, Compact once its own menu leaves as much. */
+@media (min-width: 62em) {
+  [data-design="compare"] .settings { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); }
+  [data-design="compare"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="compare"] .settings-group { display: none; }
+  [data-design="compare"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="compare"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (min-width: 78em) {
+  [data-design="previous"] .settings { display: grid; grid-template-columns: 180px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-5); }
+  [data-design="previous"] .settings-head { grid-column: 1; margin-bottom: var(--space-1); }
+  [data-design="previous"] .settings-group { display: none; }
+  [data-design="previous"] .settings-nav { display: block; grid-column: 1; }
+  [data-design="previous"] .settings-body { grid-column: 2; grid-row: 1 / span 2; }
+}
+.settings-nav p { margin: var(--space-3) 0 var(--space-0-5); padding-inline: var(--space-2-5); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; }
+.settings-nav p:first-child { margin-top: 0; }
+.settings-nav ul { margin: 0; padding: 0; list-style: none; }
+.settings-nav a { display: block; padding: 5px var(--space-2-5); border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; }
+.settings-nav .under a { padding-left: var(--space-5); }
+.settings-nav a:hover { background: var(--surface-2); text-decoration: none; }
+.settings-nav a.active { background: var(--accent-soft); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
