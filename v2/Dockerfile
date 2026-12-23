@@ -19,9 +19,10 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
     && useradd --system --uid 10001 --home-dir /data sentry \
-    && mkdir -m 700 /data /keys && chown sentry /data /keys
+    && mkdir -m 700 /data /keys /tenant-keys && chown sentry /data /keys /tenant-keys
 # docker-compose.yml mounts a volume of its own on /keys and points OFFICESENTRY_SECRETS_FILE there, so the data
-# volume and its backups never hold the key that decrypts them. A new volume takes /keys' owner from here.
+# volume and its backups never hold the key that decrypts them. The worker's own keys go on /tenant-keys, which the
+# portal isn't given (tenant_keys.py). A new volume takes its folder's owner from here.
 COPY pyproject.toml ./
 COPY officesentry ./officesentry
 # The files this release is installed with, so the image's signature covers them (updater.py reads them here).

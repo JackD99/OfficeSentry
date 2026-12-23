@@ -44,6 +44,7 @@ from . import (
     state_history,
     store,
     tasks,
+    tenant_keys,
     throttle,
 )
 from .auditlog import addon
@@ -126,7 +127,7 @@ def default_graph_factory(vault: Vault):
         return GraphClient.from_certificate(
             tenant["tenant_ref"],
             connection["client_id"],
-            vault.decrypt(connection["key_enc"]),
+            tenant_keys.private_key(vault, connection),
             connection["thumbprint"],
             cloud=cloud,
             session=_session(),
@@ -142,7 +143,7 @@ def default_exchange_factory(vault: Vault):
         return ExchangeClient.from_certificate(
             tenant["tenant_ref"],
             connection["client_id"],
-            vault.decrypt(connection["key_enc"]),
+            tenant_keys.private_key(vault, connection),
             connection["thumbprint"],
             cloud=cloud,
             session=_session(),
@@ -589,6 +590,8 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
     """The once-a-minute work: queue scheduled collections, then run the periodic jobs."""
     _load_modules()
     now = now or datetime.now(UTC)
+    if vault.tenant_keys:
+        tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
     queued = schedule_tick(conn, cfg, now)
     if queued:
         log.info("Queued %s", plural(queued, "scheduled run"))
@@ -772,7 +775,12 @@ def run_worker(
 ) -> None:
     conn = connect(cfg.db_path)
     migrate(conn)
-    vault = Vault(cfg.encryption_keys)
+    try:
+        vault = Vault(cfg.encryption_keys, tenant_keys.open_for_worker(conn, cfg))
+    except tenant_keys.TenantKeyError:
+        conn.close()
+        raise
+    tenant_keys.seal_everything(conn, vault)
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
     feed_factory = feed_factory or default_feed_factory(vault)

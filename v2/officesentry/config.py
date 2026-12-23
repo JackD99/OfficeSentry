@@ -14,6 +14,8 @@ Two secrets are deliberately separate:
   encrypts; every key decrypts, so a new key can be prepended to rotate.
 
 Both can be replaced with ``python -m officesentry rotate-keys --new``.
+
+The worker has keys of its own as well, which the portal is never given (``tenant_keys.py``).
 """
 
 from __future__ import annotations
@@ -74,6 +76,10 @@ class Config:
     extra: dict = field(default_factory=dict)
     # Where secrets.json is kept, when not in the data folder (OFFICESENTRY_SECRETS_FILE).
     secrets_file: Path | None = None
+    # The worker's own keys (tenant_keys.py), which open the certificate keys that sign in to clients: a file it
+    # makes (OFFICESENTRY_TENANT_KEYS_FILE), or the keys themselves. Only ever set for the worker.
+    tenant_keys_file: Path | None = None
+    tenant_keys: list[str] = field(default_factory=list, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -238,6 +244,8 @@ def load_config(**overrides) -> Config:
         public_demo=_env("PUBLIC_DEMO", "") == "1",
         public_demo_link=_env("PUBLIC_DEMO_LINK", "").strip(),
         secrets_file=secrets_file,
+        tenant_keys_file=Path(path).resolve() if (path := _env("TENANT_KEYS_FILE").strip()) else None,
+        tenant_keys=[k.strip() for k in _env("TENANT_KEYS").split(",") if k.strip()],
     )
     if cfg.require_mfa not in MFA_POLICIES:
         raise ValueError(f"{ENV_PREFIX}REQUIRE_MFA must be one of {', '.join(MFA_POLICIES)}")

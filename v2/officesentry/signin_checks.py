@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 
-from . import cert_lifecycle, clouds, connection_check, onboarding, store, tasks
+from . import cert_lifecycle, clouds, connection_check, onboarding, store, tasks, tenant_keys
 from .db import audit
 from .tasks import TaskFailed
 
@@ -114,7 +114,7 @@ def _client_id(ctx, user: str) -> tuple[bool, str]:
     result = check(
         ctx.payload["tenant_ref"],
         connection["client_id"],
-        ctx.vault.decrypt(connection["key_enc"]),
+        tenant_keys.private_key(ctx.vault, connection),
         connection["thumbprint"],
         clouds.of(connection).key,
     )

@@ -40,7 +40,7 @@ import json
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from .. import clouds, store, tasks
+from .. import clouds, store, tasks, tenant_keys
 from ..connection_check import explain
 from ..db import audit, transaction, utcnow
 from ..devices import parse_ts
@@ -520,7 +520,7 @@ def client_for(conn, vault, tenant, connection=None, session=None, **kwargs) -> 
     guid = tenant_guid(tenant, session)
     if guid is None:
         raise AddonError("Microsoft didn't say which tenant ID this client's domain belongs to. Enter its tenant ID.")
-    return feed.client(guid, connection, vault.decrypt(connection["key_enc"]), session=session, **kwargs)
+    return feed.client(guid, connection, tenant_keys.private_key(vault, connection), session=session, **kwargs)
 
 
 def confirm(conn, vault, tenant, session=None) -> Outcome:

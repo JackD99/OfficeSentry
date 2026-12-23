@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, mailer, sso, store
+from . import alerts, mailer, sso, store, tenant_keys
 from .certs import GeneratedCert, generate_certificate
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
@@ -202,7 +202,7 @@ def start(conn, vault, conn_id: int, user: str) -> GeneratedCert:
             " next_not_after = ?, next_created_at = ?, next_checked_at = NULL WHERE id = ?",
             (
                 cert.cert_pem,
-                vault.encrypt(cert.key_pem),
+                tenant_keys.protect(conn, vault, conn_id, cert.thumbprint, cert.key_pem),
                 cert.thumbprint,
                 cert.not_after.strftime(ISO),
                 utcnow(),
@@ -235,7 +235,11 @@ def test(conn, vault, conn_id: int, tenant_ref: str, user: str):
     c = testable(conn, conn_id)
     test_with = sign_in_check if c["kind"] == store.AUDIT else check  # the add-on's app can't read Graph
     result = test_with(
-        tenant_ref, c["client_id"], vault.decrypt(c["next_key_enc"]), c["next_thumbprint"], clouds.of(c).key
+        tenant_ref,
+        c["client_id"],
+        tenant_keys.private_key(vault, c, replacement=True),
+        c["next_thumbprint"],
+        clouds.of(c).key,
     )
     if result.ok:
         conn.execute(  # unless it was cancelled, or started again, meanwhile

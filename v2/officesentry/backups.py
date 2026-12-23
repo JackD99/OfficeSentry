@@ -24,6 +24,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import tenant_keys
 from .db import connect, latest_version
 
 log = logging.getLogger(__name__)
@@ -616,18 +617,21 @@ def _save_live(db_path: Path, folder: Path) -> Path:
         live.close()
 
 
-def inspect(source: Path) -> dict:
+def inspect(source: Path, cfg=None) -> dict:
     """The ``check-backup`` command and the restore drill: check that a backup (``.db`` or ``.db.gz``) is a
     sound Office Sentry database without restoring it, and say what's in it. A gzipped one is unpacked next
-    to itself for the check, so that folder needs room for the database."""
+    to itself for the check, so that folder needs room for the database. With ``cfg``, also what its
+    certificate keys need (``tenant_keys.backup_note``)."""
     source = Path(source)
     with _unpacked(source, source.parent) as plain:
         version = check_backup(plain, shown=source)
         conn = _read_only(plain)
+        conn.row_factory = sqlite3.Row
         try:
             tenants = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
             newest = conn.execute("SELECT MAX(finished_at) FROM runs").fetchone()[0]
+            note = tenant_keys.backup_note(conn, cfg) if cfg else None
         finally:
             conn.close()
         size = plain.stat().st_size
-    return {"version": version, "tenants": tenants, "newest_run": newest, "bytes": size}
+    return {"version": version, "tenants": tenants, "newest_run": newest, "bytes": size, "keys_note": note}
