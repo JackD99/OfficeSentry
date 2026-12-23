@@ -456,6 +456,7 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
         else "The settings couldn't be compared with Microsoft's presets.",
         filter_columns=("Kind",),
         optional=("Last changed",),
+        drifts=("Applies to",),  # Microsoft's count moves whenever somebody joins or leaves
     )
     rows = []
     for gap in _objects(snap, "policy_gap"):
@@ -516,6 +517,7 @@ def _allowed(snap: TenantSnapshot, now: datetime, out: DataReport, parts: dict, 
         if not unread
         else f"The allowed {listed} couldn't be read, so what gets past the filter isn't fully known.",
         optional=("Added by", "Last changed", "Note"),
+        drifts=("Last used",),
     )
     rank = {"high": 0, "medium": 1, "low": 2}
     rows = []
