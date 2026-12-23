@@ -1,7 +1,8 @@
 {#- Every check for every tenant (rollups.check_matrix). The overview shows one square per check,
     grouped by category; picking a category shows its checks by name. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts, downloads %}
+{% from "_macros.html" import icon, sev_counts %}
+{% from "_downloads.html" import download_menu with context %}
 {% from "_across.html" import across_head with context %}
 {% block title %}Checks · Clients · Office Sentry{% endblock %}
 {% macro check_href(t, key, c) -%}
@@ -21,7 +22,7 @@
 {%- else %}<span class="muted" title="{{ c.summary }}"><span class="chk unavailable"></span> Not checked</span>{% endif %}
 {%- endmacro %}
 {% block content %}
-{{ across_head('checks', main, count=matrix.rows|length) }}
+{{ across_head('checks', main, 'Checks', count=matrix.rows|length, order='Worst failing checks first') }}
 
 {% if not matrix.rows %}
 <div class="card empty">
@@ -60,7 +61,7 @@
       {#- The downloads cover what the page shows: one category's checks, or every check. -#}
       {% set picked = {'category': slugs[chosen[0]]} if chosen else {} %}
       {% set tip = (chosen[0] ~ ' checks for every client') if chosen else 'Every check for every client' %}
-      {{ downloads([('XLSX', url_for('across.checks_download', ext='xlsx', **picked), tip),
+      {{ download_menu([('XLSX', url_for('across.checks_download', ext='xlsx', **picked), tip),
                     ('CSV', url_for('across.checks_download', ext='csv', **picked), tip)]) }}
     </div>
   </div>

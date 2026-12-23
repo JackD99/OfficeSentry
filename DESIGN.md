@@ -99,7 +99,8 @@ licences (SIL Open Font License), so nothing is fetched from elsewhere:
   and PDFs (emails use the reader's system font). Adobe's own files, unchanged, bundled beside the portal.
   A client document keeps the MSP's branding, so a staff colour theme never reaches it.
 
-The website keeps its own serif headings; the build copies its font files from the same folder.
+Modern and Compact share the family; Compact sets the same steps a little smaller. The website keeps its own
+serif headings; the build copies its font files from the same folder.
 
 | Token | Size | For |
 |---|---|---|
@@ -109,9 +110,9 @@ The website keeps its own serif headings; the build copies its font files from t
 | `--fs-base` | 16px | body text, table cells, form fields, buttons |
 | `--fs-md` | 18px | lead answers and small headings |
 | `--fs-lg` | 18px | a page's own title under tabs; client reports keep this size |
-| `--fs-xl` | 27px | page titles on phones |
-| `--fs-2xl` | 34px | page titles |
-| `--fs-figure` | 24px | headline figures |
+| `--fs-xl` | 24px | page titles and headline figures on phones |
+| `--fs-2xl` | 30px | page titles |
+| `--fs-figure` | 28px | headline figures |
 | `--fs-3xl` | 32px | client reports' cover figures only |
 
 Rules:
@@ -140,8 +141,10 @@ Rules:
   are truly round-ended.
 - Cards and figure panels have a border and no shadow (`--shadow` is `none`). Menus that drop over the
   page use `--shadow-menu`, floating notices `--shadow-lg`.
-- A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow. Nothing
-  is marked by a bar down one side of a box: the top menu's current page is a filled row with its title at 600,
+- What a person types or picks in (fields, selects, the group picker) is outlined in `--control-edge`, which
+  keeps 3:1 against every surface. Cards and rows keep the quieter `--border`.
+- A selected segment, a pinned header or a current tab is marked with a line or a tint, not a shadow. A bar
+  down one side is only for the chosen row of a comparison (below); the top menu's current page is a filled row with its title at 600,
   its icon in the menu's marker colour, and an underline, so the mark is not colour alone.
 
 ## Components
@@ -191,8 +194,29 @@ Rules:
   `--bad` and ask before they act.
 - **Icons**: one set, drawn on a 24px grid with round ends, in `_macros.html` (`icon()`). They sit beside a
   word, never alone without a label or a tooltip.
-- **Compare and inspect**: Clients, connection health, Today and MFA coverage share one arrangement. A short comparison sits beside the selected item; a long list keeps the detail with the selected row and a way back. On a phone a short list keeps the detail under the list, as the approved phone picture shows. The selected row carries an arrow as well as a tint. Download table is the group export; Review PDF and Open findings belong to the named client. Connection health leads with the failed source, then the checks that passed. The side panel pins only when it fits in the viewport. Selection is interface state and clears when a filter hides the row.
-  Where an approved picture and a token disagree, the token stays: page titles keep `--fs-2xl`, cards keep the portal radius already in `app.css`, and connection health does not invent a source-specific collection date. The Clients page keeps the existing All reports picker rather than the picture's Monthly review tabs.
+- **A report's heading**: the report's name is the page's title, under a small line saying where it sits
+  (Clients / Identity and access). Below it, one line in `--text-2` says whose data it is, from which date and
+  how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
+  of reports, so the name is still on the page with the menu closed.
+- **Compare and inspect**: Clients, connection health, Today and every report across clients share one
+  arrangement. From 1280px a short comparison sits beside the selected item, and one item is always selected.
+  Narrower than that, or with a long list, nothing is open until someone picks a row; its details then open
+  directly under it, and picking it again closes them. The selected row has an edge, the word *Selected*, a
+  pressed button and a tint, so it never depends on colour, and forced colours keep the edge. The side panel
+  pins only when it fits in the viewport. Selection is interface state and clears when a filter hides the row.
+  - The details say what to do next and don't repeat the row's figures: the first rows to look at, links to the
+    rows behind each gap, then one primary button. A client without data gets the reason, when it was last
+    collected and where to put it right, and no action that needs data.
+  - A figure is shown once. A detail report's comparison has every column, sorts, and links to the rows, so
+    it has no second table; the Clients page keeps *Full comparison* for the columns the first one leaves out.
+  - One client has nothing to be compared with: its figures lead as headline figures, then what to do next.
+  - *Download* is the whole comparison; *Review PDF* and *Open findings* belong to the named client.
+- **Tables that become cards** (`table.cards` in a `fit-` box): a comparison turns into a card per row when its
+  own box is too narrow to keep each heading's words whole, wherever that falls, rather than at one window
+  width. A heading breaks between words, never inside one. On a comparison's card come the name, the
+  first two figures and *Inspect*; *All figures* opens the rest.
+- **Motion**: short and only to explain a change (a panel opening). With reduced motion there is none: busy
+  marks stand still and say so in words.
 - **The mark**: a flat-topped shield in solid white with its tick cut out, on a square ink tile with small
   corners (`--logo-from`, `--logo-to`, `--logo-text`; one flat colour, no gradient). It sits in the menu, the
   browser tab (`v2/officesentry/web/static/favicon.svg`, also the sign-in page's logo when the MSP has none)
