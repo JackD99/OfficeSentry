@@ -510,6 +510,7 @@ def test_the_connection_page_says_why_it_is_not_working_yet(app, client, db, two
     _, own = tokens.create(db, store_user(db, 2), "Mine", 90, purpose=tokens.ASSISTANT)
     own_id = tokens.for_user(db, 2)[0].id
     login(client, "manager")
+    assistant = app.test_client()  # which has no cookie, as none does
 
     def state(connection=made.id):
         return client.get(f"/assistants/{connection}/status").json
@@ -517,11 +518,15 @@ def test_the_connection_page_says_why_it_is_not_working_yet(app, client, db, two
     assert state()["state"] == "waiting" and "Waiting" in state()["title"]
     tokens.switch_assistants(db, False, "manager")
     assert state()["title"] == "AI assistants are turned off" and "Couldn't find an MCP server" in state()["text"]
-    assert legacy(client, header, "ping").status_code == 404  # what the assistant is told meanwhile
+    assert legacy(client, header, "ping").status_code == 404  # a browser's request is never taken for one
+    tokens.switch_assistants(db, True, "manager")
+    assert state()["title"] == "Waiting for the assistant's first request"
+    tokens.switch_assistants(db, False, "manager")
+    assert legacy(assistant, header, "ping").status_code == 404  # what the assistant is told meanwhile
     assert "A request arrived without a token" not in state()["title"]
     tokens.switch_assistants(db, True, "manager")
     assert state()["title"] == "A request arrived without a token"  # it got this far, while they were off
-    legacy(client, bearer("os_team_" + "x" * 43), "ping")
+    legacy(assistant, bearer("os_team_" + "x" * 43), "ping")
     assert state()["state"] == "refused" and "from 127.0.0.1" in state()["text"]
     # On their own page, a person is told only what their own token did, never about other people's requests.
     theirs = app.test_client()
@@ -548,6 +553,15 @@ def test_a_knock_is_one_value_written_once_a_minute(client, db, admin):
     legacy(client, {}, "ping")
     assert tokens.last_knock(db) == first
     assert client.post(URL, json={}, headers={"Origin": "https://elsewhere.example"}).status_code == 403
+
+
+def test_a_signed_in_browser_posting_there_is_no_knock(client, db, admin):
+    """A page that posts to the MCP server for someone signed in changes nothing, not even that."""
+    login(client, "manager")
+    assert client.post(URL, json={"jsonrpc": "2.0", "id": 1, "method": "ping"}).status_code == 401
+    tokens.switch_assistants(db, False, "manager")
+    assert client.post(URL).status_code == 404
+    assert tokens.last_knock(db) is None
 
 
 def test_what_the_server_lets_in_is_for_administrators_and_never_the_addresses(
@@ -592,7 +606,8 @@ def test_the_web_server_lets_assistants_reach_mcp_and_nothing_else():
         "reverse_proxy web:8000",
     ]
     assert text.index("handle @assistant") < text.index("@outside not remote_ip {$PORTAL_ALLOWED_IPS}")
-    assert text.count("ASSISTANT_ALLOWED_IPS") == 1 and "@assistant" not in (V2 / "Caddyfile").read_text()
+    assert text.count("ASSISTANT_ALLOWED_IPS") == 1
+    assert "@assistant" not in (V2 / "Caddyfile").read_text(encoding="utf-8")
     compose = (V2 / "deploy" / "public" / "compose.yml").read_text(encoding="utf-8")
     assert "PORTAL_ALLOWED_IPS: ${OFFICESENTRY_PORTAL_IPS:-0.0.0.0/0 ::/0}" in compose  # as it was
     assert "ASSISTANT_ALLOWED_IPS: ${OFFICESENTRY_ASSISTANT_IPS:-}" in compose  # nobody, unless set

@@ -139,6 +139,20 @@ def _tool(message: protocol.Message) -> dict:
 # -- Shaping an answer --------------------------------------------------------------------------------------
 
 
+def _longer(raw: dict, cleaned: dict) -> dict:
+    """``cleaned`` with a report's footnote and each table's introduction as long as ``content.MAX_PROSE``: they
+    explain the figures (how far behind Microsoft's run, what isn't counted), and cut like a name they'd stop
+    part way. Only in those two places, so no row's cell is ever let through longer."""
+    pairs = [(raw.get("report"), cleaned.get("report")), (raw["data"], cleaned["data"])]
+    if isinstance(raw["data"], dict):
+        pairs += zip(raw["data"].get("tables", ()), cleaned["data"].get("tables", ()), strict=True)
+    for before, after in pairs:
+        for key in ("footnote", "intro"):
+            if isinstance(before, dict) and isinstance(before.get(key), str):
+                after[key] = content.text(before[key], content.MAX_PROSE)
+    return cleaned
+
+
 def _shaped(tool: Tool, answer: dict, left_out: bool | str = False) -> dict:
     """An endpoint's answer as the tool gives it: without the API's own addresses, cleaned, short enough, with
     ``next_cursor`` where a list or a table goes on, and marked as data."""
@@ -147,7 +161,7 @@ def _shaped(tool: Tool, answer: dict, left_out: bool | str = False) -> dict:
     for item in (answer, *(data if isinstance(data, list) else [data]), *tables):
         for key in _API_ONLY:
             item.pop(key, None)
-    answer = content.clean(answer)
+    answer = _longer(answer, content.clean(answer))
     # Room for the note, the cursors and the list of what was cut, all added below.
     cut = content.fit(answer, tool.lists, content.MAX_BYTES - 4096)
     if cut is None:

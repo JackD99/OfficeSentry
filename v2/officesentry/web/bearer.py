@@ -87,8 +87,10 @@ def sign_in() -> None:
     if request.path == MCP_PATH and foreign_origin():
         g.api_refusal = "origin"  # before its token is looked at, so a page can't use up this address's tries
         return
-    if request.path == MCP_PATH and (not raw or not on(g.db)):
-        tokens.note_knock(g.db)  # something got this far: the setup page says so (assistant_pages.reach)
+    if request.path == MCP_PATH and (not raw or not on(g.db)) and not request.cookies:
+        # Something got this far: the setup page says so (assistant_pages.reach). Never for a browser's request,
+        # which is the only kind with cookies: a page that posts here for someone signed in changes nothing.
+        tokens.note_knock(g.db)
     if not on(g.db):
         g.api_refusal = "off"
         return

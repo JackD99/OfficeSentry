@@ -197,6 +197,7 @@ TOOLS = (
             "data.client.name",
             "data.figures[].value",
             "data.figures[].note",
+            "data.footnote",
             "data.tables[].intro",
             "data.tables[].rows[]",
             "data.tables[].filter_matched_nothing",

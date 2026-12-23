@@ -21,8 +21,7 @@ import unicodedata
 from collections.abc import Iterator
 
 MAX_TEXT = 500  # characters of any one value
-MAX_PROSE = 2000  # ...and of a report's own explanation of a table or of its figures
-PROSE = frozenset({"intro", "footnote"})
+MAX_PROSE = 2000  # ...and of a report's own explanation of its figures or of a table (``web/mcp._longer``)
 MAX_ITEMS = 50  # values in a list inside a table's cell
 MAX_BYTES = 64 * 1024  # an answer as JSON: about what an assistant takes from one call
 
@@ -68,9 +67,7 @@ def clean(value):
     if isinstance(value, str):
         return text(value)
     if isinstance(value, dict):
-        return {
-            text(k): text(v, MAX_PROSE) if k in PROSE and isinstance(v, str) else clean(v) for k, v in value.items()
-        }
+        return {text(k): clean(v) for k, v in value.items()}
     if isinstance(value, list):
         if len(value) > MAX_ITEMS and not any(isinstance(v, dict | list) for v in value):
             return [clean(v) for v in value[:MAX_ITEMS]] + [f"(and {len(value) - MAX_ITEMS} more)"]

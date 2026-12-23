@@ -452,11 +452,13 @@ def test_tenant_text_is_only_where_the_answer_says(client, db, staff, two_tenant
     alpha, _ = two_tenants
     monkeypatch.setattr(seedmod, "mark_names", lambda answer, mark: _taint(answer))
     seed_tenant(db, alpha, mark=MARK)
-    cut, text = [], content.text
+    cut, whole, text = [], set(), content.text
 
     def noting(v, longest=content.MAX_TEXT):
         if len(v) > longest:
             cut.append(v)
+        elif longest > content.MAX_TEXT:
+            whole.add(v)  # a report's own explanation, given whole after all (mcp._longer)
         return text(v, longest)
 
     monkeypatch.setattr(content, "text", noting)
@@ -481,7 +483,7 @@ def test_tenant_text_is_only_where_the_answer_says(client, db, staff, two_tenant
                 seen.add(name)
                 assert any(at == f or at.startswith((f + ".", f + "[")) for f in fields), (name, arguments, at)
     assert {"list_findings", "get_report", "get_changes", "get_evidence", "search"} <= seen  # or it proves nothing
-    assert not cut
+    assert not set(cut) - whole
 
 
 def test_another_clients_data_is_never_in_an_answer(client, db, two_tenants, unhurried):
@@ -928,13 +930,15 @@ def test_a_report_keeps_its_footnote_and_what_each_table_is(client, db, staff, t
         footnotes += bool(built.footnote)
         intros += sum(bool(s.intro) for s in built.sections)
     assert footnotes >= 3 and intros >= 10  # or it proves nothing
+    # Longer than a name may be, and only there: a row's cell called the same is cut like any other.
     long = "Counted from Microsoft's own figures. " * 40
-    assert content.clean({"footnote": long, "intro": long, "name": long}) == {
-        "footnote": content.text(long, content.MAX_PROSE),
-        "intro": content.text(long, content.MAX_PROSE),
-        "name": content.text(long),
-    }
-    assert len(content.text(long, content.MAX_PROSE)) > content.MAX_TEXT == len(content.text(long))
+    row = {"footnote": long, "intro": long, "Name": long}
+    raw = {"data": {"footnote": long, "tables": [{"intro": long, "rows": [row]}]}, "report": {"footnote": long}}
+    kept = mcp._longer(raw, content.clean(raw))
+    prose = content.text(long, content.MAX_PROSE)
+    assert len(prose) > content.MAX_TEXT == len(content.text(long))
+    assert kept["data"]["footnote"] == kept["report"]["footnote"] == kept["data"]["tables"][0]["intro"] == prose
+    assert set(kept["data"]["tables"][0]["rows"][0].values()) == {content.text(long)}
 
 
 def test_a_wrong_report_name_says_so(client, db, two_tenants):

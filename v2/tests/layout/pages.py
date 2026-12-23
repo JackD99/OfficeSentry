@@ -33,6 +33,7 @@ NOT_PAGES = {
     "tenants.signin_progress": "JSON polled by the Manage page",
     "admin.signin_progress": "JSON polled by the App connection page",
     "updates.progress": "JSON polled by the Updates page",
+    "assistant_pages.status": "JSON polled by a connection's page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "email.issued_report": "a file download",

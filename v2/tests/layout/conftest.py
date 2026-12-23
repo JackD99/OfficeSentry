@@ -164,6 +164,10 @@ RESOLVERS = {
     ),
     "period": _period,
     "secret": _shared_link,
+    # The team's connection for AI assistants (stress.assistants), which has the longest name one may have.
+    "connection_id": lambda site, browser, page, tenant: site.query(
+        "SELECT id FROM api_tokens WHERE purpose = 'team' ORDER BY id LIMIT 1"
+    ),
 }
 
 
@@ -178,6 +182,7 @@ def sites(tmp_path_factory):
     try:
         added = stress.add(db, ids)
         stress.audit_addon(db, Vault(cfg.encryption_keys), added["tenant"])
+        stress.assistants(db)
         staff_id = db.execute("SELECT id FROM users WHERE username = ?", (stress.STAFF_USER,)).fetchone()[0]
     finally:
         db.close()
