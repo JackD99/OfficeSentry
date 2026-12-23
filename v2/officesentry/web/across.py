@@ -294,7 +294,7 @@ def save_rows_view(key: str, table: str):
     query = views.View.parse(request.form.get("query", "")).query()
     name = " ".join(request.form.get("name", "").split())[:80]
     if not query or not name:
-        flash("Filter, sort or hide a column first, then give the view a name.", "error")
+        flash("Filter, sort, hide or move a column first, then give the view a name.", "error")
         return redirect(page)
     count = g.db.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (g.user["id"],)).fetchone()[0]
     if count >= MAX_VIEWS:

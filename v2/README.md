@@ -371,6 +371,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one shown stays, and the page keeps its heading with *Put back*). The PDF, XLSX,
   CSV, saved views, scheduled emails and Every row follow; headline figures still
   count every row.
+  <!-- since 2.8.0 -->
+  The arrows in *Columns* move a column earlier or later (`order=`), and *Usual
+  order* puts them back. The page, its cards on a phone, the PDF, XLSX, CSV, a copied
+  table, saved views and the team default all follow. A column added to the report
+  later takes its usual place, and one that's gone is passed over.
+
+  On a phone a long table shows its first rows with *Show next 20* and *Show all*.
+  A search looks through every row and counts what it finds. If a filter or sort
+  can't load, the rows on screen stay and *Try again* asks once more.
+  <!-- /since -->
 - **Team default views**: someone who can manage settings can make the view on
   screen a report's default for the whole team with *Views → Make this the team's
   default*. The report then opens on it for every client, and its downloads,

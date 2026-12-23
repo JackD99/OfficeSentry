@@ -353,8 +353,8 @@ h2.page-title .pill { vertical-align: middle; margin-left: var(--space-1-5); fon
   .approve-bar { display: flex; position: sticky; bottom: 0; z-index: 5; gap: var(--space-3); align-items: center; justify-content: space-between; margin: 0 -16px -48px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -8px 12px -10px rgba(16, 24, 40, .25); }
 }
 
-/* -- Long tables (tables.js): the first rows, then "Show all" -------------------------------------- */
-table.capped:not(.searching) tr.over-cap { display: none; }
+/* -- Long tables (tables.js): the first rows, then "Show next 20" (phones) and "Show all" -------------------------------------- */
+table.capped tr.over-cap { display: none; }
 .show-all { display: flex; justify-content: center; width: 100%; margin: 0; padding: var(--space-2-5); border: 0; border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius); background: transparent; color: var(--accent); font-weight: 500; box-shadow: none; }
 .show-all:hover { background: var(--surface-2); }
@@ -1131,6 +1131,16 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
 .check.on .icon { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .check.disabled { opacity: .6; cursor: default; }
 .check.disabled:hover { background: none; }
+.menu-acts { display: flex; gap: var(--space-3); }
+/* A column in the Columns menu: show or hide it, and move it one place. */
+.col-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; }
+.col-row .check > span { min-width: 0; overflow-wrap: anywhere; }
+.col-row .check .icon { flex: none; }
+.col-row .move { grid-column: 2; display: grid; place-items: center; min-height: 28px; border-radius: var(--radius-sm); color: var(--muted); }
+.col-row .move.later { grid-column: 3; }
+.col-row .move:hover { background: var(--sunken); color: var(--text); }
+.col-row .move .icon { width: 15px; height: 15px; }
+@media (max-width: 640px) { .col-row { grid-template-columns: minmax(0, 1fr) 44px 44px; } .col-row .move { min-height: 44px; } }
 /* Active filters, as chips under the table's title */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); padding: 0 var(--space-5) var(--space-3); }
 .chip { display: inline-flex; align-items: center; gap: var(--space-1-5); padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-2-5); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
@@ -1193,6 +1203,9 @@ th:hover a.sort::after, th a.sort:focus-visible::after { visibility: visible; }
 th[aria-sort="ascending"] a.sort::after { content: "↑"; color: var(--text); visibility: visible; }
 th[aria-sort="descending"] a.sort::after { content: "↓"; color: var(--text); visibility: visible; }
 th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
+/* While a filter, sort or column change loads (tables.js): said beside the count, and in a bar when it failed. */
+.results-state { margin-left: var(--space-2); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.results-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); background: var(--warn-soft); font-size: var(--fs-sm); }
 main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7; transition: opacity .2s .1s; }
 /* Saved views */
 .view-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--space-1-5); border-radius: var(--radius-sm); }
