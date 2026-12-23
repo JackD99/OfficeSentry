@@ -567,6 +567,7 @@ def all_rows(conn, tenants, key: str, now: datetime | None = None, href=None, la
                     compare=s.compare,
                     chart=s.chart,
                     optional=s.optional + s.optional_across,
+                    private=s.private,
                 )
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             totals[s.title] += len(s.rows)

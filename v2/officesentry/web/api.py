@@ -667,9 +667,9 @@ def findings(tenant_id: int):
 def _catalogue(tenant_id: int | None) -> list[dict]:
     out = []
     for group in data_reports.grouped(hidden_reports(tenant_id)):
-        if not can(report_capability(group.reports[0][0]) if group.reports else "reports.tenant", tenant_id):
-            continue
         for key, title, description in group.reports:
+            if not can(report_capability(key), tenant_id):
+                continue
             out.append(
                 {
                     "key": key,

@@ -342,6 +342,7 @@ def test_detail_reports_and_exports(db, live, key):
         "cloud-pcs",
         "data-protection",
         "intune-admins",
+        "phone-calls",
         "phone-numbers",
         "software-weaknesses",
     ):

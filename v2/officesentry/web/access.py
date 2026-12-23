@@ -114,8 +114,11 @@ def need_also(*capabilities: str, tenant_id: int | None = None) -> None:
 
 
 def report_capability(key: str) -> str:
-    """The capability a detail report needs, from its menu group."""
-    return permissions.area_capability(DECLARED[key].group if key in DECLARED else None)
+    """The capability a detail report needs: its own when it declares one, else its menu group's."""
+    declared = DECLARED.get(key)
+    if declared is None:
+        return permissions.area_capability(None)
+    return declared.capability or permissions.area_capability(declared.group)
 
 
 def opens_on(tenant_id: int) -> Callable[[str], bool]:

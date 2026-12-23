@@ -3,7 +3,7 @@
 import json
 import re
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 import requests
 import responses
@@ -245,6 +245,7 @@ def mock_tenant(
     phishing_kw=None,
     weaknesses_kw=None,
     phones_kw=None,
+    calls_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -379,6 +380,7 @@ def mock_tenant(
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
     mock_phone_numbers(rsps, **(phones_kw or {}))
+    mock_phone_calls(rsps, **(calls_kw or {}))
     lap.mock_laptops(rsps, **(laptops_kw or {}))
     dld.mock_deadlines(rsps, **(deadlines_kw or {}))
     mock_phishing(rsps, **(phishing_kw or {}))
@@ -454,6 +456,29 @@ def mock_phone_numbers(rsps, *, numbers=None, status=None, link=False) -> None:
             return 200, {}, json.dumps({"value": numbers[start : start + PAGE]})
 
         rsps.add_callback(responses.GET, pnd.URL, callback=callback, content_type="application/json")
+
+
+def mock_phone_calls(rsps, *, calls=None, direct=None, status=None, asked=None) -> None:
+    """The two call logs (``phonedata``): the calls that started in the days asked for, in pages. ``status`` is an
+    (HTTP status, body) answer instead; each request's address is added to ``asked``."""
+    logs = {
+        "getPstnCalls": pnd.calls() if calls is None else calls,
+        "getDirectRoutingCalls": pnd.direct_calls() if direct is None else direct,
+    }
+
+    def callback(request):
+        if asked is not None:
+            asked.append(request.url)
+        if status:
+            return status[0], {}, json.dumps(status[1])
+        log, first, last = pnd.ASKED.search(unquote(request.url)).groups()
+        # The last day is one of those wanted in the first log, and the day after them in the second.
+        rows = [c for c in logs[log] if first <= c["startDateTime"][:10] <= last]
+        if log == "getDirectRoutingCalls":
+            rows = [c for c in rows if c["startDateTime"][:10] < last]
+        return 200, {}, json.dumps(page_of(request.url, rows, _page(request)))
+
+    rsps.add_callback(responses.GET, pnd.CALLS_URL, callback=callback, content_type="application/json")
 
 
 def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=None) -> None:

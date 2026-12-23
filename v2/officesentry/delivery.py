@@ -326,11 +326,11 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
 
 
 def view_report(conn, tenant, v: ScheduledView, now: datetime) -> data_reports.DataReport:
-    """One tenant's report with the view applied, as its page, PDF and downloads show it."""
+    """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed."""
     if v.report_key in findings_report.TITLES:
         report = findings_report.build(conn, tenant, resolved=v.report_key == findings_report.RESOLVED_KEY, now=now)
     else:
-        report = data_reports.build(conn, tenant, v.report_key, now)
+        report = data_reports.to_send(data_reports.build(conn, tenant, v.report_key, now))
     return views.apply(report, v.view())
 
 
@@ -685,7 +685,8 @@ def _attachments(
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
-            report = views.apply(data_reports.build(conn, tenant, key[5:], now), defaults.view(conn, key[5:]))
+            built_now = data_reports.to_send(data_reports.build(conn, tenant, key[5:], now))
+            report = views.apply(built_now, defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
@@ -1252,7 +1253,7 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(conn, shown, v.report_key, now, label=label)
-        report = views.apply(rows.report, v.view())
+        report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))
         slugs = views.table_slugs(report)
         keep = [i for i, slug in enumerate(slugs) if slug in touched] or list(range(len(slugs)))

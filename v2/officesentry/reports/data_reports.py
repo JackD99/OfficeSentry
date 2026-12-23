@@ -87,6 +87,9 @@ class Section:
     review: bool = True  # False: rows already dealt with (accepted, resolved), so no "<n> to review"
     chart: Chart | None = None  # drawn from the rows the view leaves (views.chart)
     figure: str = ""  # the chart as drawn for a download, set by views.apply()
+    # A row per person or number whose totals are only kept for a while. The page and its downloads have the table;
+    # anything emailed, or kept as a copy of what was, leaves it out (``to_send``).
+    private: bool = False
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
@@ -2148,6 +2151,24 @@ def build(
     elif snap.as_of:
         _no_longer_held(conn, snap, collectors, report)
     return report
+
+
+PRIVATE_NOTE = "Left out of emailed copies: {}. Open the report in Office Sentry to see {}."
+
+
+def to_send(report: DataReport) -> DataReport:
+    """The report as it may be emailed, or kept as a copy of what was: without its private tables, saying so."""
+    private = [s.title for s in report.sections if s.private]
+    if not private:
+        return report
+    note = PRIVATE_NOTE.format(", ".join(private), "it" if len(private) == 1 else "them")
+    return replace(
+        report,
+        sections=[s for s in report.sections if not s.private],
+        tiles=[t for t in report.tiles if t.rows is None or t.rows.table not in private],
+        highlights=[h for h in report.highlights if h.rows is None or h.rows.table not in private],
+        notes=[*report.notes, note],
+    )
 
 
 def detail_removed(conn, collector: str, run) -> bool:
