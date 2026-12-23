@@ -38,11 +38,12 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import dnscheck, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
+from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
 from scripts import demo_phones  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
@@ -540,10 +541,11 @@ def skus(
     assigned_calling: int = 0,
 ) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
-    purview_plans = ("BPOS_S_DlpAddOn", "MIP_S_CLP1")  # data loss rules and labels, which Business Premium includes
+    # Data loss rules, sensitivity labels and Defender for Business, which Business Premium includes.
+    more_plans = ("BPOS_S_DlpAddOn", "MIP_S_CLP1", "MDE_SMB")
     bp["servicePlans"] = [
         *bp["servicePlans"],
-        *({"servicePlanName": p, "provisioningStatus": "Success"} for p in purview_plans),
+        *({"servicePlanName": p, "provisioningStatus": "Success"} for p in more_plans),
     ]
     basic = {
         "skuId": "sku-basic",
@@ -2945,6 +2947,7 @@ def populate(
     ids = [add_tenant(db, cid, t, now) for t in TENANTS]
     groups(db, ids)
     audit_log(db, vault, ids, now)
+    defender_approvals(db, vault, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
     for part, price in PRICES.items():
@@ -2965,6 +2968,25 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     return ids
+
+
+def defender_approvals(db, vault, ids: list[int]) -> None:
+    """The Defender app, approved by every client, as the software weaknesses each one has say it was."""
+    connection_id = store.create_connection(
+        db,
+        vault,
+        defender_app.NAME,
+        generate_certificate("demo-defender"),
+        client_id="22222222-3333-4444-5555-666666666666",
+        kind=store.DEFENDER,
+    )
+    now = utcnow()
+    for tenant_id in ids:
+        db.execute(
+            "INSERT INTO defender_approvals (tenant_id, connection_id, sent_at, sent_by, consented_at, granted,"
+            " checked_at, created_at) VALUES (?, ?, ?, 'demo', ?, ?, ?, ?)",
+            (tenant_id, connection_id, now, now, json.dumps(list(DEFENDER_PERMISSIONS)), now, now),
+        )
 
 
 def prospect(db, now: datetime) -> None:
