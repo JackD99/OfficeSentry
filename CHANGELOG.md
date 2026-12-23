@@ -20,7 +20,8 @@ certificate keys that only the background worker can open.
 doesn't install a release that does. Updates after this one can use the button.
 
 1. Follow [v2/DEPLOY.md, "Updating"](v2/DEPLOY.md#updating), all three steps, including downloading the new
-   `docker-compose.yml`.
+   `docker-compose.yml`. With off-site backups set up, also download this release's `jobs.sh` over your
+   `deploy/jobs.sh`: the old one still makes backups, but can't check the worker's key against them.
 2. Check that the certificate keys moved: `docker compose exec worker python -m officesentry tenant-keys` should say
    the portal's key opens 0 certificate keys.
 3. Save the worker's new key file in your password manager, beside `secrets.json`:
