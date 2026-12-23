@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf, tenant_header, ts with context %}
+{% from "_scope.html" import scope %}
 {% block title %}Client portal &middot; {{ tenant.name if tenant else 'Settings' }}{% endblock %}
 {% block content %}
 {% set editable = not public_demo and (not tenant or can('clients.manage', tenant.id)) %}
@@ -43,6 +44,9 @@
 {% if editable %}<form method="post" action="{{ url_for('client_portal.save_client', tenant_id=tenant.id) if tenant else url_for('client_portal.save_settings', group=group.id if group else none) }}" class="card">
   {{ csrf() }}{% else %}<section class="card">{% endif %}
   <h2>What {{ tenant.name if tenant else group.name if group else 'clients' }} can see</h2>
+  {% if tenant %}{{ scope('Applies to ' ~ tenant.name ~ ' only.', 'Nothing changes for your other clients.') }}
+  {% elif group %}{{ scope('Applies to the clients in ' ~ group.name ~ '.', 'A client with its own settings keeps them.') }}
+  {% else %}{{ scope('Applies to every client.', 'Groups and clients with their own settings keep them.') }}{% endif %}
   <p>These choices can only narrow account permissions. The home page stays available. Report history includes the files sent to the client, even if the corresponding live page is hidden.</p>
   {% if updated %}<p class="small muted">Last set by {{ updated.updated_by }} &middot; {{ ts(updated.updated_at) }}</p>
   {% elif not tenant %}<p class="small muted">Currently using {{ effective.where }}.</p>{% endif %}
@@ -50,7 +54,7 @@
     <legend>Pages and actions</legend>
     {% for p in pages %}
     <label class="choice"><input type="checkbox" name="pages" value="{{ p.key }}"{% if p.key in choice.pages %} checked{% endif %}>
-      <span><strong>{{ p.title }}</strong><span class="sub">{{ p.help }}</span></span></label>
+      <span><span class="choice-title">{{ p.title }}</span><span class="hint">{{ p.help }}</span></span></label>
     {% endfor %}
   </fieldset>
   {% for name, label, selected, sections in [('reports','Detail reports',choice.reports,areas), ('schemes','Evidence schemes',choice.schemes,schemes)] %}
@@ -73,8 +77,8 @@
   {% endfor %}
   {% if editable %}
   <div class="actions">
-    <button class="btn primary" name="action" value="save">Save for {{ 'this client' if tenant else 'this group' if group else 'every client' }}</button>
-    {% if updated %}<button class="btn" name="action" value="inherit">{{ 'Use inherited settings' if tenant or group else 'Use suggested settings' }}</button>{% endif %}
+    <button class="btn primary" name="action" value="save"{% if not tenant %} data-confirm="Change what {{ 'the clients in ' ~ group.name if group else 'every client' }} can see? {{ 'A client' if group else 'Groups and clients' }} with {{ 'its' if group else 'their' }} own settings {{ 'keeps' if group else 'keep' }} them."{% endif %}>Save for {{ 'this client' if tenant else 'this group' if group else 'every client' }}</button>
+    {% if updated %}<button class="btn" name="action" value="inherit" data-confirm="Drop the settings saved for {{ tenant.name if tenant else group.name if group else 'every client' }}? {{ 'It goes back to the group or shared settings.' if tenant else 'Its clients go back to the shared settings.' if group else 'Clients go back to the suggested settings.' }}">{{ 'Use inherited settings' if tenant or group else 'Use suggested settings' }}</button>{% endif %}
   </div>
   {% endif %}
 {% if editable %}</form>{% else %}</section>{% endif %}

@@ -1904,6 +1904,10 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 .form-answers .show-filter { margin: 0 var(--space-5) var(--space-3); }
 .form-answers .part-title { margin: var(--space-2) var(--space-5) 0; padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--fs-base); }
 .form-answers .empty { padding: var(--space-4) var(--space-5); }
+/* Whose access or pages a settings form changes, above the form (_scope.html). */
+.scope { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
+.scope strong { color: var(--text); }
+.scope .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
 /* The index at the top of an evidence pack: each section, how much of it is done and what's left. The button
    that comes back to it stays at the foot of the window while the pack is on screen (.to-index). */
 .pack-index h2 { margin-bottom: var(--space-2); }

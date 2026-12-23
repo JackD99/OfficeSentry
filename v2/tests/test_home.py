@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -270,8 +271,18 @@ def test_sidebar_home_link(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    assert '<a href="/today"' in page and 'aria-current="page"' in page
-    assert '<a href="/home" data-go="h"' in page
+    # Today and Accounts sit together, and only the person's own home page says so and takes "g h".
+    menu = page[page.index('<nav class="nav"') : page.index("</nav>")]
+    assert re.findall(r'<a href="(/today|/clients|/home)"( data-go="h")?', menu) == [
+        ("/today", ' data-go="h"'),
+        ("/clients", ""),
+    ]
+    assert re.search(r'href="/today"[^>]*>.*?<span>Today</span> <span class="home-mark">Home</span></a>', menu)
+    client.post("/account/home", data={"home": "clients"})
+    menu = client.get("/today").get_data(as_text=True)
+    menu = menu[menu.index('<nav class="nav"') : menu.index("</nav>")]
+    assert re.search(r'href="/clients" data-go="h".*?<span>Accounts</span> <span class="home-mark">', menu)
+    assert menu.count("home-mark") == 1
     assert 'class="brand" href="/home"' in page
 
 

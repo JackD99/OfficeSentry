@@ -1,0 +1,6 @@
+{#- Whose access or pages a settings form changes, said above the form: everyone who uses this portal, one group, one
+    client, or only the person signed in. scope('Applies to you only.', 'A token reads ...', 'person'). -#}
+{% from "_macros.html" import icon %}
+{% macro scope(who, text='', ico='tenants') -%}
+<p class="scope">{{ icon(ico) }}<span><strong>{{ who }}</strong>{% if text %} {{ text }}{% endif %}</span></p>
+{%- endmacro %}

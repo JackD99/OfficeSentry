@@ -155,3 +155,29 @@ def test_browser_forms_still_require_csrf(app, client, db):
     app.config["WTF_CSRF_ENABLED"] = True
     assert client.post("/admin/api", data={"password": PASSWORD, "enabled": "on"}).status_code == 400
     assert not tokens.enabled(db)
+
+
+def test_api_and_portal_settings_say_whose_access_they_change(client, db, two_tenants):
+    alpha, _ = two_tenants
+    uid = make_user(db, "admin")
+    login(client, "admin")
+    tokens.switch(db, True, "admin")
+    tokens.create(db, store_user(db, uid), "Weekly <reporting>", tokens.DEFAULT_DAYS)
+    group = db.execute("INSERT INTO tenant_groups (name, created_at) VALUES ('Gold', '2026-12-01')").lastrowid
+    db.commit()
+    for path, scope in {
+        "/admin/api": "Applies to everyone.",
+        "/account/api": "Applies to you only.",
+        "/admin/client-portal": "Applies to every client.",
+        f"/admin/client-portal?group={group}": "Applies to the clients in Gold.",
+        f"/tenants/{alpha}/client-portal": "Applies to Alpha Ltd only.",
+    }.items():
+        page = client.get(path).get_data(as_text=True)
+        assert page.count('class="scope"') == 1 and f"<strong>{scope}</strong>" in page, path
+    # Revoking asks first, naming the token and, for an admin, whose it is.
+    assert "Revoke Weekly &lt;reporting&gt;, admin's token?" in client.get("/admin/api").get_data(as_text=True)
+    mine = client.get("/account/api").get_data(as_text=True)
+    assert "Revoke Weekly &lt;reporting&gt;? The tool" in mine and "Revoke all your tokens?" in mine
+    assert (
+        "in the future" not in mine and (datetime.now(UTC) + timedelta(days=tokens.DEFAULT_DAYS)).strftime("%Y") in mine
+    )

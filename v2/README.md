@@ -153,9 +153,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   account managers) shows each client's licence waste, renewals in the next 30
   days, this month's month-end reports to approve and projects to propose. Each
   opens with one sentence saying what needs attention. Pick yours on the
-  *Account* page or with *Make this my home page*; *My home page* under *More*
-  and the logo open it, and signing in lands there. *Today* is the first item
-  in the top menu. Until the first collection has run,
+  *My account* page or with *Make this my home page*: the menu marks it *Home*,
+  the logo opens it, and signing in lands there. *Today* and *Accounts* are the
+  first items in the top menu. Until the first collection has run,
   admins see the **Get started** checklist there instead.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
@@ -454,7 +454,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   with a 12-hour clock, or 2026-10-16. Until an admin picks one it's the
   server's `OFFICESENTRY_TIMEZONE`. Report tables keep their times in UTC, as
   their column headings say, and only their dates follow the style.
-- **Appearance** (each person's Account page): light, dark or the same as the device, and for staff a colour
+- **Appearance** (each person's My account page): light, dark or the same as the device, and for staff a colour
   for the menu and buttons (Harbour by default, or Ink, bottle green, navy, claret, graphite or plum) and
   a layout. Compact puts the menu on the left with a full client table. Modern has a top menu and a
   comparison with details for the selected client. Save to use your layout across devices. Client reports,
@@ -985,7 +985,7 @@ work without it.
   assigned to people or groups in Entra and read from the ID token at every
   sign-in ([docs/staff-sign-in.md](docs/staff-sign-in.md)). Which clients
   someone sees is still granted here, so tenant isolation doesn't change.
-  Existing accounts link from the Account page or by a matching username; new
+  Existing accounts link from the My account page or by a matching username; new
   staff get an account at their first sign-in. Passwords
   stay as the break-glass route until an admin signed in with Microsoft turns
   them off (`python -m officesentry staff-sign-in --passwords on` turns them
@@ -1032,7 +1032,7 @@ work without it.
   Details in [DEPLOY.md](DEPLOY.md#sign-in-protection).
 - **Sessions are stored on the server.** Signing out ends the session, so a
   copied cookie stops working. People can see where they're signed in and
-  sign out other browsers on their **Account** page. Sessions end after 2 hours
+  sign out other browsers on their **My account** page. Sessions end after 2 hours
   without activity or 8 hours in total, and when a password, role, access or
   two-step setting changes.
 - **Activity log:** Administrators and Team leaders see sign-ins and every

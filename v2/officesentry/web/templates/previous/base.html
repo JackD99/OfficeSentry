@@ -98,14 +98,14 @@
 <div class="account">
   <span class="name">Demo visitor</span>
   <span class="role">Second line · read-only</span>
-  <div class="links"><a href="{{ url_for('auth.account') }}">{{ icon('person', 'fold-icon') }}<span>Account</span></a></div>
+  <div class="links"><a href="{{ url_for('auth.account') }}">{{ icon('person', 'fold-icon') }}<span>Appearance</span></a></div>
 </div>
 {% else %}
 <div class="account">
   <span class="name">{{ current_user.username }}</span>
   <span class="role">{{ current_role.name if current_role else current_user.role }}</span>
   <div class="links">
-    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>Account</span></a>
+    <a href="{{ url_for('auth.account') }}"{% if on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active" aria-current="page"{% endif %}>{{ icon('person', 'fold-icon') }}<span>My account</span></a>
     <form method="post" action="{{ url_for('auth.logout') }}" class="inline">{{ csrf() }}<button class="link">{{ icon('sign-out', 'fold-icon') }}<span>Sign out</span></button></form>
   </div>
 </div>
