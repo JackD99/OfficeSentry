@@ -147,13 +147,23 @@ def supported_windows(snap: TenantSnapshot, now: datetime):
     if not windows:
         return _unavailable("No active Windows computers found")
     severity = {"ended": "high", "pro_ended": "medium", "ending": "low"}
-    findings = []
+    findings, unknown = [], 0
     for d in windows:
         support = devices.windows_support(d.get(source), now.date())
+        unknown += support.status == "unknown"
         if support.status in severity:
             findings.append(Finding(severity[support.status], _device_label(d), support.detail, d["_id"]))
     unsupported = sum(f.severity != "low" for f in findings)
     soon = len(findings) - unsupported
+    if not findings and unknown == len(windows):
+        return _unavailable("No Windows computer reports a release Office Sentry knows the support dates of")
+    if not findings and unknown:
+        return (
+            "pass",
+            f"{len(windows) - unknown} of {plural(len(windows), 'Windows computer')} on a supported release; "
+            f"{unknown} on a version whose support dates Office Sentry doesn't know",
+            [],
+        )
     if not findings:
         return ("pass", _all_are(len(windows), "Windows computer") + " on a supported release", [])
     if not unsupported:
