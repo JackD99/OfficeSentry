@@ -300,6 +300,6 @@ def build(conn, report, now: datetime | None = None, sees: Sees | None = None) -
         return None
     month, kept, existing = found
     kpis = {k.key: k for k in report.kpis}
-    mine = _judged(grades.peer_of(grades.grade(report.results).letter, kpis, report.counts))
+    mine = _judged(grades.peer_of(grades.grade(report.results).letter, kpis, report.counts if report.ran else {}))
     compared = compare(mine, kept, month, existing)
     return compared if sees is None else compared.seen_by(sees)

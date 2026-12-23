@@ -3,7 +3,7 @@
 Office Sentry runs as two containers from one image: the **portal** (the
 website) and the **worker** (collects from clients, sends scheduled emails,
 tidies old data). Everything it stores lives in one Docker volume, and the
-keys that decrypt its stored certificates and passwords in a second one
+keys that decrypt its stored certificates and passwords in two others
 ([Where the keys are](#where-the-keys-are)).
 
 ## What you need
@@ -157,15 +157,13 @@ start from there.
    connection** (or open **Settings → App connection**) and press **Sign in to Microsoft**. Enter the code it
    shows on Microsoft's page and sign in as an admin of your own tenant who can create app registrations.
    Office Sentry creates its read-only app and then offers to add your first client. No command needed.
-7. Save the key that decrypts the stored certificates and passwords somewhere safe, away from the server
+7. Save the key that decrypts the stored passwords and secrets somewhere safe, away from the server
    and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
    prints it ([Where the keys are](#where-the-keys-are)). Without it, a backup can't be used on a new
    server.
-<!-- since 2.8.0 -->
    The background worker has a key file of its own, for the certificates that sign in to your clients. Save
    that one too: `docker compose exec worker cat /tenant-keys/tenant-keys.json`
    ([The worker's own keys](#the-workers-own-keys)).
-<!-- /since -->
 8. Set up an off-site copy ([Off-site backups](#off-site-backups)), so that losing the server doesn't lose
    the data.
 
@@ -518,11 +516,11 @@ isn't alerted on.
 
 ### Where the keys are
 
-`secrets.json` holds the keys that decrypt the stored certificates, two-step
-secrets and mail passwords. Docker keeps it in a volume of its own,
+`secrets.json` holds the keys that decrypt two-step secrets, mail passwords
+and the staff sign-in certificate. Docker keeps it in a volume of its own,
 `officesentry-keys` (`/keys/secrets.json`), so the data volume and every
 backup made from it hold no key: someone who gets a backup can't read the
-certificates in it. An install from before 2.1.0 kept it in the data
+secrets in it. An install from before 2.1.0 kept it in the data
 volume; the portal moves it to `/keys` the first time it starts on this
 version and logs **Moved the key file**.
 
@@ -533,13 +531,12 @@ password manager. Print it with:
 docker compose exec web cat /keys/secrets.json
 ```
 
-and save the line it prints. Without it the stored certificates and mail
+and save the line it prints. Without it the stored secrets and mail
 passwords can't be decrypted after losing the server; with it, anyone holding
 a backup can. It only changes when you run `rotate-keys --new`, so save it
 again after that. Running without Docker, it stays in the data folder unless
 `OFFICESENTRY_SECRETS_FILE` names another place.
 
-<!-- since 2.8.0 -->
 #### The worker's own keys
 
 The certificate that signs in to your clients is different from the other
@@ -609,7 +606,6 @@ don't have to approve anything again.
 `secrets.json` gone as well? Mail, alert, Autotask and Microsoft sign-in
 passwords and keys have to be entered or made again too, and everyone sets up
 two-step sign-in again.
-<!-- /since -->
 
 ### Off-site backups
 
@@ -772,7 +768,6 @@ client asks for their data to be erased.
    docker compose run --rm --no-deps -T --entrypoint sh web -c 'umask 077 && cat > /keys/secrets.json' < secrets.json
    ```
 
-<!-- since 2.8.0 -->
    A backup made on 2.8.0 or later needs the worker's `tenant-keys.json` too,
    unless it hasn't changed since ([The worker's own keys](#the-workers-own-keys)):
 
@@ -782,7 +777,6 @@ client asks for their data to be erased.
 
    `docker compose run --rm --no-deps worker python -m officesentry check-backup <file>`
    says whether the key here opens a backup's certificate keys.
-<!-- /since -->
 
 4. Start again: `docker compose up -d`. A backup from an older version is
    upgraded when the portal starts.
@@ -809,8 +803,10 @@ is the activity history.
    `/opt/officesentry`): `docker-compose.yml`, `Caddyfile` and `.env`, and, when you have them,
    `.env.backup`, `.env.uptime`, `docker-compose.override.yml` and `deploy/jobs.sh`. If you don't have the
    override, make the one from [Backups](#backups) that mounts the backups folder at `/backups`.
-4. Start Office Sentry (`docker compose up -d`), then stop both containers and put back `secrets.json` as
-   in step 3 of [Restoring a backup](#restoring-a-backup).
+4. Start Office Sentry (`docker compose up -d`), then stop both containers and put back `secrets.json` and,
+   for a backup made on 2.8.0 or later, the worker's `tenant-keys.json`, as in step 3 of
+   [Restoring a backup](#restoring-a-backup). A new server needs both every time: its first start makes new
+   key files, and the worker won't start on a backup its own key can't open.
 5. Restore the newest backup from the folder. It says how many activity history
    files it put back:
 
@@ -826,7 +822,7 @@ is the activity history.
 ### Restoring from the off-site copy
 
 When the server is lost. You need the backup password and the saved
-`secrets.json` from your password manager. Tested on a fresh server with
+`secrets.json` and `tenant-keys.json` from your password manager. Tested on a fresh server with
 Office Sentry's own scripts.
 
 1. Make a new server and install as in *First start* steps 1 to 4 (without
@@ -842,14 +838,12 @@ Office Sentry's own scripts.
    rm secrets.json
    ```
 
-<!-- since 2.8.0 -->
    Then the same with the worker's `tenant-keys.json`:
 
    ```bash
    docker compose run --rm --no-deps -T --entrypoint sh worker -c 'umask 077 && cat > /tenant-keys/tenant-keys.json' < tenant-keys.json
    rm tenant-keys.json
    ```
-<!-- /since -->
 
 4. Restore the newest off-site copy and start again:
 
@@ -888,7 +882,6 @@ holds an encrypted value the command doesn't recognise, it stops and changes
 nothing. With keys in environment variables instead, put the new key first in
 `OFFICESENTRY_ENCRYPTION_KEYS`, run `rotate-keys`, then remove the old key.
 
-<!-- since 2.8.0 -->
 From 2.8.0, run it in the worker's container, which has both key files, and
 save both again afterwards:
 
@@ -901,7 +894,6 @@ That also makes a new worker key and encrypts the certificate keys with it. Run
 in the portal's container it changes everything else, leaves those as they are
 and says so. With the worker's keys in `OFFICESENTRY_TENANT_KEYS`, put a new one
 first there, restart the worker, and remove the old one a few minutes later.
-<!-- /since -->
 
 Rotating keys doesn't stop a leaked *certificate* signing in: anyone holding
 its private key can until it's deleted from the app registration in Entra.
@@ -925,7 +917,7 @@ those parts for every release in between.
 Then install it with the **Update button** (below), or by hand:
 
 1. Download the new release's `docker-compose.yml` and `Caddyfile` over your
-   copies, every time: releases change them without always saying so (2.1.0
+   copies, every time you update by hand: releases change them without always saying so (2.1.0
    gave the keys their own volume, 2.2.0 gave the portal longer to start and
    hardened Caddy). Keep changes of your own in `docker-compose.override.yml`,
    which a new download doesn't touch.
@@ -963,13 +955,11 @@ Updated from a release before 2.1.0? `docker compose exec web cat
 volume: download the release's and run `docker compose up -d` again. The
 portal's log then says **Moved the key file**.
 
-<!-- since 2.8.0 -->
 Updated from a release before 2.8.0? `docker compose exec worker python -m
 officesentry tenant-keys` should say that the portal's key opens 0 certificate
 keys. If it says *Worker's keys here: none*, the `docker-compose.yml` is still the
 old one: download the release's and run `docker compose up -d` again. Then save a
 copy of the worker's new key file ([The worker's own keys](#the-workers-own-keys)).
-<!-- /since -->
 
 ### The Update button
 
@@ -1027,17 +1017,14 @@ It won't install:
 
 - **a new major version** (3.0.0 on 2.x): read its notes and update by hand, since a major version
   can need new files next to `docker-compose.yml`;
-- **a release whose `docker-compose.yml`, or `Caddyfile` when you run Caddy, isn't the same as
-  yours** (the version it names aside): the button only changes the image, so update to that one by
-  hand with the files attached to the release. That also covers Caddy, which the button never
-  restarts, and a file you edited (keep your changes in `docker-compose.override.yml`);
+- **a release that changes a `docker-compose.yml` or `Caddyfile` you've edited**: update to that one by
+  hand with the files attached to the release, and keep your changes in `docker-compose.override.yml`;
 - **an older version**: going back is [Rolling back an update](#rolling-back-an-update);
 - anything on a server that **builds Office Sentry from source** (`docker-compose.build.yml`) or runs
   another image, or that doesn't run Office Sentry in Docker.
 
-<!-- since 2.8.0 -->
-**Releases that change `docker-compose.yml` or `Caddyfile`.** An updater from 2.8.0 on installs the new
-file too, so the hand update above is only for files you've changed. The files come from inside the
+**Releases that change `docker-compose.yml` or `Caddyfile`.** The updater installs the new file
+too, from 2.8.0 on. The files come from inside the
 release's image, so the signature it checked covers them. A new file only replaces yours when yours is
 exactly the one your version came with (line endings and the version it names aside). The updater keeps the
 old one as `docker-compose.yml.before-update` or `Caddyfile.before-update`, downloads a new Caddy before
@@ -1050,8 +1037,8 @@ and nothing is installed: update by hand once, and keep changes of your own in
 updater starts the portal, the worker, Caddy and itself; a release that adds another service says so under
 **Action required**.
 
-The update *to* 2.8.0 is still by hand, because the updater doing it is the older one.
-<!-- /since -->
+The update *to* 2.8.0 is by hand, because the updater doing it is the older one, which only changes the
+image.
 
 **What it needs to reach.** The portal's daily check asks `api.github.com`. The updater asks
 `api.github.com` and `ghcr.io` (and Docker downloads from `ghcr.io` and
@@ -1118,11 +1105,9 @@ restore.
    and run `docker compose pull`. After the Update button, `.env.before-update` is `.env` as it was
    before, so `cp .env.before-update .env` does the first part. Building your own? `git checkout <commit>`
    and `docker compose build`.
-<!-- since 2.8.0 -->
    If that update also replaced `docker-compose.yml` or `Caddyfile` (the Updates page's *Download it* step
    says so), put those back the same way: `cp docker-compose.yml.before-update docker-compose.yml`. After
    an update by hand, download the files attached to the release you're going back to.
-<!-- /since -->
 4. Restore the copy taken before the upgrade. Its name ends with the version
    that made it (`-from-2.0.0`), when it was made by 2.0.0 or later:
 

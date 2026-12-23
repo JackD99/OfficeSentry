@@ -1,5 +1,7 @@
 """Long text and row actions stay inside their card, and a field reached with Tab isn't behind the buttons."""
 
+import time
+
 import pytest
 import screenshots
 from playwright.sync_api import expect
@@ -111,3 +113,21 @@ def test_tab_never_leaves_a_field_behind_the_buttons(page, site, height):
         assert not hidden
         seen += hidden is not None
     assert seen > 10
+
+
+def test_the_open_tab_is_in_place_after_the_fonts_arrive(page, site):
+    """The strip is first placed in the fallback font, whose tabs have other widths, then again in the real one."""
+
+    def late(route):
+        time.sleep(0.4)
+        route.continue_()
+
+    page.route("**/*.woff2", late)
+    assert page.goto(f"{site[0].url}/tenants/{site[1][0]}/data/sharepoint-storage").status == 200
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.fonts.ready")
+    at, meant = page.evaluate("""() => {
+      const a = document.querySelector('.tabs a.active'), bar = a.parentNode, at = bar.scrollLeft;
+      bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+      return [at, bar.scrollLeft]; }""")
+    assert meant > 0 and abs(at - meant) < 1, (at, meant)

@@ -36,7 +36,7 @@
         {% if can('export', t.id) %}<a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}">Download PDF</a>
         <a class="btn" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id, appendix=0) }}" title="The two summary pages">Two-page summary</a>{% endif %}
       </div>
-      <p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>
+      {% if row.data_as_of %}<p class="small muted m0">Based on data collected {{ ts(row.data_as_of) }}.</p>{% endif %}
     </div>
   </div>
   {% endif %}
@@ -108,9 +108,9 @@
       <div class="foot">{% if ss.delta %}<span class="delta {{ ss.trend }}">{{ '%+g'|format(ss.delta) }} pts</span> in 4 weeks{% else %}&nbsp;{% endif %}</div></div>{% endif %}
     {% if can('reports.identity', t.id) %}<div class="tile"><div class="label">Users with MFA</div><div class="value">{{ '%g%%'|format(mfa.value) if mfa.value is not none else '–' }}</div>
       <div class="foot">{% if mfa.delta %}<span class="delta {{ mfa.trend }}">{{ '%+g'|format(mfa.delta) }} pts</span> in 4 weeks{% else %}&nbsp;{% endif %}</div></div>{% endif %}
-    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing }}</div>
-      <div class="foot">{% if urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% else %}none critical or high{% endif %}</div></div>
-    <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved }}</div><div class="foot">&nbsp;</div></div>{% endif %}
+    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing if row.checked else '–' }}</div>
+      <div class="foot">{% if not row.checked %}Not checked yet{% elif urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% else %}none critical or high{% endif %}</div></div>
+    <div class="tile"><div class="label">Fixed in the last 4 weeks</div><div class="value">{{ row.resolved if row.checked or row.resolved else '–' }}</div><div class="foot">&nbsp;</div></div>{% endif %}
   </div>
 
   {% if row.benchmark %}

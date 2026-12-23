@@ -60,6 +60,9 @@ The Grade page sets the client beside the other clients you can see, so you can 
 - Clients are compared with others of about the same size by licensed users (up to 24, 25 to 99, 100 to
   499, 500 or more). When fewer than two other clients are that size, every other client is used instead,
   and with fewer than two other clients in all, nothing is said.
+  The card's heading says which it is: *Compared with your clients of a similar size*, or *Compared with
+  your other clients*. The Overview's comparison (below) always uses every other client, so its usual
+  range can differ from the median here.
 - The figures are the median grade, Secure Score, users with MFA, open critical and high findings, and
   licence waste per licensed user a month, each marked better, worse or the same as the median. You only see
   the figures of the report areas you can open on the client.
@@ -67,7 +70,6 @@ The Grade page sets the client beside the other clients you can see, so you can 
   collection and once a day); paused and archived clients are left out.
 - Nothing about any client leaves your install, and no other client is ever named.
 
-<!-- since 2.8.0 -->
 ## Showing a client how they compare
 
 The comparison above is for your team. **Peer comparison** is the one you can put in front of a client: their
@@ -116,7 +118,6 @@ Two things to know before you switch it on. If you look after only six or seven 
 someone could still guess at the range's ends from what they know of the others. And someone who writes the range
 down each month can see it move when you gain or lose a client. Rounding and the monthly range blunt both, but
 don't rule them out.
-<!-- /since -->
 
 ## Who sees it
 

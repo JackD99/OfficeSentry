@@ -210,13 +210,21 @@ licence changes month by month, tenant settings, Microsoft 365 usage, Secure Sco
 [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads. The **Reports** page finds any
 of them by name or by the job you're doing ("Offboarding check", "Insurance renewal", "Storage cleanup").
 
-<!-- since 2.8.0 -->
-New in 2.8: **Autopilot and enrolment** lists the computers registered with Windows Autopilot, which of them were never
-set up, and whether Intune lets people enrol their own devices. **Windows 365 Cloud PCs** shows who has a Cloud PC,
-when each was last used, and what the ones nobody uses cost a month. **Phishing simulations and training** shows what
-each of Microsoft Defender's simulated phishing emails caught, who keeps falling for them and who still has training to
-finish, and answers the insurance and compliance questions about staff training where it shows enough.
-<!-- /since -->
+New in 2.8: **Quarantine and threats** shows what Exchange Online quarantined, who is sent the most phishing and
+malware, and the threats someone released. **Risk detections** says why Microsoft flagged each risky sign-in or
+account, and **Access reviews** shows every review, who reviews and what they decided. **Intune admins** lists who can
+manage devices and whether they have MFA. **Autopilot and enrolment** lists the computers registered with Windows
+Autopilot, which of them were never set up, and whether Intune lets people enrol their own devices. **Windows 365 Cloud
+PCs** shows who has a Cloud PC, when each was last used, and what the ones nobody uses cost a month. **Phishing
+simulations and training** shows what each of Microsoft Defender's simulated phishing emails caught, who keeps falling
+for them and who still has training to finish, and answers the insurance and compliance questions about staff training
+where it shows enough. **Unused apps** now lists the client's own app registrations too, and flags the ones nobody uses
+whose secret or certificate still works.
+
+Also new in 2.8: staff can connect an AI assistant such as Claude or Microsoft Copilot through a
+[read-only connection](v2/docs/mcp.md) that sees only what they see, off until an administrator turns it on, with a
+choice of which clients it may read. Figures are written the way you choose, such as 1,234.56 or 1.234,56, with the
+currency sign before or after the amount.
 
 New in 2.7: **Conditional Access change history** shows every policy added, edited or removed in the last 90 days, with
 the values before and after, and **Conditional Access session controls** shows how often people must sign in and what
@@ -424,19 +432,15 @@ month-ends, and how the client compares with the others you look after of about 
 Secure Score, MFA coverage, open critical and high findings and licence waste per user), without naming any of
 them. Nothing about a client leaves your install. The rules are in [Client grades](v2/docs/client-grades.md).
 
-<!-- since 2.8.0 -->
 You can show a client how they compare, too: their grade and key figures beside the usual range of your other
 clients, as a block in a custom report or on their home page. It's off until you choose it, never names or counts
 another client, and leaves out any figure fewer than five others have.
-<!-- /since -->
 
-<!-- since 2.8.0 -->
 ### Links for auditors
 
 Give an auditor or insurer one client's evidence pack without an account. The link opens a copy of that pack, with
 your branding and its downloads, for 30 days at most. You can revoke it at any time and see when it was opened. It's
 off until an administrator turns it on ([Auditor links](v2/docs/auditor-links.md)).
-<!-- /since -->
 
 ### A view for clients
 

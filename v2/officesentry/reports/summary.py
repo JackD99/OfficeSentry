@@ -162,7 +162,12 @@ def monthly(report) -> ExecSummary:
         )
 
     waste = report.licences.monthly_waste if report.licences.lines else None
-    if waste:
+    if report.licences.lines and not report.licences.users_known:
+        paragraphs.append(
+            "Licence waste isn't worked out yet, because the list of users hasn't been collected: which "
+            "licences sit on disabled or inactive accounts isn't known."
+        )
+    elif waste:
         paragraphs.append(
             f"About {money(waste, report.currency)} a month ({money(waste * 12, report.currency)} a year) "
             "goes on licences that are unused or assigned to disabled or inactive accounts."

@@ -35,7 +35,7 @@ console.
 Under **Environment variables**, switch to **Advanced mode** and paste, with your own values:
 
 ```text
-OFFICESENTRY_VERSION=2.7.0
+OFFICESENTRY_VERSION=2.8.0
 OFFICESENTRY_BASE_URL=https://sentry.yourmsp.com
 OFFICESENTRY_TIMEZONE=Europe/London
 ```
@@ -101,10 +101,8 @@ password manager: **Console** on `officesentry-web-1`, then `cat /keys/secrets.j
 `OFFICESENTRY_SECRET_KEY` and `OFFICESENTRY_ENCRYPTION_KEYS` before the first deploy
 ([Keys from a secret store](README.md#keys-from-a-secret-store)).
 
-<!-- since 2.8.0 -->
 The worker has a key file of its own. Save it too: **Console** on `officesentry-worker-1`, then
 `cat /tenant-keys/tenant-keys.json` ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
-<!-- /since -->
 
 Portainer doesn't schedule commands, so make the nightly backup with the Docker host's own scheduler
 (`crontab -e` as a user who can run Docker):
@@ -126,16 +124,14 @@ To restore one: **Stop** both containers, then on the Docker host
 
 ```bash
 docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officesentry-keys:/keys \
-  -e OFFICESENTRY_SECRETS_FILE=/keys/secrets.json ghcr.io/jackd99/officesentry:2.7.0 \
+  -e OFFICESENTRY_SECRETS_FILE=/keys/secrets.json ghcr.io/jackd99/officesentry:2.8.0 \
   python -m officesentry restore /data/backups/<file>.db.gz
 ```
 
 and **Start** them again ([Restoring a backup](../../DEPLOY.md#restoring-a-backup) explains what it does).
 
-<!-- since 2.8.0 -->
 A backup from another install also needs the `tenant-keys.json` saved with it, in the
 `officesentry_officesentry-tenant-keys` volume, before the worker starts.
-<!-- /since -->
 
 ## Updating
 
