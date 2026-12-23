@@ -213,6 +213,16 @@ def start(conn, vault, conn_id: int, user: str) -> GeneratedCert:
     return cert
 
 
+def testable(conn, conn_id: int):
+    """The connection, when it has a replacement certificate that can be tested."""
+    c = _connection(conn, conn_id)
+    if not c["next_thumbprint"]:
+        raise RolloverError("There's no replacement certificate to test. Start replacing the certificate first.")
+    if not c["client_id"]:
+        raise RolloverError("Save the app's client ID first.")
+    return c
+
+
 def test(conn, vault, conn_id: int, tenant_ref: str, user: str):
     """Sign in to ``tenant_ref`` with the replacement certificate (read-only, one Graph call).
 
@@ -222,17 +232,16 @@ def test(conn, vault, conn_id: int, tenant_ref: str, user: str):
     from . import clouds
     from .connection_check import check, sign_in_check
 
-    c = _connection(conn, conn_id)
-    if not c["next_thumbprint"]:
-        raise RolloverError("There's no replacement certificate to test. Start replacing the certificate first.")
-    if not c["client_id"]:
-        raise RolloverError("Save the app's client ID first.")
+    c = testable(conn, conn_id)
     test_with = sign_in_check if c["kind"] == store.AUDIT else check  # the add-on's app can't read Graph
     result = test_with(
         tenant_ref, c["client_id"], vault.decrypt(c["next_key_enc"]), c["next_thumbprint"], clouds.of(c).key
     )
     if result.ok:
-        conn.execute("UPDATE app_connections SET next_checked_at = ? WHERE id = ?", (utcnow(), conn_id))
+        conn.execute(  # unless it was cancelled, or started again, meanwhile
+            "UPDATE app_connections SET next_checked_at = ? WHERE id = ? AND next_thumbprint = ?",
+            (utcnow(), conn_id, c["next_thumbprint"]),
+        )
     audit(
         conn,
         user,

@@ -17,7 +17,7 @@ from officesentry.certs import generate_certificate
 from officesentry.graph import GRAPH_ROOT
 from officesentry.web import create_app
 from officesentry.worker import default_graph_factory
-from tests.conftest import login, make_user
+from tests.conftest import check_now, login, make_user
 
 LOGIN = "https://login.microsoftonline.com"
 HOOK = "https://hooks.example.com/workflows/abc?sig=TOPSECRETSIG"
@@ -152,7 +152,7 @@ def test_banner_and_connections_page_warn_admins(client, db, connection_id, two_
 # -- Replacing a certificate ------------------------------------------------------------------------------
 
 
-def test_rollover_end_to_end(client, db, vault, cfg, connection_id, two_tenants):
+def test_rollover_end_to_end(client, app, db, vault, cfg, connection_id, two_tenants):
     alpha, _ = two_tenants
     make_user(db, "admin")
     login(client, "admin")
@@ -182,11 +182,15 @@ def test_rollover_end_to_end(client, db, vault, cfg, connection_id, two_tenants)
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         mock_sign_in(rsps, signed_in)
         rsps.get(f"{GRAPH_ROOT}/v1.0/organization", json={"value": [{"displayName": "Alpha Ltd"}]})
-        page = client.post(
+        page = check_now(
+            client,
+            app,
+            db,
+            vault,
+            cfg,
             f"/admin/connections/{connection_id}/replace/test",
-            data={"tenant_ref": "alpha.onmicrosoft.com"},
-            follow_redirects=True,
-        ).get_data(as_text=True)
+            {"tenant_ref": "alpha.onmicrosoft.com"},
+        )
     assert "The new certificate works" in page
     assert signed_in == [new]  # the test signed in with the replacement, not the current certificate
 
@@ -220,7 +224,7 @@ def test_rollover_end_to_end(client, db, vault, cfg, connection_id, two_tenants)
     ]
 
 
-def test_failed_test_keeps_switch_locked_and_cancel_discards(client, db, vault, connection_id, two_tenants):
+def test_failed_test_keeps_switch_locked_and_cancel_discards(client, app, db, vault, cfg, connection_id, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     client.post(f"/admin/connections/{connection_id}/replace")
@@ -236,11 +240,15 @@ def test_failed_test_keeps_switch_locked_and_cancel_discards(client, db, vault, 
                 "error_description": "AADSTS700027: Client assertion failed signature validation.",
             },
         )
-        page = client.post(
+        page = check_now(
+            client,
+            app,
+            db,
+            vault,
+            cfg,
             f"/admin/connections/{connection_id}/replace/test",
-            data={"tenant_ref": "alpha.onmicrosoft.com"},
-            follow_redirects=True,
-        ).get_data(as_text=True)
+            {"tenant_ref": "alpha.onmicrosoft.com"},
+        )
     assert "didn&#39;t work yet" in page and "certificate" in page
     assert store.get_connection(db, connection_id)["next_checked_at"] is None
     # A second replacement can't start while one is waiting.

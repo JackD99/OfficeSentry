@@ -45,7 +45,18 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import responses
 
-from officesentry import delivery, issued, month_end, permissions, projects, roles, sso, store, tenant_groups
+from officesentry import (
+    delivery,
+    issued,
+    month_end,
+    permissions,
+    projects,
+    roles,
+    signin_checks,
+    sso,
+    store,
+    tenant_groups,
+)
 from officesentry.db import utcnow
 from officesentry.projects import CATALOG
 from officesentry.reports import data_reports, designs, evidence_answers, export, views
@@ -71,6 +82,7 @@ TENANT_ARGS = {
     "report_id",
     "action_id",
     "note_id",
+    "task_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
 # a person's account or a mailbox inside a tenant (only ever with tenant_id), and objects that belong to Office
@@ -98,6 +110,7 @@ OTHER_ARGS = {
     "role_id",
     "ticket_id",
     "prospect_id",
+    "check_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
 ROLES = ["analyst", "client", "analyst-by-group", "client-with-group", "client-by-microsoft", "manager"]
@@ -128,11 +141,9 @@ MARKED_REPORTS = ("all-users", "groups", "devices", "distribution-lists")
 NOT_OPENED = {"auth.logout", "static", "health", "health_ready"}
 # POST routes that reach Microsoft or a webhook, which the form walks leave alone (there's no network).
 NO_NETWORK = {
-    "tenants.test_connection",
     "admin.start_setup",
     "admin.check_setup",
     "admin.update_app",
-    "admin.test_rollover",
     "sso.start_setup",
     "sso.check_setup",
     "alerts.send_test",
@@ -231,6 +242,8 @@ def _objects(db, tenant: int, word: str) -> dict:
     now, low = utcnow(), word.lower()
     ids = {"tenant_id": tenant}
     ids["run_id"] = db.execute("SELECT MAX(id) FROM runs WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    connection = store.get_connection(db, store.get_tenant(db, tenant)["connection_id"])
+    ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"

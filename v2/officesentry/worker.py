@@ -575,6 +575,7 @@ TASK_MODULES = (
     "officesentry.auditlog.addon",
     "officesentry.nightly_backup",
     "officesentry.prospects",
+    "officesentry.signin_checks",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 

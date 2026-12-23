@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from werkzeug.security import generate_password_hash
 
-from officesentry import store
+from officesentry import store, tasks
 from officesentry.certs import generate_certificate
 from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
@@ -265,6 +265,16 @@ def make_user(db, username, role="admin", all_tenants=False, tenants=()):
 
 def login(client, username, password=PASSWORD):
     return client.post("/login", data={"username": username, "password": password})
+
+
+def check_now(client, app, db, vault, cfg, url, data=None) -> str:
+    """Press a button that has the worker sign in to Microsoft (``signin_checks.py``), let the worker do it,
+    and return the page that shows what it found."""
+    resp = client.post(url, data=data)
+    waiting = client.get(resp.headers["Location"]).get_data(as_text=True)
+    assert "data-progress=" in waiting and "Waiting for the background worker" in waiting
+    assert tasks.drain(app, db, vault, cfg) == 1
+    return client.get(resp.headers["Location"]).get_data(as_text=True)
 
 
 def forged(signed: str) -> str:
