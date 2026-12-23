@@ -5,7 +5,8 @@ declared anywhere (``registry.report``) shows up here without changes. ``USES``
 groups reports by the job an MSP is doing ("Offboarding check"): each job lists
 its reports, and a report can join one with ``uses=`` in its declaration.
 ``KEYWORDS`` (from the declarations' ``keywords=``) adds words people search
-for that aren't in a report's title or description. Keys that aren't
+for that aren't in a report's title or description, the short forms technicians
+type among them ("ca sessions", "pim", "exo"). Keys that aren't
 registered are skipped, so a job can name a report another change adds.
 """
 
@@ -155,6 +156,12 @@ USES: tuple[Use, ...] = (
 SUMMARY_AREA = "Summaries"
 
 
+def search_text(title: str, keywords: str = "", about: str = "") -> str:
+    """What a report's search box matches (``data-name``, ``reportSearch`` in ``static/tables.js``): the title,
+    the words people type for it, then its description, in the order a match in them counts."""
+    return " | ".join((title, keywords, about)).lower()
+
+
 @dataclass
 class Entry:
     key: str
@@ -163,7 +170,7 @@ class Entry:
     area: str
     kind: str = "data"  # data | review | evidence | changes | findings
     uses: tuple[str, ...] = ()
-    search: str = ""  # lower-case words to match
+    search: str = ""  # search_text()
     href: str = ""  # set by the page: the report for the chosen tenant, or across all of them
     across: str = ""  # set by the page: the same report across every tenant
 
@@ -223,7 +230,7 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
             "summaries",
             SUMMARY_AREA,
             [
-                Entry(key, title, desc, SUMMARY_AREA, kind, tuple(uses.get(key, ())), f"{title} {desc} {words}".lower())
+                Entry(key, title, desc, SUMMARY_AREA, kind, tuple(uses.get(key, ())), search_text(title, words, desc))
                 for key, title, desc, kind, words in SUMMARIES
                 if key not in hide
             ],
@@ -242,7 +249,7 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
                         group.title,
                         "data",
                         tuple(uses.get(key, ())),
-                        f"{title} {desc} {group.title} {KEYWORDS.get(key, '')}".lower(),
+                        search_text(title, KEYWORDS.get(key, ""), f"{desc} {group.title}"),
                     )
                     for key, title, desc in group.reports
                 ],

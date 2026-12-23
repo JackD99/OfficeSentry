@@ -18,7 +18,7 @@ from .registry import report
     ("admin_activity",),
     group="identity",
     order=35,
-    keywords="eligible temporary elevation",
+    keywords="jit just-in-time eligible temporary elevation",
 )
 def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     events = snap.objects("admin_activity", "admin_event")

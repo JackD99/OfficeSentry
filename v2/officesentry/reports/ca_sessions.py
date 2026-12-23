@@ -43,7 +43,7 @@ def _control(settings, key, field=None, labels=None):
     ("conditional_access",),
     group="identity",
     order=42,
-    keywords="persistent browser frequency cloud app security resilience defaults restrictions",
+    keywords="ca sessions sign-in frequency persistent browser cloud app security resilience defaults restrictions",
 )
 def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     policies = snap.objects("conditional_access", "ca_policy")

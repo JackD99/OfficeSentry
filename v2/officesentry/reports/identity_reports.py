@@ -503,7 +503,7 @@ BREAK_GLASS_NAME = re.compile(r"break.?glass|emergency|\bbg[-_.]?admin|\beaa\b",
     ("admin_roles", "users", "mfa_registration", "conditional_access"),
     group="identity",
     order=30,
-    keywords="administrators global admin privileged roles pim break-glass",
+    keywords="administrators global admins privileged roles pim rbac entra roles break-glass",
 )
 def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     roles = _roles(snap)

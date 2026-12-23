@@ -3,7 +3,8 @@
  * Searching rows: data-filter lists the table ids that share one search, separated by spaces.
  * Report pickers: <form data-autosubmit> submits when its <select> changes.
  * Report search: <input data-report-search="list-id"> filters the list's [data-name] items, hiding empty
- *   .report-group blocks; a group marked data-search-only shows only while searching.
+ *   .report-group blocks; a group marked data-search-only shows only while searching. The best match leads:
+ *   data-name is "title | words people type | description", and a match in the title counts for most.
  * Row groups: <button data-group> in a <tbody class="group"> heading folds that group's rows;
  *   <button data-groups="table-id"> folds or opens every group in the table.
  * Views: <a data-view> links (filters, columns, sort on detail reports) load the next page in place,
@@ -121,30 +122,79 @@
       });
     });
   }
+  /* How well an item answers what was typed, or 0 when a word is missing. Each word counts for the best place it
+   * was found: a whole word before the start of one before the inside of one, and a title before the words people
+   * type for a report ("ca sessions") before its description. One or two letters inside a word only count in a
+   * title, or "ca" would find every report about locations. The jump box ranks the same way (web/jump.py). */
+  var FIELDS = [1, 0.75, 0.25];
+  function relevance(name, words) {
+    var fields = name.split(' | ').map(function (text) { return ' ' + text.replace(/[^a-z0-9]+/g, ' ') + ' ' + text + ' '; });
+    var total = 0;
+    var all = words.every(function (word, n) {
+      var best = 0;
+      fields.forEach(function (text, i) {
+        var score = text.indexOf(' ' + word + ' ') !== -1 ? 3 : text.indexOf(' ' + word) !== -1 ? 2
+          : text.indexOf(word) !== -1 && (word.length > 2 || !i) ? 1 : 0;
+        best = Math.max(best, score * (FIELDS[i] || 0.25));
+      });
+      if (best && !n && fields[0].indexOf(' ' + word) === 0) total += 1;  // the first word typed starts the title
+      total += best;
+      return best > 0;
+    });
+    return all ? total : 0;
+  }
+  /* Put items in order of their score, each parent's among themselves; equal scores keep the page's own order. */
+  function arrange(items, score) {
+    var parents = [];
+    items.forEach(function (el, i) {
+      if (el.officeSentryOrder === undefined) el.officeSentryOrder = i;
+      if (parents.indexOf(el.parentNode) === -1) parents.push(el.parentNode);
+    });
+    parents.forEach(function (parent) {
+      var now = items.filter(function (el) { return el.parentNode === parent; });
+      var next = now.slice().sort(function (a, b) { return score(b) - score(a) || a.officeSentryOrder - b.officeSentryOrder; });
+      if (next.every(function (el, i) { return el === now[i]; })) return;
+      var places = now.map(function (el) { return parent.insertBefore(document.createComment(''), el); });
+      next.forEach(function (el, i) { parent.replaceChild(el, places[i]); });
+    });
+  }
   function reportSearch(root) {
     root.querySelectorAll('input[data-report-search]').forEach(function (input) {
       var list = document.getElementById(input.getAttribute('data-report-search'));
       if (!list) return;
       var none = list.parentNode.querySelector('.no-match');
+      var best = null;  // what Enter opens
       function run() {
-        var q = input.value.trim().toLowerCase(), shown = 0;
-        var words = q.split(/\s+/).filter(Boolean);
-        list.querySelectorAll('.report-group').forEach(function (group) {
+        var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+        var groups = Array.prototype.slice.call(list.querySelectorAll('.report-group')), all = [];
+        groups.forEach(function (group) {
           var searchOnly = group.hasAttribute('data-search-only'), visible = 0;
+          group.officeSentryScore = 0;
           group.querySelectorAll('[data-name]').forEach(function (item) {
-            var name = item.getAttribute('data-name');
-            item.hidden = (searchOnly && !q) || !words.every(function (w) { return name.indexOf(w) !== -1; });
-            if (!item.hidden) visible++;
+            var score = words.length ? relevance(item.getAttribute('data-name'), words) : 0;
+            item.officeSentryScore = score;
+            item.hidden = words.length ? !score : searchOnly;
+            all.push(item);
+            if (item.hidden) return;
+            visible++;
+            group.officeSentryScore = Math.max(group.officeSentryScore, score);
           });
           group.hidden = !visible;
           shown += visible;
         });
+        function score(el) { return el.officeSentryScore; }
+        arrange(all, score);
+        arrange(groups, score);
+        best = null;
+        if (words.length) list.querySelectorAll('[data-name]').forEach(function (item) {
+          if (!item.hidden && (!best || score(item) > score(best))) best = item;
+        });
         if (none) none.hidden = shown > 0;
       }
       input.addEventListener('input', run);
-      input.addEventListener('keydown', function (e) {  // Enter opens the first match
+      input.addEventListener('keydown', function (e) {  // Enter opens the best match
         if (e.key !== 'Enter') return;
-        var first = Array.prototype.find.call(list.querySelectorAll('[data-name]'), function (el) { return !el.hidden && el.offsetParent; });
+        var first = best || Array.prototype.find.call(list.querySelectorAll('[data-name]'), function (el) { return !el.hidden && el.offsetParent; });
         var a = first && (first.tagName === 'A' ? first : first.querySelector('a'));
         if (a) { e.preventDefault(); a.click(); }
       });
@@ -227,7 +277,13 @@
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    document.querySelectorAll('details.menu[open]').forEach(function (d) { d.open = false; d.querySelector('summary').focus(); });
+    document.querySelectorAll('details.menu[open]').forEach(function (d) {
+      // Chrome empties a search box on Escape without saying so: the picker opens on every report again.
+      var find = d.querySelector('input[data-report-search]');
+      if (find && find.value) { find.value = ''; find.dispatchEvent(new Event('input')); }
+      d.open = false;
+      d.querySelector('summary').focus();
+    });
   });
 
   /* Copying a table (<button data-copy-rows="table-id">, app.js does the copying): the rows a person sees, after
