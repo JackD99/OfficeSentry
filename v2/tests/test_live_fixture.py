@@ -103,6 +103,25 @@ STAND_INS: dict[str, dict] = {
             },
         ]
     },
+    # Quarantine and threats (collectors/quarantine.py), as Exchange lists a held message: one that nobody has asked
+    # to have released.
+    "Get-QuarantineMessage": {
+        "value": [
+            {
+                "Identity": "c14401cf-aa9a-465b-cfd5-08d0f0ca37c5\\4c2ca98e-94ea-db3a-7eb8-3b63657d4db7",
+                "ReceivedTime": "2026-10-10T09:12:44.1234567+00:00",
+                "Expires": "2026-11-09T09:12:44.1234567+00:00",
+                "SenderAddress": "bank@phish.example",
+                "RecipientAddress": ["person@tenant.example"],
+                "Subject": "Your account",
+                "Type": "High Confidence Phish",
+                "PolicyType": "HostedContentFilterPolicy",
+                "PolicyName": "Default",
+                "ReleaseStatus": "NOTRELEASED",
+                "SystemReleased": False,
+            }
+        ]
+    },
     # Outlook and mail apps (collectors/usage.py), in Microsoft's documented shape: the one person active in email
     # (names hidden), on Outlook on the web.
     "/beta/reports/getEmailAppUsageUserDetail(period='D30')": {

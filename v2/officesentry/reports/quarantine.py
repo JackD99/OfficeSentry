@@ -75,7 +75,7 @@ def _chart(by_day: dict[str, Counter], now: datetime) -> tuple[str, str]:
         threats = sum(counts[k] for k in THREATS)
         rest = counts.total() - threats
         days.append((d, rest, threats, f"{d.day} {d:%b %Y}: {threats:,} phishing or malware, {rest:,} other"))
-    title = "Quarantined per day: phishing and malware in red, everything else in blue"
+    title = "Quarantined per day, phishing and malware in red"
     return charts.daily_bars(days, label=title), title
 
 
@@ -156,6 +156,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         "how to report a message.",
         empty=f"Nothing was quarantined for anyone {span}.",
         compare=False,
+        optional=("Other",),
     )
     rows = []
     for address, days in people.items():
