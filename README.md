@@ -200,7 +200,7 @@ opened last.
   </tr>
 </table>
 
-There are 62 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
+There are 69 in all: mailboxes, inbox rules, shared mailboxes, mailbox size and its trend, automatic replies, mobile
 devices, distribution lists, mail flow per domain, legacy sign-ins, passwords and sign-in methods, admins and roles,
 administrative units, apps and consents, guests and sharing, groups and Teams, Teams channels with their guests and
 apps, empty, nested and expiring groups, who can reach each SharePoint site and who is in its groups, who can open
