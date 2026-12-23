@@ -25,6 +25,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from . import events, packing, schedule, tasks
+from .api import assistants
 from .auditlog import addon
 from .backups import database_file
 from .db import audit, transaction, utcnow
@@ -235,6 +236,7 @@ def _delete(conn, tenant, user: str, delete_users, allowed: dict[int, str]) -> d
         for uid in delete_users:
             conn.execute("DELETE FROM users WHERE id = ?", (uid,))
         addon.on_delete(conn, tenant, user)  # stops its audit log feed at Microsoft afterwards, if any of it is on
+        assistants.forget(conn, tenant["id"])
         conn.execute("DELETE FROM tenants WHERE id = ?", (tenant["id"],))
         left = leftovers(conn, tenant["id"], run_ids)
         if left:

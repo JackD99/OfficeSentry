@@ -30,14 +30,14 @@
 <div style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
 {% endif %}
 
-{% set needs = data.new|rejectattr('kind', 'equalto', 'fixed')|list %}
-<div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:{{ '#fef2f2' if needs and needs[0].tone == 'bad' else ('#fff7ed' if needs else '#ecfdf3') }};color:#1c1e20;"><strong>{{ data.sentence() }}</strong></div>
+{% set needs = data.needing %}
+<div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:{{ '#fef2f2' if needs and needs[0].tone == 'bad' else ('#fff7ed' if needs else ('#ececea' if data.due_later else '#ecfdf3')) }};color:#1c1e20;"><strong>{{ data.sentence() }}</strong></div>
 
 {% if data.tenants %}
 {{ tiles([
   ('New critical and high', data.new_severe, 'findings since ' ~ data.since_label, '#b42318' if data.new_critical else ('#b54708' if data.new_severe else '#5a5f64')),
   ('Collections failing', data.failing, (data.stale ~ ' more out of date') if data.stale else "clients that couldn't be read", '#b42318' if data.failing else '#5a5f64'),
-  ('Due this week', data.due, 'renewals, expiring secrets, full mailboxes', '#b54708' if data.due else '#5a5f64'),
+  ('Due this week', data.due, (data.overdue ~ ' already expired or nearly full') if data.overdue else 'renewals, expiring secrets, full mailboxes', '#b54708' if data.due else '#5a5f64'),
 ]) }}
 {% endif %}
 

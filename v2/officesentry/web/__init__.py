@@ -382,6 +382,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
+        # Which of Today and Accounts is this person's home page, for the menu's cue.
+        home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
     )

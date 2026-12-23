@@ -1,7 +1,7 @@
 {#- One measure for every client, month by month (reports/over_time.py): the clients slipping first. Each value
     is shaded by how good it is and always shows its number. On a phone the last three months and the change. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import downloads %}
+{% from "_downloads.html" import download_menu with context %}
 {% from "_across.html" import across_head with context %}
 {% set m = grid.measure %}
 {% block title %}Over time · Clients · Office Sentry{% endblock %}
@@ -9,7 +9,7 @@
 {% for r in rows[:3] %}{{ r.tenant.name }}{{ ', ' if not loop.last }}{% endfor %}{% if rows|length > 3 %} and {{ rows|length - 3 }} more{% endif %}
 {%- endmacro %}
 {% block content %}
-{{ across_head('over-time', main, count=grid.rows|length) }}
+{{ across_head('over-time', main, 'Over time', count=grid.rows|length, order='Clients slipping first') }}
 
 {% if not grid.rows %}
 <div class="card empty">
@@ -42,7 +42,7 @@
     <div class="toolbar-actions">
       {% if grid.rows|length > 5 %}<input class="search sm" type="search" data-filter="over-time" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
       {% set tip = m.label ~ ' by month for every client' %}
-      {{ downloads([('XLSX', url_for('across.over_time_download', ext='xlsx', measure=m.key), tip),
+      {{ download_menu([('XLSX', url_for('across.over_time_download', ext='xlsx', measure=m.key), tip),
                     ('CSV', url_for('across.over_time_download', ext='csv', measure=m.key), tip)]) }}
     </div>
   </div>

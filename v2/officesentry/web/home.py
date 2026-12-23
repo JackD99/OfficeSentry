@@ -63,14 +63,18 @@ def open_to(user) -> list[str]:
     return [key for key, caps in NEEDS.items() if a.can_all(caps)]
 
 
-def home_url(user) -> str:
-    """Where this person's home page is: their chosen Today or Clients (or the other one, when their choice
-    is closed to them), or the client dashboard."""
+def home_key(user) -> str | None:
+    """This person's home page: their chosen Today or Accounts, or the other one when their choice is closed to
+    them. None when neither is open."""
     pages = open_to(user)
-    if not pages:
-        return url_for("tenants.dashboard")
-    chosen = home.home_of(user)
-    return url_for(f"home.{chosen if chosen in pages else pages[0]}")
+    chosen = home.home_of(user) if pages else None
+    return chosen if chosen in pages else next(iter(pages), None)
+
+
+def home_url(user) -> str:
+    """Where this person's home page is, or the client dashboard for someone without one."""
+    key = home_key(user)
+    return url_for(f"home.{key}") if key else url_for("tenants.dashboard")
 
 
 def line_href(entry: home.Entry) -> str:

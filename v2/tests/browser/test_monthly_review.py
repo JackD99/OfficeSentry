@@ -1,0 +1,38 @@
+"""The monthly review as a client reads it in a browser: one download first, the rest under More formats, reading sizes,
+and a cover that fits a phone."""
+
+from __future__ import annotations
+
+import pytest
+import screenshots
+from playwright.sync_api import expect
+
+SMALLEST = """() => Math.min(...[...document.querySelectorAll('body *')]
+  .filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+  .map(e => parseFloat(getComputedStyle(e).fontSize)))"""
+LINES = "e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"
+SIDEWAYS = "() => document.documentElement.scrollWidth - innerWidth"
+
+
+@pytest.mark.parametrize("width", [320, 390, 1366])
+def test_the_review_reads_well_on_screen(browser, site, width):
+    server, ids, passwords = site
+    with browser.new_context(viewport={"width": width, "height": 844}) as context:
+        screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+        page = context.new_page()
+        page.goto(f"{server.url}/tenants/{ids[0]}/report")
+        assert page.evaluate(SMALLEST) >= 12
+        assert page.locator("thead th").first.evaluate("e => getComputedStyle(e).fontSize") == "13px"
+        for value in page.locator(".cover-meta dd").all():
+            assert value.evaluate(LINES) == 1, value.inner_text()
+        expect(page.locator(".toolbar .button.primary")).to_have_text("Download PDF")
+        formats = page.locator(".more-formats")
+        expect(formats.locator(".formats")).to_be_hidden()
+        formats.locator("summary").press("Enter")
+        links = formats.locator(".formats a strong")
+        expect(links).to_have_text(["Summary PDF", "XLSX", "Findings CSV"])
+        box = formats.locator(".formats").bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width and page.evaluate(SIDEWAYS) == 0
+        # What staff write is apart from what the client gets too.
+        expect(page.locator(".toolbar")).not_to_contain_text("Review and annotate")
+        expect(page.locator(".staff-bar")).to_contain_text("Staff only")

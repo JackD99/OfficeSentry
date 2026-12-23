@@ -381,7 +381,7 @@ def _date(value: str | None) -> str:
     ("mailboxes", "inbox_rules"),
     group="email",
     order=10,
-    keywords="forwarding redirect external smtp",
+    keywords="exo exchange online forwarding redirect external smtp",
 )
 def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -575,7 +575,7 @@ def _describe_actions(r: dict) -> str:
     ("app_consents",),
     group="devices",
     order=20,
-    keywords="enterprise applications oauth consent secrets certificates expiry",
+    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -1128,7 +1128,7 @@ GUEST_ACCESS = {
     ("tenant_policies",),
     group="tenant",
     order=60,
-    keywords="defaults user consent authorization policy",
+    keywords="entra settings defaults user consent authorization policy",
 )
 def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     policy = (snap.objects("tenant_policies", "authorization_policy") or [None])[0]

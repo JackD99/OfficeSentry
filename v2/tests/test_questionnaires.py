@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 from io import BytesIO
 
 from openpyxl import load_workbook
@@ -218,6 +219,32 @@ def test_pages_for_staff_and_clients(client, db, two_tenants):
     assert "Backed up nightly by Acme Backup." in page and "Copy all answers" in page
     assert "Write this answer" not in page and "Change this answer" not in page
     assert "Suggested from the data" not in page
+
+
+def test_the_pack_opens_with_an_index_of_its_sections(client, db, two_tenants):
+    """Every section is in it once with its counts, every address on the page is used once, and a question keeps its
+    address when the list is filtered (two questions can share a topic)."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "lead", role="analyst", tenants=[alpha])
+    login(client, "lead")
+    for key in SCHEME_OF.values():
+        page = client.get(f"/tenants/{alpha}/evidence/{key}").get_data(as_text=True)
+        ids = re.findall(r'\bid="([^"]+)"', page)
+        assert len(ids) == len(set(ids)), key
+        nav = page.split('id="sections"')[1].split("</nav>")[0]
+        links = re.findall(r'<li><a href="#([^"]+)"', nav)
+        assert links and set(links) <= set(ids)
+        assert links == [i for i in ids if i.startswith(("section-", "part-"))]
+        result = schemes.assess(db, store.get_tenant(db, alpha), key)
+        assert sum(int(n) for n in re.findall(r"of (\d+) pass", nav)) == len(result.scheme.controls)
+        assert sum(int(n) for n in re.findall(r"of (\d+) answered", nav)) == len(result.sheet.rows)
+        everything = set(re.findall(r'id="(answer-[^"]+)"', page))
+        for show in ("input", "attention"):
+            some = client.get(f"/tenants/{alpha}/evidence/{key}?show={show}").get_data(as_text=True)
+            assert set(re.findall(r'id="(answer-[^"]+)"', some)) <= everything
+            # A form section left out by the filter still opens: its link shows every question again.
+            assert re.search(rf'<li><a href="/tenants/{alpha}/evidence/{key}#part-', some)
 
 
 def test_downloads_for_each_set(client, db, two_tenants, monkeypatch):

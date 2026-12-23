@@ -562,6 +562,9 @@ def account():
         theme_choice=appearance.theme_of(g.user),
         designs=appearance.DESIGNS if g.user["role"] != "client" else {},
         design_choice=appearance.look(g.user).design,
+        design_notes=appearance.DESIGN_NOTES,
+        # Just saved: said beside the choices, where the page opens again, rather than at its top.
+        appearance_saved=appearance.described(g.user) if session.pop("appearance_saved", False) else "",
     )
 
 
@@ -582,7 +585,7 @@ def choose_appearance():
             "UPDATE users SET theme = ?, accent = ?, layout = ? WHERE id = ?",
             (mode, accent, design, g.user["id"]),
         )
-    flash("Saved. Only your own screen changes; client reports keep your branding.", "success")
+    session["appearance_saved"] = True
     return redirect(url_for("auth.account") + "#appearance")
 
 

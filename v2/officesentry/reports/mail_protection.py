@@ -60,7 +60,7 @@ def _unread(part: str | None, what: str) -> str:
     ("mail_protection", "mailboxes"),
     group="email",
     order=75,
-    keywords="transport rules mail flow rules exchange rules connectors smart host gateway mimecast anti-spam "
+    keywords="exo transport rules mail flow rules exchange rules connectors smart host gateway mimecast anti-spam "
     "antispam spam filter allow list allowed domains anti-phishing spoof impersonation dmarc anti-malware "
     "attachments safe links safe attachments defender preset standard strict scl bypass redirect bcc",
     uses=("insurance", "compromise"),

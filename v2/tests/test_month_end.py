@@ -351,6 +351,12 @@ def test_commentary_actions_and_notes_on_report(client, db, two_tenants):
         data={"rule_key": rule.key, "body": "Chase Dave internally", "visibility": "staff"},
     )
 
+    # Each note sits under a heading that says who reads it, in words.
+    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    staff, commentary = page.index("<h3>Staff discussion"), page.index("<h3>Commentary for the client")
+    assert staff < page.index("Chase Dave internally") < commentary < page.index("Client is buying P1")
+    assert "Staff only</span>" in page[staff:commentary] and "Visible to client" not in page[staff:commentary]
+    assert "Visible to client</span>" in page[commentary:]
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert "A quiet month overall." in page and "Book a licence review" in page and "Waiting on you" in page
     assert "Client is buying P1" in page and "Chase Dave internally" in page and "Review and annotate" in page

@@ -9,15 +9,16 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 
 - **What the assistant reads leaves your server.** Names, email addresses, sign-ins and findings go to the company that provides the assistant. Check its terms on storing and training on data, and your agreements with your clients, first.
 - **It's off until an administrator turns it on.** AI assistants have their own switch in **Settings → API**, below the [read-only API](api.md)'s, and need both on. Updating never turns it on, even if you already use the API. Turning the API off turns assistants off too, and they stay off until someone turns them on again.
+- **You choose which clients assistants may read.** Some clients may object to AI reading their data. Turning assistants on asks you to tick the ones they may read, and nothing is ticked for you. See [Leave a client out](#leave-a-client-out).
 - **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job. Reports, findings, comparisons and search also need **Download files**, everywhere or on that client. Without it an assistant only gets the list of clients, their headline figures and the list of reports.
 - **Client accounts and the public demo can't use it.**
 
 ## Connect it
 
-1. An administrator opens **Settings → API**, turns the API on, then turns AI assistants on, confirming their identity each time.
+1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on, confirming their identity each time.
 2. Open **Account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
 3. Add the server to the assistant with the address and the token, as below.
-4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page.
+4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page, without the clients you've left out.
 
 Whatever the assistant, it needs the address `https://<your portal>/mcp`, the transport called HTTP or streamable HTTP, and the header `Authorization: Bearer <token>`. An assistant that can only sign in with OAuth can't connect.
 
@@ -57,6 +58,20 @@ Put this in `.vscode/mcp.json`, or your user configuration (**MCP: Open User Con
 ### Microsoft Copilot Studio
 
 In your agent, open **Tools → Add a tool → New tool → Model Context Protocol**. Enter the address, choose **API key**, type **Header**, and the header name `Authorization`. When you make the connection, enter `Bearer`, a space and the token. Everyone who uses the agent through that connection sees what the token's owner sees. Copilot Studio connects from Microsoft's servers, so the portal has to be reachable from the internet.
+
+## Leave a client out
+
+If a client objects to AI reading their data, untick it in **Settings → API**, or open the client's **Settings → Manage** page and choose **Leave out of AI assistants**. Only an administrator can change this, and the activity log records it against the client.
+
+- An assistant can't see that client at all from its next request, whoever is asking. It isn't in lists, search, comparisons, groups, Coming up or totals, and asking for it gets the same answer as a client that doesn't exist.
+- An answer about every client says that some clients are left out. It never says which or how many.
+- Another client's own data can still mention it, such as a guest account from its domain in that client's guest report.
+- What an assistant read before you left the client out stays with the company that provides it. Ask that company to delete it if your client needs that.
+- **Clients you add later** are left out or allowed, whichever you chose in **Settings → API**. Changing that choice doesn't change clients you already have.
+- Reports, emails, the pages and what your staff can open stay the same.
+- The choice is kept in the database, so restoring an older backup brings back the older choice. Check it in **Settings → API** after a restore.
+
+This covers assistants that connect at `/mcp`. A script or tool that uses the [read-only API](api.md) reads every client its token's owner sees, and it could pass that data to an AI too. For those, make the token from an account that doesn't have the client. The same goes for a report someone downloads and gives to an assistant.
 
 ## What it can read
 
@@ -98,6 +113,7 @@ Some of what a report holds was written by people outside your team: a display n
 | 401, or it asks you to sign in | The token is missing, mistyped, expired or revoked. The header is `Authorization`, and its value is `Bearer`, a space, then the token. |
 | 403 | The token's owner may not use API tokens. "Another website can't use this address" means the request came from a web page: use an assistant that connects from its own server or app. |
 | 404 | AI assistants or the API are off, or the address doesn't end in `/mcp`. |
+| A client you can open is missing, or "There's nothing here" for it | It's left out of AI assistants. An administrator can check in **Settings → API**. |
 | 405 | The assistant is using the older SSE transport. Choose HTTP or streamable HTTP. |
 | The account doesn't have access, or needs Download files | The token's owner can't open that on this client. An administrator can change their role or access. |
 | 429 or 503 | Too many requests at once. It works again within a minute. |

@@ -101,7 +101,7 @@ first sign-in, and takes its role from Entra then.
 
 Existing accounts are linked to a Microsoft account in one of two ways:
 
-- The person presses **Connect my Microsoft account** on their **Account** page (it asks for their password
+- The person presses **Connect my Microsoft account** on their **My account** page (it asks for their password
   first, as every change to how an account signs in does).
 - At their first Microsoft sign-in, if their Office Sentry username is the same as their Microsoft sign-in
   name (the user principal name, such as `jo@yourmsp.com`; never the mail address, which Microsoft doesn't
@@ -110,7 +110,7 @@ Existing accounts are linked to a Microsoft account in one of two ways:
 A linked account shows its role as *set in Entra* on its user page; capabilities added or taken away for the
 person there still apply on top. Someone who manages users can **Disconnect** it there (an Administrator's
 account only by an Administrator), after which the person signs in with a password again; the person can do
-the same on their Account page.
+the same on their My account page.
 
 Signing in with Microsoft never asks for Office Sentry's own two-step sign-in, whatever
 `OFFICESENTRY_REQUIRE_MFA` says: it relies on Entra's MFA and Conditional Access, so require MFA for the

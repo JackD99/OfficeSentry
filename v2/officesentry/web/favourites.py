@@ -1,4 +1,4 @@
-"""Favourite reports: the detail reports a person starred, listed first in the All reports menu
+"""Favourite reports: the detail reports a person starred, listed first in the Change report menu
 (``_macros.report_picker``) and on a client's Reports tab (``_macros.report_directory``), on every client.
 
 The star is on a detail report's page (``_favourite.html``). A favourite is a report key kept for the person
@@ -76,7 +76,7 @@ def toggle(key: str):
                 "INSERT OR IGNORE INTO report_favourites (user_id, report_key, created_at) VALUES (?, ?, ?)",
                 (user_id, key, utcnow()),
             )
-        flash(f"{title} is in your favourites, first in All reports on every client.", "success")
+        flash(f"{title} is in your favourites, first under Change report on every client.", "success")
     else:
         with transaction(g.db):
             g.db.execute("DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?", (user_id, key))
