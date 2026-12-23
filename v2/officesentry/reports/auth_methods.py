@@ -532,15 +532,17 @@ def _codes(snap: TenantSnapshot, report: DataReport, checked: bool) -> tuple[Sec
         return None, []
     found = phone_codes.people(snap)
     if found is None or not checked:
-        return None, [Highlight(codes_label(d), "Not checked", "Only a text or call to sign in with") for d in
-                      phone_codes.DATES]  # fmt: skip
+        return None, [
+            Highlight(codes_label(phone_codes.MOST), "Not checked", "Only a text or call to sign in with"),
+        ]
     first, later = (day(d.isoformat()) for d in phone_codes.DATES)
     section = Section(
         CODES,
         ["Account", "Who", CODES_END, "Methods", "What to do"],
         intro=f"Microsoft stops sending text and voice codes on {first}, and on {later} for Global Administrators "
         "and external users. These people have nothing else, so from then they must register a passkey before they "
-        f"can sign in, and nobody can opt out. {phone_codes.PROVIDER}",
+        f"can sign in, and nobody can opt out. Guests are included where Microsoft reports their methods. "
+        f"{phone_codes.PROVIDER}",
         empty="Nobody relies on a text or call alone, so this change stops nobody signing in.",
     )
     for p in found:
@@ -562,10 +564,6 @@ def _codes(snap: TenantSnapshot, report: DataReport, checked: bool) -> tuple[Sec
             f"Admin roles haven't been collected yet, so Global Administrators show {first} for the end of text and "
             f"voice codes. Theirs is {later}."
         )
-    if any(u.get("userType") == "Guest" and u["_id"] not in _registered(snap) for u in snap.objects("users", "user")):
-        report.notes.append(
-            f"Some guests' sign-in methods aren't known, so any who use a text or call aren't counted under “{CODES}”."
-        )
     return section, [
         Highlight(
             codes_label(d),
@@ -575,11 +573,8 @@ def _codes(snap: TenantSnapshot, report: DataReport, checked: bool) -> tuple[Sec
             codes_rows(d),
         )
         for d in phone_codes.DATES
+        if d == phone_codes.MOST or any(p.ends == d for p in found)  # few clients have anyone on the later date
     ]
-
-
-def _registered(snap: TenantSnapshot) -> set[str]:
-    return {r["_id"] for r in snap.objects("mfa_registration", "mfa_registration") or []}
 
 
 @report(

@@ -137,6 +137,7 @@ def test_nobody_affected(db, two_tenants):
     tenant = store.get_tenant(db, alpha)
     report = _report(db, tenant)
     assert _figures(report)[FEB_LABEL] == 0 and not report.sections[0].rows
+    assert JULY_LABEL not in _figures(report)  # shown only where someone has the later date
     assert _codes(db, tenant, NOW) == []
 
 
