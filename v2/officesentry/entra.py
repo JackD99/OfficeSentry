@@ -75,6 +75,15 @@ GRAPH_PERMISSIONS: dict[str, str] = {
     "ServiceMessage.Read.All": "Microsoft 365 message centre: upcoming changes",
     # Added in 2.6 (permission_batch.BATCHES)
     "AgentIdentity.Read.All": "AI agents with their own identity in Entra ID (Entra Agent ID)",
+    # Added in 2.8 (permission_batch.BATCHES)
+    "IdentityRiskEvent.Read.All": "Risk detections: why Entra ID Protection flagged a sign-in or an account",
+    "AccessReview.Read.All": "Access reviews: which run, who reviews and what they decided",
+    "PrivilegedAssignmentSchedule.Read.AzureADGroup": "Whether membership of a privileged group is permanent or "
+    "time-limited (PIM)",
+    "DeviceManagementRBAC.Read.All": "Intune admin roles and the groups that hold them",
+    "AttackSimulation.Read.All": "Phishing simulations and training (Attack simulation training)",
+    "DeviceManagementServiceConfig.Read.All": "Windows Autopilot devices and Intune enrolment settings",
+    "CloudPC.Read.All": "Windows 365 Cloud PCs",
 }
 
 # Exchange Online admin API (read-only cmdlets only; see exchange.py). Each

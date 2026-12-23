@@ -213,6 +213,30 @@ GRAPH: tuple[Endpoint, ...] = (
         "the permission (2.2)",
     ),
     Endpoint(
+        "/identityGovernance/privilegedAccess/group/assignmentScheduleInstances",
+        V1,
+        "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+        ("directory",),
+        fallback="One call per group that holds a role; needs Entra ID P2, and skipped until the client approves "
+        "the permission (2.8)",
+    ),
+    # Access reviews (permission added in 2.8; skipped while the client hasn't approved it).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "AccessReview.Read.All",
+            ("directory",),
+            fallback="Needs Entra ID P2 or ID Governance; shown as waiting until the client approves the "
+            "permission (2.8)",
+        )
+        for path in (
+            "/identityGovernance/accessReviews/definitions",
+            "/identityGovernance/accessReviews/definitions/{id}/instances",
+            "/identityGovernance/accessReviews/definitions/{id}/instances/{id}/decisions",
+        )
+    ),
+    Endpoint(
         "/informationProtection/bitlocker/recoveryKeys",
         V1,
         "BitlockerKey.ReadBasic.All",
@@ -276,6 +300,13 @@ GRAPH: tuple[Endpoint, ...] = (
         "IdentityRiskyUser.Read.All",
         ("identity_protection",),
         fallback="Needs Entra ID P2; shown as unavailable without it",
+    ),
+    Endpoint(
+        "/identityProtection/riskDetections",
+        V1,
+        "IdentityRiskEvent.Read.All",
+        ("identity_protection",),
+        fallback="Needs Entra ID P2; shown as waiting until the client approves the permission (2.8)",
     ),
     # Teams (permissions added in 2.2; skipped while the client hasn't approved them).
     Endpoint(
@@ -416,6 +447,22 @@ GRAPH: tuple[Endpoint, ...] = (
             ("/deviceManagement/deviceConfigurations", "DeviceManagementConfiguration.Read.All"),
             ("/deviceAppManagement/iosManagedAppProtections", "DeviceManagementApps.Read.All"),
             ("/deviceAppManagement/androidManagedAppProtections", "DeviceManagementApps.Read.All"),
+        )
+    ),
+    # Intune's own admin roles (permission added in 2.8; skipped while the client hasn't approved it). Which
+    # assignments belong to which role comes from one call per role.
+    *(
+        Endpoint(
+            path,
+            V1,
+            "DeviceManagementRBAC.Read.All",
+            ("intune",),
+            fallback="Needs Intune; shown as waiting until the client approves the permission (2.8)",
+        )
+        for path in (
+            "/deviceManagement/roleDefinitions",
+            "/deviceManagement/roleDefinitions/{id}/roleAssignments",
+            "/deviceManagement/roleAssignments",
         )
     ),
     Endpoint(
