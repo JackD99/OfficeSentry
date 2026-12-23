@@ -42,6 +42,7 @@ from . import service_health  # noqa: F401
 from . import agents  # noqa: F401  (its report joins Apps and consents and Admin roles)
 from . import phishing_training  # noqa: F401  (its report joins Users)
 from . import cloud_pcs  # noqa: F401  (its report joins Users and the licences)
+from . import phone_numbers  # noqa: F401  (its report joins Users and the licences)
 from . import audit_activity  # noqa: F401  (the audit log add-on's; only for clients it's on for)
 from .base import REGISTRY, Collector, RunContext, core, for_tenant
 

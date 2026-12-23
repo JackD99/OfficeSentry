@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 56 data sources (collectors) and 76 detail reports.
+77 checks, 57 data sources (collectors) and 77 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -205,6 +205,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
 | `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
+| `phone_numbers` | Teams phone numbers | Every Teams phone number, how it's provided and what it's assigned to. | `TeamsTelephoneNumber.Read.All` |
 | `quarantine` | Quarantine | How much mail was quarantined and why, who it was aimed at, and what people asked to have released (needs Global Reader). | `Exchange.ManageAsApp` |
 | `risk_detections` | Risk detections | What Entra ID Protection saw behind each risky sign-in and account in the last 90 days (needs Entra ID P2). | `IdentityRiskEvent.Read.All` |
 | `risky_users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and those resolved in the last 90 days (needs Entra ID P2). | `IdentityRiskyUser.Read.All` |
@@ -285,6 +286,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
+| `phone-numbers` | Teams phone numbers | Every phone number, what it's used for, the ones nobody uses, and Calling Plan licences with no number. | `phone_numbers`, `tenant_profile`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |
 | `risk-detections` | Risk detections | Why Entra ID Protection flagged each risky sign-in or account, such as a leaked password, password spraying or an unfamiliar place (needs Entra ID P2). | `risk_detections` |
@@ -355,6 +357,6 @@ Every application permission the app requests (all read-only) and the collectors
 | `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
 | `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom (read-only) | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
-| `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | not used by a collector yet |
+| `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |
 | `User.Read.All` | Microsoft Graph | Users, licences, password age | `user_details`, `users` |
 | `UserAuthenticationMethod.Read.All` | Microsoft Graph | Registered MFA methods | `mfa_registration` |

@@ -53,7 +53,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
-from .. import laptops, licences, tasks
+from .. import laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import utcnow
 
@@ -121,10 +121,11 @@ class Rows:
         self.conn, self.kind, self.now = conn, kind, now
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
-        # What reports read from the settings: the currency, Office Sentry's own test app and the laptop price and age.
+        # What reports read from the settings: the currency, Office Sentry's own test app, the laptop price and age, and
+        # whether phone numbers show in full.
         settings = conn.execute(
-            "SELECT key, value FROM settings WHERE key IN ('currency', 'live_test_client_id', ?, ?) ORDER BY key",
-            laptops.SETTINGS,
+            "SELECT key, value FROM settings WHERE key IN ('currency', 'live_test_client_id', ?, ?, ?) ORDER BY key",
+            (*laptops.SETTINGS, phone_numbers.FULL_KEY),
         ).fetchall()
         self.shared = [_code_version(), now.date().isoformat(), prices, apps, [list(r) for r in settings]]
         ids = [t["id"] for t in tenants]

@@ -29,6 +29,7 @@ from tests import intunedata as idata
 from tests import laptopdata as lap
 from tests import licencedata as ld
 from tests import phishingdata as phd
+from tests import phonedata as pnd
 from tests import securitydata as sec
 from tests import tenantsettingsdata as tsd
 from tests import trustdata as trust
@@ -243,6 +244,7 @@ def mock_tenant(
     deadlines_kw=None,
     phishing_kw=None,
     weaknesses_kw=None,
+    phones_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -376,6 +378,7 @@ def mock_tenant(
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
+    mock_phone_numbers(rsps, **(phones_kw or {}))
     lap.mock_laptops(rsps, **(laptops_kw or {}))
     dld.mock_deadlines(rsps, **(deadlines_kw or {}))
     mock_phishing(rsps, **(phishing_kw or {}))
@@ -434,6 +437,23 @@ def mock_cloud_pcs(rsps, *, cloud_pcs=None, status=None, v1_status=None) -> None
             rsps.get(url, status=answer[0], json=answer[1])
         else:
             paged(rsps, url, items)
+
+
+def mock_phone_numbers(rsps, *, numbers=None, status=None, link=False) -> None:
+    """Teams phone numbers (``phonedata``), a page at a time by ``$skip`` as Microsoft documents them, or with a next
+    link (``link``). ``status`` is an (HTTP status, body) answer instead."""
+    numbers = pnd.NUMBERS if numbers is None else numbers
+    if status:
+        rsps.get(pnd.URL, status=status[0], json=status[1])
+    elif link:
+        paged(rsps, pnd.URL, numbers)
+    else:
+
+        def callback(request):
+            start = int(parse_qs(urlsplit(request.url).query).get("$skip", ["0"])[0])
+            return 200, {}, json.dumps({"value": numbers[start : start + PAGE]})
+
+        rsps.add_callback(responses.GET, pnd.URL, callback=callback, content_type="application/json")
 
 
 def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=None) -> None:
