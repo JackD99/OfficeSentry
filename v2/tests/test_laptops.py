@@ -446,4 +446,4 @@ def test_a_night_that_changes_nothing_shows_no_change(db, two_tenants):
         new = _report(db, alpha, key)
         for a, b in zip(old.sections, new.sections, strict=True):
             found = month_changes.compare_sections(a, b)
-            assert found is None or not (found.added or found.removed or found.changed), a.title
+            assert found is None or not found.changes, a.title
