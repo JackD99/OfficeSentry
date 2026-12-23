@@ -7,10 +7,11 @@ since addresses end up in logs. ``access.load_user`` calls ``sign_in`` for them 
 signing in the public demo's visitor, so ``g.user`` is the token's owner or nobody, and ``@needs``, ``can()`` and
 ``tenant_or_404`` answer exactly as they would on that person's own pages.
 
-When nobody is signed in, ``g.api_refusal`` says why: ``off`` (an admin hasn't turned the API on, or this is
-the public demo, where it never is), ``origin`` (another website's page sent it to the MCP server), ``throttled``
-(this address sent too many tokens that didn't work; ``g.api_retry_after`` seconds) or ``token`` (missing, wrong,
-expired, revoked, or its account is disabled, gone or a client's: one answer for all, so a guess learns nothing).
+When nobody is signed in, ``g.api_refusal`` says why: ``off`` (an admin hasn't turned the API on, or AI assistants
+for the MCP server, or this is the public demo, where neither ever is), ``origin`` (another website's page sent it
+to the MCP server), ``throttled`` (this address sent too many tokens that didn't work; ``g.api_retry_after``
+seconds) or ``token`` (missing, wrong, expired, revoked, or its account is disabled, gone or a client's: one answer
+for all, so a guess learns nothing).
 A token that didn't work is counted per address (``tokens.note_refusal``) and in the activity log per address and
 hour (``api_token_refused``); the token itself is never stored or logged. Each request that works is counted per
 token, address and hour (``api_used``).
@@ -61,7 +62,8 @@ def address() -> str:
 def sign_in() -> None:
     """Who this request's token belongs to (``g.user``, ``g.api_token``), or why nobody (``g.api_refusal``)."""
     g.session_row = g.user = g.api_token = g.api_refusal = None
-    if g.get("public_demo") or not tokens.enabled(g.db):
+    on = tokens.assistants_enabled if request.path == MCP_PATH else tokens.enabled
+    if g.get("public_demo") or not on(g.db):
         g.api_refusal = "off"
         return
     if request.path == MCP_PATH and foreign_origin():

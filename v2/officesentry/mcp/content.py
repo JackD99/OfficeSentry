@@ -14,6 +14,7 @@ and ..." could steer it. Nothing here can tell such a name from an honest one, s
 
 from __future__ import annotations
 
+import heapq
 import json
 import re
 import unicodedata
@@ -29,7 +30,7 @@ NOTE = (
 )
 
 # Printable as far as Python is concerned, but drawn as nothing: variation selectors and blank letters.
-_BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
+_BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\u2800\U000e0100-\U000e01ef]")
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
 
 
@@ -85,22 +86,40 @@ def _lists(value, path: tuple[str, ...], at: str = "") -> Iterator[tuple[str, li
 def fit(value: dict, paths: tuple[str, ...], limit: int = MAX_BYTES) -> list[dict] | None:
     """Shorten ``value`` in place until it's at most ``limit`` bytes: a quarter off the end of the longest list
     ``paths`` leads to ("tables.*.rows"), again and again, never below one item. Returns what was left out
-    (nothing when it already fits), or None when even that isn't enough."""
+    (nothing when it already fits), or None when even that isn't enough.
+
+    Only what a cut takes off is measured, so the work grows with the answer, not with the number of cuts."""
     size = _size(value)
     if size <= limit:
         return []
     found = [(at, items, len(items)) for p in paths for at, items in _lists(value, tuple(p.split(".")))]
-    sizes = [_size(items) for _, items, _ in found]
+    longest = [(-_size(items), i) for i, (_, items, _) in enumerate(found) if len(items) > 1]
+    heapq.heapify(longest)
     while size > limit:
-        longer = [i for i, (_, items, _) in enumerate(found) if len(items) > 1]
-        if not longer:
+        if not longest:
             return None
-        longest = max(longer, key=sizes.__getitem__)
-        items = found[longest][1]
-        del items[max(1, len(items) * 3 // 4) :]
-        sizes[longest] = _size(items)
-        size = _size(value)
-    return [{"list": at, "shown": len(items), "of": was} for at, items, was in found if len(items) < was]
+        minus, i = heapq.heappop(longest)
+        items = found[i][1]
+        keep = max(1, len(items) * 3 // 4)
+        off = _size(items[keep:]) - 1  # its two brackets aren't there to go, a comma is
+        del items[keep:]
+        size -= off
+        if len(items) > 1:
+            heapq.heappush(longest, (minus + off, i))
+        if size <= limit and (size := _size(value)) > limit:  # it cut lists inside one already cut away
+            left = _left(value, paths)
+            longest = [entry for entry in longest if id(found[entry[1]][1]) in left]
+    left = _left(value, paths)
+    return [
+        {"list": at, "shown": len(items), "of": was}
+        for at, items, was in found
+        if len(items) < was and id(items) in left
+    ]
+
+
+def _left(value: dict, paths: tuple[str, ...]) -> set[int]:
+    """Which lists ``paths`` still leads to, by identity."""
+    return {id(items) for p in paths for _, items in _lists(value, tuple(p.split(".")))}
 
 
 def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict]) -> dict:

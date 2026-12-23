@@ -1,17 +1,19 @@
 """The MCP server (``POST /mcp``): what AI assistants use to read Office Sentry for a member of staff.
 
 An assistant signs in with one of its owner's personal access tokens, exactly as a script uses the read-only API
-(``web/bearer.py``), and comes through that API's gate (``api.gate``): off until an admin turns the API on and always
-on the public demo, one answer for every token that doesn't work, the same limits per token and per process, and
-nothing for client accounts. Here the body is checked too: JSON only, at most ``protocol.MAX_BODY``, one message, in
-a version of the protocol this serves, with headers that match (``mcp/protocol.py``). There are no sessions, no
-streams and nothing the server asks of the assistant; tools are all it offers (``mcp/tools.py``).
+(``web/bearer.py``), and comes through that API's gate (``api.gate``): off until an admin turns on both the API and
+AI assistants (``tokens.assistants_enabled``) and always on the public demo, one answer for every token that doesn't
+work, the same limits per token and per process, and nothing for client accounts. Here the body is checked too: JSON
+only, at most ``protocol.MAX_BODY``, one message, in a version of the protocol this serves, with headers that match
+(``mcp/protocol.py``). There are no sessions, no streams and nothing the server asks of the assistant; tools are all
+it offers (``mcp/tools.py``).
 
 Each tool calls the API endpoint it stands for as a function (``_call``), so the endpoint's own ``@needs`` and
 ``tenant_or_404`` decide what its owner may read, as they are at that moment. ``find``, which has no endpoint, asks
-the same questions as the search page. The answer then loses what only an API client uses, is cleaned, shortened to
-``content.MAX_BYTES`` and marked as data (``mcp/content.py``). A refusal or a wrong argument is an answer the
-assistant can read (``isError``), in the API's words, which never repeat what was sent.
+the same questions as the search page and, like the API's report data, for Download files. The answer then loses
+what only an API client uses, is cleaned, shortened to ``content.MAX_BYTES`` and marked as data
+(``mcp/content.py``). A refusal or a wrong argument is an answer the assistant can read (``isError``), in the API's
+words, which never repeat what was sent.
 
 The activity log counts these requests with the API's (``api_used``), naming the latest tool and client.
 """
@@ -127,7 +129,7 @@ def _shaped(tool: Tool, answer: dict) -> dict:
     # Room for the note, the cursors and the list of what was cut, all added below.
     cut = content.fit(answer, tool.lists, content.MAX_BYTES - 4096)
     if cut is None:
-        raise ToolError("That answer is too long to send, even shortened. Ask for one table, or filter it.")
+        raise ToolError("That answer is too long to send, even shortened. Ask for one report or table, or filter it.")
     if "total" in answer and "cursor" in tool.properties:
         _turn(answer, answer["data"], answer["total"])
     if isinstance(answer["data"], dict):
@@ -250,7 +252,7 @@ def _evidence(a: dict) -> dict:
     return answer
 
 
-@needs("api.tokens", "clients.compare", kind="staff")
+@needs("api.tokens", "export", "clients.compare", kind="staff")
 def find(query: str, client_id: int | None = None) -> Response:
     """The search page's results, as the API would answer them: only clients this person sees, and in each only
     the kinds of thing they could open there (``search.search``'s ``allowed``)."""

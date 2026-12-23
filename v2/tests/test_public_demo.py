@@ -250,6 +250,7 @@ def test_api_stays_off_even_with_a_valid_staff_token(demo_app, db):
     client = demo_app.test_client()
     answer = client.get("/api/v1/me", headers={"Authorization": "Bearer " + raw})
     assert answer.status_code == 404 and answer.is_json
+    tokens.switch_assistants(db, True, "staff")
     message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     answer = client.post("/mcp", json=message, headers={"Authorization": "Bearer " + raw})
     assert answer.status_code == 404 and answer.is_json

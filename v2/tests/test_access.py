@@ -34,6 +34,7 @@ def test_every_page_requires_login(app, client, db, two_tenants):
 
             assert resp.status_code == 404 and resp.is_json
             tokens.switch(db, True, "admin")
+            tokens.switch_assistants(db, True, "admin")
             denied = client.open(url, method=method)
             tokens.switch(db, False, "admin")
             assert denied.status_code == 401 and denied.is_json

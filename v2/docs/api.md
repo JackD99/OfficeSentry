@@ -19,5 +19,5 @@ Requests use the owner's current permissions and client grants. A missing or inv
 Revoke individual tokens in Account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.
 
 <!-- since 2.8.0 -->
-The same switch and tokens also let an AI assistant read reports through the MCP server at `/mcp`. See [Connect an AI assistant](mcp.md).
+The same tokens let an AI assistant read reports through the MCP server at `/mcp`, once an administrator turns that on separately. See [Connect an AI assistant](mcp.md).
 <!-- /since -->

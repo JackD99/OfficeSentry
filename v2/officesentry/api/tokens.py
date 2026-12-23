@@ -31,6 +31,7 @@ from ..db import audit, try_write
 
 KIND = "api"  # secret_tokens kind: os_api_...
 SETTING = "api.enabled"
+ASSISTANTS = "api.assistants"
 EXPIRY_DAYS = (30, 90, 180, 365)
 DEFAULT_DAYS = 90
 MAX_DAYS = 365
@@ -62,21 +63,47 @@ def _parse(value: str) -> datetime:
 # -- The switch ---------------------------------------------------------------------------------------------
 
 
-def enabled(conn) -> bool:
-    """Whether an admin turned the API on (Settings → API). Off by default."""
-    row = conn.execute("SELECT value FROM settings WHERE key = ?", (SETTING,)).fetchone()
+def _is_on(conn, setting: str) -> bool:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (setting,)).fetchone()
     return bool(row) and row[0] == "1"
 
 
-def switch(conn, on: bool, actor: str) -> bool:
-    """Turn the API on or off for everyone. Returns whether anything changed."""
-    if on == enabled(conn):
-        return False
+def _set(conn, setting: str, on: bool) -> None:
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (SETTING, "1" if on else "0"),
+        (setting, "1" if on else "0"),
     )
+
+
+def enabled(conn) -> bool:
+    """Whether an admin turned the API on (Settings → API). Off by default."""
+    return _is_on(conn, SETTING)
+
+
+def assistants_enabled(conn) -> bool:
+    """Whether an admin also let AI assistants in (the MCP server, ``web/mcp.py``). Off by default, since what one
+    reads goes to the company that provides it, which nobody chose by turning the API on for their own scripts."""
+    return enabled(conn) and _is_on(conn, ASSISTANTS)
+
+
+def switch(conn, on: bool, actor: str) -> bool:
+    """Turn the API on or off for everyone. Returns whether anything changed. Off turns AI assistants off too, so
+    turning the API back on never lets them in again unasked."""
+    if on == enabled(conn):
+        return False
+    if not on:
+        switch_assistants(conn, False, actor)
+    _set(conn, SETTING, on)
     audit(conn, actor, "api_turned_on" if on else "api_turned_off")
+    return True
+
+
+def switch_assistants(conn, on: bool, actor: str) -> bool:
+    """Let AI assistants in, or not. Returns whether anything changed: they can't be let in while the API is off."""
+    if on == assistants_enabled(conn) or not enabled(conn):
+        return False
+    _set(conn, ASSISTANTS, on)
+    audit(conn, actor, "api_assistants_turned_on" if on else "api_assistants_turned_off")
     return True
 
 

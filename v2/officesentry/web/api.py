@@ -11,7 +11,8 @@ client or capability taken away from them stops applying to their tokens at once
 ``gate`` runs before every request to ``bearer.PATHS``, whether or not it names an endpoint, and answers
 before any endpoint does:
 
-* 404 while the API is off (Settings → API) and always on the public demo, as if it weren't there;
+* 404 while the API is off (Settings → API), or AI assistants are for the MCP server, and always on the public demo,
+  as if it weren't there;
 * 403 for a request another website's page sent to the MCP server (``bearer.foreign_origin``);
 * 429 with ``Retry-After`` for an address that sent too many tokens that didn't work;
 * 401 for a request without a working token, with one answer whatever was wrong with it;

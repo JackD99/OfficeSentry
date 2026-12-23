@@ -161,6 +161,10 @@ def test_every_form_refuses_a_request_without_this_browsers_token(cfg, db, world
         if not rule.methods & STATE_CHANGING:
             continue
         url = _walk_url(rule, ids)
+        if rule.endpoint == "mcp.endpoint":  # takes no session at all, only a token (tests/test_mcp.py)
+            resp = victim.post(url)
+            assert resp.status_code == 404 and resp.is_json
+            continue
         for method in sorted(rule.methods & STATE_CHANGING):
             for data, headers in (({}, {}), ({"csrf_token": foreign}, {}), ({}, {"X-CSRFToken": foreign})):
                 resp = victim.open(url, method=method, data=data, headers=headers)

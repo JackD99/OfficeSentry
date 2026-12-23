@@ -8,14 +8,14 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 ## Before you turn it on
 
 - **What the assistant reads leaves your server.** Names, email addresses, sign-ins and findings go to the company that provides the assistant. Check its terms on storing and training on data, and your agreements with your clients, first.
-- **It's the same switch as the [read-only API](api.md).** Turning on **Settings → API** turns on both, and turning it off stops both at once. If the API is already on, `/mcp` works as soon as you update.
-- **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job.
+- **It's off until an administrator turns it on.** AI assistants have their own switch in **Settings → API**, below the [read-only API](api.md)'s, and need both on. Updating never turns it on, even if you already use the API. Turning the API off turns assistants off too, and they stay off until someone turns them on again.
+- **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job. Reports, findings, comparisons and search also need **Download files**, everywhere or on that client. Without it an assistant only gets the list of clients, their headline figures and the list of reports.
 - **Client accounts and the public demo can't use it.**
 
 ## Connect it
 
-1. An administrator opens **Settings → API**, confirms their identity and turns the API on.
-2. Open **Account → API tokens**, name the token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
+1. An administrator opens **Settings → API**, turns the API on, then turns AI assistants on, confirming their identity each time.
+2. Open **Account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
 3. Add the server to the assistant with the address and the token, as below.
 4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page.
 
@@ -97,8 +97,9 @@ Some of what a report holds was written by people outside your team: a display n
 |---|---|
 | 401, or it asks you to sign in | The token is missing, mistyped, expired or revoked. The header is `Authorization`, and its value is `Bearer`, a space, then the token. |
 | 403 | The token's owner may not use API tokens. "Another website can't use this address" means the request came from a web page: use an assistant that connects from its own server or app. |
-| 404 | The API is off, or the address doesn't end in `/mcp`. |
+| 404 | AI assistants or the API are off, or the address doesn't end in `/mcp`. |
 | 405 | The assistant is using the older SSE transport. Choose HTTP or streamable HTTP. |
+| The account doesn't have access, or needs Download files | The token's owner can't open that on this client. An administrator can change their role or access. |
 | 429 or 503 | Too many requests at once. It works again within a minute. |
 | It can't reach the server | An assistant that runs in the cloud can't reach a portal that's only on your network. Use one that runs on your computer. |
 | "Unknown" or "unavailable" in an answer | The data hasn't been collected, or the client's licence doesn't include it. The report's page says which. |
