@@ -217,19 +217,18 @@ def validate_one(key: str, form) -> tuple[int | None, str | None]:
         return None, f"Enter a whole number for {LABELS[key].lower()}."
     low, high = LIMITS[key]
     if not low <= value <= high:
-        why = " (see why below)" if key in ("audit_days", "issued_days") else ""
-        return None, f"{LABELS[key]} must be between {low:,} and {high:,}{why}."
+        return None, f"{LABELS[key]} must be between {low:,} and {high:,} {UNITS.get(key, 'day')}s."
     return value, None
 
 
-def validate(form: dict) -> tuple[Policy | None, str | None]:
-    """A Policy from the settings form, or an error to show."""
-    values = {}
+def validate(form: dict) -> tuple[Policy | None, dict[str, str]]:
+    """A Policy from the settings form, or the error to show at each setting that can't be used."""
+    values, problems = {}, {}
     for f in fields(Policy):
         values[f.name], problem = validate_one(f.name, form)
         if problem:
-            return None, problem
-    return Policy(**values), None
+            problems[f.name] = problem
+    return (None if problems else Policy(**values)), problems
 
 
 def stored_value(key: str, value: int | None) -> str:
@@ -279,9 +278,14 @@ def describe(key: str, value) -> str:
     return plural(value, UNITS.get(key, "day"))
 
 
-def changes(old: Policy, new: Policy) -> list[str]:
+def changed(old: Policy, new: Policy) -> list[tuple[str, str, str]]:
+    """Each setting that differs: (key, what it was, what it would be), in words."""
     a, b = asdict(old), asdict(new)
-    return [f"{LABELS[k]}: {describe(k, a[k])} → {describe(k, b[k])}" for k in a if a[k] != b[k]]
+    return [(k, describe(k, a[k]), describe(k, b[k])) for k in a if a[k] != b[k]]
+
+
+def changes(old: Policy, new: Policy) -> list[str]:
+    return [f"{LABELS[k]}: {was} → {now}" for k, was, now in changed(old, new)]
 
 
 def _kept(value: int | None) -> float:
@@ -607,13 +611,16 @@ EFFECTS = {
 }
 
 
-def _begins(key: str, policy: Policy, now: datetime) -> datetime | None:
+def begins(key: str, policy: Policy, now: datetime | None = None) -> datetime | None:
+    """The day a setting keeps back to: nothing from before then is left. None when it's kept forever, or (sign-in
+    detail) as long as its snapshot."""
+    now = now or datetime.now(UTC)
     if key in HISTORY_STORES:
         return history_cutoffs(policy, now)[key]
     value = getattr(policy, key)
     if value is None:
         return None
-    if key == "state_months":
+    if key in ("state_months", "keep_monthly"):
         return _months_ago(now, value)
     return now - timedelta(
         days=max(value, {"audit_days": AUDIT_FLOOR_DAYS, "issued_days": ISSUED_FLOOR_DAYS}.get(key, 0))
@@ -651,7 +658,7 @@ def losses(conn, cfg, old: Plan, new: Plan, tenant_id: int | None = None, now: d
                     describe(key, getattr(b, key)),
                     will[key] - was[key],
                     NOUNS[key],
-                    _begins(key, b, now),
+                    begins(key, b, now),
                     EFFECTS[key],
                 )
             )

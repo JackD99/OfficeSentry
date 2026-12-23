@@ -545,10 +545,14 @@ def test_showing_a_clients_people_more_asks_first(admin, db, two_tenants):
     assert tenant == alpha and detail.startswith("client save: shows ") and "no longer" not in detail
 
 
-def test_showing_less_or_a_client_with_no_accounts_doesnt_ask(admin, db, two_tenants):
+def test_showing_less_says_what_goes_and_a_client_with_no_accounts_doesnt_ask(admin, db, two_tenants):
     alpha, bravo = two_tenants
     make_user(db, "ann", role="client", tenants=[alpha])
-    assert admin.post(f"/tenants/{alpha}/client-portal", data=portal_form(["review"])).status_code == 302
+    url, less = f"/tenants/{alpha}/client-portal", portal_form(["review"], ["mfa"])
+    asked = admin.post(url, data=less)
+    words = text_of(asked)
+    assert "Nobody would see more than they do now" in words and "No longer shown" in words and "Findings" in words
+    assert confirmed(admin, asked, url, less).status_code == 302
     everything = portal_form(client_portal.PAGE_KEYS)
     assert admin.post(f"/tenants/{bravo}/client-portal", data=everything).status_code == 302
     assert audits(db, "client_portal_changed")[0]["detail"].startswith("client save: no longer shows ")

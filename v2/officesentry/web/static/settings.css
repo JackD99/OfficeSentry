@@ -52,3 +52,48 @@
 .settings-nav .under a { padding-left: var(--space-5); }
 .settings-nav a:hover { background: var(--surface-2); text-decoration: none; }
 .settings-nav a.active { background: var(--accent-soft); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+
+/* -- A long form that has been edited (changes.js) ---------------------------------------------------------- */
+.change-bar { flex-wrap: wrap; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: 0 0 var(--radius) var(--radius); }
+.change-count { color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }
+.field-error { display: flex; align-items: center; gap: var(--space-1-5); margin: var(--space-1) 0 0; color: var(--bad); font-weight: 600; }
+.field-error .icon { flex: none; width: 16px; height: 16px; }
+[aria-invalid="true"] { border-color: var(--bad); }
+
+/* -- Data retention ----------------------------------------------------------------------------------------- */
+.keep { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-1) var(--space-4); margin: var(--space-3) 0; scroll-margin-top: calc(var(--bar-h) + var(--space-4)); }
+.keep > label:first-child { grid-column: 1 / -1; margin: 0; font-weight: 600; }
+.keep > :is(p) { grid-column: 1 / -1; margin: 0; }
+.keep .check { margin: 0; }
+.with-unit { display: inline-flex; align-items: center; gap: var(--space-2); }
+.with-unit input { width: 7.5em; margin: 0; text-align: right; }
+.with-unit.unused { color: var(--muted); }
+.keep .hint { color: var(--text-2); font-size: var(--fs-sm); }
+.keeps-back { min-height: 1.45em; font-weight: 500; }
+.keep:target > label:first-child { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.keep-index :is(th, td) { padding-block: var(--space-1-5); }
+.keeps { padding-block: var(--space-4); border-top: 1px solid var(--border); }
+.keeps:first-of-type { padding-top: 0; border-top: 0; }
+.keeps h2 { margin-top: 0; }
+.keeps-about p { margin: 0 0 var(--space-2); color: var(--text-2); font-size: var(--fs-sm); max-width: 62ch; }
+.keeps .keep:first-child { margin-top: 0; }
+@media (min-width: 60.01em) { .keeps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); } }
+
+/* -- Client portal ------------------------------------------------------------------------------------------ */
+.seen + .seen { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.seen h3 { margin: 0 0 var(--space-1); }
+.seen p { margin: 0 0 var(--space-1); max-width: 90ch; }
+.seen p > strong:first-child { margin-right: var(--space-1); }
+.seen-back { display: flex; gap: var(--space-1-5); }
+.seen-back .icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--warn); }
+.portal-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 32px; }
+.portal-tools [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+#portal-form legend .muted, #portal-form summary .muted { margin-left: var(--space-1-5); font-weight: 400; font-size: var(--fs-sm); }
+#portal-form summary { min-height: 32px; }
+.differs { display: block; margin-top: var(--space-0-5); color: var(--warn); font-size: var(--fs-sm); font-weight: 600; }
+.shown-by-all { background: var(--accent-soft); }
+@media (min-width: 60.01em) {
+  .portal-pages, .portal-entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-3); }
+  .portal-pages legend { margin-bottom: var(--space-1); }
+}
+[hidden].choice { display: none; }
