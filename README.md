@@ -2,7 +2,7 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 69 detail reports, a page for
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 75 detail reports, a page for
 every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
@@ -38,7 +38,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 69 detail reports and 77 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 75 detail reports and 77 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -146,7 +146,7 @@ Every client, with the add-on or not, is also checked for an audit log that's sw
 
 ### Detail reports you can filter, save and export
 
-There are 69 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+There are 75 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 

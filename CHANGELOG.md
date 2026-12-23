@@ -9,9 +9,221 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.9.0] - Unreleased
+## [2.9.0] - 2026-12-24
 
-In progress. What changed is listed here when 2.9.0 is released.
+Backups and restores from the app, one place to deal with a break-in, settings for a single client, six new reports, and
+a clearer look with one menu in both layouts.
+
+### Action required
+
+1. **Save the worker's key file again** after the first backup on 2.9.0:
+   `docker compose exec worker cat /tenant-keys/tenant-keys.json`. It now also holds the key that signs backups. If you
+   connect cloud storage, save it once more that day.
+2. **Check an earlier restore.** If you've used the `restore` command since 2.1.0, open *Activity history* for each client
+   that was first collected after that backup was made. The people listed should be that client's own. If they aren't,
+   save any reports you need, delete the client and add it again: that clears it, and new clients are safe from 2.9.0. If
+   you've never used `restore`, there's nothing to do.
+3. **Read a client's evidence pack again** before you send or rely on one from 2.8. The checks behind some answers are
+   stricter (see Changed).
+4. **A backup job of your own** that runs `backup` in the `web` container still works, but its copies aren't signed and the
+   worker makes one as well. Change `web` to `worker`, or remove the job.
+5. **Kubernetes:** delete the old backup job, `kubectl -n officesentry delete cronjob officesentry-backup`. The worker's
+   own nightly backup replaces it. With Kubernetes or a container manager, give the worker, never the portal,
+   `OFFICESENTRY_BACKUP_SIGNING_KEY` to have backups signed ([v2/docs/backups.md](v2/docs/backups.md)).
+
+**Shared files are all read again after the update**, to tell a file's own permissions from the ones it inherits. For a
+client with a lot of files that can take several nights. Until then, File and folder permissions says it still shows what
+the earlier version read.
+
+### New Microsoft permissions
+
+None. No client needs to approve anything.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.8.0 refuses the upgraded database, so going back
+means restoring that copy. Migrations 63 to 72 add tables and columns for client settings, the Administrators' alert
+address, cloud backups, recently viewed reports, changed checks, assistant connections, emails that couldn't be confirmed
+and what each person has seen on Today. They take no time, and nothing already stored changes.
+
+### Added
+
+**Backups and restoring**
+
+- **Settings → Backups** shows whether backups are working, every copy on the server and when the next is due. Press
+  *Back up now*, or change how often, when and how many to keep.
+- **Cloud backups**: send every backup to S3-compatible storage of your own, such as Backblaze B2, Wasabi, Amazon S3 or
+  Hetzner. Copies are encrypted before they leave the server. With Object Lock, nobody can delete them for 30 days. The
+  worker downloads and checks the newest one every week.
+- **A recovery key**, made in your browser and never sent to the server, opens your cloud copies on a new server with
+  `cloud-restore`. `cloud-send-now` sends the first copy without the day's wait.
+- **Restore from the app**: an Administrator can restore a copy from the server or the cloud. The worker tries it to one
+  side first, and the page lists what you'd lose and who could see or do more. *Undo* works for 30 days. After a restore,
+  no email, alert or ticket goes out until an Administrator has gone down a short list.
+- System alerts when a backup is less than half the size of the one before, when the newest copy is changed or goes
+  missing, and when files turn up in your cloud storage that the server didn't put there.
+
+**If someone gets in**
+
+- **Something's wrong** (*Settings → Something's wrong*, Administrators only): what to do about a compromised account,
+  client or server, with the buttons to do it. Lock down the whole portal, shut an account out and see what it left
+  behind, cut off a client, reset every sign-in, or print a recovery sheet to keep outside Office Sentry.
+- **Security alerts about Office Sentry itself**, by email to every Administrator with an alert address and to the alert
+  webhook: sign-ins from a new address, new Administrators, resets, API tokens, unusual downloads and more. If a part of
+  them fails, the rest carry on and every Administrator is told.
+- A guide: [If someone gets in](v2/docs/if-someone-gets-in.md).
+
+**Clients and settings**
+
+- **Defaults and overrides**, on each client's *Settings* tab: give one client its own value for how long history is
+  kept, which alerts and tickets it raises, who its people contact, and its licence margin, or put it back on the default.
+- **One list of every settings page**, with what each answers and who a change there reaches.
+- A client's *Client portal* page shows what each of its people really sees now, and why.
+- *Branding* shows a sample report and email as you type. A role can be compared with any other while you edit it.
+- **Try it on your own computer**: run Office Sentry without a server, domain or certificate.
+- `setup-link` checks that the link will open, and says what's in the way if it won't.
+- A client's setup checklist shows how far its first collection has got.
+
+**Reports**
+
+- **People to look at first**: whose account would worry you most if it were stolen, with the reasons in words.
+- **Leavers, fully closed**: every blocked account with what's still open on it, and what to do about each.
+- **What email protection stopped**: the phishing, malware and spam caught each day for 90 days, dangerous links people
+  clicked, settings weaker than Microsoft's presets, and what somebody has let past the filter.
+- **Microsoft deadlines**: which dated Microsoft changes affect each client, who and what is affected, and what to do
+  first.
+- **Laptop replacement plan**: which laptops to replace now and in each year after, why, and what to budget. Set the price
+  and age under *Settings → Licence prices*.
+- **Laptop protection**: whether Microsoft Defender Antivirus is on, up to date and scanning, and each threat it found.
+- **Coming up** and **Autopilot and enrolment** list Intune's Apple certificate and tokens before they run out.
+- **Admins and roles** shows what each privileged role asks for when someone activates it, and flags those that don't ask
+  for MFA.
+- **Security alerts** counts data loss prevention and insider risk alerts apart from the rest. **Empty, nested and dynamic
+  groups** flags dynamic groups on the memberOf rule Microsoft stopped updating.
+- **Recently viewed**: the last five reports you opened, on any computer. Press `/` to see them.
+
+**Today, Reviews and the report editor**
+
+- **New to you on Today**: a line stays *New* until you open it or mark it as seen.
+- **What needs a decision**: the monthly review, its PDF and email, and the client's home page open with up to three points
+  in the client's words, with why each matters and what you're asking for.
+- A client's overview and review show prepared, approved and sent as separate steps, with who and when.
+- *Start here* on a client's *Reports* tab lists the reports behind its worst findings.
+- *Position* in the report editor moves a block straight to a place. A saved view can be renamed.
+
+**AI assistants**
+
+- **Their own page**, *Settings → AI assistants*, with one guided setup that ticks each step as it happens and says why a
+  connection isn't working.
+- **Team connections**: one connection everybody's assistant shares. It reads only the kinds of report and the clients an
+  Administrator ticks.
+- Every connection in one list, with who made it, what it reads and when it was last used.
+- `ASSISTANT_ALLOWED_IPS` lets an assistant provider's addresses reach `/mcp`, and nothing else, on a portal that only
+  lets listed addresses in.
+
+### Changed
+
+- **Some passes and findings change with this update because the checks are stricter, not because your clients got worse.**
+  A control is only a Pass when every check it rests on could run. Some findings open, come back or close, mostly about old
+  Windows versions, device compliance and encryption.
+- **An update that changes a check no longer looks like a bad night.** What a changed check opens or closes the first time
+  it runs isn't alerted, emailed or made into a ticket, or counted as new or fixed. What changed says how many there were.
+- **One menu for both layouts**, on the left in Compact and across the top in Modern. *Month-end* is now **Reviews** and
+  *Accounts* is now **Renewals and costs**. Addresses haven't changed.
+- **Refreshed colours, type and spacing.** The colour and layout you picked are kept, and switching layout keeps your place.
+- **Confirm it's you**: one page asks for your authenticator code before a sensitive change, instead of password boxes
+  inside forms, and doesn't ask that browser again for 10 minutes.
+- **A figure whose data was never collected says "Not checked"** instead of 0, and an empty table says why.
+- **An email that may or may not have arrived says *Not confirmed*** and isn't sent again by itself. For a month-end report,
+  choose *It arrived* or *Send again*.
+- **Today** leads with one sentence and groups its lines by what they need. **What changed** names the clients that couldn't
+  be compared and why. **Projects** are grouped by where they stand. **Coming up** has a *This week* part.
+- A check you leave out of a client's review is also left out of their Findings and What changed pages, and of their pages for
+  people, mailboxes, groups and sites, for that month.
+- The monthly review's counts add up at a glance, and it's about half as long on a phone.
+- Every page of a client says how old its data is. A grade says how many checks couldn't run.
+- Shortening how long history is kept shows what would be deleted before it saves. A change to what a client's people see
+  lists who would see more or less, and asks first.
+- **Faster with many clients.** What changed opens in about 7 seconds at 250 clients, where it took over 5 minutes, and a
+  client with 6,000 accounts opens it in 1.5 seconds instead of 26. Today opens in seconds with thousands of lines. A table
+  of more than 1,000 rows shows its first 1,000, with *Show them all* under it.
+- **The Update button** stops the portal and the worker before it copies the database, needs free disk space of about three
+  times the database's size, and won't start during a restore. The portal is down a little longer than before.
+- **A new install needs two settings**, your domain and your timezone, and has HTTPS from the start. An install you already
+  have needs no change.
+- **File and folder permissions** lists every item on its own row. **Licences by month**, **Licences and subscriptions** and
+  the quarterly review count licences in their grace period at their normal cost.
+- Findings that later collections couldn't check again say so. Findings about emergency, directory sync and service accounts
+  say what to do instead, where the usual advice could lock someone out.
+- **Finding a report** is more forgiving: "old pcs", "mfa for contoso" and "malware on laptops" all work.
+- On a phone, every page with several formats has one *Download* menu. In Compact, client comparisons stay a table in a
+  window half a screen wide.
+- The AI assistants switch moved from *Settings → API* to its own page, and turning assistants on turns the read-only API on
+  too. `get_report` answers with the first 10 rows of each table, and the assistant asks for more. API tokens from 2.8 keep
+  working.
+- **The public demo** shows a whole fictional MSP: 32 clients with a year of history, something in every report, and the
+  settings pages to look round. Its nightly reset takes a few seconds.
+- **Shorter guides.** Updating, backups, restoring, keys and server size each have a short page of their own.
+- **A new front page on the website**, following one finding from the client's review to the engineer's check. The
+  comparisons with CIPP and AdminDroid were checked again.
+- For contributors: CI no longer tests the same files twice after a merge.
+
+### Fixed
+
+- **Restoring a backup with the `restore` command** no longer lets a client be given another client's activity history. It
+  could happen to clients first collected after the backup was made. It has never affected a server that hasn't been
+  restored this way. See *Check an earlier restore* above.
+- **Confirm with Microsoft** and **Connect my Microsoft account** go to Microsoft again in Chrome and Edge.
+- **After a crash or restart**, a report email no longer goes to a client twice, alerts for new findings are no longer lost,
+  findings are brought up to date within about five minutes, and a half-made Autotask ticket is tried again.
+- An update that a power cut stopped while the new version was starting finishes by itself. This helps updates from 2.9.0 on.
+- One background step that fails no longer keeps the ones after it from running.
+- Two backups started at the same moment no longer make each other fail, and what an interrupted one left behind is removed.
+- **File and folder permissions** listed files that only inherit their site's permissions, and left out a file with a link
+  of its own inside a shared folder.
+- Old Windows versions are counted across every computer in use, whether it's in Intune or only known to Entra ID. A device
+  Intune calls compliant only because no policy covers it isn't counted as compliant.
+- Plans sold without Teams are recognised everywhere.
+- **MFA coverage** lists an account as having a gap when a policy asks for a passkey, security key or Windows Hello and the
+  account only has another kind.
+- A sign-in frequency prompt or an app approval request no longer counts as a failed sign-in.
+- Sites whose address Microsoft left out are looked up by their ID, instead of being called "Name hidden by Microsoft".
+- **Files and mailbox access** no longer counts SharePoint's own steps in setting up a site as somebody sharing.
+- **Tenant settings**, **Third-party apps**, **Mailbox auditing**, **Outlook and mail apps**, **SharePoint storage** and
+  **OneDrive** have figures that match their tables. Headline figures open exactly the rows they count.
+- The forwarding check no longer passes when only part of its data has been collected.
+- A client only a few checks could run for no longer shows 0 critical and 0 high findings.
+- Comparing evidence with an earlier day uses the accepted risks and licences of that day.
+- Rows without a value sort after every other row, whichever way a column is sorted.
+- Leaving *What needs a decision* or the key figures out of a client's month also leaves them out of the email and the
+  client's home page.
+- Pages no longer show a custom role buttons and links it can't open. Nobody's access has changed.
+- Money in CSV files is a plain number, whatever the *Numbers and money* setting.
+- AI assistants are told in words when Office Sentry is busy, when they can't read any client and when a report doesn't
+  exist, instead of a bare error or an answer that looks like good news.
+- A setting that's wrong in `.env` stops the start with one line that names it.
+
+### Security
+
+- **A signed-in browser alone can no longer make the changes an intruder would want.** Accounts, roles, email and alert
+  recipients, who can see a client, API tokens, auditor links, app connections, retention, backups, updates and deleting a
+  client all ask for the password and two-step code again, or a fresh Microsoft sign-in.
+- Confirming, changing a password and signing out everywhere else give the browser a new session cookie, so a copied one
+  stops working.
+- A change to the alert webhook, email delivery or an Administrator's alert address is sent to the old one first.
+- **The worker signs each backup** with a key only it has. `restore` refuses a copy that was changed or isn't signed unless
+  you add `--unsigned`, which is how to restore a copy from before 2.9.0. If that key may have been stolen,
+  `rotate-keys --distrust-old-backups` stops older copies being trusted.
+- Nothing goes to newly connected or changed cloud storage for a day. Every Administrator is emailed when it changes, with a
+  button to stop it.
+- Cloud copies include `secrets.json`, encrypted to your recovery key alone. Copies on the server still never have it, and
+  `tenant-keys.json` is never in any copy.
+- **A restore from the app never reopens what was closed since the copy was made**: disabled accounts, ended tokens and
+  links, deleted clients and reduced roles stay that way. Only a copy the worker made and signed can be restored there, and
+  backups still can't be downloaded or uploaded.
+- A team connection's token works only for AI assistants, never reads settings or accounts, and stops when the
+  Administrator who made it stops being one. Restoring a backup turns every team connection off.
+- **Admin activity** flags powerful permissions approved for an app across the whole organisation.
 
 ## [2.8.0] - 2026-12-23
 
@@ -2561,7 +2773,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.9.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...HEAD
+[2.9.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5

@@ -7,14 +7,14 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 ## Before you turn it on
 
 - **What the assistant reads leaves your server.** Names, email addresses, sign-ins and findings go to the company that provides the assistant. Check its terms on storing and training on data, and your agreements with your clients, first.
-- **It's off until an administrator turns it on.** AI assistants have their own switch in **Settings → API**, below the [read-only API](api.md)'s, and need both on. Updating never turns it on, even if you already use the API. Turning the API off turns assistants off too, and they stay off until someone turns them on again.
+- **It's off until an administrator turns it on.** AI assistants have their own page, **Settings → AI assistants**. They use the [read-only API](api.md), and turning them on turns that on too. Updating never turns it on, even if you already use the API. Turning the API off turns assistants off too, and they stay off until someone turns them on again.
 - **You choose which clients assistants may read.** Some clients may object to AI reading their data. Turning assistants on asks you to tick the ones they may read, and nothing is ticked for you. See [Leave a client out](#leave-a-client-out).
-- **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job. Reports, findings, comparisons and search also need **Download files**, everywhere or on that client. Without it an assistant only gets the list of clients, their headline figures and the list of reports.
+- **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job. A team connection instead reads only what an Administrator ticks for it. Reports, findings, comparisons and search also need **Download files**, everywhere or on that client. Without it an assistant only gets the list of clients, their headline figures and the list of reports.
 - **Client accounts and the public demo can't use it.**
 
 ## Connect it
 
-### From 2.9: one page that walks you through it
+### One page that walks you through it
 
 AI assistants have their own page, **Settings → AI assistants**, and each person has **My account → AI assistants**. The steps on the page tick themselves as you go:
 
@@ -27,20 +27,11 @@ You're asked to confirm it's you once, and that covers the whole setup for the n
 
 Tokens you made in 2.8 under **My account → API tokens** keep working for assistants, and show in the list of connections once an assistant has used them.
 
-1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on. They're asked to confirm it's them, once for the next ten minutes.
-2. Open **My account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
-3. Add the server to the assistant with the address and the token, as below.
-4. Ask it "Which clients can you see in Office Sentry?". The answer should match your Clients page, without the clients you've left out.
-
 Whatever the assistant, it needs the address `https://<your portal>/mcp`, the transport called HTTP or streamable HTTP, and the header `Authorization: Bearer <token>`. An assistant that can only sign in with OAuth can't connect.
 
 ### Claude (web and desktop)
 
-Open **Customize → Connectors → Add custom connector** and enter the address. Under authentication, choose the API key option and paste the token, sent as `Authorization: Bearer`.
-
-Claude connects from Anthropic's servers, not from your computer, so the portal has to be reachable from the internet over HTTPS. If your firewall only lets some addresses in, allow the ones Anthropic publishes. On a Team or Enterprise plan the token you enter is used for everyone who uses the connector, and they all see what its owner sees, so use an account made for it with a narrow role.
-
-Claude's screens changed after the paragraph above was written. As they are now:
+Claude connects from Anthropic's servers, not from your computer, so the portal has to be reachable from the internet over HTTPS. On a Team or Enterprise plan the token you enter is used for everyone who uses the connector, and they all see what its owner sees, so make it a [team connection](#a-connection-for-the-team-or-your-own).
 
 1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors) in a browser. The desktop app doesn't show this page in its own menus. On a Team or Enterprise plan an Owner does this once, and it's there for every member.
 2. Choose **+ Add**, then **Add custom connector**.
@@ -89,7 +80,7 @@ Put this in `.vscode/mcp.json`, or your user configuration (**MCP: Open User Con
 
 ### Microsoft Copilot Studio
 
-In your agent, open **Tools → Add a tool → New tool → Model Context Protocol**. Enter the address, choose **API key**, type **Header**, and the header name `Authorization`. When you make the connection, enter `Bearer`, a space and the token. Everyone who uses the agent through that connection sees what the token's owner sees. Copilot Studio connects from Microsoft's servers, so the portal has to be reachable from the internet.
+In your agent, open **Tools → Add a tool → New tool → Model Context Protocol**. Enter the address, choose **API key**, type **Header**, and the header name `Authorization`. When you make the connection, enter `Bearer`, a space and the token. Everyone who uses the agent shares that connection, so make it a team connection. Copilot Studio connects from Microsoft's servers, so the portal has to be reachable from the internet.
 
 ## See that it worked
 
@@ -133,15 +124,15 @@ Use a team connection when more than one person's assistant uses the same token.
 
 ## Leave a client out
 
-If a client objects to AI reading their data, untick it in **Settings → API**, or open the client's **Settings → Manage** page and choose **Leave out of AI assistants**. Only an administrator can change this, and the activity log records it against the client.
+If a client objects to AI reading their data, untick it in **Settings → AI assistants**, or open the client's **Settings → Manage** page and choose **Leave out of AI assistants**. Only an administrator can change this, and the activity log records it against the client.
 
 - An assistant can't see that client at all from its next request, whoever is asking. It isn't in lists, search, comparisons, groups, Coming up or totals, and asking for it gets the same answer as a client that doesn't exist.
 - An answer about every client says that some clients are left out. It never says which or how many.
 - Another client's own data can still mention it, such as a guest account from its domain in that client's guest report.
 - What an assistant read before you left the client out stays with the company that provides it. Ask that company to delete it if your client needs that.
-- **Clients you add later** are left out or allowed, whichever you chose in **Settings → API**. Changing that choice doesn't change clients you already have.
+- **Clients you add later** are left out or allowed, whichever you chose in **Settings → AI assistants**. Changing that choice doesn't change clients you already have.
 - Reports, emails, the pages and what your staff can open stay the same.
-- The choice is kept in the database, so restoring an older backup brings back the older choice. Check it in **Settings → API** after a restore.
+- The choice is kept in the database, so restoring an older backup brings back the older choice. Check it in **Settings → AI assistants** after a restore.
 
 This covers assistants that connect at `/mcp`. A script or tool that uses the [read-only API](api.md) reads every client its token's owner sees, and it could pass that data to an AI too. For those, make the token from an account that doesn't have the client. The same goes for a report someone downloads and gives to an assistant.
 
@@ -166,7 +157,7 @@ Answers are kept short enough for an assistant to read: up to 200 rows a page an
 
 A team's default filters on a report aren't applied, so an assistant sees every row.
 
-From 2.9 `get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
+`get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
 
 ## Text written by strangers
 
@@ -178,7 +169,7 @@ Some of what a report holds was written by people outside your team: a display n
 
 ## Keeping an eye on it
 
-**Settings → API** lists every staff token, with when and where it was last used, and an administrator can revoke any of them. The activity log counts each token's requests by the hour and names the latest tool and client. It never records what someone searched for. A token may make 120 requests a minute, shared with the API.
+**Settings → AI assistants** lists every connection, who made it, what it reads and when and where it was last used, and an Administrator can turn any of them off. The activity log counts each token's requests by the hour and names the latest tool and client. It never records what someone searched for. A token may make 120 requests a minute, shared with the API.
 
 ## If it doesn't connect
 
@@ -192,10 +183,10 @@ Some of what a report holds was written by people outside your team: a display n
 | It connects, but every answer is empty or says it can't read any client | No client is ticked for AI assistants, or none was given to this connection. An Administrator ticks them in **Settings → AI assistants**. |
 | "Office Sentry is answering other questions right now" | The assistant asked many questions at once. Nothing is wrong, and it asks again in a few seconds. |
 | A team connection shows **Stopped** | The Administrator who made it was disabled, deleted or is no longer an Administrator. Another Administrator opens it and chooses **Replace token**. |
-| A client you can open is missing, or "There's nothing here" for it | It's left out of AI assistants. An administrator can check in **Settings → API**. |
+| A client you can open is missing, or "There's nothing here" for it | It's left out of AI assistants. An administrator can check in **Settings → AI assistants**. |
 | 405 | The assistant is using the older SSE transport. Choose HTTP or streamable HTTP. |
 | The account doesn't have access, or needs Download files | The token's owner can't open that on this client. An administrator can change their role or access. |
-| 429 or 503 | Too many requests at once. It works again within a minute. |
+| 429 | Too many requests at once. It works again within a minute. |
 | It can't reach the server | An assistant that runs in the cloud can't reach a portal that's only on your network. Use one that runs on your computer. |
 | "Unknown" or "unavailable" in an answer | The data hasn't been collected, or the client's licence doesn't include it. The report's page says which. |
 

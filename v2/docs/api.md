@@ -2,8 +2,8 @@
 
 Use the API from staff reporting tools to read the collections Office Sentry already holds. It makes no changes in Microsoft 365. The public demo and client accounts cannot use it.
 
-1. An administrator opens **Settings → API**, confirms their identity and turns access on. It starts off.
-2. A staff member with **API tokens** opens **My account → API tokens**, names the integration, chooses an expiry and confirms their identity. Use the narrowest role and client grants the integration needs.
+1. An administrator opens **Settings → API**, confirms it's them and turns access on. It starts off.
+2. A staff member with **API tokens** opens **My account → API tokens**, names the integration, chooses an expiry and confirms it's them. Use the narrowest role and client grants the integration needs.
 3. Copy the token once into a secret store. Send it over HTTPS in the Authorization header. Do not put it in a URL, script, log or source file.
 
 ```sh
@@ -56,7 +56,7 @@ Disable the account in Office Sentry when someone leaves, even if they sign in w
 
 The same tokens let an AI assistant read reports through the MCP server at `/mcp`, once an administrator turns that on separately and chooses which clients assistants may read. See [Connect an AI assistant](mcp.md).
 
-From 2.9 a connection made under **AI assistants** (in Settings or your account) has a token of its own, which starts `os_mcp_` or `os_team_` and only works at `/mcp`. The API answers it with the same 401 as a token that doesn't exist. An API token keeps working in both places.
+A connection made under **AI assistants** (in Settings or your account) has a token of its own, which starts `os_mcp_` or `os_team_` and only works at `/mcp`. The API answers it with the same 401 as a token that doesn't exist. An API token keeps working in both places.
 
 A report's answer carries its `footnote`, and each table its `intro`: the sentences the page shows under the report and above each table, such as how far behind Microsoft's figures run. When the server is already answering two API requests, one more waits up to three seconds for a place before it gets a 503.
 

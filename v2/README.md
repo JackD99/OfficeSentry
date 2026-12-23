@@ -152,7 +152,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   address, site, app, device or domain from the search; add `pdf` or `xlsx`
   ("north mfa pdf") for the report's file.
   Enter opens the highlighted row, and the last row searches everything for
-  what you typed. While the box is empty it shows the places you opened last.
+  what you typed. While the box is
+  empty it shows the reports you viewed last, then the other places you opened from it.
 - **Keyboard shortcuts** (staff): `?` on any page lists them. `j` and `k` move
   down and up the rows of a table, Enter or `o` opens the row (a finding's
   sheet on Findings), and `g` then a letter opens an entry of the menu (`g c`
@@ -408,9 +409,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   account's after *Leaving? Show what to tidy up*, adds **Before you close this
   account**: what's still tied to it (licences with their monthly cost, the
   mailbox and whether it can become a shared one, who else can open it and
-  which other mailboxes the person can open, the OneDrive, devices, teams and
+  which other mailboxes the person can open, forwarding, phones and tablets,
+  the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
-  one-page PDF of it with a line for the client to sign.
+  PDF of it with a line for the client to sign.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)
@@ -593,7 +595,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   a layout. Compact puts the menu on the left and fits more rows. Modern puts it across the top, and opens a
   client's details beside the list as you compare. Both have the same pages in the same order, and both use one
   *Menu* on a phone. Save to use your layout across devices. Client reports,
-  PDFs and emails keep the MSP's branding. In the public demo, the banner changes only this browser's layout.
+  PDFs and emails keep the MSP's branding. In the public demo the same choices are on the My account page,
+  and stay in the visitor's own browser.
   A small preview shows the layout, light or dark and colour being chosen; nothing else changes until you save,
   and Cancel puts your choices back.
 - **Data retention** (*Settings → Data retention*, `/admin/retention`): every
