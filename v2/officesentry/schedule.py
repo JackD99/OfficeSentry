@@ -120,6 +120,8 @@ def run_periodic(ctx: TickContext, only: tuple[str, ...] | None = None) -> None:
             fn(ctx)
         except Exception:
             log.exception("Periodic job %s failed", name)
+            if getattr(ctx.conn, "in_transaction", False):  # or the next job couldn't start its own
+                ctx.conn.execute("ROLLBACK")
 
 
 def nightly_collectors(conn=None, tenant=None) -> list[str]:
