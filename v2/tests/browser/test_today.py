@@ -25,8 +25,8 @@ def _portal(cfg, db, connection_id, clients):
         tenant_id = store.create_tenant(db, f"Client {i:03}", f"client{i}.onmicrosoft.com", connection_id)
         for rule in RULES[:CHECKS]:
             db.execute(
-                "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
-                " VALUES (?, ?, ?, 'high', 'someone', '', ?, ?)",
+                "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen,"
+                " last_seen) VALUES (?, ?, ?, 'high', 'someone', '', ?, ?)",
                 (tenant_id, rule.key, f"obj-{rule.key}", utcnow(), utcnow()),
             )
     make_user(db, "admin")
