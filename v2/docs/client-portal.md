@@ -19,6 +19,10 @@ A client's own choice takes precedence. Otherwise, if several groups have choice
 
 You pick detail reports and evidence schemes one by one, or choose **All**.
 
+<!-- since 2.8.0 -->
+**How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home page. It's never on until you tick it, on new and upgraded installs alike. No other client is named, and a figure needs at least five others that have it. [Client grades](client-grades.md#showing-a-client-how-they-compare) says exactly what it shows.
+<!-- /since -->
+
 New installations start with the first five pages, every evidence scheme and ten detail reports: MFA coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score trend, Licences and subscriptions, and Licence waste. Upgrading an installation with client accounts keeps all existing pages available within their roles. Choosing **All** includes future reports in that category. Choose **Only those selected** for an explicit list. Hiding a live report does not recall a file already sent. Turn off Report history as well to hide those files from the portal.
 
 ## Who can change it
@@ -29,10 +33,6 @@ New installations start with the first five pages, every evidence scheme and ten
 | Set one client's choice | *Manage clients* and *Security findings and reviews* on that client |
 | See as this client | *Security findings and reviews* on that client |
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
-
-<!-- since 2.8.0 -->
-**How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home page. It's never on until you tick it, on new and upgraded installs alike. No other client is named, and a figure needs at least five others that have it. [Client grades](client-grades.md#showing-a-client-how-they-compare) says exactly what it shows.
-<!-- /since -->
 
 ## Check the client view
 
