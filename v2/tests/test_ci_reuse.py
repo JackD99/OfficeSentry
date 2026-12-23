@@ -207,8 +207,8 @@ def test_the_job_never_fails_and_reuses_nothing_when_github_cant_be_read(tmp_pat
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     assert tested_already.main([BEFORE, MERGE]) == 0
-    assert (tmp_path / "output").read_text() == "pythons=[]\nwindows=false\nrun=\n"
-    assert "Everything is tested here" in (tmp_path / "summary").read_text()
+    assert (tmp_path / "output").read_text(encoding="utf-8") == "pythons=[]\nwindows=false\nrun=\n"
+    assert "Everything is tested here" in (tmp_path / "summary").read_text(encoding="utf-8")
 
 
 def test_the_script_knows_the_workflows_jobs():
@@ -238,6 +238,7 @@ def _bash(script, tmp_path, **env):
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
 
 
@@ -257,16 +258,17 @@ def push(tmp_path):
             check=True,
             capture_output=True,
             text=True,
+            encoding="utf-8",
         ).stdout.strip()
 
     def decide(change, answer="1"):
-        (tools / "gh").write_text(f"#!/bin/sh\necho '{answer}'\n")
+        (tools / "gh").write_text(f"#!/bin/sh\necho '{answer}'\n", encoding="utf-8")
         (tools / "gh").chmod(0o755)
         git("init", "-q", "-b", "main")
         git("remote", "add", "origin", str(repo))
         git("config", "uploadpack.allowAnySHA1InWant", "true")
-        (repo / "v2" / "officesentry" / "gate.py").write_text("\n".join(map(str, range(50))))
-        (repo / "docs" / "a.md").write_text("one")
+        (repo / "v2" / "officesentry" / "gate.py").write_text("\n".join(map(str, range(50))), encoding="utf-8")
+        (repo / "docs" / "a.md").write_text("one", encoding="utf-8")
         git("add", ".")
         git("commit", "-qm", "1")
         change(repo)
@@ -284,7 +286,9 @@ def push(tmp_path):
             GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
         )
         assert result.returncode == 0, result.stderr
-        return dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())["code"]
+        return dict(line.split("=", 1) for line in (tmp_path / "output").read_text(encoding="utf-8").splitlines())[
+            "code"
+        ]
 
     return decide
 
@@ -295,7 +299,7 @@ def test_moving_code_into_docs_isnt_a_docs_only_push(push):
 
 @pytest.mark.parametrize("answer, code", [("1", "false"), ("0", "true"), ("null", "true"), ("", "true")])
 def test_a_docs_only_push_skips_the_tests_only_after_a_run_that_passed(push, answer, code):
-    assert push(lambda repo: (repo / "docs" / "a.md").write_text("two"), answer) == code
+    assert push(lambda repo: (repo / "docs" / "a.md").write_text("two", encoding="utf-8"), answer) == code
 
 
 @pytest.mark.parametrize(
@@ -323,7 +327,7 @@ def test_the_plan_is_everything_that_wasnt_already_passed(
         PRIVATE=private,
     )
     assert result.returncode == 0, result.stderr
-    out = dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())
+    out = dict(line.split("=", 1) for line in (tmp_path / "output").read_text(encoding="utf-8").splitlines())
     assert (json.loads(out["pythons"]), out["windows"]) == expected
 
 
