@@ -180,7 +180,7 @@
   {% set rid = namespace(n=0) %}
   {% if compare %}<p class="sr-only" data-compare-live role="status"></p><div class="compare-layout"><div class="compare-main">{% endif %}
   <div class="table-scroll{{ ' tall' if tv.rows|length > 12 }}" data-key="{{ tv.slug }}">
-  <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ section.group }}"{% endif %}{% if cut %} data-rest="{{ all_rows_href() }}" data-total="{{ tv.rows|length }}"{% endif %}>
+  <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ section.group }}"{% endif %}{% if cut %} data-rest data-total="{{ tv.rows|length }}"{% endif %}>
     <thead><tr>
       {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view data-focus="sort:flag" title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
       {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}

@@ -472,7 +472,7 @@ def test_a_long_table_draws_its_first_rows_and_a_link_to_them_all(client, db, tw
     page = client.get(f"{url}?s=widgets/widget").get_data(as_text=True)
     assert "Showing the first 3 of 4 rows." in page and _drawn(page) == 3
     rest = f"{url}?s=widgets%2Fwidget&amp;rows=all"
-    assert f'href="{rest}"' in page and f'data-rest="{rest}" data-total="4"' in page
+    assert f'href="{rest}"' in page and 'data-rest data-total="4"' in page
     whole = client.get(rest.replace("&amp;", "&")).get_data(as_text=True)
     assert _drawn(whole) == 4 and "Showing the first" not in whole and "data-rest" not in whole
     # Filters look at every row, a filtered table short enough is whole, and downloads never stop at the first rows.

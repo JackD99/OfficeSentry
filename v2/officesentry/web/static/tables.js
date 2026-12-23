@@ -10,8 +10,8 @@
  * Views: <a data-view> links (filters, columns, sort on detail reports) load the next page in place,
  *   keeping the scroll position, open menus, anything typed in a row search and the control in use (by its
  *   data-focus name). Plain links without JS.
- * Very long tables: <table data-rest="url" data-total="n"> holds only its first rows; searching them, or a
- *   link to a group that isn't there yet, loads the page with every row (data-rest) in place. */
+ * Very long tables: <table data-rest data-total="n"> holds only its first rows; searching them, or a link
+ *   to a group that isn't there yet, loads this page with every row (?rows=all) in place. */
 (function () {
   /* Every page loads this file (base.html); a page that also loads it gets one copy.
    * Long tables: a stacked table (table.stack-sm) shows its first rows, with "Show next 20" on a phone and
@@ -20,6 +20,12 @@
   window.officeSentryTables = true;
   var CAP = 20, FEW = 5, STEP = 20;
   var loadRows;  // opens a very long table's other rows (set with the in-place views, at the end)
+  function everyRow() {  // this page, with every row of its long tables
+    var url = new URL(window.location.href);
+    url.searchParams.set('rows', 'all');
+    url.hash = '';
+    return url.href;
+  }
   var phone = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false };
   /* What changed, for a screen reader: one live region for the page, which an in-place view doesn't replace. */
   var live = null, saying = null;
@@ -132,11 +138,10 @@
       input.addEventListener('input', function () {
         // Use the same words in any order for both the summary and the full table.
         var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        var rest = words.length && table.getAttribute('data-rest');
-        if (rest) {  // only the first rows are here: load them all, then search again (restore)
+        if (words.length && table.hasAttribute('data-rest')) {  // only the first rows are here: load them all, then search again (restore)
           if (!loading) {
             loading = true;
-            loadRows(rest, input.closest('.table-card[id]')).then(function () { loading = false; });
+            loadRows(input.closest('.table-card[id]')).then(function () { loading = false; });
           }
           return;
         }
@@ -449,7 +454,7 @@
 
   /* In-place views: fetch the linked page and swap <main>, keeping where the person was. */
   var main = document.querySelector('main');
-  loadRows = function (href) { window.location.href = href; return Promise.resolve(); };
+  loadRows = function () { window.location.href = everyRow(); return Promise.resolve(); };
   if (!main || !window.fetch || !window.DOMParser || !history.pushState) return;
   /* The control in use, so it can be found again in the page that replaces this one: by its data-focus name, or
    * its words, inside the menu, table or card it's in. */
@@ -637,11 +642,11 @@
     popped = used;
     load(window.location.href, false, true).then(function () { popped = null; });
   });
-  loadRows = function (href, card) { return load(href, false, true, card, 'Search every row'); };
+  loadRows = function (card) { return load(everyRow(), false, true, card, 'Search every row'); };
   // A link to a row group further down than the first rows: load them all, then go to it.
   var wanted = window.location.hash.slice(1), cut = main.querySelector('table[data-rest]');
   if (wanted && cut && !document.getElementById(wanted)) {
-    load(cut.getAttribute('data-rest'), false, false).then(function () {
+    load(everyRow(), false, false).then(function () {
       var el = document.getElementById(wanted);
       if (el) el.scrollIntoView();
     });
