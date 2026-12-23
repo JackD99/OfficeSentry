@@ -114,6 +114,7 @@ OTHER_ARGS = {
     "ticket_id",
     "prospect_id",
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
+    "name",  # a backup of the whole install, for Administrators
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
     "check_id",
 }

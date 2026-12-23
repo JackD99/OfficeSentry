@@ -362,6 +362,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   S3-compatible storage and every backup goes there too, encrypted, locked so
   nobody can delete it for 30 days, and tested every week. Only the recovery key
   your browser makes opens it on a new server (DEPLOY.md, "Cloud copies").
+  An Administrator restores a copy from the same page, from the server or the
+  cloud: it shows what would be lost first, keeps a safety copy to undo with,
+  never reopens what was closed since (disabled accounts, ended tokens, deleted
+  clients), and holds emails, alerts and tickets until someone has looked
+  things over (DEPLOY.md, "Restoring a backup").
 <!-- /since -->
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
@@ -1287,6 +1292,12 @@ work without it.
   file in the data folder, not the database, and
   `python -m officesentry lockdown --off` lifts it from the server
   ([docs/if-someone-gets-in.md](docs/if-someone-gets-in.md)).
+- **Restoring from the portal:** the portal only writes a request
+  (`restore.json` in the data folder); the worker checks the copy's signature,
+  makes the changes in `carry_over.py` to a copy to one side and swaps it in
+  (`restoring.py`). What's been closed since the copy stays closed, and the
+  activity log is always today's. The portal never reads a backup file, and
+  none can be downloaded or uploaded.
 <!-- /since -->
 - **Cookies** are `Secure`, `HttpOnly`, `SameSite=Lax` and use the `__Host-`
   prefix. Behind a reverse proxy, set `OFFICESENTRY_TRUSTED_PROXIES=1` so the

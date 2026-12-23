@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flask import current_app, g, make_response, render_template, request
 
-from .. import gate
+from .. import gate, restoring
 from . import bearer, sessions
 
 # What answers whoever asks: health checks, what the sign-in page is drawn with, and signing in and out.
@@ -21,6 +21,7 @@ SIGN_IN = (
     "auth.logout",
     "sso.start",
     "sso.callback",
+    "restore.restoring_now",  # the way back in after a break-in: a lockdown is often on by then
 )
 # Downloads an Administrator needs to put things right, none of them a client's data.
 KEPT_DOWNLOADS = (
@@ -68,8 +69,17 @@ def hold_downloads(resp):
     return resp
 
 
+def paused() -> bool:
+    """Whether emails, alerts and tickets are held back after a restore."""
+    return gate.holding(current_app.extensions["officesentry.config"].data_dir)
+
+
 def _closed():
-    page = render_template("closed.html", restoring=gate.RESTORE in g.closed)
+    from .restore_pages import steps
+
+    restoring_now = gate.RESTORE in g.closed
+    outcome = restoring.read(current_app.extensions["officesentry.config"].data_dir) if restoring_now else None
+    page = render_template("closed.html", restoring=restoring_now, steps=steps(outcome) if outcome else None)
     return make_response(page, 503, {"Retry-After": "600"})
 
 

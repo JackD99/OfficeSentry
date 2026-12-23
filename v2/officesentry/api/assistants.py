@@ -37,10 +37,11 @@ class Choice:
         return self.own.get(tenant_id, self.new) == ALLOWED
 
 
-def choice(conn) -> Choice:
+def choice(conn, settings: str = "settings") -> Choice:
+    """``settings`` is the table, for a restore that has two databases open."""
     new, own = None, {}
     for key, value in conn.execute(
-        "SELECT key, value FROM settings WHERE key = ? OR (key > ? AND key < ?)",
+        f"SELECT key, value FROM {settings} WHERE key = ? OR (key > ? AND key < ?)",
         (SETTING, SETTING + ".", SETTING + "/"),
     ):
         if key == SETTING:

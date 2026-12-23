@@ -45,10 +45,11 @@ import calendar
 import hashlib
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import client_settings, events, store
+from . import backup_copies, backup_signing, client_settings, events, store
 from .db import transaction
 from .store import EVERYONE, Whose
 from .text import plural
@@ -236,9 +237,11 @@ def stored_value(key: str, value: int | None) -> str:
     return str(value) if value is not None else (SNAPSHOTS if key == "signin_days" else FOREVER)
 
 
-def save(conn, policy: Policy) -> None:
-    """Store every setting (in the caller's transaction)."""
+def save(conn, policy: Policy, was: Policy | None = None) -> None:
+    """Store every setting, or only those that differ from ``was`` (in the caller's transaction)."""
     for key, value in asdict(policy).items():
+        if was is not None and value == getattr(was, key):
+            continue
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (PREFIX + key, stored_value(key, value)),
@@ -284,6 +287,18 @@ def changes(old: Policy, new: Policy) -> list[str]:
 def _kept(value: int | None) -> float:
     """How long a setting keeps something, to compare two. None is the longest it can be kept."""
     return float("inf") if value is None else value
+
+
+def longest(a: Policy, b: Policy) -> Policy:
+    """Each setting as long as the longer of the two keeps it."""
+    a, b = asdict(a), asdict(b)
+    return Policy(**{k: max(a[k], b[k], key=_kept) for k in a})
+
+
+def lengthened(old: Policy, new: Policy) -> list[str]:
+    """The ``changes`` that keep something for longer than before."""
+    a, b = asdict(old), asdict(new)
+    return [f"{LABELS[k]}: {describe(k, a[k])} → {describe(k, b[k])}" for k in a if _kept(b[k]) > _kept(a[k])]
 
 
 def shortened(old: Policy, new: Policy) -> list[str]:
@@ -472,9 +487,11 @@ def prune_history(
     now: datetime | None = None,
     dry_run: bool = False,
     tenant_id: int | None = None,
+    keep: Iterable[int] = (),
 ) -> dict[str, int]:
     """Delete (or count) activity history older than its period, per setting. A client's history then starts where
-    the longest-kept of its stores does (``events.trim_coverage``). ``tenant_id`` limits it to one client."""
+    the longest-kept of its stores does (``events.trim_coverage``). ``tenant_id`` limits it to one client. ``keep``
+    is ``events.prune``'s."""
     p = _as_plan(policy)
     keep_all = dict.fromkeys(HISTORY_STORES)
     if tenant_id is None:
@@ -485,7 +502,12 @@ def prune_history(
         cutoffs, own = keep_all, {tenant_id: history_cutoffs(p.policy(tenant_id), now)}
     out = {
         key: events.prune(
-            conn, HISTORY_STORES[key], cutoffs[key], dry_run=dry_run, own={t: theirs[key] for t, theirs in own.items()}
+            conn,
+            HISTORY_STORES[key],
+            cutoffs[key],
+            dry_run=dry_run,
+            own={t: theirs[key] for t, theirs in own.items()},
+            keep=keep,
         )
         for key in cutoffs
     }
@@ -701,11 +723,17 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
         done[key] = step()
         if done[key]:
             log.info("Retention: removed %s", plural(done[key], noun))
-    for key, n in prune_history(conn, p, now).items():
+    done |= dict.fromkeys((*HISTORY_STORES, "history_orphans"), 0)
+    try:
+        keep = backup_copies.kept_history(conn, cfg)
+    except backup_signing.SigningKeyError:  # said on the Backups page. What a restore left out can't be told apart
+        log.warning("Retention: left the activity history as it is, since the list of backups can't be read")
+        return done
+    for key, n in prune_history(conn, p, now, keep=keep).items():
         done[key] = n
         if n:
             log.info("Retention: removed %s from the activity history (%s)", plural(n, "row"), LABELS[key].lower())
-    done["history_orphans"] = events.sweep(conn)
+    done["history_orphans"] = events.sweep(conn, keep)
     if done["history_orphans"]:
         log.info(
             "Retention: removed %s of deleted tenants from the activity history", plural(done["history_orphans"], "row")

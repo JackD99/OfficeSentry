@@ -19,6 +19,7 @@ PUBLIC = {
     "share.download",
     # The button in the alert about cloud backups: a code in the address, or 404 (tests/test_cloud_backup_pages.py)
     "backups.stop_from_alert",
+    "restore.restoring_now",  # where the browser that asked for a restore waits (tests/test_restore_pages.py)
     "sso.start",  # 404 until Microsoft sign-in is set up (tests/test_staff_sign_in.py)
     "sso.callback",
 }

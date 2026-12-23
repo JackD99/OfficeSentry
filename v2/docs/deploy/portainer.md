@@ -113,7 +113,9 @@ Copies go to the `backups` folder in the data volume (on the host,
 backs up the host, or set `OFFICESENTRY_DATA` to a host folder owned by user ID 10001 that's already backed up.
 *Settings → System status* shows when the last backup ran and alerts when it fails or is overdue.
 
-To restore one: **Stop** both containers, then on the Docker host
+An Administrator can restore a copy on *Settings → Backups*, with nothing to run here. <!-- since 2.9.0 -->
+
+To restore one when the portal won't start: **Stop** both containers, then on the Docker host
 
 ```bash
 docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officesentry-keys:/keys \

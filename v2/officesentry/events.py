@@ -1340,9 +1340,11 @@ def prune(
     cutoff: datetime | None,
     dry_run: bool = False,
     own: dict[int, datetime | None] | None = None,
+    keep: Iterable[int] = (),
 ) -> int:
     """Delete (or count) a store's rows older than ``cutoff`` (None: keep them). ``own`` gives the tenants (by
-    tenant ID) that have a cutoff of their own, None again meaning theirs are kept.
+    tenant ID) that have a cutoff of their own, None again meaning theirs are kept. So are those of the tenant keys
+    in ``keep``, as in ``sweep``: nothing here says how long a client that a restore left out had its history kept.
 
     A month every tenant is done with goes as a whole file. Until then only the rows of the tenants done with it
     are deleted, with the names and addresses kept for them in the file's label table."""
@@ -1352,6 +1354,8 @@ def prune(
     for tenant_id, when in (own or {}).items():
         if (key := tenant_key(conn, tenant_id)) is not None:
             by_edge.setdefault(None if when is None else int(when.timestamp()), []).append(key)
+    if keep:
+        by_edge.setdefault(None, []).extend(keep)
     theirs = tuple(sorted(k for keys in by_edge.values() for k in keys))
     scopes.append((None if cutoff is None else int(cutoff.timestamp()), ("NOT IN", theirs) if theirs else None))
     scopes += [(edge, ("IN", tuple(keys))) for edge, keys in by_edge.items()]
@@ -1463,18 +1467,26 @@ def delete_activity(conn, tenant_id: int) -> int:
     return _delete_store(base, "activity", key)
 
 
-def sweep(conn) -> int:
-    """Delete rows whose tenant key is no longer in ``event_tenants`` (a delete that stopped part-way)."""
+def sweep(conn, keep=()) -> int:
+    """Delete rows whose tenant key is no longer in ``event_tenants`` (a delete that stopped part-way), but not those
+    of the keys in ``keep``: a restore left their clients out, and undoing it needs them
+    (``backup_copies.kept_history``)."""
     base = root(conn)
+    found = keys_on_disk(base)
+    # Read last: a tenant whose first events were stored meanwhile is one of these.
+    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
+    return sum(delete_tenant(base, key) for key in sorted(found - known - set(keep)))
+
+
+def keys_on_disk(base: Path | None) -> set[int]:
+    """Every tenant key that any file has rows of."""
     found: set[int] = set()
     for store in STORES:
         for month in months(base, store):
             with _open(_path(base, store, month), store) as db:
                 if db is not None:
                     found |= {r[0] for r in db.execute("SELECT DISTINCT tenant FROM label")}
-    # Read last: a tenant whose first events were stored meanwhile is one of these.
-    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
-    return sum(delete_tenant(base, key) for key in sorted(found - known))
+    return found
 
 
 def counts(conn, tenant_id: int) -> dict[str, int]:

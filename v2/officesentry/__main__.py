@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import sys
 from contextlib import closing
 
@@ -261,6 +262,10 @@ def cmd_rotate_keys(args, cfg):
     same for the worker's own keys (``tenant_keys.py``); the portal's container
     doesn't have them, so there it says they weren't changed.
     """
+    from . import restoring
+
+    if restoring.busy(cfg.data_dir):
+        sys.exit("A backup is being restored. Change the keys when that's finished.")
     with closing(connect(cfg.db_path)) as conn:
         migrate(conn)
         keys = list(cfg.encryption_keys)
@@ -472,8 +477,6 @@ def cmd_restore(args, cfg):
 
 
 def _worker_running(cfg) -> bool:
-    import sqlite3
-
     from .worker import is_alive
 
     if not cfg.db_path.exists():
@@ -488,19 +491,22 @@ def _worker_running(cfg) -> bool:
 def _restore(cfg, source, events, force: bool) -> None:
     """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
     ``backups.restore_events``."""
-    from . import restore_command
+    from . import restore_command, restoring
     from .backups import RestoreError, restore
     from .db import latest_version
 
-    before = restore_command.look(cfg.db_path)
+    if restoring.busy(cfg.data_dir) and not force:
+        sys.exit("Not restored: a restore from Settings > Backups is under way. Wait for it, or stop the worker.")
+    before = restore_command.look(cfg)
     try:
         result = restore(cfg.db_path, source, worker_running=_worker_running(cfg), force=force, events=events)
     except RestoreError as exc:
         sys.exit(f"Not restored: {exc}")
+    restoring.clear(cfg)  # whatever the portal last asked for, this is what's there now
     with closing(connect(cfg.db_path)) as conn:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             clear_setup_token(cfg.data_dir)  # made while the new server had no admin; the backup has one
-        restore_command.keep(conn, before)
+        longer = restore_command.keep(conn, cfg, before)
     if result.get("damaged"):
         print(
             f"The database it replaced was damaged, so it couldn't be copied: it was moved aside whole as "
@@ -517,6 +523,12 @@ def _restore(cfg, source, events, force: bool) -> None:
             "events from before what Microsoft still keeps (30 days) are gone. The next collection reads back "
             f"what Microsoft has for {plural(result['history_forgotten'], 'client')}."
         )
+    if longer.than_copy:
+        print("Kept for longer than the backup says, as until now: " + "; ".join(longer.than_copy) + ".")
+    if longer.than_today:
+        print("Shorter just before the restore, now as in the backup: " + "; ".join(longer.than_today) + ".")
+    if longer.than_copy or longer.than_today:
+        print("To delete sooner, change that in Settings > Data retention, or for one client in its Settings tab.")
     if result["version"] < latest_version():
         print(f"It's upgraded to version {latest_version()} when the portal starts.")
     with closing(connect(cfg.db_path)) as conn:
@@ -605,7 +617,6 @@ def cmd_backup_status(args, cfg):
 
 def cmd_check_backup(args, cfg):
     """Check a backup is sound and say what's in it, without restoring it: the restore drill's last step."""
-    import sqlite3
     from pathlib import Path
 
     from . import backup_copies

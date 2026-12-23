@@ -894,6 +894,70 @@ client asks for their data to be erased.
 
 ## Restoring a backup
 
+<!-- since 2.9.0 -->
+### From the portal
+
+An Administrator restores a copy on *Settings → Backups*, with nothing to type
+on the server. It works for the copies the worker made and signed, on the
+server or in your [cloud storage](#cloud-copies).
+
+1. Press **Restore** beside a copy, then **Look into it**. The worker opens the
+   copy, checks it and tries the whole restore to one side, then lists what
+   you'd lose (clients and accounts added, notes, sent reports and settings
+   changed since) and who could see or do more than they can today. Nothing is
+   changed yet.
+2. Say why. **Something was lost or went wrong** keeps everyone's password,
+   role and clients, and what your clients' own people see, as they are today.
+   **Someone broke in** puts access back to what it was in the copy and resets
+   every password, two-step sign-in, API token and auditor link, so choose a
+   copy from before the break-in. Clients you've deleted since stay deleted
+   unless you tick them.
+3. Type `restore` and give your password. The worker makes a safety copy of
+   today's data, closes Office Sentry for a few minutes (everyone sees a page
+   that says so), puts the copy in place and signs everyone out. After a
+   break-in, the browser you asked from is taken to choose a new password.
+4. Go down the list it shows afterwards. Sign-in to Microsoft 365 is tried for
+   each client, you look over who has access and who gets emails they didn't
+   just before, and you choose which of the emails that came due meanwhile still
+   go. Until you press **Turn them back on**, no email, alert or ticket goes
+   out and nothing is deleted for being old. Clients are collected as usual.
+
+Some things are never put back, because that would undo what you've closed
+since or because the world outside moved on: the activity log, the sign-ins and
+admin activity read from Microsoft, accounts you've disabled or deleted, API
+tokens and auditor links you've ended, clients you've left out of AI assistants,
+and your apps in Entra with their certificates. Where backups go stays as it is
+too, except after a break-in, when it's the copy's. Two-step sign-in is never
+required of fewer people than today, and data and backups are kept for the
+longer of the copy's time and today's, client by client where one has its own. A
+[lockdown](docs/if-someone-gets-in.md) stays on.
+
+The safety copy is listed under *Before a restore* for 30 days, with **Undo**,
+which restores it the same way. Everyone keeps today's password. The API, AI
+assistants, auditor links and Microsoft sign-in stay off if you've turned them
+off meanwhile. A client added since the copy keeps its sign-ins and admin
+activity on disk for those 30 days, in case you undo.
+
+If the restore was made because someone broke in, or you've reset every sign-in
+since, the safety copy may hold what the intruder left. Undoing it then resets
+every sign-in again, keeps everyone's access as it is by then, and disables the
+accounts that come back with it.
+
+If the worker stops part way, nothing is changed, the page says so, and you can
+try again.
+
+A restore doesn't start while Office Sentry is being updated, and an update
+doesn't start during a restore. A copy from an older version is upgraded as
+it's restored. A copy made before the keys in `secrets.json` were last changed
+can't be restored here: use the steps below, with the `secrets.json` from its
+time.
+
+### From the server
+
+When the portal won't start, nobody can sign in, or the copy isn't one the
+worker made:
+<!-- /since -->
+
 1. Stop the portal and the worker (the restore refuses while the worker is
    running):
 
@@ -933,6 +997,12 @@ client asks for their data to be erased.
    `/data/backups/pre-restore-<time>-damaged.db` with its `-wal` file, and the
    restore goes ahead. If anything goes wrong it says so and names the copy
    of the old database.
+<!-- since 2.9.0 -->
+   Data is kept for the longer of the backup's time and what was set until now,
+   and the command says when that isn't the backup's. The sign-ins and admin
+   activity of clients added since the backup stay on disk for 30 days, in case
+   you restore the `pre-restore` file.
+<!-- /since -->
 3. Put back the `secrets.json` from the same time as the backup if the keys
    changed since: with `secrets.json` in the current folder,
 

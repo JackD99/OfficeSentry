@@ -37,6 +37,7 @@ PUBLISHED = "backup.copies"  # the record as the portal sees it (JSON)
 CRON = "backup.cron"  # Settings > Backups: when, as cron (EVERY_DAY). Unset: OFFICESENTRY_BACKUP_CRON
 KEEP = "backup.keep"  # ...and how many copies. Unset: OFFICESENTRY_BACKUP_KEEP
 KEEP_CHOICES = (3, 7, 14, 30)
+LEFT_OUT = "backup.left_out"  # activity history that a restore on the command line left (JSON, ``left_out``)
 KEEP_ASKED = 3  # copies made with the button, beside those: they never take a nightly one's place
 # The schedules the page sets: at least once a day. The portal can write the setting, so nothing else in it counts:
 # otherwise "once a year" would stop the backups, and the alert about old ones too.
@@ -45,6 +46,7 @@ OLD_MINE = ("backup.mine", "backup.made")  # the copies the worker made before i
 MOST_REMOVED = 2  # a copy a night comes in, so two out catches up slowly, and a changed setting can't empty the folder
 SMALL = 0.5  # a copy under this much of the one before it is unusually small
 SHOWN = 100  # files not made by the worker, listed at most
+SAFETY_SHOWN = ("name", "made_at", "bytes", "release", "clients", "until", "restored", "db_version")
 OK, CHANGED, MISSING = "ok", "changed", "missing"
 
 _making = threading.Lock()  # one copy at a time in this process: a nightly one and "Back up now", say
@@ -136,6 +138,10 @@ def record(cfg, keys=None) -> dict | None:
             log.warning("%s wasn't written by this worker, so it's ignored", path)
     if not isinstance(found, dict) or not isinstance(found.get("copies"), list):
         return None
+    # The databases that restores replaced (restoring.py), which are never counted as backups.
+    found["safety"] = [
+        c for c in found.get("safety") or [] if isinstance(c, dict) and _is_safety(c.get("name")) and c.get("until")
+    ]
     for part in ("signature", "key"):  # of the last save, not part of what it says
         found.pop(part, None)
     found["copies"] = [c for c in found["copies"] if isinstance(c, dict) and _is_name(c.get("name"))]
@@ -159,6 +165,41 @@ def _is_past(stamp) -> bool:
 def _is_name(name) -> bool:
     """Whether ``name`` is a backup's file name. Anything else, a path say, is never opened or deleted."""
     return isinstance(name, str) and backup_signing.NAME.fullmatch(name) is not None
+
+
+def _is_safety(name) -> bool:
+    return isinstance(name, str) and re.fullmatch(r"pre-restore-[0-9]{8}-[0-9]{6}\.db\.gz", name) is not None
+
+
+def kept_history(conn, cfg) -> set[int]:
+    """The activity history keys (``events.tenant_key``) of clients that a restore left out, while its safety copy can
+    still bring them back. No copy holds those files, so they aren't deleted before then."""
+    now = schedule.iso(datetime.now(UTC))
+    safety = (record(cfg) or {}).get("safety") or []
+    kept = {k for c in safety if c["until"] >= now for k in c.get("history") or [] if type(k) is int}
+    return kept | {k for k, until in left_out(conn).items() if until >= now}
+
+
+def left_out(conn) -> dict[int, str]:
+    """The same for a restore on the server's command line (``restore_command.py``), which can't always see the
+    worker's record: each key, and until when."""
+    try:
+        found = json.loads(_setting(conn, LEFT_OUT) or "{}")
+        return {int(k): str(until) for k, until in found.items()}
+    except (AttributeError, TypeError, ValueError):
+        return {}
+
+
+def _drop_old_safety(cfg, found: dict) -> None:
+    """Safety copies go when their time is up. One that's gone from the folder goes from the list too."""
+    now, kept = schedule.iso(datetime.now(UTC)), []
+    for c in found.get("safety") or []:
+        path = folder(cfg) / c["name"]
+        if c["until"] < now:
+            path.unlink(missing_ok=True)
+        elif path.exists():
+            kept.append(c)
+    found["safety"] = kept
 
 
 def _empty(conn) -> dict:
@@ -193,6 +234,7 @@ def _publish(conn, cfg, found: dict, keys) -> None:
             "lost": found.get("lost"),
             "copies": [{k: c.get(k) for k in shown} for c in found["copies"]],
             "others": _others(cfg, found),
+            "safety": [{k: c.get(k) for k in SAFETY_SHOWN} for c in found.get("safety") or []],
             "cloud": _shown_cloud(found.get("cloud") or {}),
         },
         sort_keys=True,
@@ -322,7 +364,7 @@ def _take_back(cfg, found: dict, keys) -> None:
 def _others(cfg, found: dict) -> list[dict]:
     """Files in the backups folder the worker didn't make: a server's own job, copies from before they were
     signed, the ones made before an update or a restore, or something nobody should have put there."""
-    known = {c["name"] for c in found["copies"]}
+    known = {c["name"] for c in [*found["copies"], *(found.get("safety") or [])]}
     listed = []
     for prefix in (backups.BACKUP_PREFIX, backups.PRE_UPGRADE_PREFIX, backups.PRE_RESTORE_PREFIX):
         for path in backups.backup_files(folder(cfg), prefix):
@@ -352,6 +394,7 @@ def look(conn, cfg) -> dict:
         if c["state"] != was and c["state"] != OK:
             log.warning("The backup %s %s", c["name"], "is gone" if c["state"] == MISSING else "was changed")
     _take_back(cfg, found, keys)
+    _drop_old_safety(cfg, found)
     if json.dumps(found, sort_keys=True) != before:
         with transaction(conn):  # every change to the record is in one: the backup command makes them too
             if json.dumps(record(cfg, keys) or _empty(conn), sort_keys=True) != before:

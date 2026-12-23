@@ -172,6 +172,8 @@ before the worker starts. The portal is down until then: seconds for a small dat
 
 ## Restoring a backup
 
+An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../../DEPLOY.md#restoring-a-backup)). When the portal won't start: <!-- since 2.9.0 -->
+
 1. Stop Office Sentry:
 
    ```bash
