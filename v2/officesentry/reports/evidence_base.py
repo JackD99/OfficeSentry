@@ -155,14 +155,16 @@ def _user_mailboxes(snap: TenantSnapshot) -> set[str]:
 
 
 def _break_glass(uid: str, label: str, snap: TenantSnapshot, users: dict[str, dict]) -> bool:
-    """Named like an emergency account, or an unlicensed Global Administrator with no mailbox.
+    """A Global Administrator nobody uses day to day: no mailbox, and named like an emergency account or
+    unlicensed.
 
-    A Global Administrator someone also uses day to day (licensed, or with a mailbox) isn't
-    break-glass, whatever the policy says: leaving it out of MFA is a gap, not a design."""
+    A name alone doesn't make one: "Emergency Planning" without the role can't recover the tenant, and a
+    Global Administrator with a mailbox is someone's account. Leaving either out of MFA is a gap, not a
+    design, whatever the policy says."""
     user = users.get(uid) or {}
-    if BREAK_GLASS_NAME.search(f"{label} {user.get('displayName') or ''}"):
-        return True
-    return uid in _global_admins(snap) and not _licensed(user) and uid not in _user_mailboxes(snap)
+    if uid not in _global_admins(snap) or uid in _user_mailboxes(snap):
+        return False
+    return bool(BREAK_GLASS_NAME.search(f"{label} {user.get('displayName') or ''}")) or not _licensed(user)
 
 
 def _users(snap: TenantSnapshot) -> dict[str, dict]:

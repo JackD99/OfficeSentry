@@ -56,6 +56,24 @@ def test_the_client_home_is_the_clients_copy_of_the_month(client, db, two_tenant
     assert "Planned" in page and str(escape(left.summary.rstrip("."))) not in page
 
 
+def test_the_findings_csv_leaves_out_what_the_month_end_review_did(client, db, two_tenants):
+    """The same rows as the workbook and PDF beside it, for staff and for the client."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    report = monthly_review.build(db, store.get_tenant(db, alpha))
+    left, kept = report.failing[0], report.failing[1]
+    make_user(db, "admin", role="admin")
+    make_user(db, "client", role="client", tenants=[alpha])
+    login(client, "admin")
+    assert left.title in _text(client.get(f"/tenants/{alpha}/report.csv"))
+    month_end.leave_out(db, alpha, this_month(), f"check:{left.key}", "admin")
+    for user in ("admin", "client"):
+        client.post("/logout")
+        login(client, user)
+        body = _text(client.get(f"/tenants/{alpha}/report.csv"))
+        assert left.title not in body and kept.title in body, user
+
+
 def test_the_verdict_names_the_most_urgent_item(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)

@@ -7,7 +7,7 @@
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
 {%- endmacro %}
 {% block content %}
-{% set open_total = report.counts.values()|sum %}
+{% set open_total = report.open_count %}
 {% set collected = report.freshness|map(attribute='finished_at')|select|list %}
 {{ tenant_header(tenant, 'overview', counts={'findings': open_total}) }}
 
@@ -61,9 +61,10 @@
   <section class="card">
     <div class="card-head">
       <h2>Needs attention</h2>
-      {% if attention %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All {{ open_total }} findings</a>{% endif %}
+      {% if attention %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All {{ open_total|plural('open finding') }}</a>{% endif %}
     </div>
     {% if attention %}
+    <p class="muted small">{{ attention|length|plural('check') }} to act on, with {{ open_total|plural('open finding') }} (accounts or items) between them.{% if report.unchecked_count %} {{ report.unchecked_count }} of them {{ 'is' if report.unchecked_count == 1 else 'are' }} from checks that couldn't run on the latest data, so {{ 'it stays' if report.unchecked_count == 1 else 'they stay' }} open.{% endif %}</p>
     {{ sev_split(report.counts) }}
     <ul class="list">
       {% for r in attention[:6] %}

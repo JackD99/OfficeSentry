@@ -73,6 +73,20 @@ def test_mfa_not_enforced_and_group_exclusions(db, two_tenants):
     assert b["legacy_auth"].suggested == PARTLY and "SMTP AUTH" in b["legacy_auth"].why
 
 
+def test_a_name_alone_doesnt_make_an_account_break_glass(db, two_tenants):
+    """Named like one but without Global Administrator (u3), or holding it with a mailbox of its own (u1)."""
+    alpha, bravo = two_tenants
+    for tenant, uid in ((alpha, "u3"), (bravo, "u1")):
+        policy = copy.deepcopy(gd.CA_MFA_ALL)
+        policy["conditions"]["users"]["excludeUsers"] = [uid]
+        people = [dict(u, displayName="Emergency planning") if u["id"] == uid else u for u in USERS]
+        seed_tenant(db, tenant, ca=[policy], users=people)
+        answer = _answers(db, tenant)["mfa_remote"]
+        assert (
+            answer.suggested == PARTLY and "(break-glass)" not in answer.why and "1 exclusion to review" in answer.why
+        )
+
+
 def test_mfa_is_partly_when_anyone_but_break_glass_is_excluded(db, two_tenants):
     """A licensed Global Administrator or a plain user left out of MFA is a gap, not break-glass."""
     alpha, bravo = two_tenants
