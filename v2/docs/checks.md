@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 52 data sources (collectors) and 70 detail reports.
+77 checks, 53 data sources (collectors) and 72 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -182,6 +182,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
 | `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each. | `DeviceManagementManagedDevices.Read.All` |
+| `device_health` | Laptop health | Whether Microsoft Defender Antivirus is on, up to date and scanning on each Windows PC, the threats it found, and Endpoint analytics: Windows 11 readiness, start-up time, restarts and crashes. | `DeviceManagementManagedDevices.Read.All` |
 | `devices` | Devices | Devices registered or joined to Entra ID, which have a BitLocker recovery key saved and which back up a local admin password with Windows LAPS, and Intune compliance, encryption and check-in for managed devices (needs Intune). | `Directory.Read.All`, `DeviceManagementManagedDevices.Read.All`, `BitlockerKey.ReadBasic.All`, `DeviceLocalCredential.ReadBasic.All` |
 | `directory_sync` | Directory sync | Whether accounts are synced from on-premises Active Directory, when directory and password hash sync last ran, and how each domain signs in and how often its passwords expire. | `Organization.Read.All`, `Directory.Read.All` |
 | `distribution_lists` | Distribution lists | Every distribution list, its owners and members, and how much mail it gets (needs Global Reader). | `Exchange.ManageAsApp` |
@@ -257,6 +258,8 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `installed-apps` | Installed apps | Every app Intune has found on managed devices and how many devices have it, remote access tools first, and each app's versions. | `detected_apps` |
 | `intune-admins` | Intune admins | Who can manage devices through Intune's own admin roles or an Entra ID role, through which group, and over what. | `admin_roles`, `intune_roles`, `mfa_registration` |
 | `intune-policies` | Intune policies | Which platforms have a compliance policy, what each compliance policy requires, configuration profiles and Windows update rings, endpoint security policies and app protection for phones, with whom each applies to. | `devices`, `group_nesting`, `groups`, `intune_policies` |
+| `laptop-protection` | Laptop protection | Whether antivirus is on, up to date and scanning on every Windows computer, and the threats it found. | `device_health`, `devices` |
+| `laptop-replacement` | Laptop replacement plan | Which laptops are due to be replaced, when and why, and what to budget for them. | `device_health`, `devices` |
 | `legacy-auth` | Legacy sign-ins | Sign-ins with SMTP AUTH, IMAP, POP and other protocols that can't do MFA, and which mailboxes still allow them. | `legacy_signins`, `mailboxes` |
 | `licence-changes` | Licence changes | Who was given or lost a licence and when, who made the change, and licences bought and assigned month by month, from Office Sentry's own history. | `tenant_profile`, `users` |
 | `licence-features` | Licence features | What the client's licences cover (Entra ID P1 and P2, Intune, Defender for Office 365, Exchange Online, SharePoint), which licences provide each feature, how many people hold one, and the reports and checks each feature unlocks. | `tenant_profile`, `users` |
@@ -315,7 +318,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `intune_policies` |
-| `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `devices` |
+| `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `device_health`, `devices` |
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles` |
 | `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `autopilot` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `intune_roles`, `teams`, `tenant_profile` |
