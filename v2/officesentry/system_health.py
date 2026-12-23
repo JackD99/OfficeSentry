@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import __version__, backups, cert_lifecycle, lifecycle, schedule, store, tenant_keys, worker
+from . import __version__, backup_copies, backups, cert_lifecycle, lifecycle, schedule, store, tenant_keys, worker
 from .db import latest_version, schema_version
 from .devices import parse_ts
 from .text import duration, plural
@@ -323,7 +323,7 @@ BACKUP_JOBS = {
     "local": (
         "backup",
         timedelta(hours=26),
-        "Run the backup by hand to see the whole message: docker compose exec web python -m officesentry backup",
+        "Press Back up now on Settings > Backups to try again.",
     ),
     "offsite": (
         "off-site backup",
@@ -339,22 +339,67 @@ BACKUP_JOBS = {
 }
 
 
-def backup_setup(cfg) -> str:
-    """What makes the nightly backup, for a check that finds none or an old one."""
-    if not cfg.backup_cron:
+def backup_setup(conn, cfg) -> str:
+    """What makes the backups, for a check that finds none or an old one."""
+    expr = backup_copies.cron(conn, cfg)
+    if not expr:
         return (
-            "The worker's nightly backup is turned off (OFFICESENTRY_BACKUP_CRON=off), so back up every night some "
-            'other way (DEPLOY.md, "Backups").'
+            "The worker's nightly backup is turned off (OFFICESENTRY_BACKUP_CRON=off). Choose a time on Settings > "
+            'Backups to turn it on, or back up every night some other way (DEPLOY.md, "Backups").'
         )
-    minute, hour, *rest = cfg.backup_cron.split()
-    daily = rest == ["*", "*", "*"] and minute.isdigit() and hour.isdigit()
-    when = f"at {int(hour):02}:{int(minute):02}" if daily else f"on the schedule {cfg.backup_cron}"
-    return f"The worker makes one every night {when} ({cfg.timezone}) while it's running. " + OFF_VOLUME
+    return f"The worker makes one {backup_copies.when(expr)} ({cfg.timezone}) while it's running. " + OFF_VOLUME
+
+
+def _worker_copies(found: dict, now) -> tuple[dict, tuple[int, str, str] | None]:
+    """The worker's own copies as a backup job, and what's wrong with the newest. Never from the status file:
+    the portal can write that, so on its own it proves nothing."""
+    working, last = backup_copies.good(found), found.get("last") or {}
+    job = {
+        "ok": last.get("ok"),
+        "last_attempt": last.get("at"),
+        "last_success": working[0]["made_at"] if working else None,
+        "error": last.get("error"),
+    }
+    newest = max(found["copies"], key=lambda c: c["made_at"], default=None)
+    lost = parse_ts(found.get("lost"))
+    if lost and now - lost < timedelta(days=1):
+        return job, (
+            2,
+            "The worker's list of its backups was removed or changed",
+            "It made a new one from the copies it signed. That's expected after a restore or a move to a new server. "
+            "If you did neither, somebody may have got into the server. This message goes after a day.",
+        )
+    if newest is None:
+        return job, None
+    if newest["state"] != backup_copies.OK:
+        gone = newest["state"] == backup_copies.MISSING
+        return job, (
+            2,
+            "The newest backup is gone from the server" if gone else "The newest backup was changed after it was made",
+            f"Press Back up now on Settings > Backups. If nobody {'deleted' if gone else 'touched'} {newest['name']} "
+            "by hand, somebody may have got into the server, so find out who before you trust the others.",
+        )
+    if newest.get("small"):
+        return job, (
+            1,
+            "The last backup is unusually small",
+            "The database is less than half the size it was at the backup before. If you didn't delete clients, keep "
+            "data for less long or shrink the database with the compact command, look for missing clients. The older "
+            "backups are kept until a backup of the usual size, so nothing is lost yet.",
+        )
+    return job, None
 
 
 def check_backup(conn, cfg, now) -> Check:
     jobs = {name: j for name, j in backups.read_status(cfg.data_dir).items() if not j.get("off")}
-    if "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
+    found, trouble = backup_copies.current(conn, cfg), None
+    # The worker goes by its own record alone. The other two are files the portal can write.
+    trusts_files = not backup_copies.is_worker(cfg) or not (found or backup_copies.cron(conn, cfg))
+    if not trusts_files:
+        jobs.pop("local", None)
+    if found and (found["copies"] or found.get("last") or found.get("lost")):
+        jobs["local"], trouble = _worker_copies(found, now)
+    elif trusts_files and "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
         # Backups made before the status file existed, into the default folder.
         made = datetime.fromtimestamp(newest.stat().st_mtime, UTC).strftime(ISO)
         jobs["local"] = {"ok": True, "last_attempt": made, "last_success": made, "detail": "", "error": ""}
@@ -371,13 +416,17 @@ def check_backup(conn, cfg, now) -> Check:
         },
     }
     if not jobs:
-        return Check("backup", "Backups", WARN, "No backup has been made yet", backup_setup(cfg), data)
-    worst: tuple[int, str, str] | None = None
+        return Check("backup", "Backups", WARN, "No backup has been made yet", backup_setup(conn, cfg), data)
+    worst: tuple[int, str, str] | None = trouble
+    if "local" not in jobs and not trusts_files:
+        worst = (1, "No backup has been made on this server yet", backup_setup(conn, cfg))
     newest = None
     for name, j in sorted(jobs.items()):
         label, stale, rerun = BACKUP_JOBS.get(
             name, (f"{name} backup", timedelta(hours=26), "Run it by hand to see the whole message.")
         )
+        if name == "local":
+            stale = backup_copies.overdue_after(conn, cfg, now)
         done = parse_ts(j.get("last_success"))
         if done and name != "restore_check" and (newest is None or done > newest):
             newest = done
@@ -391,7 +440,7 @@ def check_backup(conn, cfg, now) -> Check:
             problem = (
                 1,
                 f"No {label} for {duration((now - done).total_seconds())}" if done else f"No {label} has worked yet",
-                backup_setup(cfg) if name == "local" else SERVER_JOBS,
+                backup_setup(conn, cfg) if name == "local" else SERVER_JOBS,
             )
         else:
             continue

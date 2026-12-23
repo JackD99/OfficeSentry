@@ -2395,3 +2395,29 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
   table.compare-table.stack-sm:not(.cards) td:last-child { display: flex; justify-content: flex-end; }
   table.compare-table.stack-sm:not(.cards) td:last-child::before { content: none; }
 }
+
+/* A client's own settings beside the ones for all clients (client_overrides.html). The change form opens in its
+   row; the columns keep their widths when it does. On a phone the value for all clients is left out where it's
+   the one in force. */
+@media (min-width: 641px) {
+  .overrides table { table-layout: fixed; }
+  .overrides th:nth-child(1) { width: 25%; }
+  .overrides th:nth-child(2) { width: 24%; }
+  .overrides th:nth-child(3) { width: 18%; }
+}
+@media (max-width: 640px) { .overrides table.stack-sm td.same { display: none; } }
+.overrides .card-head { border-bottom: 0; }
+.overrides .about { margin: 0; padding: 0 var(--space-5) var(--space-3); color: var(--muted); font-size: var(--fs-sm); max-width: 90ch; }
+.overrides td { vertical-align: top; }
+.overrides .change form { margin: 0; }
+.overrides .change > :is(form, .override) { display: inline-block; vertical-align: top; }
+.overrides .change > .override[open] { display: block; margin-bottom: var(--space-2); }
+.overrides .override[open] > summary { margin-bottom: var(--space-2); }
+.overrides .override form { display: grid; gap: var(--space-2); max-width: 22rem; }
+.overrides .override form > :is(label, .form-actions) { margin: 0; }
+.overrides tr:target > td { background: var(--accent-soft); }
+
+/* Settings > Backups */
+.backup-copies + .footnote.pad { max-width: none; }
+.backup-schedule { margin-top: var(--space-3); }
+@media (max-width: 640px) { .backup-copies td[data-label=Version], .backup-copies td[data-label=Clients] { display: none; } }

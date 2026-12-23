@@ -27,13 +27,10 @@ screens, so they run the same one-file stack as [Portainer](portainer.md):
 - **The first admin's link**, from the line starting **No admin account yet** in the `web` container's log,
   or by running `python -m officesentry setup-link` in it. Then carry on from step 6 of
   [First start](../../DEPLOY.md#first-start).
-- **A nightly backup.** Run `python -m officesentry backup --keep 14` in the `web` container every night,
-  with the manager's scheduler if it has one for commands in a container, otherwise the host's
-  (`45 3 * * * docker exec <web container> python -m officesentry backup --keep 14` in `crontab -e`). Save
+- **Backups.** The worker makes one by itself every night and keeps the last 7
+  ([Backups](../../DEPLOY.md#backups)), so there's nothing to schedule. Save
   `/keys/secrets.json` (`cat` it in the `web` container) in your password manager.
   Save `/tenant-keys/tenant-keys.json` (`cat` it in the `worker` container) with it.
-  From 2.4.0 the scheduled command is optional: the worker makes the same copy by itself every night and
-  keeps the last 7 ([Backups](../../DEPLOY.md#backups)).
 - **Updating:** read the [release notes](https://github.com/JackD99/OfficeSentry/releases), change
   `OFFICESENTRY_VERSION`, and redeploy with a fresh pull of the image.
 
@@ -72,7 +69,7 @@ Coolify puts its own proxy (Traefik or Caddy) in front, with certificates, so le
 4. If another app on the server already uses port 8000 on `127.0.0.1`, set `OFFICESENTRY_PORT` to a free one
    such as `127.0.0.1:8010` (the proxy reaches the portal on Coolify's network, not through that port).
 5. **Deploy**. The first admin's link is in the `web` container's logs; Coolify's **Terminal** runs commands
-   in it, and **Scheduled Tasks** can run the nightly backup in the `web` container.
+   in it.
 
 ## Dokploy
 

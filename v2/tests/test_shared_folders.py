@@ -6,12 +6,11 @@ import json
 import logging
 import os
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from officesentry import backups, config, events, logs, nightly_backup, plainfile
+from officesentry import backup_copies, backups, config, events, logs, plainfile
 from officesentry.db import connect
 from officesentry.web import create_app
 
@@ -93,8 +92,9 @@ def _names(path: Path, folder: Path) -> list[str]:
     return [str(path), os.path.relpath(path, folder)]
 
 
-def test_rotating_backups_only_removes_the_workers_own_copies(db, cfg, tmp_path):
-    folder = nightly_backup.folder(cfg)
+def test_tidying_backups_only_removes_the_workers_own_copies(db, cfg, tmp_path):
+    """The list of copies from before the worker signed them is a setting, which the portal can write."""
+    folder = backup_copies.folder(cfg)
     folder.mkdir(parents=True)
     outside = tmp_path / "officesentry-20261201-033000.db.gz"
     server_job = folder / "officesentry-monthly.db.gz"
@@ -102,24 +102,27 @@ def test_rotating_backups_only_removes_the_workers_own_copies(db, cfg, tmp_path)
     for path in (outside, server_job, old, made):
         path.write_bytes(b"x")
     listed = [*_names(outside, folder), server_job.name, "..", "", old.name + "\n", 7, None, ["x"], old.name]
-    nightly_backup._store(db, nightly_backup.MINE, json.dumps(listed))
-    assert nightly_backup._rotate(db, replace(cfg, backup_keep=1), made.name) == [old]
+    backup_copies.store_setting(db, backup_copies.OLD_MINE[0], json.dumps(listed))
+    backup_copies.store_setting(db, backup_copies.OLD_MINE[1], made.name)
+    found = backup_copies._empty(db)
+    assert found["old"] == [old.name, made.name]
+    assert backup_copies._tidy(cfg, found, 1, False) == [old]
     assert outside.exists() and server_job.exists() and made.exists() and not old.exists()
-    assert json.loads(nightly_backup._setting(db, nightly_backup.MINE)) == [made.name]
+    assert found["old"] == [made.name]
 
 
 @pytest.mark.parametrize("stored", ["not json", "7", '"officesentry"', '{"a": 1}', "null", "[]"])
 def test_a_damaged_list_of_copies_removes_nothing(db, cfg, tmp_path, stored):
-    folder = nightly_backup.folder(cfg)
+    folder = backup_copies.folder(cfg)
     folder.mkdir(parents=True)
     outside, made = tmp_path / "keep.db.gz", folder / "officesentry-20261223-033000.db.gz"
     for path in (outside, made):
         path.write_bytes(b"x")
-    nightly_backup._store(db, nightly_backup.MINE, stored)
+    backup_copies.store_setting(db, backup_copies.OLD_MINE[0], stored)
     for name in _names(outside, folder):
-        nightly_backup._store(db, nightly_backup.MADE, name)
-        assert nightly_backup._rotate(db, replace(cfg, backup_keep=1), made.name) == []
-        nightly_backup._store(db, nightly_backup.MINE, stored)
+        backup_copies.store_setting(db, backup_copies.OLD_MINE[1], name)
+        found = backup_copies._empty(db)
+        assert found["old"] == [] and backup_copies._tidy(cfg, found, 1, False) == []
     assert outside.exists() and made.exists()
 
 

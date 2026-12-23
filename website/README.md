@@ -13,7 +13,9 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 
 | Menu section | Pages |
 |---|---|
-| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/staff-sign-in.md`, `v2/docs/client-sign-in.md`, `v2/docs/client-portal.md`, `v2/docs/audit-log-addon.md`, `v2/docs/autotask.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md`, `v2/docs/securing-the-portal.md` |
+| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md` |
+| Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
+| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/securing-the-portal.md`, `v2/docs/audit-log-addon.md`, `v2/docs/autotask.md` |
 | Deploy | `v2/docs/deploy/README.md` (the list of platforms) and each guide in `v2/docs/deploy/` |
 | Reference | `v2/README.md`, `v2/docs/checks.md`, `v2/docs/client-grades.md`, `v2/docs/api.md`, `v2/docs/what-office-sentry-reads.md`, `examples/README.md` |
 | How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, unused licences, Cyber Essentials evidence, SharePoint storage, keeping sign-in logs), the manual way first, then Office Sentry's report |

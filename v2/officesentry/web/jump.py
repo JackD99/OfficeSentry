@@ -232,7 +232,8 @@ PAGES: tuple[Page, ...] = (
     Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
     Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
     Page("activity.index", "Activity log", "audit who did what", "Team"),
-    Page("system.status", "System status", "health worker database disk backups", "System"),
+    Page("system.status", "System status", "health worker database disk", "System"),
+    Page("backups.index", "Backups", "backup restore copies schedule", "System"),
     Page("retention.settings", "Data retention", "prune keep days history delete", "System"),
     Page(
         "trouble.index", "Something's wrong", "security hacked compromised breach lock down lockdown recovery", "System"
@@ -259,6 +260,11 @@ TABS: tuple[Tab, ...] = (
     Tab("email.tenant_emails", "Emails", "emailed reports schedules contacts report history"),
     Tab("tenants.collection", "Collection", "runs collect now refresh data sources settings"),
     Tab("tenant_admin.manage", "Settings", "manage connection consent pause archive"),
+    Tab(
+        "client_overrides.page",
+        "Defaults and overrides",
+        "settings for this client only exceptions retention alerts margin contact",
+    ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )

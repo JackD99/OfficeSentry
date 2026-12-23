@@ -57,6 +57,11 @@ The defaults are the secure ones. Nothing below needs switching on.
   read and must be replaced.
 - **Keep the worker's key file too.** Save `tenant-keys.json` beside `secrets.json`, and never give it to the
   portal's container ([The worker's own keys](../DEPLOY.md#the-workers-own-keys)).
+<!-- since 2.9.0 -->
+- **Look at *Settings → Backups* after anything odd.** A copy marked *Changed*
+  or *Gone*, or a file you don't recognise in the backups folder, can mean
+  somebody got into the server.
+<!-- /since -->
 - **Update.** Each release's notes say what changed; a line under *Security* in
   the changelog means update soon. The image is rebuilt with current base
   packages on every release.

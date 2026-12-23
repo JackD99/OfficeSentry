@@ -196,8 +196,13 @@ class TenantKeys:
             ) from exc
 
 
-def as_file(keys: list[str]) -> str:
-    return json.dumps({"tenant_keys": keys})
+def as_file(keys: list[str], path: Path | None = None) -> str:
+    """The key file's text: ``keys``, and whatever else the file at ``path`` holds (``backup_signing.py``)."""
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        stored = {}
+    return json.dumps({**(stored if isinstance(stored, dict) else {}), "tenant_keys": keys})
 
 
 def write_file(path: Path, keys: list[str], exclusive: bool = False) -> None:
@@ -205,7 +210,7 @@ def write_file(path: Path, keys: list[str], exclusive: bool = False) -> None:
 
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        write_private(path, as_file(keys), exclusive=exclusive)
+        write_private(path, as_file(keys, None if exclusive else path), exclusive=exclusive)
     except FileExistsError:
         raise
     except OSError as exc:
@@ -433,7 +438,7 @@ def rotate(conn, vault, cfg) -> int:
 def note_portal(conn, cfg) -> None:
     """As the portal starts: note whether it can see the worker's keys (``.env`` goes to both containers, say),
     for System status. Only that it can, never what they are."""
-    seen = bool(cfg.tenant_keys) or any(
+    seen = bool(cfg.tenant_keys or cfg.backup_signing_keys) or any(
         os.access(path, os.R_OK) for path in (cfg.tenant_keys_file, DOCKER_FILE) if path is not None
     )
     if seen:

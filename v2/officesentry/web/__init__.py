@@ -45,10 +45,12 @@ from . import (
     appearance,
     auth,
     autotask,
+    backup_pages,
     bearer,
     board,
     branding,
     client_access,
+    client_overrides,
     client_portal,
     data_retention,
     designs,
@@ -586,6 +588,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(groups.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
+    app.register_blueprint(backup_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)
@@ -595,4 +598,5 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
+    app.register_blueprint(client_overrides.bp)
     return app

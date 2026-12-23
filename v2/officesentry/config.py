@@ -82,6 +82,10 @@ class Config:
     # makes (OFFICESENTRY_TENANT_KEYS_FILE), or the keys themselves. Only ever set for the worker.
     tenant_keys_file: Path | None = None
     tenant_keys: list[str] = field(default_factory=list, repr=False)
+    # The worker's key for signing backups (backup_signing.py), only where keys come from the environment:
+    # otherwise it's in tenant_keys_file.
+    is_worker: bool = False  # set by the worker as it starts, never from the environment
+    backup_signing_keys: list[str] = field(default_factory=list, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -242,6 +246,7 @@ def load_config(**overrides) -> Config:
         secrets_file=secrets_file,
         tenant_keys_file=tenant_keys_file,
         tenant_keys=[k.strip() for k in _env("TENANT_KEYS").split(",") if k.strip()],
+        backup_signing_keys=[k.strip() for k in _env("BACKUP_SIGNING_KEY").split(",") if k.strip()],
     )
     if cfg.require_mfa not in MFA_POLICIES:
         raise ValueError(f"{ENV_PREFIX}REQUIRE_MFA must be one of {', '.join(MFA_POLICIES)}")

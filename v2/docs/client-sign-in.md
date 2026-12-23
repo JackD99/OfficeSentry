@@ -1,109 +1,73 @@
 # Client sign-in with Microsoft
 
-The people at your clients can sign in to their reports with the work Microsoft account they already use,
-under their own organisation's MFA and Conditional Access, instead of a username, password and authenticator
-code from you. You add their primary contacts once; they press **Sign in with Microsoft** like your staff do.
+Let people at your clients see their reports by signing in with their own work account, under their own company's MFA.
+You don't give them a password, and there are no guest accounts in your tenant.
 
-What it is and isn't:
-
-- It uses the same small sign-in app as [staff sign-in](staff-sign-in.md), in **your own** tenant, with no
-  application permissions: only the standard sign-in scopes (`openid`, `profile`, `email`), so Office Sentry
-  only learns who signed in. The read-only connection to your clients' tenants doesn't change, and no client
-  is asked for any new permission.
-- Each person still needs a client account here, granted their own company only, so tenant isolation works
-  exactly as before: they see that client's reports and nothing else.
-- Office Sentry only lets them in from **their own company's tenant**. A Microsoft account from anywhere else,
-  even one with the same address, gets nowhere, and never gets an account made for it.
-- Roles a client's own admin assigns in their tenant count for nothing: a client's people are always client
-  accounts, with the role you gave them here.
-- Client accounts with a password keep working. You can mix the two.
-
-## Why their own tenant, not guests in yours
-
-The other way to do this is to invite each client's contacts into your own tenant as guests (B2B) and let them
-sign in through it. Office Sentry doesn't do that, on purpose:
-
-- **No guest accounts in your tenant.** Guests from every client would sit in your directory, need
-  Conditional Access exceptions and reviews, and could be given access to your own Microsoft 365 by mistake.
-- **No invitation admin.** There's nothing to invite, redeem, resend or clean up when someone leaves. When
-  the client disables someone in their own tenant, they can't sign in here any more.
-- **Their MFA, not yours.** They sign in with the account and security their own organisation already
-  manages.
+> **Each person only sees their own company.** Office Sentry lets them in only from their own company's tenant, and only
+> if you've added them.
 
 ## Setting it up
 
-You need [staff sign-in](staff-sign-in.md) set up first (the sign-in app). Then, as an admin, under
-**Settings → Microsoft sign-in**, in *Your clients' people*:
+Set up [staff sign-in](staff-sign-in.md) first, because this uses the same app. Then open **Settings → Microsoft
+sign-in** and find *Your clients' people*:
 
-1. **Let the sign-in app accept your clients' accounts.** Press **Sign in to Microsoft**, enter the code on
-   Microsoft's page and sign in as a Global Administrator (or Application Administrator) of your own tenant.
-   Office Sentry changes one setting on the sign-in app, its supported account types, to accounts in any
-   organisation's directory, and nothing else. It asks Microsoft for `Application.ReadWrite.All` (delegated,
-   used once) to do it, and keeps nothing from the sign-in.
+1. Press **Sign in to Microsoft** and sign in as a Global Administrator or Application Administrator of your own tenant.
+   Office Sentry changes one setting, so the sign-in app accepts accounts from other organisations.
+2. Press **Turn on client sign-in**.
+3. [Add each client's people](#adding-a-clients-people).
 
-   By hand instead: in the Entra admin centre, *App registrations → Office Sentry sign-in → Authentication →
-   Supported account types*, choose *Accounts in any organizational directory (Any Microsoft Entra ID tenant -
-   Multitenant)*, save, then press **I've changed it** on the page.
-2. **Turn on client sign-in.**
-3. **Add each client's people**, on the client's **Settings → Client sign-in** page (see below).
+Your team signs in as before. If one of them is ever treated as a client, the sign-in page offers **Sign in with
+Microsoft as staff**.
 
-Your staff's sign-in doesn't change. *Sign in with Microsoft* now accepts any organisation's account, and the
-tenant the account belongs to decides who it is: your own tenant is staff, as before; a client's tenant is
-that client's people. If a staff member is ever turned away
-as if they were a client, the sign-in page then offers **Sign in with Microsoft as staff**, which signs in
-through your own tenant only, as before.
+<details><summary>Changing the app by hand, and what step 1 asks for</summary>
+
+Step 1 asks Microsoft for `Application.ReadWrite.All`, uses it once and keeps nothing. To do it yourself in the Entra
+admin centre: *App registrations → Office Sentry sign-in → Authentication → Supported account types*, choose *Accounts in
+any organizational directory (Any Microsoft Entra ID tenant - Multitenant)*, save, then press **I've changed it** on the
+page.
+
+</details>
 
 ## Adding a client's people
 
-Open the client, then **Settings → Client sign-in**. It shows who at the client can sign in and how, whether
-their administrator has approved the sign-in app, and:
+1. Open the client, then **Settings → Client sign-in**.
+2. Under **Add someone**, enter the address they sign in to Microsoft with. The client's report contacts are listed there
+   too, to add with one click.
+3. Copy the message under **Tell them how to sign in** and email it to them. Each person also has a **Sign-in link** with
+   their address filled in.
 
-- **Add someone**: their work email address, the one they sign in to Microsoft with (their user principal
-  name, or failing that their email address). Office Sentry finds them in the client's directory as its last
-  collection read it, so someone new shows up after the next collection; guests in the client's directory
-  can't be added. It makes a Client viewer account granted this client only, with no password, connected to
-  that person's Microsoft account. The client's report contacts who don't have an account yet are listed for
-  one-click adding. Adding someone who already has a password account for this client connects that account
-  instead, and they can then sign in either way.
-- **Tell them how to sign in**: a message to copy into an email, with the sign-in page's address. Each person
-  also has a **Sign-in link** that opens Microsoft's sign-in with their address filled in.
+Good to know:
 
-When they sign in, Office Sentry matches the account on Microsoft's ID for that person in that client's
-tenant only, never on a name or email address, which their organisation's administrators can change. A later
-rename doesn't matter, and someone given their old address doesn't become them. The address shown for them
-here stays the one found in the client's directory when they were added.
-
-A client's person signed in this way only ever sees clients in their own organisation, even if they're given
-another one by mistake, and the Users page won't grant them one. Their account can't be given a staff role.
-Disconnecting their Microsoft account (if they also have a password) takes away any grant of a client in
-another organisation rather than letting it count, and staff limited to some clients can't change an account
-that holds a client outside them, even one it can't see.
-Microsoft sign-in doesn't ask for Office Sentry's own two-step sign-in, whatever `OFFICESENTRY_REQUIRE_MFA`
-says: their organisation's MFA and Conditional Access apply instead.
+- **Someone brand new may not be found yet.** Office Sentry looks them up in the client's directory as of the last
+  collection. Guests in the client's directory can't be added.
+- **Someone with a password account for this client** can use either way after you add them.
+- **A change of name or address is fine.** Office Sentry knows people by Microsoft's own ID, so someone who takes over an
+  old address doesn't take over the access.
+- **They never become staff.** They can't be given a staff role or another company's reports, and roles their own admin
+  assigns in Entra don't count here.
+- **Their company's MFA applies**, not Office Sentry's own two-step sign-in, whatever `OFFICESENTRY_REQUIRE_MFA` says.
 
 ## Their administrator's approval
 
-Microsoft asks each organisation to approve an app before its people use it. Many organisations only let an
-administrator do that, so the first person to sign in may see *Need admin approval*.
+The first person to sign in may see *Need admin approval*. That's their company's rule about new apps, and their Microsoft
+365 administrator can approve once for everyone.
 
-The client's **Client sign-in** page has a **Copy approval link** for their Microsoft 365 administrator (a
-Global Administrator, Cloud Application Administrator or Application Administrator). It asks for the sign-in
-scopes only (`openid`, `profile`, `email`): their people can sign in here, and Office Sentry learns each
-person's name and sign-in address, nothing else. They approve once for everyone, and land on a thank-you
-page. The message to send their people includes the link until the approval is noted.
+Press **Copy approval link** on the client's **Client sign-in** page and send it to their Global Administrator, Cloud
+Application Administrator or Application Administrator. It only lets Office Sentry learn who signed in: their name and
+sign-in address.
 
-Office Sentry notes the approval when someone from that client first signs in with Microsoft, which they can
-only do once it's approved. The thank-you page records nothing, since anyone with the link could open it. The
-page shows when the approval was noted; it doesn't change who can sign in. Office Sentry can't tell if the
-client later removes the sign-in app from their tenant (their people are then asked for approval again), so the
-page keeps the **Copy approval link** to send their administrator again.
+The page notes the approval once somebody there has signed in. If they later remove the app, the page can't tell, so send
+the same link again if people are asked for approval.
 
 ## When a client's tenant ID isn't known yet
 
-Office Sentry tells the client's people apart by their tenant ID. A client added by its tenant ID has it from
-the start; one added by domain gets it from its first collection, and until then the page says so and nobody
-there can sign in with Microsoft. Clients in another Microsoft cloud than your sign-in app (GCC High, DoD,
-China) keep using passwords. Your own tenant, if you report on it, is staff: people there sign in as staff.
+If you added the client by domain, wait for the first collection. Until Office Sentry knows their tenant ID, nobody there
+can sign in with Microsoft, and the page says so.
+
+Two kinds of client can't use this:
+
+- **Clients in another Microsoft cloud** than your sign-in app (GCC High, DoD or China) keep using passwords.
+- **Your own tenant**, if you report on it. People there sign in as staff.
 
 ## Common errors
 
@@ -121,17 +85,19 @@ counted per address, without their names.
 
 ## Turning it off
 
-**Turn off client sign-in** under *Settings → Microsoft sign-in* sends client accounts back to passwords;
-anyone without one can't sign in until you set one on their user page. The sign-in app keeps accepting other
-organisations' accounts until you change it back in Entra, but Office Sentry lets none of them in.
+Press **Turn off client sign-in** under *Settings → Microsoft sign-in*. Client accounts go back to passwords, and anyone
+without one can't sign in until you set one on their user page.
 
-A client can also take the sign-in app out of their own tenant at any time, without your help. Their Microsoft
-365 administrator opens the Microsoft Entra admin centre, then *Enterprise applications*, the sign-in app (named
-"Office Sentry sign-in", or the name you gave it when you set it up, as shown under *The sign-in app* on
-**Settings → Microsoft sign-in**), *Properties* and *Delete*. That takes back their organisation's approval: their
-people can't sign in with Microsoft until they approve it again, as in
-[Their administrator's approval](#their-administrators-approval). The approval link is the same every time, so the
-one you sent before still works. Anyone there with a password account here can still sign in with that.
+The sign-in app still accepts other organisations' accounts until you change that in Entra, but Office Sentry lets none
+of them in.
 
-Office Sentry doesn't see the removal, since it never looks in the client's tenant for the sign-in app: the
-client's **Client sign-in** page keeps showing the approval it noted.
+**A client can also end it themselves.** Their administrator deletes the sign-in app under *Enterprise applications* in
+their own Entra admin centre. It's called "Office Sentry sign-in" unless you named it something else. Their people can't
+sign in with Microsoft until it's approved again with the same link. Anyone with a password here can still use it.
+
+## Why their own tenant, not guests in yours
+
+- **Nothing to clean up.** When a client disables someone, that person can't sign in here either.
+- **No strangers in your directory.** Guests would need Conditional Access exceptions and reviews, and could be given
+  access to your own Microsoft 365 by mistake.
+- **Their security, not yours.** They use the account and MFA their company already manages.

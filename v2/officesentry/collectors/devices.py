@@ -22,7 +22,7 @@ ENTRA_FIELDS = (
 MANAGED_FIELDS = (
     "id,deviceName,operatingSystem,osVersion,complianceState,lastSyncDateTime,enrolledDateTime,isEncrypted,"
     "userPrincipalName,userDisplayName,managedDeviceOwnerType,model,manufacturer,jailBroken,azureADDeviceId,"
-    "managementAgent"
+    "managementAgent,serialNumber,totalStorageSpaceInBytes,freeStorageSpaceInBytes"
 )
 # The list never carries the key itself: Microsoft returns a key only from one key's own GET with
 # ``$select=key``, which Office Sentry never makes.

@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, licences, list_prices, price_list, store, usage
+from .. import delivery, findings, laptops, licences, list_prices, price_list, store, usage
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
@@ -43,6 +43,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .client_overrides import set_margin
 from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import report_extras
@@ -529,15 +530,7 @@ def _save_margins(clients) -> None:
         if raw.strip() and own is None:
             flash(f"Ignored the margin for {t['name']}: enter a percentage, or leave it blank.", "error")
             continue
-        if own != licences.own_margin(t):
-            g.db.execute("UPDATE tenants SET price_margin = ? WHERE id = ?", (own, t["id"]))
-            audit(
-                g.db,
-                g.user["username"],
-                "price_margin_changed",
-                t["id"],
-                "follows yours" if own is None else f"{own:g}%",
-            )
+        set_margin(t, own)
 
 
 @bp.route("/admin/prices", methods=["GET", "POST"])
@@ -597,8 +590,31 @@ def prices():
         own=[t for t in clients if licences.own_margin(t) is not None],
         others=[t for t in clients if licences.own_margin(t) is None],
         margin_of=licences.own_margin,
+        laptop_price=laptops.price(g.db),
+        laptop_years=laptops.replace_years(g.db),
+        laptop_ages=range(laptops.YEARS_MIN, laptops.YEARS_MAX + 1),
         example=min((r for r in rows if r["used"]), key=lambda r: (r["part"] not in EXAMPLES, r["name"]), default=None),
     )
+
+
+@bp.post("/admin/prices/laptops")
+@needs("settings.manage")
+def laptop_price():
+    """What a new laptop costs and how long one lasts, for the laptop replacement plan. A blank price removes it."""
+    raw, years = request.form.get("price", "").strip(), laptops.parse_years(request.form.get("years"))
+    price = laptops.parse_price(raw)
+    if raw and price is None:
+        flash(f"The price wasn't saved: enter an amount up to {laptops.PRICE_MAX:,}, or leave it blank.", "error")
+    elif years is None:
+        flash(f"Nothing was saved: choose {laptops.YEARS_MIN} to {laptops.YEARS_MAX} years.", "error")
+    else:
+        with transaction(g.db):
+            _set(laptops.PRICE_KEY, f"{price:.2f}" if price else None)
+            _set(laptops.YEARS_KEY, None if years == laptops.DEFAULT_YEARS else str(years))
+            detail = f"{price:.2f} a laptop" if price else "no price"
+            audit(g.db, g.user["username"], "laptop_price_changed", detail=f"{detail}, replaced after {years} years")
+        flash("Laptop price and age saved.", "success")
+    return redirect(url_for("reports.prices") + "#laptops")
 
 
 @bp.route("/admin/prices/import", methods=["GET", "POST"])

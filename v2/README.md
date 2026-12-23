@@ -122,6 +122,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   still at p=none, and accepted risks whose review date comes up. Office
   Sentry's own certificates are added for admins. It filters and downloads
   (PDF, XLSX, CSV) like a report table, and comes as a weekly email too (below).
+  <!-- since 2.9.0 -->
+  It also lists Apple's push certificate, app purchase tokens and enrolment
+  tokens in Intune: once the push certificate runs out, no iPhone, iPad or Mac
+  can be managed until it's renewed.
+  <!-- /since -->
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
 - **Search all clients** (the box at the top of the menu, `/search`, for
@@ -202,6 +207,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   discount. A client with a different reseller or a discount can have **its own
   margin**, which replaces yours on its licences. Priced reports tell the team
   where their prices came from; clients and downloads never see the margin.
+<!-- since 2.9.0 -->
+- **Laptops** (at the foot of *Settings → Licence prices*): what you'd quote
+  for a new laptop and the age you replace one at, for every client. The
+  *Laptop replacement plan* uses both. With no price it leaves the cost out.
+<!-- /since -->
 - **Import a price list** (*Settings → Licence prices → Import a price list*):
   paste or upload whatever your reseller exports, in any currency. The columns
   don't have to be in any order: the headings on the first row say which holds
@@ -343,6 +353,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   over 85% full or most clients fail to collect; once when it starts, daily
   while it lasts and when it's fixed. `/health/ready` answers 503 for uptime
   monitors when the portal can't do its job (DEPLOY.md, "Is it working?").
+<!-- since 2.9.0 -->
+- **Backups** (Settings → Backups): whether they're working, every copy on the
+  server, **Back up now**, and when and how many to keep. The worker signs each
+  copy with a key the portal never has, so a file someone else left there, or a
+  copy that was changed, is spotted and never counts as a backup (DEPLOY.md,
+  "Signed backups").
+<!-- /since -->
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and
@@ -530,6 +547,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   history, resolved findings, run logs, the activity log and issued reports are
   kept, with a count of what the next daily pass would delete. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
+<!-- since 2.9.0 -->
+- **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
+  [docs/client-overrides.md](docs/client-overrides.md)): the settings that
+  apply to all clients, as this client has them. Any of them can be given a
+  value for this client only (how long its history is kept, which alerts and
+  tickets it makes, who its people contact, its licence margin and its client
+  portal) and put back on the default. Each all-clients page lists the clients
+  that differ. A change that would delete history, or show a client's people
+  more than they see now, says exactly what and asks before it saves.
+<!-- /since -->
 
 ### Detail reports by area
 
@@ -570,6 +597,12 @@ Each report is listed under its area in the report menu, in menu order.
   Someone who holds a role through a group for a limited time (PIM for groups)
   shows until when. Needs `PrivilegedAssignmentSchedule.Read.AzureADGroup`,
   added in 2.8.
+  <!-- since 2.9.0 -->
+  With Entra ID P2 it also shows what each privileged role asks for when someone
+  activates it (approval, MFA, a reason) and how long it then lasts. If someone
+  is eligible for a role that doesn't ask for MFA it's flagged, and so is
+  Global Administrator without approval.
+  <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -681,6 +714,16 @@ Each report is listed under its area in the report menu, in menu order.
   most phishing and malware, messages people asked to have released that
   nobody has answered, and phishing or malware that was released
   (`Get-QuarantineMessage`; subjects are never kept).
+<!-- since 2.9.0 -->
+- *What email protection stopped*: phishing, malware and spam caught each day
+  for 90 days and by which kind of check, dangerous links people clicked and
+  whether any may have opened, settings weaker than Microsoft's Standard and
+  Strict presets, and what the Tenant Allow/Block List lets past the filter.
+  Link clicks need Defender for Office 365. Microsoft lists them for only 7
+  days, so Office Sentry adds each night's to its own 90-day history. Days
+  Microsoft gave no figures for, and parts that couldn't be read or aren't in
+  the client's licence, are named as such and never shown as 0.
+<!-- /since -->
 - *Mailbox holds and archiving*: which mailboxes are on litigation hold or
   have an online archive, leavers' mailboxes (blocked or converted) that
   aren't on hold, and large mailboxes without an archive that are close to
@@ -798,6 +841,10 @@ Each report is listed under its area in the report menu, in menu order.
   levels deep), dynamic groups with their rule, flagging paused ones, teams
   and groups about to expire (and whether an owner can renew them),
   role-assignable groups, and blocked accounts still in groups.
+  <!-- since 2.9.0 -->
+  Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
+  3 November 2026, are flagged until they're moved to its replacement.
+  <!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Devices and apps
@@ -818,6 +865,30 @@ Each report is listed under its area in the report menu, in menu order.
   lets personal devices in. Needs Intune and
   `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
   approves it the report says it's waiting.
+  <!-- since 2.9.0 -->
+  It also lists Intune's Apple push certificate, app purchase tokens and
+  enrolment tokens, when each runs out and the Apple account it was made with.
+  <!-- /since -->
+<!-- since 2.9.0 -->
+- *Laptop replacement plan*: which of a client's laptops to replace now,
+  within 12 months and in each year after, with why, and what to budget when
+  you've set a price. A laptop is due when it reaches the age you replace them
+  at (4 years unless you change it) or can't run Windows 11. Microsoft gives
+  no purchase date, so age counts from the day a laptop was enrolled in
+  Intune: one bought earlier, or wiped and enrolled again, is older than it
+  looks. Slow starts, blue screens, a nearly full drive, a hard disk and an
+  unsupported Windows version are listed as problems to look at first. Those,
+  and whether a laptop can run Windows 11, need Endpoint analytics; without it
+  the plan goes by age and says so. Desktops, personal and virtual computers
+  are left out and counted.
+- *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
+  and scanning on every Windows laptop and desktop Intune manages, and each
+  threat it found with what happened to it, the ones that still need someone
+  first. A computer with no report in the last 30 days, or a report with gaps,
+  is *Not known*, never *Protected*. Intune only knows about Microsoft's
+  antivirus, so one that's off may have another product: the report says to
+  check.
+<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration
@@ -852,6 +923,21 @@ Each report is listed under its area in the report menu, in menu order.
   are: each control's points now against the most possible, with its user
   impact and effort.
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
+  <!-- since 2.9.0 -->
+  Alerts from data loss prevention and insider risk management are counted
+  apart, and the table filters by where an alert came from.
+  <!-- /since -->
+<!-- since 2.9.0 -->
+- *Microsoft deadlines*: the changes Microsoft has given a date for, and which
+  ones affect this client: text and voice codes, security questions, email sent
+  with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
+  OneDrive plans sold on their own, custom controls in Conditional Access, older
+  versions of Entra Connect Sync, the old memberOf rule and Windows 11 versions.
+  For each: the date, who and what is affected, what happens and what to do,
+  with a link to Microsoft's page. A change that couldn't be checked is listed
+  as that, with the reason, never as fine. The dates come with each version of
+  Office Sentry; the report says when they were last checked.
+<!-- /since -->
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1093,6 +1179,7 @@ work without it.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
+- [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients. <!-- since 2.9.0 -->
 
 ## Sign-in security
 

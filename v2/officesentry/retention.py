@@ -26,6 +26,12 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   apply from the upgrade on; a month older than its period is deleted as a
   file, and rows of a tenant that no longer exists are swept away.
 
+A client can have its own period for anything kept about it (``client_settings.RETENTION_KEYS``: all of these
+except run logs and the activity log), one setting at a time; the rest follow the default. ``Plan`` is every
+client's policy, and every step of the prune, and its dry run, takes each client's period from it. A stored
+period that can't be read deletes nothing (``_parse``). ``losses`` is what a change would delete that
+isn't due to go already, for the page that asks before saving it.
+
 Metrics hold counts only (no names or addresses), so they're kept forever.
 Every prune deletes in small batches, each in its own short transaction, so
 the portal and collector threads aren't held up. Connections already use
@@ -36,12 +42,15 @@ when that costs no extra I/O.
 from __future__ import annotations
 
 import calendar
+import hashlib
+import json
 import logging
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import events, store
+from . import client_settings, events, store
 from .db import transaction
+from .store import EVERYONE, Whose
 from .text import plural
 
 log = logging.getLogger(__name__)
@@ -127,56 +136,112 @@ def defaults(cfg) -> Policy:
     return Policy(keep_daily=cfg.keep_daily, keep_monthly=cfg.keep_monthly)
 
 
-def _parse(key: str, raw: str | None, default):
-    if raw is None:
-        return default
-    if raw in (FOREVER, SNAPSHOTS):
-        return None if key in OPEN_ENDED else default
+def _parse(key: str, raw: str, whose: str):
+    """A stored period. One that can't be read keeps as much as the setting can, rather than fall back to a period
+    that may be shorter than the one that was chosen."""
+    if raw in (FOREVER, SNAPSHOTS) and key in OPEN_ENDED:
+        return None
     try:
         value = int(raw)
     except ValueError:
-        return default
+        log.warning("%s retention setting for %s can't be read, so nothing is deleted under it", whose, key)
+        return None if key in OPEN_ENDED else LIMITS[key][1]
     low, high = LIMITS[key]
     return min(max(value, low), high)  # the floors hold even if the table was edited by hand
 
 
-def load(conn, cfg) -> Policy:
+def load(conn, cfg, tenant_id: int | None = None) -> Policy:
+    """The policy in force for one client, or (without one) the default for all clients."""
+    default = _load_default(conn, cfg)
+    if tenant_id is None:
+        return default
+    return _overlaid(tenant_id, default, client_settings.own(conn, tenant_id, client_settings.RETENTION_KEYS))
+
+
+def _load_default(conn, cfg) -> Policy:
     base = defaults(cfg)
     stored = {
         r["key"][len(PREFIX) :]: r["value"]
         for r in conn.execute("SELECT key, value FROM settings WHERE key LIKE 'retention.%'")
     }
-    return Policy(**{f.name: _parse(f.name, stored.get(f.name), getattr(base, f.name)) for f in fields(Policy)})
+    known = {f.name for f in fields(Policy)}
+    return replace(base, **{k: _parse(k, v, "The") for k, v in stored.items() if k in known})
+
+
+def _overlaid(tenant_id: int, default: Policy, own: dict[str, str]) -> Policy:
+    values = {k.removeprefix(PREFIX): v for k, v in own.items()}
+    return replace(default, **{k: _parse(k, v, f"Client {tenant_id}'s own") for k, v in values.items()})
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Every client's policy: the default, and the policy of each client with a period of its own."""
+
+    default: Policy
+    own: dict[int, Policy] = field(default_factory=dict)
+
+    def policy(self, tenant_id: int) -> Policy:
+        return self.own.get(tenant_id, self.default)
+
+    def groups(self, *keys: str) -> list[tuple[Policy, Whose]]:
+        """The clients sharing each value of ``keys``: the default's first (also anything whose client is
+        gone), then those that differ from it."""
+
+        def values(p: Policy) -> tuple:
+            return tuple(getattr(p, k) for k in keys)
+
+        differ: dict[tuple, list[int]] = {}
+        for tenant_id, policy in self.own.items():
+            if values(policy) != values(self.default):
+                differ.setdefault(values(policy), []).append(tenant_id)
+        out = [(self.default, Whose.but(t for ids in differ.values() for t in ids))]
+        return out + [(self.own[ids[0]], Whose.only(ids)) for ids in differ.values()]
+
+
+def plan(conn, cfg, default: Policy | None = None) -> Plan:
+    """Every client's policy as stored, or as it would be with another ``default``."""
+    default = default or _load_default(conn, cfg)
+    stored = client_settings.every(conn, client_settings.RETENTION_KEYS)
+    return Plan(default, {t: _overlaid(t, default, own) for t, own in stored.items()})
+
+
+def validate_one(key: str, form) -> tuple[int | None, str | None]:
+    """One setting from a form (``<key>`` = number, ``<key>_forever`` = "1"), or an error to show."""
+    if key in OPEN_ENDED and form.get(f"{key}_forever") == "1":
+        return None, None
+    raw = (form.get(key) or "").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return None, f"Enter a whole number for {LABELS[key].lower()}."
+    low, high = LIMITS[key]
+    if not low <= value <= high:
+        why = " (see why below)" if key in ("audit_days", "issued_days") else ""
+        return None, f"{LABELS[key]} must be between {low:,} and {high:,}{why}."
+    return value, None
 
 
 def validate(form: dict) -> tuple[Policy | None, str | None]:
-    """A Policy from the settings form (``<key>`` = number, ``<key>_forever`` = "1"), or an error to show."""
+    """A Policy from the settings form, or an error to show."""
     values = {}
     for f in fields(Policy):
-        key = f.name
-        if key in OPEN_ENDED and form.get(f"{key}_forever") == "1":
-            values[key] = None
-            continue
-        raw = (form.get(key) or "").strip()
-        try:
-            value = int(raw)
-        except ValueError:
-            return None, f"Enter a whole number for {LABELS[key].lower()}."
-        low, high = LIMITS[key]
-        if not low <= value <= high:
-            why = " (see why below)" if key in ("audit_days", "issued_days") else ""
-            return None, f"{LABELS[key]} must be between {low:,} and {high:,}{why}."
-        values[key] = value
+        values[f.name], problem = validate_one(f.name, form)
+        if problem:
+            return None, problem
     return Policy(**values), None
+
+
+def stored_value(key: str, value: int | None) -> str:
+    """A setting as the settings and client_settings tables keep it."""
+    return str(value) if value is not None else (SNAPSHOTS if key == "signin_days" else FOREVER)
 
 
 def save(conn, policy: Policy) -> None:
     """Store every setting (in the caller's transaction)."""
     for key, value in asdict(policy).items():
-        stored = str(value) if value is not None else (SNAPSHOTS if key == "signin_days" else FOREVER)
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (PREFIX + key, stored),
+            (PREFIX + key, stored_value(key, value)),
         )
 
 
@@ -249,16 +314,19 @@ def _delete_ids(conn, table: str, ids: list[int], batch: int) -> int:
 
 _SIGNIN_MARKS = ",".join("?" * len(SIGNIN_KINDS))
 _SIGNIN_RUNS = (
-    f"SELECT id FROM runs WHERE collector IN {SIGNIN_COLLECTORS} AND finished_at < ?"
+    f"SELECT id FROM runs WHERE collector IN {SIGNIN_COLLECTORS} AND finished_at < ? AND {{whose}}"
     f" AND EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id AND o.kind IN ({_SIGNIN_MARKS})) ORDER BY id"
 )
 
 
-def prune_signin_detail(conn, days: int | None, batch: int = 100, now: datetime | None = None) -> int:
+def prune_signin_detail(
+    conn, days: int | None, batch: int = 100, now: datetime | None = None, whose: Whose = EVERYONE
+) -> int:
     """Delete sign-in detail from runs that finished more than ``days`` ago. Returns objects deleted."""
     if days is None:
         return 0
-    runs = [r["id"] for r in conn.execute(_SIGNIN_RUNS, (_cutoff(days, now), *SIGNIN_KINDS))]
+    args = (_cutoff(days, now), *whose.args, *SIGNIN_KINDS)
+    runs = [r["id"] for r in conn.execute(_SIGNIN_RUNS.format(whose=whose.sql), args)]
     deleted = 0
     for i in range(0, len(runs), batch):
         chunk = runs[i : i + batch]
@@ -271,12 +339,13 @@ def prune_signin_detail(conn, days: int | None, batch: int = 100, now: datetime 
     return deleted
 
 
-def _signin_count(conn, days: int | None, now: datetime | None) -> int:
+def _signin_count(conn, days: int | None, now: datetime | None, whose: Whose = EVERYONE) -> int:
     if days is None:
         return 0
     return conn.execute(
-        f"SELECT COALESCE(SUM(items), 0) FROM objects WHERE kind IN ({_SIGNIN_MARKS}) AND run_id IN ({_SIGNIN_RUNS})",
-        (*SIGNIN_KINDS, _cutoff(days, now), *SIGNIN_KINDS),
+        f"SELECT COALESCE(SUM(items), 0) FROM objects WHERE kind IN ({_SIGNIN_MARKS})"
+        f" AND run_id IN ({_SIGNIN_RUNS.format(whose=whose.sql)})",
+        (*SIGNIN_KINDS, _cutoff(days, now), *whose.args, *SIGNIN_KINDS),
     ).fetchone()[0]
 
 
@@ -287,15 +356,21 @@ def _signin_count(conn, days: int | None, now: datetime | None) -> int:
 _FINDINGS = (
     "SELECT id FROM findings WHERE resolved_at IS NOT NULL AND resolved_at < ? AND accepted_at IS NULL"
     " AND first_seen > (SELECT MIN(f.first_seen) FROM findings f WHERE f.tenant_id = findings.tenant_id)"
-    " ORDER BY id"
+    " AND {whose} ORDER BY id"
 )
 
 
-def prune_findings(conn, days: int | None, batch: int = 500, now: datetime | None = None) -> int:
-    """Delete findings resolved more than ``days`` ago. Open and accepted findings always stay."""
+def _findings(conn, days: int | None, now: datetime | None, whose: Whose) -> list[int]:
     if days is None:
-        return 0
-    return _delete_ids(conn, "findings", [r["id"] for r in conn.execute(_FINDINGS, (_cutoff(days, now),))], batch)
+        return []
+    return [r["id"] for r in conn.execute(_FINDINGS.format(whose=whose.sql), (_cutoff(days, now), *whose.args))]
+
+
+def prune_findings(
+    conn, days: int | None, batch: int = 500, now: datetime | None = None, whose: Whose = EVERYONE
+) -> int:
+    """Delete findings resolved more than ``days`` ago. Open and accepted findings always stay."""
+    return _delete_ids(conn, "findings", _findings(conn, days, now, whose), batch)
 
 
 def prune_audit_log(conn, days: int | None, batch: int = 1000, now: datetime | None = None) -> int:
@@ -320,16 +395,20 @@ def prune_audit_log(conn, days: int | None, batch: int = 1000, now: datetime | N
 _ISSUED = (
     "SELECT id FROM issued_reports r WHERE issued_at < ?"
     " AND issued_at < (SELECT MAX(l.issued_at) FROM issued_reports l"
-    " WHERE l.tenant_id = r.tenant_id AND l.kind = r.kind) ORDER BY id"
+    " WHERE l.tenant_id = r.tenant_id AND l.kind = r.kind) AND {whose} ORDER BY id"
 )
 
 
-def prune_issued(conn, days: int | None, batch: int = 50, now: datetime | None = None) -> int:
-    """Delete issued reports older than ``days`` (never fewer than ISSUED_FLOOR_DAYS)."""
+def _issued(conn, days: int | None, now: datetime | None, whose: Whose) -> list[int]:
     if days is None:
-        return 0
+        return []
     cutoff = _cutoff(max(days, ISSUED_FLOOR_DAYS), now)
-    return _delete_ids(conn, "issued_reports", [r["id"] for r in conn.execute(_ISSUED, (cutoff,))], batch)
+    return [r["id"] for r in conn.execute(_ISSUED.format(whose=whose.sql), (cutoff, *whose.args))]
+
+
+def prune_issued(conn, days: int | None, batch: int = 50, now: datetime | None = None, whose: Whose = EVERYONE) -> int:
+    """Delete issued reports older than ``days`` (never fewer than ISSUED_FLOOR_DAYS)."""
+    return _delete_ids(conn, "issued_reports", _issued(conn, days, now, whose), batch)
 
 
 def _months_ago(now: datetime, months: int) -> datetime:
@@ -371,86 +450,258 @@ HISTORY_SOURCES = {
 }
 
 
-def prune_state(conn, months: int | None, now: datetime | None = None, dry_run: bool = False) -> int:
+def prune_state(
+    conn, months: int | None, now: datetime | None = None, dry_run: bool = False, whose: Whose = EVERYONE
+) -> int:
     """Forget (or count) the daily history from more than ``months`` ago. Returns recorded runs removed."""
     from . import state_history
 
     if months is None:
         return 0
     before = _months_ago(now or datetime.now(UTC), months).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return state_history.prune(conn, before, dry_run=dry_run)
+    return state_history.prune(conn, before, dry_run=dry_run, whose=whose)
 
 
-def prune_history(conn, policy: Policy, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]:
-    """Delete (or count) activity history older than its period, per setting. The history then starts where
-    the longest-kept of its stores does (``events.trim_coverage``)."""
-    out = {}
-    cutoffs = history_cutoffs(policy, now)
-    for key, cutoff in cutoffs.items():
-        out[key] = 0 if cutoff is None else events.prune(conn, HISTORY_STORES[key], cutoff, dry_run=dry_run)
+def _as_plan(policy: Policy | Plan) -> Plan:
+    return policy if isinstance(policy, Plan) else Plan(policy)
+
+
+def prune_history(
+    conn,
+    policy: Policy | Plan,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    tenant_id: int | None = None,
+) -> dict[str, int]:
+    """Delete (or count) activity history older than its period, per setting. A client's history then starts where
+    the longest-kept of its stores does (``events.trim_coverage``). ``tenant_id`` limits it to one client."""
+    p = _as_plan(policy)
+    keep_all = dict.fromkeys(HISTORY_STORES)
+    if tenant_id is None:
+        cutoffs = history_cutoffs(p.default, now)
+        own = {t: history_cutoffs(theirs, now) for t, theirs in p.own.items()}
+        own = {t: theirs for t, theirs in own.items() if theirs != cutoffs}
+    else:
+        cutoffs, own = keep_all, {tenant_id: history_cutoffs(p.policy(tenant_id), now)}
+    out = {
+        key: events.prune(
+            conn, HISTORY_STORES[key], cutoffs[key], dry_run=dry_run, own={t: theirs[key] for t, theirs in own.items()}
+        )
+        for key in cutoffs
+    }
     for source, keys in HISTORY_SOURCES.items():
-        kept_from = [cutoffs[key] for key in keys]
-        if not dry_run and None not in kept_from:
-            events.trim_coverage(conn, source, min(kept_from))
+        if not dry_run:
+            starts = {t: _starts(theirs, keys) for t, theirs in own.items()}
+            events.trim_coverage(conn, source, _starts(cutoffs, keys), starts)
     return out
 
 
-def dry_run(conn, policy: Policy, tz: str = "UTC", now: datetime | None = None) -> dict[str, int]:
-    """Roughly what the next daily prune would delete under ``policy``, per setting. Deletes nothing."""
-    snapshots = len(store.snapshots_to_prune(conn, policy.keep_daily, _months(policy), tz))
-    count = {
-        "snapshots": snapshots,
-        "signin_days": _signin_count(conn, policy.signin_days, now),
-        "findings_days": 0,
-        "audit_days": 0,
-        "issued_days": 0,
-        "state_months": prune_state(conn, policy.state_months, now, dry_run=True),
-        "run_log_days": 0 if policy.run_log_days is None else store.run_logs_to_prune(conn, policy.run_log_days, now),
-        **prune_history(conn, policy, now, dry_run=True),
+def _starts(cutoffs: dict[str, datetime | None], keys) -> datetime | None:
+    """Where a log's history starts: at the longest-kept of its stores, or None when one keeps everything."""
+    kept_from = [cutoffs[key] for key in keys]
+    return None if None in kept_from else min(kept_from)
+
+
+def _snapshots(conn, groups, tz: str) -> set[int]:
+    """The runs whose snapshots would go now."""
+    return {
+        run for p, whose in groups for run in store.snapshots_to_prune(conn, p.keep_daily, _months(p), tz, whose=whose)
     }
-    if policy.findings_days is not None:
-        count["findings_days"] = conn.execute(
-            f"SELECT COUNT(*) FROM ({_FINDINGS})", (_cutoff(policy.findings_days, now),)
-        ).fetchone()[0]
-    if policy.audit_days is not None:
+
+
+def dry_run(
+    conn, policy: Policy | Plan, tz: str = "UTC", now: datetime | None = None, tenant_id: int | None = None
+) -> dict[str, int]:
+    """Roughly what the next daily prune would delete under ``policy``, per setting, for every client or just one.
+    Deletes nothing."""
+    p = _as_plan(policy)
+
+    def groups(*keys: str) -> list[tuple[Policy, Whose]]:
+        return p.groups(*keys) if tenant_id is None else [(p.policy(tenant_id), Whose.only([tenant_id]))]
+
+    default = p.default
+    count = {
+        "snapshots": len(_snapshots(conn, groups("keep_daily", "keep_monthly"), tz)),
+        "signin_days": sum(_signin_count(conn, g.signin_days, now, w) for g, w in groups("signin_days")),
+        "findings_days": sum(len(_findings(conn, g.findings_days, now, w)) for g, w in groups("findings_days")),
+        "audit_days": 0,
+        "issued_days": sum(len(_issued(conn, g.issued_days, now, w)) for g, w in groups("issued_days")),
+        "state_months": sum(
+            prune_state(conn, g.state_months, now, dry_run=True, whose=w) for g, w in groups("state_months")
+        ),
+        "run_log_days": 0,
+        **prune_history(conn, p, now, dry_run=True, tenant_id=tenant_id),
+    }
+    if tenant_id is None and default.run_log_days is not None:
+        count["run_log_days"] = store.run_logs_to_prune(conn, default.run_log_days, now)
+    if tenant_id is None and default.audit_days is not None:
         count["audit_days"] = conn.execute(
-            "SELECT COUNT(*) FROM audit_log WHERE ts < ?", (_cutoff(max(policy.audit_days, AUDIT_FLOOR_DAYS), now),)
-        ).fetchone()[0]
-    if policy.issued_days is not None:
-        count["issued_days"] = conn.execute(
-            f"SELECT COUNT(*) FROM ({_ISSUED})", (_cutoff(max(policy.issued_days, ISSUED_FLOOR_DAYS), now),)
+            "SELECT COUNT(*) FROM audit_log WHERE ts < ?", (_cutoff(max(default.audit_days, AUDIT_FLOOR_DAYS), now),)
         ).fetchone()[0]
     return count
 
 
+# -- What a change would delete ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Loss:
+    """One kind of data a change would delete at the next daily pass, that isn't due to go already."""
+
+    label: str
+    old: str
+    new: str
+    count: int
+    noun: str
+    before: datetime | None  # nothing from before then is left; None for snapshots, which are thinned out
+    effect: str
+
+
+NOUNS = {
+    "snapshots": "older snapshot",
+    "state_months": "older collection",
+    "signin_days": "sign-in row",
+    "history_signin_days": "sign-in",
+    "history_daily_months": "daily summary",
+    "history_audit_years": "audit event",
+    "history_activity_months": "file or mailbox event",
+    "findings_days": "resolved finding",
+    "run_log_days": "log line",
+    "audit_days": "entry",
+    "issued_days": "issued report",
+}
+EFFECTS = {
+    "snapshots": "What changed can't compare with the days and months that go.",
+    "state_months": "Reports and people's pages can't be opened as they were before then.",
+    "signin_days": "Sign-in reports opened as they were before then have no names, addresses or places.",
+    "history_signin_days": "Activity history can't list or download single sign-ins from before then.",
+    "history_daily_months": "Activity history has no sign-in totals from before then.",
+    "history_audit_years": "Admin changes from before then can't be looked up. Microsoft only keeps 30 days itself.",
+    "history_activity_months": "Files and mailbox access from before then can't be looked up.",
+    "findings_days": "Reviews can't show what was fixed before then, and a problem that comes back shows as new.",
+    "run_log_days": "Older collections no longer show their progress lines. Warnings and errors stay.",
+    "audit_days": "Who did what in Office Sentry before then can't be looked up.",
+    "issued_days": "Report history no longer has the files sent before then, except each report's latest.",
+}
+
+
+def _begins(key: str, policy: Policy, now: datetime) -> datetime | None:
+    if key in HISTORY_STORES:
+        return history_cutoffs(policy, now)[key]
+    value = getattr(policy, key)
+    if value is None:
+        return None
+    if key == "state_months":
+        return _months_ago(now, value)
+    return now - timedelta(
+        days=max(value, {"audit_days": AUDIT_FLOOR_DAYS, "issued_days": ISSUED_FLOOR_DAYS}.get(key, 0))
+    )
+
+
+def losses(conn, cfg, old: Plan, new: Plan, tenant_id: int | None = None, now: datetime | None = None) -> list[Loss]:
+    """What going from ``old`` to ``new`` would delete at the next daily pass beyond what ``old`` deletes anyway:
+    one client's data, or (changing the default) that of every client the change reaches."""
+    now = now or datetime.now(UTC)
+    a = old.default if tenant_id is None else old.policy(tenant_id)
+    b = new.default if tenant_id is None else new.policy(tenant_id)
+    changed = {k for k in LABELS if getattr(a, k) != getattr(b, k)}
+    if not changed:
+        return []
+    out = []
+    if changed & {"keep_daily", "keep_monthly"}:
+
+        def runs(p: Plan) -> set[int]:
+            pair = ("keep_daily", "keep_monthly")
+            groups = p.groups(*pair) if tenant_id is None else [(p.policy(tenant_id), Whose.only([tenant_id]))]
+            return _snapshots(conn, groups, cfg.timezone)
+
+        if n := len(runs(new) - runs(old)):
+            words = [f"{describe('keep_daily', p.keep_daily)} and {_monthly(p)}" for p in (a, b)]
+            out.append(Loss("Snapshots", *words, n, NOUNS["snapshots"], None, EFFECTS["snapshots"]))
+    was = dry_run(conn, old, cfg.timezone, now, tenant_id)
+    will = dry_run(conn, new, cfg.timezone, now, tenant_id)
+    for key in LABELS:
+        if key in changed and key not in ("keep_daily", "keep_monthly") and will[key] > was[key]:
+            out.append(
+                Loss(
+                    LABELS[key],
+                    describe(key, getattr(a, key)),
+                    describe(key, getattr(b, key)),
+                    will[key] - was[key],
+                    NOUNS[key],
+                    _begins(key, b, now),
+                    EFFECTS[key],
+                )
+            )
+    return out
+
+
+def _monthly(p: Policy) -> str:
+    return "every month" if p.keep_monthly is None else plural(p.keep_monthly, "monthly snapshot")
+
+
+def change_token(old: Policy, new: Policy) -> str:
+    """Names one change exactly, so agreeing to it can't save another: the page that asks sends it back, and it's
+    different once either the default or the client's own value has moved."""
+    text = json.dumps([asdict(old), asdict(new)], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
 def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
-    """The worker's daily prune under the stored policy. Returns what each step removed."""
+    """The worker's daily prune under the stored policies. Returns what each step removed."""
     from . import share_links
     from .api import tokens
 
-    policy = load(conn, cfg)
+    p = plan(conn, cfg)
     tokens.prune(conn, now)
     share_links.prune(conn, now)
-    done = {"snapshots": store.prune_snapshots(conn, policy.keep_daily, _months(policy), cfg.timezone)}
+
+    def each(step, *keys: str) -> int:
+        return sum(step(policy, whose) for policy, whose in p.groups(*keys))
+
+    done = {
+        "snapshots": each(
+            lambda g, w: store.prune_snapshots(conn, g.keep_daily, _months(g), cfg.timezone, whose=w),
+            "keep_daily",
+            "keep_monthly",
+        )
+    }
     if done["snapshots"]:
         log.info("Retention: removed the stored objects of %s", plural(done["snapshots"], "older run"))
+    run_log_days, audit_days = p.default.run_log_days, p.default.audit_days  # these two are never per client
     steps = (
-        ("state_months", lambda: prune_state(conn, policy.state_months, now), "collection from the daily history"),
-        ("signin_days", lambda: prune_signin_detail(conn, policy.signin_days, now=now), "sign-in detail row"),
-        ("findings_days", lambda: prune_findings(conn, policy.findings_days, now=now), "resolved finding"),
+        (
+            "state_months",
+            lambda: each(lambda g, w: prune_state(conn, g.state_months, now, whose=w), "state_months"),
+            "collection from the daily history",
+        ),
+        (
+            "signin_days",
+            lambda: each(lambda g, w: prune_signin_detail(conn, g.signin_days, now=now, whose=w), "signin_days"),
+            "sign-in detail row",
+        ),
+        (
+            "findings_days",
+            lambda: each(lambda g, w: prune_findings(conn, g.findings_days, now=now, whose=w), "findings_days"),
+            "resolved finding",
+        ),
         (
             "run_log_days",
-            lambda: 0 if policy.run_log_days is None else store.prune_run_logs(conn, policy.run_log_days, now=now),
+            lambda: 0 if run_log_days is None else store.prune_run_logs(conn, run_log_days, now=now),
             "old run log line",
         ),
-        ("audit_days", lambda: prune_audit_log(conn, policy.audit_days, now=now), "old activity log entry"),
-        ("issued_days", lambda: prune_issued(conn, policy.issued_days, now=now), "old issued report"),
+        ("audit_days", lambda: prune_audit_log(conn, audit_days, now=now), "old activity log entry"),
+        (
+            "issued_days",
+            lambda: each(lambda g, w: prune_issued(conn, g.issued_days, now=now, whose=w), "issued_days"),
+            "old issued report",
+        ),
     )
     for key, step, noun in steps:
         done[key] = step()
         if done[key]:
             log.info("Retention: removed %s", plural(done[key], noun))
-    for key, n in prune_history(conn, policy, now).items():
+    for key, n in prune_history(conn, p, now).items():
         done[key] = n
         if n:
             log.info("Retention: removed %s from the activity history (%s)", plural(n, "row"), LABELS[key].lower())

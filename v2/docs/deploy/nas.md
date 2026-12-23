@@ -56,15 +56,8 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
 3. **Compose Up**. The Docker tab shows `officesentry-web-1` and `officesentry-worker-1`.
 4. The first admin's link is in `officesentry-web-1`'s log (its icon → **Logs**), on the line starting
    **No admin account yet**. Then carry on from step 6 of [First start](../../DEPLOY.md#first-start).
-5. Nightly backup: with the **User Scripts** plugin, add a script scheduled daily:
-
-   ```bash
-   #!/bin/bash
-   docker exec officesentry-web-1 python -m officesentry backup --keep 14
-   ```
-
-   From 2.4.0 this script is optional: the worker makes the same copy by itself every night at 03:30 and keeps
-   the last 7 (`OFFICESENTRY_BACKUP_CRON` and `OFFICESENTRY_BACKUP_KEEP` change when and how many; see
+5. Backups: the worker makes one by itself every night at 03:30 and keeps the last 7
+   (`OFFICESENTRY_BACKUP_CRON` and `OFFICESENTRY_BACKUP_KEEP` change when and how many; see
    [Backups](../../DEPLOY.md#backups)).
 
    The copies land in `/mnt/user/appdata/officesentry/data/backups`, which an appdata backup (the
@@ -116,22 +109,19 @@ environment variables, so you write your settings into the stack itself; the fil
 5. Save the keys: the container's **Terminal** tab, **Create**, then run `cat /keys/secrets.json` and put the
    line in your password manager.
    Then the same in `officesentry-worker-1`, with `cat /tenant-keys/tenant-keys.json`.
-6. Nightly backup: *Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script*, user
-   **root**, daily at 03:45, with:
+6. Backups: the worker makes one by itself every night at 03:30, in the Docker volume. To copy them into a
+   shared folder: *Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script*, user
+   **root**, daily at 04:30, with:
 
    ```bash
-   /usr/local/bin/docker exec officesentry-web-1 python -m officesentry backup --keep 14
    mkdir -p /volume1/docker/officesentry/backups
    /usr/local/bin/docker cp officesentry-web-1:/data/backups/. /volume1/docker/officesentry/backups/
-   find /volume1/docker/officesentry/backups -maxdepth 1 -name 'officesentry-*.db.gz' -mtime +14 -delete
+   find /volume1/docker/officesentry/backups -maxdepth 1 -name 'officesentry-*.db.gz*' -mtime +14 -delete
    ```
 
-   The third line copies the backups out of the Docker volume into the shared folder, where
-   **Hyper Backup** can take them off the NAS, and the last one deletes copies older than two weeks there,
-   as the volume does. The keys never go there.
-
-   Keep the task from 2.4.0 on, too. The worker's own nightly copy stays in the volume, and the worker skips
-   it on nights the task has made one.
+   The second line copies the backups out of the Docker volume into the shared folder, where
+   **Hyper Backup** can take them off the NAS, and the last one deletes copies older than two weeks there.
+   The keys never go there.
 
 **HTTPS on the office network:** *Control Panel → Login Portal → Advanced → Reverse Proxy → Create*: source
 HTTPS, your hostname, port 443; destination HTTP, `localhost`, port 8000. Give it a certificate under
@@ -152,15 +142,16 @@ apps on Kubernetes and aren't covered.
 3. **Save**. The app starts; its page shows the containers and their logs. The first admin's link is in the
    `web` container's log, on the line starting **No admin account yet**. Then carry on from step 6 of
    [First start](../../DEPLOY.md#first-start).
-4. Nightly backup: *System → Advanced Settings → Cron Jobs → Add*, user `root`, daily at 03:45. TrueNAS names
-   the containers after the app with `ix-` in front; check with `docker ps` in *System → Shell*. The command:
+4. Backups: the worker makes one by itself every night at 03:30, in the Docker volume. To copy them into a
+   dataset: *System → Advanced Settings → Cron Jobs → Add*, user `root`, daily at 04:30. TrueNAS names the
+   containers after the app with `ix-` in front; check with `docker ps` in *System → Shell*. The command:
 
    ```bash
-   docker exec ix-officesentry-web-1 python -m officesentry backup --keep 14 && mkdir -p /mnt/tank/backups/officesentry && docker cp ix-officesentry-web-1:/data/backups/. /mnt/tank/backups/officesentry/ && find /mnt/tank/backups/officesentry -maxdepth 1 -name 'officesentry-*.db.gz' -mtime +14 -delete
+   mkdir -p /mnt/tank/backups/officesentry && docker cp ix-officesentry-web-1:/data/backups/. /mnt/tank/backups/officesentry/ && find /mnt/tank/backups/officesentry -maxdepth 1 -name 'officesentry-*.db.gz*' -mtime +14 -delete
    ```
 
    with `/mnt/tank/backups` a dataset of yours that a replication or Cloud Sync task already takes off the
-   NAS. The `find` at the end deletes copies older than two weeks there, as the volume does.
+   NAS. The `find` at the end deletes copies older than two weeks there.
 
    Keep the job from 2.4.0 on, too. The worker's own nightly copy stays in the volume, and the worker skips
    it on nights the job has made one.
