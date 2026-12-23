@@ -210,7 +210,7 @@ def test_the_web_page_offers_both_pdfs_and_the_contents_split_summary_from_appen
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
-    assert f'href="/tenants/{alpha}/report.pdf?appendix=0" title="The two summary pages without the appendix"' in page
+    assert f'href="/tenants/{alpha}/report.pdf?appendix=0"><strong>Summary PDF</strong>' in page
     order = [page.index(s) for s in ("At a glance", "This month", 'id="appendix"', "<h2>Fix first")]
     assert order == sorted(order)
 

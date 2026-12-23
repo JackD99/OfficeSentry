@@ -35,8 +35,9 @@ def _choice():
 
 
 def _save(back: str, tenant=None, group=None):
-    """Save or clear the choice for a client, a group or (with neither) every client, asking first when anyone
-    would see more than they do now (``portal_changes``)."""
+    """Save or clear the choice for a client, a group or (with neither) every client. It asks first when anyone
+    would see more than they do now (``portal_changes``), when more than one client changes, and before dropping a
+    choice."""
     action = request.form.get("action")
     who = g.user["username"]
     tenant_id, group_id = tenant["id"] if tenant else None, group["id"] if group else None
@@ -58,13 +59,40 @@ def _save(back: str, tenant=None, group=None):
         detail = f"{scope} {action}: {portal_changes.difference(before, shown())}"
         audit(g.db, who, "client_portal_changed", tenant_id, detail)
 
-    name = tenant["name"] if tenant else f"the clients in {group['name']}" if group else "your clients"
+    title, button, about = _question(action, tenant, group)
     asked = portal_changes.saved(
-        change, title=f"Show {name} more?", button="Save and show it", back=back, tenant=tenant, active="client_portal"
+        change,
+        title=title,
+        button=button,
+        back=back,
+        about=about,
+        always=action == "inherit" or tenant is None,
+        tenant=tenant,
+        active="client_portal",
     )
     if asked is None:
         flash("Client portal updated.", "success")
     return asked or redirect(back)
+
+
+def _question(action: str, tenant, group) -> tuple[str, str, str]:
+    """What the page that asks first is called, its button, and what else the change means."""
+    if action == "inherit":
+        title = (
+            f"Drop the settings saved for {tenant['name'] if tenant else group['name'] if group else 'every client'}?"
+        )
+        if tenant:
+            return title, "Use inherited settings", "It goes back to the settings of its groups, or for every client."
+        if group:
+            return title, "Use inherited settings", "Its clients go back to the settings for every client."
+        return title, "Use suggested settings", "Clients go back to the suggested settings."
+    if tenant:
+        return f"Show {tenant['name']} more?", "Save for this client", ""
+    if group:
+        title = f"Change what the clients in {group['name']} can see?"
+        return title, "Save for this group", "A client with its own settings keeps them."
+    title = "Change what every client can see?"
+    return title, "Save for every client", "Groups and clients with their own settings keep them."
 
 
 def _editor(tenant=None, group=None):
@@ -79,8 +107,8 @@ def _editor(tenant=None, group=None):
         groups=tenant_groups.all_groups(g.db) if not tid else [],
         effective=effective,
         choice=own or effective.choice,
+        unreadable=own is portal.NOTHING,
         updated=portal.updated(g.db, tid, gid),
-        unreadable=portal.unreadable(g.db, tid, gid),
         differing=[] if tid or gid else _differing(),
         differing_groups=[] if tid or gid else portal.group_choices(g.db),
         pages=portal.PAGES,
@@ -171,7 +199,7 @@ def reply(tenant_id):
     if rec is None:
         abort(404)
     with transaction(g.db):
-        if kind == portal.QUESTION and portal.questions_today(g.db, g.user["id"]) >= portal.QUESTIONS_A_DAY:
+        if portal.over_limit(g.db, g.user["id"], kind):
             abort(429)
         rid = portal.reply(g.db, tenant_id, item, rec.title, kind, message, g.user)
         audit(g.db, g.user["username"], "client_reply", tenant_id, f"{kind} {rid}")
@@ -205,7 +233,9 @@ def preview(tenant_id):
     tenant = tenant_or_404(tenant_id)
     if tenant["archived_at"] or g.public_demo:
         abort(404)
-    _preview(tenant_id)
+    with transaction(g.db):
+        _preview(tenant_id)
+        audit(g.db, g.user["username"], "client_preview_started", tenant_id)
     return redirect(url_for("tenants.tenant", tenant_id=tenant_id))
 
 
@@ -213,7 +243,10 @@ def preview(tenant_id):
 @needs(kind="staff")
 def leave():
     tid = g.session_row["see_as"]
-    _preview(None)
+    if tid:
+        with transaction(g.db):
+            _preview(None)
+            audit(g.db, g.user["username"], "client_preview_ended", tid)
     return redirect(url_for(".client", tenant_id=tid) if tid else url_for("tenants.dashboard"))
 
 
@@ -247,6 +280,7 @@ def preview_gate():
         abort(403)
     caps = frozenset(c for c in permissions.allowed_for(permissions.CLIENT, role.capabilities) if staff.can(c, tid))
     g.preview_tenant = tenant
+    g.previewer = (g.user, staff)  # who is really looking (access.sees_behind)
     g.user = {**g.user, "role": "client", "role_id": role.id}
     g.access = roles.Access(g.user, role, permissions.CLIENT, permissions.GRANTED, caps)
     if request.method not in {"GET", "HEAD"}:

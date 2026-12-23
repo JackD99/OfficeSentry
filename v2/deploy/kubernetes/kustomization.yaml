@@ -1,7 +1,8 @@
 # Office Sentry on Kubernetes: the guide is v2/docs/deploy/kubernetes.md. Before "kubectl apply -k .":
 #   1. set the release under images (newTag) and your settings under configMapGenerator;
 #   2. set your domain (and ingress class) in ingress.yaml, or use httproute.yaml with the Gateway API;
-#   3. create the officesentry-keys Secret (the guide has the command). It is never in these files.
+#   3. create the officesentry-keys and officesentry-tenant-keys Secrets (the guide has the commands). They are
+#      never in these files.
 # maintenance.yaml isn't listed: it's a pod for restoring a backup, applied by hand when needed.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -22,7 +23,7 @@ resources:
 
 images:
   - name: ghcr.io/jackd99/officesentry
-    newTag: "2.7.0"
+    newTag: "2.8.0"
 
 configMapGenerator:
   - name: officesentry-settings

@@ -17,10 +17,12 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, month_end
+from .. import findings, first_run, formatting, home, month_end, upcoming
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
+from ..reports import views
+from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
 from . import finding, public_demo
@@ -61,14 +63,18 @@ def open_to(user) -> list[str]:
     return [key for key, caps in NEEDS.items() if a.can_all(caps)]
 
 
-def home_url(user) -> str:
-    """Where this person's home page is: their chosen Today or Clients (or the other one, when their choice
-    is closed to them), or the client dashboard."""
+def home_key(user) -> str | None:
+    """This person's home page: their chosen Today or Accounts, or the other one when their choice is closed to
+    them. None when neither is open."""
     pages = open_to(user)
-    if not pages:
-        return url_for("tenants.dashboard")
-    chosen = home.home_of(user)
-    return url_for(f"home.{chosen if chosen in pages else pages[0]}")
+    chosen = home.home_of(user) if pages else None
+    return chosen if chosen in pages else next(iter(pages), None)
+
+
+def home_url(user) -> str:
+    """Where this person's home page is, or the client dashboard for someone without one."""
+    key = home_key(user)
+    return url_for(f"home.{key}") if key else url_for("tenants.dashboard")
 
 
 def line_href(entry: home.Entry) -> str:
@@ -360,8 +366,19 @@ def clients():
     for r in data.rows:
         if not can("projects.view", r.tenant["id"]):
             r.projects, r.proposed, r.note = 0, 0, "You can't see this client's projects."
+    # The tiles open Coming up on the subscriptions they count: this window, and these clients when it's a group.
+    coming = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
+
+    def due(window: str, counted) -> str:
+        filters = {upcoming.WHEN: window, "Type": list(home.RENEWAL_TYPES)}
+        if g.group_scope.group:
+            filters["Client"] = [r.tenant["name"] for r in data.rows if counted(r)]
+        return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
+
     return render_template(
         "home_clients.html",
+        renewals_href=due(upcoming.DAYS_30, lambda r: r.renewals),
+        lapsing_href=due(upcoming.NOW, lambda r: r.lapsings),
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),

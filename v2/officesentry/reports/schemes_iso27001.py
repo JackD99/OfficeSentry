@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
 from .schemes import (
+    TRAINING,
     Audit,
     Control,
     Scheme,
@@ -111,9 +112,11 @@ ORGANISATIONAL = Theme(
             "Access rights are given, reviewed and removed through a defined process, including guests.",
             rules=("pending_guests",),
             topic="admin_review",
+            licensed=("admin_access_reviews", "guest_access_reviews"),
             support=("ownerless_groups", "group_expiration"),
             report="guests",
-            scope="Microsoft 365 shows guests and group owners; describe the review and when it last happened.",
+            scope="Judged from Entra ID access reviews where the licence includes them (Entra ID P2). Without them "
+            "Microsoft 365 shows guests and group owners; describe the review and when it last happened.",
         ),
         Control(
             "5_19",
@@ -196,8 +199,7 @@ PEOPLE = Theme(
             "6.3",
             "Awareness, education and training",
             "Staff get security awareness training and regular updates relevant to their job.",
-            topic="training",
-            scope=OUTSIDE,
+            **TRAINING,
         ),
         Control(
             "6_5",

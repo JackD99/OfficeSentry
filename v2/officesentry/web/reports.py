@@ -44,6 +44,7 @@ from .access import (
     visible_tenants,
 )
 from .client_overrides import set_margin
+from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import report_extras
 from .saved_views import page_url
@@ -124,7 +125,7 @@ def custom_reports(tenant_id: int | None = None) -> list[dict]:
             else "",
             "sent_by": used.get(r["id"], 0),
             "changed": r["updated_at"] or r["created_at"],
-            "search": f"{r['name']} {r['description'] or ''} custom report design".lower(),
+            "search": library.search_text(r["name"], "custom report design", r["description"] or ""),
         }
         for r in rows
     ]
@@ -159,7 +160,7 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
                 "name": v["name"],
                 "report": titles[key],
                 "href": f"{page}?{v['query']}",
-                "search": f"{v['name']} {titles[key]} saved view".lower(),
+                "search": library.search_text(v["name"], titles[key], "saved view"),
             }
         )
     return out
@@ -182,13 +183,15 @@ def _library_href(entry: library.Entry, tenant_id: int | None) -> str:
 
 @bp.get("/reports")
 @login_required
+@group_aware
 def overview():
     """The report library: every report, searchable, for one tenant or across all of them."""
     staff = is_staff() and can("clients.compare")
     tenants = visible_tenants(g.db, g.user)
     choice = request.args.get("tenant", "")
     tenant = next((t for t in tenants if str(t["id"]) == choice), None)
-    if tenant is None and not (staff and tenants):
+    compares = staff and len(tenants) > 1  # one client has nothing to stand beside
+    if tenant is None and not compares:
         tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
     use = next((u for u in library.USES if u.key == request.args.get("use")), None)
     areas = library.catalogue(hidden_reports(tenant["id"] if tenant else None))
@@ -198,7 +201,7 @@ def overview():
         area.entries = [e for e in area.entries if can(entry_capability(e), tenant["id"] if tenant else None)]
         for e in area.entries:
             e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
-            e.across = _library_href(e, None) if staff and tenant else ""
+            e.across = _library_href(e, None) if compares and tenant else ""
     settings = [(url_for(ep), title, words) for ep, title, words in SETTINGS_PAGES] if can("settings.manage") else []
     return render_template(
         "library.html",
@@ -206,6 +209,7 @@ def overview():
         tenants=tenants,
         tenant=tenant,
         staff=staff,
+        compares=compares,
         use=use,
         uses=library.uses(),
         total=library.count(),

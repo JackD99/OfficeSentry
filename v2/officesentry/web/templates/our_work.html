@@ -1,7 +1,7 @@
 {#- Our work this quarter (reports/our_work.py): what the team got done for its clients over three months, the
     figures first, then by month, by client, what was fixed and who fixed it. The PDF is reports/our_work.html. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import downloads %}
+{% from "_downloads.html" import download_menu with context %}
 {% from "_across.html" import across_head with context %}
 {% block title %}Our work this quarter · Clients · Office Sentry{% endblock %}
 {% macro moved(m, figure) -%}
@@ -10,7 +10,7 @@
 {%- endif %}
 {%- endmacro %}
 {% block content %}
-{{ across_head('our-work', main, count=work.clients|length) }}
+{{ across_head('our-work', main, 'Our work this quarter', count=work.clients|length) }}
 
 <nav class="subtabs" aria-label="Quarter">
   {% for b, text in [(0, 'This quarter'), (1, 'The quarter before')] %}
@@ -52,7 +52,7 @@
     <div class="toolbar-actions">
       {% if work.clients|length > 5 %}<input class="search sm" type="search" data-filter="our-work" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
       {% set q = work.back or none %}
-      {{ downloads([('PDF', url_for('across.our_work_pdf', back=q), 'The quarter as a branded PDF, for the management meeting'),
+      {{ download_menu([('PDF', url_for('across.our_work_pdf', back=q), 'The quarter as a branded PDF, for the management meeting'),
                     ('PDF without names', url_for('across.our_work_pdf', back=q, names=0), 'The same PDF with clients and team members left unnamed, to show a prospect'),
                     ('XLSX', url_for('across.our_work_download', back=q), 'Every table, with the figures at the start and end of the quarter')]) }}
     </div>

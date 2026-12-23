@@ -1,0 +1,22 @@
+{#- A list of links for auditors (share_links.py), on a client's Share page and in Settings. ``links`` as
+    web/share._listed gives them; with ``clients`` (names by id) each row names its client. -#}
+{% from "_macros.html" import csrf, ts with context %}
+{% set STATE = {'active': ('ok', 'Works'), 'expired': ('', 'Expired'), 'revoked': ('', 'Revoked')} %}
+{% macro share_list(links, clients=none) -%}
+<table class="stack-sm">
+  <thead><tr><th>For</th>{% if clients %}<th>Client</th>{% endif %}<th>Pack</th><th>State</th><th>Opened</th><th><span class="sr-only">Actions</span></th></tr></thead>
+  <tbody>
+  {% for item in links %}{% set link = item.link %}
+  <tr>
+    <td class="wrap"><span class="strong">{{ link.name }}</span><span class="sub">Ends …{{ link.hint }} · made by {{ link.created_by }} {{ ts(link.created_at) }}</span></td>
+    {% if clients %}<td data-label="Client" class="wrap">{{ clients.get(link.tenant_id, '') }}</td>{% endif %}
+    <td data-label="Pack" class="wrap">{{ link.title }}</td>
+    <td data-label="State">{% if item.stopped %}<span class="pill warn">Stopped</span><span class="sub">{{ link.created_by }} can no longer open this client's evidence</span>
+      {% else %}<span class="pill {{ STATE[item.state][0] }}">{{ STATE[item.state][1] }}</span><span class="sub">{% if item.state == 'revoked' %}by {{ link.revoked_by }} {{ ts(link.revoked_at) }}{% else %}{{ 'until' if item.state == 'active' else 'on' }} {{ link.expires_at|day }}{% endif %}</span>{% endif %}</td>
+    <td data-label="Opened">{% if link.opens %}{{ link.opens|plural('time') }}<span class="sub">last {{ ts(link.last_opened_at) }} from {{ link.last_address }}</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+    <td class="actions">{% if item.state == 'active' and can_open('share.manage', tenant_id=link.tenant_id, scheme=link.scheme) %}<form method="post" action="{{ url_for('share.revoke', tenant_id=link.tenant_id, link_id=link.id) }}">{{ csrf() }}{% if clients %}<input type="hidden" name="from" value="settings">{% endif %}<button class="sm" aria-label="Revoke the link for {{ link.name }}">Revoke</button></form>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import cloud_pcs, clouds
 from ..devices import parse_ts
 from ..licences import assignment_error, assignments, sku_name
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import every, plural
 from .base import Finding, _label, _unavailable, rule
 
 TRIAL_DAYS = 30
@@ -112,3 +113,42 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
     if findings:
         return ("fail", f"{plural(len(findings), 'subscription')} about to lapse or already lapsed", findings)
     return ("pass", f"{plural(len(subs), 'subscription')} checked; none is lapsing" if subs else "No subscriptions", [])
+
+
+@rule(
+    "cloud_pcs_unused",
+    "Every Cloud PC is being used",
+    "Licences",
+    "Ask whether each Cloud PC nobody uses is still needed, and copy off anything saved on it. Then take the Windows "
+    "365 licence back (Microsoft 365 admin center > Users, or the group that gives it), and drop the spare licence at "
+    "renewal or give it to someone else.",
+)
+def cloud_pcs_unused(snap: TenantSnapshot, now: datetime):
+    if why := clouds.missing(clouds.of(snap.tenant), cloud_pcs.COLLECTOR):
+        return _unavailable(why)
+    status = cloud_pcs.status(snap)
+    if status is None:
+        return _unavailable("Cloud PCs haven't been collected yet")
+    state = status.get("state")
+    if state == "waiting":
+        return _unavailable(f"Waiting for {cloud_pcs.PERMISSION} to be approved")
+    if state == "unavailable":
+        return _unavailable("The tenant doesn't have Windows 365")
+    if state != "read":
+        return _unavailable("Cloud PCs couldn't be read")
+    pcs = cloud_pcs.cloud_pcs(snap)
+    if not pcs:
+        return _unavailable("No Windows 365 Cloud PCs")
+    findings = [
+        Finding("low", f"{pc.name} ({pc.user})" if pc.user else pc.name, why, pc.id)
+        for pc in pcs
+        if (why := pc.unused(now))
+    ]
+    if findings:
+        return ("fail", f"{len(findings)} of {plural(len(pcs), 'Cloud PC')} not being used", findings)
+    seen = sum(pc.last_used is not None for pc in pcs)
+    if not seen:
+        return _unavailable("Microsoft didn't say when any Cloud PC was last used")
+    if seen < len(pcs):
+        return ("pass", f"{seen} of {plural(len(pcs), 'Cloud PC')} in use; the rest have no sign-in recorded", [])
+    return ("pass", f"{every(len(pcs), 'Cloud PC', start=True)} used in the last {cloud_pcs.UNUSED_DAYS} days", [])

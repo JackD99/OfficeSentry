@@ -25,6 +25,7 @@ from officesentry import (
     store,
     tenant_groups,
 )
+from officesentry.api import assistants
 from officesentry.reports import branding
 from tests import test_autotask as at
 from tests import test_state_history as history
@@ -583,7 +584,7 @@ def test_every_other_way_of_showing_more_asks_too(admin, db, two_tenants):
     assert confirmed(admin, asked, f"/admin/groups/{group}/delete", {}).status_code == 302
     assert tenant_groups.get(db, group) is None and seen() == LITTLE
     asked = admin.post("/admin/client-portal", data=portal_form(["review", "grade"]))
-    assert "Show your clients more?" in text_of(asked) and seen() == LITTLE
+    assert "Change what every client can see?" in text_of(asked) and seen() == LITTLE
 
 
 def test_a_portal_choice_that_cant_be_read_shows_the_home_page_only(admin, db, two_tenants):
@@ -593,7 +594,63 @@ def test_a_portal_choice_that_cant_be_read_shows_the_home_page_only(admin, db, t
     db.execute("UPDATE client_portal SET shows = '{\"pages\": [' WHERE tenant_id = ?", (alpha,))
     assert client_portal.for_tenant(db, alpha).choice == client_portal.NOTHING
     assert client_portal.for_tenant(db, bravo).choice == client_portal.EVERYTHING
-    assert "The saved choice can't be read" in text_of(admin.get(f"/tenants/{alpha}/client-portal"))
+    assert "The choice saved here can't be read" in text_of(admin.get(f"/tenants/{alpha}/client-portal"))
+
+
+def test_changing_several_clients_or_dropping_a_choice_asks_once_even_when_nobody_sees_more(admin, db, two_tenants):
+    alpha, _ = two_tenants
+    make_user(db, "ann", role="client", tenants=[alpha])
+    url = "/admin/client-portal"
+    form = portal_form(["review"])
+    asked = admin.post(url, data=form)
+    words = text_of(asked)
+    assert "Change what every client can see?" in words and "Nobody would see more than they do now." in words
+    assert client_portal.stored(db) is None and not audits(db, "client_portal_changed")
+    assert confirmed(admin, asked, url, {k: v for k, v in form.items() if v}).status_code == 302
+    assert client_portal.stored(db).pages == {"review"}
+    page = admin.get(url).get_data(as_text=True)
+    assert (
+        "Save for every client" in page and "data-confirm" not in page.split('<form method="post" action="/admin/')[1]
+    )
+
+    own = f"/tenants/{alpha}/client-portal"
+    client_portal.save(db, client_portal.Choice(frozenset({"review", "grade"})), "admin", tenant_id=alpha)
+    asked = admin.post(own, data={"action": "inherit"})
+    assert "Drop the settings saved for Alpha Ltd?" in text_of(asked) and client_portal.stored(db, alpha)
+    assert confirmed(admin, asked, own, {"action": "inherit"}).status_code == 302
+    assert client_portal.stored(db, alpha) is None
+
+
+def test_the_comparison_page_counts_as_new_only_once_its_ticked(admin, db, two_tenants):
+    """A choice made before *How they compare* existed never lists it, so saving it again changes nothing."""
+    alpha, _ = two_tenants
+    make_user(db, "ann", role="client", tenants=[alpha])
+    before = sorted(client_portal.EVERYTHING.pages)
+    assert "compare" in client_portal.PAGE_KEYS and "compare" not in before
+    shows = json.dumps({"pages": before, "reports": "all", "schemes": "all"})
+    db.execute(
+        "INSERT INTO client_portal (tenant_id, shows, updated_at, updated_by) VALUES (?, ?, ?, 'admin')",
+        (alpha, shows, "2026-12-01T00:00:00Z"),
+    )
+    assert not client_portal.for_tenant(db, alpha).shows_page("compare")
+    url = f"/tenants/{alpha}/client-portal"
+    form = {"action": "save", "pages": before, "reports_mode": "all", "schemes_mode": "all"}
+    assert admin.post(url, data=form).status_code == 302
+    assert audits(db, "client_portal_changed")[-1]["detail"].endswith("the same pages and reports")
+
+    asked = admin.post(url, data=form | {"pages": [*before, "compare"]})
+    assert "Alpha Ltd 1 client account How they compare" in text_of(asked)
+    assert not client_portal.for_tenant(db, alpha).shows_page("compare")
+
+
+def test_the_client_page_says_whether_assistants_may_read_it(admin, db, two_tenants):
+    alpha, bravo = two_tenants
+    url = f"/tenants/{alpha}/overrides"
+    assert "AI assistants" not in text_of(admin.get(url)).split("Defaults and overrides", 1)[1]
+    assistants.save(db, assistants.ALLOWED, {bravo}, {alpha, bravo}, "admin")
+    words = text_of(admin.get(url))
+    off = "Assistants are off for every client at the moment."
+    assert f"Read by AI assistants {off} Left out Set for each client New clients: allowed Open Manage" in words
 
 
 # -- One way to work a client's value out ---------------------------------------------------------------

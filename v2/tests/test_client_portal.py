@@ -7,7 +7,7 @@ from officesentry import client_portal as portal
 from officesentry import db as database
 from officesentry import tenant_groups
 from officesentry.reports import schemes
-from tests.conftest import login, make_user
+from tests.conftest import confirmed, login, make_user
 from tests.seed import seed_tenant
 from tests.test_roles import role_user
 
@@ -44,7 +44,8 @@ def test_curation_and_group_intersection(client, db, two_tenants):
         "reports": ["mfa", "admins"],
         "schemes_mode": "all",
     }
-    assert client.post(path, data=form).status_code == 302
+    # More than one client changes, so it asks first.
+    assert confirmed(client, client.post(path, data=form), path, form).status_code == 302
     assert client.post(path, data=form | {"reports": "unknown"}).status_code == 400
     assert client.post(path + "?group=unknown", data=form).status_code == 404
     assert portal.for_tenant(db, b).shows_report("admins")
@@ -52,13 +53,15 @@ def test_curation_and_group_intersection(client, db, two_tenants):
         gid = tenant_groups.create(db, {"name": name, "category": "tier", "description": ""}, "owner")
         tenant_groups.set_members(db, gid, [a])
         url = f"{path}?group={gid}"
-        assert client.post(url, data=form | {"reports": keys}).status_code == 302
+        data = form | {"reports": keys}
+        assert confirmed(client, client.post(url, data=data), url, data).status_code == 302
         assert name in client.get(url).text
     assert portal.for_tenant(db, a).choice.reports == {"mfa"}
     page = f"/tenants/{a}/client-portal"
     assert client.post(page, data=form | {"reports_mode": "all"}).status_code == 302
     assert portal.for_tenant(db, a).choice.reports is None
-    assert client.post(page, data={"action": "inherit"}).status_code == 302
+    drop = {"action": "inherit"}
+    assert confirmed(client, client.post(page, data=drop), page, drop).status_code == 302
     assert portal.for_tenant(db, a).choice.reports == {"mfa"}
 
 
@@ -181,3 +184,72 @@ def test_scheme_picker_and_downloads_are_curated(client, db, two_tenants):
     assert shown.status_code == 200 and root + "/" + second not in shown.text
     assert client.get(root + "/" + second).status_code == 404
     assert client.get(root + "/" + second + ".pdf").status_code == 404
+
+
+def test_preview_is_in_the_activity_log(client, db, two_tenants):
+    a, _ = two_tenants
+    make_user(db, "owner")
+    login(client, "owner")
+    client.post("/client-portal/exit")  # nothing to leave, so nothing to record
+    client.post(f"/tenants/{a}/client-portal/preview")
+    client.post("/client-portal/exit")
+    rows = db.execute(
+        "SELECT username, action, tenant_id FROM audit_log WHERE action LIKE 'client_preview%' ORDER BY id"
+    )
+    assert [tuple(r) for r in rows] == [("owner", "client_preview_started", a), ("owner", "client_preview_ended", a)]
+
+
+def test_marking_done_is_limited_each_day_even_when_withdrawn(client, db, two_tenants, monkeypatch):
+    a, _ = two_tenants
+    seed_tenant(db, a)
+    make_user(db, "reader", role="client", tenants=[a])
+    login(client, "reader")
+    path = f"/tenants/{a}/client-portal"
+    form = {"kind": "done", "item": re.search(r'name="item" value="([^"]+)"', client.get("/").text)[1]}
+    monkeypatch.setattr(portal, "DONE_A_DAY", 2)
+    for _ in range(2):
+        assert client.post(path + "/reply", data=form).status_code == 302
+        assert client.post(path + "/withdraw", data={"id": portal.waiting(db, [a])[0]["id"]}).status_code == 302
+    assert client.post(path + "/reply", data=form).status_code == 429
+    assert client.post(path + "/reply", data=form | {"kind": "question", "message": "Still ask?"}).status_code == 302
+    db.execute("UPDATE client_replies SET created_at = '2026-01-01T00:00:00Z'")
+    assert client.post(path + "/reply", data=form).status_code == 302
+
+
+def test_replies_drop_characters_nobody_sees():
+    assert portal.plain("Pay \u202egnp.exe\u202c no\u200bw\ufeff\x85\x07!\r\nThanks") == "Pay gnp.exe now !\nThanks"
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    assert portal.plain(family) == family
+    assert portal.plain("\u200b\u2066 \u2069") == ""
+
+
+def test_a_choice_that_cannot_be_read_never_shows_more(client, app, db, two_tenants):
+    """At any level it counts as an empty choice, not as none, which would let a wider one apply."""
+    alpha, bravo = two_tenants
+    group = tenant_groups.create(db, {"name": "Gold", "category": "Tier", "description": ""}, "admin")
+    tenant_groups.set_tenant_groups(db, alpha, [group])
+    narrow = portal.Choice(frozenset({"findings"}), frozenset(), frozenset())
+    portal.save(db, portal.EVERYTHING, "admin")
+    portal.save(db, portal.EVERYTHING, "admin", group_id=group)
+    portal.save(db, narrow, "admin", alpha)
+    make_user(db, "jo", role="client", tenants=[alpha])
+    login(client, "jo")
+    findings = f"/tenants/{alpha}/findings"
+    assert client.get(findings).status_code == 200
+    for damaged in ("", "{", "[]", "null"):
+        db.execute("UPDATE client_portal SET shows = ? WHERE tenant_id = ?", (damaged, alpha))
+        assert portal.for_tenant(db, alpha) == portal.Portal(portal.NOTHING, portal.OWN), damaged
+        assert client.get(findings).status_code in (403, 404)
+        assert client.get(f"/tenants/{alpha}").status_code == 200  # the home page always opens
+    portal.clear(db, alpha)
+    db.execute("UPDATE client_portal SET shows = '{' WHERE group_id = ?", (group,))
+    assert portal.for_tenant(db, alpha) == portal.Portal(portal.NOTHING, portal.GROUPS, ("Gold",))
+    db.execute("UPDATE client_portal SET shows = '{' WHERE tenant_id IS NULL AND group_id IS NULL")
+    assert portal.for_tenant(db, bravo).choice == portal.NOTHING
+    # The team is told, and saving again puts it right.
+    make_user(db, "admin")
+    staff = app.test_client()
+    login(staff, "admin")
+    assert "be read, so the clients it applies to see only the home page" in staff.get("/admin/client-portal").text
+    portal.save(db, narrow, "admin")
+    assert "be read, so" not in staff.get("/admin/client-portal").text

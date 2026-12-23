@@ -1,5 +1,9 @@
 """Machine-readable contract for the staff API."""
 
+from ..reports import views
+
+VIEW = " ".join(views.PARAMS)  # what a report page's own filters, sorting and columns are called
+
 ROUTES = {
     "/me": ("Account and current token details", ""),
     "/openapi.json": ("OpenAPI description", ""),
@@ -11,14 +15,14 @@ ROUTES = {
     "/clients/{tenant_id}/reports": ("Available client reports", "limit cursor"),
     "/clients/{tenant_id}/reports/{key}": (
         "Read a detail report",
-        "limit cursor table on default f sort hide show age",
+        f"limit cursor table on default {VIEW}",
     ),
     "/clients/{tenant_id}/changes": ("Changes between collections", "limit from to days"),
     "/clients/{tenant_id}/evidence": ("Evidence schemes", ""),
     "/clients/{tenant_id}/evidence/{scheme}": ("Evidence controls", "since"),
     "/across": ("Available comparisons", "limit cursor"),
     "/across/{key}": ("Compare clients", "limit cursor group"),
-    "/upcoming": ("Upcoming dates", "limit cursor group table f sort hide show age"),
+    "/upcoming": ("Upcoming dates", f"limit cursor group table {VIEW}"),
 }
 
 
@@ -28,6 +32,8 @@ def _parameter(name, location):
         schema.update(minimum=1, maximum=500, default=100)
     if name in ("on", "from", "to", "since"):
         schema["format"] = "date"
+    if name in views.PARAMS:  # each may be given more than once
+        schema = {"type": "array", "items": schema}
     return {"name": name, "in": location, "required": location == "path", "schema": schema}
 
 

@@ -11,12 +11,12 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from ..changes import Change, all_changes
-from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
+from ..checks import SEVERITY_RANK, Finding, RuleResult
 from ..codeversion import code_version as _code_version
 from ..collectors import REGISTRY, core
 from ..db import try_write, utcnow
 from ..devices import parse_day
-from ..findings import finding_key, lifecycle_map, resolved_since
+from ..findings import finding_key, lifecycle_map, resolved_since, standing
 from ..licences import (
     LicenceSummary,
     licence_summary,
@@ -166,6 +166,22 @@ class Report:
         return sorted(found, key=lambda rf: SEVERITY_RANK.get(rf[1].severity or "info", 9))
 
     @property
+    def ran(self) -> int:
+        """How many checks could run. With none, the counts are all zero because nothing was looked at, not
+        because nothing was found, so pages show them as not checked."""
+        return len(self.results) - len(self.unavailable)
+
+    @property
+    def open_count(self) -> int:
+        """Every open finding, accepted risks aside: the rows of the Findings page's first table."""
+        return sum(self.counts.values())
+
+    @property
+    def unchecked_count(self) -> int:
+        """Of ``open_count``, those left open under checks that couldn't run on the latest data."""
+        return sum(len(r.findings) for r in self.unavailable)
+
+    @property
     def passing(self) -> list[RuleResult]:
         return [r for r in self.results if r.status == "pass"]
 
@@ -180,9 +196,14 @@ def _value_on_or_before(history: list[tuple[str, float]], when: datetime) -> flo
     return earlier[-1] if earlier else None
 
 
+USERS_NOT_READ = "Users not collected yet"  # why licence waste has no figure
+
+
 def _waste_note(licences: LicenceSummary) -> str:
     if not licences.lines:
         return ""
+    if not licences.users_known:
+        return USERS_NOT_READ
     if not licences.trials_known:
         return "Trial status wasn't read"
     if licences.monthly_waste is None and licences.wasted_units:
@@ -287,7 +308,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
     compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
-    results = evaluate(snap, now)
+    results = standing(snap, now)
     by_key = {r.key: r for r in results}
     period_start = since or now - PERIOD
     since = period_start.strftime(ISO)
@@ -326,6 +347,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         subscriptions,
         shared_needing_licence(snap),
         trials_known=trials_readable(snap),
+        users_known=users is not None,
     )
 
     stale = by_key["stale_users"]
@@ -473,6 +495,7 @@ def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
         "first_report": report.first_report,
         "resolved": len(report.resolved),
         "unavailable": len(report.unavailable),
+        "checked": report.ran,
         "stale_data": any(f.stale for f in report.freshness),
     }
 

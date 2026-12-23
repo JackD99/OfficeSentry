@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import list_prices
+from . import cloud_pcs, list_prices
 from .devices import parse_ts
 from .text import plural
 
-# Friendly names for common SKUs. Anything else shows its part number.
+# Friendly names for common SKUs. Windows 365 ones are named by size (``sku_name``); anything else shows its part
+# number.
 SKU_NAMES = {
     "O365_BUSINESS_ESSENTIALS": "Microsoft 365 Business Basic",
     "O365_BUSINESS_PREMIUM": "Microsoft 365 Business Standard",
@@ -73,7 +74,8 @@ STALE_DAYS = 90
 
 
 def sku_name(part_number: str | None) -> str:
-    return SKU_NAMES.get(part_number or "", part_number or "Unknown licence")
+    part = part_number or ""
+    return SKU_NAMES.get(part) or cloud_pcs.licence_name(part) or part or "Unknown licence"
 
 
 # -- Prices -------------------------------------------------------------------------------------------
@@ -84,7 +86,7 @@ def sku_name(part_number: str | None) -> str:
 # one is a discount. ``prices.list`` "off" leaves licences the MSP hasn't priced unpriced.
 
 # Reports that put money on licences, whose page says where the prices came from.
-PRICED_REPORTS = ("licences", "licence-rightsizing", "subscriptions", "licence-changes", "copilot")
+PRICED_REPORTS = ("licences", "licence-rightsizing", "subscriptions", "licence-changes", "copilot", "cloud-pcs")
 MARGIN_KEY = "prices.margin"
 LIST_KEY = "prices.list"
 MARGIN_MIN, MARGIN_MAX = -90.0, 500.0
@@ -297,6 +299,9 @@ class LicenceSummary:
     stale_available: bool = False
     kept: int = 0  # shared mailboxes holding paid licences they need, not counted as waste
     trials_known: bool = True  # False when subscriptions weren't read, so trial seats are unknown
+    # False when the caller needed the users and they were never collected: the licences held by disabled or
+    # inactive accounts are unknown, so a total would be only the unassigned ones and read as the whole waste.
+    users_known: bool = True
 
     @property
     def wasted_units(self) -> int:
@@ -304,8 +309,10 @@ class LicenceSummary:
 
     @property
     def monthly_waste(self) -> float | None:
-        """Priced waste in money. None when every wasted seat is unpriced, or trial status wasn't read.
-        Mixed priced and unpriced keeps the priced sum. No waste is 0, not unknown."""
+        """Priced waste in money. None when every wasted seat is unpriced, or trial status or the users
+        weren't read. Mixed priced and unpriced keeps the priced sum. No waste is 0, not unknown."""
+        if not self.users_known:
+            return None
         wasted = [line for line in self.lines if line.wasted_units and not line.free]
         if not wasted:
             return 0.0
@@ -346,13 +353,16 @@ def licence_summary(
     subscriptions: list[dict] | None = None,
     keep: set[str] | None = None,
     trials_known: bool | None = None,
+    users_known: bool = True,
 ) -> LicenceSummary:
     """Licences bought, assigned and wasted per SKU. Pass the tenant's subscriptions (company_subscription
     objects) so trial licences aren't counted as bought and unused, and ``keep`` (``shared_needing_licence``)
     so shared mailboxes that need their licence aren't counted as disabled accounts holding one.
-    ``trials_known`` False means subscriptions weren't read: unused seats are not treated as paid waste."""
+    ``trials_known`` False means subscriptions weren't read: unused seats are not treated as paid waste.
+    ``users_known`` False means the caller wanted the users and they were never collected, so the waste in
+    money isn't known (callers that only read the lines pass no users on purpose and leave it True)."""
     now = now or datetime.now(UTC)
-    summary = LicenceSummary()
+    summary = LicenceSummary(users_known=users_known)
     if trials_known is None:
         # Callers without a snapshot keep the old rule: missing subscriptions mean no known trials.
         trials_known = True

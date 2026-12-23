@@ -79,6 +79,18 @@ kubectl -n officesentry get secret officesentry-keys -o go-template='{{range $k,
 Using External Secrets, Sealed Secrets or your cloud's key vault? Make the same Secret, with those two keys,
 from there instead.
 
+Then the worker's own key, which encrypts the certificates that sign in to your clients. It's a Secret of its
+own because only the worker's container is given it ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)):
+
+```bash
+kubectl -n officesentry create secret generic officesentry-tenant-keys \
+  --from-literal=OFFICESENTRY_TENANT_KEYS="$(openssl rand -base64 32)"
+kubectl -n officesentry get secret officesentry-tenant-keys -o go-template='{{range $k, $v := .data}}{{$k}}={{$v | base64decode}}{{"\n"}}{{end}}'
+```
+
+Save that value too. Updating from before 2.8.0? Create this Secret, then apply the release's manifests. Without
+it, Office Sentry still runs, with those certificates encrypted by the key both containers have.
+
 ## 3. Apply
 
 ```bash
@@ -183,9 +195,16 @@ before the worker starts. The portal is down until then: seconds for a small dat
 **On a new cluster**, create the `officesentry-keys` Secret with the values you saved (not new ones) before
 step 1, apply as in [Apply](#3-apply), then restore as above.
 
+The same goes for `officesentry-tenant-keys`: without the value from the time of the backup, the worker won't
+start, and its log says which key it needs.
+
 ## Changing the keys
 
 Put a new encryption key in front of the old one in the Secret (`new,old`), restart the pod
 (`kubectl -n officesentry rollout restart deploy/officesentry`), run
 `... -c web -- python -m officesentry rotate-keys`, then remove the old key from the Secret and restart again.
 Save the new value in your password manager ([Rotating keys](../../DEPLOY.md#rotating-keys)).
+
+For the worker's own key, put the new one first in `officesentry-tenant-keys` the same way, restart the pod, wait
+until `... -c worker -- python -m officesentry tenant-keys` says everything is sealed to the new key, then remove
+the old one and restart again.

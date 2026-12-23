@@ -69,6 +69,8 @@ The same steps, with EC2's names for them:
 - **The key.** Run `docker exec officesentry-web-1 cat /keys/secrets.json` on the server and save the line
   in your password manager, or in AWS Secrets Manager under an account only you can read
   ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
+- **The worker's key.** Run `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json` on the server
+  and save that line too ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 - **Nightly backups** run at 03:45 UTC, into `/data/backups` in the data volume, and *Settings → System
   status* alerts when one fails or is overdue. Snapshots copy the whole server, keys included, so keep access
   to them as tight as access to the server. For copies with another provider, add

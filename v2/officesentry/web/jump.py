@@ -208,11 +208,16 @@ PAGES: tuple[Page, ...] = (
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Month-end", "queue approve review commentary"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
-    Page("auth.account", "Account", "my account password appearance theme dark light two-step sign-in"),
+    Page(
+        "auth.account",
+        "My account",
+        "personal settings api tokens home page password appearance theme dark light two-step sign-in",
+    ),
     # Settings, as base.html's SETTINGS_GROUPS lists them (tests/test_jump.py keeps the two in step).
     Page("tenant_admin.clients", "Client settings", "connection health onboarding paused add new client", "Clients"),
     Page("onboarding.index", "Onboarding", "consent pack tracker import csv approval", "Clients"),
     Page("client_portal.settings", "Client portal", "client pages reports replies", "Clients"),
+    Page("share.settings", "Auditor links", "share evidence pack insurer link expiry revoke", "Clients"),
     Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
     Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
     Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),

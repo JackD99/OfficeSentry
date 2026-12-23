@@ -1,9 +1,11 @@
-"""Unused apps: every enterprise app from outside Microsoft, when it last signed in, and what it can still reach.
+"""Unused apps: every enterprise app from outside Microsoft and every app registered in the tenant, when each last
+signed in, and what it can still reach.
 
 For a technician tidying up a tenant or reviewing app access: apps nobody has used in 90 days that still hold
-application permissions or consent are the ones to remove first. Built from what Apps and consents stores
-(service principals, application permissions, delegated consent) and the last sign-ins App sign-ins reads
-from Entra ID's service principal sign-in activity report. Nothing here calls Microsoft.
+application permissions or consent are the ones to remove first, and registrations nobody uses whose secrets or
+certificates still work are a way in nobody would miss. Built from what Apps and consents stores (service
+principals, application permissions, delegated consent, registrations and their credentials) and the last
+sign-ins App sign-ins reads from Entra ID's service principal sign-in activity report. Nothing here calls Microsoft.
 """
 
 from __future__ import annotations
@@ -18,11 +20,14 @@ from .registry import report
 
 UNUSED_DAYS = 90
 APPS = "Enterprise apps"
+REGISTRATIONS = "App registrations"
 RECENT = "Last 30 days"
 QUIET = "30 to 90 days ago"
 OVER = f"Over {UNUSED_DAYS} days ago"
 NONE = "No sign-in on record"
+NEW = "New, no sign-in yet"  # registered here too recently to call unused
 UNUSED = (OVER, NONE)
+SIGN_IN_SCOPES = {"openid", "profile", "email", "offline_access"}  # signing in, not reaching anything
 USES = (
     ("delegatedClient", "To sign people in"),
     ("appClient", "On its own"),
@@ -44,9 +49,9 @@ NO_PERMISSION = (
 )
 
 
-def _activity(last: datetime | None, now: datetime) -> str:
+def _activity(last: datetime | None, created: datetime | None, now: datetime) -> str:
     if last is None:
-        return NONE
+        return NEW if created and created >= now - timedelta(days=UNUSED_DAYS) else NONE
     if last >= now - timedelta(days=30):
         return RECENT
     return QUIET if last >= now - timedelta(days=UNUSED_DAYS) else OVER
@@ -69,16 +74,38 @@ def _consent(grants: list[dict]) -> str:
     return plural(len(people), "person", "people") if people else ""
 
 
+def _scopes(grants: list[dict]) -> list[str]:
+    """What people, or an admin for everyone, let the app do as them, less the scopes that only sign them in."""
+    held = {s for g in grants for s in g.get("scopes") or [] if isinstance(s, str)}
+    return sorted(held - SIGN_IN_SCOPES, key=str.lower)
+
+
+def _last(seen: dict) -> datetime | None:
+    return max((t for t in (parse_ts(seen.get(k)) for k in ("last", *(k for k, _ in USES))) if t), default=None)
+
+
+def _working(app: dict, now: datetime) -> tuple[str, datetime | None]:
+    """The registration's secrets and certificates that still work ("2 secrets, 1 certificate"), and when the
+    last of them stops."""
+    live = []
+    for c in app.get("credentials") or []:
+        ends = parse_ts(c.get("endDateTime")) if isinstance(c, dict) else None
+        if ends and ends > now:
+            live.append((c.get("type"), ends))
+    counts = [plural(n, k) for k in ("secret", "certificate") if (n := sum(kind == k for kind, _ in live))]
+    return ", ".join(counts), max((e for _, e in live), default=None)
+
+
 @report(
     "unused-apps",
     "Unused apps",
-    f"Every app from outside Microsoft with when it last signed in, and those unused for {UNUSED_DAYS} "
-    "days that still hold permissions.",
+    f"Every app from outside Microsoft and every app registered in the tenant, with when it last signed in and what "
+    f"it can reach. Those unused for {UNUSED_DAYS} days that could still get in come first.",
     ("app_sign_ins", "app_consents"),
     group="devices",
     order=30,
-    keywords="enterprise applications service principals app sign-in activity last used stale inactive apps oauth "
-    "clean up cleanup",
+    keywords="enterprise applications service principals app registrations app sign-in activity last used stale "
+    "inactive apps oauth secrets certificates clean up cleanup",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     # Collections before the status had its own kind stored it as "sign_in_status".
@@ -106,16 +133,34 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     grants: dict[str, list[dict]] = {}
     for g in snap.objects("app_consents", "delegated_grant") or []:
         grants.setdefault(g.get("clientId"), []).append(g)
+    registrations = {
+        a["appId"].lower(): a
+        for a in snap.objects("app_consents", "application") or []
+        if isinstance(a.get("appId"), str) and a["appId"]
+    }
 
     section = Section(
         APPS,
-        ["App", "Made by", "Last sign-in", "Activity", "Used", "Application permissions", "Consented for", "Enabled"],
+        [
+            "App",
+            "Made by",
+            "Last sign-in",
+            "Activity",
+            "Used",
+            "Application permissions",
+            "Delegated permissions",
+            "Consented for",
+            "Enabled",
+        ],
         intro=f"Apps from outside Microsoft in this tenant and when each last signed in. Apps unused "
         f"for {UNUSED_DAYS} days that still hold permissions are flagged: remove them, or ask "
-        "whoever added them whether they're still needed.",
+        "whoever added them whether they're still needed. Application permissions work with nobody signed in; "
+        "delegated ones reach what the person using the app can.",
         empty="No apps from outside Microsoft.",
+        optional=("Used",),
     )
     rows = []
+    by_app: dict[str, tuple[list[str], list[str], bool]] = {}  # what each app reaches here, for its registration
     for sp in principals:
         app_id = sp.get("appId") if isinstance(sp.get("appId"), str) else ""
         if (
@@ -125,13 +170,15 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ):
             continue
         seen = activity.get(app_id.lower()) or {}
-        times = [t for t in (parse_ts(seen.get(k)) for k in ("last", *(k for k, _ in USES))) if t]
-        last = max(times) if times else None
-        state = _activity(last, now)
+        last = _last(seen)
+        made = registrations.get(app_id.lower()) or {}
+        state = _activity(last, parse_ts(made.get("createdDateTime")), now)
         uses = list(dict.fromkeys(label for key, label in USES if parse_ts(seen.get(key))))
         held = sorted(set(permissions.get(sp.get("_id"), [])))
-        consent = _consent(grants.get(sp.get("_id"), []))
+        granted = grants.get(sp.get("_id"), [])
+        consent, scopes = _consent(granted), _scopes(granted)
         enabled = sp.get("accountEnabled") is not False
+        by_app[app_id.lower()] = (held, scopes, enabled)
         flag = None
         if enabled and state in UNUSED:
             flag = "medium" if held or consent else "low"
@@ -139,17 +186,29 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         rows.append(
             (
                 (not flag, flag != "medium", UNUSED.index(state) if state in UNUSED else 2, str(name).lower()),
-                [name, _made_by(sp), last.date().isoformat() if last else "", state, uses, held, consent, enabled],
+                [
+                    name,
+                    _made_by(sp),
+                    last.date().isoformat() if last else "",
+                    state,
+                    uses,
+                    held,
+                    scopes,
+                    consent,
+                    enabled,
+                ],
                 flag,
             )
         )
     for _, row, flag in sorted(rows, key=lambda r: r[0]):
         section.add(row, flag)
-    report.sections = [section]
+    registered = _registrations(registrations, activity, by_app, snap.own_app_ids, now)
+    report.sections = [section, registered]
 
     live = [r for _, r, _ in rows if r[-1] is True]
     unused = sum(r[3] in UNUSED for r in live)
     holding = sum(f == "medium" for _, _, f in rows)
+    forgotten = sum(f is not None for f in registered.flags)
     never = sum(r[3] == NONE for r in live)
     report.tiles = [
         Tile(
@@ -173,6 +232,13 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             rows=Rows(APPS, {"Activity": NONE, "Enabled": "Yes"}),
         ),
         Tile(
+            "Unused with working credentials",
+            forgotten,
+            f"Of {plural(len(registered.rows), 'app registration')}",
+            "warn" if forgotten else "ok",
+            Rows(REGISTRATIONS, {"Flag": ["medium", "low"]} if forgotten else {}),
+        ),
+        Tile(
             "Used in the last 30 days",
             sum(r[3] == RECENT for r in live),
             "Enabled apps",
@@ -182,6 +248,49 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.footnote = (
         "From Entra ID's app sign-in activity, which keeps the latest time each app signed people in, signed in on "
         'its own or was called as an API. "No sign-in on record" means Microsoft has none: the app may never '
-        "have been used, or not for a long time. Microsoft's own apps and Office Sentry's are left out. Remove an "
-        "app in the Microsoft Entra admin center (Enterprise applications); Office Sentry only reads them."
+        "have been used, or not for a long time. An app registered here in the last "
+        f"{UNUSED_DAYS} days that hasn't signed in counts as new, not unused. Microsoft's own apps and Office "
+        "Sentry's are left out. Remove an app in the Microsoft Entra admin center (Enterprise applications, or App "
+        "registrations for one made here); Office Sentry only reads them."
     )
+
+
+def _registrations(registrations: dict, activity: dict, by_app: dict, ours: set[str], now: datetime) -> Section:
+    """The apps registered in this tenant. One nobody has used whose secret or certificate still works is flagged:
+    whoever has the secret can still sign in as it."""
+    section = Section(
+        REGISTRATIONS,
+        ["App", "Created", "Last sign-in", "Activity", "Working credentials", "Work until", "Can reach"],
+        intro=f"Apps registered in this tenant, usually for an integration or a script. One unused for {UNUSED_DAYS} "
+        "days whose secret or certificate still works is flagged: anyone who has kept it can sign in as the app. "
+        "Delete the secret, or the registration if nobody needs it.",
+        empty="No apps are registered in this tenant.",
+    )
+    rows = []
+    for app_id, app in registrations.items():
+        if app_id in ours:
+            continue
+        created, last = parse_ts(app.get("createdDateTime")), _last(activity.get(app_id) or {})
+        state = _activity(last, created, now)
+        working, until = _working(app, now)
+        held, scopes, enabled = by_app.get(app_id, ([], [], True))
+        flag = ("medium" if held or scopes else "low") if working and enabled and state in UNUSED else None
+        name = app.get("displayName") or app_id
+        rows.append(
+            (
+                (not flag, flag != "medium", UNUSED.index(state) if state in UNUSED else 2, str(name).lower()),
+                [
+                    name,
+                    created.date().isoformat() if created else "",
+                    last.date().isoformat() if last else "",
+                    state,
+                    working or "None",
+                    until.date().isoformat() if until else "",
+                    [*held, *(s for s in scopes if s not in held)],
+                ],
+                flag,
+            )
+        )
+    for _, row, flag in sorted(rows, key=lambda r: r[0]):
+        section.add(row, flag)
+    return section

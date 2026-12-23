@@ -35,7 +35,7 @@
     {% for r in a.rows %}
     <tr id="{{ anchor(r.key) }}">
       <td><strong>{{ r.title }}</strong>{% if r.help %}<span class="sub">{{ r.help }}</span>{% endif %}</td>
-      <td class="wrap" data-label="This client"><span class="value">{{ r.now }}</span> {% if r.own %}<span class="pill accent">This client only</span>{% else %}<span class="pill">Default</span>{% endif %}
+      <td class="wrap" data-label="This client"><span class="value">{{ r.now }}</span> {% if r.own %}<span class="pill accent">This client only</span>{% elif r.each %}<span class="pill">Set for each client</span>{% else %}<span class="pill">Default</span>{% endif %}
         {%- if r.own and r.at %}<span class="sub">{% if r.by %}{{ r.by }}, {% endif %}{{ ts(r.at) }}</span>{% endif %}</td>
       <td class="wrap muted{% if not r.own %} same{% endif %}" data-label="All clients">{{ r.default }}</td>
       <td class="wrap change">

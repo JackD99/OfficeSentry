@@ -109,6 +109,22 @@ def test_hot_run_lookups_use_an_index(db, two_tenants):
         assert "SCAN runs" not in _plan(db, sql, *args), sql
 
 
+def test_deleting_a_run_reads_an_index_in_every_table_that_points_at_it(db):
+    """SQLite looks for a deleted run's rows in each of them: without an index it reads the whole table, once
+    per run, so deleting a client with a year of history held the database for hours."""
+    tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    pointing = [
+        (table, key["from"])
+        for table in tables
+        for key in db.execute(f"PRAGMA foreign_key_list('{table}')")
+        if key["table"] == "runs"
+    ]
+    assert ("metrics", "run_id") in pointing
+    for table, column in pointing:
+        plan = _plan(db, f"SELECT 1 FROM {table} WHERE {column} = ?", 1)
+        assert f"SCAN {table}" not in plan, f"{table}.{column} has no index"
+
+
 # -- Dashboard cache -----------------------------------------------------------------------
 
 

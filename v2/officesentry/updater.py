@@ -1191,7 +1191,12 @@ class Updater:
                 self.wait_healthy(self.install, job.image)
                 # It may have been cut off before Caddy took the new files, and the old Caddy looks healthy.
                 if files := self.files():
-                    self.start_caddy(self.install, files)
+                    try:
+                        self.start_caddy(self.install, files)
+                    except Broken:
+                        raise
+                    except Exception as exc:  # Docker itself failed: go back, as switch does
+                        raise Broken(f"Something unexpected went wrong starting Caddy: {exc}") from exc
                     self.wait_healthy(self.install, job.image, also=self.caddy(self.install, files))
             except Broken as exc:
                 self.rollback(self.install, f"The update was cut off part way ({exc})")

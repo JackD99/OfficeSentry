@@ -1,0 +1,15 @@
+{#- A sign-in check the background worker does for the page (signin_checks.py): a progress box while it runs,
+    then what it found. ``check`` is signin_checks.view()'s dict, or none. The page adds progress_script(). -#}
+{% from "_macros.html" import icon %}
+{% macro signin_check(check, progress_url) %}
+{% if check and check.pending %}
+<div class="callout" role="status"><div class="grow progress-box" data-progress="{{ progress_url }}">
+  <strong data-progress-text>{{ check.text }}</strong>
+  <progress>Working on it</progress>
+  <span class="small muted">It usually takes a few seconds, and this page updates when it's done.
+    <noscript><a href="">Refresh</a></noscript></span>
+</div></div>
+{% elif check %}
+<div class="callout {{ 'ok' if check.ok else 'bad' }}" role="status">{{ icon('check' if check.ok else 'alert') }}<span class="grow">{{ check.text }}</span></div>
+{% endif %}
+{% endmacro %}

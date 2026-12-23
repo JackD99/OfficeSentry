@@ -14,7 +14,7 @@ a:hover { text-decoration: underline; }
 /* One family throughout; titles are the same sans at 600, sized by what they head. */
 h1, h2 { font-weight: 600; }
 h1 { font-size: var(--fs-2xl); line-height: 1.2; margin: 0; letter-spacing: -.025em; }
-h2 { font-size: 1.375rem; line-height: 1.28; margin: 0 0 var(--space-2-5); }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 var(--space-2-5); }
 h3 { font-size: var(--fs-base); margin: 0; }
 p { margin: 0 0 var(--space-3); }
 code, .mono { font-family: var(--mono); font-size: .85em; }
@@ -221,7 +221,7 @@ form.inline { display: inline; }
 .field .hint { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-sm); margin-top: 4px; }
 label { display: block; margin: 0 0 var(--space-3-5); font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); }
 label.check { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; font-size: var(--fs-base); }
-input:not([type=checkbox]):not([type=radio]), select, textarea { display: block; width: 100%; margin-top: var(--space-1); padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-base); font-weight: 400; line-height: 1.4; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { display: block; width: 100%; margin-top: var(--space-1); padding: 5px 10px; border: 1px solid var(--control-edge); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-base); font-weight: 400; line-height: 1.4; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 fieldset { border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 0 0 var(--space-4); padding: var(--space-2-5) var(--space-3-5); }
@@ -333,8 +333,8 @@ h2.page-title .pill { vertical-align: middle; margin-left: var(--space-1-5); fon
   .approve-bar { display: flex; position: sticky; bottom: 0; z-index: 5; gap: var(--space-3); align-items: center; justify-content: space-between; margin: 0 -16px -48px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -8px 12px -10px rgba(16, 24, 40, .25); }
 }
 
-/* -- Long tables (tables.js): the first rows, then "Show all" -------------------------------------- */
-table.capped:not(.searching) tr.over-cap { display: none; }
+/* -- Long tables (tables.js): the first rows, then "Show next 20" (phones) and "Show all" -------------------------------------- */
+table.capped tr.over-cap { display: none; }
 .show-all { display: flex; justify-content: center; width: 100%; margin: 0; padding: var(--space-2-5); border: 0; border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius); background: transparent; color: var(--accent); font-weight: 500; box-shadow: none; }
 .show-all:hover { background: var(--surface-2); }
@@ -393,7 +393,11 @@ button[aria-busy="true"]::before { content: ""; flex: none; width: 13px; height:
 @media (max-width: 640px) {
   .confirm-actions { flex-direction: column-reverse; }
 }
-@media (prefers-reduced-motion: reduce) { .pdf-status::before, button[aria-busy="true"]::before { animation-duration: 2.4s; } }
+/* Less motion: nothing slides or turns. The busy marks stay still, as three quarters of a ring, beside words that
+   say what is happening. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
 
 /* -- Responsive -------------------------------------------------------------- */
 @media (max-width: 1279px) {
@@ -543,7 +547,22 @@ details.card[open] > summary { margin-bottom: var(--space-3); }
 .footnote.pad { padding: var(--space-3) var(--space-5); margin: 0; border-top: 1px solid var(--border); }
 .inline-label { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); }
 .inline-label select { width: auto; margin: 0; padding: 5px 9px; }
+/* Activity log: a detail wraps anywhere, so an identifier without spaces stays in its column. */
+.activity-log td.detail { min-width: 18em; overflow-wrap: anywhere; }
+.more-text summary { cursor: pointer; list-style: none; }
+.more-text summary::-webkit-details-marker { display: none; }
+.more-text .start { color: var(--text); font-weight: 400; }
+.more-text .show, .more-text .hide { color: var(--accent); text-decoration: underline; white-space: nowrap; }
+.more-text:not([open]) .hide, .more-text[open] :is(.show, .start) { display: none; }
+@media (max-width: 640px) {
+  .activity-log td.detail { min-width: 0; display: block; text-align: left; }
+  .activity-log td.detail::before { display: block; }
+}
+/* A field reached with Tab stops above the bar of buttons at the bottom of the window. In a very short
+   window (a phone with its keyboard up) the bar stays at the end of the form instead. */
+:root:has(.sticky-actions, .approve-bar) { scroll-padding-bottom: 7rem; }
 .sticky-actions { position: sticky; bottom: 0; z-index: 3; padding: var(--space-3) 0; margin-top: 0; background: var(--bg); border-top: 1px solid var(--border); box-shadow: 0 -8px 12px -10px rgba(16, 24, 40, .18); }
+@media (max-height: 480px) { .sticky-actions { position: static; } }
 .form-row > label.grow-2 { flex: 3 1 240px; }
 /* A filter row: every control the same height so the labels line up, and the buttons stay on the row. */
 .form-row.filters > label { flex: 1 1 140px; min-width: 0; }
@@ -607,7 +626,6 @@ mark.blank { background: var(--warn-soft); color: var(--text); border-radius: 3p
 .qa.needs-input .paste { border-style: dashed; }
 .answer-main .still { display: flex; gap: var(--space-1-5); align-items: baseline; color: var(--text-2); }
 .answer-main .still .icon { width: 14px; height: 14px; flex: none; color: var(--warn); align-self: center; }
-.answer-main .based-on a { white-space: nowrap; }
 .answer-edit textarea { width: 100%; }
 .qa .answer-edit form { max-width: 720px; }
 @media (max-width: 640px) {
@@ -877,7 +895,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .connection-form > label { flex: 1 1 200px; }
 
 /* -- Reports tab: one report picker (report_picker) above the report ----------------
-   An "All reports" menu with the report's area beside it, so the report has the page's whole width: the
+   A "Change report" menu with the report's area beside it, so the report has the page's whole width: the
    menu shows every report in columns with a search box. A select on phones. */
 .report-layout { display: block; }
 .report-main { min-width: 0; }
@@ -887,7 +905,10 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .report-switch[open] > summary .chev { transform: rotate(180deg); }
 .report-area { color: var(--muted); font-size: var(--fs-sm); }
 .menu-panel.report-panel { left: 0; right: auto; width: min(1040px, calc(100vw - var(--sidebar-w) - var(--space-16))); max-height: none; overflow: visible; padding: var(--space-3) var(--space-4) var(--space-3); }
-.report-panel .picker-search { max-width: 320px; }
+.report-panel .picker-search { display: flex; align-items: center; gap: var(--space-3); }
+.report-panel .picker-search input[type=search] { flex: 0 1 320px; }
+.picker-for { color: var(--muted); font-size: var(--fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-for strong { color: var(--text); }
 .picker-search { position: relative; flex: none; }
 .picker-search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--decor); pointer-events: none; }
 .picker-search input[type=search] { margin: 0; padding: 6px 10px 6px 31px; font-size: var(--fs-sm); }
@@ -895,6 +916,10 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 /* The list scrolls; the groups inside it flow down balanced columns. Columns on the scrolling box itself
    would add columns to the side once the groups outgrow its height. */
 .report-panel .picker-list { max-height: min(72vh, 760px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A shade at the foot of the list only while there's more below it: the cover scrolls with the list and hides the
+   shade once the end is reached. Room above and below a report the keyboard reaches keeps all of it in view. */
+.report-panel .picker-list { scroll-padding-block: var(--space-2) var(--space-6);
+  background: linear-gradient(var(--surface), var(--surface)) bottom / 100% 16px no-repeat local, linear-gradient(to top, var(--border-strong), transparent) left 0 bottom 1px / 100% 10px no-repeat scroll; }
 .report-panel .picker-cols { columns: 4 200px; column-gap: var(--space-5); }
 /* Summaries, custom reports, favourites and saved views are short: a line each across the top, so the
    report areas under them fill even columns. */
@@ -910,6 +935,8 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .picker-list .report-group li a { display: block; padding: 4px var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.35; }
 .picker-list .report-group li a:hover { background: var(--sunken); color: var(--text); text-decoration: none; }
 .picker-list .report-group li a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* The open report has a tick as well as its tint. */
+.report-panel .report-group li a[aria-current]::before { content: "\2713\00a0" / ""; }
 /* The menu's Custom reports group: a line to make one, and a saved view with its report under it. */
 .picker-list .report-group li a.picker-new { display: flex; align-items: center; gap: var(--space-1); color: var(--accent); font-weight: 500; }
 .picker-list .report-group li a.picker-new .icon { width: 13px; height: 13px; flex: none; }
@@ -919,7 +946,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .skip-picker:focus { position: static; display: block; margin-bottom: var(--space-2); padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-menu); font-weight: 600; }
 .report-main:focus { outline: none; }
 /* Links to a place on the page land below the pinned tab bar. */
-:root { scroll-padding-top: calc(var(--pin-h, 0px) + var(--space-2)); }
+:root { scroll-padding-top: calc(var(--pin-h, 64px) + var(--space-2)); } /* 64px: the bar across the top, where no client tabs are pinned under it */
 .report-menu-sm { display: none; margin: 0 0 var(--space-4); }
 .report-menu-sm label { font-weight: 500; }
 .report-menu-sm select { flex: 1; min-width: 0; font-weight: 600; }
@@ -935,7 +962,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 /* Headline figures sit in one row beside the picker, so the table starts higher. */
 .report-main .tiles { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); margin-bottom: var(--space-4); }
 .report-main .tile { padding: var(--space-3) var(--space-3-5); }
-.report-main .tile .value { font-size: var(--fs-2xl); white-space: nowrap; }
+.report-main .tile .value { white-space: nowrap; }
 .report-main .tile .value.wordy { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .report-main .tile .value { white-space: normal; } } /* "+3.8 GB a month" wraps in a half-width tile */
 @media (max-width: 1100px) {
@@ -988,6 +1015,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 /* -- Tenant overview: report directory ------------------------------------------------ */
 .report-links.featured { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-bottom: 18px; }
 .report-directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px 24px; padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.report-directory .pill { white-space: normal; } /* a long licence name wraps in a phone's narrow column */
 .report-group h3 { margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 /* The client's own reports (custom reports, saved views) between the featured cards and the directory. */
 .report-own { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
@@ -1111,6 +1139,16 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
 .check.on .icon { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .check.disabled { opacity: .6; cursor: default; }
 .check.disabled:hover { background: none; }
+.menu-acts { display: flex; gap: var(--space-3); }
+/* A column in the Columns menu: show or hide it, and move it one place. */
+.col-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; }
+.col-row .check > span { min-width: 0; overflow-wrap: anywhere; }
+.col-row .check .icon { flex: none; }
+.col-row .move { grid-column: 2; display: grid; place-items: center; min-height: 28px; border-radius: var(--radius-sm); color: var(--muted); }
+.col-row .move.later { grid-column: 3; }
+.col-row .move:hover { background: var(--sunken); color: var(--text); }
+.col-row .move .icon { width: 15px; height: 15px; }
+@media (max-width: 640px) { .col-row { grid-template-columns: minmax(0, 1fr) 44px 44px; } .col-row .move { min-height: 44px; } }
 /* Active filters, as chips under the table's title */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); padding: 0 var(--space-5) var(--space-3); }
 .chip { display: inline-flex; align-items: center; gap: var(--space-1-5); padding: var(--space-0-5) var(--space-1-5) var(--space-0-5) var(--space-2-5); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
@@ -1173,7 +1211,9 @@ th:hover a.sort::after, th a.sort:focus-visible::after { visibility: visible; }
 th[aria-sort="ascending"] a.sort::after { content: "↑"; color: var(--text); visibility: visible; }
 th[aria-sort="descending"] a.sort::after { content: "↓"; color: var(--text); visibility: visible; }
 th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
-main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7; transition: opacity .2s .1s; }
+/* While a filter, sort or column change loads (tables.js): said beside the count, and in a bar when it failed. */
+.results-state { margin-left: var(--space-2); color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.results-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); background: var(--warn-soft); font-size: var(--fs-sm); }
 /* Saved views */
 .view-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--space-1-5); border-radius: var(--radius-sm); }
 .view-row:hover, .view-row.on { background: var(--sunken); }
@@ -1203,6 +1243,13 @@ main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7;
 .uses a.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .uses .n { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .uses a.active .n { color: inherit; }
+.uses-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 2px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
+.uses-more .icon { width: 14px; height: 14px; }
+.uses-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.uses-more[hidden], .uses a[hidden] { display: none; }
+@media (max-width: 640px) { .uses a, .uses-more { min-height: 44px; } }
+/* The search and the chosen client stay in view down the catalogue on a laptop. */
+@media (min-width: 961px) { .library-bar { position: sticky; top: 56px; z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
 .use-intro { color: var(--muted); margin: var(--space-1) 0 0; max-width: 720px; }
 .library { margin-top: var(--space-4); }
 .lib-area { margin-bottom: var(--space-5); }
@@ -1221,7 +1268,10 @@ main[aria-busy="true"] .table-card, main[aria-busy="true"] .tiles { opacity: .7;
 .lib-across:hover { color: var(--accent); text-decoration: none; }
 .lib-across .icon { width: 14px; height: 14px; }
 /* Custom reports and the person's saved views, at the top of the Reports page */
-.lib-area h2 .lib-new { margin-left: auto; font-variant-caps: normal; letter-spacing: 0; }
+.lib-area h2 .lib-new { margin-left: var(--space-1); font-variant-caps: normal; letter-spacing: 0; }
+/* A single custom report: one row across the page, its name and state on the left and what it does on the right. */
+.lib-one .lib-card { flex-direction: row; align-items: center; }
+.lib-one .lib-foot { margin-block: var(--space-2); flex: none; }
 .lib-area h2 .meta { font-variant-caps: normal; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); color: var(--muted); }
 .lib-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin: 0 var(--space-3-5) var(--space-2-5); font-size: var(--fs-sm); }
 .lib-foot a { display: inline-flex; align-items: center; gap: var(--space-1-5); font-weight: 500; color: var(--muted); }
@@ -1470,7 +1520,17 @@ main:focus { outline: none; }
 .review-check { padding: var(--space-3-5) var(--space-5); border-top: 1px solid var(--border); }
 .review-check:first-of-type { border-top: 0; }
 .review-check .note-list { list-style: none; margin: var(--space-2) 0; padding: 0; }
-.review-check .note-list li { display: flex; gap: var(--space-2); align-items: baseline; padding: var(--space-1-5) var(--space-2-5); margin-bottom: var(--space-1); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-base); }
+.review-check .note-list li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; padding: var(--space-1-5) var(--space-2-5); margin-bottom: var(--space-1); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--fs-base); }
+.review-check .note-list .grow { flex: 1 1 220px; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.review-check .note-list form { flex: none; margin: 0 0 0 auto; }
+/* Who reads a note, beside the note itself: words and an icon, so it never rests on a colour. */
+.seen-by { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); white-space: nowrap; vertical-align: baseline; }
+.seen-by svg { width: 14px; height: 14px; }
+.seen-by.client { color: var(--accent); }
+.note-group { margin-top: var(--space-2-5); }
+.note-group h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); margin: 0; font-size: var(--fs-sm); }
+.review-evidence { margin-top: var(--space-2); }
+.review-evidence ul { margin: var(--space-1-5) 0; padding-left: var(--space-4); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .review-check details summary { cursor: pointer; font-size: var(--fs-sm); color: var(--accent); }
 .action-row { display: flex; gap: var(--space-2-5); align-items: flex-start; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); flex-wrap: wrap; }
 .action-row .grow { flex: 1 1 260px; }
@@ -1572,7 +1632,7 @@ td.row-action { min-width: 150px; }
 /* The group picker in a page head: one compact control, highlighted while a group is chosen. */
 /* It never grows past its row: a select is as wide as its longest option, so a long group name would
    otherwise widen the page on a phone. The select shrinks instead and cuts the name it shows. */
-.group-picker { display: inline-flex; align-items: center; gap: var(--space-1-5); max-width: 100%; margin: 0; padding: 0 var(--space-1) 0 var(--space-2-5); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); }
+.group-picker { display: inline-flex; align-items: center; gap: var(--space-1-5); max-width: 100%; margin: 0; padding: 0 var(--space-1) 0 var(--space-2-5); border: 1px solid var(--control-edge); border-radius: var(--radius-sm); background: var(--surface); }
 .page-head .actions, .month-nav { max-width: 100%; }
 .group-picker label { display: inline-flex; align-items: center; gap: var(--space-1-5); margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .group-picker label .icon { width: 15px; height: 15px; color: var(--decor); }
@@ -1634,7 +1694,6 @@ td .group-chips { margin-top: var(--space-1); }
 .device-code .step-action { margin: var(--space-1) 0 var(--space-3); }
 .wait-line { display: flex; align-items: flex-start; gap: var(--space-2-5); margin: var(--space-3) 0 var(--space-1); color: var(--text); font-weight: 500; }
 .spinner { flex: none; width: 16px; height: 16px; margin-top: var(--space-0-5); border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 .first-tenant .hint { color: var(--muted); font-size: var(--fs-sm); }
 .first-tenant .form-row { margin-bottom: var(--space-2); }
 @media (max-width: 640px) {
@@ -1959,9 +2018,9 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 .card.theme .intro, .card.audit .intro, .card.form-answers .intro { padding: 0 var(--space-5); }
 .control-row .requirement { margin-bottom: var(--space-1-5); }
 .control-row .figures { display: flex; flex-wrap: wrap; gap: var(--space-1-5) var(--space-4); margin: var(--space-1-5) 0; }
-.control-row .figures div { display: flex; gap: var(--space-1-5); align-items: baseline; }
+.control-row .figures div { display: flex; flex-wrap: wrap; gap: 0 var(--space-1-5); align-items: baseline; min-width: 0; }
 .control-row .figures dt { color: var(--muted); font-size: var(--fs-sm); }
-.control-row .figures dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.control-row .figures dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-variant-numeric: tabular-nums; }
 .control-row .ticks li.but { color: var(--text-2); }
 .control-row .fix { margin: var(--space-1-5) 0; }
 .answer-row .ref, .fix-list .ref, .changes-table .ref { color: var(--muted); font-weight: 500; margin-right: 2px; }
@@ -1975,6 +2034,34 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 .form-answers .show-filter { margin: 0 var(--space-5) var(--space-3); }
 .form-answers .part-title { margin: var(--space-2) var(--space-5) 0; padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--fs-base); }
 .form-answers .empty { padding: var(--space-4) var(--space-5); }
+/* Whose access or pages a settings form changes, above the form (_scope.html). */
+.scope { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
+.scope strong { color: var(--text); }
+.scope .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+/* The person's home page, said beside it in the menu. */
+.home-mark { padding: 0 var(--space-1-5); border: 1px solid currentColor; border-radius: var(--radius-xs); font-size: var(--fs-2xs); font-weight: 500; line-height: 1.4; opacity: .85; }
+/* The index at the top of an evidence pack: each section, how much of it is done and what's left. The button
+   that comes back to it stays at the foot of the window while the pack is on screen (.to-index). */
+.pack-index h2 { margin-bottom: var(--space-2); }
+.pack-index h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.pack-index ul { list-style: none; margin: 0; padding: 0; columns: 2 420px; column-gap: var(--space-8); }
+.pack-index li { break-inside: avoid; border-top: 1px solid var(--border); }
+.pack-index li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-1); color: var(--text); }
+.pack-index li a:hover { background: var(--surface-2); text-decoration: none; }
+.pack-index li a:hover .name { text-decoration: underline; }
+.pack-index .name { font-weight: 500; }
+.pack-index .done { color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pack-index .done .icon { width: 14px; height: 14px; vertical-align: -2px; color: var(--ok); }
+.pack-index .left { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); color: var(--muted); font-size: var(--fs-sm); }
+.to-index { position: sticky; bottom: var(--space-3); z-index: 2; margin: var(--space-3) 0 0; text-align: right; pointer-events: none; }
+.to-index .btn { pointer-events: auto; background: var(--surface); box-shadow: var(--shadow-menu); }
+:root:has(.to-index) { scroll-padding-bottom: var(--space-16, 64px); }
+.q-link { margin-left: var(--space-1-5); padding: 0 var(--space-1); color: var(--muted); font-weight: 400; }
+.q-link:hover { color: var(--accent); }
+.answer-row:target, .fix-list li:target { background: var(--accent-soft); }
+.return-bar { margin: 0; padding: var(--space-2) var(--space-6); background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: 500; }
+.return-bar .icon.back { width: 14px; height: 14px; transform: rotate(180deg); vertical-align: -2px; }
+@media (max-width: 640px) { .return-bar { padding-inline: var(--space-4); } .pack-index li a, .to-index .btn { min-height: 44px; } .to-index .btn { align-items: center; } }
 .evidence-sets .icon.back { width: 14px; height: 14px; transform: rotate(180deg); vertical-align: -2px; margin-right: 2px; }
 @media (max-width: 720px) {
   .scheme-cards { grid-template-columns: 1fr; padding: 0 var(--space-4) var(--space-4); }
@@ -2011,9 +2098,10 @@ input.copy-text { font-size: var(--fs-sm); margin: var(--space-1) 0 0; }
 @media (max-width: 640px) { .form-actions { flex-wrap: wrap; } }
 
 /* -- Page review 2: month-end review --------------------------------------------------------------- */
-/* One line per failing check, "Add a note" at its end; the form opens under it. */
+/* A failing check, then its evidence with "Add a note" at the end of the line; either opens under it. */
 .review-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); align-items: baseline; padding-top: var(--space-2-5); padding-bottom: var(--space-2-5); }
-.review-check > .note-list, .review-check > details[open] { grid-column: 1 / -1; }
+.review-check > .review-check-head, .review-check > .note-group, .review-check > details[open] { grid-column: 1 / -1; }
+.review-check > .add-note:not([open]) { grid-column: 2; }
 .review-check > details > summary { white-space: nowrap; margin: 0; }
 .review-check > details[open] > summary { margin-bottom: var(--space-2); }
 
@@ -2034,7 +2122,6 @@ details.part > summary.card-head h2 { display: flex; align-items: center; gap: v
 details.part > summary.card-head h2::before { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; margin-right: var(--space-0-5); }
 details.part[open] > summary.card-head h2::before { transform: rotate(45deg); }
 details.part:not([open]) > summary.card-head { margin-bottom: 0; }
-@media (prefers-reduced-motion: reduce) { details.part > summary.card-head h2::before { transition: none; } }
 /* The section links repeat the folded parts' headings on a phone, so they stay off there. */
 @media (max-width: 640px) { .jump.hide-sm { display: none; } }
 /* The summary's facts card beside "Needs attention": label and value on one line on a laptop, so it
@@ -2052,7 +2139,7 @@ details.part:not([open]) > summary.card-head { margin-bottom: 0; }
 }
 
 /* -- Page review 3: reports use the page's width --------------------------------
-   The All reports menu sits above the report with "Show as it was on" at the other end of its row. */
+   The Change report menu sits above the report with "Show as it was on" at the other end of its row. */
 .report-layout:has(> .date-pick) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); align-items: center; }
 .report-layout > .report-main, .report-layout > .report-menu-sm { grid-column: 1 / -1; }
 .report-layout > .date-pick { grid-column: 2; grid-row: 1; margin: 0 0 var(--space-3); }
@@ -2253,20 +2340,19 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .compare-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: var(--space-4); align-items: start; }
 .compare-main { min-width: 0; }
 .compare-table { width: 100%; }
-.compare-table td, .compare-table th, .ledger-line .client, .inspect-panel { overflow-wrap: anywhere; }
+/* Names and addresses may break anywhere rather than widen the table; headings and figures only between words. */
+.compare-table td:first-child, .ledger-line .client, .inspect-panel { overflow-wrap: anywhere; }
+.compare-table td:not(:first-child) { overflow-wrap: break-word; }
+.compare-table thead th { white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; text-wrap: balance; }
 .compare-table tr.is-selected td, .ledger-line.is-selected { background: var(--accent-soft); }
 /* Tiny deltas in --ok sit at 4.3:1 on Harbour's selected-row tint; --text keeps 4.5:1. The + or − still says which way. */
 .compare-table tr.is-selected .delta { color: var(--text); }
-.compare-table tr.is-selected .pick .icon, .ledger-line.is-selected .pick .icon { transform: rotate(90deg); }
 .compare-table tr:hover td, .ledger-line:hover { background: var(--surface-2); }
 .compare-table tr.is-selected:hover td, .ledger-line.is-selected:hover { background: var(--accent-soft); }
 .compare-table .pick, .ledger-line .pick { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; min-height: 38px; }
-.compare-table .pick:hover, .ledger-line .pick:hover, .compare-table .pick:focus-visible, .ledger-line .pick:focus-visible { background: var(--accent-soft); color: var(--text); }
+.compare-table .pick:hover, .ledger-line .pick:hover, .compare-table .pick:focus-visible, .ledger-line .pick:focus-visible { background: var(--surface-2); color: var(--text); }
 .inspect-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: var(--space-4) var(--space-5); min-width: 0; }
 .inspect-side { position: static; }
-html.js-compare [data-compare]:not(.is-beside) .inspect-side.is-measuring {
-  display: block; position: absolute; visibility: hidden; width: 340px;
-}
 .inspect-side.is-pinned { position: sticky; top: calc(56px + var(--space-4)); }
 .inspect-panel h2 { margin: 0; overflow-wrap: anywhere; }
 .inspect-panel .domain { color: var(--muted); overflow-wrap: anywhere; }
@@ -2305,17 +2391,12 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
   .inspect-side { display: none; }
   .inspect-inline.is-open { display: block; }
   .compare-table .pick, .inspect-actions .btn, .btn, button { min-height: 44px; }
+  .downloads :is(a, .downloads-label) { display: inline-flex; align-items: center; min-height: 42px; }
 }
 @media (max-width: 640px) {
-  .compare-table .col-wide { display: none; }
-  table.compare-table.stack-sm td:last-child { display: flex; justify-content: flex-end; }
-  table.compare-table.stack-sm td:last-child::before { content: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .inspect-panel, .inspect-inline { transition: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .inspect-panel.is-open { transition: opacity 120ms ease; }
+  .compare-table:not(.cards) .col-wide { display: none; }
+  table.compare-table.stack-sm:not(.cards) td:last-child { display: flex; justify-content: flex-end; }
+  table.compare-table.stack-sm:not(.cards) td:last-child::before { content: none; }
 }
 
 /* A client's own settings beside the ones for all clients (client_overrides.html). The change form opens in its

@@ -134,6 +134,24 @@ def test_the_portal_draws_the_choice_and_reports_keep_their_own(client, db):
     assert (row["theme"], row["accent"]) == ("light", "bottle")
 
 
+def test_saving_names_what_was_saved_beside_the_choices(client, db, two_tenants):
+    alpha, _ = two_tenants
+    make_user(db, "ana", role="analyst", all_tenants=True)
+    login(client, "ana")
+    saved = client.post("/account/appearance", data={"theme": "dark", "accent": "bottle", "design": "previous"})
+    assert saved.headers["Location"].endswith("/account#appearance")
+    page = client.get("/account").get_data(as_text=True)
+    section = page[page.index('id="appearance"') :]
+    assert "Saved: Compact, Dark, Bottle green." in section and "client reports keep your branding" in section
+    assert "Saved:" not in client.get("/account").get_data(as_text=True)  # once
+    client.post("/logout")
+    make_user(db, "client", role="client", tenants=[alpha])
+    login(client, "client")
+    client.post("/account/appearance", data={"theme": "light"})
+    page = client.get("/account").get_data(as_text=True)
+    assert "Saved: Light." in page and 'id="look-preview"' not in page
+
+
 def test_nonsense_is_refused(client, db):
     make_user(db, "ana", role="analyst", all_tenants=True)
     login(client, "ana")

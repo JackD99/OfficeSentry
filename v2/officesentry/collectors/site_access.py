@@ -13,13 +13,14 @@ with the permissions Office Sentry already has:
 
 Who is in a SharePoint group needs SharePoint's own API (Sites.Read.All on the SharePoint resource, in the
 2.2 consent batch), which the Site permissions collector reads; this one uses its latest snapshot. Until a
-client approves that, a site whose owners or "Everyone" may be in a SharePoint group says it doesn't know
-rather than guessing. SharePoint records both "Everyone" claims in every site's user information list by
+client approves that, or while a group hides its members, a site whose owners or "Everyone" may be in one says it
+doesn't know rather than guessing. SharePoint records both "Everyone" claims in every site's user information list by
 default, so finding them there says nothing about access. Everything here is GET only.
 """
 
 from __future__ import annotations
 
+from .. import site_groups
 from ..graph import GraphError, PermissionMissing
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -45,6 +46,9 @@ GUESTS_KEPT = 50
 ACCESS_KEPT = 60
 
 ROLE_WORDS = {"owner": "Full control", "write": "Edit", "read": "View"}
+
+
+SITE_GROUP_KINDS = ("Site owners group", "Site members group", "Site visitors group", "SharePoint group")
 
 
 def site_group_kind(name: str) -> str:
@@ -146,7 +150,8 @@ def owners_of(
 ) -> tuple[list[dict], str | None]:
     """The site's owners and where they come from: the group's owners ("group"), else its site administrators
     ("admins") and, once SharePoint's own API has been read (``sp_site``, the Site permissions snapshot), the
-    members of its owners group ("sharepoint"). None when that group may hold owners nobody can count yet."""
+    members of its owners group ("sharepoint"). None when its owners group may hold owners nobody can count:
+    SharePoint's API isn't approved yet, the group hides its members, or another group is in it."""
     group = groups.get(found.group_id or "")
     if group is not None and group.get("examined"):
         owners = [
@@ -158,44 +163,40 @@ def owners_of(
     if not found.user_list:
         return [], None
     people = [(a["name"], a["upn"], a["email"]) for a in found.admins]
-    source = "admins"
+    source, uncounted = "admins", bool(found.sp_groups)
     if sp_site is not None:
-        source = "sharepoint"
-        for g in sp_site.get("groups") or []:
-            if not isinstance(g, dict) or g.get("role") != "owners":
-                continue
-            for m in g.get("members") or []:
-                if not isinstance(m, dict) or m.get("kind") not in ("person", "guest"):
-                    continue
-                login = str(m.get("id") or "").lower()
-                if login and login not in {p[1] for p in people}:
-                    people.append((m.get("name") or login, login, login))
-    elif found.sp_groups and len(people) < 2:
-        source = None  # its owners group may hold more, and only SharePoint's own API says who
+        source, uncounted = "sharepoint", site_groups.owners_hidden(sp_site)
+        for m in (m for g in site_groups.of(sp_site, "owners") for m in site_groups.members(g)):
+            uncounted = uncounted or m.get("kind") in site_groups.NESTED
+            login = str(m.get("id") or "").lower()
+            if m.get("kind") in ("person", "guest") and login and login not in {p[1] for p in people}:
+                people.append((m.get("name") or login, login, login))
     owners = []
     for name, upn, email in people:
         u = users.get(upn) or users.get(email)
         enabled = True if (u is None and not users) else bool(u and u.get("accountEnabled") is not False)
         owners.append({"name": name, "upn": upn, "enabled": enabled})
+    if uncounted and sum(o["enabled"] for o in owners) < 2:
+        source = None  # too few to call it well owned, and there may be more
     return owners, source
 
 
-def everyone_access(access: list[dict], sp_site: dict | None) -> str | None:
-    """ "all" when everyone, guests included, is given access to the site, "members" when everyone in the
-    organisation is, else None: from the default library's grants and, once read, the site's own (directly or
-    through a SharePoint group that holds a permission level)."""
-    kinds = {"everyone" if a.get("outside") else "everyone_but_guests" for a in access if a.get("how") == "Everyone"}
+def everyone_access(found: _Site, sp_site: dict | None) -> tuple[str | None, bool]:
+    """``("all", True)`` when everyone, guests included, is given access to the site, ``"members"`` when everyone
+    in the organisation is, else None: from the default library's grants (which has the site's own unless it
+    stopped inheriting them) and, once read, the members of the groups they name and of the site's owners,
+    members and visitors groups. Then whether that's known: not while "Everyone" may be in a SharePoint group
+    nobody has read."""
+    kinds = {"everyone" if a.get("outside") else "everyone_but_guests" for a in found.access if a["how"] == "Everyone"}
+    known = not found.sp_groups
     if sp_site is not None:
-        members = {g.get("id"): g.get("members") or [] for g in sp_site.get("groups") or [] if isinstance(g, dict)}
-        for grant in sp_site.get("grants") or []:
-            who = grant.get("principal") if isinstance(grant, dict) else None
-            if not isinstance(who, dict):
-                continue
-            inside = members.get(who.get("id"), []) if who.get("kind") == "sp_group" else [who]
-            kinds |= {m.get("kind") for m in inside if isinstance(m, dict)}
+        given = {a["who"] for a in found.access if a["how"] in SITE_GROUP_KINDS}
+        used = [g for g in site_groups.of(sp_site) if g.get("role") or g.get("name") in given]
+        known = found.library and not any(site_groups.hidden(g) for g in used)
+        kinds |= {m.get("kind") for g in used for m in site_groups.members(g)}
     if "everyone" in kinds:
-        return "all"
-    return "members" if "everyone_but_guests" in kinds else None
+        return "all", True
+    return ("members", True) if "everyone_but_guests" in kinds else (None, known)
 
 
 @register
@@ -226,7 +227,7 @@ class SiteAccess(Collector):
             return
         snap = TenantSnapshot(ctx.conn, ctx.tenant)
         groups = {g["_id"]: g for g in snap.objects("groups", "group") or [] if isinstance(g, dict)}
-        # Each site's SharePoint groups and grants, from the last time SharePoint's own API was read.
+        # Each site's SharePoint groups, from the last time SharePoint's own API was read.
         sp_sites = {s["_id"]: s for s in snap.objects("site_permissions", "site") or [] if isinstance(s, dict)}
         group_by_mail = {
             (g.get("mail") or "").lower(): gid for gid, g in groups.items() if isinstance(g.get("mail"), str)
@@ -294,7 +295,7 @@ class SiteAccess(Collector):
             group = groups.get(found.group_id or "")
             sp_site = sp_sites.get(site["id"])
             owners, source = owners_of(found, groups, users, sp_site)
-            everyone = everyone_access(found.access, sp_site)
+            everyone, everyone_known = everyone_access(found, sp_site)
             guests = list(found.guests)
             for g in (group or {}).get("guests") or []:
                 if isinstance(g, str) and g.lower() not in guests:
@@ -325,8 +326,7 @@ class SiteAccess(Collector):
                         "guests": sorted(guests)[:GUESTS_KEPT],
                         "guestCount": len(guests),
                         "everyone": everyone,
-                        # Not known while "Everyone" may be in a SharePoint group nobody has read.
-                        "everyoneKnown": everyone is not None or sp_site is not None or not found.sp_groups,
+                        "everyoneKnown": everyone_known,
                         "sharePointRead": sp_site is not None,
                         "spGroups": found.sp_groups[:ACCESS_KEPT],
                         "securityGroups": found.security_groups,

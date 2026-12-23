@@ -16,8 +16,8 @@ A NAS that runs containers can run Office Sentry: it uses the one-file stack,
   opened on your router, is [Cloudflare Tunnel](cloudflare.md#cloudflare-tunnel), which the stack includes. On
   the office network only, the NAS's own reverse proxy works too (Synology, below). Nothing from Microsoft
   connects to the portal, so it doesn't need to be on the internet at all; but sign-in needs HTTPS.
-- **The keys.** The key that decrypts the stored certificates is generated into its own folder or volume.
-  Save a copy in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)) and keep it
+- **The keys.** The keys that decrypt the stored certificates and passwords are generated into folders or
+  volumes of their own. Save a copy of each in your password manager ([Where the keys are](../../DEPLOY.md#where-the-keys-are)) and keep it
   out of your NAS backups where you can (each section says how).
 - **Restoring a backup.** Stop both containers, then run `restore` in a one-off container given the same
   data and keys: [Portainer](portainer.md#keys-and-backups) has the `docker run` command. Use your own
@@ -42,7 +42,7 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
    paste the stack file and save; then **Edit Stack → ENV File**:
 
    ```text
-   OFFICESENTRY_VERSION=2.7.0
+   OFFICESENTRY_VERSION=2.8.0
    OFFICESENTRY_BASE_URL=https://sentry.yourmsp.com
    OFFICESENTRY_TIMEZONE=Europe/London
    OFFICESENTRY_DATA=/mnt/user/appdata/officesentry/data
@@ -71,6 +71,9 @@ Unraid 6.12 or later, with the **Docker Compose Manager** plugin (*Apps*, search
    **Appdata Backup** plugin) then copies off the pool. The keys are in their own folder,
    `/mnt/user/appdata/officesentry-keys`: exclude it from the appdata backup and keep its `secrets.json` in
    your password manager instead.
+   The worker keeps its own key file in a Docker volume. Save that one too:
+   `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json`
+   ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 
 Don't run *Tools → New Permissions* (or "Docker Safe New Perms") over these folders: it gives them back to
 `nobody`, and the portal then stops with `PermissionError: [Errno 1] Operation not permitted: '/data'`. If
@@ -103,7 +106,7 @@ environment variables, so you write your settings into the stack itself; the fil
    ```
 
    and on the `image:` line, put the release instead of `${OFFICESENTRY_VERSION:-2}`
-   (`ghcr.io/jackd99/officesentry:2.7.0`). For Cloudflare Tunnel, also delete the `profiles: ["tunnel"]` line
+   (`ghcr.io/jackd99/officesentry:2.8.0`). For Cloudflare Tunnel, also delete the `profiles: ["tunnel"]` line
    under `cloudflared` and put the token in place of `${CLOUDFLARE_TUNNEL_TOKEN:-}`. Leave the data and keys
    as Docker volumes: Container Manager makes them writable for Office Sentry by itself.
 3. **Next**, **Done**. The project builds and starts; *Container* shows `officesentry-web-1` and
@@ -112,6 +115,7 @@ environment variables, so you write your settings into the stack itself; the fil
    **No admin account yet**. Then carry on from step 6 of [First start](../../DEPLOY.md#first-start).
 5. Save the keys: the container's **Terminal** tab, **Create**, then run `cat /keys/secrets.json` and put the
    line in your password manager.
+   Then the same in `officesentry-worker-1`, with `cat /tenant-keys/tenant-keys.json`.
 6. Nightly backup: *Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script*, user
    **root**, daily at 03:45, with:
 
@@ -162,6 +166,7 @@ apps on Kubernetes and aren't covered.
    it on nights the job has made one.
 5. Save the keys: `docker exec ix-officesentry-web-1 cat /keys/secrets.json` in *System → Shell*, into your
    password manager.
+   Then `docker exec ix-officesentry-worker-1 cat /tenant-keys/tenant-keys.json`, into the same place.
 
 To update, edit the app's YAML (*Apps → officesentry → Edit*), change the release on the `image:` line and
 save.

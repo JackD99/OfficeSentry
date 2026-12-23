@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
 
 from . import clouds
 
+# A token, a signed request or a private key, should an error ever quote one.
+SECRET = re.compile(r"\beyJ[\w-]+\.[\w.-]+|-----BEGIN [^-]+-----.*?(-----END [^-]+-----|$)", re.DOTALL)
+
 
 class TokenError(Exception):
+    """A sign-in Microsoft refused. Its message ends up in run logs, task results and on pages, so what signs in
+    is taken out here, before anything can keep it."""
+
     def __init__(self, code: str, message: str):
+        message = SECRET.sub("[removed]", message)
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message

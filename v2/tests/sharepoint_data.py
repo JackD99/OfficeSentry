@@ -513,33 +513,20 @@ def _principal(pid, title, login, kind=1, email=""):
     return {"Id": pid, "Title": title, "LoginName": login, "PrincipalType": kind, "Email": email}
 
 
-def _assignment(member, *levels, hidden=()):
+def _sp_group(gid, title, users, owner=None, hidden=False):
     return {
-        "PrincipalId": member["Id"],
-        "Member": member,
-        "RoleDefinitionBindings": [{"Name": n, "Hidden": False} for n in levels]
-        + [{"Name": n, "Hidden": True} for n in hidden],
+        "Id": gid,
+        "Title": title,
+        "LoginName": title,
+        "OwnerTitle": owner or title,
+        "OnlyAllowMembersViewMembership": hidden,
+        "Users": users,
     }
-
-
-def _sp_group(gid, title, users, owner=None):
-    return {"Id": gid, "Title": title, "LoginName": title, "OwnerTitle": owner or title, "Users": users}
 
 
 PAT = "i:0#.f|membership|pat_supplier.com#ext#@x.onmicrosoft.com"
 DAN = "i:0#.f|membership|dan_contractor.com#ext#@x.onmicrosoft.com"
-SALES_OWNERS, SALES_MEMBERS, SALES_VISITORS, BOARD = (
-    _principal(3, "Sales Owners", "Sales Owners", 8),
-    _principal(5, "Sales Members", "Sales Members", 8),
-    _principal(4, "Sales Visitors", "Sales Visitors", 8),
-    _principal(7, "Board pack readers", "Board pack readers", 8),
-)
-OLD_OWNERS, OLD_MEMBERS = (
-    _principal(3, "Old Projects Owners", "Old Projects Owners", 8),
-    _principal(5, "Old Projects Members", "Old Projects Members", 8),
-)
 BOB = _principal(11, "Bob", "i:0#.f|membership|bob@x.com", email="bob@x.com")
-ANN = _principal(10, "Ann", "i:0#.f|membership|ann@x.com", email="ann@x.com")
 EVE = _principal(12, "Eve", "i:0#.f|membership|eve@x.com", email="eve@x.com")
 DAN_GUEST = _principal(14, "Dan Contractor", DAN, email="dan@contractor.com")
 SYSTEM = _principal(1, "System Account", "SHAREPOINT\\system")
@@ -558,7 +545,9 @@ SP_REST = {
         },
         "/web/sitegroups": [
             _sp_group(
-                3, "Sales Owners", [_principal(20, "Sales Owners", "c:0o.c|federateddirectoryclaimprovider|g1_o", 4)]
+                3,
+                "Sales Owners",
+                [_principal(20, "Sales Owners", "c:0o.c|federateddirectoryclaimprovider|g1_o", 4), DAN_GUEST, SYSTEM],
             ),
             _sp_group(
                 5,
@@ -571,15 +560,6 @@ SP_REST = {
             ),
             _sp_group(4, "Sales Visitors", [_principal(22, "Everyone except external users", EVERYONE_BUT_GUESTS, 4)]),
             _sp_group(7, "Board pack readers", [EVE], owner="Sales Owners"),
-        ],
-        "/web/roleassignments": [
-            _assignment(SALES_OWNERS, "Full Control"),
-            _assignment(SALES_MEMBERS, "Edit"),
-            _assignment(SALES_VISITORS, "Read"),
-            _assignment(BOB, "Contribute"),
-            _assignment(DAN_GUEST, "Full Control"),
-            _assignment(EVE, hidden=("Limited Access",)),  # given one file: left out
-            _assignment(SYSTEM, "Full Control"),
         ],
         "/web/lists": [
             {
@@ -616,21 +596,11 @@ SP_REST = {
                 "RootFolder": {"ServerRelativeUrl": "/sites/finance/Style Library"},
             },
         ],
-        "/web/lists(guid'l-board')/roleassignments": [
-            _assignment(SALES_OWNERS, "Full Control"),
-            _assignment(BOARD, "Read"),
-        ],
-        "/web/lists(guid'l-exp')/roleassignments": [
-            _assignment(SALES_OWNERS, "Full Control"),
-            _assignment(ANN, "Edit"),
-            _assignment(_principal(13, "Pat Supplier", PAT, email="pat@supplier.com"), "Read"),
-        ],
         "/web/webs": [
             {"Title": "Archive", "Url": ARCHIVE, "HasUniqueRoleAssignments": True},
             {"Title": "Team wiki", "Url": FINANCE + "/wiki", "HasUniqueRoleAssignments": False},
         ],
     },
-    ARCHIVE: {"/web/roleassignments": [_assignment(SALES_OWNERS, "Full Control"), _assignment(BOB, "Read")]},
     OLD: {
         "/web": {
             "Id": "w-old",
@@ -646,7 +616,6 @@ SP_REST = {
                 5, "Old Projects Members", [_principal(22, "Everyone except external users", EVERYONE_BUT_GUESTS, 4)]
             ),
         ],
-        "/web/roleassignments": [_assignment(OLD_OWNERS, "Full Control"), _assignment(OLD_MEMBERS, "Edit")],
         "/web/lists": [
             {
                 "Id": "l-old",
@@ -665,7 +634,11 @@ SP_REST = {
 def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
     """SharePoint's REST API on the tenant's host: each site's answers from ``SP_REST`` (or ``rest``), or 401
     everywhere until the client approves the SharePoint permission. ``statuses`` (site address -> HTTP status)
-    answers every call for those sites with that status instead."""
+    answers every call for those sites with that status instead.
+
+    As the real one does with Sites.Read.All, it refuses every ``/roleassignments`` (only Full Control may see who
+    holds which permission level), and the members of a group that hides them: alone, or for the whole call when
+    they're asked for with every group's."""
     table = SP_REST if rest is None else rest
 
     def callback(request):
@@ -677,8 +650,28 @@ def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
             return 401, {}, json.dumps(body)
         url = request.url.split("?")[0]
         site, _, api = url.partition("/_api")
-        answers = table.get(unquote(site))
-        if answers is None or unquote(api) not in answers:
+        answers, api = table.get(unquote(site)), unquote(api)
+        refused = {
+            "odata.error": {
+                "code": "-2147024891, System.UnauthorizedAccessException",
+                "message": {"value": "Attempted to perform an unauthorized operation."},
+            }
+        }
+        if api.lower().endswith("/roleassignments"):
+            return 403, {}, json.dumps(refused)
+        groups = (answers or {}).get("/web/sitegroups") or []
+        if member_of := re.fullmatch(r"/web/sitegroups/getbyid\((\d+)\)/users", api):
+            group = next((g for g in groups if g["Id"] == int(member_of[1])), None)
+            if group is not None:
+                if group.get("OnlyAllowMembersViewMembership"):
+                    return 403, {}, json.dumps(refused)
+                return 200, {}, json.dumps({"value": group["Users"]})
+        if api == "/web/sitegroups" and groups:
+            if "Users" not in request.params.get("$expand", ""):
+                return 200, {}, json.dumps({"value": [{k: v for k, v in g.items() if k != "Users"} for g in groups]})
+            if any(g.get("OnlyAllowMembersViewMembership") for g in groups):
+                return 403, {}, json.dumps(refused)
+        if answers is None or api not in answers:
             err = {
                 "odata.error": {
                     "code": "-2147024894, System.IO.FileNotFoundException",
@@ -686,7 +679,7 @@ def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
                 }
             }
             return 404, {}, json.dumps(err)
-        value = answers[unquote(api)]
+        value = answers[api]
         return 200, {}, json.dumps({"value": value} if isinstance(value, list) else value)
 
     rsps.add_callback(

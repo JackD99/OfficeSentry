@@ -16,12 +16,14 @@ from __future__ import annotations
 from collections import Counter
 from datetime import UTC, datetime
 
+from .. import access_reviews as ar
 from .. import devices, dnscheck, hybrid
 from ..checks.identity import _privileged_users
 from ..licences import sku_name, working_units
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from .evidence_base import (
+    NO,
     NOT_KNOWN,
     PARTLY,
     YES,
@@ -94,6 +96,22 @@ def _admin_count(snap: TenantSnapshot, results):
 
 
 NOT_COLLECTED = "Nothing has been collected from Microsoft 365 yet."
+
+
+def _admin_review(snap: TenantSnapshot, results):
+    """Judged from Entra ID's access reviews where the licence includes them; without, the engineer's to answer."""
+    r = results.get("admin_access_reviews")
+    if r is None or r.status == "unavailable":
+        reason = f" {_sentence(r.summary)}" if r else ""
+        return NOT_KNOWN, f"{M365} It shows who holds admin roles today, not that a review happens.{reason}"
+    if r.status == "accepted":
+        return (
+            NOT_KNOWN,
+            "Having no access review of admins is accepted as a documented risk, so say how they're reviewed.",
+        )
+    how = ar.standing(snap, ar.ADMINS, datetime.now(UTC))[0]
+    answer = YES if how == ar.DONE else PARTLY if how in (ar.UNDERWAY, ar.IGNORED) else NO
+    return answer, _sentence(r.summary)
 
 
 def _password_policy(snap: TenantSnapshot, results):
@@ -572,13 +590,21 @@ GAPS = (
         "Administrator access is given only after approval by [role], to a separate named admin account, and is "
         "recorded in [ticket system or register].",
     ),
-    gap(
+    Question(
         "admin_review",
         "Is administrator access reviewed regularly?",
-        f"{M365} It shows who holds admin roles today (see the administrator access answer), not that a review "
-        "happens.",
+        _admin_review,
+        Source("Access reviews", "access-reviews", "Access reviews"),
+        lead(
+            "Administrator access in Microsoft 365 is reviewed through Microsoft Entra access reviews, and anyone "
+            "who no longer needs it has it removed.",
+            "Administrator access in Microsoft 365 is set up for review in Microsoft Entra, with gaps.",
+            "Administrator access in Microsoft 365 is not reviewed through Microsoft Entra access reviews.",
+        ),
+        "If administrators are reviewed another way, say how often and by whom.",
         "Administrator access is reviewed [quarterly] by [role] against the list of current administrators, and "
         "anyone who no longer needs it has it removed.",
+        collectors=("access_reviews",),
     ),
     gap(
         "compromise_process",

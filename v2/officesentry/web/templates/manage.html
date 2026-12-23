@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_macros.html" import icon, ts, csrf, confirm_identity, tenant_header with context %}
 {% from "_tenant_health.html" import check_list, checklist, check_button, status_pill with context %}
+{% from "_signin_check.html" import signin_check %}
+{% from "_progress.html" import progress_script with context %}
 {% from "_groups.html" import group_chips with context %}
 {% block title %}Manage · {{ tenant.name }}{% endblock %}
 {% block content %}
@@ -19,6 +21,8 @@
   Nothing is collected and no reports or alerts are emailed. Its data and reports are still here.</span>
   {% if admin %}<form method="post" action="{{ url_for('tenant_admin.resume', tenant_id=tenant.id) }}">{{ csrf() }}<button class="sm primary">Resume</button></form>{% endif %}</div>
 {% endif %}
+
+{% if check %}{{ signin_check(check, url_for('tenants.signin_progress', tenant_id=tenant.id, task_id=check.id)) }}{% endif %}
 
 {% if not health.onboarded and not tenant.archived_at %}
 {{ checklist(health, tenant, consent_link, redirect_uri, can_check, 'manage') }}
@@ -58,7 +62,7 @@
         <label>Notes <span class="faint">(only staff see these)</span>
           <textarea name="notes" rows="3" maxlength="{{ notes_max }}" placeholder="Contacts, contract, anything the team should know">{{ tenant.notes }}</textarea></label>
         <div class="form-actions"><button class="primary">Save</button>
-          {% if connection and connection.client_id %}<button class="ghost" formaction="{{ url_for('tenants.test_connection', tenant_id=tenant.id) }}" title="Signs in from the portal right now and reads the organisation name. Doesn't check permissions or roles.">Test sign-in</button>{% endif %}</div>
+          {% if connection and connection.client_id %}<button class="ghost" formaction="{{ url_for('tenants.test_connection', tenant_id=tenant.id) }}" title="Signs in right now and reads the organisation name. Doesn't check permissions or roles.">Test sign-in</button>{% endif %}</div>
       </form>
       {% else %}
       <dl class="kv">
@@ -103,6 +107,21 @@
       {% else %}<p class="small muted m0">Not in any group.</p>{% endif %}
     </section>
 
+    {% if assistants %}
+    <section class="card" id="assistants">
+      <div class="card-head"><h2>AI assistants</h2>{% if can_open('api_pages.settings') %}<a class="small" href="{{ url_for('api_pages.settings') }}">All clients</a>{% endif %}</div>
+      <p class="small muted">{% if assistants.reads %}Staff may read this client with an AI assistant, which sends what it reads to the company that provides it.
+        {%- else %}Left out. AI assistants can't see this client, whoever is asking.{% endif %}
+        {%- if not assistants.on %} Assistants are off for every client at the moment.{% endif %}</p>
+      {% if can_open('api_pages.settings') %}
+      <form method="post" action="{{ url_for('api_pages.set_client', tenant_id=tenant.id) }}">{{ csrf() }}
+        {% if not assistants.reads %}{{ confirm_identity() }}{% endif %}
+        <button name="choice" value="{{ 'left_out' if assistants.reads else 'allowed' }}">{{ 'Leave out of AI assistants' if assistants.reads else 'Let AI assistants read it' }}</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
     {% if admin %}
     <section class="card">
       <h2>Collection</h2>
@@ -131,3 +150,4 @@
   </div>
 </div>
 {% endblock %}
+{% block scripts %}{% if check and check.pending %}{{ progress_script() }}{% endif %}{% endblock %}

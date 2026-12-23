@@ -49,7 +49,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import signins
+from . import plainfile, signins
 from .backups import database_file
 from .db import transaction
 from .devices import parse_ts
@@ -185,7 +185,7 @@ def _open(path: Path, store: str, create: bool = False) -> Iterator[sqlite3.Conn
             yield None
             return
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+        os.close(plainfile.plain(path, os.O_CREAT | os.O_WRONLY))
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
         db.execute("PRAGMA busy_timeout = 30000")

@@ -314,13 +314,56 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   table.findings tr:has(> td:nth-child(3):last-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   table.findings tr:has(> td:nth-child(3):last-child) > td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   table.findings tr:has(> td:nth-child(3):last-child) > td:nth-child(3) { grid-column: 2; grid-row: 1; }
+  /* Question, answer, text to paste: one under another. */
+  .answers-table thead { display: none; }
+  .answers-table tr { display: block; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .answers-table tbody tr:last-child { border-bottom: 0; }
+  .answers-table td, .answers-table td.q, .answers-table td:nth-child(2) { display: block; width: auto; border: 0; padding: var(--space-0-5) var(--space-3); overflow-wrap: anywhere; }
   .cover h1 { font-size: 1.55rem; }
   article { border-radius: 0; border-left: 0; border-right: 0; }
   .kpis, .kpis[class*=cols-] { grid-template-columns: repeat(2, 1fr); }
   ul.passing { columns: 1; }
   .control-cols { grid-template-columns: 1fr; }
   .table-wrap { overflow-x: auto; }
-  table.licences { font-size: .8rem; }
+}
+
+/* -- On screen only ------------------------------------------------------------
+   Reading sizes for a browser: nothing under 12px, table headings 13px, table text 14px, and capitals only
+   for a word or two. A PDF and the page a browser prints (body.pdf) keep their own sizes, set below. */
+@media screen {
+  body.report:not(.pdf) .eyebrow { font-size: .9rem; text-transform: none; letter-spacing: 0; }
+  body.report:not(.pdf) .cover-titles .eyebrow { opacity: .92; }
+  body.report:not(.pdf) .cover h1 { overflow-wrap: anywhere; text-wrap: balance; }
+  body.report:not(.pdf) :is(.cover-meta dt, .col-title, table.kv tr.group td) { font-size: var(--fs-2xs); letter-spacing: .03em; }
+  body.report:not(.pdf) :is(.sev, .answer, .status-pill, .pill, .category, .sevbar .n) { font-size: var(--fs-2xs); }
+  body.report:not(.pdf) .verdict .status-pill { font-size: .78rem; }
+  body.report:not(.pdf) thead th { font-size: var(--fs-xs); }
+  body.report:not(.pdf) :is(table, .check table, table.kv th) { font-size: var(--fs-sm); }
+  body.report:not(.pdf) td .sub { font-size: var(--fs-xs); }
+  body.report:not(.pdf) .tidy-rec { font-size: var(--fs-sm); }
+
+  .more-formats { position: relative; }
+  .more-formats > summary { list-style: none; cursor: pointer; }
+  .more-formats > summary::-webkit-details-marker { display: none; }
+  .more-formats > summary::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 1px 3px 8px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .more-formats .formats { position: absolute; right: 0; top: calc(100% + 4px); z-index: 3; width: min(320px, calc(100vw - 32px)); padding: var(--space-1); border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-menu); }
+  .formats a { display: block; padding: var(--space-2) var(--space-3); border-radius: var(--radius); color: var(--muted); font-size: var(--fs-sm); }
+  .formats a strong { display: block; color: var(--text); }
+  .formats a:hover { background: var(--surface-2); text-decoration: none; }
+  .staff-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); max-width: 920px; margin: 0 auto var(--space-3); padding: var(--space-2) var(--space-4); border: 1px dashed var(--border-strong); border-radius: 8px; font-size: var(--fs-sm); }
+  .staff-bar .who { color: var(--muted); font-weight: 600; }
+  .staff-bar .what { color: var(--muted); }
+  .staff-bar a { font-weight: 600; text-decoration: underline; }
+}
+@media screen and (max-width: 720px) {
+  /* Who and when share a line; a date range and a tenant's domain each have the whole width. */
+  .cover-meta > div:nth-child(n+3) { grid-column: 1 / -1; }
+  body.report:not(.pdf) .button { min-height: 44px; padding: 10px 14px; font-size: var(--fs-sm); }
+  .toolbar { position: relative; }
+  .more-formats { position: static; }
+  .more-formats .formats { left: var(--space-3); right: var(--space-3); width: auto; }
+  .formats a { padding-block: var(--space-2-5); }
+  .staff-bar { margin-inline: var(--space-3); }
 }
 
 /* -- Print and PDF ------------------------------------------------------------ */

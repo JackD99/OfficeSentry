@@ -36,7 +36,7 @@ In the [Azure portal](https://portal.azure.com): **Virtual machines → Create �
 - **Public inbound ports:** None. You open exactly what's needed in step 3.
 
 **Disks:** OS disk type Standard SSD or Premium SSD, and in **OS disk size** pick at least the size in
-[How much disk](../../DEPLOY.md#how-much-disk) (64 GiB is enough for about 200 clients).
+[How much disk](../../DEPLOY.md#how-much-disk) (64 GiB is enough for about 100 clients).
 
 **Management:** turn **Auto-shutdown** off if it's on, and tick **Enable backup** (a daily policy in a new
 Recovery Services vault): Azure then keeps copies of the whole VM.
@@ -86,6 +86,8 @@ the recovery codes. Nothing shown? The install may still be running: `cloud-init
 - **The key.** Run `docker exec officesentry-web-1 cat /keys/secrets.json` with Run command and save the
   line in your password manager, or as a secret in an Azure Key Vault that only you can read
   ([Where the keys are](../../DEPLOY.md#where-the-keys-are)).
+- **The worker's key.** Run `docker exec officesentry-worker-1 cat /tenant-keys/tenant-keys.json` with Run command
+  and save that line too ([The worker's own keys](../../DEPLOY.md#the-workers-own-keys)).
 - **Nightly backups** run at 03:45 UTC, into `/data/backups` in the data volume, and *Settings → System
   status* alerts when one fails or is overdue. Azure Backup copies the whole VM daily, keys included, so keep
   access to the vault as tight as access to the VM. For copies with another provider, add

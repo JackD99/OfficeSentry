@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads, report_picker with context %}
-{% from "_evidence.html" import answer_row, answer_form, verdict_pill with context %}
+{% from "_evidence.html" import answer_row, answer_form, question_link, verdict_pill with context %}
 {% block title %}{{ scheme.title }} · {{ tenant.name }}{% endblock %}
 {% set HEAD_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% set n = r.counts %}
@@ -10,7 +10,8 @@
 {{ tenant_header(tenant, 'evidence') }}
 <div class="report-layout">
 {{ report_picker(tenant, 'evidence') }}
-<div class="report-main" id="report" tabindex="-1">
+{#- data-return: opening a report from a control or an answer here offers the way back to it (static/return.js). -#}
+<div class="report-main" id="report" tabindex="-1" data-return="{{ scheme.title }}">
 
 <nav class="subtabs evidence-sets" aria-label="Scheme">
   <a href="{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}">{{ icon('arrow', 'back') }} All packs</a>
@@ -24,6 +25,7 @@
     <p class="muted small m0">{{ scheme.intro }}</p>
   </div>
   <div class="toolbar-actions">
+  {% if sharing %}<a class="btn" href="{{ url_for('share.manage', **here) }}">Share with an auditor</a>{% endif %}
   {{ downloads([('PDF', url_for('evidence.scheme_pdf', **here), 'Evidence pack with the verdicts, fixes and answers'),
                 ('Word', url_for('evidence.scheme_docx', **here), 'To paste from or send on'),
                 ('Text', url_for('evidence.scheme_text', **here), 'Plain text to paste from'),
@@ -46,6 +48,22 @@
   <a class="tile" href="#controls"><div class="label"><span class="dot accent"></span> Your evidence</div><div class="value">{{ n[V.MANUAL] }}</div><div class="foot">outside Microsoft 365</div></a>
   <a class="tile" href="#since"><div class="label">Since {{ since_options[since][0] if since else 'last time' }}</div><div class="value small-value">{% if r.since and r.since.available %}{{ r.since.changes|length|plural('change') }}{% elif r.since %}No data{% else %}Compare{% endif %}</div><div class="foot">{% if r.since and r.since.available and r.since.changes %}{{ r.since.improved|length }} better, {{ r.since.worsened|length }} worse{% else %}what changed since the last submission{% endif %}</div></a>
 </div>
+
+{#- The pack's sections, each with what's left in it. The button that stays at the foot of the window comes back here. -#}
+<nav class="card pack-index" id="sections" aria-labelledby="sections-h" tabindex="-1">
+  <h2 id="sections-h">Sections</h2>
+  {% for title, entries in index %}
+  {% if index|length > 1 %}<h3>{{ title }}</h3>{% endif %}
+  <ul>
+    {% for e in entries %}
+    <li><a href="{% if show and e.word == 'answered' %}{{ url_for('evidence.scheme_page', **here_since) }}{% endif %}#{{ e.anchor }}">
+      <span class="name">{{ e.title }}</span>
+      <span class="done">{% if e.done == e.total %}{{ icon('check') }} {% endif %}{{ e.done }} of {{ e.total }} {{ e.word }}</span>
+      {% if e.left %}<span class="left">{% for tone, words in e.left %}<span><span class="dot {{ tone }}"></span> {{ words }}</span>{% endfor %}</span>{% endif %}</a></li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+</nav>
 
 <section class="card since" id="since">
   <div class="card-head"><h2>What changed</h2>
@@ -76,7 +94,7 @@
   <div class="card-head"><h2 id="fix-h">{{ scheme.fix_heading }}</h2><span class="muted small">{{ (r.to_fix|length + r.to_review|length)|plural('control') }}</span></div>
   <ol class="fix-list">
     {% for c in r.to_fix + r.to_review %}
-    <li>
+    <li id="fix-{{ c.control.key }}">
       <div class="fix-head">{{ verdict_pill(c.verdict) }} <a href="#control-{{ c.control.key }}"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}</a>{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}</div>
       {% if c.gaps %}<p class="small m0 gap-summary">{{ c.gap_summary }}</p>{% endif %}
       {% if c.fix %}{% set rows = url_for('reports.data_report', tenant_id=tenant.id, key=c.control.report) if c.control.report else url_for('reports.tenant_findings', tenant_id=tenant.id) %}
@@ -90,7 +108,7 @@
 
 <div id="controls"></div>
 {% for t in r.themes %}
-<section class="card flush theme" aria-labelledby="theme-{{ t.theme.key }}">
+<section class="card flush theme" id="section-{{ t.theme.key }}" aria-labelledby="theme-{{ t.theme.key }}">
   <div class="card-head"><h2 id="theme-{{ t.theme.key }}">{{ t.theme.title }}</h2>{{ verdict_pill(t.verdict) }}</div>
   <p class="intro">{{ t.theme.intro }}</p>
   {% for c in t.controls %}
@@ -98,7 +116,7 @@
   <div class="answer-row control-row{% if c.needs_input %} needs-input{% endif %}" id="{{ cid }}">
     {{ verdict_pill(c.verdict) }}
     <div class="answer-main">
-      <div class="q"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}</div>
+      <div class="q"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}{{ question_link(cid, c.control.title) }}</div>
       <p class="small muted m0 requirement">{{ c.control.requirement }}</p>
       {% if c.evidence %}<ul class="ticks">{% for e in c.evidence %}<li{% if e.startswith('But: ') %} class="but"{% endif %}>{{ e }}</li>{% endfor %}</ul>{% endif %}
       {% if c.figures %}<dl class="figures">{% for label, value in c.figures %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif %}
@@ -157,13 +175,10 @@
     <a href="{{ url_for('evidence.scheme_page', show='input', **here_since) }}#answers"{% if show == 'input' %} class="active" aria-current="page"{% endif %}>Your input<span class="n">{{ sn.input }}</span></a>
     <a href="{{ url_for('evidence.scheme_page', show='attention', **here_since) }}#answers"{% if show == 'attention' %} class="active" aria-current="page"{% endif %}>Partly or No<span class="n">{{ sn.attention }}</span></a>
   </nav>
-  {% set seen = [] %}
   {% for part, rows in sheet.showing(show) %}
-  <h3 class="part-title">{{ part }} <span class="muted small">{{ rows|length|plural('question') }}</span></h3>
+  <h3 class="part-title" id="part-{{ part|slug }}">{{ part }} <span class="muted small">{{ rows|length|plural('question') }}</span></h3>
   {% for row in rows %}
-  {% set a = row.answer %}
-  {% set anchor_id = 'answer-' ~ a.key if a.key not in seen else '' %}{% set _ = seen.append(a.key) %}
-  {{ answer_row(row, tenant, staff, answers, max_note, {'scheme': scheme.key, 'show': show, 'anchor': anchor_id or ('answer-' ~ a.key)}, 'q-' ~ loop.index ~ '-' ~ a.key, anchor_id) }}
+  {{ answer_row(row, tenant, staff, answers, max_note, {'scheme': scheme.key, 'show': show, 'anchor': row.anchor}, 'q-' ~ row.anchor, row.anchor) }}
   {% endfor %}
   {% else %}
   <div class="empty"><p class="m0">Nothing to show here: no question is {{ 'waiting for your input' if show == 'input' else 'answered Partly or No' }}.</p></div>
@@ -177,6 +192,7 @@
   <p class="small"><strong>Requirements:</strong> {{ scheme.version }}. {{ scheme.source }}{% if scheme.source_url %} <a href="{{ scheme.source_url }}" rel="noopener noreferrer" target="_blank">Source</a>{% endif %}</p>
   <p class="footnote m0">Pass and Fail are judged from Microsoft 365 settings and accounts read with read-only access; accepted risks count as documented exceptions. Oldest data used: {{ ts(r.oldest_data, 'not collected yet') }}.</p>
 </section>
+<p class="to-index"><a class="btn sm" href="#sections">{{ icon('up') }} Sections</a></p>
 </div>
 </div>
 {% endblock %}

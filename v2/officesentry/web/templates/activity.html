@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import ts, downloads %}
+{#- A long detail opens on its start; Show full detail has every character, wrapped to the column. -#}
+{% macro long_text(text) -%}
+{% if text|length > 280 %}<details class="more-text"><summary><span class="start">{{ text[:200] }}… </span><span class="show">Show full detail</span><span class="hide">Hide full detail</span></summary><div>{{ text }}</div></details>
+{%- else %}{{ text }}{% endif %}
+{%- endmacro %}
 {% block title %}Activity log · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Activity log</h2><div class="sub">Who signed in, and who changed what, newest first.</div></div>
@@ -24,7 +29,8 @@
 </section>
 <section class="card flush">
   {% if rows %}
-  <table class="stack-sm">
+  <div class="scroll-x" tabindex="0" role="region" aria-label="Activity log entries">
+  <table class="stack-sm activity-log">
     <thead><tr><th>When</th><th>User</th><th>Action</th><th>Client</th><th>Address</th><th>Detail</th></tr></thead>
     <tbody>
     {% for r in rows %}
@@ -33,10 +39,11 @@
       <td data-label="Action">{{ action_text(r.action) }}</td>
       <td data-label="Client">{{ tenant_label(r, names, added) }}</td>
       <td data-label="Address" class="mono small">{{ r.ip or '' }}</td>
-      <td data-label="Detail" class="small">{{ detail_text(r, names, added) }}</td></tr>
+      <td data-label="Detail" class="small detail">{{ long_text(detail_text(r, names, added)) }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <div class="empty compact">Nothing matches these filters.</div>
   {% endif %}

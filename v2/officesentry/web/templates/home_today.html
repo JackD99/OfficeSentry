@@ -53,7 +53,7 @@
       <a class="client" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">{{ e.tenant.name }}</a>
       {{ page_link(e.href, e.text, class='what-link') }}
       {% if e.deadlines|length == 1 %}{{ deadline(e.deadlines[0]) }}{% endif %}
-      {% if inspect %}<button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if first else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ e.tenant.name }}: {{ e.text }}</span></button>{% endif %}
+      {% if inspect %}<button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if first else 'false' }}">{{ icon('chevron') }}<span class="sr-only">Inspect {{ e.tenant.name }}: {{ e.text }}</span></button>{% endif %}
     </div>
     {% if e.deadlines|length > 1 %}
     <div class="detail">
@@ -143,9 +143,9 @@
 </div>
 {% endif %}
 {% else %}
-{% set needs = data.new|rejectattr('kind', 'equalto', 'fixed')|list %}
-{% set worst = needs[0].tone if needs else 'ok' %}
-<div class="callout lead-answer {{ worst }}" role="status">{{ icon('alert' if needs else 'check') }}
+{% set needs = data.needing %}
+{% set worst = needs[0].tone if needs else ('' if data.due_later else 'ok') %}
+<div class="callout lead-answer {{ worst }}" role="status">{{ icon('alert' if needs else ('calendar' if data.due_later else 'check')) }}
   <div><strong>{{ data.sentence() }}</strong>
     {% if data.what_is_new %}<div class="small">New since {{ data.since_label }}: {{ data.what_is_new }}.</div>{% endif %}</div>
 </div>
@@ -167,7 +167,7 @@
   {% if 'due' in data.sees %}
   <{{ 'a' if upcoming else 'div' }} class="tile{{ ' link' if upcoming }}{{ ' tone-warn' if data.due }}"{% if upcoming %} href="{{ upcoming }}"{% endif %}>
     <div class="label">Due this week{% if upcoming %}{{ icon('arrow', 'go') }}{% endif %}</div><div class="value">{{ data.due }}</div>
-    <div class="foot">renewals, expiring secrets, full mailboxes</div></{{ 'a' if upcoming else 'div' }}>
+    <div class="foot">{% if data.overdue %}{{ 'all' if data.overdue == data.due and data.due > 1 else data.overdue }} already expired or nearly full{% else %}renewals, expiring secrets, full mailboxes{% endif %}</div></{{ 'a' if upcoming else 'div' }}>
   {% endif %}
   {% if 'fixed' in data.sees %}
   <div class="tile{{ ' tone-ok' if data.fixed }}">

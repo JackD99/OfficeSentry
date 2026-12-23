@@ -1,12 +1,13 @@
 """Month-end reporting: report plans, coverage, the review queue, commentary and notes, approval."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import responses
 
 from officesentry import delivery, lifecycle, mailer, month_end, store, tasks
 from officesentry.db import connect
+from officesentry.reports import monthly_review
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import (  # noqa: F401 (autouse fixture)
@@ -214,9 +215,22 @@ def test_queue_lists_planned_tenants_with_states_and_flags(client, db, two_tenan
     assert client.get("/reporting/2026-13").status_code == 404
 
 
+def test_month_end_calls_data_old_when_every_other_page_does(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _auto_plan(db, alpha)
+    tenants = db.execute("SELECT * FROM tenants WHERE id = ?", (alpha,)).fetchall()
+    at = datetime.fromisoformat(db.execute("SELECT MIN(finished_at) FROM runs").fetchone()[0].replace("Z", "+00:00"))
+    for hours, old in ((30, False), (37, True)):
+        now = at + timedelta(hours=hours)
+        (row,) = month_end.queue(db, tenants, PERIOD, now)
+        assert ("Data more than 36 hours old" in row.flags) == old
+        assert any(f.stale for f in monthly_review.build(db, tenants[0], now).freshness) == old
+
+
 def test_a_data_source_never_collected_is_flagged(client, db, two_tenants):
     """A client whose Exchange refuses the app has everything else collected each night, so its data is never
-    "older than 24 hours"; the month still mustn't look Ready when its report says mailboxes weren't collected."""
+    more than 36 hours old; the month still mustn't look Ready when its report says mailboxes weren't collected."""
     alpha, bravo = two_tenants
     seed_tenant(db, alpha)
     seed_tenant(db, bravo)
@@ -276,7 +290,11 @@ def test_review_suggests_projects_then_quick_fixes(client, db, two_tenants):
     make_user(db, "analyst", role="analyst", all_tenants=True)
     login(client, "analyst")
     offered = month_end.suggestions(db, store.get_tenant(db, alpha))
-    assert [s["rule_key"] for s in offered if s["kind"] == "project"] == ["project:email_security", "project:identity"]
+    assert [s["rule_key"] for s in offered if s["kind"] == "project"] == [
+        "project:email_security",
+        "project:identity",
+        "project:device_management",
+    ]
     quick = [s for s in offered if s["kind"] == "quick"]
     assert quick[0]["rule_key"] == "admin_mfa" and quick[0]["severity"] == "critical"
     assert "legacy_auth_blocked" not in {s["rule_key"] for s in quick}  # part of the identity project
@@ -333,6 +351,12 @@ def test_commentary_actions_and_notes_on_report(client, db, two_tenants):
         data={"rule_key": rule.key, "body": "Chase Dave internally", "visibility": "staff"},
     )
 
+    # Each note sits under a heading that says who reads it, in words.
+    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+    staff, commentary = page.index("<h3>Staff discussion"), page.index("<h3>Commentary for the client")
+    assert staff < page.index("Chase Dave internally") < commentary < page.index("Client is buying P1")
+    assert "Staff only</span>" in page[staff:commentary] and "Visible to client" not in page[staff:commentary]
+    assert "Visible to client</span>" in page[commentary:]
     page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
     assert "A quiet month overall." in page and "Book a licence review" in page and "Waiting on you" in page
     assert "Client is buying P1" in page and "Chase Dave internally" in page and "Review and annotate" in page

@@ -638,10 +638,12 @@ def change_token(old: Policy, new: Policy) -> str:
 
 def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
     """The worker's daily prune under the stored policies. Returns what each step removed."""
+    from . import share_links
     from .api import tokens
 
     p = plan(conn, cfg)
     tokens.prune(conn, now)
+    share_links.prune(conn, now)
 
     def each(step, *keys: str) -> int:
         return sum(step(policy, whose) for policy, whose in p.groups(*keys))

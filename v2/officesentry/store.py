@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from . import tenant_keys
 from .db import transaction, utcnow
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -37,22 +38,28 @@ def create_connection(
     kind: str = MAIN,
 ) -> int:
     """An app registration Office Sentry signs in as, in one Microsoft cloud (``clouds.py``)."""
-    cur = conn.execute(
-        "INSERT INTO app_connections (name, client_id, multi_tenant, cert_pem, key_enc, thumbprint,"
-        " not_after, created_at, cloud, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            name,
-            client_id,
-            int(multi_tenant),
-            cert.cert_pem,
-            vault.encrypt(cert.key_pem),
-            cert.thumbprint,
-            cert.not_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            utcnow(),
-            cloud,
-            kind,
-        ),
-    )
+    with atomic(conn):
+        cur = conn.execute(
+            "INSERT INTO app_connections (name, client_id, multi_tenant, cert_pem, key_enc, thumbprint,"
+            " not_after, created_at, cloud, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                name,
+                client_id,
+                int(multi_tenant),
+                cert.cert_pem,
+                "",
+                cert.thumbprint,
+                cert.not_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                utcnow(),
+                cloud,
+                kind,
+            ),
+        )
+        # The key is sealed together with its row's id, which exists only now.
+        conn.execute(
+            "UPDATE app_connections SET key_enc = ? WHERE id = ?",
+            (tenant_keys.protect(conn, vault, cur.lastrowid, cert.thumbprint, cert.key_pem), cur.lastrowid),
+        )
     return cur.lastrowid
 
 

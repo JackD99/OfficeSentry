@@ -62,7 +62,7 @@
 </section>
 
 <section class="doc-section">
-  <h2>Key changes <span class="count">{{ report.key_changes|length }}</span></h2>
+  <h2>Key changes <span class="count">{{ whole.key_changes|length }}</span></h2>
   <p class="section-intro">Admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices and groups.</p>
   {% if report.key_changes %}
   <div class="table-wrap"><table class="data">
@@ -74,9 +74,10 @@
   {% else %}<p class="empty-note">{% if report.has_baseline %}No key changes in this period.{% else %}Nothing to compare yet.{% endif %}</p>{% endif %}
 </section>
 
-{% for r in report.reports if r.count %}
+{% for r in report.reports if r.cut_from or r.count %}
 <section class="doc-section">
-  <h2>{{ r.title }} <span class="count">{{ r.count }}</span></h2>
+  <h2>{{ r.title }} <span class="count">{{ r.cut_from or r.count }}</span></h2>
+  {% if r.cut_from %}<p class="section-intro">{{ '{:,}'.format(r.count) }} of {{ '{:,}'.format(r.cut_from) }} changes are here. The spreadsheet (XLSX) has them all.</p>{% endif %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th class="flag">Change</th><th>Table</th><th>Row</th><th>What changed</th></tr></thead>
     <tbody>{% for s in r.sections %}{% for c in s.changes %}

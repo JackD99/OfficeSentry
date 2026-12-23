@@ -16,9 +16,10 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
-from .checks import SEVERITY_RANK, evaluate
+from .checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
 from .snapshot import TenantSnapshot
+from .text import plural, verb
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -84,12 +85,55 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
                         conn.execute(f"UPDATE findings SET {UNHAND}, {UNSNOOZE} WHERE id = ?", (row["id"],))
                         opened.append(row["id"])
             for key, row in existing.items():
-                if key not in current and key not in r.keep and row["resolved_at"] is None:
+                if key not in current and not r.keeps(key) and row["resolved_at"] is None:
                     # It keeps its holder and snooze (cleared only if it comes back), so what each person
                     # closed can be counted.
                     conn.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (ts, row["id"]))
                     stats["resolved"] += 1
     return {**stats, "opened": opened}
+
+
+def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:
+    """The moment a tenant's findings were last brought up to date, or when its data was last collected if that
+    is later (a night's first collections, before their sync). Checks with a clock in them ("inactive for 90
+    days") are judged as of then on every page: judged as of each page view they disagreed with the findings
+    table, and with a page built earlier the same day, although nothing had been collected in between."""
+    now = now or datetime.now(UTC)
+    row = conn.execute(
+        "SELECT MAX(IFNULL((SELECT MAX(last_seen) FROM findings WHERE tenant_id = :t), ''),"
+        " IFNULL((SELECT MAX(resolved_at) FROM findings WHERE tenant_id = :t), ''),"
+        " IFNULL((SELECT MAX(finished_at) FROM runs WHERE tenant_id = :t AND status IN ('succeeded', 'partial')), ''))",
+        {"t": tenant_id},
+    ).fetchone()
+    return min(datetime.strptime(row[0], ISO).replace(tzinfo=UTC), now) if row[0] else now
+
+
+def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResult]:
+    """Every check's result with the findings the Findings page lists under it, so a total means the same on
+    every page: judged when the findings were last synced, one finding per account or item (``by_key``), and
+    with those ``sync`` leaves open because they couldn't be checked again (a check that couldn't run, or an
+    object in ``keep``). Accepted risks are still in them; ``lifecycle_map`` says which they are."""
+    conn, tenant_id = snap.conn, snap.tenant["id"]
+    results = evaluate(snap, judged_at(conn, tenant_id, now))
+    stored: dict[str, list] = {}
+    for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
+        stored.setdefault(row["rule_key"], []).append(row)
+    for r in results:
+        found = by_key(r.findings)
+        waiting = [
+            Finding(row["severity"], row["subject"], row["detail"] or "", row["object_id"])
+            for row in stored.get(r.key, ())
+            if row["object_id"] not in found and (r.status == "unavailable" or r.keeps(row["object_id"]))
+        ]
+        r.findings = sorted(
+            [*found.values(), *waiting], key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.subject.lower())
+        )
+        if waiting and r.status == "pass":
+            r.status = "fail"
+            n = len(waiting)
+            again = f"{verb(n, 'it', 'they')} couldn't be checked again"
+            r.summary = f"{plural(n, 'earlier finding')} still open, since {again}"
+    return results
 
 
 @dataclass

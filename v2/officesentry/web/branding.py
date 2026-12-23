@@ -11,6 +11,7 @@ icon), never any other file or setting.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -20,10 +21,11 @@ from flask import Blueprint, Response, current_app, flash, g, redirect, render_t
 from markupsafe import escape
 from werkzeug.local import LocalProxy
 
-from .. import client_settings, formatting
+from .. import client_settings, formatting, numerals
 from ..db import audit, connect, transaction
 from ..mailer import valid_email
 from ..reports import branding, charts, summary
+from ..reports.monthly_review import setting
 from . import client_overrides
 from .access import needs
 
@@ -142,6 +144,10 @@ def settings():
         style = request.form.get("date_style", "")
         if style in formatting.STYLES:
             values[formatting.STYLE_KEY] = style
+        if (numbers := request.form.get("numbers", "")) in formatting.NUMBER_STYLES:
+            values[formatting.NUMBERS_KEY] = numbers
+        if (place := request.form.get("currency_place", "")) in formatting.CURRENCY_PLACES:
+            values[formatting.CURRENCY_KEY] = place
         upload = request.files.get("logo")
         if request.form.get("remove_logo"):
             values["brand_logo"] = ""
@@ -167,7 +173,20 @@ def settings():
         zones=_zones(),
         differing=client_overrides.differing(client_settings.SUPPORT_KEY),
         styles=[(key, label, _example(shown.zone, key, now)) for key, label in formatting.STYLES.items()],
+        number_styles=[
+            (key, s.label, numerals.number("1,234,567.89", formatting.Display(numbers=key)))
+            for key, s in formatting.NUMBER_STYLES.items()
+        ],
+        currency_places=[
+            (key, label, _amount(shown, key, setting(g.db, "currency", "GBP")))
+            for key, label in formatting.CURRENCY_PLACES.items()
+        ],
     )
+
+
+def _amount(shown: formatting.Display, place: str, currency: str) -> str:
+    """An amount in the portal's currency, as each choice shows it."""
+    return numerals.text(formatting.money(1234.56, currency, 2), replace(shown, currency=place))
 
 
 def _example(zone: str, style: str, now: datetime) -> str:

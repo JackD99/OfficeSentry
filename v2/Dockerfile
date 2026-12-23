@@ -18,10 +18,14 @@ WORKDIR /app
 # image holds exactly what CI tested and pip-audit checked (CONTRIBUTING.md, "Dependencies").
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
-    && useradd --system --uid 10001 --home-dir /data sentry \
-    && mkdir -m 700 /data /keys && chown sentry /data /keys
+    && useradd --system --uid 10001 --home-dir /nonexistent sentry \
+    && mkdir -m 700 /data /keys /tenant-keys && chown sentry /data /keys /tenant-keys
+# No home folder: Python runs start-up files from ~/.local and other libraries read settings from ~, so a home in
+# /data, which the portal writes, would let someone in the portal run code in the worker, beside its keys.
+ENV HOME=/nonexistent PYTHONNOUSERSITE=1 XDG_CACHE_HOME=/tmp
 # docker-compose.yml mounts a volume of its own on /keys and points OFFICESENTRY_SECRETS_FILE there, so the data
-# volume and its backups never hold the key that decrypts them. A new volume takes /keys' owner from here.
+# volume and its backups never hold the key that decrypts them. The worker's own keys go on /tenant-keys, which the
+# portal isn't given (tenant_keys.py). A new volume takes its folder's owner from here.
 COPY pyproject.toml ./
 COPY officesentry ./officesentry
 # The files this release is installed with, so the image's signature covers them (updater.py reads them here).
@@ -42,7 +46,9 @@ LABEL org.opencontainers.image.title="Office Sentry" \
 # --preload builds the app (and applies database upgrades) once, before the
 # workers fork, so two workers never upgrade the database at the same moment.
 # The access log keeps the path, never the query string (search terms, filter values, the setup link) or the
-# referer, which carry what people looked at; serve.py uses the same format without Docker.
-CMD ["gunicorn", "--preload", "--workers", "2", "--threads", "4", "--bind", "0.0.0.0:8000", "--timeout", "120", \
+# referer, which carry what people looked at, and access_log.py takes the secret out of an auditor link's path;
+# serve.py uses the same without Docker.
+CMD ["gunicorn", "--preload", "--no-control-socket", "--workers", "2", "--threads", "4", "--bind", "0.0.0.0:8000", "--timeout", "120", \
      "--access-logfile", "-", "--access-logformat", "%(h)s %(t)s \"%(m)s %(U)s %(H)s\" %(s)s %(b)s %(M)sms \"%(a)s\"", \
+     "--logger-class", "officesentry.access_log.Logger", \
      "officesentry.web:create_app()"]

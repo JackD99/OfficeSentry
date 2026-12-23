@@ -3,9 +3,9 @@ differ in, the value in force and where it comes from, with one form to give it 
 back to the default.
 
 ``client_settings.py`` says which settings those are and stores them; the modules that own them work out the value
-in force. The client portal's choices and the licence margin were per client before this and keep their own storage;
-they're listed here so one page answers "what's different about this client?". ``differing`` is the other way round:
-which clients differ, for the page of each all-clients setting.
+in force. The client portal's choices, the licence margin and whether AI assistants may read the client were per
+client before this and keep their own storage; they're listed here so one page answers "what's different about this
+client?". ``differing`` is the other way round: which clients differ, for the page of each all-clients setting.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from dataclasses import dataclass, field, replace
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from .. import alerts, autotask, client_portal, client_settings, licences, retention
+from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
 from ..mailer import valid_email
@@ -56,6 +57,7 @@ class Row:
     unit: str = ""
     forever: str = ""  # number: the words of its "keep forever" tick, when it may be
     link: tuple[str, str] | None = None  # (label, href): set on a page of its own instead
+    each: bool = False  # every client has its own value, so there's no default to follow
 
 
 @dataclass
@@ -238,6 +240,22 @@ def _portal_row(tenant_id: int) -> Row:
     )
 
 
+def _assistants_row(tenant_id: int) -> Row | None:
+    """Whether AI assistants may read this client; nothing until an admin has turned them on once."""
+    on, chosen = tokens.assistants_enabled(g.db), assistants.choice(g.db)
+    if not on and not chosen.new:
+        return None
+    return Row(
+        "assistants",
+        "Read by AI assistants",
+        "Allowed" if chosen.reads(tenant_id) else "Left out",
+        f"New clients: {'allowed' if chosen.new == assistants.ALLOWED else 'left out'}",
+        help="" if on else "Assistants are off for every client at the moment.",
+        link=("Manage", url_for("tenant_admin.manage", tenant_id=tenant_id, _anchor="assistants")),
+        each=True,
+    )
+
+
 def _margin_row(tenant) -> Row:
     own, default = licences.own_margin(tenant), licences.msp_margin(g.db)
     return Row(
@@ -284,6 +302,8 @@ def _areas(tenant) -> list[Area]:
             ],
         ),
     ]
+    if row := _assistants_row(tid):
+        out.append(Area("AI assistants", "Whether your team may read this client with an AI assistant.", [row]))
     if can("settings.manage"):  # what the MSP adds to prices is only on Licence prices, which needs this too
         out.append(Area("Licence prices", "What this client pays for its licences.", [_margin_row(tenant)]))
     return out

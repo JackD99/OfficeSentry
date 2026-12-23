@@ -22,7 +22,9 @@
 {%- endmacro %}
 
 {#- A value shows only its rows, or (the eye beside it) leaves its rows out; Rows keeps the first few after
-    sorting. Each is a link carrying the whole view (reports/views.py: f=, x=, top=). -#}
+    sorting. Each is a link carrying the whole view (reports/views.py: f=, x=, top=), whose hidden words say
+    whether it's on and what selecting it does. data-focus names a control, so the keyboard's place is kept
+    when tables.js swaps the page, and data-done is what's announced then. -#}
 {% macro filter_menu(tv) -%}
 {% set active = tv.chips|length %}
 <details class="menu" id="filter-{{ tv.slug }}">
@@ -32,14 +34,14 @@
     {% for c in tv.filters %}
     <div class="menu-group">
       <div class="menu-label">{{ c.name }}</div>
-      <div class="opts">{% for o in c.options %}{% if o.out_href %}<span class="opt-pair{{ ' is-out' if o.out }}">{% endif %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view aria-pressed="{{ 'true' if o.active else 'false' }}">{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n">{{ o.count }}</span></a>
-        {%- if o.out_href %}<a class="opt-out{{ ' on' if o.out }}" href="{{ o.out_href }}" data-view aria-pressed="{{ 'true' if o.out else 'false' }}" title="{{ 'Put back' if o.out else 'Leave out' }} the rows where {{ c.name }} is {{ o.label }}" aria-label="Leave out {{ o.label }}">{{ icon('hide') }}</a></span>{% endif %}{% endfor %}</div>
+      <div class="opts" role="group" aria-label="{{ c.name }}">{% for o in c.options %}{% if o.out_href %}<span class="opt-pair{{ ' is-out' if o.out }}">{% endif %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="only:{{ c.slug }}/{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n"> {{ o.count }}</span>{% if o.active %}<span class="sr-only"> shown only. Select to stop</span>{% elif o.out %}<span class="sr-only"> left out. Select to show only these</span>{% endif %}</a>
+        {%- if o.out_href %}<a class="opt-out{{ ' on' if o.out }}" href="{{ o.out_href }}" data-view data-focus="out:{{ c.slug }}/{{ o.label }}"{% if o.out %} aria-current="true"{% endif %} title="{{ 'Put back' if o.out else 'Leave out' }} the rows where {{ c.name }} is {{ o.label }}" aria-label="{{ 'Put back ' ~ o.label ~ ', left out now' if o.out else 'Leave out ' ~ o.label }}">{{ icon('hide') }}</a></span>{% endif %}{% endfor %}</div>
     </div>
     {% endfor %}
     {% if tv.tops %}
     <div class="menu-group">
       <div class="menu-label">Rows</div>
-      <div class="opts">{% for o in tv.tops %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view aria-pressed="{{ 'true' if o.active else 'false' }}"{% if not loop.first %} title="The first {{ o.count }} rows in the table's order"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}{% if loop.first %}<span class="n">{{ o.count }}</span>{% endif %}</a>{% endfor %}</div>
+      <div class="opts" role="group" aria-label="Rows">{% for o in tv.tops %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="top:{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}{% if not loop.first %} title="The first {{ o.count }} rows in the table's order"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}{% if loop.first %}<span class="n">{{ o.count }}</span>{% endif %}</a>{% endfor %}</div>
     </div>
     {% endif %}
   </div>
@@ -47,16 +49,21 @@
 {%- endmacro %}
 
 {#- A wide report starts without its optional columns (Section.optional), so the button shows how many are
-    shown; it's highlighted only once the view picks the columns itself. -#}
+    shown; it's highlighted only once the view picks the columns itself. The arrows move a shown column one
+    place (order=), and the list is in the table's order. -#}
 {% macro column_menu(tv) -%}
 {% set only = tv.visible|length == 1 %}
 <details class="menu" id="columns-{{ tv.slug }}">
   <summary class="btn sm{{ ' on' if tv.chosen else ' ghost' }}" title="Choose the columns to show">{{ icon('columns') }} Columns{% if tv.hidden_count %} <span class="n">{{ tv.visible|length }}/{{ tv.columns|length }}</span>{% endif %}</summary>
   <div class="menu-panel" role="group" aria-label="Columns in {{ tv.section.title }}">
-    <div class="menu-head"><strong>Columns</strong>{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view>Show all</a>{% endif %}</div>
+    <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
     {% for c in tv.columns %}
-    {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}{{ c.name }}</span>
-    {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view role="menuitemcheckbox" aria-checked="{{ 'false' if c.hidden else 'true' }}">{{ icon('check') }}{{ c.name }}</a>{% endif %}
+    <div class="col-row">
+      {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name }}</span></span>
+      {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view data-focus="col:{{ c.slug }}" data-done="{{ c.name }} {{ 'shown' if c.hidden else 'hidden' }}">{{ icon('check') }}<span>{{ c.name }}<span class="sr-only">, {{ 'hidden. Show this column' if c.hidden else 'shown. Hide this column' }}</span></span></a>{% endif %}
+      {% if c.earlier_href %}<a class="move" href="{{ c.earlier_href }}" data-view data-focus="up:{{ c.slug }}" data-done="{{ c.name }} moved to place {{ c.place - 1 }}" title="Move earlier" aria-label="Move {{ c.name }} earlier">{{ icon('up') }}</a>{% endif %}
+      {% if c.later_href %}<a class="move later" href="{{ c.later_href }}" data-view data-focus="down:{{ c.slug }}" data-done="{{ c.name }} moved to place {{ c.place + 1 }}" title="Move later" aria-label="Move {{ c.name }} later">{{ icon('down') }}</a>{% endif %}
+    </div>
     {% endfor %}
     {% if tv.columns|selectattr('optional')|selectattr('hidden')|list %}<p class="menu-note">Downloads include the columns hidden to fit the page.</p>{% endif %}
     {% if tv.omit_href %}<a class="menu-link small" href="{{ tv.omit_href }}" data-view title="Leave this table out of the page and its PDF and XLSX">{{ icon('hide') }} Leave this table out</a>{% endif %}
@@ -94,7 +101,7 @@
       <form method="post" action="{{ url_for('views.delete', view_id=v.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Delete this view" aria-label="Delete {{ v.name }}">×</button></form>
     </div>
     {% else %}
-    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort or hide columns, then save the view here to use it on any client.' }}</p>{% endif %}
+    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort, hide or move columns, then save the view here to use it on any client.' }}</p>{% endif %}
     {% endfor %}
     {% if current and email %}
     <a class="menu-link small" href="{{ url_for(email[0], view=current.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>
@@ -169,8 +176,8 @@
   <div class="table-scroll{{ ' tall' if tv.rows|length > 12 }}" data-key="{{ tv.slug }}">
   <table class="stack-sm{{ ' grouped' if tv.groups }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ section.group }}"{% endif %}>
     <thead><tr>
-      {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
-      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view>{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}
+      {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view data-focus="sort:flag" title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
+      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}
       {% if acts %}<th class="row-action">{{ action }}</th>{% endif %}
     </tr></thead>
     {#- A row's key (Section.keys), when the section carries them, is on the row for scripts that act on it. -#}

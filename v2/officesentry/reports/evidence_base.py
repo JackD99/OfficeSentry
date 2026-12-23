@@ -10,13 +10,12 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage
+from .. import coverage, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies
 from ..snapshot import TenantSnapshot
-from ..text import plural
-from .identity_reports import BREAK_GLASS_NAME
+from ..text import plural, verb
 from .views import anchor, slug
 
 YES, PARTLY, NO, NOT_KNOWN = "Yes", "Partly", "No", "Not known"
@@ -138,33 +137,6 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
     return answer, " ".join(parts)
 
 
-def _global_admins(snap: TenantSnapshot) -> set[str]:
-    return {
-        a.get("principalId")
-        for a in snap.objects("admin_roles", "role_assignment") or []
-        if a.get("assignment") == "active" and a.get("roleName") == "Global Administrator"
-    }
-
-
-def _user_mailboxes(snap: TenantSnapshot) -> set[str]:
-    return {
-        m.get("ExternalDirectoryObjectId")
-        for m in snap.objects("mailboxes", "mailbox") or []
-        if m.get("RecipientTypeDetails") == "UserMailbox"
-    }
-
-
-def _break_glass(uid: str, label: str, snap: TenantSnapshot, users: dict[str, dict]) -> bool:
-    """Named like an emergency account, or an unlicensed Global Administrator with no mailbox.
-
-    A Global Administrator someone also uses day to day (licensed, or with a mailbox) isn't
-    break-glass, whatever the policy says: leaving it out of MFA is a gap, not a design."""
-    user = users.get(uid) or {}
-    if BREAK_GLASS_NAME.search(f"{label} {user.get('displayName') or ''}"):
-        return True
-    return uid in _global_admins(snap) and not _licensed(user) and uid not in _user_mailboxes(snap)
-
-
 def _users(snap: TenantSnapshot) -> dict[str, dict]:
     return {u["_id"]: u for u in snap.objects("users", "user") or [] if u.get("_id")}
 
@@ -194,7 +166,7 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
             "No enabled Conditional Access policy requires MFA for all users and apps, and Security "
             "Defaults are off." + (f" {left_out}" if left_out else "") + tail + registered
         )
-    names, users = _names(snap), _users(snap)
+    names = _names(snap)
     d = coverage.directory(snap)
     role_names = d.role_names if d else {}  # policies name roles by template id
     people, groups = {}, {}
@@ -211,10 +183,10 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
     by = f"Enforced by Conditional Access ({_quoted(coverage.policy_name(p) for p in covering)})"
     if not people and not groups:
         return YES, f"{by} for all users and apps, with no exclusions."
-    glass = {uid: _break_glass(uid, label, snap, users) for uid, label in people.items()}
-    listed = [_excluded(label, glass[uid]) for uid, label in sorted(people.items(), key=lambda kv: kv[1].lower())]
+    glass = coverage.break_glass(snap, people)
+    listed = [_excluded(label, uid in glass) for uid, label in sorted(people.items(), key=lambda kv: kv[1].lower())]
     listed += sorted(groups.values(), key=str.lower)
-    others = sum(1 for g in glass.values() if not g)
+    others = len(people.keys() - glass)
     exclusions = plural(len(people) + len(groups), "exclusion")
     if groups or others:  # Yes only when every exclusion is a break-glass account
         return PARTLY, f"{by}, but with {exclusions} to review: {', '.join(listed)}."
@@ -230,7 +202,6 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if defaults:
         return YES, "Security Defaults are on, which require MFA for every admin role."
     d = coverage.directory(snap)
-    users = _users(snap)
     seen, missing = {}, []
     for a in admins:
         pid = a["principalId"]
@@ -248,13 +219,13 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     covered = len(seen) - len(missing)
     if not missing:
         return YES, f"All {plural(len(seen), 'active admin account')} are required to use MFA{by}."
-    glass = {pid: _break_glass(pid, c.label, snap, users) for pid, c in missing}
+    glass = coverage.break_glass(snap, {pid: c.label for pid, c in missing})
 
     def why(pid, c, mark: bool) -> str:
         where = f"excluded from {_quoted(c.excluded_from)}" if c.excluded_from else "no MFA policy applies"
-        return f"{c.label} ({'break-glass, ' if mark and glass[pid] else ''}{where})"
+        return f"{c.label} ({'break-glass, ' if mark and pid in glass else ''}{where})"
 
-    if all(glass.values()) and covered:
+    if len(glass) == len(missing) and covered:
         return YES, (
             f"{covered} of {plural(len(seen), 'active admin account')} are required to use MFA{by}; "
             f"the exception is {plural(len(missing), 'break-glass account')}: "
@@ -291,7 +262,7 @@ def _separate_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if admins is None or users is None:
         return NOT_KNOWN, "Admin role and user data haven't been collected yet."
     by_id = {u["_id"]: u for u in users}
-    mailboxes = _user_mailboxes(snap)
+    mailboxes = coverage.user_mailboxes(snap)
     people = {
         a["principalId"]: a.get("userPrincipalName") or a.get("displayName") or a["principalId"]
         for a in admins
@@ -299,7 +270,9 @@ def _separate_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     }
     if not people:
         return NOT_KNOWN, "No active admin accounts were found to check."
-    daily = sorted(label for pid, label in people.items() if _licensed(by_id.get(pid) or {}) or pid in mailboxes)
+    daily = sorted(
+        label for pid, label in people.items() if coverage.licensed(by_id.get(pid) or {}) or pid in mailboxes
+    )
     if not daily:
         return YES, (
             f"None of the {plural(len(people), 'admin account')} holds a licence or a mailbox, so they "
@@ -312,10 +285,6 @@ def _separate_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
         f"{len(daily)} of {plural(len(people), 'admin account')} also {'has' if one else 'have'} a "
         f"licence or mailbox, so {looks}: {', '.join(daily)}."
     )
-
-
-def _licensed(user: dict) -> bool:
-    return bool(user.get("skuIds") or user.get("licensed"))
 
 
 def _forwarding(snap: TenantSnapshot, results: dict[str, RuleResult]):
@@ -338,7 +307,22 @@ def _checks(*keys: str):
 
 
 def _guests(snap: TenantSnapshot, results: dict[str, RuleResult]):
-    """Evidence that guest access is reviewed: no long-inactive guests and no forgotten invitations."""
+    """Evidence that guest access is reviewed: no long-inactive guests, no forgotten invitations and, where the
+    licence includes access reviews, one that covers guests and is acted on."""
+    answer, why = _guests_kept_up(snap, results)
+    reviewed = results.get("guest_access_reviews")
+    if reviewed is None or reviewed.status not in ("pass", "fail") or not _has_guests(snap):
+        return answer, why
+    if reviewed.status == "fail" and answer == YES:
+        answer = PARTLY
+    return answer, f"{why} {_sentence(reviewed.summary)}"
+
+
+def _has_guests(snap: TenantSnapshot) -> bool:
+    return any(u.get("userType") == "Guest" for u in snap.objects("users", "user") or [])
+
+
+def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
     users = snap.objects("users", "user")
     pending = results.get("pending_guests")
     stale = results.get("stale_users")
@@ -372,6 +356,43 @@ def _outside(text: str):
 def gap(key: str, question: str, why: str, template: str, beyond: str = "", kind: str = "yesno") -> Question:
     """A topic Microsoft 365 can't answer: the engineer fills in ``template`` for each client."""
     return Question(key, question, _outside(why), template=template, beyond=beyond, kind=kind, outside=True)
+
+
+RECORDS = "Answer from the training provider's records."
+ENOUGH = 80  # % of staff reached, and of training finished, for a Yes
+
+
+def _training(snap: TenantSnapshot, results: dict[str, RuleResult]):
+    """Yes or Partly only where Microsoft Defender's simulations show regular training: two or more in the last year
+    that reached at least half the staff. Anything less says little about how the client trains people, so the
+    engineer answers."""
+    status = phishing.status(snap) or {}
+    if status.get("state") != "read" or phishing.PART_FAILED in (
+        status.get(phishing.RESULTS),
+        status.get(phishing.TRAINING),
+    ):
+        return NOT_KNOWN, f"Training isn't visible in this client's Microsoft 365 data. {RECORDS}"
+    ran = phishing.simulations(snap)
+    if not ran:
+        return NOT_KNOWN, f"No phishing simulations were run from Microsoft Defender in the last 12 months. {RECORDS}"
+    people = phishing.people(snap)
+    staff = phishing.staff(snap)
+    reached = sum(p.staff and p.sent > 0 for p in people)
+    sent = (
+        f"{plural(len(ran), 'phishing simulation')} in the last 12 months reached {reached} of "
+        f"{plural(staff, 'licensed account')}"
+    )
+    if len(ran) < 2 or not staff or reached < staff / 2:
+        return NOT_KNOWN, f"{sent}, too few to show regular training. {RECORDS}"
+    given = [t for p in people if not p.left for t in p.trainings]
+    done = sum(t.get("status") == phishing.DONE for t in given)
+    if not given:
+        return PARTLY, f"{sent}. No training was assigned."
+    answer = YES if 100 * reached >= ENOUGH * staff and 100 * done >= ENOUGH * len(given) else PARTLY
+    return (
+        answer,
+        f"{sent}, and {done} of {plural(len(given), 'assigned training course')} {verb(done, 'was', 'were')} finished.",
+    )
 
 
 def lead(yes: str = "", partly: str = "", no: str = "") -> dict:

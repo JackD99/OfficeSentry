@@ -24,6 +24,7 @@ Nothing here reads Microsoft or the ``web`` package.
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import dataclass
 
 from .db import utcnow
@@ -32,6 +33,7 @@ from .text import plural
 ALL = "all"
 MESSAGE_MAX = 2000  # a client's question, or the team's answer, in characters
 QUESTIONS_A_DAY = 20  # questions one client account may ask in a day
+DONE_A_DAY = 100  # ...and recommendations it may mark done
 TITLE_MAX = 300
 
 
@@ -49,6 +51,12 @@ PAGES: tuple[Page, ...] = (
         "This month's review on the web and as a PDF, with your note and recommendations once the month is approved.",
     ),
     Page("grade", "Their grade", "Their grade, A to E, and how it moved, at the top of their home page."),
+    Page(
+        "compare",
+        "How they compare",
+        "Their grade and key figures beside the usual range of your other clients, on their home page. No other "
+        "client is named, and a figure needs at least 5 others.",
+    ),
     Page("findings", "Findings", "Every open finding and what was fixed, with downloads."),
     Page(
         "replies",
@@ -103,8 +111,8 @@ class Choice:
 
     @classmethod
     def from_json(cls, text: str | None) -> Choice | None:
-        """A stored choice, or None when it can't be read (``_read`` then shows nothing but the home page). Pages
-        that aren't known any more are dropped."""
+        """A stored choice, or None when it can't be read (``_read`` then shows nothing). Pages that aren't known
+        any more are dropped."""
         try:
             data = json.loads(text or "")
         except ValueError:
@@ -136,9 +144,12 @@ class Choice:
 
 
 SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history"}), frozenset(SUGGESTED_REPORTS))
-EVERYTHING = Choice(frozenset(PAGE_KEYS))
-# A stored choice that can't be read: the home page only. Falling back to the group's or the default choice could
-# show more than whoever made it meant to.
+# Pages about more than the client's own data: only ever shown where someone ticked them.
+OPT_IN = frozenset({"compare"})
+# What migration 0059 stored on installs that already had client accounts.
+EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
+# What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
+# more than the choice did.
 NOTHING = Choice(frozenset(), frozenset(), frozenset())
 # Where a client's set comes from.
 OWN, GROUPS, EVERY_CLIENT, SUGGESTION = "client", "groups", "default", "suggested"
@@ -233,22 +244,16 @@ def _scope(tenant_id: int | None, group_id: int | None) -> tuple[str, tuple]:
     return "tenant_id IS NULL AND group_id IS NULL", ()
 
 
+def _read(text: str | None) -> Choice:
+    return Choice.from_json(text) or NOTHING
+
+
 def stored(conn, tenant_id: int | None = None, group_id: int | None = None) -> Choice | None:
-    """The choice made for one client, one group, or (with neither) every client; None when there's none."""
+    """The choice made for one client, one group, or (with neither) every client; None when there's none, and
+    ``NOTHING`` when there's one that can't be read."""
     where, args = _scope(tenant_id, group_id)
     row = conn.execute(f"SELECT shows FROM client_portal WHERE {where}", args).fetchone()
     return _read(row["shows"]) if row else None
-
-
-def _read(shows: str) -> Choice:
-    return Choice.from_json(shows) or NOTHING
-
-
-def unreadable(conn, tenant_id: int | None = None, group_id: int | None = None) -> bool:
-    """Whether the choice stored here can't be read, so staff can be told to make it again."""
-    where, args = _scope(tenant_id, group_id)
-    row = conn.execute(f"SELECT shows FROM client_portal WHERE {where}", args).fetchone()
-    return row is not None and Choice.from_json(row["shows"]) is None
 
 
 def save(conn, choice: Choice, user: str, tenant_id: int | None = None, group_id: int | None = None) -> None:
@@ -448,10 +453,19 @@ DONE, QUESTION = "done", "question"
 REPLY_KINDS = {DONE: "Done on their side", QUESTION: "Question"}
 
 
+# Characters nobody sees that can make text read as something else: direction marks and overrides, zero-width
+# spaces and soft hyphens. The joiners (U+200C, U+200D) stay, since Persian and emoji are written with them.
+UNSEEN = dict.fromkeys(
+    [0x00AD, 0x061C, 0x200B, 0x200E, 0x200F, *range(0x202A, 0x202F), 0x2060, *range(0x2066, 0x206A), 0xFEFF]
+)
+
+
 def plain(text: str, limit: int = MESSAGE_MAX) -> str:
-    """Text a client or the team typed, as it's kept: control characters out (line breaks stay, at most two in a
-    row), spaces trimmed, cut at ``limit`` characters. Pages escape it and never read it as markup."""
-    kept = "".join(ch if ch == "\n" or ch >= " " and ch != "\x7f" else " " for ch in text.replace("\r\n", "\n"))
+    """Text a client or the team typed, as it's kept: control characters and ``UNSEEN`` ones out (line breaks
+    stay, at most two in a row), spaces trimmed, cut at ``limit`` characters. Pages escape it and never read it
+    as markup."""
+    text = text.replace("\r\n", "\n").translate(UNSEEN)
+    kept = "".join(ch if ch == "\n" or unicodedata.category(ch) != "Cc" else " " for ch in text)
     lines = [" ".join(line.split()) for line in kept.split("\n")]
     out: list[str] = []
     for line in lines:
@@ -460,13 +474,18 @@ def plain(text: str, limit: int = MESSAGE_MAX) -> str:
     return "\n".join(out).strip()[:limit]
 
 
-def questions_today(conn, user_id: int, now: str | None = None) -> int:
-    """How many questions this account asked in the last day (``QUESTIONS_A_DAY`` at most)."""
+def over_limit(conn, user_id: int, kind: str) -> bool:
+    """Whether this account sent as many replies of this kind in the last day as it may, withdrawn ones too."""
+    return replies_today(conn, user_id, kind) >= (QUESTIONS_A_DAY if kind == QUESTION else DONE_A_DAY)
+
+
+def replies_today(conn, user_id: int, kind: str, now: str | None = None) -> int:
+    """How many replies of this kind this account sent in the last day."""
     since = (now or utcnow())[:19]
     return conn.execute(
-        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = 'question'"
+        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = ?"
         " AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', ?, '-1 day')",
-        (user_id, since),
+        (user_id, kind, since),
     ).fetchone()[0]
 
 

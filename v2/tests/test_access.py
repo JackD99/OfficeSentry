@@ -15,6 +15,8 @@ PUBLIC = {
     "auth.setup",
     "branding.brand_css",
     "branding.logo",
+    "share.pack",  # links for auditors: a secret in the address, or 404 (tests/test_share_links.py)
+    "share.download",
     "sso.start",  # 404 until Microsoft sign-in is set up (tests/test_staff_sign_in.py)
     "sso.callback",
 }
@@ -28,12 +30,13 @@ def test_every_page_requires_login(app, client, db, two_tenants):
         url = re.sub(r"<(?:int:)?\w+>", "1", rule.rule)
         method = "GET" if "GET" in rule.methods else "POST"
         resp = client.open(url, method=method)
-        if rule.endpoint.startswith("api."):
+        if rule.endpoint.startswith(("api.", "mcp.")):
             # Disabled APIs are hidden. Once enabled, unauthenticated calls get JSON, never a login form.
             from officesentry.api import tokens
 
             assert resp.status_code == 404 and resp.is_json
             tokens.switch(db, True, "admin")
+            tokens.switch_assistants(db, True, "admin")
             denied = client.open(url, method=method)
             tokens.switch(db, False, "admin")
             assert denied.status_code == 401 and denied.is_json

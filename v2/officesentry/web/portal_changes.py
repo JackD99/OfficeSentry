@@ -23,6 +23,7 @@ from ..text import plural
 from . import confirm
 
 LISTED = 8  # titles named before "and N more"
+ROLES = "Their role still limits what each person can open. Nothing is emailed to them about this."
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,12 @@ def difference(before: portal.Choice, after: portal.Choice) -> str:
     return "; ".join(parts) or "the same pages and reports"
 
 
-def saved(change: Callable[[], None], *, title: str, button: str, back: str, **page):
+def saved(
+    change: Callable[[], None], *, title: str, button: str, back: str, about: str = "", always: bool = False, **page
+):
     """Make ``change`` (which also audits itself) and return None, or the page to show instead when it would show
-    any client's people more and that hasn't been agreed to."""
+    any client's people more and that hasn't been agreed to. ``about`` says what else the change means there, and
+    ``always`` asks even when nobody would see more."""
     reports, evidence = _keys()
     people = portal.people(g.db)
     try:
@@ -83,7 +87,7 @@ def saved(change: Callable[[], None], *, title: str, button: str, back: str, **p
             for tenant_id, was in before.items():
                 if found := portal.added(was, portal.for_tenant(g.db, tenant_id).choice, reports, evidence):
                     gains[tenant_id] = found
-            if gains:
+            if gains or always:
                 token = _token(gains)
                 if not confirm.agreed(token):
                     names = dict(g.db.execute("SELECT id, name FROM tenants").fetchall())
@@ -97,8 +101,10 @@ def saved(change: Callable[[], None], *, title: str, button: str, back: str, **p
             token=asked.token,
             button=button,
             back=back,
-            lead=f"This would show {plural(n, 'client')} more than {'it sees' if n == 1 else 'they see'} now.",
-            notes=("Their role still limits what each person can open. Nothing is emailed to them about this.",),
+            lead=f"This would show {plural(n, 'client')} more than {'it sees' if n == 1 else 'they see'} now."
+            if n
+            else "Nobody would see more than they do now.",
+            notes=[x for x in (about, ROLES if n else "") if x],
             gains=asked.gains,
             **page,
         )

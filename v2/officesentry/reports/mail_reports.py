@@ -247,7 +247,7 @@ def _account(user: dict | None, label: str, domains: set[str]) -> tuple[str, str
     ("mailboxes", "users"),
     group="email",
     order=30,
-    keywords="full access send as delegates",
+    keywords="exo exchange online full access send as delegates",
 )
 def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -340,7 +340,7 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
     ("mailboxes", "users", "mailbox_usage", "tenant_profile"),
     group="email",
     order=40,
-    keywords="rooms equipment sign-in",
+    keywords="exo exchange online rooms equipment sign-in",
 )
 def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -450,7 +450,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     ("mailbox_usage",),
     group="email",
     order=50,
-    keywords="quota storage full large",
+    keywords="exo exchange online quota storage full large",
 )
 def mailbox_size(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     sizes = snap.objects("mailbox_usage", "mailbox_size")

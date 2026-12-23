@@ -86,7 +86,7 @@ def _policies(snap, run):
     (SOURCE,),
     group="identity",
     order=41,
-    keywords="reversal policy changes before after",
+    keywords="ca changes ca history reversal policy changes before after",
 )
 def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     changes = Section(

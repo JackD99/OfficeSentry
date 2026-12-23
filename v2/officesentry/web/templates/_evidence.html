@@ -24,6 +24,11 @@
 </details>
 {%- endmacro %}
 
+{#- The address of one control or question, to send to a colleague or keep in a ticket. -#}
+{% macro question_link(anchor, title) -%}
+<a class="q-link" href="#{{ anchor }}" title="Link to this" aria-label="Link to: {{ title }}">#</a>
+{%- endmacro %}
+
 {% macro verdict_pill(verdict, cls='') -%}
 <span class="pill {{ VERDICT_TONE.get(verdict, '') }} answer {{ cls }}">{{ verdict }}</span>
 {%- endmacro %}
@@ -36,7 +41,7 @@
 <div class="answer-row qa{% if r.state == 'Your input' %} needs-input{% endif %}"{% if anchor_id %} id="{{ anchor_id }}"{% endif %}>
   <span class="pill {{ ANSWER_TONE.get(r.tone, '') }} answer">{{ r.state }}</span>
   <div class="answer-main">
-    <div class="q">{% if r.item.ref %}<span class="ref">{{ r.item.ref }}</span> {% endif %}{{ r.item.question }}{% if r.item.autofail %} <span class="pill bad autofail" title="A No here fails the whole assessment">Auto-fail</span>{% endif %}</div>
+    <div class="q">{% if r.item.ref %}<span class="ref">{{ r.item.ref }}</span> {% endif %}{{ r.item.question }}{% if r.item.autofail %} <span class="pill bad autofail" title="A No here fails the whole assessment">Auto-fail</span>{% endif %}{% if anchor_id %}{{ question_link(anchor_id, r.item.question) }}{% endif %}</div>
     <div class="paste">
       <p class="paste-text" id="{{ rid }}">{% for text, blank in r.segments %}{% if blank %}<mark class="blank">{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
       <button type="button" class="sm ghost copy" data-copy="#{{ rid }}" aria-label="Copy the answer to: {{ r.item.question }}">{{ icon('copy') }} Copy</button>

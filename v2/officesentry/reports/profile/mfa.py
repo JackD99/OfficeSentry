@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from ... import authmethods
-from ...text import plural
+from ... import authmethods, phone_codes
+from ...text import day, plural
 from ..data_reports import LIST_WHOLE, Many
 from ..identity_reports import GAP_TEXT, METHOD_NAMES, Enforcement, Registration, _methods, _phishing_resistant
 from .base import Part, Person, _yes, part
@@ -87,6 +87,14 @@ def mfa_part(p: Person) -> Part:
     return result
 
 
+def _codes_end(p: Person) -> str:
+    """When Microsoft stops sending this person texts and calls, where it has given a date."""
+    if not phone_codes.applies(p.snap.tenant):
+        return ""
+    when = phone_codes.ends(phone_codes.group_of(p.user, phone_codes.global_admins(p.snap)))
+    return f" Microsoft stops sending these codes on {day(when.isoformat())}."
+
+
 def _sign_in_strength(p: Person, row: dict, result: Part) -> None:
     """How strong the account's methods are (Passwords and sign-in methods report), as facts and flags."""
     s = authmethods.strength(row)
@@ -113,6 +121,6 @@ def _sign_in_strength(p: Person, row: dict, result: Part) -> None:
     if s.phone_only:
         p.flag(
             "medium" if privileged else "low",
-            "A text or call is the only second factor: set up the Authenticator app.",
+            "A text or call is the only second factor: set up the Authenticator app." + _codes_end(p),
             "mfa",
         )

@@ -1,8 +1,9 @@
 """Team default views: the view a detail report opens on when a link names none (Settings → Report defaults).
 
-A default is a view's query (``views.View.query()``: filters, values left out, columns, sort, first rows, tables
-left out) kept as the settings row ``report_view:<report key>``. Someone with ``settings.manage`` sets it from a
-client's report under Views, and it holds for every client and everyone who opens the report there.
+A default is a view's query (``views.View.query()``: filters, values left out, columns and their order, sort,
+first rows, tables left out) kept as the settings row ``report_view:<report key>``. Someone with
+``settings.manage`` sets it from a client's report under Views, and it holds for every client and everyone who
+opens the report there.
 
 * It applies only when a link names no view of its own (none of ``views.PARAMS``). Saved views and headline
   figures name their own; ``default=off`` (``OFF``) shows the report without it. While a default exists the
@@ -119,4 +120,6 @@ def summary(raw: str) -> str:
         parts.append(" and ".join(f"first {n} rows" for n in v.tops.values()))
     if v.sorts:
         parts.append("sorted")
+    if v.orders:
+        parts.append("columns moved")
     return ", ".join(parts) or "No changes"
