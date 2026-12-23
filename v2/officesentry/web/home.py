@@ -142,8 +142,6 @@ def get_started() -> list[first_run.Step] | None:
             step.href = url_for("tenants.new_tenant")
         elif kind == "tenant":
             step.href = url_for("tenants.tenant", tenant_id=int(tenant_id))
-        elif kind == "collection":
-            step.href = url_for("tenants.collection", tenant_id=int(tenant_id))
     return steps
 
 
@@ -256,7 +254,8 @@ def today():
         due_href=_due_soon(data) if data.due else "",
         homes=_homes(),
         mine=home.home_of(g.user),
-        get_started=get_started(),
+        get_started=(steps := get_started()),
+        get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
         holders={} if demo else _holders(lines),
         snoozes=SNOOZES,
@@ -473,7 +472,8 @@ def clients():
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency, 2)),
         states=month_end.STATES,
-        get_started=get_started(),
+        get_started=(steps := get_started()),
+        get_started_alone=bool(steps) and first_run.alone(g.db),
     )
 
 

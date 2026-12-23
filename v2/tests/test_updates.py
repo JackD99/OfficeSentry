@@ -637,6 +637,7 @@ def test_an_update_under_way_shows_its_steps(admin, cfg, db, release_build, dock
 
 def test_the_worker_restarting_mid_update_isnt_an_alarm_on_the_page(admin, cfg, db, release_build, docker, monkeypatch):
     monkeypatch.setattr(worker, "is_alive", lambda conn: False)
+    monkeypatch.setattr("officesentry.web.WORKER_STARTS", 0)  # not a new install's first two minutes
     known(db, gh("2.4.0"))
     updater_says(cfg.data_dir, job=job("running"))
     assert "background worker isn" not in admin.get("/admin/updates").get_data(as_text=True)

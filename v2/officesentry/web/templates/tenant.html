@@ -4,6 +4,7 @@
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}
 {% from "_review.html" import review_steps, next_run, STATE_PILLS with context %}
+{% from "_progress.html" import progress_script with context %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -21,13 +22,13 @@
 {{ checklist(setup, tenant, consent_link, redirect_uri, setup_can_check) }}
 {% endif %}
 
-{% if not collected %}
+{% if not collected and not (setup and not tenant.archived_at) %}
 <section class="card empty">
   <h3>No data yet</h3>
   <p class="m0">Figures, findings and changes appear here after the first collection{% if not tenant.consented_at %}, which starts once a Global Administrator grants consent{% endif %}.
     {% if tenant.consented_at and can_open('tenants.collection', tenant_id=tenant.id) %}Follow it on <a href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">Data collection</a>.{% endif %}</p>
 </section>
-{% else %}
+{% elif collected %}
 {# Each headline number opens the report behind it. #}
 {% set KPI_REPORT = {'secure_score.pct': ('secure-score', ''), 'mfa.registered_pct': ('mfa', ''),
                      'admins.privileged_principals': ('admins', ''), 'users.licensed': ('licences', ''),
@@ -140,12 +141,16 @@
 </div>
 {% endif %}
 
+{#- Every report is empty until something has been collected, so they wait for that. -#}
+{% if collected %}
 <section class="card">
   <div class="card-head"><h2>Reports</h2>
     <input class="search sm" type="search" data-report-search="report-directory" placeholder="Find a report…" aria-label="Find a report"></div>
   {{ report_directory(tenant) }}
 </section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% if setup and setup.collecting %}{{ progress_script() }}{% endif %}
 {% endblock %}

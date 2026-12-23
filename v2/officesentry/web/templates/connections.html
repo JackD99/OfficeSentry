@@ -15,7 +15,7 @@
 {% if opened_at %}
 <div class="callout warn" role="status">{{ icon('alert') }}<div><strong>Office Sentry's address doesn't match this one.</strong>
   You opened it at <span class="mono">{{ opened_at }}</span>, but it's set up as <span class="mono">{{ redirect_uri.rsplit('/consent/', 1)[0] }}</span>. Consent links send each client's admin back to that address, and Microsoft refuses them (error AADSTS50011) if it's wrong.
-  If people use this address, set <code>OFFICESENTRY_BASE_URL</code> in the <code>.env</code> file to it and restart Office Sentry before you create the app.</div></div>
+  If people use this address, change <code>OFFICESENTRY_DOMAIN</code> in the <code>.env</code> file (and <code>OFFICESENTRY_BASE_URL</code>, if it's there) to match, then restart Office Sentry before you create the app.</div></div>
 {% endif %}
 
 {% macro start_form(choose_cloud=false) %}

@@ -396,6 +396,7 @@ def test_today_page_remembers_the_last_visit(client, db, two_tenants):
     alpha, _ = two_tenants
     uid = make_user(db, "admin")
     login(client, "admin")
+    _finding(db, alpha, "stale_accounts", "low", age=timedelta(days=9))  # past the Get started checklist
     assert "New since yesterday" in client.get("/today").get_data(as_text=True)
     row = db.execute("SELECT today_opened_at, today_since FROM users WHERE id = ?", (uid,)).fetchone()
     assert row["today_since"] < row["today_opened_at"]
