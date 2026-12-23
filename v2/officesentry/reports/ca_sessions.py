@@ -114,5 +114,6 @@ def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         *[
             Highlight(state, sum(row[1] == state for row in table.rows), rows=Rows(table.title, {"State": state}))
             for state in ("On", "Report-only", "Off")
+            if table.rows  # with none, "On: 0" would read as no policy being on
         ],
     ]
