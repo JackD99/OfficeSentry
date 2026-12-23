@@ -14,11 +14,12 @@ our examples, it looks like this:
 
 - **For who has set it up:** Entra ID P1 or P2 in the client's tenant. Business Premium and E3 include P1.
 - **For both lists:** an account with the Global Reader role. Reports Reader and Security Reader can open the first
-  list too.
+  list too. For the per-user MFA page, Microsoft asks for Authentication Policy Administrator, which can also make
+  changes.
 - **For PowerShell:** the Microsoft Graph module. The first time, an administrator has to approve its
   `AuditLog.Read.All` permission.
 
-Every step here only reads. Nothing changes in the tenant.
+Every step here only reads. The one thing it adds to the tenant is the approval for PowerShell.
 
 ## 1. List who has set it up
 
@@ -33,10 +34,12 @@ Get-MgReportAuthenticationMethodUserRegistrationDetail -All |
     Export-Csv mfa-registration.csv -NoTypeInformation
 ```
 
-**You should get** one row for each enabled account. For Fabrikam, breakglass@fabrikam.example has `False` under
+**You should get** one row for almost every enabled account. Some can be missing, as the next section explains. For
+Fabrikam, breakglass@fabrikam.example has `False` under
 `IsMfaRegistered` and no methods.
 
-**If it's refused,** the tenant has no Entra ID P1 or P2, or your account doesn't have one of the roles above.
+**If it's refused,** the tenant has no Entra ID P1 or P2, your account doesn't have one of the roles above, or nobody
+has approved the permission for PowerShell yet.
 
 ### When registration isn't known
 
@@ -54,7 +57,7 @@ A tenant can require MFA in more than one way, so check all three:
 - **Conditional Access** (**Entra ID → Conditional Access → Policies**). Open each policy that asks for multifactor
   authentication or an authentication strength. Note who it includes and leaves out, which apps it covers, and
   whether it's **On** or only **Report-only**. If it leaves out a group, list the people in it.
-- **Security Defaults** (**Entra ID → Overview → Properties**). Everyone has to register. Administrators are asked
+- **Security Defaults** (**Entra ID → Overview → Properties → Manage security defaults**). Everyone has to register. Administrators are asked
   at every sign-in, and other people when Microsoft decides it's needed.
 - **Per-user MFA** (**Users → All users → Per-user MFA**), the older setting.
 
@@ -65,7 +68,7 @@ Require MFA* covers aaron.smith@fabrikam.example and leaves out breakglass@fabri
 
 Work down in this order:
 
-1. Administrators who haven't set up MFA, or that no policy covers.
+1. Administrators who haven't set up MFA, or don't have to use it.
 2. Anyone who hasn't set it up and doesn't have to use it.
 3. People who have to use it but haven't set it up.
 4. People who have set it up but don't have to use it. A password alone still gets in.
