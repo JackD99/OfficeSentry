@@ -60,11 +60,11 @@ nobody has opened since an upgrade or a restore, when the portal builds what the
 | Dashboard | 0.6 s | 3.9 s |
 | Today | 0.5 s | 0.4 s |
 | Accounts | 0.5 s | 6 s |
-| All clients: monthly review | 0.1 s | 0.1 s |
-| All clients: checks | 0.3 s | 2 s |
-| All clients: insurance evidence | 0.05 s | 4 s |
-| All clients: a report's rollup | 0.05 s | 0.6 to 1 s |
-| All clients: every row of a report | 0.9 s | 0.7 s |
+| Clients: monthly review | 0.1 s | 0.1 s |
+| Clients: checks | 0.3 s | 2 s |
+| Clients: insurance evidence | 0.05 s | 4 s |
+| Clients: another report | 0.05 s | 0.6 to 1 s |
+| Clients: every row of a report | 0.9 s | 0.7 s |
 | What changed, every client | 0.2 s | 25 s |
 | Projects | 0.1 s | 0.2 s |
 | Coming up | 0.3 s | 0.5 s |
@@ -388,6 +388,7 @@ are overwritten in the database file where that costs no extra I/O
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
 | Issued reports (files sent or approved for clients) | forever | 365 days or more |
+| API tokens that have expired or been revoked (names, dates and last use) | 30 days | not a setting |
 
 The settings page overrides the environment variables once saved. Trend
 numbers are counts only, with no names or addresses, and are kept forever, so
@@ -830,7 +831,7 @@ portal is down from `up -d` until the copy and the upgrade finish: seconds
 for a small database, minutes for a large one, so update at a quiet time. The portal's health check
 allows it 15 minutes to come up before Docker calls it unhealthy; if `up -d` gives up on it before the
 worker starts, run `docker compose up -d` again once the portal answers. The version now
-running shows in the account menu and at `/health`.
+running shows in the account menu (in the Compact layout, at the foot of the menu) and at `/health`.
 
 Updated from a release before 2.1.0? `docker compose exec web cat
 /keys/secrets.json` should now print the key. If it says *No such file*, the
@@ -902,6 +903,24 @@ It won't install:
 - anything on a server that **builds Office Sentry from source** (`docker-compose.build.yml`) or runs
   another image, or that doesn't run Office Sentry in Docker.
 
+<!-- since 2.8.0 -->
+**Releases that change `docker-compose.yml` or `Caddyfile`.** An updater from 2.8.0 on installs the new
+file too, so the hand update above is only for files you've changed. The files come from inside the
+release's image, so the signature it checked covers them. A new file only replaces yours when yours is
+exactly the one your version came with (line endings and the version it names aside). The updater keeps the
+old one as `docker-compose.yml.before-update` or `Caddyfile.before-update`, downloads a new Caddy before
+the portal goes down, and recreates or restarts Caddy, if you run it. If the new version or Caddy doesn't
+start, the old files go back along with `.env`.
+
+If you edited a file that the release changes, or kept it from an earlier release, the page says which one
+and nothing is installed: update by hand once, and keep changes of your own in
+`docker-compose.override.yml`. A file the release doesn't change is left as it is, edited or not. The
+updater starts the portal, the worker, Caddy and itself; a release that adds another service says so under
+**Action required**.
+
+The update *to* 2.8.0 is still by hand, because the updater doing it is the older one.
+<!-- /since -->
+
 **What it needs to reach.** The portal's daily check asks `api.github.com`. The updater asks
 `api.github.com` and `ghcr.io` (and Docker downloads from `ghcr.io` and
 `pkg-containers.githubusercontent.com`, as for any update), cosign reads Sigstore's keys from
@@ -967,6 +986,11 @@ restore.
    and run `docker compose pull`. After the Update button, `.env.before-update` is `.env` as it was
    before, so `cp .env.before-update .env` does the first part. Building your own? `git checkout <commit>`
    and `docker compose build`.
+<!-- since 2.8.0 -->
+   If that update also replaced `docker-compose.yml` or `Caddyfile` (the Updates page's *Download it* step
+   says so), put those back the same way: `cp docker-compose.yml.before-update docker-compose.yml`. After
+   an update by hand, download the files attached to the release you're going back to.
+<!-- /since -->
 4. Restore the copy taken before the upgrade. Its name ends with the version
    that made it (`-from-2.0.0`), when it was made by 2.0.0 or later:
 

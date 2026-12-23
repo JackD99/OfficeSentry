@@ -141,7 +141,7 @@
   {% endif %}
   {% if user.entra_oid %}<form method="post" action="{{ url_for('sso.admin_disconnect', user_id=user.id) }}" class="form-actions wrap">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button data-confirm="Disconnect {{ user.username }} from Microsoft? They'll sign in with a password." data-danger>Disconnect Microsoft account</button></form>{% endif %}
-  <p class="footnote">Lost phone? Reset two-step sign-in. They'll set it up again with the new phone when they next sign in.</p>
+  <p class="footnote">Lost phone? Reset two-step sign-in. They'll set it up again with the new phone when they next sign in.{% if user.role != 'client' and user.id != current_user.id %} Signing them out, resetting their password or two-step sign-in, or disabling the account also revokes their API tokens.{% endif %}</p>
 </section>
 {% endif %}
 {% if user.id != current_user.id and not out_of_reach %}
