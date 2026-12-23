@@ -2,6 +2,7 @@
 reading them checks the sums."""
 
 import importlib.util
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -14,12 +15,16 @@ from .conftest import login, make_user
 UNITS = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
 
 
+def _script(name: str):
+    path = Path(__file__).resolve().parents[1] / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _populate(db, vault) -> list[int]:
-    path = Path(__file__).resolve().parents[1] / "scripts" / "demo_data.py"
-    spec = importlib.util.spec_from_file_location("demo_data", path)
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
-    return demo.populate(db, vault)
+    return _script("demo_data").populate(db, vault)
 
 
 def _bytes(text: str) -> float:
@@ -30,6 +35,35 @@ def _bytes(text: str) -> float:
 def _close(a: float, b: float, places: float) -> bool:
     """Equal within what showing them rounded can explain (``places``: the coarsest figure's last digit)."""
     return abs(a - b) <= places
+
+
+def _website_example_matches(db, tenants) -> None:
+    """The website's front page says what the client's review, finding and reports say, and its link opens the
+    account it names (scripts/website_example.py)."""
+    client = next(t for t in tenants if t["name"] == "Fabrikam Dental Group")
+    shown = _script("website_example").build(db, client["id"])
+    review = build(db, client)
+    words = summary.monthly(review)
+    assert shown["review"]["headline"] == words.verdict.headline and shown["review"]["detail"] == words.verdict.detail
+    waste = next(k.value for k in review.kpis if k.key == "waste")
+    assert dict(shown["review"]["figures"])["Licence waste / month"] == f"£{waste:,.2f}"
+    finding = shown["finding"]
+    assert dict(finding["facts"])["MFA methods"] == "None" and finding["days"] > 0 and finding["meaning"]
+    # The sentence's "1 admin without MFA, and 2 whose registration isn't known" is the accounts beside it.
+    assert f"and {len(finding['unknown'])} whose registration" in shown["review"]["detail"]
+    assert not any("#EXT#" in account for account, _ in finding["unknown"]), finding["unknown"]
+    gaps = next(s for s in data_reports.build(db, client, "mfa").sections if s.title == "Accounts with a gap")
+    critical = [str(r[0]) for r, flag in zip(gaps.rows, gaps.flags, strict=True) if flag == "critical"]
+    assert finding["demo"].startswith(f"/tenants/{client['id']}/data/mfa?") and critical == [finding["account"]]
+    rows = {c["name"]: c["open"] for c in shown["clients"]}
+    assert rows == {t["name"]: [build(db, t).counts[s] for s in ("critical", "high", "medium", "low")] for t in tenants}
+    saved = json.loads((Path(__file__).resolve().parents[2] / "website" / "example.json").read_text(encoding="utf-8"))
+    assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
+    assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
+    # The MFA guide follows the same client, so it names the same accounts.
+    guide = (Path(__file__).resolve().parents[2] / "website/pages/how-to/mfa-report.md").read_text(encoding="utf-8")
+    named = [finding["account"], *(account.removesuffix(" (guest)") for account, _ in finding["unknown"])]
+    assert all(account in guide for account in named), named
 
 
 def _identity_adds_up(db, tenant) -> None:
@@ -121,3 +155,4 @@ def test_demo_reports_add_up(app, db, vault):
             used_site, current, versions, recycle = (_bytes(str(x)) for x in row[1:5])
             assert current + versions + recycle <= used_site + 0.3 * UNITS["GB"], row
     assert storage_checked
+    _website_example_matches(db, db.execute("SELECT * FROM tenants ORDER BY id").fetchall())

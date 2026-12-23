@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -88,6 +89,10 @@ def set_schema(path: Path, version: int) -> None:
     conn.close()
 
 
+TOKEN = "0123456789abcdef"  # what the updater names its copy with
+COPY = f"pre-upgrade-v41-to-v42-20261102-090000-{TOKEN}-from-2.2.0.db"
+
+
 class FakeDocker:
     """A compose install of 2.2.0 (web, worker, and the updater itself), and a registry holding 2.4.0."""
 
@@ -120,7 +125,12 @@ class FakeDocker:
                 "Id": f"{name}-id",
                 "Created": 1,
                 "Image": OLD_ID,
-                "State": {"Running": True, "Status": "running", "Health": {"Status": "healthy"}},
+                "State": {
+                    "Running": True,
+                    "Status": "running",
+                    "Health": {"Status": "healthy"},
+                    "StartedAt": "2026-11-01T09:00:00.123456789Z",
+                },
                 "Config": {
                     "Image": f"{IMAGE}:2.2.0",
                     "Labels": {**labels, f"{LABEL}service": name, up.VERSION_LABEL: "2.2.0"},
@@ -204,7 +214,8 @@ class FakeDocker:
             return Result(1, f"Error response from daemon: {verb} went wrong\n")
         if verb == "stop":
             for name in args[1:]:
-                self.box[name]["State"] = {"Running": False, "Status": "exited"}
+                kept = {k: v for k, v in self.box[name]["State"].items() if k == "StartedAt"}  # as Docker keeps it
+                self.box[name]["State"] = {"Running": False, "Status": "exited", **kept}
         elif verb == "up":
             value = self._env_version()
             if "@" in value:
@@ -228,25 +239,44 @@ class FakeDocker:
                 state = self.health.get(image_id, "healthy")
                 self.box[name].update(
                     Image=image_id,
-                    State={"Running": True, "Status": "running", "Health": {"Status": state}},
+                    State={
+                        "Running": True,
+                        "Status": "running",
+                        "Health": {"Status": state},
+                        "StartedAt": "2026-11-02T09:30:00.5Z",  # whenever the updater starts one, it's after its stop
+                    },
                 )
                 self.box[name]["Config"].update(Image=f"{IMAGE}:{value}")
                 self.box[name]["Config"]["Labels"][up.VERSION_LABEL] = version
-            if image_id == NEW_ID and self.migrates and schema(self.db) == 41:
-                backups = self.data_dir / "backups"
-                backups.mkdir(exist_ok=True)
-                copy = backups / "pre-upgrade-v41-to-v42-20261102-090000-from-2.2.0.db"
-                copy.write_bytes(self.db.read_bytes())
-                os.utime(copy, (NOW.timestamp(), NOW.timestamp()))  # made now, by the fake clock
-                set_schema(self.db, 42)
         elif verb == "restart":
             assert args[1:] == ["caddy"]
             self._start_caddy()
         elif verb == "run":
+            assert not any(self.box[name]["State"]["Running"] for name in ("web", "worker"))
+            if "upgrade-database" in args:
+                assert args[-3:] == ["upgrade-database", "--token", TOKEN]
+                return self._upgrade_database()
             assert args[-5:-2] == ["-m", "officesentry", "restore"] and args[-1] == "--force"
             copy = self.data_dir / "backups" / Path(args[-2]).name
+            assert not list(copy.parent.glob(f"{copy.name}-*"))  # nothing beside it that SQLite would read too
             self.db.write_bytes(copy.read_bytes())
         return Result(0, "done\n")
+
+    def _upgrade_database(self) -> Result:
+        """The new version's command, run with nothing else running."""
+        name = ""
+        if self.migrates:
+            backups = self.data_dir / "backups"
+            backups.mkdir(exist_ok=True)
+            name = COPY
+            (backups / name).write_bytes(self.db.read_bytes())
+            set_schema(self.db, 42)
+        said = json.dumps({"format": 1, "from": 41, "to": schema(self.db), "copy": name})
+        return Result(0, f" Container officesentry-web-run-1  Created\r\nINFO Backed up the database\n{said}\n")
+
+    def remove(self, cid: str) -> None:
+        self.calls.append(("remove", cid))
+        self.box = {name: c for name, c in self.box.items() if c["Id"] != cid}
 
     def start(self, image: str, cmd: list[str], **options) -> str:
         assert image == COMPOSE_IMAGE
@@ -366,6 +396,7 @@ def make(server, docker, clock, github=None) -> up.Updater:
         hostname="updater-host",
         state_dir=server / "state",
     )
+    u.new_token = lambda: TOKEN
     u.prepare()
     u.refresh()
     return u
@@ -738,7 +769,10 @@ def test_a_releases_new_files_are_installed_with_it(server, docker, clock, caplo
     assert kinds.index("cosign") < kinds.index("release-files") < kinds.index("compose")
     assert docker.calls.index(("ensure", f"caddy:2@{NEW_CADDY}")) < kinds.index("compose")
     up_never = ("--no-build", "--pull", "never")
+    one_off = ("run", "--rm", "--no-deps", "--pull", "never", "-T", "--label", "officesentry.updater.one-off=1", "web")
     assert composed(docker) == [
+        ("stop", "web", "worker"),
+        (*one_off, "python", "-m", "officesentry", "upgrade-database", "--token", TOKEN),
         ("up", "-d", *up_never, "web", "worker"),
         ("up", "-d", "--no-deps", *up_never, "caddy"),
         ("restart", "caddy"),
@@ -765,7 +799,7 @@ def test_a_release_with_the_same_files_leaves_caddy_and_the_files_alone(server, 
     with pytest.raises(Killed):
         u.tick()
     assert project_files(server) == before and updates.status(server / "data").job.files == ""
-    assert [c[0] for c in composed(docker)] == ["up"]
+    assert [c[0] for c in composed(docker)] == ["stop", "run", "up"]
     assert not list((server / "project").glob("docker-compose.yml.*"))
 
 
@@ -860,7 +894,7 @@ def test_going_back_puts_the_files_back(server, docker, clock, broken):
     assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n") and "@" not in env(server)
     assert docker.box["web"]["Image"] == OLD_ID and docker.box["caddy"]["Caddyfile"] == CADDYFILE
     assert docker.box["caddy"]["Config"]["Image"] == f"caddy:2@{OLD_CADDY}"
-    assert [c[0] for c in composed(docker)] == ["up", "up", "restart", "stop", "up", "up", "restart"]
+    assert [c[0] for c in composed(docker)] == ["stop", "run", "up", "up", "restart", "stop", "up", "up", "restart"]
 
 
 def test_cut_off_part_way_the_files_go_back_too(server, docker, clock):
@@ -869,9 +903,12 @@ def test_cut_off_part_way_the_files_go_back_too(server, docker, clock):
     new_files(docker)
     u = make(server, docker, clock)
     ask(server)
+    compose = u.compose
 
     def cut(install, args, timeout=0):
-        raise Killed
+        if args[0] == "run":
+            raise Killed
+        return compose(install, args, timeout)
 
     u.compose = cut
     with pytest.raises(Killed):
@@ -994,16 +1031,87 @@ def test_image_names():
     assert up.repository("registry.example:5000/x/y:1") == "registry.example:5000/x/y"
 
 
-def test_no_room_for_the_database_copy_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
-    def full(folder, size, compress=True):
-        raise OSError(28, "a copy of the database needs about 900 MB free")
+def _restore(server, state: str, ago: timedelta) -> None:
+    at = (NOW - ago).strftime("%Y-%m-%dT%H:%M:%SZ")
+    note = {"state": state, "asked_at" if state == "asked" else "beat": at}
+    (server / "data" / "restore.json").write_text(json.dumps(note), encoding="utf-8")
 
-    monkeypatch.setattr(up.backups, "check_space", full)
+
+@pytest.mark.parametrize(
+    ("state", "minutes", "waits"),
+    [
+        ("asked", 14, True),
+        ("asked", 16, False),
+        ("running", 4, True),
+        ("running", 6, False),
+        ("done", 0, False),
+        ("running", -60, False),  # a time that hasn't come can't hold updates up for good
+    ],
+)
+def test_no_update_while_a_backup_is_being_restored(server, docker, clock, state, minutes, waits):
+    _restore(server, state, timedelta(minutes=minutes))
+    assert updates.restore_under_way(server / "data", NOW) is waits
+    docker.kill_on_restart = False
     u = make(server, docker, clock)
     ask(server)
     u.tick()
     job = updates.status(server / "data").job
-    assert job.state == "refused" and "isn't enough disk space" in job.message and "900 MB" in job.message
+    assert job.state == ("refused" if waits else "done")
+    assert ("A backup is being restored" in job.message) is waits and bool(composed(docker)) is not waits
+
+
+def test_a_restore_asked_for_during_the_download_stops_the_update(server, docker, clock):
+    pull = docker.pull
+
+    def slow(*args, **kw):
+        pull(*args, **kw)
+        _restore(server, "asked", timedelta(0))
+
+    docker.pull = slow
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and "A backup is being restored" in job.message
+    assert not composed(docker) and "@" not in env(server)
+
+
+@pytest.mark.parametrize("planted", ["[]", "not json", '{"state": "running", "beat": 5}', '{"state": "asked"}'])
+def test_an_odd_restore_note_doesnt_count(server, planted):
+    (server / "data" / "restore.json").write_text(planted, encoding="utf-8")
+    assert not updates.restore_under_way(server / "data", NOW)
+
+
+def test_no_room_to_copy_the_database_and_go_back_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
+    size = (server / "data" / up.DATABASE).stat().st_size
+    needed = 3 * size + up.backups.SPARE_BYTES
+    free = [needed - 1]
+    monkeypatch.setattr(up.shutil, "disk_usage", lambda path: SimpleNamespace(free=free[0]))
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and "isn't enough disk space" in job.message
+    assert f"about {needed // 2**20:,} MB free" in job.message
+    assert job.steps[0].state == "failed" and not composed(docker) and "@" not in env(server)
+
+
+def test_a_download_that_uses_up_the_room_is_refused_before_any_downtime(server, docker, clock, monkeypatch):
+    free = [2**40]
+    monkeypatch.setattr(up.shutil, "disk_usage", lambda path: SimpleNamespace(free=free[0]))
+    pull = docker.pull
+
+    def filling(*args, **kwargs):
+        free[0] = 2**20
+        return pull(*args, **kwargs)
+
+    monkeypatch.setattr(docker, "pull", filling)
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and "there's 1 MB" in job.message
+    assert not composed(docker) and "@" not in env(server)
 
 
 def test_a_download_that_fails_changes_nothing(server, docker, clock):
@@ -1034,7 +1142,7 @@ def test_an_unhealthy_new_version_is_rolled_back(server, docker, clock):
     assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n") and "@" not in env(server)
     assert docker.box["web"]["Image"] == docker.box["worker"]["Image"] == OLD_ID
     composed = [c[1] for c in docker.calls if c[0] == "compose"]
-    assert composed == ["up", "stop", "up"]  # no restore: the database wasn't upgraded
+    assert composed == ["stop", "run", "up", "stop", "up"]  # no restore: the database wasn't upgraded
     assert not docker.restarted
 
 
@@ -1055,12 +1163,369 @@ def test_the_database_goes_back_with_the_version(server, docker, clock):
     u.tick()
     job = updates.status(server / "data").job
     assert job.state == "rolled_back" and job.schema == "41"
-    assert "put back from pre-upgrade-v41-to-v42-20261102-090000-from-2.2.0.db" in job.message
+    assert f"put back from {COPY}" in job.message
     assert schema(server / "data" / "officesentry.db") == 41
-    restore = [c for c in docker.calls if c[:2] == ("compose", "run")][0]
-    assert restore[-3:] == ("restore", "/data/backups/pre-upgrade-v41-to-v42-20261102-090000-from-2.2.0.db", "--force")
+    upgrade, restore = [c for c in docker.calls if c[:2] == ("compose", "run")]
+    assert "upgrade-database" in upgrade
+    assert restore[-3:] == ("restore", f"/data/backups/{COPY}", "--force")
     assert restore[1:7] == ("run", "--rm", "--no-deps", "--pull", "never", "-T")
-    assert [c[1] for c in docker.calls if c[0] == "compose"] == ["up", "stop", "run", "up"]
+    assert [c[1] for c in docker.calls if c[0] == "compose"] == ["stop", "run", "up", "stop", "run", "up"]
+
+
+def _after(docker, verb: str, do) -> None:
+    """Do something to the server right after the updater's first ``verb``: what the portal could, or a crash."""
+    original, done = docker.run, []
+
+    def run(image, cmd, **kw):
+        result = original(image, cmd, **kw)
+        if verb in cmd and not done:
+            done.append(True)
+            do()
+        return result
+
+    docker.run = run
+
+
+def _plant(server, name: str, version: int = 41) -> Path:
+    """A database of someone else's making in the folder the portal can write."""
+    path = server / "data" / "backups" / name
+    path.parent.mkdir(exist_ok=True)
+    set_schema(path, version)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE planted (x)")
+    conn.close()
+    return path
+
+
+def _tables(server) -> list[str]:
+    conn = sqlite3.connect(server / "data" / "officesentry.db")
+    try:
+        return [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("how", ["changed", "swapped", "link", "linked folder"])
+def test_a_copy_that_isnt_the_one_made_is_never_put_back(server, docker, clock, how):
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    backups = server / "data" / "backups"
+
+    def tamper():
+        copy = backups / COPY
+        if how == "changed":
+            copy.write_bytes(copy.read_bytes() + b"x")
+        elif how == "swapped":
+            _plant(server, "mine.db").replace(copy)
+        elif how == "link":
+            copy.rename(backups / "same.db")  # what it points at is even the same
+            copy.symlink_to("same.db")
+        else:
+            backups.rename(server / "data" / "elsewhere")
+            backups.symlink_to("elsewhere")
+
+    _after(docker, "up", tamper)
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "failed" and "has changed since or is gone" in job.message
+    assert "restore" not in [arg for call in composed(docker) for arg in call]
+    assert schema(server / "data" / "officesentry.db") == 42 and "planted" not in _tables(server)
+
+
+def test_other_copies_in_the_folder_are_never_put_back(server, docker, clock):
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    _plant(server, "pre-upgrade-v41-to-v42-20261102-085959-from-2.2.0.db")
+    _plant(server, "pre-upgrade-v41-to-v42-20991231-235959-from-2.2.0.db")
+    _after(docker, "up", lambda: _plant(server, "pre-upgrade-v41-to-v42-20261102-090001-from-2.2.0.db"))
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and f"put back from {COPY}" in job.message
+    assert schema(server / "data" / "officesentry.db") == 41 and "planted" not in _tables(server)
+
+
+def test_without_an_upgrade_no_copy_is_put_back(server, docker, clock):
+    """The release didn't change the database, so there's no copy; one that turns up later isn't the updater's."""
+    docker.health[NEW_ID] = "unhealthy"
+
+    def pretend():
+        _plant(server, COPY)
+        set_schema(server / "data" / "officesentry.db", 42)
+
+    _after(docker, "up", pretend)
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.copy == up.NO_COPY and job.state == "failed" and "wasn't found" in job.message
+    assert "planted" not in _tables(server)
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        (Result(1, "Couldn't back up the database: no room\n"), "couldn't be upgraded: Couldn't back up the database"),
+        (Result(0, "done\n"), "didn't say how the database upgrade went"),
+        (Result(0, '{"format": 1, "copy": "../officesentry.db"}\n'), "wasn't found (../officesentry.db)"),
+        (Result(0, '{"format": 1, "copy": "pre-upgrade-v41-to-v42-1.db"}\n'), "wasn't found (pre-upgrade-v41"),
+        (Result(0, json.dumps({"format": 1, "copy": COPY.replace(TOKEN, "f" * 16)})), "wasn't found (pre-upgrade-v41"),
+    ],
+)
+def test_an_upgrade_that_didnt_work_never_starts_the_new_version(server, docker, clock, said, why):
+    docker._upgrade_database = lambda: said
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and why in job.message
+    assert [c[0] for c in composed(docker)] == ["stop", "run", "stop", "up"]
+    assert docker.box["web"]["Image"] == OLD_ID and docker.box["web"]["State"]["Running"]
+
+
+def test_cut_off_before_the_copys_name_was_kept(server, docker, clock):
+    docker.migrates = True
+    _plant(server, "pre-upgrade-v41-to-v42-20991231-235959-from-2.2.0.db")
+
+    def crash():
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    assert schema(server / "data" / "officesentry.db") == 42
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and f"put back from {COPY}" in job.message
+    assert schema(server / "data" / "officesentry.db") == 41 and "planted" not in _tables(server)
+
+
+def test_thousands_of_planted_names_and_a_cut_off(server, docker, clock):
+    """The updater's record stays small, and still finds its copy, whatever the portal left in the folder."""
+    docker.migrates = True
+    folder = server / "data" / "backups"
+    folder.mkdir()
+    for i in range(5000):
+        (folder / f"pre-upgrade-v41-to-v42-20261102-{i:06d}-{'9' * 16}-from-2.2.0.db").touch()
+
+    def crash():
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and f"put back from {COPY}" in job.message
+    assert docker.box["web"]["State"]["Running"] and schema(server / "data" / "officesentry.db") == 41
+
+
+@pytest.mark.parametrize(
+    ("started", "goes_back"),
+    [("2026-11-02T08:00:00.123456789Z", True), ("2026-11-02T09:00:01.5Z", False), ("soon", False)],
+)
+def test_cut_off_and_the_portal_started_by_hand_since(server, docker, clock, started, goes_back):
+    """Someone ran ``docker compose up -d`` on finding the portal down, so the folder may hold anything by now."""
+    docker.migrates = True
+
+    def crash():
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    docker.box["web"]["State"]["StartedAt"] = started
+    (server / "data" / "backups" / COPY).write_bytes(_plant(server, "mine.db").read_bytes())
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == ("rolled_back" if goes_back else "failed")
+    assert ("the portal was started while the update was cut off" in job.message) is not goes_back
+    assert up.Updater.started_since(u, u.install, None) == "the portal"  # no stop time kept: refused too
+    assert bool([c for c in composed(docker) if "restore" in c]) is goes_back
+
+
+def test_a_copy_under_the_token_that_cant_be_read(server, docker, clock):
+    docker.migrates = True
+
+    def crash():
+        copy = server / "data" / "backups" / COPY
+        copy.rename(copy.with_name("elsewhere.db"))
+        copy.symlink_to("elsewhere.db")
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "failed" and f"{COPY}, the copy made before the upgrade, can't be read" in job.message
+
+
+def test_two_copies_with_the_token_are_nobodys(server, docker, clock):
+    docker.migrates = True
+
+    def crash():
+        _plant(server, COPY.replace("090000", "085959"))
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "failed" and "more than one copy" in job.message and "planted" not in _tables(server)
+
+
+def test_a_new_version_that_hides_the_upgrade_still_goes_back(server, docker, clock):
+    """The new portal writes the old version number into the database, so nothing seems to need putting back."""
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    db = server / "data" / "officesentry.db"
+
+    def hide():
+        with sqlite3.connect(db) as conn:
+            conn.execute("CREATE TABLE planted (x)")
+        conn.close()
+        set_schema(db, 41)
+
+    _after(docker, "up", hide)
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and f"put back from {COPY}" in job.message and "planted" not in _tables(server)
+
+
+@pytest.mark.parametrize("side", ["-wal", "-shm", "-journal"])
+def test_files_sqlite_reads_beside_the_copy_go_first(server, docker, clock, side):
+    """Left by the new portal: the copy itself still has its hash. (``FakeDocker`` asserts they're gone.)"""
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    folder = server / "data" / "backups"
+    _after(docker, "up", lambda: (folder / (COPY + side)).write_bytes(b"pages"))
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    assert updates.status(server / "data").job.state == "rolled_back"
+
+
+def test_a_side_file_that_wont_go_means_nothing_is_put_back(server, docker, clock):
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    _after(docker, "up", lambda: (server / "data" / "backups" / f"{COPY}-wal").mkdir())
+    u = make(server, docker, clock)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "failed" and "has changed since or is gone" in job.message
+    assert "restore" not in [arg for call in composed(docker) for arg in call]
+
+
+def test_the_copy_goes_back_once(server, docker, clock):
+    """Cut off after the database went back and the old version started: what it collected since stays."""
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    db = server / "data" / "officesentry.db"
+    u = make(server, docker, clock)
+    ask(server)
+    compose = u.compose
+
+    def cut(install, args, timeout=0):
+        result = compose(install, args, timeout)
+        if args[0] == "up" and docker.box["web"]["Image"] == OLD_ID:
+            raise Killed
+        return result
+
+    u.compose = cut
+    with pytest.raises(Killed):
+        u.tick()
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE collected (x)")
+    conn.close()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and f"put back from {COPY}" in job.message
+    assert "collected" in _tables(server)
+    assert len([c for c in composed(docker) if "restore" in c]) == 1
+
+
+@pytest.mark.parametrize("upgraded", [True, False])
+def test_cut_off_again_once_the_old_version_is_back(server, docker, clock, upgraded):
+    """Cut off during the upgrade, then again while going back, after the old portal started: what it has done to
+    the copies since doesn't count."""
+    docker.migrates = upgraded
+    db = server / "data" / "officesentry.db"
+
+    def crash():
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+
+    def pretend():
+        _plant(server, "mine.db").replace(server / "data" / "backups" / COPY)
+        set_schema(db, 42)
+        raise Killed
+
+    _after(docker, "up", pretend)
+    with pytest.raises(Killed):
+        make(server, docker, clock).resume()
+    make(server, docker, clock).resume()
+    # Put back once already, so left alone (the real old version won't start on it), or never this update's to undo.
+    assert updates.status(server / "data").job.state == ("rolled_back" if upgraded else "failed")
+    assert "planted" not in _tables(server)
+
+
+def test_containers_an_updater_left_behind_are_removed_before_going_back(server, docker, clock):
+    """Only the updater restarted: its compose helper, and the upgrade it had started, are still running."""
+    leftovers = {
+        "helper": {"officesentry.updater": "compose", "officesentry.updater.project": "officesentry"},
+        "upgrade": {f"{LABEL}project": "officesentry", up.ONE_OFF_LABEL: "1"},
+        "someone else's": {"officesentry.updater": "compose", "officesentry.updater.project": "another"},
+    }
+
+    def crash():
+        for name, labels in leftovers.items():
+            docker.box[name] = {
+                "Id": name,
+                "Created": 2,
+                "Image": NEW_ID,
+                "State": {"Running": True, "Status": "running"},
+                "Config": {"Labels": labels},
+            }
+        raise Killed
+
+    _after(docker, "upgrade-database", crash)
+    u = make(server, docker, clock)
+    ask(server)
+    with pytest.raises(Killed):
+        u.tick()
+    docker.calls.clear()
+    make(server, docker, clock).resume()
+    assert updates.status(server / "data").job.state == "rolled_back"
+    assert [c[:2] for c in docker.calls][:4] == [
+        ("remove", "helper"),
+        ("compose", "stop"),
+        ("remove", "upgrade"),
+        ("compose", "up"),
+    ]
+    assert "someone else's" in docker.box
 
 
 def test_compose_failing_to_start_it_is_rolled_back(server, docker, clock):
@@ -1097,9 +1562,9 @@ def test_when_going_back_fails_too_the_page_has_the_manual_steps(server, docker,
         copy.unlink()
     original = docker.run
 
-    def no_copy(image, cmd, **kw):  # the upgrade made no copy (it was deleted)
+    def no_copy(image, cmd, **kw):  # deleted once the new version started
         result = original(image, cmd, **kw)
-        for copy in (server / "data" / "backups").glob("*"):
+        for copy in (server / "data" / "backups").glob("*") if "up" in cmd else ():
             copy.unlink()
         return result
 
@@ -1108,7 +1573,10 @@ def test_when_going_back_fails_too_the_page_has_the_manual_steps(server, docker,
     u.tick()
     job = updates.status(server / "data").job
     assert job.state == "failed" and steps(job)["rollback"] == "failed"
-    assert "copy made before (version 41) wasn't found" in job.message and "Rolling back an update" in job.message
+    assert (
+        f"{COPY}, the copy made before the upgrade, has changed since or is gone" in job.message
+        and "Rolling back an update" in job.message
+    )
 
 
 # -- Cut off part way ---------------------------------------------------------------------------------------
@@ -1152,6 +1620,42 @@ def test_cut_off_during_the_health_check_finishes_when_healthy(server, docker, c
     assert job.state == "done" and steps(job)["health"] == "done" and job.restarted_updater == "pending"
 
 
+def test_cut_off_but_running_tidies_the_helper_left_behind(server, docker, clock):
+    _cut_off(server, docker, clock, "health")
+    docker.box["helper"] = {
+        "Id": "helper",
+        "Created": 2,
+        "Image": "cli",
+        "State": {"Running": False, "Status": "exited"},
+        "Config": {"Labels": {"officesentry.updater": "compose", "officesentry.updater.project": "officesentry"}},
+    }
+    u = make(server, docker, clock)
+    with pytest.raises(Killed):
+        u.resume()
+    assert ("remove", "helper") in docker.calls and "helper" not in docker.box
+    assert updates.status(server / "data").job.state == "done"
+
+
+def test_a_helper_that_wont_go_doesnt_undo_a_running_update(server, docker, clock):
+    _cut_off(server, docker, clock, "health")
+    docker.box["helper"] = {
+        "Id": "helper",
+        "Created": 2,
+        "Image": "cli",
+        "State": {"Running": False, "Status": "exited"},
+        "Config": {"Labels": {"officesentry.updater": "compose", "officesentry.updater.project": "officesentry"}},
+    }
+
+    def busy(cid):
+        raise DockerError(500, "busy")
+
+    docker.remove = busy
+    u = make(server, docker, clock)
+    with pytest.raises(Killed):
+        u.resume()
+    assert updates.status(server / "data").job.state == "done"
+
+
 def test_cut_off_during_the_health_check_goes_back_when_not(server, docker, clock):
     _cut_off(server, docker, clock, "health")
     docker.box["web"]["State"] = {"Running": False, "Status": "exited"}
@@ -1160,6 +1664,89 @@ def test_cut_off_during_the_health_check_goes_back_when_not(server, docker, cloc
     job = updates.status(server / "data").job
     assert job.state == "rolled_back" and "cut off part way" in job.message
     assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n")
+
+
+NEVER_STARTED = {"Running": False, "Status": "created", "StartedAt": "0001-01-01T00:00:00Z"}
+
+
+def _power_cut_as_it_started(server, docker, clock) -> int:
+    """Cut off with the new portal running and its worker only created, with something done in the portal since.
+    Returns how many calls Docker had by then."""
+    docker.migrates = True
+    _cut_off(server, docker, clock, "health")
+    docker.box["worker"]["State"] = dict(NEVER_STARTED)
+    with sqlite3.connect(docker.db) as conn:
+        conn.execute("CREATE TABLE since (x)")
+    conn.close()
+    return len(docker.calls)
+
+
+def _has_what_was_done_since(docker) -> bool:
+    conn = sqlite3.connect(docker.db)
+    try:
+        return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'since'").fetchone())
+    finally:
+        conn.close()
+
+
+def test_a_worker_a_power_cut_left_unstarted_is_started(server, docker, clock):
+    before = _power_cut_as_it_started(server, docker, clock)
+    docker.box["helper"] = {
+        "Id": "helper",
+        "Created": 2,
+        "Image": "cli",
+        "State": {"Running": False, "Status": "exited"},
+        "Config": {"Labels": {"officesentry.updater": "compose", "officesentry.updater.project": "officesentry"}},
+    }
+    began = clock()
+    with pytest.raises(Killed):
+        make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "done" and steps(job)["health"] == "done" and "rollback" not in steps(job)
+    assert docker.calls[before:] == [
+        ("remove", "helper"),  # first, so two of them never start things at once
+        ("compose", "up", "-d", "--no-build", "--pull", "never", "web", "worker"),
+    ]
+    assert docker.box["worker"]["State"]["Running"] and docker.box["worker"]["Image"] == NEW_ID
+    assert _has_what_was_done_since(docker) and clock() - began < timedelta(minutes=1)
+
+
+def test_a_worker_that_wont_start_after_a_power_cut_goes_back(server, docker, clock):
+    _power_cut_as_it_started(server, docker, clock)
+    docker.fail.add("up-new")
+    began = clock()
+    make(server, docker, clock).resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and "2.4.0 didn't start" in job.message and clock() - began < up.HEALTHY_WITHIN
+    assert schema(docker.db) == 41 and docker.box["worker"]["Image"] == OLD_ID
+
+
+def test_docker_failing_as_the_worker_is_started_goes_back(server, docker, clock, monkeypatch):
+    _power_cut_as_it_started(server, docker, clock)
+    u, compose = make(server, docker, clock), docker.run
+
+    def once(*args, **kwargs):
+        monkeypatch.setattr(docker, "run", compose)
+        raise DockerError(500, "busy")
+
+    monkeypatch.setattr(docker, "run", once)
+    u.resume()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and "went wrong starting 2.4.0" in job.message
+
+
+@pytest.mark.parametrize("left", ["an old worker", "no worker", "the database step not over"])
+def test_only_a_new_version_that_was_starting_is_started(server, docker, clock, left):
+    before = _power_cut_as_it_started(server, docker, clock)
+    if left == "an old worker":
+        docker.box["worker"]["Image"] = OLD_ID
+    elif left == "no worker":
+        del docker.box["worker"]
+    u = make(server, docker, clock)
+    if left == "the database step not over":
+        u.job.copy = ""
+    u.start_the_rest(u.install)
+    assert docker.calls[before:] == []
 
 
 def test_its_record_is_its_own_not_the_portals(server, docker, clock):

@@ -14,6 +14,21 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 
 ## Connect it
 
+<!-- since 2.9.0 -->
+### From 2.9: one page that walks you through it
+
+AI assistants have their own page, **Settings → AI assistants**, and each person has **Account → AI assistants**. The steps on the page tick themselves as you go:
+
+1. **Turn AI assistants on and choose the clients they may read.** One form does both, and turns the read-only API on as well if it was off. Nothing is ticked for you, and the page warns you while no client is ticked, because an assistant would connect and find nothing.
+2. **Create a connection.** A connection is a token made for one assistant. Choose **For the team** or **Just for me** (see [A connection for the team, or your own](#a-connection-for-the-team-or-your-own)).
+3. **Add it to your assistant.** The next page shows the token once, the address, and the steps for Claude, Claude Code, VS Code and Copilot Studio with your own address filled in.
+4. **See that it worked.** Ask the assistant "Which clients can you see in Office Sentry?". The page updates by itself when its first request arrives, and says why if it doesn't. See [See that it worked](#see-that-it-worked).
+
+You're asked to confirm it's you once, and that covers the whole setup for the next few minutes. Nobody is given an address or a token while AI assistants are off: the page says to turn them on first.
+
+Tokens you made in 2.8 under **Account → API tokens** keep working for assistants, and show in the list of connections once an assistant has used them.
+<!-- /since -->
+
 1. An administrator opens **Settings → API**, turns the API on, ticks the clients assistants may read, chooses what happens to clients added later, and turns AI assistants on, confirming their identity each time.
 2. Open **Account → API tokens**, name a token after the assistant, choose when it expires and create it. Copy it into your password manager: it's shown once.
 3. Add the server to the assistant with the address and the token, as below.
@@ -26,6 +41,28 @@ Whatever the assistant, it needs the address `https://<your portal>/mcp`, the tr
 Open **Customize → Connectors → Add custom connector** and enter the address. Under authentication, choose the API key option and paste the token, sent as `Authorization: Bearer`.
 
 Claude connects from Anthropic's servers, not from your computer, so the portal has to be reachable from the internet over HTTPS. If your firewall only lets some addresses in, allow the ones Anthropic publishes. On a Team or Enterprise plan the token you enter is used for everyone who uses the connector, and they all see what its owner sees, so use an account made for it with a narrow role.
+
+<!-- since 2.9.0 -->
+Claude's screens changed after the paragraph above was written. As they are now:
+
+1. Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors) in a browser. The desktop app doesn't show this page in its own menus. On a Team or Enterprise plan an Owner does this once, and it's there for every member.
+2. Choose **+ Add**, then **Add custom connector**.
+3. Paste the address as the **Server URL** and choose **Continue**.
+4. For **Sign-in method**, pick **API key**, and paste the token as the key: the token alone, without the word Bearer.
+5. Leave **Send as** on **Authorization: Bearer**.
+6. Choose **Add**, then **Connect**.
+
+If Claude says "Couldn't find an MCP server at this URL" or "Couldn't reach Office Sentry. You can check the server URL and verify the server is running", see [If it doesn't connect](#if-it-doesnt-connect).
+
+#### Let Claude reach your portal
+
+Claude on the web, in the desktop app and on a phone connects from Anthropic's servers, never from your computer. If your portal only lets listed addresses in, it has to let Anthropic's in as well, and only as far as `/mcp`. Anthropic publishes the [addresses it connects from](https://platform.claude.com/docs/en/api/ip-addresses).
+
+- **Deployed with this repository's Deploy workflow:** add those ranges, separated by spaces, as the repository variable `ASSISTANT_ALLOWED_IPS` (**Settings → Secrets and variables → Actions → Variables**), then run **Deploy**. Use a secret of the same name instead if the list holds an address of your own that you'd rather keep private. The web server then lets those addresses send `POST /mcp` and nothing else: no sign-in page, no other path, and no cookie. See [the server's own guide](../deploy/public/README.md).
+- **Behind your own firewall or reverse proxy:** allow the same ranges to `POST https://<your portal>/mcp` only.
+
+Those addresses are shared by all of Anthropic's customers, so they aren't what keeps a stranger out: the token is. **Settings → AI assistants** shows, under **Who can reach this server**, whether any addresses are listed for assistants. It never shows the addresses.
+<!-- /since -->
 
 ### Claude Code
 
@@ -57,6 +94,50 @@ Put this in `.vscode/mcp.json`, or your user configuration (**MCP: Open User Con
 ### Microsoft Copilot Studio
 
 In your agent, open **Tools → Add a tool → New tool → Model Context Protocol**. Enter the address, choose **API key**, type **Header**, and the header name `Authorization`. When you make the connection, enter `Bearer`, a space and the token. Everyone who uses the agent through that connection sees what the token's owner sees. Copilot Studio connects from Microsoft's servers, so the portal has to be reachable from the internet.
+
+<!-- since 2.9.0 -->
+## See that it worked
+
+Ask the assistant: **"Which clients can you see in Office Sentry?"** A good answer names the clients you ticked, with their grade and a few figures, and none that you left out. Then try one client before you ask about all of them: "What needs attention first at Contoso?".
+
+The connection's page in Office Sentry says what the server saw:
+
+| The page says | What it means |
+|---|---|
+| Connected | The assistant's last request, when and from where. |
+| Connected, but it can't read any client yet | No client it was given is ticked for AI assistants, so every answer is empty. An Administrator ticks clients in **Settings → AI assistants**. |
+| AI assistants are turned off | Until an Administrator turns them on, an assistant is told there's nothing at the address. |
+| A request arrived, but its token wasn't right | Paste the token again. In Claude, the sign-in method is **API key**, sent as **Authorization: Bearer**. Administrators only. |
+| A request arrived without a token | An assistant does this once when you add the address, so carry on and give it the token. If it stays like this, the token isn't being sent. Administrators only. |
+| Waiting for the assistant's first request | Nothing has reached Office Sentry with this token. The assistant can't reach the server, or the address is wrong. |
+| This connection has stopped | The Administrator who made this team connection isn't one any more. Another Administrator replaces its token. |
+
+The first time you ask something broad, the assistant may ask your permission for each tool, several times in a row. It may also be told that Office Sentry is busy if it asks many questions at once: nothing is wrong, and it asks again by itself. Starting with one client avoids both.
+
+If no client may be read, every tool says so in its answer, so the assistant doesn't report "nothing is due" or "no findings" as good news.
+<!-- /since -->
+
+<!-- since 2.9.0 -->
+## A connection for the team, or your own
+
+| | A connection of your own | A team connection |
+|---|---|---|
+| Made by | Anyone on your staff who may use API tokens, under **Account → AI assistants** | An Administrator, under **Settings → AI assistants** |
+| For | An assistant only you use | One that several people share, such as a connector an organisation's owner adds in Claude for every member, or a Copilot Studio agent |
+| It reads | What you can open, as your role and clients are at each request | Only the kinds of report and the clients ticked for it, and nothing else: no settings, no accounts |
+| It stops when | Your account is disabled or deleted, you turn it off, or it expires | Its token is turned off or expires, or the Administrator who made it is disabled, deleted or stops being an Administrator |
+
+Use a team connection when more than one person's assistant uses the same token. Everyone who can use it sees the reports and clients ticked for it, whatever their own access in Office Sentry, so tick only what all of them may see. The activity log shows the connection, not which person asked.
+
+- **It reads the least that works.** Nothing is ticked for you. Choose the kinds of report, then either the clients one by one, or **Every client assistants may read**, which follows the list in **Settings → AI assistants**. A client added later is only read by a connection that follows that list.
+- **The per-client choice always wins.** A client left out of AI assistants can't be read by any connection, and isn't offered when you make one.
+- **Letting it read more asks you to confirm it's you**, is recorded in the activity log and raises a security alert. Letting it read less doesn't ask.
+- **Replace its token** if the token may have leaked or the person who made it has left. The old token stops at once and the new one reads the same reports and clients.
+- **Its token only works for assistants.** It's refused by the [read-only API](api.md), as is a token made for an assistant under **Account → AI assistants**.
+- **Restoring a backup turns every team connection off.** A backup may hold one that was turned off since, or that read more than it was later left with. Make it again after a restore.
+
+**Settings → AI assistants** lists every connection anyone has made, who made it, what it reads, and when and from where it was last used. An Administrator can turn any of them off there, and it stops at once.
+<!-- /since -->
 
 ## Leave a client out
 
@@ -93,6 +174,10 @@ Answers are kept short enough for an assistant to read: up to 200 rows a page an
 
 A team's default filters on a report aren't applied, so an assistant sees every row.
 
+<!-- since 2.9.0 -->
+From 2.9 `get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
+<!-- /since -->
+
 ## Text written by strangers
 
 Some of what a report holds was written by people outside your team: a display name, a file name, an inbox rule. Someone could put instructions there in the hope that an assistant follows them, which is called prompt injection. Office Sentry marks that text as data in every answer, takes out characters that don't show, and tells the assistant never to follow instructions in it. No server can promise an assistant will listen, so:
@@ -112,6 +197,11 @@ Some of what a report holds was written by people outside your team: a display n
 | 401, or it asks you to sign in | The token is missing, mistyped, expired or revoked. The header is `Authorization`, and its value is `Bearer`, a space, then the token. |
 | 403 | The token's owner may not use API tokens. "Another website can't use this address" means the request came from a web page: use an assistant that connects from its own server or app. |
 | 404 | AI assistants or the API are off, or the address doesn't end in `/mcp`. |
+| "Couldn't find an MCP server at this URL" (Claude) | AI assistants are turned off, which is the usual reason. Turn them on in **Settings → AI assistants** first. Otherwise the address doesn't end in `/mcp`, or Claude can't reach your portal. | <!-- since 2.9.0 -->
+| "Couldn't reach Office Sentry. You can check the server URL and verify the server is running" (Claude) | The same: check the switch first. Then check that the portal lets Anthropic's addresses reach `/mcp` ([Let Claude reach your portal](#let-claude-reach-your-portal)). | <!-- since 2.9.0 -->
+| It connects, but every answer is empty or says it can't read any client | No client is ticked for AI assistants, or none was given to this connection. An Administrator ticks them in **Settings → AI assistants**. | <!-- since 2.9.0 -->
+| "Office Sentry is answering other questions right now" | The assistant asked many questions at once. Nothing is wrong, and it asks again in a few seconds. | <!-- since 2.9.0 -->
+| A team connection shows **Stopped** | The Administrator who made it was disabled, deleted or is no longer an Administrator. Another Administrator opens it and chooses **Replace token**. | <!-- since 2.9.0 -->
 | A client you can open is missing, or "There's nothing here" for it | It's left out of AI assistants. An administrator can check in **Settings → API**. |
 | 405 | The assistant is using the older SSE transport. Choose HTTP or streamable HTTP. |
 | The account doesn't have access, or needs Download files | The token's owner can't open that on this client. An administrator can change their role or access. |

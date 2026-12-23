@@ -17,27 +17,39 @@
 {%- macro icon(name) -%}<svg viewBox="0 0 24 24" aria-hidden="true">{{ icons[name]|safe }}</svg>{%- endmacro -%}
 {% block main %}
 <section class="hero">
-  <div class="wrap hero-inner">
-    <div class="hero-copy">
-      <p class="hero-kicker">{{ icon('shield') }} Free · Read-only · Self-hosted</p>
-      <h1>Microsoft 365<br>reporting <span>for MSPs.</span></h1>
-      <p class="lead">See where clients lack MFA, what unused licences cost and what changed overnight. Send a monthly review in your own branding.</p>
-      <div class="actions">
-        <a class="btn primary lg" href="{{ demo_url }}">Open live demo <span aria-hidden="true">↗</span></a>
-        <a class="btn lg" href="/docs/quick-start/">{{ icon('device') }} Install guide</a>
+  <div class="wrap">
+    <div class="hero-inner">
+      <h1>Microsoft&nbsp;365 reports your client can read and your engineer can check</h1>
+      <div class="hero-copy">
+        <p class="lead">Free, read-only, self-hosted reporting for MSPs. Office Sentry checks every client’s Microsoft&nbsp;365 each night and never changes a setting.</p>
+        <div class="actions">
+          <a class="btn primary lg" href="{{ demo_url }}">Try the demo <span aria-hidden="true">↗</span></a>
+          <a class="btn lg" href="/docs/quick-start/">Install guide</a>
+        </div>
       </div>
-      <p class="hero-note">Explore a fictional MSP with 32 clients. No sign-up needed.</p>
     </div>
-    {% include "_review.html" %}
+    {% include "_finding.html" %}
+  </div>
+</section>
+
+<section class="origin">
+  <div class="wrap">
+    <header class="section-head">
+      <h2>Where that finding came from</h2>
+    </header>
+    <ol class="steps">
+      <li><h3>Read overnight</h3><p>Office Sentry collected {{ example.finding.sources|join(' and ')|replace('Admin roles', 'admin roles') }} from Microsoft. It only reads, so it can’t fix, block or change the account.</p><a class="more" href="/docs/what-it-reads/">Every permission it asks for</a></li>
+      <li><h3>Kept on your server</h3><p>It was first seen on {{ example.finding.since }} and is still open {{ example.finding.days }} days later. The history stays with you and closes the finding once a collection shows it’s fixed.</p><a class="more" href="/docs/security/">How the data is protected</a></li>
+      <li><h3>Sent under your name</h3><p>Your team can check the month’s review and add a note first. The client gets it by email or as a PDF, with your logo and colours.</p><a class="more" href="#examples">See example reports</a></li>
+    </ol>
   </div>
 </section>
 
 <section class="compare-clients" id="compare-clients">
   <div class="wrap compare-clients-inner">
-    <header class="section-head left">
-      <p class="eyebrow">Across your clients</p>
-      <h2>Who needs attention first?</h2>
-      <p>Compare security findings, Secure Score and MFA coverage. Select a client to see how urgent their findings are.</p>
+    <header class="section-head">
+      <h2>Which client needs you first?</h2>
+      <p>The administrator above is {{ example.client }}’s critical finding here. Compare any report across every client, then open the one that stands out.</p>
       {% if whats_new %}<a class="more" href="#whats-new">{{ 'New in' if whats_new.released else 'Coming in' }} {{ whats_new.short }}</a>{% endif %}
     </header>
     {% include "_client_example.html" %}
@@ -47,7 +59,6 @@
 <section class="features" id="features">
   <div class="wrap">
     <header class="section-head">
-      <p class="eyebrow">Nightly snapshots</p>
       <h2>From a finding to the accounts behind it</h2>
       <p>Open a report for one client or compare all of them. Each guide below walks through a real reporting task.</p>
     </header>
@@ -69,7 +80,6 @@
 <section id="demo">
   <div class="wrap">
     <header class="section-head">
-      <p class="eyebrow">Inside Office Sentry</p>
       <h2>Follow one client over time</h2>
       <p>Explore a year of history for a fictional MSP with 32 clients. Open a client’s monthly review, check what changed and drill into the detail.</p>
       <a class="more" href="{{ demo_url }}">Explore the read-only demo</a>
@@ -92,26 +102,30 @@
   </div>
 </section>
 
+{% from "_example_list.html" import example_list %}
 <section class="examples" id="examples">
-  <div class="wrap split">
+  <div class="wrap">
     <header class="section-head">
-      <p class="eyebrow">Example reports</p>
-      <h2>Ready for the client meeting</h2>
-      <p>Use your own logo and colours. Schedule delivery or review the figures with your team first. These files use fictional demo data.</p>
-      <a class="more" href="/docs/examples/">All example reports</a>
+      <h2>Example reports, by the question they answer</h2>
+      <p>Each one is a real export, made on {{ example.date }} from the same fictional clients as the demo.</p>
     </header>
-    <ul class="exports">
-      {% for e in examples if e.file in ['monthly-security-licensing-review.pdf', 'monthly-security-licensing-review.xlsx', 'quarterly-review.pdf', 'insurance-evidence-pack.pdf', 'recommended-projects.pdf', 'licence-right-sizing.pdf'] %}
-      <li><a href="{{ e.href }}">{{ e.title }} <span>{{ e.kind }} {{ icon('review') }}</span></a></li>
-      {% endfor %}
-    </ul>
+    <div class="pair">
+      <div>
+        <h3>For the client</h3>
+        {{ example_list(examples.client[:4]) }}
+      </div>
+      <div>
+        <h3>For your engineers</h3>
+        {{ example_list(examples.engineer[:4]) }}
+      </div>
+    </div>
+    <a class="more" href="/docs/examples/">All example reports</a>
   </div>
 </section>
 
 <section id="security">
   <div class="wrap split">
     <header class="section-head">
-      <p class="eyebrow">Security</p>
       <h2>Read-only access to client tenants</h2>
       <p>Office Sentry reads Microsoft Graph and runs Exchange Get commands. It never changes a client’s settings or reads message contents.</p>
       <a class="more" href="/docs/what-it-reads/">See every permission</a>

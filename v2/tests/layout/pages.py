@@ -33,6 +33,11 @@ NOT_PAGES = {
     "tenants.signin_progress": "JSON polled by the Manage page",
     "admin.signin_progress": "JSON polled by the App connection page",
     "updates.progress": "JSON polled by the Updates page",
+    "backups.progress": "JSON polled by the Backups page",
+    "restore.progress": "JSON polled by the page to restore a copy from",
+    "restore.restored_progress": "JSON polled by the page after a restore",
+    "restore.restoring_now": "only while a backup is being restored",
+    "assistant_pages.status": "JSON polled by a connection's page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "email.issued_report": "a file download",
@@ -45,9 +50,17 @@ NOT_PAGES = {
     "home.index": "redirects to the person's home page",
     "across.index": "redirects to the Clients page, or the report its key names",
     "reporting.index": "redirects to this month's queue",
+    "trouble.client": "redirects to the settings of the client picked",
     "across.rows": "opened through across.rows_index, which shows a report's first table",
 }
 DOWNLOAD = re.compile(r"\.(pdf|xlsx|csv|cer|txt|docx|zip|json|svg|ico|<ext>)$|<ext>")
+# Pages without arguments that a new install doesn't have, and when it does.
+NOT_WHEN_NEW = {
+    "backups.recovery_key": "once cloud storage is connected",
+    "restore.restored": "once a backup has been restored",
+}
+# Pages about what the address asks for after "?": the first account, on both installs.
+QUERIES = {"trouble.account": "?user=1"}
 ARG = re.compile(r"<(?:\w+:)?(\w+)>")
 
 # What a client sees: their home page and their own client's pages.
@@ -135,7 +148,7 @@ def every_page() -> list[Page]:
                 rule,
                 {"key": EMPTY_KEY} if "key" in args else {"scheme": EMPTY_SCHEME} if "scheme" in args else {},
             )
-        if not args:
+        if not args and rule.endpoint not in NOT_WHEN_NEW:
             add("new", rule)
     by_rule = {r.rule: r for r in rules}
     for path in CLIENT_PAGES:
@@ -148,4 +161,4 @@ def every_page() -> list[Page]:
 def path_for(page: Page, values: dict) -> str:
     """The page's URL path with ``values`` for its arguments (they must all be there)."""
     known = {**values, **dict(page.values)}
-    return ARG.sub(lambda m: str(known[m.group(1)]), page.rule)
+    return ARG.sub(lambda m: str(known[m.group(1)]), page.rule) + QUERIES.get(page.endpoint, "")

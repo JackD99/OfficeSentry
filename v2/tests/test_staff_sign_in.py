@@ -105,6 +105,18 @@ def come_back(client, sent: dict, token: str | None, status=200, body=None, code
     return resp, call
 
 
+def sent_on(resp) -> dict:
+    """What a form that signs in to Microsoft sends the browser there with. It answers with a page that moves on by
+    itself: a browser refuses to follow a form's redirect to another site (tests/browser/test_microsoft_sign_in.py
+    tries it in one)."""
+    assert resp.status_code == 200 and "Location" not in resp.headers
+    assert "form-action 'self'" in resp.headers["Content-Security-Policy"]
+    wait, _, url = resp.headers["Refresh"].partition("; url=")
+    assert wait == "0" and url.startswith(f"{LOGIN}/")
+    assert f'href="{html.escape(url)}"' in resp.get_data(as_text=True)  # the link, for a browser that stays put
+    return {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+
+
 def page(client, url: str) -> str:
     """A page's text, with HTML entities (the apostrophes in messages) put back."""
     return html.unescape(client.get(url).get_data(as_text=True))
@@ -468,7 +480,7 @@ def test_connect_from_the_account_page_then_sign_in_with_microsoft(client, db, v
     text = page(client, "/account")
     assert "Connect my Microsoft account" in text
     resp = client.post("/account/microsoft/connect", data={"password": PASSWORD})
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     assert sent["prompt"] == "select_account"
     resp, _ = come_back(client, sent, id_token(JACK, sent["nonce"]))
     assert resp.headers["Location"].endswith("/account")
@@ -494,7 +506,7 @@ def test_connecting_warns_when_entra_gives_no_role(client, db, vault, configured
     make_user(db, "jack")
     login(client, "jack")
     resp = client.post("/account/microsoft/connect", data={"password": PASSWORD})
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     come_back(client, sent, id_token(JACK, sent["nonce"], roles=[]))
     text = page(client, "/account")
     assert "no Office Sentry role in Entra yet" in text and "your password still does" in text
@@ -509,7 +521,7 @@ def test_a_microsoft_account_connects_to_one_account_only(client, db, vault, con
     db.commit()
     login(client, "jack")
     resp = client.post("/account/microsoft/connect", data={"password": PASSWORD})
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     come_back(client, sent, id_token(JACK, sent["nonce"]))
     assert "already connected to another" in page(client, "/account")
     assert db.execute("SELECT entra_oid FROM users WHERE username = 'jack'").fetchone()[0] is None
@@ -520,7 +532,7 @@ def test_the_connect_callback_needs_the_same_signed_in_person(client, db, vault,
     make_user(db, "jack")
     login(client, "jack")
     resp = client.post("/account/microsoft/connect", data={"password": PASSWORD})
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     client.post("/logout")
     resp, call = come_back(client, sent, id_token(JACK, sent["nonce"]))
     assert resp.headers["Location"].endswith("/login") and not call.calls
@@ -545,9 +557,7 @@ def test_an_account_without_a_password_cannot_be_disconnected(client, db, vault,
     assert "has no password, so can't be disconnected" in page(client, f"/admin/users/{uid}")
     assert db.execute("SELECT entra_oid FROM users WHERE id = ?", (uid,)).fetchone()[0] == JACK["oid"]
     # Set a password on their page: now it can be, and they sign in with that password.
-    client.post(
-        f"/admin/users/{uid}", data={"role": "admin", "password": "a brand new password", "admin_password": PASSWORD}
-    )
+    client.post(f"/admin/users/{uid}", data={"role": "admin", "password": "a brand new password"})
     assert client.post(f"/admin/users/{uid}/microsoft/disconnect").status_code == 302
     assert db.execute("SELECT entra_oid FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
     assert admin
@@ -832,7 +842,7 @@ def test_set_up_by_hand_and_replace_the_certificate(client, db, vault):
     s = sso.settings(db)
     assert sso.is_configured(s) and not sso.enabled(s) and s["sso_tenant"] == TENANT
     text = page(client, "/admin/sign-in")
-    assert "Set up, but the button is hidden" in text
+    assert "Set up, but staff don't see the button yet" in text
     client.post("/admin/sign-in", data={"enabled": "1", "passwords": "on", "default_role": ""})
     assert sso.enabled(sso.settings(db))
 
@@ -904,17 +914,16 @@ def test_a_username_without_an_at_sign_is_never_claimed(client, db, vault, confi
     assert "already exists and isn't yours" in page(client, "/login")
 
 
-def test_connecting_and_disconnecting_ask_for_the_password(client, db, vault, configured):
+def test_connecting_and_disconnecting_ask_for_the_password(client, db, vault, configured, confirming):
     make_user(db, "jack")
     login(client, "jack")
-    resp = client.post("/account/microsoft/connect", data={"password": "wrong"})
-    assert resp.status_code == 302 and resp.headers["Location"].endswith("/account#microsoft")
-    assert "isn't right" in page(client, "/account")
+    resp = client.post("/account/microsoft/connect", data={"confirm_password": "wrong"})
+    assert resp.status_code == 200 and "Nothing has changed yet." in resp.get_data(as_text=True)
     db.execute("UPDATE users SET entra_oid = ? WHERE username = 'jack'", (JACK["oid"],))
     db.commit()
-    client.post("/account/microsoft/disconnect", data={"password": "wrong"})
+    client.post("/account/microsoft/disconnect", data={"confirm_password": "wrong"})
     assert db.execute("SELECT entra_oid FROM users WHERE username = 'jack'").fetchone()[0] == JACK["oid"]
-    client.post("/account/microsoft/disconnect", data={"password": PASSWORD})
+    client.post("/account/microsoft/disconnect", data={"confirm_password": PASSWORD})
     assert db.execute("SELECT entra_oid FROM users WHERE username = 'jack'").fetchone()[0] is None
 
 

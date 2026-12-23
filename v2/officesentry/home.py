@@ -39,7 +39,7 @@ HOMES = {
         "that failed, anything due this week and what was fixed.",
     ),
     CLIENTS: (
-        "Accounts",
+        "Renewals and costs",
         "Licence waste, renewals in the next 30 days, reports waiting for approval and projects to propose.",
     ),
 }
@@ -323,7 +323,7 @@ def _finding_entries(conn, tenants: dict[int, dict], since: datetime, now: datet
         f"SELECT id, tenant_id, rule_key, severity, subject, detail, first_seen, reopened_at, handed_to,"
         f" handed_by, snoozed_until FROM findings"
         f" WHERE tenant_id IN ({marks}) AND resolved_at IS NULL AND severity IN ('critical', 'high')"
-        " AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?)"
+        f" AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
         " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
         " ORDER BY rule_key, subject COLLATE NOCASE",
         (*tenants, (now - LOOKBACK).strftime(_ISO), (now - LOOKBACK).strftime(_ISO), now.strftime(_ISO)),
@@ -379,7 +379,8 @@ def _fixed_entries(conn, tenants: dict[int, dict], since: datetime, now: datetim
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
         f"SELECT tenant_id, rule_key, subject, resolved_at FROM findings WHERE tenant_id IN ({marks})"
-        " AND resolved_at >= ? AND severity IN ('critical', 'high') ORDER BY resolved_at DESC, rule_key",
+        f" AND resolved_at >= ? AND severity IN ('critical', 'high') AND {findings.IS_FIXED}"
+        " ORDER BY resolved_at DESC, rule_key",
         (*tenants, since.strftime(_ISO)),
     ).fetchall()
     by_tenant: dict[int, list] = {}
@@ -616,14 +617,14 @@ def today(
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
     counted. Snoozed lines are kept apart and not counted either."""
-    now = now or datetime.now(UTC)
+    moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: True)
     since = since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
     entries = [e for e in _finding_entries(conn, by_id, since, now) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now) if shows("fixed", e.tenant["id"])]
-    up = upcoming.collect(conn, active, now)
+    up = upcoming.collect(conn, active, moment)
     soon: dict[int, list] = {}
     for item in up.items:
         if item.tenant and (item.window == upcoming.NOW or (item.days is not None and item.days <= DUE_WITHIN)):
@@ -794,7 +795,7 @@ def clients(
     from . import month_end, projects
     from .reports.monthly_review import rollup_row
 
-    now = now or datetime.now(UTC)
+    moment, now = now, now or datetime.now(UTC)
     active = _active(tenants)
     rollup = rollup or (lambda t: rollup_row(conn, t, cached=True))
     queued = {
@@ -803,7 +804,7 @@ def clients(
     piped = {
         r.tenant["id"]: r for r in (pipeline or (lambda ts: projects.pipeline(conn, ts, now, cached=True)))(active).rows
     }
-    up = upcoming.collect(conn, active, now)
+    up = upcoming.collect(conn, active, moment)
     # Two different things (Coming up's Now and Next 30 days): a lapsing subscription needs attention now, and its
     # date, when the data is deleted, may be months off; a renewal is a date in the calendar.
     renewals: dict[int, list] = {}

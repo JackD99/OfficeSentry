@@ -33,7 +33,9 @@ def csv_cell(value) -> str | int | float:
         return ""
     if isinstance(value, bool):
         return "Yes" if value else "No"
-    if isinstance(value, (int, float)):
+    if isinstance(value, float):
+        return float(value)  # money too: a plain number, not the "£1,737.60" its text reads as
+    if isinstance(value, int):
         return value
     if isinstance(value, (list, tuple, set)):
         value = ", ".join(str(v) for v in value)

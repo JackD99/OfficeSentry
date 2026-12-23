@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from officesentry.reports import export
 from officesentry.reports.branding import contrast
 from officesentry.web import appearance
 from tests.conftest import login, make_user
@@ -191,3 +192,28 @@ def test_look_for_nobody_and_for_old_rows():
     assert appearance.look({"role": "admin", "theme": "dark", "accent": "bottle"}) == appearance.Look("dark", "bottle")
     assert appearance.look({"role": "admin"}) == appearance.Look("", "")
     assert appearance.look({"role": "client"}) == appearance.Look("", "")
+
+
+def test_each_layout_has_every_macro():
+    """A page imports them by name from the layout's own file, and one that's missing is an error page there."""
+    templates = STATIC.parent / "templates"
+
+    def macros(path: Path) -> set[str]:
+        return set(re.findall(r"{%-? macro (\w+)", path.read_text(encoding="utf-8")))
+
+    for own in (templates / "previous").glob("_*.html"):
+        assert macros(own) == macros(templates / own.name) != set(), own.name
+
+
+def test_a_persons_own_look_never_reaches_a_clients_reports(client, db, two_tenants, monkeypatch):
+    """The page a PDF is made from is the same, whatever the person making it has chosen for their own screen."""
+    make_user(db, "admin")
+    login(client, "admin")
+    made = []
+    monkeypatch.setattr(export, "to_pdf", lambda html, base_url: made.append(html) or b"%PDF-")
+    looks = (("light", "harbour", "compare"), ("dark", "plum", "previous"))
+    for look in looks:
+        client.post("/account/appearance", data=dict(zip(("theme", "accent", "design"), look, strict=True)))
+        assert client.get(f"/tenants/{two_tenants[0]}/report.pdf").status_code == 200
+    first, second = made
+    assert first == second and 'data-theme="light"' in first and "plum" not in second

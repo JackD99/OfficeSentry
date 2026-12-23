@@ -1,0 +1,8 @@
+{# Who a restore lets see or do more than today, for the page before it and the one after (carry_over.regained). #}
+{% macro people(found) %}<ul class="plain">{% for r in found %}<li><strong>{{ r.username }}</strong>
+  {%- if r.admin and r.more %} is an Administrator{% else %}
+  {%- set said = [] %}
+  {%- if r.clients %}{% set _ = said.append('sees ' ~ names(r.clients)) %}{% endif %}
+  {%- if r.more %}{% set _ = said.append('has ' ~ r.more|plural('more permission') ~ (' on ' ~ names(r.on) if r.on else '')) %}{% endif %}
+  {%- if r.portal %}{% set _ = said.append('sees more in the client portal of ' ~ names(r.portal)) %}{% endif %} {{ said|join(' and ') }}{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+{% macro names(all) %}{{ all[:3]|join(', ') }}{% if all|length > 3 %} and {{ all|length - 3 }} more{% endif %}{% endmacro %}

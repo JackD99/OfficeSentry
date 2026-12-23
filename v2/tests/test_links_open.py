@@ -1,7 +1,7 @@
 """A link is only drawn where it opens: no page offers someone a link that answers 403.
 
-Signed in as every built-in role and as a custom role limited to two clients (each with a capability added
-or taken away on one client, as people's access is in practice), the portal is crawled from the landing
+Signed in as every built-in role and as a few custom ones (some with a capability added or taken away on one
+client, as people's access is in practice), the portal is crawled from the landing
 page and the main pages, following every same-site link and frame, and every link must open for the person
 it was drawn for: a 403 (or a 500) fails, naming the page that offered it. ``web.access.can_open`` is what
 templates ask, from the same checks the routes make; the unit tests below pin it down. A page's buttons
@@ -39,7 +39,6 @@ from tests.seed import seed_tenant
 # Who walks: every built-in role, and a custom one. GRANTED roles are given Alpha and Bravo (not Charlie).
 BUILT_IN = [t.key for t in permissions.TEMPLATES]
 CUSTOM = "limited"
-WALKERS = [*BUILT_IN, CUSTOM]
 # Per-person changes on one client, like the demo's: first line refreshes Alpha only, the account manager
 # opens people on Alpha only, the custom role has email reports taken away on Bravo.
 OVERRIDES = {
@@ -58,6 +57,22 @@ CUSTOM_CAPS = (
     "collect",
     "emails.manage",
 )
+
+
+def _all_but(*left_out: str) -> tuple[str, ...]:
+    return tuple(k for k in permissions.KEYS if k not in left_out)
+
+
+# The custom roles that walk: which clients each sees, and what it may do. The last four are each missing the one
+# thing pages most often took for granted: downloading, any report at all, and the settings an alert points at.
+CUSTOM_ROLES = {
+    CUSTOM: (permissions.GRANTED, CUSTOM_CAPS),
+    "no_downloads": (permissions.GRANTED, _all_but("export")),
+    "clients_only": (permissions.GRANTED, ("clients.manage",)),
+    "no_settings": (permissions.ALL_CLIENTS, _all_but("settings.manage")),
+    "no_system": (permissions.ALL_CLIENTS, _all_but("system.manage", "system.update")),
+}
+WALKERS = [*BUILT_IN, *CUSTOM_ROLES]
 DOWNLOADS = (".pdf", ".xlsx", ".csv", ".docx", ".txt", ".zip", ".cer")
 # Not followed: signing out or in, Microsoft's sign-in, static files and the health checks.
 NOT_FOLLOWED = {"auth.logout", "auth.login", "sso.start", "sso.callback", "static", "health", "health_ready"}
@@ -105,7 +120,7 @@ def world(tmp_path_factory):
             testing=True,
             secure_cookies=False,
             require_mfa="off",
-            extra={"disable_csrf": True},
+            extra={"disable_csrf": True, "disable_confirm": True},
         )
     db = connect(cfg.db_path)
     migrate(db)
@@ -186,10 +201,9 @@ def _objects(db, ids: dict) -> None:
 def _walkers(db, ids: dict) -> None:
     granted = (ids["alpha"], ids["bravo"])
     for key in WALKERS:
-        if key == CUSTOM:
-            role = roles.get(
-                db, roles.create(db, "test", "Two clients", "", permissions.STAFF, permissions.GRANTED, CUSTOM_CAPS)
-            )
+        if key in CUSTOM_ROLES:
+            sees, caps = CUSTOM_ROLES[key]
+            role = roles.get(db, roles.create(db, "test", f"Custom {key}", "", permissions.STAFF, sees, caps))
         else:
             role = roles.by_key(db, key)
         uid = db.execute(

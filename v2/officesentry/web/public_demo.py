@@ -18,7 +18,8 @@ holds none of that itself: ``widened`` adds the capabilities to one request, onl
 when it reads a page listed in ``SETTINGS_PAGES``. Every other page that runs
 Office Sentry (downloads, certificates, links that grant something) stays shut
 (``refuse_changes``), so a new one is until it's added here. What those pages say
-about the server itself is made up (``health``, ``figures``), never read from it.
+about the server itself is made up (``health``, ``figures``, ``backups``, ``break_in``, ``REACH``), never read
+from it.
 """
 
 from __future__ import annotations
@@ -29,7 +30,8 @@ from urllib.parse import urlsplit
 
 from flask import current_app, flash, g, jsonify, redirect, request
 
-from .. import permissions, system_health
+from .. import __version__, backup_copies, cloud_backups, permissions, schedule, system_health
+from ..text import duration
 
 MARKER = "public_demo"
 USERNAME = "demo"
@@ -47,9 +49,12 @@ SETTINGS_PAGES = frozenset(
         "admin.users",
         "alerts.settings",
         "api_pages.settings",
+        "assistant_pages.settings",
         "audit_addon.settings",
         "autotask.settings",
+        "backups.index",
         "branding.settings",
+        "client_overrides.page",
         "client_portal.settings",
         "email.settings",
         "groups.edit",
@@ -59,11 +64,13 @@ SETTINGS_PAGES = frozenset(
         "retention.settings",
         "roles.edit",
         "roles.index",
+        "settings.index",
         "sso.settings_page",
         "support.index",
         "system.status",
         "tenant_admin.clients",
         "tenants.new_tenant",
+        "trouble.index",
         "updates.index",
         "views.defaults_page",
     }
@@ -152,11 +159,22 @@ def refuse_changes():
     return redirect(safe_next(target))
 
 
+NIGHTLY, TIMEZONE = "30 3 * * *", "Europe/London"  # when the made-up backups are made
+LEAD = "sam.lead"  # who runs the fictional MSP (scripts/demo_settings.py)
+REACH = {"limited": False, "assistants": False}  # who could reach a server like this, never who can reach this one
+
+
+def _nights(now: datetime) -> list[datetime]:
+    """When each of the last 14 made-up backups was made, newest first."""
+    ahead = schedule.next_fire(NIGHTLY, TIMEZONE, now)
+    return [schedule.next_fire(NIGHTLY, TIMEZONE, ahead - timedelta(days=n, hours=1)) for n in range(1, 15)]
+
+
 def health() -> system_health.Health:
     """The checks on System status, made up: the demo has no worker or backups, and says nothing about the
     server it runs on."""
     now = datetime.now(UTC)
-    seen, collected, backup = now - timedelta(seconds=40), now - timedelta(hours=6), now - timedelta(hours=8)
+    seen, collected, backup = now - timedelta(seconds=40), now - timedelta(hours=6), _nights(now)[0]
     check, ok = system_health.Check, system_health.OK
     clients = system_health.tenants_due(g.db)
     gb = 1024**3
@@ -176,8 +194,8 @@ def health() -> system_health.Health:
                 "backup",
                 "Backups",
                 ok,
-                "Last backup 8 hours ago",
-                data={"jobs": {"local": {"last_success": _iso(backup)}}},
+                f"Last backup {duration((now - backup).total_seconds())} ago",
+                data={"jobs": {"local": {"last_success": _iso(backup)}, "cloud": {"last_success": _iso(backup)}}},
             ),
             check(
                 "disk",
@@ -205,6 +223,74 @@ def figures() -> dict:
         "failed_runs": 5,
         "failed_tasks": 0,
         "tenants": system_health.tenants_due(g.db),
+    }
+
+
+def backups(now: datetime) -> dict:
+    """What the Backups page would read from the server and the worker, made up: two weeks of nightly copies, all of
+    them in cloud storage too. There is no storage, and the recovery key's private half was never kept."""
+    clients = system_health.tenants_due(g.db)
+    storage = {
+        "provider": "b2",
+        "endpoint": "https://s3.eu-central-003.backblazeb2.com",
+        "region": "eu-central-003",
+        "bucket": "harbour-it-backups",
+        "folder": "officesentry-0a1b2c3d",
+        "recovery_public": "age1y93htg4qnnsh45t5u5ktwyx7vu9a5qay2xcprl3wsf0wr2dmju2sfnyvn2",
+        "change": "",
+    }
+    copies = [
+        {
+            "name": f"officesentry-{at:%Y%m%d-%H%M%S}",
+            "made_at": _iso(at),
+            "bytes": 88_400_000 - 310_000 * n,
+            "release": __version__,
+            "clients": clients,
+            "why": "scheduled",
+            "state": backup_copies.OK,
+        }
+        for n, at in enumerate(_nights(now))
+    ]
+    locked = [c | {"until": _iso(at + cloud_backups.LOCKED)} for c, at in zip(copies, _nights(now), strict=True)]
+    checked = _iso(now - timedelta(minutes=25))
+    set_up = _iso(now - timedelta(days=120))
+    cloud = {
+        "for": cloud_backups.fingerprint(storage),
+        "copies": locked[::-1],
+        "check": {"ok": True, "protected": True, "at": checked},
+        "last": {"ok": True, "at": copies[0]["made_at"]},
+        "test": {"ok": True, "at": copies[3]["made_at"], "name": copies[3]["name"]},
+        "since": set_up,
+        "wait_from": set_up,
+        "ready": True,
+        "reader": None,
+        "recovery": storage["recovery_public"],
+    }
+    checks = {c.key: c for c in health().checks}
+    return {
+        "told": {"copies": copies, "others": [], "last": {"ok": True}, "signed": True, "cloud": cloud},
+        "storage": storage,
+        "jobs": {},
+        "check": checks["backup"],
+        "worker": checks["worker"],
+        "expr": NIGHTLY,
+        "keep": len(copies),
+        "timezone": TIMEZONE,
+        "failed": None,
+        "waiting": False,
+        "cloud_busy": None,
+    }
+
+
+def break_in(now: datetime) -> dict:
+    """What Something's wrong says about the server and who runs it, made up: the demo has no Administrator."""
+    return {
+        "lock": None,
+        "administrators": [LEAD, "priya.tech"],
+        "told": True,
+        "worker_running": True,
+        "sheet": "current",
+        "saved": {"by": LEAD, "at": _iso(now - timedelta(days=20))},
     }
 
 

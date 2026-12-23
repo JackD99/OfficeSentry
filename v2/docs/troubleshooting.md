@@ -1,39 +1,38 @@
 # Troubleshooting
 
-The errors people most often meet while setting up Office Sentry and adding
-their first clients, and how to fix each one. Commands are for a Docker
-install and run in the folder with `docker-compose.yml` on the server (such as
-`/opt/officesentry`); without Docker, run the same `python -m officesentry ...`
+Find your problem below, or search this page for the error's words. Run the commands in the folder with
+`docker-compose.yml` on the server, such as `/opt/officesentry`. Without Docker, run the same `python -m officesentry ...`
 part in the virtual environment.
 
-For a failed collection, the run's own error message is usually the quickest
-guide: [Onboarding a client](onboarding-a-client.md#errors-on-failed-runs)
-explains each one. A client's **Manage** page (under **Settings**) also says
-in plain words what's wrong with its connection and where to fix it. For
-staff signing in with Microsoft, [Staff sign-in](staff-sign-in.md#common-errors)
-lists the errors and their fixes, and [Client sign-in](client-sign-in.md#common-errors)
-does the same for your clients' people.
+**Not here?**
 
-**Where to look first**
+- A failed collection: [Errors on failed runs](client-connection.md#errors-on-failed-runs).
+- Your team signing in with Microsoft: [Staff sign-in errors](staff-sign-in.md#common-errors).
+- Your clients' people signing in: [Client sign-in errors](client-sign-in.md#common-errors).
+- Anything else: [Getting help](getting-help.md).
 
-| What | Command |
+**Three commands that show what's going on**
+
+| To see | Run |
 |---|---|
-| Are both containers up and healthy? | `docker compose ps` (both `web` and `worker` should say *healthy*) |
-| What did the portal log? | `docker compose logs --tail 100 web` |
-| What is the worker doing? | `docker compose logs -f worker` |
-| Everything a bug report needs, in one zip | **Settings → Support**, or `docker compose run --rm -T web python -m officesentry support-package --out - > support.zip` ([Getting help](getting-help.md)) |
+| Whether both parts are up | `docker compose ps` (`web` and `worker` should say *healthy*) |
+| What the portal logged | `docker compose logs --tail 100 web` |
+| What the worker is doing | `docker compose logs -f worker` |
 
 ## Contents
 
 - [The address doesn't load, or the browser warns about the certificate](#the-address-doesnt-load-or-the-browser-warns-about-the-certificate)
 - [The first-admin link doesn't work](#the-first-admin-link-doesnt-work)
+- [Office Sentry doesn't start](#office-sentry-doesnt-start) <!-- since 2.9.0 -->
 - [Signing in fails with "The CSRF session token is missing"](#signing-in-fails-with-the-csrf-session-token-is-missing)
 - [Creating the app fails](#creating-the-app-fails)
+- [Adding clients from Partner Center fails](#adding-clients-from-partner-center-fails)
 - [Two app connections, one marked "Needs client ID"](#two-app-connections-one-marked-needs-client-id)
 - [AADSTS50011 on the consent page](#aadsts50011-on-the-consent-page)
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
+- [An email says Not confirmed](#an-email-says-not-confirmed) <!-- since 2.9.0 -->
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
@@ -59,6 +58,11 @@ the connection isn't private. `docker compose logs caddy` says why; the usual ca
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.
 
+<!-- since 2.9.0 -->
+Before the first admin exists, `docker compose exec web python -m officesentry setup-link` checks all of this from the
+server and says which one it is.
+<!-- /since -->
+
 ## The first-admin link doesn't work
 
 The link on the **No admin account yet** line in `docker compose logs web` is
@@ -72,6 +76,15 @@ open Office Sentry on, the link points to the wrong place.
 
 The link stops working once the first admin exists. To add more people, sign
 in as that admin and use **Settings → Users**.
+
+<!-- since 2.9.0 -->
+## Office Sentry doesn't start
+
+`docker compose up -d` says *dependency failed to start: container officesentry-web-1 is unhealthy*. That's nearly
+always a setting in `.env`. `docker compose logs --tail 5 web` names it, on a line starting **Office Sentry can't
+start**. Fix it in `.env` and run `docker compose up -d` again. The usual one is the timezone: it's a name such as
+`Europe/London`, not `London` or `GMT+1`.
+<!-- /since -->
 
 ## Signing in fails with "The CSRF session token is missing"
 
@@ -144,14 +157,8 @@ notes above apply to it too. Besides those:
 
 ## Two app connections, one marked "Needs client ID"
 
-Older versions made a second connection when you pressed **Generate
-certificate** and then also ran `create-app`. Now *Sign in to Microsoft* and
-`create-app` both use a certificate you already generated for that cloud, so
-this only happens if you generate two certificates by hand.
-
-It does no harm. When you add a client and Office Sentry asks which app
-connection to use, choose the one marked **Ready**. Picking the other one
-makes consent fail.
+This does no harm. It happens when a certificate was generated twice by hand, or by an older version. When you add a client
+and Office Sentry asks which app connection to use, choose the one marked **Ready**. The other one can't get consent.
 
 ## AADSTS50011 on the consent page
 
@@ -174,15 +181,12 @@ fix it in `.env`, run `docker compose up -d`, and then update the redirect URI.
 
 ## Consent was granted but Office Sentry didn't record it
 
-Office Sentry only records consent when the browser comes back to it with a
-fresh link, signed in as the same admin, in the same browser that opened it.
-A link sent to the client, or opened over an hour later, is approved at
-Microsoft but not recorded.
+Press **Check connection now** on the client's checklist or **Manage** page. If Office Sentry can sign in, it records the
+approval and starts the first collection.
 
-Press **Check connection now** on the client's checklist or Manage page. When
-Office Sentry can sign in and read the tenant, it records the consent itself
-and starts the first collection. [Onboarding a client](onboarding-a-client.md#2-get-admin-consent)
-explains each message you can see on the way back.
+This happens when the **Grant admin consent** link was opened in a different browser, by someone else, or more than an hour
+later. That link only works for you. To have the client approve, use **Send to client** instead, which gives them a link of
+their own ([Adding a client](onboarding-a-client.md#2-get-admin-consent)).
 
 ## Mailboxes fail: Global Reader is missing
 
@@ -222,13 +226,29 @@ so nothing new arrives until it's back.
    ten minutes, also shows as not running.
    *The certificate keys in this database are sealed to key ...* in the log means the worker's key file,
    `tenant-keys.json`, isn't the one this database was saved with, usually after a restore. Put the saved one
-   back, or see [Lost keys](../DEPLOY.md#lost-keys).
+   back, or see [Lost keys](keys.md#lost-keys).
 3. The worker waits for the portal to be healthy before it starts, and the
    portal upgrades the database first. Right after an update, give it a
    minute or two.
 
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
+
+<!-- since 2.9.0 -->
+## An email says Not confirmed
+
+Office Sentry stopped, or the mail server went quiet, just as the email was handed over. It may have arrived, so it
+isn't sent again by itself.
+
+1. Look in the sending mailbox's *Sent Items* (Microsoft 365), or your mail server's log (SMTP), or ask someone it
+   was for.
+2. If it didn't arrive, press **Retry** beside it under the client's *Emails*.
+3. For a month-end report, open the client's review under *Month-end*. Press **It arrived** to mark the month as
+   sent, or **Send again** to send the same files.
+
+If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test
+under *Settings → Email delivery*.
+<!-- /since -->
 
 ## Other sign-in errors (AADSTS codes)
 
@@ -253,16 +273,16 @@ usual reasons:
 
 | The page says | Fix |
 |---|---|
-| *Turn on the Update button* | The updater is off. Turn it on once ([The Update button](../DEPLOY.md#the-update-button)). |
+| *Turn on the Update button* | The updater is off. Turn it on once ([The Update button](updating.md#the-update-button)). |
 | *The updater isn't running* | It stopped, or the server restarted without it: `docker compose up -d updater`, then `docker compose logs --tail 50 updater` if it stops again. |
 | *The updater can't reach Docker* | The socket isn't where `docker-compose.yml` mounts it from. With rootless Docker, set `OFFICESENTRY_DOCKER_SOCKET` in `.env` (usually `/run/user/1000/docker.sock`) and run `docker compose up -d`. |
-| *This server builds Office Sentry from its source* | `COMPOSE_FILE` adds `docker-compose.build.yml`: update with `git pull` and `docker compose up -d --build` ([Updating](../DEPLOY.md#updating)). |
-| *comes with a docker-compose.yml (or Caddyfile) that isn't the same as yours* | The updater is from before 2.8.0 and only changes the image. Update to 2.8.0 or later by hand once ([Updating](../DEPLOY.md#updating)); the button then installs new files by itself. |
-| *changes docker-compose.yml (or Caddyfile), and the one on this server isn't the one ... came with* | Yours was edited, or kept from an earlier release, so the updater won't overwrite it. Update to this release by hand with the files attached to it ([Updating](../DEPLOY.md#updating)) and move changes of your own to `docker-compose.override.yml`; the button then installs new files by itself. |
+| *This server builds Office Sentry from its source* | `COMPOSE_FILE` adds `docker-compose.build.yml`: update with `git pull` and `docker compose up -d --build` ([Updating](updating.md)). |
+| *comes with a docker-compose.yml (or Caddyfile) that isn't the same as yours* | The updater is from before 2.8.0 and only changes the image. Update to 2.8.0 or later by hand once ([Updating](updating.md)); the button then installs new files by itself. |
+| *changes docker-compose.yml (or Caddyfile), and the one on this server isn't the one ... came with* | Yours was edited, or kept from an earlier release, so the updater won't overwrite it. Update to this release by hand with the files attached to it ([Updating](updating.md)) and move changes of your own to `docker-compose.override.yml`; the button then installs new files by itself. |
 | *The updater didn't pick up the request* | It wasn't running when Update was pressed. Start it and press Update again; a request is only acted on within ten minutes. |
 | *isn't signed by Office Sentry's release workflow, or the signature couldn't be checked* | Usually the server can't reach `ghcr.io` or `tuf-repo-cdn.sigstore.dev`; `docker compose logs updater` has cosign's answer. Nothing was installed. If the server can reach both, report it as a security issue ([SECURITY.md](../../SECURITY.md)). |
 | *Rolled back* | The new version didn't start, so the updater put the old one back, with the database from before. The message says what failed; `docker compose logs web` from the attempt has the rest. Tell us with a support package ([Getting help](getting-help.md)). |
-| *Failed* | Going back didn't work either. Follow [Rolling back an update](../DEPLOY.md#rolling-back-an-update) by hand. |
+| *Failed* | Going back didn't work either. Follow [Rolling back an update](updating.md#rolling-back-an-update) by hand. |
 
 ## PDF buttons open a print window instead of a file
 
@@ -273,13 +293,6 @@ PDF attachments. Run it with Docker to get real PDF files.
 
 ## Asking for help
 
-Open an issue with the **Bug** form and attach a **support package**:
-**Settings → Support** makes one zip of the version, settings, health
-checks, recent failures and logs, with secrets and client names taken out
-([Getting help](getting-help.md) says exactly what's in it). Quote the
-reference shown on the error page if there was one. Issues are public, so
-remove tenant names and IDs, domains, user names and email addresses, and IP
-addresses from anything you paste yourself. Keep Microsoft's error codes
-(`AADSTS...`, `Authorization_RequestDenied`): they help and identify nobody.
-Security problems go through [private vulnerability reporting](../../SECURITY.md)
-instead.
+Download a support package from **Settings → Support** and attach it to a bug report. [Getting help](getting-help.md) has
+the steps, and says what's in the package and what to leave out of a public issue. Security problems go through
+[private vulnerability reporting](../../SECURITY.md) instead.

@@ -59,6 +59,8 @@ PUBLIC = {
     "branding.logo",
     "share.pack",  # links for auditors: a secret in the address, or 404 (tests/test_share_links.py)
     "share.download",
+    "backups.stop_from_alert",  # the button in the alert about cloud backups: a code in the address, or 404
+    "restore.restoring_now",  # where the browser that asked for a restore waits; it says nothing
     "sso.start",  # Sign in with Microsoft, and Microsoft's answer
     "sso.callback",
 }
@@ -327,7 +329,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" not in tabs and ">Reports<" in tabs and ">Users<" in tabs and ">Settings<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert 'href="/upcoming"' not in menu and ">Month-end<" not in menu and 'href="/projects"' not in menu
+    assert 'href="/upcoming"' not in menu and ">Reviews<" not in menu and 'href="/projects"' not in menu
     client.post("/logout")
     role_user(db, "am", "account_manager", tenants=[alpha])
     login(client, "am")
@@ -335,7 +337,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" in tabs and ">Users<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert ">Month-end<" in menu and 'href="/projects"' in menu and 'href="/upcoming"' in menu
+    assert ">Reviews<" in menu and 'href="/projects"' in menu and 'href="/upcoming"' in menu
 
 
 # -- The user page ------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import sqlite3
+import threading
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -290,7 +291,7 @@ def test_directory_audits_are_kept_compressed_and_read_back_as_microsoft_sent_th
 
 
 @responses.activate
-def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tenants):
+def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tenants, cfg):
     alpha, bravo = two_tenants
     a_rows, b_rows = _signins(20, prefix="a"), _signins(15, upns=("zed@y.com",), prefix="b")
     _fake_log(a_rows)
@@ -301,13 +302,15 @@ def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tena
     assert sorted(_stored(db, alpha)) == sorted(r["id"] for r in a_rows)
     assert sorted(_stored(db, bravo)) == sorted(r["id"] for r in b_rows)
     assert {r.user for r in events.daily_between(db, bravo, "2026-08-01", "2026-12-31")} == {"zed@y.com"}
+    assert events.people_between(db, bravo, "2026-08-01", "2026-12-31") == {"zed@y.com"}
+    assert events.people_between(db, bravo, "2026-08-01", "2026-08-02") == set()
     assert events.daily_for(db, alpha, ["zed@y.com"], "2026-08-01", "2026-12-31") == []
     alpha_key = events.tenant_key(db, alpha)
 
     removed = lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "test")
     assert removed["history_signins"] == len(a_rows)
     # The files are cleaned by the erase task the delete queues, in the background.
-    assert tasks.drain(None, db, None, None) == 1
+    assert tasks.drain(None, db, None, cfg) == 1
     assert events.counts(db, bravo)["signins"] == len(b_rows)
     on_disk = b"".join(p.read_bytes() for p in events.root(db).rglob("*.db*"))
     assert b"ann@x.com" not in on_disk and b"zed@y.com" in on_disk
@@ -484,3 +487,19 @@ def test_activity_history_is_for_staff_with_access(client, db, two_tenants):
     other = client.application.test_client()
     login(other, "client")
     assert other.get(f"/tenants/{alpha}/activity").status_code == 403
+
+
+def test_a_new_months_file_can_be_opened_by_two_threads_at_once(tmp_path):
+    """Two clients' first events of a month: turning on write-ahead logging is refused at once while the other
+    thread has the new file open, and that must not fail a collection."""
+    path = tmp_path / "events" / "activity" / "2027-01.db"
+    path.parent.mkdir(parents=True)
+    other = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    other.execute("BEGIN IMMEDIATE")
+    other.execute("CREATE TABLE busy (n)")
+    done = threading.Timer(0.3, lambda: other.execute("ROLLBACK"))
+    done.start()
+    with events._open(path, "activity", create=True) as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    done.join()
+    other.close()

@@ -4,6 +4,7 @@
 {% block auth %}
 <h1>Sign in</h1>
 <p class="sub">Microsoft 365 security and licensing reports{% if brand.name %} from {{ brand.name }}{% endif %}.</p>
+{% if locked_down %}<div class="callout warn"><span><strong>Office Sentry is locked down.</strong> Only Administrators can sign in for now.</span></div>{% endif %}
 {% if microsoft_sign_in %}
 <a class="btn wide microsoft" href="{{ url_for('sso.start', next=request.args.get('next')) }}">{{ microsoft_logo() }} Sign in with Microsoft</a>
 {% if microsoft_staff and microsoft_clients and session.get('microsoft_staff_fallback') %}

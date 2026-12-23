@@ -9,19 +9,43 @@ never looks like a fix; so does a check for the objects it lists in ``keep``.
 Several findings for one object are stored as one, at the worst severity.
 It returns counts, plus ``opened``: the ids of findings new or reopened by
 this sync (for alerts).
+
+A release that changes what a check finds sets the check's ``revised``. The
+first sync of a client with it opens and closes findings although nothing
+changed at the client, so those are marked (``check_update``), counted apart
+as ``updated`` and left out of ``opened``: an upgrade alerts nobody and no
+page counts them as new or fixed. A check whose data takes several nights to
+be read again says so (``settled``), and stays in that first look until it has
+been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from .checks import SEVERITY_RANK, Finding, RuleResult, evaluate
+from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
+from .devices import parse_ts
 from .snapshot import TenantSnapshot
-from .text import plural, verb
+from .text import day, plural, verb
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
+
+# What a changed check did to a finding the first time it ran (findings.check_update).
+OPENED, CLOSED = "opened", "closed"
+# SQL conditions for a finding that is news about the client: new or back, and fixed.
+IS_NEWS = f"IFNULL(check_update, '') <> '{OPENED}'"
+IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
+# For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
+# tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
+OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
+
+
+# How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
+SETTLE_DAYS = 14
+SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
 
 
 def finding_key(f) -> str:
@@ -43,16 +67,37 @@ def by_key(findings) -> dict:
     return out
 
 
-def sync(conn, tenant, now: datetime | None = None) -> dict:
+def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
+    """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
+    in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
+    would otherwise never alert on it, since it isn't new the next time."""
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
-    results = evaluate(TenantSnapshot(conn, tenant), now)
-    stats = {"new": 0, "reopened": 0, "resolved": 0}
+    snap = TenantSnapshot(conn, tenant)
+    results = evaluate(snap, now)
+    stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
+    revised = {r.key: r.revised for r in RULES if r.revised}
+    unsettled = {r.key for r in RULES if r.revised and r.settled and not r.settled(snap)}
     with transaction(conn, immediate=True):
+        if not conn.execute("SELECT 1 FROM findings WHERE tenant_id = ? LIMIT 1", (tenant["id"],)).fetchone():
+            # A client's first sync: every check starts as it is today, also one that can't run yet.
+            for key in revised:
+                _judged_with(conn, tenant["id"], key, revised[key])
+        rows = conn.execute("SELECT rule_key, revised FROM check_revisions WHERE tenant_id = ?", (tenant["id"],))
+        judged = {row["rule_key"]: row["revised"] for row in rows}
         for r in results:
-            if r.status == "unavailable":
+            if r.status == "unavailable" and r.absent != "none":
                 continue
+            quiet = r.key in revised and judged.get(r.key) != revised[r.key]  # the first look with a changed check
+            if quiet:
+                version, _, since = judged.get(r.key, "").partition(SINCE)
+                since = since if version == revised[r.key] else ""
+                if r.key not in unsettled or (since and since <= (now - timedelta(days=SETTLE_DAYS)).strftime(ISO)):
+                    _judged_with(conn, tenant["id"], r.key, revised[r.key])
+                    quiet = r.key not in unsettled
+                elif not since:
+                    _judged_with(conn, tenant["id"], r.key, f"{revised[r.key]}{SINCE}{ts}")
             current = by_key(r.findings)
             existing = {
                 row["object_id"]: row
@@ -61,36 +106,84 @@ def sync(conn, tenant, now: datetime | None = None) -> dict:
                 )
             }
             for key, f in current.items():
+                if f.former in existing and f.former not in current and key not in existing:
+                    conn.execute("UPDATE findings SET object_id = ? WHERE id = ?", (key, existing[f.former]["id"]))
+                    existing[key] = existing.pop(f.former)
                 row = existing.get(key)
                 if row is None:
-                    opened.append(
-                        conn.execute(
-                            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail,"
-                            " first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (tenant["id"], r.key, key, f.severity, f.subject, f.detail, ts, ts),
-                        ).lastrowid
-                    )
-                    stats["new"] += 1
+                    new_id = conn.execute(
+                        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail,"
+                        " first_seen, last_seen, check_update) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            tenant["id"],
+                            r.key,
+                            key,
+                            f.severity,
+                            f.subject,
+                            f.detail,
+                            ts,
+                            ts,
+                            OPENED if quiet else None,
+                        ),
+                    ).lastrowid
+                    if quiet:
+                        stats["updated"] += 1
+                    else:
+                        stats["new"] += 1
+                        opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None
                     conn.execute(
                         "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
                         " resolved_at = NULL, reopened_at = CASE WHEN ? THEN ? ELSE reopened_at END WHERE id = ?",
-                        (f.severity, f.subject, f.detail, ts, int(reopened), ts, row["id"]),
+                        (f.severity, f.subject, f.detail, ts, int(reopened and not quiet), ts, row["id"]),
                     )
-                    stats["reopened"] += int(reopened)
                     if reopened:
                         # A problem that came back is a fresh one: nobody holds it and it isn't snoozed. The
                         # note stays, since why it wasn't fixed is still worth knowing.
-                        conn.execute(f"UPDATE findings SET {UNHAND}, {UNSNOOZE} WHERE id = ?", (row["id"],))
-                        opened.append(row["id"])
+                        conn.execute(
+                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, check_update = ? WHERE id = ?",
+                            (OPENED if quiet else None, row["id"]),
+                        )
+                        if quiet:
+                            stats["updated"] += 1
+                        else:
+                            stats["reopened"] += 1
+                            opened.append(row["id"])
             for key, row in existing.items():
                 if key not in current and not r.keeps(key) and row["resolved_at"] is None:
                     # It keeps its holder and snooze (cleared only if it comes back), so what each person
                     # closed can be counted.
-                    conn.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (ts, row["id"]))
-                    stats["resolved"] += 1
+                    conn.execute(
+                        "UPDATE findings SET resolved_at = ?, check_update = CASE WHEN ? THEN ? ELSE check_update END"
+                        " WHERE id = ?",
+                        (ts, int(quiet), CLOSED, row["id"]),
+                    )
+                    stats["updated" if quiet else "resolved"] += 1
+        if alert and opened:
+            conn.execute(
+                "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
+                (tenant["id"], json.dumps(opened), ts),
+            )
     return {**stats, "opened": opened}
+
+
+def _judged_with(conn, tenant_id: int, rule_key: str, revised: str) -> None:
+    conn.execute(
+        "INSERT INTO check_revisions (tenant_id, rule_key, revised) VALUES (?, ?, ?)"
+        " ON CONFLICT (tenant_id, rule_key) DO UPDATE SET revised = excluded.revised",
+        (tenant_id, rule_key, revised),
+    )
+
+
+def unsent_alerts(conn, tenant_id: int) -> list[tuple[int, list[int]]]:
+    """(id, finding ids) of each sync whose alerts haven't all been sent, oldest first."""
+    rows = conn.execute("SELECT id, finding_ids FROM finding_alerts WHERE tenant_id = ? ORDER BY id", (tenant_id,))
+    return [(r["id"], json.loads(r["finding_ids"])) for r in rows.fetchall()]
+
+
+def alerts_sent(conn, alert_id: int) -> None:
+    conn.execute("DELETE FROM finding_alerts WHERE id = ?", (alert_id,))
 
 
 def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:
@@ -108,26 +201,51 @@ def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:
     return min(datetime.strptime(row[0], ISO).replace(tzinfo=UTC), now) if row[0] else now
 
 
+RECHECK_AFTER = timedelta(days=2)
+
+
+def not_rechecked(last_seen: str | None, judged: datetime) -> str:
+    """ "Not re-checked since 4 Oct 2026" for an open finding later collections couldn't check again; "" for one
+    they did. ``judged`` is ``judged_at``'s answer."""
+    seen = parse_ts(last_seen)
+    return f"Not re-checked since {day(last_seen)}" if seen and judged - seen > RECHECK_AFTER else ""
+
+
+def with_note(detail: str | None, note: str) -> str:
+    return ". ".join(t for t in ((detail or "").rstrip("."), note) if t) if note else detail or ""
+
+
 def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResult]:
     """Every check's result with the findings the Findings page lists under it, so a total means the same on
     every page: judged when the findings were last synced, one finding per account or item (``by_key``), and
     with those ``sync`` leaves open because they couldn't be checked again (a check that couldn't run, or an
     object in ``keep``). Accepted risks are still in them; ``lifecycle_map`` says which they are."""
     conn, tenant_id = snap.conn, snap.tenant["id"]
-    results = evaluate(snap, judged_at(conn, tenant_id, now))
+    judged = judged_at(conn, tenant_id, now)
+    results = evaluate(snap, judged)
     stored: dict[str, list] = {}
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)
     for r in results:
         found = by_key(r.findings)
         waiting = [
-            Finding(row["severity"], row["subject"], row["detail"] or "", row["object_id"])
+            Finding(
+                row["severity"],
+                row["subject"],
+                with_note(row["detail"], not_rechecked(row["last_seen"], judged)),
+                row["object_id"],
+            )
             for row in stored.get(r.key, ())
-            if row["object_id"] not in found and (r.status == "unavailable" or r.keeps(row["object_id"]))
+            if row["object_id"] not in found
+            and ((r.status == "unavailable" and r.absent != "none") or r.keeps(row["object_id"]))
         ]
+        late = {row["object_id"] for row in stored.get(r.key, ()) if not_rechecked(row["last_seen"], judged)}
+        late -= set(found)
         r.findings = sorted(
-            [*found.values(), *waiting], key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.subject.lower())
+            [*found.values(), *waiting],
+            key=lambda f, late=late: (SEVERITY_RANK.get(f.severity, 9), f.object_id in late, f.subject.lower()),
         )
+        r.unconfirmed = bool(waiting) and not found and all(f.object_id in late for f in waiting)
         if waiting and r.status == "pass":
             r.status = "fail"
             n = len(waiting)
@@ -145,9 +263,10 @@ class Lifecycle:
     accepted_note: str | None
     accepted_until: str | None
     finding_id: int
+    by_update: bool = False  # opened by a changed check, not by a change at the client
 
     def is_new_since(self, since: str) -> bool:
-        return self.first_seen >= since or (self.reopened_at or "") >= since
+        return not self.by_update and (self.first_seen >= since or (self.reopened_at or "") >= since)
 
 
 def lifecycle_map(conn, tenant_id: int, now: datetime | None = None) -> dict[tuple[str, str], Lifecycle]:
@@ -163,13 +282,15 @@ def lifecycle_map(conn, tenant_id: int, now: datetime | None = None) -> dict[tup
             row["accepted_note"],
             row["accepted_until"],
             row["id"],
+            row["check_update"] == OPENED,
         )
     return out
 
 
 def resolved_since(conn, tenant_id: int, since: str) -> list:
+    """Findings fixed since then: not those a changed check stopped reporting."""
     return conn.execute(
-        "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at >= ? ORDER BY resolved_at DESC",
+        f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at >= ? AND {IS_FIXED} ORDER BY resolved_at DESC",
         (tenant_id, since),
     ).fetchall()
 

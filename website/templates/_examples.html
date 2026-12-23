@@ -1,0 +1,26 @@
+{# The example reports page: the same finding in a client's document and in the portal, then every file by the
+   question it answers. #}
+{% from "_example_list.html" import example_list %}
+<p class="lead">Real exports from Office Sentry, made on {{ example.date }} from fictional data. {{ example.msp }}, its clients and everyone in them are made up. Unless a title says otherwise, they’re for {{ example.client }}.</p>
+{% set document = shots['pdf-review'] %}
+{% set portal = shots['mfa'] %}
+<div class="example-sides">
+  <figure>
+    <a class="window" href="{{ document.src }}"><img src="{{ document.src }}" width="{{ document.w }}" height="{{ document.h }}" alt="The first page of the monthly review, with the client’s name, the date and the most urgent finding"></a>
+    <figcaption><strong>What the client gets.</strong> The first page of their monthly review. <a href="/examples/monthly-security-licensing-review.pdf">Open the whole PDF</a></figcaption>
+  </figure>
+  <figure>
+    <a class="window" href="{{ portal.src }}"><img src="{{ portal.src }}" width="{{ portal.w }}" height="{{ portal.h }}" alt="The MFA coverage report in the portal, listing the accounts with a gap"></a>
+    <figcaption><strong>What your engineer opens.</strong> The accounts behind it. <a href="{{ demo_url }}{{ example.finding.demo }}">Open it in the demo</a>, which refreshes nightly</figcaption>
+  </figure>
+</div>
+<div class="pair">
+  <section>
+    <h2>For the client</h2>
+    {{ example_list(examples.client) }}
+  </section>
+  <section>
+    <h2>For your engineers</h2>
+    {{ example_list(examples.engineer) }}
+  </section>
+</div>

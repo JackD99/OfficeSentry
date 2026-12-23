@@ -6,7 +6,7 @@ name: Nightly checks
 # A failure on main opens an issue labelled "nightly" (or updates the open one), which notifies Jack and closes
 # by itself when a run passes again. The run's page shows the timings either way.
 #
-# Minutes: one job of about 5. The schedule runs it on Mondays until the repository variable
+# Minutes: one job of about 15. The schedule runs it on Mondays until the repository variable
 # SCHEDULED_CHECKS_NIGHTLY is "true"; then every night. Run it by hand any time: Actions > Nightly checks > Run
 # workflow. Pull requests that change the suite or how PDFs are drawn run it too, so baselines are refreshed
 # in the same pull request: the label "refresh-baselines" on the pull request (refresh-baselines.yml), or
@@ -41,7 +41,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: nightly-${{ github.event.pull_request.number || github.ref }}
+  # A run for a pull request started by refresh-baselines.yml is in that pull request's group, so a push
+  # that comes after it takes its place rather than running the same checks beside it.
+  group: nightly-${{ github.event.pull_request.number || inputs.pull_request || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -85,7 +87,8 @@ jobs:
       - name: Every release upgrades, and every page opens
         id: upgrades
         continue-on-error: true
-        run: $PYTEST tests/nightly/test_upgrades.py | tee -a "$RUNNER_TEMP/pytest.log"
+        # Four releases at once: one after another they took over 25 minutes, and every release adds one.
+        run: $PYTEST tests/nightly/test_upgrades.py -n 4 | tee -a "$RUNNER_TEMP/pytest.log"
       - name: The example PDFs look as they did
         id: pdfs
         continue-on-error: true

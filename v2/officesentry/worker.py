@@ -17,11 +17,15 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
 import signal
 import sqlite3
+import sys
 import threading
 import time
 import traceback
+from collections import defaultdict
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -36,9 +40,12 @@ from . import (
     clouds,
     findings,
     formatting,
+    gate,
     lifecycle,
     logs,
+    once,
     ratelimit,
+    restoring,
     retention,
     schedule,
     state_history,
@@ -54,7 +61,7 @@ from .collectors.base import NothingToRead
 from .config import Config
 from .connection_check import explain
 from .crypto import Vault
-from .db import connect, migrate, prune_audit, utcnow
+from .db import connect, migrate, prune_audit, utcnow, while_locked
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
 from .reports import benchmark, monthly_review, precomputed
@@ -86,7 +93,7 @@ def passing(exc: BaseException) -> bool:
 def _failed(conn, run_id: int, error: str, exc: BaseException) -> None:
     """Record the failure, and plan the run's retry when waiting may fix it."""
     with store.atomic(conn):
-        store.finish_run(conn, run_id, "failed", error)
+        store.finish_run(conn, run_id, "failed", error, follow_up=True)
         when = store.plan_retry(conn, run_id) if passing(exc) else None
         if when:
             store.log_event(conn, run_id, "info", f"Trying again by itself at {when[11:16]} UTC")
@@ -170,6 +177,7 @@ def execute_run(
     alerting: alerts.Alerting | None = None,
     client_id: str | None = None,
     feed_factory=None,
+    follow_up: bool = False,
 ) -> str:
     """Execute one claimed run. Returns the final status.
 
@@ -180,8 +188,28 @@ def execute_run(
     Findings are synced (and alerted on) once the tenant has nothing else queued
     or running, so a night's collection evaluates the checks once on complete
     data rather than after each of its runs.
+
+    With ``follow_up`` the caller has more to do after the run (``_execute``: its alerts), and says when that's
+    done (``store.followed_up``).
     """
     status = _collect(conn, run, graph_factory, exchange_factory, client_id, feed_factory)
+    _update_findings(conn, run, alerting)
+    if not follow_up:
+        store.followed_up(conn, run["id"])
+    return status
+
+
+# -- What follows a run ------------------------------------------------------------------------------------------
+#
+# Once a run has finished, its client's findings are brought up to date and the alerts go out. The run's
+# ``follow_up`` is set in the transaction that finishes it and cleared when all of that is done. If the worker
+# stops in between, the run's lease runs out and a collector thread takes it from there (``_resume``). Each part
+# may then happen twice: a findings sync the second time finds nothing new, what it opened is kept until its
+# alerts have gone (``findings.unsent_alerts``), and an alert that went isn't sent again (``once.py``).
+
+
+def _update_findings(conn, run, alerting: alerts.Alerting | None) -> None:
+    """Sync the client's findings and what's worked out from them, unless more of its runs are still to come."""
     tenant = store.get_tenant(conn, run["tenant_id"])
     if (
         tenant is not None
@@ -194,7 +222,29 @@ def execute_run(
         # What changed and the check matrix in a background task.
         warm_rollup(conn, store.get_tenant(conn, tenant["id"]))
         _queue_precompute(conn, tenant["id"])
-    return status
+
+
+def _follow(conn, run, status: str, alerting) -> None:
+    """The alerts one finished run calls for itself, then nothing is left to follow it."""
+    alerts.after_run(conn, alerting, run["id"], status)
+    activity_alerts.after_run(conn, alerting, run["id"], status)
+    audit_alerts.after_run(conn, alerting, run["id"], status)
+    store.followed_up(conn, run["id"])
+
+
+def _resume(conn, run, alerting, liveness: Liveness) -> None:
+    """Do what follows a run whose worker stopped before it had."""
+    with logs.context(run=run["id"], tenant=run["tenant_id"], collector=run["collector"]):
+        log.info("Picking up after a run whose worker stopped")
+        liveness.start_run(run["id"])
+        try:
+            _update_findings(conn, run, alerting)
+            _follow(conn, run, run["status"], alerting)
+        finally:
+            liveness.end_run()
+
+
+_alerting_on = defaultdict(threading.Lock)  # by client: one thread at a time sends its findings' alerts
 
 
 def _sync(conn, tenant, run_id: int, alerting: alerts.Alerting | None) -> None:
@@ -203,12 +253,17 @@ def _sync(conn, tenant, run_id: int, alerting: alerts.Alerting | None) -> None:
     ).fetchone():
         return  # nothing collected yet
     try:
-        stats = findings.sync(conn, tenant)
+        stats = findings.sync(conn, tenant, alert=alerting is not None)
         if any(stats.values()):
-            store.log_event(
-                conn, run_id, "info", "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
-            )
-        alerts.after_sync(conn, alerting, tenant, stats, run_id)
+            said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
+            if stats.get("updated"):
+                said += f", {stats['updated']} opened or closed because Office Sentry's checks changed"
+            store.log_event(conn, run_id, "info", said)
+        if alerting is not None:
+            with _alerting_on[tenant["id"]]:
+                for alert_id, opened in findings.unsent_alerts(conn, tenant["id"]):
+                    alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
+                    findings.alerts_sent(conn, alert_id)
     except Exception:  # a rule bug must not mark a good collection as failed
         store.log_event(conn, run_id, "error", "Updating findings failed:\n" + traceback.format_exc())
 
@@ -238,7 +293,7 @@ def _run_collector(
     tenant = store.get_tenant(conn, run["tenant_id"])
     collector_cls = REGISTRY.get(run["collector"])
     if tenant is None or collector_cls is None:
-        store.finish_run(conn, run_id, "failed", "unknown client or collector")
+        store.finish_run(conn, run_id, "failed", "unknown client or collector", follow_up=True)
         return "failed"
 
     connection = store.get_connection(conn, tenant["connection_id"]) if tenant["connection_id"] else None
@@ -294,13 +349,13 @@ def _run_collector(
         problem = explain(getattr(exc, "message", ""), getattr(exc, "code", ""))
         error = f"Sign-in failed: {problem}" if problem else str(exc)
         log.error("Run failed: %s", error.splitlines()[0][:300] if error else type(exc).__name__)
-        _while_locked(conn, partial(_failed, conn, run_id, error, exc))
+        while_locked(conn, partial(_failed, conn, run_id, error, exc))
         return "failed"
     except Exception as exc:  # a collector bug must not kill the worker
         _rollback(conn)
         store.log_event(conn, run_id, "error", traceback.format_exc())
         log.exception("Run failed on a bug (%s)", type(exc).__name__)
-        _while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc))
+        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc))
         return "failed"
 
     status = "partial" if ctx.warnings else "succeeded"
@@ -310,10 +365,10 @@ def _run_collector(
             if ctx.truncated:
                 conn.execute("UPDATE runs SET truncated = 1 WHERE id = ?", (run_id,))
             store.log_event(conn, run_id, "info", f"Finished: {status}")
-            store.finish_run(conn, run_id, status, "; ".join(ctx.warnings) or None)
+            store.finish_run(conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True)
 
     # The data is stored by now: a lock here mustn't leave the run to be failed later as "worker stopped".
-    _while_locked(conn, finish)
+    while_locked(conn, finish)
     try:
         state_history.record_finished(conn, run_id)
     except Exception:  # the history is a second copy, written in shadow: it must never fail a collection
@@ -330,25 +385,14 @@ def _run_collector(
         queued = lifecycle.queue_first_collection(conn, run["tenant_id"])
         if queued:
             store.log_event(conn, run_id, "info", f"Consent confirmed; queued {plural(queued, 'data source')}")
+    elif run["collector"] == "connection" and run["trigger"] == "manual":
+        # Someone pressed "Check again" after assigning Global Reader: collect what Exchange had refused.
+        found = store.run_objects(conn, run_id, "connection")
+        if found and found[0].get("global_reader"):
+            queued = lifecycle.queue_mailbox_collection(conn, run["tenant_id"])
+            if queued:
+                store.log_event(conn, run_id, "info", f"Global Reader found; queued {plural(queued, 'data source')}")
     return status
-
-
-FINISH_TRIES = 10  # each waits out the 30-second busy timeout first, so about 5 minutes in all
-FINISH_WAIT = 2  # seconds between tries
-
-
-def _while_locked(conn, step) -> None:
-    """Run ``step`` (one transaction), trying again while the database stays locked by another writer."""
-    for attempt in range(FINISH_TRIES):
-        try:
-            step()
-            return
-        except sqlite3.OperationalError as exc:
-            if "locked" not in str(exc) and "busy" not in str(exc) or attempt + 1 == FINISH_TRIES:
-                raise
-            log.warning("The database is busy; trying again to record a finished run")
-            _rollback(conn)
-            time.sleep(FINISH_WAIT)
 
 
 def warm_rollup(conn, tenant) -> None:
@@ -358,8 +402,9 @@ def warm_rollup(conn, tenant) -> None:
         log.exception("Building the dashboard row for tenant %s failed", tenant["id"])
 
 
-def _queue_precompute(conn, tenant_id: int | None = None, rebuild: bool = False) -> None:
-    """Queue one tenant's precomputed rows (or every tenant's). Pages build a missing row themselves."""
+def _queue_precompute(conn, tenant_id: int | None = None, rebuild: bool = False) -> bool:
+    """Queue one tenant's precomputed rows (or every tenant's). Pages build a missing row themselves. Returns
+    whether that worked."""
     try:
         if tenant_id is None:
             precomputed.queue_all(conn, rebuild)
@@ -368,12 +413,17 @@ def _queue_precompute(conn, tenant_id: int | None = None, rebuild: bool = False)
     except sqlite3.Error:
         log.exception("Queueing the precomputed rows failed")
         _rollback(conn)
+        return False
+    return True
 
 
 def warm_rollups(conn) -> None:
-    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move."""
-    for tenant in conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall():
+    """Rebuild every dashboard row that's out of date, once a day as "new" and the 4-week comparison move, then
+    the other home pages' rows (``precomputed.warm``)."""
+    tenants = conn.execute("SELECT * FROM tenants WHERE archived_at IS NULL ORDER BY id").fetchall()
+    for tenant in tenants:
         warm_rollup(conn, tenant)
+    precomputed.warm(conn, tenants)
 
 
 def schedule_tick(conn, cfg: Config, now: datetime | None = None) -> int:
@@ -561,6 +611,7 @@ JOB_MODULES = (
     "officesentry.packing",
     "officesentry.state_history",
     "officesentry.system_alerts",
+    "officesentry.portal_alerts",
     "officesentry.onboarding",
     "officesentry.lifecycle",
     "officesentry.updates",
@@ -577,6 +628,7 @@ TASK_MODULES = (
     "officesentry.nightly_backup",
     "officesentry.prospects",
     "officesentry.signin_checks",
+    "officesentry.restoring",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 
@@ -590,32 +642,39 @@ def housekeeping(app, conn, vault, cfg: Config, now: datetime | None = None) -> 
     """The once-a-minute work: queue scheduled collections, then run the periodic jobs."""
     _load_modules()
     now = now or datetime.now(UTC)
-    if vault.tenant_keys:
+    if vault.tenant_keys and gate.RESTORE not in gate.closed(cfg.data_dir):  # not into a database being replaced
         try:
             tenant_keys.seal_everything(conn, vault)  # any stored before the portal had the worker's public key
         except Exception:  # the key file gone, say: collections go on with the keys already read
             log.exception("Couldn't check the certificate keys; trying again in a minute")
             _rollback(conn)
-    queued = schedule_tick(conn, cfg, now)
+    collecting = gate.collecting(cfg.data_dir)
+    queued = schedule_tick(conn, cfg, now) if collecting else 0
     if queued:
         log.info("Queued %s", plural(queued, "scheduled run"))
-    if retries := store.queue_retries(conn, now):
+    if collecting and (retries := store.queue_retries(conn, now)):
         log.info("Queued %s of runs that failed for a passing reason", plural(retries, "retry", "retries"))
     with formatting.using(formatting.display_for(conn, cfg.timezone)):
-        schedule.run_periodic(schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now))
+        ctx = schedule.TickContext(app=app, conn=conn, vault=vault, cfg=cfg, now=now)
+        schedule.run_periodic(ctx, gate.open_jobs(cfg.data_dir))
 
 
 def prune(conn, cfg: Config) -> int:
     """The daily retention pass: the admin's settings (``retention.apply``), then sign-in noise.
-    Returns how many old runs' objects and sign-in detail rows it removed."""
+    Returns how many old runs' objects, sign-in detail rows and recorded states it removed: what the stored rows
+    may have been worked out from."""
     done = retention.apply(conn, cfg)
-    removed = done["snapshots"] + done["signin_days"]
+    removed = done["snapshots"] + done["signin_days"] + done["state_months"]
     throttle.prune(conn)
     tasks.prune(conn)
+    once.prune(conn)
     app_setup.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
-    conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    try:
+        conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    except sqlite3.OperationalError:  # a collection is writing: tomorrow's pass does it, and this one is done
+        log.info("Left the database's statistics for the next daily pass: it was busy")
     return removed
 
 
@@ -637,19 +696,32 @@ def _execute(conn, run, graph_factory, exchange_factory, alerting, liveness: Liv
         log.info("Run started")
         liveness.start_run(run["id"])
         try:
-            status = execute_run(conn, run, graph_factory, exchange_factory, alerting, feed_factory=feed_factory)
-            alerts.after_run(conn, alerting, run["id"], status)
-            activity_alerts.after_run(conn, alerting, run["id"], status)
-            audit_alerts.after_run(conn, alerting, run["id"], status)
+            status = execute_run(
+                conn, run, graph_factory, exchange_factory, alerting, feed_factory=feed_factory, follow_up=True
+            )
+            _follow(conn, run, status, alerting)
         finally:
             liveness.end_run()
 
 
-def _claim(conn):
+def _claim(conn, cfg: Config):
+    if not gate.collecting(cfg.data_dir):
+        return None
     try:
         return store.claim_next_run(conn)
     except sqlite3.OperationalError:
         log.exception("Could not claim the next run; trying again shortly")
+        _rollback(conn)
+        return None
+
+
+def _claim_follow_up(conn, cfg: Config):
+    if not gate.collecting(cfg.data_dir):
+        return None
+    try:
+        return store.claim_follow_up(conn)
+    except sqlite3.OperationalError:
+        log.exception("Could not look for runs to pick up after; trying again shortly")
         _rollback(conn)
         return None
 
@@ -671,14 +743,18 @@ def _collector_thread(
         conn = connect(cfg.db_path)
         try:
             while not stop.is_set():
-                run = _claim(conn)
+                left = _claim_follow_up(conn, cfg)
+                run = left or _claim(conn, cfg)
                 if run is None:
                     stop.wait(IDLE_WAIT)
                     continue
                 try:
                     # Alert emails sent after the run show times as the install does (formatting.py).
                     with formatting.using(formatting.display_for(conn, cfg.timezone)):
-                        _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
+                        if left:
+                            _resume(conn, run, alerting, liveness)
+                        else:
+                            _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
                 except Exception:  # say, the database stayed locked: keep the thread alive
                     log.exception("Run %s could not be finished", run["id"])
                     _rollback(conn)
@@ -698,7 +774,7 @@ def _task_thread(app, vault, cfg: Config, number: int, stop: threading.Event, li
         try:
             while not stop.is_set():
                 try:
-                    task = tasks.claim_next(conn)
+                    task = tasks.claim_next(conn, gate.open_tasks(cfg.data_dir))
                 except sqlite3.OperationalError:
                     log.exception("Could not claim the next task; trying again shortly")
                     _rollback(conn)
@@ -733,13 +809,22 @@ def _housekeeping(app, conn, vault, cfg: Config, liveness: Liveness | None = Non
         _rollback(conn)
 
 
+CLEAN_UP = "clean-up"  # started (once.py) until the rows worked out from what it deleted are queued to be rebuilt
+
+
 def _daily(conn, cfg: Config) -> None:
-    removed = 0
+    if gate.closed(cfg.data_dir):
+        return  # nothing old is deleted while someone may be looking into a break-in; tomorrow's pass does it
+    # A pass that stopped part way deleted things this one won't find.
+    removed = once.state(conn, CLEAN_UP) == once.STARTED
     try:
-        removed = prune(conn, cfg)
+        if not gate.holding(cfg.data_dir):  # nor after a restore, until someone has looked things over
+            once.start(conn, CLEAN_UP)
+            removed = bool(prune(conn, cfg)) or removed
     except sqlite3.Error:
         log.exception("Pruning old snapshots failed")
         _rollback(conn)
+        removed = True
     warm_rollups(conn)
     try:
         benchmark.freeze(conn)  # the month's ranges for peer comparison, on its first day
@@ -748,7 +833,8 @@ def _daily(conn, cfg: Config) -> None:
         _rollback(conn)
     # The day moved on (what's new, ages, the periods' start), and pruning may have removed a period's
     # starting data, which the stored rows' fingerprints can't see: rebuild them all then.
-    _queue_precompute(conn, rebuild=bool(removed))
+    if _queue_precompute(conn, rebuild=removed):
+        once.forget(conn, CLEAN_UP)
 
 
 def _daily_thread(cfg: Config, liveness: Liveness) -> threading.Thread:
@@ -773,7 +859,33 @@ def _daily_thread(cfg: Config, liveness: Liveness) -> threading.Thread:
     return thread
 
 
-def run_worker(
+AGAIN = object()  # what _run_worker returns when the worker has to start over
+FINISH_WITHIN = 120  # seconds the work under way gets to finish before a restore
+
+
+def run_worker(cfg: Config, **options) -> None:
+    """Run the worker until it's stopped. Around a restore (``restoring.py``) it starts over, as if the process had:
+    the same steps in the same order, whatever starts it on this kind of install."""
+    while _run_worker(cfg, **options) is AGAIN:
+        log.info("Starting again for the restore")
+
+
+def _finish_work(threads, conn, cfg: Config) -> None:
+    """Wait for the collections and tasks under way before a restore: what they'd still write would go in the
+    restored database, under another run's number."""
+    deadline = time.monotonic() + FINISH_WITHIN
+    while any(t.is_alive() for t in threads):
+        for t in threads:
+            t.join(timeout=2)
+        restoring.still_going(cfg)
+        beat(conn)
+        if time.monotonic() > deadline and os.name == "posix" and threading.current_thread() is threading.main_thread():
+            # A thread can't be stopped, but the process can become a new one. What it was writing is rolled back.
+            log.warning("Still busy, so the worker stops what it's doing to make way for the restore")
+            os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])  # noqa: S606
+
+
+def _run_worker(
     cfg: Config,
     *,
     once: bool = False,
@@ -781,7 +893,8 @@ def run_worker(
     exchange_factory=None,
     stop: threading.Event | None = None,
     feed_factory=None,
-) -> None:
+):
+    cfg = replace(cfg, is_worker=True)
     conn = connect(cfg.db_path)
     migrate(conn)
     try:
@@ -790,6 +903,9 @@ def run_worker(
         conn.close()
         raise
     tenant_keys.seal_everything(conn, vault)
+    if restoring.at_start(conn, cfg, vault):
+        conn.close()
+        return AGAIN
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
     feed_factory = feed_factory or default_feed_factory(vault)
@@ -807,17 +923,20 @@ def run_worker(
         try:
             _housekeeping(app, conn, vault, cfg)
             _daily(conn, cfg)
-            while (run := _claim(conn)) is not None:
+            while (run := _claim_follow_up(conn, cfg)) is not None:
+                _resume(conn, run, alerting, liveness)
+            while (run := _claim(conn, cfg)) is not None:
                 _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
             tasks.drain(app, conn, vault, cfg)
         finally:
             conn.close()
         return
 
+    told = []  # that the process should stop
     if threading.current_thread() is threading.main_thread():
         # Finish the current runs on "docker stop" rather than leave them half done.
         for sig in (signal.SIGTERM, signal.SIGINT):
-            signal.signal(sig, lambda *_: stop.set())
+            signal.signal(sig, lambda *_: (told.append(True), stop.set()))
     heartbeat = _heartbeat_thread(cfg.db_path, stop, liveness)
     log.info(
         "Worker started with %s. Collecting on '%s' (%s); next slot %s",
@@ -833,7 +952,13 @@ def run_worker(
     collectors += [_task_thread(app, vault, cfg, n + 1, stop, liveness) for n in range(TASK_THREADS)]
 
     last_day = daily = None
+    again = False
     while not stop.is_set():
+        if restoring.waiting(cfg.data_dir):
+            again = True
+            restoring.close(cfg)
+            stop.set()
+            break
         started = time.monotonic()
         liveness.tick()
         _housekeeping(app, conn, vault, cfg, liveness)
@@ -842,8 +967,13 @@ def run_worker(
             daily = _daily_thread(cfg, liveness)
             last_day = today
         liveness.tick()
-        stop.wait(max(IDLE_WAIT, TICK_EVERY - (time.monotonic() - started)))
-    for thread in collectors + ([daily] if daily else []):
+        while not stop.wait(IDLE_WAIT) and time.monotonic() - started < TICK_EVERY:
+            if restoring.waiting(cfg.data_dir):
+                break
+    working = collectors + ([daily] if daily else [])
+    if again:
+        _finish_work(working, conn, cfg)
+    for thread in working:
         thread.join()
     heartbeat.join(timeout=10)
     try:
@@ -852,4 +982,9 @@ def run_worker(
         log.warning("Could not clear the worker heartbeat", exc_info=True)
     finally:
         conn.close()
+    if again and not told:
+        stop.clear()
+        for sig in (signal.SIGTERM, signal.SIGINT) if threading.current_thread() is threading.main_thread() else ():
+            signal.signal(sig, signal.SIG_DFL)  # stopped now, it finds out at its next start how far it got
+        return AGAIN
     log.info("Worker stopped")

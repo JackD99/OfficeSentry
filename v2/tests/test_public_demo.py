@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import permissions, share_links, tenant_groups
+from officesentry import backups, gate, permissions, share_links, tenant_groups
 from officesentry.db import audit, connect
-from officesentry.web import access, create_app, public_demo
+from officesentry.web import access, create_app, public_demo, settings_pages
 
 from .conftest import login, make_user
 
@@ -272,8 +272,10 @@ def test_a_form_sent_as_a_read_changes_nothing(demo_app, db, method):
     for url in _settings_pages(demo_app):
         answers[url] = client.open(url, method=method, data=form).status_code
         assert _tables(db) == before, url
-    if method == "HEAD":  # only a GET reads them; Client settings is any staff member's page, less its buttons
-        assert {url for url, status in answers.items() if status != 403} == {"/admin/tenants"}, answers
+    if method == "HEAD":  # only a GET reads them; these two are any staff member's pages, less what they can't open
+        assert {url for url, status in answers.items() if status != 403} == {"/admin/settings", "/admin/tenants"}, (
+            answers
+        )
 
 
 def test_other_pages_that_run_office_sentry_stay_shut(demo_app, db):
@@ -349,6 +351,52 @@ def test_settings_say_nothing_about_the_server(demo_app, db, monkeypatch):
     for url in _settings_pages(demo_app):
         page = client.get(url, environ_base={"REMOTE_ADDR": "203.0.113.9"}).get_data(as_text=True)
         assert [h for h in [*hidden, "203.0.113.9"] if h and h in page] == [], url
+
+
+def test_the_newest_settings_pages_make_up_what_they_say_about_the_server(demo_app, db, two_tenants):
+    """Backups, Something's wrong and AI assistants, on a server with something to give away."""
+    cfg = demo_app.extensions["officesentry.config"]
+    cfg.portal_ips, cfg.assistant_ips = "203.0.113.77/32", "198.51.100.77/32"
+    backups.record_status(cfg.data_dir, "offsite", False, "planted failure on planted-host")
+    make_user(db, "real.owner", role="admin")
+    client = demo_app.test_client()
+
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert "Your backups are working" in page and "harbour-it-backups" in page and "planted" not in page
+    assert "/admin/backups/restore/" not in page and "/admin/backups/cloud" not in page  # nothing to restore or change
+    page = client.get("/admin/trouble").get_data(as_text=True)
+    assert "sam.lead" in page and "Lock Office Sentry down" in page
+    lockdown = page.split('id="lockdown"', 1)[1].split("</section>", 1)[0]
+    assert "real.owner" not in lockdown
+    page = client.get("/admin/assistants").get_data(as_text=True)
+    assert "AI assistants are off" in page or ">Off<" in page
+    assert "Who can reach this server" not in page and ".77" not in page
+    for url in ("/admin/trouble/account?user=1", "/admin/backups/cloud", "/admin/backups/recovery-key"):
+        assert client.get(url).status_code == 302, url
+    for url in ("/admin/trouble/lock", "/admin/trouble/recovery-sheet.pdf", "/admin/backups/now"):
+        assert client.post(url).status_code == 302, url
+    assert not list((cfg.data_dir / "backups").glob("*")) and gate.closed(cfg.data_dir) == {}
+    assert db.execute("SELECT COUNT(*) FROM tasks WHERE kind = 'backup'").fetchone()[0] == 0
+
+    alpha, _ = two_tenants
+    page = client.get(f"/tenants/{alpha}/overrides").get_data(as_text=True)
+    assert "follows the settings for all clients" in page and "Change for this client" not in page
+
+
+def test_every_settings_page_is_opened_or_kept_shut_on_purpose(demo_app):
+    """A page added to Settings needs a decision: list it in SETTINGS_PAGES, or here with why it stays shut."""
+    shut = {
+        "onboarding.index",  # links that approve a client's consent
+        "share.settings",  # links that open a client's evidence
+    }
+    listed = {s.endpoint for s in settings_pages.SETTINGS}
+    assert listed - public_demo.SETTINGS_PAGES == shut
+    page = demo_app.test_client().get("/admin/settings").get_data(as_text=True)
+    main = page.split('<main id="main"', 1)[1]
+    with demo_app.test_request_context():
+        for s in settings_pages.SETTINGS:
+            assert (f'href="{s.href}"' in main) is (s.endpoint not in shut), s.endpoint
+    assert "#home-page" not in main  # the demo's My account has nothing there
 
 
 def test_visitors_leave_nothing_in_the_activity_log_for_others(demo_app, db):

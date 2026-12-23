@@ -1,0 +1,40 @@
+{#- A made-up client's review and email in the company's branding (branding.html). static/branding.js redraws both as
+    the form changes; without scripts they show what's saved. -#}
+<section class="card brand-card" id="preview">
+  <div class="card-head"><h2>Preview</h2>
+    <div class="seg sm" role="radiogroup" aria-label="Preview" id="preview-pick" hidden>
+      <label><input type="radio" name="preview" value="report" checked><span>Report</span></label>
+      <label><input type="radio" name="preview" value="email"><span>Email</span></label>
+    </div></div>
+  <p class="muted small">Northwind Traders is made up. Nothing is sent or saved from here.</p>
+  {% set shown_name = b.display_name %}
+  <svg viewBox="0 0 320 226" role="img" aria-label="A report cover for Northwind Traders" class="brand-preview" data-preview="report">
+    <rect x=".5" y=".5" width="319" height="225" rx="6" fill="#ffffff" stroke="#d6dae1"/>
+    <path d="M7 1h306a6 6 0 0 1 6 6v106H1V7a6 6 0 0 1 6-6z" fill="{{ b.accent }}" data-brand="accent"/>
+    {% if b.logo %}<rect x="16" y="14" width="96" height="30" rx="4" fill="#ffffff"/><image href="{{ b.logo }}" x="20" y="17" width="88" height="24" preserveAspectRatio="xMinYMid meet"/>
+    {% else %}<text x="18" y="34" font-size="12" font-weight="700" fill="{{ b.on_accent }}" data-brand="on-accent" data-brand-text="name">{{ shown_name }}</text>{% endif %}
+    <text x="18" y="72" font-size="9" fill="{{ b.on_accent }}" data-brand="on-accent">Monthly security and licensing review</text>
+    <text x="18" y="94" font-size="17" font-weight="700" fill="{{ b.on_accent }}" data-brand="on-accent">Northwind Traders</text>
+    <text x="18" y="136" font-size="9" fill="#5d6676">Prepared by</text>
+    <text x="18" y="149" font-size="11" font-weight="600" fill="#1d2330" data-brand-text="name">{{ shown_name }}</text>
+    <text x="18" y="164" font-size="9" fill="#5d6676" data-brand-text="contact">{{ b.contact or 'Your contact line' }}</text>
+    <line x1="18" x2="302" y1="182" y2="182" stroke="#e3e6eb"/>
+    <text x="18" y="196" font-size="8" fill="#5d6676" data-brand-text="footer">{{ (b.report_footer or 'Your footer note, on the last page')|truncate(76, true, '…') }}</text>
+  </svg>
+  <svg viewBox="0 0 320 226" role="img" aria-label="A report email to Northwind Traders" class="brand-preview" data-preview="email">
+    <rect x=".5" y=".5" width="319" height="225" rx="6" fill="#f4f4f2" stroke="#d6dae1"/>
+    <rect x="16" y="14" width="288" height="170" rx="6" fill="#ffffff" stroke="#e0e1df"/>
+    <path d="M22 14h276a6 6 0 0 1 6 6H16a6 6 0 0 1 6-6z" fill="{{ b.accent }}" data-brand="accent"/>
+    {% if b.logo %}<image href="{{ b.logo }}" x="30" y="27" width="80" height="20" preserveAspectRatio="xMinYMid meet"/>
+    {% else %}<text x="30" y="41" font-size="11" font-weight="700" fill="#1c1e20" data-brand-text="name">{{ shown_name }}</text>{% endif %}
+    <line x1="16" x2="304" y1="54" y2="54" stroke="#e0e1df"/>
+    <text x="30" y="78" font-size="13" font-weight="700" fill="#1c1e20">Your monthly review is ready</text>
+    <text x="30" y="96" font-size="9" fill="#1c1e20">Northwind Traders: 2 things to fix, 3 put right this month.</text>
+    <rect x="30" y="112" width="86" height="24" rx="4" fill="{{ b.accent }}" data-brand="accent"/>
+    <text x="73" y="127" font-size="9" font-weight="600" text-anchor="middle" fill="{{ b.on_accent }}" data-brand="on-accent">Open the review</text>
+    <text x="30" y="166" font-size="9" fill="#5a5f64">The full report is attached.</text>
+    <text x="18" y="205" font-size="8" fill="#5a5f64" data-brand-text="signed">{{ shown_name }}{% if b.contact %} · {{ b.contact }}{% endif %}</text>
+  </svg>
+  {% if sample_tenant %}<p class="small"><a href="{{ url_for('reports.tenant_report', tenant_id=sample_tenant) }}">Open a real report to check it</a>. It uses what's saved.</p>{% endif %}
+  <p class="footnote">The colours and layout you see on your own screen are separate: <a href="{{ url_for('auth.account') }}#appearance">Appearance</a>, on My account.</p>
+</section>

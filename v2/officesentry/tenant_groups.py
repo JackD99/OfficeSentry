@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .db import utcnow
+from .text import plural
 
 NAME_MAX = 80
 CATEGORY_MAX = 40
@@ -161,6 +162,35 @@ def usage(conn, group_id: int) -> dict:
             " WHERE ug.group_id = ? AND u.role = 'analyst'"
         ),
     }
+
+
+def decides(conn, group_id: int) -> list[str]:
+    """What being in a group changes beyond how lists are filtered, in words: who sees its clients, what its
+    clients' people see, and which emails cover them. Empty for a group nothing depends on."""
+    used = usage(conn, group_id)
+    found = []
+    if used["analysts"]:
+        see = "sees" if used["analysts"] == 1 else "see"
+        found.append(f"{plural(used['analysts'], 'person', 'people')} on your team {see} its clients")
+    if conn.execute("SELECT 1 FROM client_portal WHERE group_id = ?", (group_id,)).fetchone():
+        found.append("What its clients' people see in the portal")
+    if used["digests"]:
+        found.append(f"{plural(used['digests'], 'digest')} cover{'s' if used['digests'] == 1 else ''} it")
+    return found
+
+
+def shared(conn, group_ids) -> bool:
+    """Whether someone gets clients through one of these groups: a person granted it, or a scheduled email about it.
+    Adding a client to such a group shows them that client."""
+    ids = list(group_ids)
+    marks = ",".join("?" * len(ids))
+    return bool(
+        conn.execute(
+            f"SELECT EXISTS (SELECT 1 FROM user_tenant_groups WHERE group_id IN ({marks}))"
+            f" OR EXISTS (SELECT 1 FROM email_schedules WHERE group_id IN ({marks}))",
+            (*ids, *ids),
+        ).fetchone()[0]
+    )
 
 
 def remove(conn, group_id: int) -> None:

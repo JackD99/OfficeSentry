@@ -22,7 +22,9 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import tenant_groups
 from ..db import audit, transaction
 from ..text import plural
+from . import portal_changes
 from .access import is_staff, manages_groups, needs, refused, visible_tenants
+from .confirm import confirm_first
 
 bp = Blueprint("groups", __name__)
 
@@ -159,6 +161,7 @@ def index():
         tenant_count=len(tenants),
         ungrouped=sum(1 for t in tenants if t["id"] not in grouped),
         by_category=_by_category(groups),
+        decides={gr["id"]: tenant_groups.decides(g.db, gr["id"]) for gr in groups},
     )
 
 
@@ -187,8 +190,19 @@ def create():
     return redirect(url_for("groups.edit", group_id=group_id))
 
 
+def _ticked(name: str) -> set[int]:
+    return {int(x) for x in request.form.getlist(name) if x.isdigit()}
+
+
+def _shares_more() -> bool:
+    """Whether saving adds a client to a group that someone gets clients through."""
+    group_id = request.view_args["group_id"]
+    return bool(_ticked("tenants") - tenant_groups.members(g.db, group_id)) and tenant_groups.shared(g.db, [group_id])
+
+
 @bp.route("/admin/groups/<int:group_id>", methods=["GET", "POST"])
 @needs("clients.manage")
+@confirm_first("add clients to a group people are given", when=_shares_more)
 def edit(group_id: int):
     group = _group_or_404(group_id)
     tenants = _all_tenants()
@@ -201,8 +215,9 @@ def edit(group_id: int):
             flash(problem, "error")
             return redirect(url_for("groups.edit", group_id=group_id))
         valid = {t["id"] for t in tenants}
-        chosen = {int(x) for x in f.getlist("tenants") if x.isdigit()} & valid
-        with transaction(g.db):
+        chosen = _ticked("tenants") & valid
+
+        def change():
             tenant_groups.update(g.db, group_id, values)
             added, removed = tenant_groups.set_members(g.db, group_id, chosen)
             audit(
@@ -211,6 +226,17 @@ def edit(group_id: int):
                 "tenant_group_updated",
                 detail=f"{values['name']}: {plural(len(chosen), 'tenant')} (+{added} -{removed})",
             )
+
+        # A group can carry its own choice of what clients see in their portal, so its clients' people may see more.
+        asked = portal_changes.saved(
+            change,
+            title=(title := f"Change who's in “{values['name']}”?"),
+            button="Save and show it",
+            less=(title, "Save"),
+            back=url_for("groups.edit", group_id=group_id),
+        )
+        if asked:
+            return asked
         flash(f"Saved. “{values['name']}” has {plural(len(chosen), 'client')}.", "success")
         return redirect(url_for("groups.index"))
     analysts = g.db.execute(
@@ -225,19 +251,36 @@ def edit(group_id: int):
         chosen=tenant_groups.members(g.db, group_id),
         categories=_categories(),
         usage=tenant_groups.usage(g.db, group_id),
+        decides=tenant_groups.decides(g.db, group_id),
         analysts=[a["username"] for a in analysts],
         others=tenant_groups.of_tenants(g.db, [t["id"] for t in tenants]),
     )
 
 
+def _has_digest() -> bool:
+    return tenant_groups.usage(g.db, request.view_args["group_id"])["digests"] > 0
+
+
 @bp.post("/admin/groups/<int:group_id>/delete")
 @needs("clients.manage")
+@confirm_first("delete a group, so its emails cover every client", when=_has_digest)
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)
-    with transaction(g.db):
+
+    def change():
         tenant_groups.remove(g.db, group_id)
         audit(g.db, g.user["username"], "tenant_group_deleted", detail=group["name"])
+
+    asked = portal_changes.saved(
+        change,
+        title=(title := f"Delete “{group['name']}”?"),
+        button="Delete and show it",
+        less=(title, "Delete group"),
+        back=url_for("groups.edit", group_id=group_id),
+    )
+    if asked:
+        return asked
     note = ""
     if usage["digests"]:
         note += f" {plural(usage['digests'], 'digest')} now cover{'s' if usage['digests'] == 1 else ''} every client."

@@ -39,14 +39,15 @@ class QuarterMonth:
 @dataclass
 class SpendLine:
     name: str
-    purchased: int
+    purchased: int  # those in a grace period too
+    paid: int  # of those, the ones that aren't a trial's
     assigned: int
     monthly_price: float | None
     monthly_waste: float | None
 
     @property
     def monthly_cost(self) -> float | None:
-        return round(self.purchased * self.monthly_price, 2) if self.monthly_price is not None else None
+        return round(self.paid * self.monthly_price, 2) if self.monthly_price is not None else None
 
 
 @dataclass
@@ -136,7 +137,10 @@ def _score_by_month(snap: TenantSnapshot, starts: list[date], now: datetime) -> 
 
 def _spend(lines: list[SkuLine]) -> list[SpendLine]:
     paid = [ln for ln in lines if not ln.free]
-    out = [SpendLine(ln.name, ln.purchased, ln.assigned, ln.monthly_price, ln.monthly_waste) for ln in paid]
+    out = [
+        SpendLine(ln.name, ln.purchased + ln.grace, ln.paid, ln.assigned, ln.monthly_price, ln.monthly_waste)
+        for ln in paid
+    ]
     return sorted(out, key=lambda ln: (-(ln.monthly_cost or 0), ln.name.lower()))
 
 

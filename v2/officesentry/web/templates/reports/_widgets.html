@@ -18,6 +18,7 @@
 
 {% macro w_verdict(item) -%}
 {{ ui.verdict(item.data.verdict) }}
+{{ ui.out_of_date(item.data.stale) }}
 {%- endmacro %}
 
 {% macro w_summary_text(item) -%}
@@ -43,16 +44,16 @@
     {%- if k.delta -%}
       {%- set amount = (k.delta|abs)|money(d.currency, 2) if k.unit == 'currency' else ('%g'|format(k.delta|abs) ~ (' pts' if k.unit == '%' else '')) -%}
       {%- set delta_text = ('↑ ' if k.delta > 0 else '↓ ') ~ amount ~ ' <span class="vs">since ' ~ d.since ~ '</span>' -%}
-    {%- elif k.previous is not none -%}{% set delta_text = 'No change since ' ~ d.since %}
+    {%- elif k.unchanged -%}{% set delta_text = 'No change since ' ~ d.since %}
     {%- else -%}{% set delta_text = '' %}{%- endif -%}
-    {{ ui.kpi(k.label, value, delta_text, trend, k.note, k.value if k.unit == '%' else none) }}
+    {{ ui.kpi(k.label, value, delta_text, trend, k.shown_note, k.value if k.unit == '%' else none) }}
   {% endfor %}
 </div>
 {%- endmacro %}
 
 {% macro w_breakdown(item) -%}
 {{ head(item) }}
-{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars) }}{% else %}<p class="all-clear">{{ item.data.title }}.</p>{% endif %}
+{% if item.data.bars %}{{ ui.breakdown(item.data.title, item.data.bars, item.data.note) }}{% else %}<p class="all-clear">{{ item.data.title }}.{% if item.data.note %} {{ item.data.note }}.{% endif %}</p>{% endif %}
 {%- endmacro %}
 
 {% macro w_peers(item) -%}
@@ -156,7 +157,7 @@
 {{ head(item) }}
 {% set d = item.data %}
 {% if d.nothing %}
-  {% if d.first %}<p class="muted">This is the first report for your organisation, so its findings are the starting point. Changes are tracked from here on.</p>
+  {% if d.first %}<p class="muted">Collection for your organisation started in this period, so its findings are the starting point. Changes are tracked from here on.</p>
   {% else %}<p class="muted">No changes recorded since {{ d.since }}.</p>{% endif %}
 {% else %}
   {% if d.resolved or d.new %}
@@ -362,6 +363,7 @@
   <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. {% if item.data.quarter_since %}Changes are compared with the data from the start of the quarter ({{ item.data.quarter_since }}).{% else %}Changes are compared with the closest data from at least 4 weeks earlier.{% endif %}
   {{ ui.collected(item.data.fresh) }}</p>
   {{ ui.out_of_date(item.data.stale) }}
+  {{ ui.partly_read(item.data.partial) }}
 </footer>
 {%- endmacro %}
 

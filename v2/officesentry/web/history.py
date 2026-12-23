@@ -25,7 +25,7 @@ MONTH = re.compile(r"(?!0000)\d{4}-(0[1-9]|1[0-2])")
 @needs("reports.activity")
 def activity(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    policy = retention.load(g.db, current_app.extensions["officesentry.config"])
+    policy = retention.load(g.db, current_app.extensions["officesentry.config"], t["id"])
     page = activity_history.build(g.db, t["id"], policy)
     return render_template(
         "activity_history.html",

@@ -11,6 +11,7 @@ Re-record when a collector starts asking for something new (DNS too: run it with
 ``--dns-over-https`` where plain DNS is blocked).
 """
 
+import json
 import re
 from datetime import UTC, datetime
 from unittest.mock import patch
@@ -29,7 +30,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import replay
+from tests import emailthreatsdata, laptopdata, replay
 from tests.conftest import login, make_user
 
 FIXTURE = replay.load()
@@ -146,8 +147,18 @@ STAND_INS: dict[str, dict] = {
             }
         ]
     },
+    # Who the document library itself is shared with (collectors/sharepoint.py): what the recording has for the same
+    # library when it's asked for by its site.
+    "/v1.0/drives/{id}/root/permissions": next(
+        e["body"]
+        for e in FIXTURE["entries"]
+        if e.get("url", "").split("?")[0].endswith("/drive/root/permissions")
+        and "Communication site Members" in json.dumps(e["body"])
+    ),
+    **laptopdata.LIVE_STAND_INS,
+    **emailthreatsdata.LIVE_STAND_INS,
 }
-NEW_FIELDS: frozenset[str] = frozenset()
+NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices"})
 
 
 # Replaying every collector takes a few seconds, and the tests below only read what it stored, so the
@@ -162,7 +173,7 @@ def cfg(tmp_path_factory):
             testing=True,
             secure_cookies=False,
             require_mfa="off",
-            extra={"disable_csrf": True},
+            extra={"disable_csrf": True, "disable_confirm": True},
         )
 
 
@@ -349,9 +360,11 @@ def test_sharepoint_storage_on_real_data(db, live):
     assert libraries.rows and not any("Events" in str(r[0]) for r in libraries.rows)
     assert {t.label for t in report.tiles} >= {"Storage used", "Older versions", "Recycle bins"}
     assert "(estimated)" in report.tiles[0].foot
-    # Files saved once (Microsoft's own, in the search centre's Style Library) have no version history to list.
+    # Every file in the recording was saved once, so none has older versions, though SharePoint counts a few bytes
+    # more for each than its current version takes.
     history = next(s for s in report.sections if s.title == "Files with the most version history")
-    assert history.rows and "0 bytes" not in [r[2] for r in history.rows]
+    assert not history.rows
+    assert next(t for t in report.tiles if t.label == "Older versions").value == "0 bytes"
 
 
 def test_monthly_review_and_evidence_export(db, live):
@@ -389,7 +402,7 @@ def test_pages_and_downloads(client, db, live):
     # The first report: nothing to compare with yet, but admin changes from the activity history are listed
     # (an app secret added on 6 Oct 2026) while the report's period still reaches back to the recording.
     changes = page.split('id="changes"')[1].split("</section>")[0]
-    assert "first report for your organisation" in page or "Admin activity" in changes
+    assert "Collection for your organisation started in this period" in page or "Admin activity" in changes
     assert client.get(f"{t}/activity").status_code == 200
 
 
@@ -556,3 +569,11 @@ def test_intune_policies_and_pim_on_real_data(db, live):
     assert report.unavailable is None and not any(s.rows for s in report.sections)
     assert snap.objects("admin_roles", "pim_groups_status")[0]["state"] == "none"
     assert snap.objects("devices", "bitlocker_status")[0]["state"] == "waiting"
+
+
+def test_file_permissions_on_real_data(db, live):
+    """Sharing a file copies its site's groups to it, unmarked: only the person it was shared with is its own."""
+    shared = TenantSnapshot(db, live).objects("shared_files", "shared_item")
+    assert [[(g["who"], g["how"], g["can"]) for g in i["grants"]] for i in shared] == [
+        [("user1@sentrytest1.onmicrosoft.com", "Direct", "Edit")]
+    ]

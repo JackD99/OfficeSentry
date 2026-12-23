@@ -25,7 +25,8 @@ before any endpoint does:
   page reads (``views.MAX_PARAMS``);
 * 429 with ``Retry-After`` for a token past ``tokens.PER_MINUTE`` requests this minute;
 * 503 with ``Retry-After`` when this process already has ``IN_FLIGHT`` API requests running, so tools can't
-  take every thread from the people using the portal.
+  take every thread from the people using the portal. One more request at a time waits ``BUSY_WAIT`` seconds
+  for a place first (``_place``), and the MCP server says "busy" as an answer instead (``mcp.endpoint``).
 
 Errors are JSON, ``{"error": {"status", "code", "message", "request_id"}}`` (``problem``), including the ones
 the app's own handlers answer for API paths (``web/__init__._error``). Lists come a page at a time:
@@ -62,7 +63,7 @@ from ..collectors import REGISTRY
 from ..collectors.base import core
 from ..reports import data_reports, defaults, findings_report, month_changes, rollups, schemes, views
 from ..reports.identity_reports import Money
-from ..reports.monthly_review import rollup_row
+from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
 from . import across, as_of, bearer
 from .access import (
@@ -89,7 +90,10 @@ LIMIT = 100  # rows in a page of a list, unless ``limit`` asks for another numbe
 MAX_LIMIT = 500
 IN_FLIGHT = 2  # API requests one portal process runs at once; gunicorn gives each 4 threads
 BUSY_RETRY = 2  # seconds
+BUSY_WAIT = 3  # seconds a request waits for a place before it's told to come back
 _slots = threading.BoundedSemaphore(IN_FLIGHT)
+# One request waits at a time, so the API never holds more than IN_FLIGHT + 1 of a process's threads.
+_queue = threading.BoundedSemaphore(1)
 
 RULE_BY_KEY = {r.key: r for r in RULES}
 
@@ -217,10 +221,27 @@ def gate():
             f"This token made more than {tokens.PER_MINUTE} requests this minute.",
             {"Retry-After": str(wait)},
         )
-    if not _slots.acquire(blocking=False):
+    if _place():
+        g.api_slot = True
+    elif request.path == bearer.MCP_PATH:
+        g.api_busy = True  # the endpoint says so as an answer, which an assistant reads; a 503 it doesn't
+    else:
         return problem(503, "busy", ERRORS[503][1], {"Retry-After": str(BUSY_RETRY)})
-    g.api_slot = True
     return None
+
+
+def _place() -> bool:
+    """Take one of this process's places, waiting up to ``BUSY_WAIT`` for one when nobody else is waiting. An
+    assistant asks several questions at once, and most are answered well inside the wait. Only a request whose
+    token worked and is inside its limit gets this far."""
+    if _slots.acquire(blocking=False):
+        return True
+    if not _queue.acquire(blocking=False):
+        return False
+    try:
+        return _slots.acquire(timeout=BUSY_WAIT)
+    finally:
+        _queue.release()
 
 
 def release(_exc=None) -> None:
@@ -416,6 +437,8 @@ def _status(t) -> dict:
 
 
 def _figure(column: rollups.Column, value, currency: str):
+    if column.kind == "sev" and value is not None:
+        return {s: value.get(s) for s in SEVERITY_RANK}  # null: not found, and most checks couldn't run
     if column.kind == "money" and value is not None:
         if isinstance(value, (int, float)):
             return {"amount": round(float(value), 2), "currency": currency}
@@ -456,7 +479,7 @@ def clients():
             "status": _status(t),
             "figures": figures,
             "changes_4_weeks": changes,
-            "note": row.note or None,
+            "note": row.note or row.partly or None,
             "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         }
         if t["id"] in letters:
@@ -565,13 +588,13 @@ def client(tenant_id: int):
             if summary.trend
             else None,
         }
-        # Null, with the reason, when no check could run: 0 would say the client is clean.
-        checked = row.get("checked", 1)
+        # Null, with the reason, when no check could run or most couldn't: 0 would say the client is clean.
+        checked, found = row.get("checked", 1), open_counts(row)
         data["findings"] = {
-            "open": row["counts"] if checked else None,
-            "new_4_weeks": row["new"] if checked else None,
+            "open": found and {s: found.get(s) for s in row["counts"]},
+            "new_4_weeks": row["new"] if checked and (row["new"] or not mostly_unchecked(row)) else None,
             "fixed_4_weeks": row["resolved"] if checked or row["resolved"] else None,
-            "note": None if checked else "No check could run yet",
+            "note": checks_note(row) or None,
         }
         data["needs_attention"] = _attention(t)
         data["links"]["findings"] = url_for("api.findings", tenant_id=t["id"])
@@ -655,10 +678,8 @@ def findings(tenant_id: int):
             for r in g.db.execute(f"SELECT id, username FROM users WHERE id IN ({marks})", tuple(held))
         }
     # An empty list from a client no check could run for isn't a clean client: say so, as the summary does.
-    checked = rollup_row(g.db, t, cached=True).get("checked", 1)
-    return _page(
-        rows, lambda f: _finding(f, now, names), client=_client(t), note=None if checked else "No check could run yet"
-    )
+    note = checks_note(rollup_row(g.db, t, cached=True)) or None
+    return _page(rows, lambda f: _finding(f, now, names), client=_client(t), note=note)
 
 
 # -- Detail reports -------------------------------------------------------------------------------------------
@@ -720,6 +741,7 @@ def _table(section: data_reports.Section, number: int, limit: int, start: int) -
     return {
         "number": number,
         "title": section.title,
+        "intro": section.intro or None,
         "columns": ([flag] if flagged else []) + list(section.columns),
         "rows": rows,
         "rows_total": len(section.rows),
@@ -754,6 +776,7 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
                 "unavailable": report.unavailable,
                 "notice": report.notice or None,
                 "notes": list(report.notes),
+                "footnote": report.footnote or None,
                 "sources": [{"title": title, "collected_at": at} for title, at in report.sources],
                 "figures": _figures(report),
                 "view": {"query": view.query(), "filters": list(shaped.filtered)},
@@ -775,7 +798,7 @@ def report(tenant_id: int, key: str):
         fail(404, *ERRORS[404])
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], _args().get("on"))
-    built = data_reports.build(g.db, t, key, as_of=day.as_of)
+    built = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     chosen = defaults.chosen(g.db, key, _args())
     return _report(
         built,
@@ -1000,7 +1023,7 @@ def across_rollup(key: str):
     tenants = _tenants()
     if key in DECLARED and DECLARED[key].shown is not None:
         tenants = [t for t in tenants if key not in data_reports.hidden(g.db, t)]
-    data = rollups.build(g.db, tenants, key)
+    data = rollups.build(g.db, tenants, key, opens=opens_on)
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
 

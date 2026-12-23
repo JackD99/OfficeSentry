@@ -1,14 +1,31 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon %}
+{% from "_overrides.html" import differing as differing_list with context %}
+{% from "_scope.html" import scope_here, sends with context %}
 {% block title %}Alerts · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Alerts</h2><div class="sub">Post to Microsoft Teams, Slack or any webhook when a client gets new findings, someone makes a risky change in a client's tenant, a collection starts failing or a client's report is ready.</div></div>
   {% if s['alerts.enabled'] == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
+{{ scope_here() }}
+<section class="card flush" id="places">
+  <div class="card-head"><h2>Where alerts go now</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Place</th><th>Now</th><th>What it's sent</th></tr></thead>
+    <tbody>
+    {% for p in destinations %}
+    <tr><td><a class="strong" href="{{ p.href }}">{{ p.name }}</a><span class="sub">{{ p.where }}</span></td>
+      <td data-label="Now">{% if p.on and p.gets %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</td>
+      <td class="wrap" data-label="What it's sent">{% if p.gets %}{{ p.sent }}{% if not p.on %} <span class="muted">(once it's set up)</span>{% endif %}{% else %}<span class="muted">Nothing chosen</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if email_alerts %}<p class="footnote pad">{{ email_alerts|plural('email alert') }} for new findings {{ 'goes' if email_alerts == 1 else 'go' }} to people chosen on <a href="{{ url_for('email.overview') }}">Email reports</a> too.</p>{% endif %}
+</section>
 <div class="grid-main">
-<form method="post" action="{{ url_for('alerts.save') }}" class="card">
+<form method="post" action="{{ url_for('alerts.save') }}" class="card" data-changes>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <h2>Where to send</h2>
-  <label class="check"><input type="checkbox" name="enabled" value="1" {% if s['alerts.enabled'] == '1' %}checked{% endif %}> Send alerts</label>
+  <h2 id="webhook">Webhook</h2>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {% if s['alerts.enabled'] == '1' %}checked{% endif %}> Post alerts to this webhook</label>
   <label>Format <select name="format">
     {% for v, label in formats.items() %}<option value="{{ v }}" {% if s['alerts.format'] == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
@@ -17,9 +34,10 @@
     <span class="hint">Must start with https://. It's stored encrypted and never shown again.</span></label>
   {% if url_hint %}<label class="check"><input type="checkbox" name="clear_url" value="1"> Remove the saved URL</label>{% endif %}
   <label>Signing secret (optional) <input type="password" name="secret" autocomplete="new-password" placeholder="{{ 'Saved, leave blank to keep' if s['alerts.secret_enc'] else '' }}">
-    <span class="hint">For your own webhooks: each request gets <span class="mono">X-OfficeSentry-Timestamp</span>, <span class="mono">X-OfficeSentry-Key-Id</span> and <span class="mono">X-OfficeSentry-Signature: v1=…</span>, the HMAC-SHA256 with this secret of the timestamp, a full stop and the body. Use a long random secret (at least 16 characters; <span class="mono">openssl rand -hex 32</span> makes one). Refuse requests more than five minutes old, so a copied one can't be sent again (DEPLOY.md, "Signed webhooks").</span></label>
+    <span class="hint">For your own webhooks, so they can tell a request is ours.</span></label>
+  <details class="help"><summary>How requests are signed</summary><p class="small muted">Each request gets <span class="mono">X-OfficeSentry-Timestamp</span>, <span class="mono">X-OfficeSentry-Key-Id</span> and <span class="mono">X-OfficeSentry-Signature: v1=…</span>, the HMAC-SHA256 with this secret of the timestamp, a full stop and the body. Use a long random secret (at least 16 characters; <span class="mono">openssl rand -hex 32</span> makes one). Refuse requests more than five minutes old, so a copied one can't be sent again (DEPLOY.md, "Signed webhooks").</p></details>
   {% if s['alerts.secret_enc'] %}<label class="check"><input type="checkbox" name="clear_secret" value="1"> Remove the saved secret</label>{% endif %}
-  <h2>What to send</h2>
+  <h2>What to post</h2>
   <label>New findings rated <select name="min_severity">
     {% for v in severities %}<option value="{{ v }}" {% if s['alerts.min_severity'] == v %}selected{% endif %}>{{ v|capitalize }}{{ ' only' if v == 'critical' else ' or worse' }}</option>{% endfor %}
   </select>
@@ -28,43 +46,60 @@
   <label class="check"><input type="checkbox" name="on_recovery" value="1" {% if s['alerts.on_recovery'] == '1' %}checked{% endif %}> A failing collection works again</label>
   <p class="footnote">Failures alert once when they start, not every night they continue.</p>
   <label class="check"><input type="checkbox" name="on_reports" value="1" {% if s['alerts.on_reports'] == '1' %}checked{% endif %}> A client's report is ready</label>
-  <p class="footnote">“The October 2026 report for Contoso is ready”, when a report email goes out or a month-end report is published. It shows the client's grade, open findings by severity, what's new and fixed in the last four weeks and Secure Score, with a link to the client's report history. It never carries the files, so only people signed in with access to that client can open them.</p>
+  <details class="help"><summary>What it says</summary><p class="small muted">“The October 2026 report for Contoso is ready”, when a report email goes out or a month-end report is published. It shows the client's grade, open findings by severity, what's new and fixed in the last four weeks and Secure Score, with a link to the client's report history. It never carries the files, so only people signed in with access to that client can open them.</p></details>
   <h2>Changes in a client's tenant</h2>
   <p class="muted small">“Contoso: bob@contoso.com made Global Administrator”. Read from the client's directory audit log each time it's collected, so with nightly collection they arrive by the next morning. Each change is posted once, with who made it and when.</p>
   {% for key, label in activity.items() %}<label class="check"><input type="checkbox" name="activity" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}<p class="footnote">Admin roles are Global Administrator and the others that can change a client's security (Privileged Role, Security, Conditional Access, Exchange, SharePoint, User, Intune Administrator and more), given or made eligible; activating an eligible role isn't alerted. A sign-in method removed from an admin counts whether an admin or the person removed it. A client's first collection doesn't alert on what happened before it.</p>
+  {% endfor %}<details class="help"><summary>What counts</summary><p class="small muted">Admin roles are Global Administrator and the others that can change a client's security (Privileged Role, Security, Conditional Access, Exchange, SharePoint, User, Intune Administrator and more), given or made eligible; activating an eligible role isn't alerted. A sign-in method removed from an admin counts whether an admin or the person removed it. A client's first collection doesn't alert on what happened before it.</p></details>
   {% if addon_on %}
   <h2>Files and mailboxes</h2>
   <p class="muted small">“Contoso: Mail forwarding changed on finance@contoso.com”. From the audit log add-on, for the clients it's on for, read each time it's collected. Each one is posted once, with who did it and when.</p>
   {% for key, label in audit.items() %}<label class="check"><input type="checkbox" name="audit" value="{{ key }}" {% if key in audit_chosen %}checked{% endif %}> {{ label }}</label>
-  {% endfor %}<p class="footnote">Forwarding counts mail forwarding set on a mailbox and inbox or mail flow rules that forward, redirect, copy or delete mail. Files deleted are counted as the Files and mailbox access report counts them, in clock hours. A mailbox opened by an admin is posted once, and again only after a day in which that admin didn't open it. Records more than 7 days old when Office Sentry first reads them are listed in the report but not posted.</p>
+  {% endfor %}<details class="help"><summary>What counts</summary><p class="small muted">Forwarding counts mail forwarding set on a mailbox and inbox or mail flow rules that forward, redirect, copy or delete mail. Files deleted are counted as the Files and mailbox access report counts them, in clock hours. A mailbox opened by an admin is posted once, and again only after a day in which that admin didn't open it. Records more than 7 days old when Office Sentry first reads them are listed in the report but not posted.</p></details>
   {% endif %}
   <label class="check"><input type="checkbox" name="email" value="1" {% if s['alerts.email'] == '1' %}checked{% endif %}> Email these changes{{ ' and alerts' if addon_on }} to the team contacts too</label>
-  <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} get one email per client each time there's something new, with or without a webhook.{% endif %}</p>
+  <p class="footnote">{% if not team %}You have no team contacts yet: add them on <a href="{{ url_for('email.overview') }}#team">Email reports</a>.{% elif not mail_ready %}Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% else %}Your {{ team|plural('team contact') }} {{ 'gets' if team == 1 else 'get' }} one email per client each time there's something new, with or without a webhook.{% endif %}</p>
+  <h2 id="security">Signs of a break-in</h2>
+  <p class="muted small">“alex signed in from 203.0.113.7, an address they haven't used in the last 90 days”. About Office Sentry's own accounts and settings, within a minute or two.</p>
+  {% for key, label in portal.items() %}<label class="check"><input type="checkbox" name="portal" value="{{ key }}" {% if key in portal_chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}<p class="footnote">These go to the webhook above and by email to
+    {% set reached = administrators|selectattr(1)|list %}{% set unreached = administrators|rejectattr(1)|list %}
+    {% if reached %}{% for name, address in reached %}{{ address }}{{ ', ' if not loop.last }}{% endfor %}.{% if unreached %} No address yet for {{ unreached|map(attribute=0)|join(', ') }}: each Administrator adds their own on their <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.{% endif %}
+    {% elif team %}your {{ team|plural('team contact') }}, until an Administrator adds an address on their <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.
+    {% else %}nobody yet: add your address on your <a href="{{ url_for('auth.account') }}#security-alerts">Account page</a>.{% endif %}{% if not mail_ready %} Email isn't set up yet: <a href="{{ url_for('email.settings') }}">Email delivery</a>.{% endif %}
+    A change to where alerts go is sent the old way first.</p>
   <h2>Problems with Office Sentry</h2>
-  <label class="check"><input type="checkbox" name="system" value="1" {% if s['alerts.system'] == '1' %}checked{% endif %}> The worker stops, a backup fails, the disk is over 85% full or most clients fail to collect</label>
-  <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed. See <a href="{{ url_for('system.status') }}">System status</a>.</p>
+  <label class="check"><input type="checkbox" name="system" value="1" {% if s['alerts.system'] == '1' %}checked{% endif %}> The worker stops, a backup fails, cloud storage for backups is changed, the disk is over 85% full or most clients fail to collect</label>
+  <p class="footnote">These go to your team contacts by email and to the webhook above, once when a problem starts, daily while it lasts and once when it's fixed.{% if can_open('system.status') %} See <a href="{{ url_for('system.status') }}">System status</a>.{% endif %}</p>
   <div class="form-actions"><button class="primary">Save</button></div>
 </form>
 <div class="stack">
-<form method="post" action="{{ url_for('alerts.send_test') }}" class="card">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<section class="card" id="samples">
+  <h2>What an alert looks like</h2>
+  <p class="muted small">Made-up examples. Opening one sends nothing.</p>
+  {% for key, title, message, lines in previews %}
+  <details class="sample"{% if loop.first %} open{% endif %}><summary>{{ title }}</summary>
+    <div class="sample-post"><strong>{{ message.title }}</strong><p>{{ message.text }}</p>
+      {% if lines %}<ul>{% for kind, line in lines %}<li><strong>{{ kind }}</strong> {{ line }}</li>{% endfor %}</ul>{% endif %}
+      {% if message.facts %}<dl class="kv">{% for name, value in message.facts %}<dt>{{ name }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>{% endif %}</div></details>
+  {% endfor %}
+</section>
+<section class="card" id="test">
   <h2>Send a test</h2>
-  <p class="muted small">Save first, then check the webhook works.</p>
-  <div class="form-actions wrap"><button {% if not url_hint %}disabled{% endif %}>Send test alert</button>
-    <button name="sample" value="report" {% if not url_hint %}disabled{% endif %}>Send a sample report</button>
-    <button name="sample" value="activity" {% if not url_hint %}disabled{% endif %}>Send a sample change</button>
-    {% if addon_on %}<button name="sample" value="audit" {% if not url_hint %}disabled{% endif %}>Send a sample audit log alert</button>{% endif %}
-    <button name="sample" value="email" {% if not team or not mail_ready %}disabled{% endif %} title="Email a sample change to the team contacts">Email a sample change</button></div>
-</form>
-<section class="card">
-  <h2>{{ icon('mail') }} By email</h2>
-  <p class="muted small">The same new-finding alerts can go to people by email: for one client on its <em>Emailed reports</em> tab, or for every client under <a href="{{ url_for('email.overview') }}">Email reports</a>.{% if email_alerts %} {{ email_alerts }} email alert{{ 's' if email_alerts != 1 }} on.{% endif %} Changes in a client's tenant{{ ' and files and mailbox alerts' if addon_on }} go to the team contacts when you tick that here.</p>
+  <form method="post" action="{{ url_for('alerts.send_test') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ sends('Posts one real message', 'to ' ~ (url_hint or 'the webhook, once its URL is saved') ~ ', where everyone in that channel sees it. It uses the settings as they\'re saved.') }}
+    <label>Message <select name="sample"><option value="">A plain test message</option>
+      {% for key, title, _, _ in previews %}<option value="{{ key }}">{{ title }} (made-up)</option>{% endfor %}</select></label>
+    <div class="form-actions"><button {% if not url_hint %}disabled{% endif %}>{{ icon('send') }} Post test message</button></div>
+  </form>
+  <form method="post" action="{{ url_for('alerts.send_test') }}" class="test-email">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="sample" value="email">
+    {{ sends('Sends one real email', 'to ' ~ ('your ' ~ team|plural('team contact') if team else 'your team contacts, once you have some') ~ ', with a made-up change in it.') }}
+    <div class="form-actions"><button {% if not team or not mail_ready %}disabled{% endif %}>{{ icon('send') }} Email test change</button></div>
+  </form>
 </section>
-<section class="card">
-  <h2>{{ icon('send') }} In Autotask PSA</h2>
-  <p class="muted small">The same alerts can create tickets in your Autotask, in the client's company, with or without a webhook: <a href="{{ url_for('autotask.settings') }}">Autotask PSA</a>.{% if autotask_on %} Tickets are on.{% endif %}</p>
-</section>
+{{ differing_list(differing, 'alerts') }}
 <section class="card flush">
   <div class="card-head"><h2>Recent alerts</h2></div>
   {% if recent %}
@@ -85,3 +120,4 @@
 </div>
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

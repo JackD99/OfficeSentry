@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts %}
 {% from "_device_code.html" import device_code %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}Microsoft sign-in · Office Sentry{% endblock %}
 {% block content %}
 {% set status = sign_in.status if sign_in else none %}
@@ -8,18 +9,25 @@
 {% set c = cloud_of({'cloud': s.sso_cloud or 'commercial'}) %}
 <div class="page-head"><div><h2 class="page-title">Microsoft sign-in</h2>
   <div class="sub">How your team, and your clients' people if you like, sign in to Office Sentry with their Microsoft work account.</div></div>
-  {% if enabled %}<div class="actions"><a class="btn" href="{{ admin_centre }}" target="_blank" rel="noopener noreferrer">Assign people in Entra {{ icon('arrow') }}</a></div>{% endif %}</div>
+  {% if enabled %}<div class="actions"><a class="btn" href="{{ admin_centre }}" target="_blank" rel="noopener noreferrer">Assign people in Entra {{ icon('external') }}</a></div>{% endif %}</div>
+{{ scope_here() }}
 
 {% if configured %}
-<div class="tiles">
-  <div class="tile"><div class="label">Sign in with Microsoft</div><div class="value small-value">{% if enabled %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
-    <div class="foot">{{ 'Staff see the button on the sign-in page.' if enabled else 'Set up, but the button is hidden.' }}</div></div>
-  <div class="tile"><div class="label">Staff connected</div><div class="value">{{ linked }}<span class="muted small"> of {{ staff }}</span></div>
-    <div class="foot">{{ 'Accounts linked to a Microsoft account.' if staff else 'No staff accounts yet.' }}</div></div>
-  <div class="tile"><div class="label">Passwords for staff</div><div class="value small-value">{% if s.sso_passwords == 'off' %}<span class="pill warn">Off</span>{% else %}<span class="pill ok">Allowed</span>{% endif %}</div>
-    <div class="foot">{{ 'Staff must use Microsoft.' if s.sso_passwords == 'off' else 'The break-glass way in if Microsoft is down.' }}</div></div>
-  <div class="tile"><div class="label">Client sign-in</div><div class="value small-value">{% if clients_enabled %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
-    <div class="foot">{% if clients_enabled %}Clients' people use their own work account.{% else %}Client accounts use a password. <a href="#clients">Set it up</a>{% endif %}</div></div>
+<div class="grid-2 audiences">
+  <section class="card">
+    <div class="card-head"><h2>Your team</h2>{% if enabled %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+    <p>{{ 'Staff see Sign in with Microsoft on the sign-in page.' if enabled else 'Set up, but staff don\'t see the button yet.' }}</p>
+    <dl class="kv"><dt>Connected</dt><dd>{{ linked }} of {{ staff|plural('staff account') }}</dd>
+      <dt>Passwords</dt><dd>{{ 'Off: staff must use Microsoft' if s.sso_passwords == 'off' else 'Allowed, the way in if Microsoft is down' }}</dd></dl>
+    <div class="form-actions"><a class="btn sm" href="#settings">Your team's settings</a><a class="btn sm" href="#roles">Who can sign in</a></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Your clients' people</h2>{% if clients_enabled %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+    <p>{{ 'They use their own work account, under their own organisation\'s rules.' if clients_enabled else 'They sign in with a password you give them.' }}</p>
+    <dl class="kv"><dt>Sign-in app</dt><dd>{{ 'Accepts other organisations' if multi_tenant else 'Only your own organisation so far' }}</dd>
+      <dt>Next</dt><dd>{{ 'Add each client\'s people on its Client sign-in page' if clients_enabled else 'Turn it on' if multi_tenant else 'Let the app accept their accounts' }}</dd></dl>
+    <div class="form-actions"><a class="btn sm" href="#clients">{{ 'Clients and their people' if clients_enabled else 'Set it up' }}</a></div>
+  </section>
 </div>
 {% endif %}
 
@@ -109,7 +117,7 @@
 {% else %}
 
 <section class="card" id="settings">
-  <h2>Settings</h2>
+  <h2>Your team's settings</h2>
   <form method="post" action="{{ url_for('sso.save_settings') }}">
     {{ csrf() }}
     <label class="check"><input type="checkbox" name="enabled" value="1"{% if enabled %} checked{% endif %}> Let staff sign in with Microsoft <span class="hint">Shows <em>Sign in with Microsoft</em> on the sign-in page.</span></label>

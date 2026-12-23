@@ -1,5 +1,21 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf with context %}
+{% from "_scope.html" import scope %}
+{% macro signed_in(rows) %}
+  <table class="stack-sm">
+    <thead><tr><th>Browser</th><th>IP address</th><th>Signed in</th><th>Last active</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for s in rows %}
+    <tr><td>{{ s.device }}{% if s.current %} <span class="pill accent">This browser</span>{% endif %}</td>
+      <td data-label="IP address">{{ s.ip or '–' }}</td>
+      <td data-label="Signed in" class="nowrap">{{ ts(s.created_at) }}{% if s.method == 'microsoft' %} <span class="muted small">with Microsoft</span>{% endif %}</td>
+      <td data-label="Last active" class="nowrap">{{ ts(s.last_seen_at) }}</td>
+      <td class="num">{% if not s.current %}<form method="post" action="{{ url_for('auth.end_session', session_id=s.id) }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm ghost">Sign out</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
 {% block title %}My account · Office Sentry{% endblock %}
 {% block content %}
 {% if public_demo %}
@@ -9,8 +25,8 @@
 {% else %}
 <div class="page-head"><div><h1>My account</h1>
   <div class="sub">Signed in as {{ current_user.username }} ({{ current_role.name if current_role else current_user.role }}).</div></div>
-  {% if can('api.tokens') and current_user.role != 'client' %}<a class="btn" href="{{ url_for('api_pages.personal') }}">API tokens</a>{% endif %}
-  {% if designs %}<a class="btn" href="#appearance">Appearance</a>{% endif %}
+  {% if can('api.tokens') and current_user.role != 'client' %}<a class="btn" href="{{ url_for('api_pages.personal') }}">API tokens</a><a class="btn" href="{{ url_for('assistant_pages.mine') }}">AI assistants</a>{% endif %}
+  {% if homes|length > 1 %}<a class="btn" href="#home-page">Home page</a>{% endif %}<a class="btn" href="#appearance">Appearance</a>
 </div>
 
 {% if not current_user.totp_enabled_at and has_password %}
@@ -19,35 +35,12 @@
 <div class="callout warn"><div><strong>{{ codes_left }} recovery code{{ '' if codes_left == 1 else 's' }} left.</strong> Make new ones below so you can still get in if you lose your phone.</div></div>
 {% endif %}
 
-{% if microsoft or current_user.entra_oid %}
-<section class="card" id="microsoft">
-  <div class="card-head"><h2>Microsoft account</h2>
-    {% if current_user.entra_oid %}<span class="pill ok">Connected</span>{% else %}<span class="pill">Not connected</span>{% endif %}</div>
-  {% if current_user.entra_oid %}
-  <p class="muted">You can sign in with <strong>{{ current_user.entra_upn or 'your Microsoft account' }}</strong>{% if current_user.entra_linked_at %}, connected {{ ts(current_user.entra_linked_at) }}{% endif %}.{% if current_user.role == 'client' %} Your organisation's own sign-in rules and MFA apply.{% else %} Your role comes from the role assigned to you in Entra.{% endif %}</p>
-  {% if has_password %}
-  <form method="post" action="{{ url_for('sso.disconnect') }}" class="form-row">{{ csrf() }}
-    <label>Your password <input type="password" name="password" autocomplete="current-password" required>
-      <span class="hint">Asked again before your way of signing in changes.</span></label>
-    <div class="form-actions"><button class="sm">Disconnect</button></div></form>
-  {% else %}
-  <p class="footnote">This account has no password: Microsoft is the only way to sign in.</p>
-  {% endif %}
-  {% else %}
-  <p class="muted">Connect the Microsoft account you use at work and sign in with it instead of a password, with your organisation's own MFA.</p>
-  <form method="post" action="{{ url_for('sso.connect') }}" class="form-row">{{ csrf() }}
-    <label>Your password <input type="password" name="password" autocomplete="current-password" required>
-      <span class="hint">Asked again before your way of signing in changes.</span></label>
-    <div class="form-actions"><button class="primary">Connect my Microsoft account</button></div></form>
-  {% endif %}
-</section>
-{% endif %}
-
+{% set ways = (microsoft or current_user.entra_oid) and has_password %}
+{% if ways %}<div class="grid-2">{% endif %}
 {% if has_password %}
-<div class="grid-2">
 <section class="card">
-  <div class="card-head"><h2>Two-step sign-in</h2>
-    {% if current_user.totp_enabled_at %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
+  <div class="card-head"><h2>Password and two-step sign-in</h2>
+    {% if current_user.totp_enabled_at %}<span class="pill ok">Two-step on</span>{% else %}<span class="pill warn">Two-step off</span>{% endif %}</div>
   {% if current_user.totp_enabled_at %}
   <p class="muted">You enter a code from your authenticator app after your password. Turned on {{ ts(current_user.totp_enabled_at) }}.</p>
   <dl class="kv"><dt>Recovery codes</dt><dd>{{ codes_left }} unused</dd></dl>
@@ -55,7 +48,6 @@
     <summary>Make new recovery codes</summary>
     <form method="post" action="{{ url_for('auth.new_recovery_codes') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Your password <input type="password" name="password" autocomplete="current-password" required></label>
       <p class="small muted">Your old codes stop working.</p>
       <button>Make new codes</button>
     </form>
@@ -65,7 +57,6 @@
     <summary>Turn off two-step sign-in</summary>
     <form method="post" action="{{ url_for('auth.two_step_off') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Your password <input type="password" name="password" autocomplete="current-password" required></label>
       <button class="danger">Turn off</button>
     </form>
   </details>
@@ -76,27 +67,70 @@
   <p class="muted">Add a code from your phone to your password, so a stolen password isn't enough to get in.</p>
   <a class="btn primary" href="{{ url_for('auth.two_step_setup') }}">Set up two-step sign-in</a>
   {% endif %}
+  <details class="help" id="password">
+    <summary>Change password</summary>
+    <form method="post" action="{{ url_for('auth.change_password') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if not current_user.totp_enabled_at %}
+      <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+      {% endif %}
+      <label>New password <input type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required>
+        <span class="hint">At least {{ min_password }} characters. A short sentence works well.</span></label>
+      <label>Confirm new password <input type="password" name="confirm" minlength="{{ min_password }}" autocomplete="new-password" required></label>
+      <div class="form-actions"><button class="primary">Change password</button></div>
+      <p class="footnote">This signs you out everywhere else.{% if current_user.totp_enabled_at %} You're asked for your current password and a code next.{% endif %}</p>
+    </form>
+  </details>
+</section>
+{% endif %}
+{% if microsoft or current_user.entra_oid %}
+<section class="card" id="microsoft">
+  <div class="card-head"><h2>Microsoft account</h2>
+    {% if current_user.entra_oid %}<span class="pill ok">Connected</span>{% else %}<span class="pill">Not connected</span>{% endif %}</div>
+  {% if current_user.entra_oid %}
+  <p class="muted">You can sign in with <strong>{{ current_user.entra_upn or 'your Microsoft account' }}</strong>{% if current_user.entra_linked_at %}, connected {{ ts(current_user.entra_linked_at) }}{% endif %}.{% if current_user.role == 'client' %} Your organisation's own sign-in rules and MFA apply.{% else %} Your role comes from the role assigned to you in Entra.{% endif %}</p>
+  {% if has_password %}
+  <form method="post" action="{{ url_for('sso.disconnect') }}" class="form-row">{{ csrf() }}
+    <div class="form-actions"><button class="sm">Disconnect</button></div></form>
+  {% else %}
+  <p class="footnote">This account has no password: Microsoft is the only way to sign in.</p>
+  {% endif %}
+  {% else %}
+  <p class="muted">Connect the Microsoft account you use at work and sign in with it instead of a password, with your organisation's own MFA.</p>
+  <form method="post" action="{{ url_for('sso.connect') }}" class="form-row">{{ csrf() }}
+    <div class="form-actions"><button class="primary">Connect my Microsoft account</button></div></form>
+  {% endif %}
+</section>
+{% endif %}
+{% if ways %}</div>{% endif %}
+
+<section class="card flush">
+  <div class="card-head"><h2>Where you're signed in</h2>
+    {% if sessions|length > 1 %}
+    <form method="post" action="{{ url_for('auth.end_other_sessions') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Sign out everywhere else</button></form>
+    {% endif %}</div>
+  {{ signed_in(sessions[:5]) }}
+  {% if sessions|length > 5 %}<details class="help older-sessions"><summary>{{ (sessions|length - 5)|plural('older sign-in') }}</summary>{{ signed_in(sessions[5:]) }}</details>{% endif %}
 </section>
 
-<section class="card">
-  <h2>Change password</h2>
-  <form method="post" action="{{ url_for('auth.change_password') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
-    <label>New password <input type="password" name="password" minlength="{{ min_password }}" autocomplete="new-password" required>
-      <span class="hint">At least {{ min_password }} characters. A short sentence works well.</span></label>
-    <label>Confirm new password <input type="password" name="confirm" minlength="{{ min_password }}" autocomplete="new-password" required></label>
-    <div class="form-actions"><button class="primary">Change password</button></div>
-    <p class="footnote">This signs you out everywhere else.</p>
+{% if current_user.role == 'admin' %}
+<section class="card" id="security-alerts">
+  <h2>Security alerts</h2>
+  <p class="muted">Where Office Sentry emails you when someone may have got into an account, such as a sign-in from a new address or a new Administrator. Every Administrator with an address gets them.</p>
+  <form method="post" action="{{ url_for('alerts.set_address') }}" class="form-row">{{ csrf() }}
+    <label>Your email address <input type="email" name="address" value="{{ current_user.alert_email or '' }}" autocomplete="email"{% if current_user.entra_upn and not current_user.alert_email %} placeholder="{{ current_user.entra_upn }}"{% endif %}>
+      <span class="hint">{% if current_user.entra_upn %}Leave empty to use your Microsoft sign-in address. {% endif %}A change is sent to the old address first.</span></label>
+    <div class="form-actions"><button class="primary">Save address</button></div>
   </form>
 </section>
-</div>
 {% endif %}
 
 {% if homes %}
 <section class="card" id="home-page">
   <h2>Home page</h2>
-  <p class="muted">What opens when you sign in and when you select the logo. Either is a click away under Home in the menu.</p>
+  {{ scope('Only you will see this.', ico='person') }}
+  <p class="muted">What opens when you sign in and when you select the logo. It comes first in the menu; the other one is under More.</p>
   <form method="post" action="{{ url_for('home.choose') }}">{{ csrf() }}
     <input type="hidden" name="next" value="{{ url_for('auth.account') }}#home-page">
     <fieldset class="choices">
@@ -113,26 +147,6 @@
 
 {% include "_appearance.html" %}
 
-<section class="card flush">
-  <div class="card-head"><h2>Where you're signed in</h2>
-    {% if sessions|length > 1 %}
-    <form method="post" action="{{ url_for('auth.end_other_sessions') }}" class="inline">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Sign out everywhere else</button></form>
-    {% endif %}</div>
-  <table class="stack-sm">
-    <thead><tr><th>Browser</th><th>IP address</th><th>Signed in</th><th>Last active</th><th></th></tr></thead>
-    <tbody>
-    {% for s in sessions %}
-    <tr><td>{{ s.device }}{% if s.current %} <span class="pill accent">This browser</span>{% endif %}</td>
-      <td data-label="IP address" class="mono">{{ s.ip or '–' }}</td>
-      <td data-label="Signed in" class="nowrap">{{ ts(s.created_at) }}{% if s.method == 'microsoft' %} <span class="muted small">with Microsoft</span>{% endif %}</td>
-      <td data-label="Last active" class="nowrap">{{ ts(s.last_seen_at) }}</td>
-      <td class="num">{% if not s.current %}<form method="post" action="{{ url_for('auth.end_session', session_id=s.id) }}" class="inline">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm ghost">Sign out</button></form>{% endif %}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
 {% endif %}
 {% endblock %}
 {% block scripts %}

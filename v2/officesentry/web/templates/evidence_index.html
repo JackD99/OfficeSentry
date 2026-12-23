@@ -3,13 +3,13 @@
 {% from "_evidence.html" import verdict_pill with context %}
 {% block title %}Evidence · {{ tenant.name }}{% endblock %}
 {% block content %}
-{{ tenant_header(tenant, 'evidence') }}
+{{ tenant_header(tenant, 'evidence', slim=true) }}
 <div class="report-layout">
 {{ report_picker(tenant, 'evidence') }}
 <div class="report-main" id="report" tabindex="-1">
-<div class="toolbar report-title">
-  <div>
-    <h2 class="section-title">Evidence and certifications</h2>
+<div class="report-top">
+  <div class="report-name">
+    <h1>Evidence and certifications</h1>
     <p class="muted small m0">Pick what {{ tenant.name }} is going for. Each pack judges the scheme's controls from Microsoft 365 data, says what to fix, and gives the answers to paste into the form.</p>
   </div>
 </div>

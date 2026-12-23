@@ -13,6 +13,7 @@ from officesentry.snapshot import TenantSnapshot
 from tests import intunedata as idata
 from tests import securitydata as sec
 from tests.conftest import login, make_user
+from tests.devicedata import days_ago
 from tests.seed import seed_tenant
 
 ALERTS = "SecurityAlert.Read.All"
@@ -170,3 +171,28 @@ def test_not_offered_in_21vianet(db, two_tenants):
     report = _report(db, alpha)
     assert "21Vianet" in report.unavailable
     assert "21Vianet" in _check(db, alpha).summary
+
+
+def test_data_loss_and_insider_risk_stand_apart(db, two_tenants):
+    alpha, beta = two_tenants
+    seed_tenant(db, alpha)
+    report = _report(db, alpha)
+    # None so far: Microsoft doesn't say whether the client has them set up, so no figure says 0.
+    assert not {"Data loss prevention", "Insider risk management"} & {t.label for t in report.tiles}
+    more = [
+        *sec.ALERTS,
+        sec._alert("dlp1", "Card numbers sent outside", "low", "new", "dataLossPrevention", days_ago(1)),
+        sec._alert("dlp2", "Card numbers shared", "low", "resolved", "dataLossPrevention", days_ago(3)),
+        sec._alert("ir1", "Unusual downloads", "medium", "new", "microsoftInsiderRiskManagement", days_ago(1)),
+    ]
+    seed_tenant(db, beta, security_kw={"alerts": more})
+    report = _report(db, beta)
+    tiles = {t.label: t for t in report.tiles}
+    assert tiles["Data loss prevention"].value == 1 and tiles["Insider risk management"].value == 1
+    # Both are still open alerts: the total counts them, and each figure opens its own rows.
+    alerts = next(s for s in report.sections if s.title == "Open alerts")
+    assert tiles["Open alerts"].value == len(alerts.rows)
+    source = alerts.columns.index("Source")
+    for label in ("Data loss prevention", "Insider risk management"):
+        assert tiles[label].rows.where == {"Source": label}
+        assert sum(r[source] == label for r in alerts.rows) == tiles[label].value

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from flask import g, render_template
 
 from .. import client_portal, grades, issued
-from ..reports import benchmark, summary
+from ..reports import benchmark, branding, summary
 from ..reports.monthly_review import build, leave_out
 from .access import can, can_open, portal_of, sees_behind
 from .email import opens_file
@@ -164,6 +164,7 @@ def row(tenant) -> dict:
         # By check, as the report counts them: "46 checks, 15 critical or high", not the accounts they affect.
         "counts": {s: sum(1 for r in report.failing if r.severity == s) for s in summary.SEVERITIES},
         "failing": len(report.failing),
+        "partly": len(report.unavailable) > report.ran,  # and most couldn't be
         "checked": report.ran,  # 0: nothing could be checked, so the tiles say so instead of "0, none critical"
         "resolved": len(report.resolved),
         "stale_data": any(f.stale for f in report.freshness),
@@ -182,7 +183,8 @@ def render(tenants, single: bool = False):
     """The home page: one client's (``single``, or a client account with one client), or a card for each of
     several clients, each opening its own."""
     if tenants and (single or len(tenants) == 1):
-        return render_template("client_home.html", row=row(tenants[0]))
+        support = branding.load(g.db, tenants[0]["id"])  # the client's own contact, when it has one
+        return render_template("client_home.html", row=row(tenants[0]), support=support)
     cards = [
         {
             "tenant": t,

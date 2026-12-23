@@ -26,6 +26,7 @@ from responses import matchers
 from officesentry import permissions, sso, store
 from officesentry import roles as office_roles
 from tests.conftest import PASSWORD, PASSWORD_HASH, login, make_user
+from tests.test_staff_sign_in import sent_on
 
 LOGIN = "https://login.microsoftonline.com"
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -351,7 +352,7 @@ def test_staff_limited_to_one_client_cant_change_an_account_holding_another(clie
     db.commit()
     login(client, "manager")
     before = tuple(user(db, "jo@alpha.example"))
-    new = {"tenants": [str(alpha)], "password": "Kettle-Drum-Orchard-42", "admin_password": PASSWORD}
+    new = {"tenants": [str(alpha)], "password": "Kettle-Drum-Orchard-42"}
     client.post(f"/admin/users/{jo}", data=new)
     resp = client.post(f"/admin/users/{jo}/microsoft/disconnect")
     assert "only an Administrator can change their account" in page(client, resp.headers["Location"])
@@ -822,7 +823,7 @@ def test_client_sign_in_is_turned_on_after_the_app_and_off_again(client, db, wor
 
 
 @responses.activate
-def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
+def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world, confirming):
     amy = make_user(db, "amy", role="analyst")
     db.commit()
     login(client, "amy")  # Amy is signed in somewhere
@@ -830,18 +831,14 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
     assert sign_in(other, JACK, roles=["Admin"]).status_code == 302
     assert signed_in_as(other) == "jack@msp.example"
 
-    text = page(other, f"/admin/users/{amy}")
-    assert "Confirm with Microsoft" in text and 'name="admin_password"' not in text
-    other.post(f"/admin/users/{amy}/sign-out")
-    assert "Confirm it's you with Microsoft first" in page(other, f"/admin/users/{amy}")
+    text = other.post(f"/admin/users/{amy}/sign-out").get_data(as_text=True)
+    assert "Confirm with Microsoft" in text and 'name="confirm_password"' not in text
     assert db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (amy,)).fetchone()[0] == 1
 
     def confirm(person):
         resp = other.post(f"/account/microsoft/confirm?next=/admin/users/{amy}")
-        assert resp.status_code == 302
-        url = urlsplit(resp.headers["Location"])
-        sent = {k: v[0] for k, v in parse_qs(url.query).items()}
-        assert url.path == f"/{MSP}/oauth2/v2.0/authorize"
+        sent = sent_on(resp)
+        assert f"{LOGIN}/{MSP}/oauth2/v2.0/authorize?" in resp.headers["Refresh"]
         assert sent["prompt"] == "login" and sent["login_hint"] == "jack@msp.example"
         return come_back(other, sent, id_token(person, sent["nonce"], roles=["Admin"]), MSP)[0]
 
@@ -854,8 +851,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
 
     resp = confirm(JACK)
     assert resp.headers["Location"] == f"/admin/users/{amy}"
-    text = page(other, f"/admin/users/{amy}")
-    assert "Confirmed" in text and "Confirm with Microsoft" not in text
+    assert "Confirmed" in page(other, f"/admin/users/{amy}")
     other.post(f"/admin/users/{amy}/sign-out")
     assert db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ?", (amy,)).fetchone()[0] == 0
     actions = [r["action"] for r in db.execute("SELECT action FROM audit_log")]
@@ -864,7 +860,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
     # Ten minutes later it no longer counts.
     db.execute("UPDATE sessions SET confirmed_at = '2020-01-01T00:00:00Z' WHERE method = 'microsoft'")
     db.commit()
-    assert "Confirm with Microsoft" in page(other, f"/admin/users/{amy}")
+    assert "Confirm with Microsoft" in other.post(f"/admin/users/{amy}/sign-out").get_data(as_text=True)
     # Someone with a password confirms with it, never with Microsoft.
     login(client, "amy")
     assert client.post("/account/microsoft/confirm").status_code == 404
@@ -874,7 +870,7 @@ def test_an_admin_without_a_password_confirms_with_microsoft(client, db, world):
 def test_confirming_only_returns_to_this_site(client, db, world):
     assert sign_in(client, JACK, roles=["Admin"]).status_code == 302
     resp = client.post("/account/microsoft/confirm?next=https://evil.example/")
-    sent = {k: v[0] for k, v in parse_qs(urlsplit(resp.headers["Location"]).query).items()}
+    sent = sent_on(resp)
     resp, _ = come_back(client, sent, id_token(JACK, sent["nonce"], roles=["Admin"]), MSP)
     assert resp.status_code == 302 and resp.headers["Location"] == "/account"
 

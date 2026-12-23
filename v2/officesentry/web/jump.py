@@ -1,6 +1,8 @@
 """The jump box: press "/" (or Ctrl+K, ⌘K on a Mac), type a few letters and land on any client, report,
 person, page or setting. ``GET /jump?q=`` answers the box's typeahead (``static/jump.js``,
-``templates/_jump.html``) with JSON rows ranked for what was typed, each a link.
+``templates/_jump.html``) with JSON rows ranked for what was typed, each a link. ``GET /jump/recent`` answers the
+empty box: the reports the person opened last (``recent.py``), and which of the other places this browser remembers
+they can still open.
 
 What it finds:
 
@@ -24,7 +26,8 @@ one of theirs.
 Ranking: what was typed is split into words. A client, report or page matches when every word matches a
 word of its name (the whole word 3, the start of a word 2, inside a word 1; a keyword counts for three
 quarters of that and a word of the description for half a point), with a point more when the first word
-typed starts its name and half a point when the words cover the whole name. A report at a client matches
+typed starts its name and half a point when the words cover the whole name. A plural finds the singular, and words that
+only join the others ("for", "on") don't have to match. A report at a client matches
 when the words split between the two, and ranks above either alone; so does a report for the client whose
 page is open. Index hits rank by where the typed text falls in the name. Ties go to the kind of thing people
 jump to most: a report at a client, then clients, pages and the index.
@@ -36,15 +39,18 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from urllib.parse import unquote, urlsplit
 
-from flask import Blueprint, g, jsonify, request, url_for
+from flask import Blueprint, current_app, g, jsonify, request, url_for
+from werkzeug.exceptions import HTTPException
+from werkzeug.routing import RequestRedirect
 
 from .. import search_index
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from . import search
-from .access import can, can_open, manages_groups, needs, visible_tenants
-from .reports import _library_href, custom_reports, entry_capability, hidden_reports, my_views
+from . import recent, search, settings_pages
+from .access import can, can_open, needs, visible_tenants
+from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
 bp = Blueprint("jump", __name__)
 
@@ -85,14 +91,22 @@ def words_of(text: str) -> list[str]:
     return out
 
 
+LINKING = frozenset(("a", "an", "and", "at", "for", "in", "of", "on", "the", "to"))
+
+
 def tokens_of(q: str) -> list[str]:
-    return [t for t in q.lower().split() if t]
+    """The words typed, without those that only join the others ("mfa for contoso"). The last one stays, since it
+    may be the start of a longer word ("contoso on", on the way to OneDrive)."""
+    tokens = q.lower().split()
+    return [t for i, t in enumerate(tokens, 1) if i == len(tokens) or t not in LINKING]
 
 
 def word_score(token: str, word: str) -> int:
     if word == token:
         return 3
     if word.startswith(token):
+        return 2
+    if len(token) >= 3 and token.endswith("s") and word == token[:-1]:  # "pcs", "retirements"
         return 2
     if len(token) >= 3 and token in word:
         return 1
@@ -195,47 +209,26 @@ class Page:
         return can_open(self.endpoint) and (self.shown is None or self.shown())
 
 
-EMAIL = "Reports and email"  # the settings area
-
 PAGES: tuple[Page, ...] = (
     Page("home.today", "Today", "home what needs attention technicians"),
-    Page("home.clients", "Accounts", "home account managers waste renewals month-end"),
+    Page(
+        "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
+    ),
     Page("tenants.dashboard", "Clients", "all clients list dashboard"),
     Page("reports.overview", "Reports", "library all reports catalogue saved views"),
     Page("across.changes", "What changed", "across all clients month history differences"),
     Page("across.checks", "Checks", "matrix every check every client"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
-    Page("reporting.index", "Month-end", "queue approve review commentary"),
+    Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
     Page(
         "auth.account",
         "My account",
         "personal settings api tokens home page password appearance theme dark light two-step sign-in",
     ),
-    # Settings, as base.html's SETTINGS_GROUPS lists them (tests/test_jump.py keeps the two in step).
-    Page("tenant_admin.clients", "Client settings", "connection health onboarding paused add new client", "Clients"),
-    Page("onboarding.index", "Onboarding", "consent pack tracker import csv approval", "Clients"),
-    Page("client_portal.settings", "Client portal", "client pages reports replies", "Clients"),
-    Page("share.settings", "Auditor links", "share evidence pack insurer link expiry revoke", "Clients"),
-    Page("groups.index", "Client groups", "tier region category", "Clients", manages_groups),
-    Page("admin.connections", "App connection", "certificate consent entra app registration permissions", "Clients"),
-    Page("audit_addon.settings", "Audit log add-on", "unified audit log feed activity", "Clients"),
-    Page("branding.settings", "Branding", "logo colours msp name report footer support contact favicon", EMAIL),
-    Page("reports.prices", "Licence prices", "cost money currency sku", EMAIL),
-    Page("views.defaults_page", "Report defaults", "team default saved view columns filters", EMAIL),
-    Page("email.settings", "Email delivery", "smtp mail send graph sender from", EMAIL),
-    Page("alerts.settings", "Alerts", "teams slack webhook notifications", EMAIL),
-    Page("autotask.settings", "Autotask PSA", "tickets ticketing psa datto kaseya companies", EMAIL),
-    Page("admin.users", "Users", "people access roles accounts staff team sign-in", "Team"),
-    Page("roles.index", "Roles", "permissions capabilities access", "Team"),
-    Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
-    Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
-    Page("activity.index", "Activity log", "audit who did what", "Team"),
-    Page("system.status", "System status", "health worker database disk backups", "System"),
-    Page("retention.settings", "Data retention", "prune keep days history delete", "System"),
-    Page("updates.index", "Updates", "upgrade release version new", "System"),
-    Page("support.index", "Support", "package diagnostics zip bug help", "System"),
+    Page("settings.index", "Settings", "directory every setting preferences options configuration"),
+    *(Page(s.endpoint, s.title, s.keywords, s.area, s.shown) for s in settings_pages.SETTINGS),
 )
 
 
@@ -256,6 +249,11 @@ TABS: tuple[Tab, ...] = (
     Tab("email.tenant_emails", "Emails", "emailed reports schedules contacts report history"),
     Tab("tenants.collection", "Collection", "runs collect now refresh data sources settings"),
     Tab("tenant_admin.manage", "Settings", "manage connection consent pause archive"),
+    Tab(
+        "client_overrides.page",
+        "Defaults and overrides",
+        "settings for this client only exceptions retention alerts margin contact",
+    ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )
@@ -536,3 +534,43 @@ def index():
     found = results(g.db, tenants, q, here)
     more = url_for("search.index", q=q) if q and len(q) >= search.MIN_LENGTH and can("clients.compare") else None
     return jsonify(q=q, rows=[r.json() for r in found.rows], more=more, partial=found.partial)
+
+
+MAX_PLACES = 12  # remembered places looked at (static/jump.js keeps as many)
+
+
+def _place(href: str, clients: dict[int, str]) -> dict | None:
+    """A place this browser remembers, with today's name of the client it's about, or None when it doesn't open for
+    this person any more. A report the portal remembers itself (``recent.py``) is left out here, unless the link
+    carries a view of its own (a saved view, the row a search found)."""
+    parts = urlsplit(href)
+    if parts.scheme or parts.netloc or not parts.path.startswith("/"):
+        return None
+    try:
+        endpoint, values = current_app.url_map.bind("").match(unquote(parts.path), method="GET")
+    except (HTTPException, RequestRedirect):
+        return None
+    tenant_id = values.get("tenant_id")
+    if (tenant_id is not None and tenant_id not in clients) or not can_open(href):
+        return None
+    if endpoint.startswith("reports.data_report") and not exists(values["key"], tenant_id):
+        return None
+    if endpoint in recent.PAGES and not parts.query and recent.keeps():
+        return None
+    return {"href": href, "client": clients.get(tenant_id, "")}
+
+
+@bp.get("/jump/recent")
+@needs(kind="staff")
+def recently():
+    """What the empty box shows, as JSON: ``rows``, the reports the person opened last but the one they're on
+    (``at``), and ``places``, those of the links in ``open`` (kept by this browser: clients, people, pages) they
+    can still open."""
+    rows = []
+    for r in recent.everywhere(current=recent.page_of(request.args.get("at", ""))):
+        kind = "report" if r.kind == "data" else r.kind
+        detail = f"Report · {r.area}" if r.kind == "data" else r.area
+        rows.append(Row(kind if r.client else "across", r.title, r.href, r.where, detail))
+    clients = {t["id"]: t["name"] for t in visible_tenants(g.db, g.user)}
+    places = [_place(href, clients) for href in request.args.getlist("open")[:MAX_PLACES]]
+    return jsonify(rows=[r.json() for r in rows], places=[p for p in places if p])

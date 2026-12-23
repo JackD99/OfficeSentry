@@ -1,17 +1,19 @@
 {#- Who at one client can sign in, and how (web/client_access.py). -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_scope.html" import scope with context %}
 {% block title %}Client sign-in · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'client_sign_in') }}
 {% set ready = clients_enabled and same_cloud and known and not own %}
+{{ scope(tenant.name ~ "'s own people.", 'How they get in to see ' ~ tenant.name ~ "'s reports. Your team's own sign-in isn't changed here.", 'person') }}
 
 <div class="tiles">
   <div class="tile"><div class="label">People who can sign in</div><div class="value">{{ people|length }}</div>
     <div class="foot">{% if people %}{{ with_microsoft }} with Microsoft, {{ people|length - with_microsoft }} with a password{% else %}Nobody at {{ tenant.name }} yet.{% endif %}</div></div>
   <div class="tile"><div class="label">Sign in with Microsoft</div>
     <div class="value small-value">{% if ready %}<span class="pill ok">Ready</span>{% elif clients_enabled %}<span class="pill warn">Not for this client</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
-    <div class="foot">{% if ready %}With their own work account.{% elif not clients_enabled %}Client accounts use a password.{% elif not same_cloud %}Another Microsoft cloud.{% elif own %}Your own tenant.{% else %}Tenant ID not known yet.{% endif %}</div></div>
+    <div class="foot">{% if ready %}With their own work account. {% if can('settings.manage') %}<a href="{{ url_for('sso.settings_page') }}#clients">Your team's setting</a> allows it.{% else %}Your team's Microsoft sign-in setting allows it.{% endif %}{% elif not clients_enabled %}Client accounts use a password.{% elif not same_cloud %}Another Microsoft cloud.{% elif own %}Your own tenant.{% else %}Tenant ID not known yet.{% endif %}</div></div>
   <div class="tile"><div class="label">Approval by {{ tenant.name }}</div>
     <div class="value small-value">{% if approved %}<span class="pill ok">Noted</span>{% else %}<span class="pill">Not yet</span>{% endif %}</div>
     <div class="foot">{% if approved %}{{ ts(approved) }}{% else %}Noted when someone there first signs in.{% endif %}</div></div>

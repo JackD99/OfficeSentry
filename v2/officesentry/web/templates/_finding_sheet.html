@@ -12,7 +12,7 @@
   <div class="sheet-head">
     <div class="sheet-top">
       <span class="sevtext {{ s.severity }}">{{ s.severity|capitalize }}</span>
-      <span class="muted small">{{ s.category }}{% if s.status == 'resolved' %} · resolved {{ finding.resolved_at|day }}{% elif s.status == 'accepted' %} · accepted risk{% elif s.days_open %} · open {{ s.days_open|plural('day') }}{% else %} · new today{% endif %}</span>
+      <span class="muted small">{{ s.category }}{% if s.status == 'resolved' %} · resolved {{ finding.resolved_at|day }}{% elif s.status == 'accepted' %} · accepted risk{% elif s.days_open %} · open {{ s.days_open|plural('day') }}{% else %} · first seen today{% endif %}</span>
       <a class="sheet-close" href="{{ back }}#t-{{ 'resolved-findings' if s.status == 'resolved' else ('accepted-risks' if s.status == 'accepted' else 'open-findings') }}" title="Close"><span class="lg">{{ icon('close') }}<span class="sr-only">Close the finding</span></span><span class="sm">{{ icon('undo') }} Back to findings</span></a>
     </div>
     <h2 id="sheet-title" tabindex="-1">{% if s.subject_href and can_open(s.subject_href) %}<a href="{{ s.subject_href }}">{{ s.subject|wrappable }}</a>{% else %}{{ s.subject|wrappable }}{% endif %}</h2>

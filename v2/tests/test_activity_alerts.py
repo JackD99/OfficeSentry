@@ -339,7 +339,7 @@ def test_settings_choose_which_changes(client, db, vault):
     make_user(db, "admin")
     login(client, "admin")
     html = client.get("/admin/alerts").get_data(as_text=True)
-    assert "Changes in a client" in html and "Send a sample change" in html
+    assert "Changes in a client" in html and '<select name="sample">' in html
     assert html.count('name="activity"') == len(alerts.ACTIVITY_ALERTS)
     assert html.count('name="activity" value="admin_role" checked') == 1  # every kind is on until changed
 

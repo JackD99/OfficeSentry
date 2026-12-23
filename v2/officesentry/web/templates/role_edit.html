@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}{{ role.name }} · Roles{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('roles.index') }}">&larr; Roles</a></div>
@@ -7,6 +8,7 @@
   <div class="sub">{{ 'Built-in' if role.built_in else 'Custom' }} role for {{ 'everyone who runs Office Sentry' if role.kind == 'admin' else 'staff' if role.kind == 'staff' else "a client's people" }}
     · {{ holders|length|plural('person', 'people') }} hold{{ 's' if holders|length == 1 else '' }} it{% if role.changed_from_template %} · changed from its default{% endif %}</div></div></div>
 
+{{ scope_here() }}
 {% if holds_more %}
 <div class="callout">{{ icon('shield') }}<span class="grow"><strong>Only an Administrator can change this role.</strong> It can see or do more than you can, so you couldn't put back anything you took out of it.</span></div>
 {% elif held_by_more %}
@@ -16,7 +18,7 @@
 <div class="callout">{{ icon('shield') }}<span class="grow"><strong>Administrator can't be changed.</strong> It holds every capability on every client, so there is always someone who can fix things. Give people a narrower role, or take single capabilities away on their page.</span></div>
 {% endif %}
 
-<form method="post" class="grid-main" id="role-form">
+<form method="post" class="grid-main roomy" id="role-form" data-changes>
   {{ csrf() }}
   <div>
     <section class="card">
@@ -28,7 +30,7 @@
         <p class="muted small m0">{{ help }}</p>
         <div class="check-grid">
         {% for c in caps %}
-        <label class="check" title="{{ c.help }}"><input type="checkbox" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
+        <label class="check" title="{{ c.help }}"><input type="checkbox" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}" data-title="{{ c.title }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
           <span>{{ c.title }}{% if template and (c.key in template.capabilities) != (c.key in role.capabilities) %} <span class="faint small">({{ 'on' if c.key in template.capabilities else 'off' }} by default)</span>{% endif %}<span class="sub faint small">{{ c.help }}</span></span></label>
         {% endfor %}
         </div>
@@ -54,10 +56,20 @@
       {% elif role.kind == 'client' %}
       <p class="muted small">A client's people only ever see the clients granted on their page, and only report capabilities.</p>
       {% endif %}
-      {% if editable %}
-      <div class="form-actions wrap"><button class="primary">Save role</button><a class="btn ghost" href="{{ url_for('roles.index') }}">Cancel</a></div>
-      {% endif %}
     </section>
+
+    {% if role.kind != 'admin' %}
+    <section class="card" id="compare" hidden>
+      <h2>Compared with</h2>
+      <label><span class="sr-only">Role to compare with</span><select id="compare-with">
+        <option value="{{ role.capabilities|sort|join(' ') }}" data-saved>{{ role.name }}, as it's saved now</option>
+        {% if role.template %}<option value="{{ role.template.capabilities|sort|join(' ') }}">{{ role.name }}, as it ships</option>{% endif %}
+        {% for r in others %}<option value="{{ r.capabilities|sort|join(' ') }}">{{ r.name }}</option>{% endfor %}</select></label>
+      <div role="status"><p id="compare-same">The same capabilities.</p>
+        <dl class="kv stacked" id="compare-lists"><dt>Can also</dt><dd id="compare-more"></dd><dt>Can't</dt><dd id="compare-less"></dd></dl></div>
+      <p class="muted small m0">{% if holders %}Saving a change reaches {{ holders|length|plural('person', 'people') }}: {{ (holders|map(attribute='username')|list)[:4]|join(', ') }}{% if holders|length > 4 %} and {{ holders|length - 4 }} more{% endif %}. They sign in again to pick it up.{% else %}Nobody holds this role, so a change affects nobody yet.{% endif %}</p>
+    </section>
+    {% endif %}
 
     <section class="card" id="preview">
       <h2>At a glance</h2>
@@ -66,7 +78,8 @@
       <ul class="preview-list">{% for label, needs in menu %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>{% endif %}
       <h3>On a client</h3>
       <ul class="preview-list">{% for label, needs in tabs %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>
-      <p class="footnote m0">Downloads need <strong>Download files</strong>; every page checks on the server as well.</p>
+      <p class="small" id="preview-files" hidden></p>
+      <p class="footnote m0">Opening a report and taking a copy away are separate: PDFs, spreadsheets and CSV files need <strong>Download files</strong>.{% if role.kind == 'staff' %} <span id="preview-every"{% if role.scope == 'all' %} hidden{% endif %}>Client groups, settings, system status and updates cover every client, so this role opens them only for someone given every client on their own page.</span>{% endif %}</p>
     </section>
 
     {% if holders %}
@@ -76,6 +89,7 @@
     </section>
     {% endif %}
   </div>
+  {% if editable %}<div class="form-actions wrap across"><button class="primary">Save role</button><a class="btn ghost" href="{{ url_for('roles.index') }}">Cancel</a></div>{% endif %}
 </form>
 
 {% if editable %}
@@ -93,14 +107,18 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   var boxes = document.querySelectorAll('input[data-cap]');
   var items = document.querySelectorAll('#preview li[data-needs]');
   var admin = {{ 'true' if role.kind == 'admin' else 'false' }};
+  var scopes = document.querySelectorAll('input[name="scope"]');
+  var note = document.getElementById('preview-every');
   function held() {
     var s = {};
     boxes.forEach(function (b) { if (b.checked) s[b.dataset.cap] = true; });
+    scopes.forEach(function (r) { if (r.checked && r.value === 'all') s['every-client'] = true; });
     return s;
   }
   function show() {
@@ -111,8 +129,32 @@
       });
       li.classList.toggle('off', !ok);
     });
+    if (note) note.hidden = !!s['every-client'];
+    if (files) {
+      files.hidden = admin;
+      files.textContent = s['export'] ? 'Can open reports and download them.' : 'Can open reports, but not download them.';
+    }
+    if (compare) differ(s);
   }
+  /* What this role has that the other hasn't, and the other way round, in the names on the page. */
+  var files = document.getElementById('preview-files'), compare = document.getElementById('compare');
+  var other = document.getElementById('compare-with');
+  function differ(s) {
+    var theirs = other.value.split(' '), more = [], less = [];
+    boxes.forEach(function (b) {
+      var name = b.dataset.title, has = theirs.indexOf(b.dataset.cap) >= 0;
+      if (s[b.dataset.cap] && !has) more.push(name);
+      if (!s[b.dataset.cap] && has) less.push(name);
+    });
+    document.getElementById('compare-same').hidden = !!(more.length || less.length);
+    document.getElementById('compare-lists').hidden = !(more.length || less.length);
+    document.getElementById('compare-more').textContent = more.join(', ') || 'Nothing more';
+    document.getElementById('compare-less').textContent = less.join(', ') || 'Nothing it lacks';
+  }
+  if (compare) { compare.hidden = false; other.addEventListener('change', show); }
+  document.getElementById('role-form').addEventListener('restored', show);
   boxes.forEach(function (b) { b.addEventListener('change', show); });
+  scopes.forEach(function (r) { r.addEventListener('change', show); });
   show();
 })();
 </script>

@@ -5,9 +5,21 @@
 .demo-info strong { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .demo-info span { color: var(--muted); font-size: 14px; }
 .demo-link { min-height: 36px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.demo-brief, .demo-link .short { display: none; }
 @media (max-width: 790px) {
-  .demo-bar { gap: 0 20px; padding: 8px 16px; }
-  .demo-info { flex-basis: 100%; flex-wrap: wrap; gap: 2px 12px; }
-  .demo-info span { font-size: 13px; }
-  .demo-link { min-height: 44px; }
+  /* One line: what this is and the ways out of it. What it means opens from it. */
+  .demo-bar { gap: 0 14px; padding: 0 16px; flex-wrap: nowrap; align-items: flex-start; }
+  .demo-info, .demo-link .long { display: none; }
+  .demo-link .short { display: inline; }
+  .demo-link { flex: none; min-height: 44px; }
+  .demo-brief { display: block; flex: 1; min-width: 0; }
+  .demo-brief > summary { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+  .demo-brief > summary::-webkit-details-marker { display: none; }
+  .demo-brief .chev { flex: none; width: 14px; height: 14px; }
+  .demo-brief[open] .chev { transform: rotate(180deg); }
+  .demo-brief p { margin: 0 0 8px; color: var(--text-2); font-size: 14px; }
+}
+@media (max-width: 370px) {
+  .btn[data-demo-review] { max-width: 100%; white-space: normal; text-align: left; }
+  .demo-brief > summary, .demo-link { font-size: 13px; }
 }

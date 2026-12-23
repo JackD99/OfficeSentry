@@ -6,7 +6,7 @@ from .. import client_portal as portal
 from .. import permissions, roles, tenant_groups
 from ..db import audit, transaction
 from ..reports import data_reports, library, schemes
-from . import access, client_home
+from . import access, client_home, client_overrides, portal_changes, portal_people
 from .access import is_staff, needs, tenant_or_404
 
 bp = Blueprint("client_portal", __name__)
@@ -34,19 +34,66 @@ def _choice():
     )
 
 
-def _save(tenant_id=None, group_id=None):
+def _save(back: str, tenant=None, group=None):
+    """Save or clear the choice for a client, a group or (with neither) every client. It asks first when anyone
+    would see more than they do now (``portal_changes``), when more than one client changes, and before dropping a
+    choice."""
     action = request.form.get("action")
     who = g.user["username"]
-    with transaction(g.db):
+    tenant_id, group_id = tenant["id"] if tenant else None, group["id"] if group else None
+
+    def shown():
+        if tenant_id:
+            return portal.for_tenant(g.db, tenant_id).choice
+        return portal.stored(g.db, group_id=group_id) or portal.default_portal(g.db).choice
+
+    def change():
+        before = shown()
         if action == "inherit":
             portal.clear(g.db, tenant_id, group_id)
         elif action == "save":
             portal.save(g.db, _choice(), who, tenant_id, group_id)
         else:
             abort(400)
-        scope = f"group {group_id}" if group_id else "client" if tenant_id else "default"
-        audit(g.db, who, "client_portal_changed", tenant_id, f"{scope} {action}")
-    flash("Client portal updated.", "success")
+        scope = f"group {group['name']}" if group else "client" if tenant else "default"
+        detail = f"{scope} {action}: {portal_changes.difference(before, shown())}"
+        audit(g.db, who, "client_portal_changed", tenant_id, detail)
+
+    title, button, about = _question(action, tenant, group)
+    asked = portal_changes.saved(
+        change,
+        title=title,
+        button=button,
+        less=(f"Show {tenant['name']} less?", "Save for this client") if tenant and action == "save" else None,
+        back=back,
+        about=about,
+        always=action == "inherit" or tenant is None,
+        tenant=tenant,
+        active="client_portal",
+    )
+    if asked is None:
+        flash("Client portal updated.", "success")
+    return asked or redirect(back)
+
+
+def _question(action: str, tenant, group) -> tuple[str, str, str]:
+    """What the page that asks first is called, its button, and what else the change means."""
+    if action == "inherit":
+        title = (
+            f"Drop the settings saved for {tenant['name'] if tenant else group['name'] if group else 'every client'}?"
+        )
+        if tenant:
+            return title, "Use inherited settings", "It goes back to the settings of its groups, or for every client."
+        if group:
+            return title, "Use inherited settings", "Its clients go back to the settings for every client."
+        return title, "Use suggested settings", "Clients go back to the suggested settings."
+    if tenant:
+        return f"Show {tenant['name']} more?", "Save for this client", ""
+    if group:
+        title = f"Change what the clients in {group['name']} can see?"
+        return title, "Save for this group", "A client with its own settings keeps them."
+    title = "Change what every client can see?"
+    return title, "Save for every client", "Groups and clients with their own settings keep them."
 
 
 def _editor(tenant=None, group=None):
@@ -54,6 +101,9 @@ def _editor(tenant=None, group=None):
     gid = group["id"] if group else None
     effective = portal.for_tenant(g.db, tid) if tid else portal.default_portal(g.db)
     own = portal.stored(g.db, tid, gid)
+    # What this choice replaces, to mark where it differs: a client's is its groups' or every client's.
+    base = portal.inherited(g.db, tid) if tid else portal.default_portal(g.db) if gid else None
+    hidden = data_reports.hidden(g.db, tenant) if tid else frozenset()
     return render_template(
         "client_portal.html",
         tenant=tenant,
@@ -61,14 +111,36 @@ def _editor(tenant=None, group=None):
         groups=tenant_groups.all_groups(g.db) if not tid else [],
         effective=effective,
         choice=own or effective.choice,
+        base=base.choice if base else portal.SUGGESTED,
+        base_from=base.where if base else "Office Sentry's suggested set",
+        not_there=hidden,
+        seen=portal_people.seen(tid) if tid else [],
+        names_people=access.can("users.manage"),
         unreadable=own is portal.NOTHING,
         updated=portal.updated(g.db, tid, gid),
+        differing=[] if tid or gid else _differing(),
+        differing_groups=[] if tid or gid else portal.group_choices(g.db),
         pages=portal.PAGES,
         areas=library.catalogue(),
         schemes=schemes.grouped(),
         limit=portal.MESSAGE_MAX,
         replies=portal.recent(g.db, tid) if tid else [],
     )
+
+
+def _differing() -> list[client_overrides.Differs]:
+    """The clients with a choice of their own, and how much each sees."""
+    own = portal.own_choices(g.db)
+    return [
+        client_overrides.Differs(
+            t["id"],
+            t["name"],
+            [("Sees", portal.for_tenant(g.db, t["id"]).summary)],
+            url_for(".client", tenant_id=t["id"]),
+        )
+        for t in access.visible_tenants(g.db, g.user, archived=True)
+        if t["id"] in own
+    ]
 
 
 def _group():
@@ -90,9 +162,7 @@ def settings():
 @needs("settings.manage", kind="staff")
 def save_settings():
     group = _group()
-    gid = group["id"] if group else None
-    _save(group_id=gid)
-    return redirect(url_for(".settings", group=gid))
+    return _save(url_for(".settings", group=group["id"] if group else None), group=group)
 
 
 @bp.get("/tenants/<int:tenant_id>/client-portal")
@@ -104,9 +174,7 @@ def client(tenant_id):
 @bp.post("/tenants/<int:tenant_id>/client-portal")
 @needs("reports.security", "clients.manage", kind="staff")
 def save_client(tenant_id):
-    tenant_or_404(tenant_id)
-    _save(tenant_id=tenant_id)
-    return redirect(url_for(".client", tenant_id=tenant_id))
+    return _save(url_for(".client", tenant_id=tenant_id), tenant=tenant_or_404(tenant_id))
 
 
 @bp.post("/tenants/<int:tenant_id>/client-portal/answer")

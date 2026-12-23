@@ -159,7 +159,7 @@ DELTA = {
     "drv-fin": [
         {"id": "root-fin", "root": {}, "folder": {}, "shared": {}},
         _item("it-clients", "Clients", "root-fin", folder=True),
-        _item("it-inside", "Clients plan.docx", "it-clients"),
+        _item("it-inside", "Clients plan.docx", "it-clients", shared=False),  # only inherits its folder's sharing
         _item("it-budget", "Budget.xlsx", "root-fin", by="bob@x.com", at=days_ago(5) + "T09:00:00Z"),
         _item("it-policy", "Policy.docx", "root-fin"),
         _item("it-internal", "Internal.docx", "root-fin"),
@@ -258,6 +258,15 @@ USER_INFO = {
         _uil("Old Projects Members", "Old Projects Members", group=True),
         _uil("Bob", "i:0#.f|membership|bob@x.com", email="bob@x.com", admin=True),
         _uil("Everyone except external users", EVERYONE_BUT_GUESTS),
+    ],
+}
+# What a document library itself grants: everything in it inherits this.
+LIBRARY_PERMISSIONS = {
+    "drv-fin": [
+        {"id": "l1", "roles": ["owner"], "grantedToV2": {"siteGroup": {"displayName": "Sales Owners", "id": "3"}}},
+        {"id": "l2", "roles": ["write"], "grantedToV2": {"siteGroup": {"displayName": "Sales Members", "id": "5"}}},
+        # Left on the library because something inside is shared with them: it opens nothing here.
+        {"id": "l3", "roles": [], "grantedToV2": {"siteGroup": {"displayName": "Limited Access Group", "id": "9"}}},
     ],
 }
 ROOT_PERMISSIONS = {
@@ -450,6 +459,12 @@ def mock_sharepoint(rsps, *, sites=None, files=True, site_quota=None, rest=True)
         responses.GET,
         re.compile(re.escape(V1) + r"/drives/[^/]+/items/[^/]+/permissions"),
         callback=by_id(PERMISSIONS, 5),
+        content_type="application/json",
+    )
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(V1) + r"/drives/[^/]+/root/permissions"),
+        callback=by_id(LIBRARY_PERMISSIONS, 3),
         content_type="application/json",
     )
 

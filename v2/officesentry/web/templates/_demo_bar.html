@@ -1,6 +1,12 @@
 <div class="demo-bar" role="region" aria-label="Public demo">
+  {% set looking = looks_at(request.endpoint) and request.path.startswith('/admin') %}
   <div class="demo-info"><strong>{{ icon('eye') }} Read-only demo</strong><span>
-    {%- if looks_at(request.endpoint) and request.path.startswith('/admin') %}Look round the settings: nothing you press here is saved{% else %}Fictional data · Resets nightly{% endif %}</span></div>
-  {% if request.endpoint != 'auth.account' %}<a class="demo-link" href="{{ url_for('auth.account') }}#appearance">{{ icon('columns') }} Change layout</a>{% endif %}
-  {% if public_demo_link %}<a class="demo-link" href="{{ public_demo_link }}">Back to website {{ icon('external') }}</a>{% endif %}
+    {%- if looking %}Look round the settings: nothing you press here is saved{% else %}Fictional data · Resets nightly{% endif %}</span></div>
+  {#- On a phone the notice is one line, so the page starts near the top; the rest opens from it. -#}
+  <details class="demo-brief">
+    <summary>Read-only demo {{ icon('chevron', 'chev') }}</summary>
+    <p>{% if looking %}Look round the settings: nothing you press here is saved.{% else %}Every client here is fictional and nothing can be changed. The demo resets every night.{% endif %}</p>
+  </details>
+  {% if request.endpoint != 'auth.account' %}<a class="demo-link" href="{{ url_for('auth.account') }}#appearance">{{ icon('columns') }} <span class="long">Change layout</span><span class="short">Layout</span></a>{% endif %}
+  {% if public_demo_link %}<a class="demo-link" href="{{ public_demo_link }}"><span class="long">Back to website</span><span class="short">Website</span> {{ icon('external') }}</a>{% endif %}
 </div>

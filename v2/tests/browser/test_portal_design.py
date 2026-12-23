@@ -127,9 +127,19 @@ def test_comparison_headings_keep_their_words_whole(browser, site, width):
             assert clipped == [], (path, width)
 
 
+def _choose(page, layout: str) -> None:
+    """The demo notice's own way to the layouts: My account, whose choice stays in this browser."""
+    page.locator(".demo-bar").get_by_role("link", name="layout").click()
+    expect(page.locator("#appearance")).to_be_in_viewport()
+    page.locator("#appearance").get_by_text(layout, exact=True).click()
+    with page.expect_navigation():
+        page.locator("#appearance").get_by_role("button", name="Save").click()
+    expect(page.locator("#appearance-state")).to_contain_text(f"Saved: {layout}")
+
+
 @pytest.mark.parametrize("width", [390, 1366])
 @pytest.mark.parametrize("scheme", ["light", "dark"])
-def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
+def test_demo_layout_stays_in_the_browser_and_selects_only_server_rendered_reviews(
     browser, cfg, db, two_tenants, connection_id, width, scheme
 ):
     # Import here, not during collection. The shared data sets derive dates at import time,
@@ -151,35 +161,27 @@ def test_demo_layout_preserves_filter_and_selects_only_server_rendered_reviews(
         server.beat()
         page = context.new_page()
         page.goto(server.url + "/")
-        expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name("Compact")
+        bar = page.locator(".demo-bar")
+        if width == 390:  # one line, with what it means behind it
+            assert bar.bounding_box()["height"] < 60
+            bar.locator("summary").click()
+            expect(bar.get_by_text("Every client here is fictional")).to_be_visible()
+        expect(bar.get_by_role("link", name="website")).to_have_attribute("href", "https://officesentry.example")
         expect(page.locator("[data-demo-review]")).to_have_count(1)
         page.goto(server.url + "/across/mfa?group=all")
         target = page.url
-        bar = page.locator(".demo-bar")
-        expect(bar).not_to_contain_text("Previous UI")
         expect(page.locator("#rollup-table")).to_be_visible()
-        with page.expect_navigation():
-            bar.get_by_role("button", name="Modern").press("Enter")
-        expect(page.locator(".demo-bar [aria-current]")).to_have_accessible_name("Modern")
-        expect(page).to_have_url(target)
-        expect(page.locator(".demo-return")).to_have_attribute("href", "https://officesentry.example")
-
-        page.reload()
-        expect(page).to_have_url(target)
+        _choose(page, "Modern")
+        page.goto(target)
         expect(page.locator("#compare-table")).to_be_visible()
         expect(page.locator("#rollup-table")).to_have_count(0)  # one table: it holds every figure already
-        # The POST redirects to the same URL. Wait for the new document before reloading.
-        with page.expect_navigation():
-            bar.get_by_role("button", name="Compact").click()
-        expect(bar.locator("[aria-current]")).to_have_accessible_name("Compact")
-        page.reload()
-        expect(page).to_have_url(target)
+        _choose(page, "Compact")
+        page.goto(target)
         expect(page.locator("#rollup-table")).to_be_visible()
         expect(page.locator("#compare-table")).to_have_count(0)
 
+        _choose(page, "Modern")
         page.goto(server.url + "/")
-        with page.expect_navigation():
-            bar.get_by_role("button", name="Modern").click()
         expect(page.locator("#compare-table")).to_be_visible()
         review = page.locator("[data-demo-review]:visible")
         for tenant_id in (*two_tenants, pending):

@@ -1,10 +1,11 @@
 {% from "_macros.html" import icon, csrf with context %}
+{% from "_scope.html" import scope %}
 {#- Light or dark, colour and layout: on My account, for a person and for the public demo's visitor.
     static/appearance.js draws the preview and says what's changed but not saved. Nothing else on the page changes
     before Save. -#}
 <section class="card" id="appearance" aria-labelledby="appearance-h"{% if appearance_saved %} data-saved{% endif %}>
   <h2 id="appearance-h" tabindex="-1">Appearance</h2>
-  <p class="muted">{% if public_demo %}Your choice stays in this browser and changes only what you see.{% else %}These settings follow your account on every device.{% endif %}{% if themes %} Client reports, PDFs and emails keep {{ "the MSP's" if public_demo else "your company's" }} branding.{% endif %}</p>
+  {{ scope('Only you will see this.', ('Your choice stays in this browser.' if public_demo else 'It follows your account on every device.') ~ (" Client reports, PDFs and emails keep " ~ ("the MSP's" if public_demo else "your company's") ~ " branding." if themes else ''), 'person') }}
   <form method="post" action="{{ url_for('auth.choose_appearance') }}">{{ csrf() }}
     {% if designs %}
     <fieldset class="choices layout-options">
@@ -35,7 +36,7 @@
       <div class="lp-menu"><span class="lp-on">Clients</span><span>Reports</span></div>
       <div class="lp-page">
         <div class="lp-list"><span class="lp-row lp-picked">Example Dental <strong>2 to fix</strong></span><span class="lp-row">Example Legal <strong>0 to fix</strong></span></div>
-        <div class="lp-detail"><span class="pill warn">Review</span> 3 accounts without MFA<span class="lp-btn">Open review</span></div>
+        <div class="lp-detail"><span class="pill warn">Review</span> 3 accounts without MFA<span class="lp-btn lp-focus">Open review</span></div>
       </div>
     </div>
     {% endif %}

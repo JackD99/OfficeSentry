@@ -26,7 +26,7 @@ def test_sign_in_page_says_office_sentry_until_branding_is_set_up(client, db):
     make_user(db, "admin")
     page = client.get("/login").get_data(as_text=True)
     assert "<title>Sign in · Office Sentry</title>" in page
-    assert "Office Sentry</a>" in page and "Powered by" not in page
+    assert 'brand-name">Office Sentry</span></a>' in page and "Powered by" not in page
     assert "/brand.css" not in page and 'class="branded"' not in page
     assert 'rel="icon" href="/brand/logo?v=' in page
 
@@ -51,7 +51,7 @@ def test_portal_shell_uses_the_msp_name(client, db):
     login(client, "admin")
     page = client.get("/admin/branding").get_data(as_text=True)
     assert "<title>Branding · Harbour IT</title>" in page
-    assert "Harbour IT</a>" in page and "Powered by Office Sentry" in page
+    assert 'brand-name">Harbour IT</span></a>' in page and "Powered by Office Sentry" in page
 
 
 def test_favicon_is_the_logo_or_the_default_icon_and_needs_no_sign_in(client, db):

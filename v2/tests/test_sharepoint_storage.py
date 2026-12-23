@@ -6,10 +6,10 @@ from openpyxl import load_workbook
 
 from officesentry import store
 from officesentry.collectors.sharepoint_storage import is_library, quota_row, version_number
-from officesentry.reports import data_reports
+from officesentry.reports import data_reports, site_page
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
-from officesentry.storage import GB, tenant_quota
+from officesentry.storage import GB, tenant_quota, tenant_used
 from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -71,6 +71,79 @@ def test_collector_totals(db, two_tenants):
     assert names == {"Q1 scans.zip", "notes.txt"}
     assert snap.metric("sharepoint.storage.recycle_bin_bytes") == 1 * GB
     assert snap.metric("sharepoint.storage.versions_bytes") == 1 * GB - 100 * MB
+
+
+def _one_library(monkeypatch, *items):
+    monkeypatch.setattr(sd, "LIST_ITEMS", {**sd.LIST_ITEMS, "lst-docs": list(items), "lst-hold": []})
+
+
+def test_a_file_with_one_version_has_no_older_ones(db, two_tenants, monkeypatch):
+    """SharePoint can say a file's current version takes less than the file, or nothing. With one version that
+    can't be older versions; with more, it isn't known which is which."""
+    alpha, _ = two_tenants
+    _one_library(
+        monkeypatch,
+        sd._li(sd.DOCS + "/New.docx", total=10 * MB, current=0, version="1.0"),
+        sd._li(sd.DOCS + "/Draft.docx", total=5 * MB, current=1 * MB, version="0.1"),
+        sd._li(sd.DOCS + "/Edited.docx", total=30 * MB, current=0, version="7.0"),
+        sd._li(sd.DOCS + "/Known.docx", total=8 * MB, current=2 * MB, version="4.0"),
+    )
+    seed_tenant(db, alpha)
+    lib = next(
+        x for x in _snap(db, alpha).objects("sharepoint_storage", "library_storage") if x["library"] == "Documents"
+    )
+    assert (lib["total"], lib["current"], lib["versions"], lib["unsplit"]) == (53 * MB, 17 * MB, 6 * MB, 30 * MB)
+    report = _report(db, alpha)
+    older = dict(
+        zip(
+            _column(_section(report, "Largest files"), "File"),
+            _column(_section(report, "Largest files"), "Older versions"),
+            strict=True,
+        )
+    )
+    assert older == {"Edited.docx": "Not known", "New.docx": "None", "Known.docx": "6.0 MB", "Draft.docx": "None"}
+    assert _column(_section(report, "Files with the most version history"), "File") == ["Known.docx"]
+    parts = dict(_section(report, "Where the space goes").rows[i][:2] for i in range(5))
+    assert parts["Files with an unknown share of older versions"] == "30.0 MB"
+    # The site's own page says the same.
+    site = next(r for r in site_page.directory(db, store.get_tenant(db, alpha))[0] if r.name == "Finance")
+    storage = next(p for p in site_page.build(db, store.get_tenant(db, alpha), site.key).parts if p.key == "storage")
+    files = next(t for t in storage.tables if t.title == "Largest files")
+    assert {str(r[0]): r[3] for r in files.rows} == older
+
+
+def test_recycle_bins_microsoft_does_not_list_are_not_called_empty(db, two_tenants, monkeypatch):
+    alpha, bravo = two_tenants
+    monkeypatch.setattr(sd, "RECYCLE_BIN", {})
+    seed_tenant(db, alpha)
+    report = _report(db, alpha)
+    assert {t.label: t.value for t in report.tiles}["Recycle bins"] == "1.0 GB"
+    bins = _section(report, "Largest items in recycle bins")
+    assert bins.rows == [] and bins.empty.startswith("Microsoft counts 1.0 GB in the sites' recycle bins but didn't")
+    quota = {"site-fin": {"used": 5 * GB, "deleted": 0, "total": 27487790694400, "state": "normal"}}
+    seed_tenant(db, bravo, sharepoint_kw={"site_quota": quota})
+    assert _section(_report(db, bravo), "Largest items in recycle bins").empty == "Recycle bins are empty."
+
+
+def test_microsofts_own_sites_are_only_in_the_total(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    url = "https://x.sharepoint.com/search"
+    monkeypatch.setattr(sd, "SITES", [*sd.SITES, {"id": "site-search", "displayName": url, "webUrl": url}])
+    library = {
+        "id": "lst-docs",
+        "name": "Documents",
+        "displayName": "Documents",
+        "webUrl": url + "/Documents",
+        "list": {"template": "documentLibrary"},
+    }
+    monkeypatch.setattr(sd, "LISTS", {**sd.LISTS, "site-search": [library]})
+    quota = {**sd.SITE_QUOTA, "site-search": {"used": 1 * GB, "deleted": 0, "total": 27487790694400}}
+    seed_tenant(db, alpha, sharepoint_kw={"site_quota": quota})
+    report = _report(db, alpha)
+    sites = _section(report, "Sites by storage")
+    assert _column(sites, "Site") == ["Finance", "Old Projects"] and "1 site Microsoft keeps for itself" in sites.intro
+    assert all("search" not in str(row) for s in report.sections for row in s.rows)
+    assert tenant_used(_snap(db, alpha)) == 6 * GB and " 2 sites." in report.footnote
 
 
 def test_without_permission(db, two_tenants):

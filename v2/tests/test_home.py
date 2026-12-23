@@ -236,7 +236,7 @@ def test_clients_page_with_data(client, db, two_tenants):
     resp = client.get("/clients")
     assert resp.status_code == 200
     page = resp.get_data(as_text=True)
-    assert 'aria-current="page">Accounts</a>' in page and "Alpha Ltd" in page and "Bravo Inc" in page
+    assert 'aria-current="page">Renewals and costs</a>' in page and "Alpha Ltd" in page and "Bravo Inc" in page
     assert "renewal" in page and 'id="client-table"' in page
 
 
@@ -335,18 +335,22 @@ def test_sidebar_home_link(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/today").get_data(as_text=True)
-    # Today and Accounts sit together, and only the person's own home page says so and takes "g h".
-    menu = page[page.index('<nav class="nav"') : page.index("</nav>")]
-    assert re.findall(r'<a href="(/today|/clients|/home)"( data-go="h")?', menu) == [
-        ("/today", ' data-go="h"'),
-        ("/clients", ""),
-    ]
-    assert re.search(r'href="/today"[^>]*>.*?<span>Today</span> <span class="home-mark">Home</span></a>', menu)
+    # The person's own home page comes first, says so and takes "g h"; the other one is under More.
+
+    def places(page: str) -> tuple[str, str]:
+        menu = page[page.index('<nav class="nav bar-nav"') : page.index("</nav>")]
+        first, more = menu.split('<details class="menu more-nav">')
+        return first, more.split("</details>")[0]
+
+    first, more = places(page)
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/", "/reports", "/reporting"]
+    assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
+    assert 'href="/clients"' in more and "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
-    menu = client.get("/today").get_data(as_text=True)
-    menu = menu[menu.index('<nav class="nav"') : menu.index("</nav>")]
-    assert re.search(r'href="/clients" data-go="h".*?<span>Accounts</span> <span class="home-mark">', menu)
-    assert menu.count("home-mark") == 1
+    first, more = places(client.get("/today").get_data(as_text=True))
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/", "/reports", "/reporting"]
+    assert re.search(r'href="/clients" data-go="h".*?<span>Renewals and costs</span> <span class="home-mark">', first)
+    assert 'href="/today" class="active"' in more and "home-mark" not in more
     assert 'class="brand" href="/home"' in page
 
 
@@ -388,6 +392,7 @@ def test_today_page_remembers_the_last_visit(client, db, two_tenants):
     alpha, _ = two_tenants
     uid = make_user(db, "admin")
     login(client, "admin")
+    _finding(db, alpha, "stale_accounts", "low", age=timedelta(days=9))  # past the Get started checklist
     assert "New since yesterday" in client.get("/today").get_data(as_text=True)
     row = db.execute("SELECT today_opened_at, today_since FROM users WHERE id = ?", (uid,)).fetchone()
     assert row["today_since"] < row["today_opened_at"]

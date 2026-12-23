@@ -66,12 +66,23 @@
     row.parentNode.insertBefore(slot, after);
   }
 
+  /* Whether the comparison has turned into a card per row (table.cards in layouts.css). */
+  function isCards(root) {
+    var head = root.querySelector('.compare-table.cards > thead');
+    return !!head && getComputedStyle(head).display === 'none';
+  }
+
   function layout(root) {
     var side = root.querySelector('.inspect-side');
     var selected = root.querySelector('[data-inspect].is-selected');
     var long = rowsOf(root).filter(function (row) { return !row.hidden; }).length > LONG;
     var beside = wide.matches && !long;
     root.classList.toggle('is-beside', beside);
+    // A table that keeps its rows only on the full width has it: its details open under the row instead.
+    if (beside && isCards(root)) {
+      beside = false;
+      root.classList.remove('is-beside');
+    }
     root.classList.toggle('is-with-row', !beside);
     // Pinned while the page scrolls only when all of it can be seen; taller, it scrolls with the page.
     if (side) {
@@ -207,6 +218,8 @@
       clear(root);
       say(root, pick.getAttribute('data-pick'), 'closed');
     } else show(root, pick.getAttribute('data-pick'), false);
+    var chosen = root.querySelector('[data-inspect].is-selected');
+    root.dispatchEvent(new CustomEvent('inspect', { bubbles: true, detail: chosen ? chosen.getAttribute('data-inspect') : '' }));  // place.js
     // Details closing further up move the page; keep the button under the pointer.
     window.scrollBy(0, pick.getBoundingClientRect().top - was);
   });
@@ -224,6 +237,13 @@
     document.fonts.ready.then(function () { document.querySelectorAll('[data-compare]').forEach(layout); });
   }
 
+  /* Back on a page left with this row chosen (place.js), or with none: '' closes the details where they can be. */
+  window.officeSentryInspect = function (id) {
+    document.querySelectorAll('[data-compare]').forEach(function (root) {
+      var row = id && root.querySelector('[data-inspect="' + id + '"]');
+      if (row && visible(row)) show(root, id, false);
+    });
+  };
   window.officeSentryCompare = boot;
   window.officeSentryCompareSync = syncAll;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

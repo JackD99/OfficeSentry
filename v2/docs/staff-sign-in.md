@@ -1,138 +1,119 @@
 # Staff sign-in with Microsoft
 
-Your team can sign in to Office Sentry with the Microsoft account they already use at work, protected by
-your own Conditional Access and MFA, instead of a separate username, password and authenticator code. An
-admin sets it up once under **Settings → Microsoft sign-in**; it takes about two minutes.
+Let your team sign in with the Microsoft account they already use, under your own MFA and Conditional Access. It takes
+about two minutes to set up, and passwords keep working until you turn them off.
 
-What it is and isn't:
-
-- It's about who signs in to the portal. Office Sentry's read-only connection to your clients' tenants
-  doesn't change, and no new permissions are asked of any client.
-- It uses a small, separate app registration in **your own** tenant ("Office Sentry sign-in"). It has no
-  application permissions and reads no data: it only asks for the standard sign-in scopes `openid`, `profile`
-  and `email`, so Office Sentry learns who signed in (their name and sign-in address) and nothing else. The
-  setup wizard grants admin consent for those three for your tenant, so nobody is asked to accept them.
-- Roles come from Entra: the app has an app role for each Office Sentry role, and you assign people (or a
-  group) to one in the Entra admin centre. Which clients someone sees is still granted in Office Sentry, so
-  tenant isolation works exactly as before.
-- Client accounts sign in with a password and two-step code, unless you also turn on
-  [client sign-in](client-sign-in.md): then your clients' people can use their own work account too.
-- Passwords stay as the way in for staff if Microsoft is ever down, until you turn them off.
+> This only changes how your team gets into Office Sentry. Your clients don't have to approve anything, and Office
+> Sentry's access to them stays the same.
 
 ## Setting it up
 
-1. Sign in to Office Sentry as an admin and open **Settings → Microsoft sign-in**.
-2. Press **Sign in to Microsoft**. The page shows a code and a link to Microsoft's sign-in page.
-3. Open the link, enter the code and sign in as a Global Administrator of your own (the MSP's) tenant.
-   Microsoft may ask you to let *Microsoft Graph Command Line Tools* (Microsoft's own app) manage apps for
-   you; accept. This sign-in asks for three delegated Microsoft Graph permissions, used once, to create the
-   app, and Office Sentry keeps nothing from it:
-   - `Application.ReadWrite.All`, to create the app registration and its enterprise app.
-   - `AppRoleAssignment.ReadWrite.All`, to assign you the app's Admin role.
-   - `DelegatedPermissionGrant.ReadWrite.All`, to grant admin consent for the sign-in scopes.
-4. Come back to Office Sentry. Within a few seconds it has created the sign-in app, assigned you its Admin
-   role and turned Microsoft sign-in on.
-5. Press **Connect my Microsoft account** on the same page and sign in, so your existing admin account is
-   linked to your Microsoft account.
-6. Sign out and press **Sign in with Microsoft** on the sign-in page to try it.
+You need a Global Administrator of your **own** tenant.
 
-Passwords still work after this, so nothing breaks if a step is missed.
+1. Open **Settings → Microsoft sign-in** and press **Sign in to Microsoft**.
+2. Enter the code on Microsoft's page and sign in. If Microsoft asks about *Microsoft Graph Command Line Tools*, accept:
+   it's Microsoft's own tool, and it's what creates the app.
+3. Go back to Office Sentry. In a few seconds it creates a small app called **Office Sentry sign-in**, makes you an admin
+   on it and turns Microsoft sign-in on.
+4. Press **Connect my Microsoft account**, so your existing account is linked.
+5. Sign out, then press **Sign in with Microsoft** to try it.
+
+Now [give your team access](#giving-people-access).
+
+<details><summary>What the setup asks Microsoft for</summary>
+
+Your sign-in is used once and not kept. It asks for three permissions:
+
+- `Application.ReadWrite.All`, to create the app.
+- `AppRoleAssignment.ReadWrite.All`, to make you an admin on it.
+- `DelegatedPermissionGrant.ReadWrite.All`, to approve the sign-in for your tenant, so your team isn't asked.
+
+The app itself reads no data. It only asks for `openid`, `profile` and `email`, which tell Office Sentry who signed in:
+their name and sign-in address.
+
+</details>
 
 ### If the wizard can't do everything
 
-The account you sign in with needs to create app registrations, assign people to them and grant consent.
-A Global Administrator can do all three. With a lesser role, the page says which step it couldn't do and
-how to do it in the Entra admin centre:
+With a lesser role than Global Administrator, the page tells you which step is left. It's one of these, both under
+*Enterprise applications → Office Sentry sign-in* in the Entra admin centre:
 
-- **Nobody has a role yet**: *Enterprise applications → Office Sentry sign-in → Users and groups → Add
-  user/group*, pick yourself and the Admin role.
-- **Consent wasn't granted**: *Enterprise applications → Office Sentry sign-in → Permissions → Grant admin
-  consent*. Without it, each person may see a consent prompt (or "needs admin approval") the first time.
+- **Nobody has a role yet**: *Users and groups → Add user/group*, then pick yourself and the Admin role.
+- **Consent wasn't granted**: *Permissions → Grant admin consent*. Until then, people may see a Microsoft approval prompt
+  the first time.
 
 ### Setting it up by hand
 
-If Conditional Access blocks device-code sign-in, or you'd rather make the app yourself, open *Set it up by
-hand instead* at the bottom of the setup card:
+Use this if your Conditional Access blocks signing in with a code. Open *Set it up by hand instead* on the page, then:
 
 1. Press **Make the certificate** and download its `.cer` file.
-2. In the Entra admin centre: *App registrations → New registration*. Name: `Office Sentry sign-in`.
-   Supported account types: *Accounts in this organizational directory only*. Redirect URI (Web): the
-   address shown on the page (`https://<your portal>/login/microsoft/callback`).
-3. *Certificates & secrets → Certificates → Upload certificate*: the `.cer` file.
-4. *App roles → Create app role*, allowed for *Users/Groups*, once for each role in the table under
-   [Giving people access](#giving-people-access) you'll use (the value as shown, any display name). `Admin`
-   is the one you need now.
-5. *Enterprise applications → Office Sentry sign-in → Properties*: set *Assignment required* to **Yes**.
-   Under *Users and groups*, assign yourself the Admin role.
-6. Copy the app's *Application (client) ID* and *Directory (tenant) ID* from its overview page into the
-   form on the page, save, then tick **Let staff sign in with Microsoft** and save.
+2. In the Entra admin centre, open *App registrations → New registration*. Name it `Office Sentry sign-in`, choose
+   *Accounts in this organizational directory only*, and add the Web redirect address the page shows
+   (`https://<your portal>/login/microsoft/callback`).
+3. Under *Certificates & secrets → Certificates*, upload the `.cer` file.
+4. Under *App roles*, create a role for *Users/Groups* with the value `Admin`. Add the others you'll use from
+   [the table below](#giving-people-access), typed exactly as shown.
+5. Under *Enterprise applications → Office Sentry sign-in → Properties*, set *Assignment required* to **Yes**. Under
+   *Users and groups*, give yourself the Admin role.
+6. Copy the app's *Application (client) ID* and *Directory (tenant) ID* into the form on the page and save. Then tick
+   **Let staff sign in with Microsoft** and save.
 
 ## Giving people access
 
-In the Entra admin centre, open *Enterprise applications → Office Sentry sign-in → Users and groups* (the
-**Assign people in Entra** button on the settings page takes you there) and add each person, or a group,
-with a role:
+There are two parts: **their role comes from Entra, and their clients are chosen in Office Sentry.**
 
-| App role in Entra | Office Sentry role |
-|---|---|
-| `Admin` | **Administrator**: everything, including settings, clients and users. |
-| `TeamLeader` | **Team leader** |
-| `Analyst` | **Second line** |
-| `FirstLine` | **First line** |
-| `AccountManager` | **Account manager** |
-| `Auditor` | **Auditor** |
+1. Press **Assign people in Entra** on the settings page. Add each person, or a group, and pick a role:
 
-What each role can do is under **Settings → Users → Roles**. Someone assigned more than one gets the first in
-this table. A role change applies at the person's next sign-in, and someone removed from the app can't sign
-in with Microsoft any more, unless you let people with no role in (see
-[People in your tenant with no Office Sentry role](#people-in-your-tenant-with-no-office-sentry-role)). The role
-on their user page follows Entra, so change it there.
+   | Role in Entra | Role in Office Sentry |
+   |---|---|
+   | `Admin` | **Administrator**: everything, including settings, clients and users |
+   | `TeamLeader` | **Team leader** |
+   | `Analyst` | **Second line** |
+   | `FirstLine` | **First line** |
+   | `AccountManager` | **Account manager** |
+   | `Auditor` | **Auditor** |
 
-**Custom roles** (made under *Settings → Users → Roles*) are reached the same way: create an app role on the
-sign-in app (*App registrations → Office Sentry sign-in → App roles*) with a value such as `ServiceDesk`, then
-type that value next to the role under *Who can sign in → Custom roles from Entra* on the Microsoft sign-in page.
-They come after the built-in roles in the order above. Deleting a custom role removes its value too.
+2. Ask them to sign in. Their account appears under **Settings → Users** by itself.
+3. Choose their clients on their user page.
 
-New staff don't need an account made for them: their account appears on **Settings → Users** at their first
-sign-in. Then grant them clients on their user page as usual (or tick *Every client, including ones added later*, or a client group).
-To grant clients before their first sign-in, add them on **Settings → Users** with *Microsoft* under *How
-they sign in* and their sign-in name as the username: the account has no password, is connected at their
-first sign-in, and takes its role from Entra then.
+*Settings → Users → Roles* says what each role can do. Someone with several gets the first in the table.
 
-Existing accounts are linked to a Microsoft account in one of two ways:
+**Change or remove someone in Entra, too.** A new role applies the next time they sign in. Someone you remove can't sign
+in with Microsoft again, unless you [let in people with no role](#people-in-your-tenant-with-no-office-sentry-role).
 
-- The person presses **Connect my Microsoft account** on their **My account** page (it asks for their password
-  first, as every change to how an account signs in does).
-- At their first Microsoft sign-in, if their Office Sentry username is the same as their Microsoft sign-in
-  name (the user principal name, such as `jo@yourmsp.com`; never the mail address, which Microsoft doesn't
-  verify), the two are linked automatically and their client grants are kept.
+**To choose clients before someone's first sign-in**, add them under **Settings → Users** with *Microsoft* under *How
+they sign in* and their Microsoft sign-in name as the username.
 
-A linked account shows its role as *set in Entra* on its user page; capabilities added or taken away for the
-person there still apply on top. Someone who manages users can **Disconnect** it there (an Administrator's
-account only by an Administrator), after which the person signs in with a password again; the person can do
-the same on their My account page.
+**To use a role you made yourself**, create an app role in Entra (*App registrations → Office Sentry sign-in → App
+roles*) with a value such as `ServiceDesk`. Then type that value beside your role under *Custom roles from Entra* on the
+settings page.
 
-Signing in with Microsoft never asks for Office Sentry's own two-step sign-in, whatever
-`OFFICESENTRY_REQUIRE_MFA` says: it relies on Entra's MFA and Conditional Access, so require MFA for the
-sign-in app there.
+### People who already have an account
+
+They keep it, with their clients. It's linked in one of two ways:
+
+- They press **Connect my Microsoft account** on their **My account** page.
+- It happens by itself at their first Microsoft sign-in, if their Office Sentry username is their Microsoft sign-in name
+  (the user principal name, such as `jo@yourmsp.com`). An email address that's different from it doesn't count.
+
+**Disconnect** on their user page, or their own My account page, puts them back on a password. Only an Administrator can
+disconnect another Administrator.
+
+### Two-step sign-in
+
+Office Sentry doesn't ask for its own code after a Microsoft sign-in, whatever `OFFICESENTRY_REQUIRE_MFA` says. **Require
+MFA for the sign-in app in Entra** instead.
 
 ### People in your tenant with no Office Sentry role
 
-The **Settings** card on **Settings → Microsoft sign-in** says what happens to someone in your own tenant who
-signs in with Microsoft but holds no app role on the sign-in app, under *People in your tenant with no Office
-Sentry role*:
+They can't sign in, and we recommend you keep it that way. The **Settings** card on the page has the choice:
 
-- **Can't sign in** (the default, and the recommended choice): only people assigned a role in Entra get in.
-  Office Sentry turns anyone else away and tells them to ask an admin to assign them a role.
-- **Second line, with no clients until an admin grants some**: anyone in your tenant who can reach the sign-in
-  app gets in as Second line. A new account sees no clients until you grant some on its user page. An account
-  that already exists becomes Second line the same way when its person has no app role (or loses theirs in
-  Entra), and keeps the clients it was granted.
+- **Can't sign in** (the default). They're told to ask an admin for a role.
+- **Second line, with no clients until an admin grants some.** Anyone in your tenant who can reach the app gets in.
+  Someone who already has an account and loses their role in Entra becomes Second line, and keeps their clients.
 
-The second choice only works when Entra lets unassigned people reach the app. The setup wizard (and step 5 of
-*Setting it up by hand*) sets *Assignment required* to **Yes** on the enterprise app, so Microsoft turns away
-anyone without a role before Office Sentry sees them (AADSTS50105). To let them in, also set *Assignment
-required* to **No** under *Enterprise applications → Office Sentry sign-in → Properties*.
+The second choice also needs *Assignment required* set to **No** under *Enterprise applications → Office Sentry sign-in →
+Properties*. Otherwise Microsoft turns them away first (`AADSTS50105`).
 
 ## Confirming a change without a password
 
@@ -145,27 +126,28 @@ connected to yours confirms nothing.
 
 ## Turning passwords off for staff
 
-Once you've signed in with Microsoft yourself, you can set **Passwords for staff** to *Off* on the settings
-page. Staff accounts can then only sign in with Microsoft; client accounts aren't affected. Office Sentry
-refuses to turn passwords off from a password session, so you can't lock yourself out.
+Once you've signed in with Microsoft yourself, set **Passwords for staff** to *Off* on the settings page. Your team can
+then only sign in with Microsoft. Client accounts aren't affected.
 
-If Microsoft sign-in ever stops working (the certificate expired, the app was deleted), turn passwords back
-on from the server:
+If Microsoft sign-in ever breaks, this turns passwords back on from the server:
 
 ```bash
 docker compose exec web python -m officesentry staff-sign-in --passwords on
 ```
 
-`--off` turns Microsoft sign-in off altogether (passwords come back on). Without Docker, run
-`python -m officesentry staff-sign-in ...` in the Office Sentry folder.
+Use `--off` instead of `--passwords on` to turn Microsoft sign-in off altogether. That brings passwords back too. Without
+Docker, run `python -m officesentry staff-sign-in ...` in the Office Sentry folder.
 
 ## The certificate
 
-The sign-in app signs in with a certificate Office Sentry made; the private key is encrypted in the database
-and never leaves. It lasts two years. Sixty days before it expires, admins see a notice and the team contacts
-get an email. To replace it without a gap: **Make a new certificate** on the settings page, upload the new
-`.cer` to the app registration next to the old one, press **Switch to the new certificate**, then delete the
-old one in Entra.
+The sign-in app has its own certificate, which lasts two years. Office Sentry reminds you 60 days before it expires. To
+replace it without anyone noticing:
+
+1. Press **Make a new certificate** on the settings page.
+2. Upload the new `.cer` to the app registration, next to the old one.
+3. Press **Switch to the new certificate**, then delete the old one in Entra.
+
+Its private key is encrypted and can't be downloaded.
 
 ## Common errors
 

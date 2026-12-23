@@ -131,8 +131,9 @@ def detail_text(row, names: dict[int, str], added: dict[int, str]) -> str:
 
 
 def action_text(action: str) -> str:
-    """An action as the page names it: "tenant_updated" reads "Client updated"."""
-    return action.replace("tenant", "client").replace("_", " ").capitalize()
+    """An action as the page names it: "tenant_updated" reads "Client updated", "share_link_created" reads
+    "Auditor link created", as the feature is called everywhere else."""
+    return action.replace("share_link", "auditor_link").replace("tenant", "client").replace("_", " ").capitalize()
 
 
 def what_happened(row, names: dict[int, str], added: dict[int, str]) -> str:

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 from officesentry import store
 from officesentry.collectors.service_health import message
 from officesentry.reports import data_reports, rollups
@@ -68,11 +70,35 @@ def test_missing_feed_is_not_a_disappearance(db, two_tenants):
 
 
 def test_replay_uses_collected_posts_without_crossing_an_as_of_cutoff(db, two_tenants):
-    from datetime import UTC, datetime, timedelta
-
     tenant, _ = two_tenants
     earlier = datetime.now(UTC) - timedelta(days=1)
     posts(db, tenant, {"title": "Original"})
     posts(db, tenant, {"title": "Updated"})
     assert len(build(db, tenant, now=earlier).sections[0].rows) == 1
     assert build(db, tenant, as_of=earlier).unavailable
+
+
+def test_a_run_of_collections_with_the_same_reason_is_one_row(db, two_tenants):
+    tenant, _ = two_tenants
+    start = datetime.now(UTC) - timedelta(days=10)
+    states = ("waiting", "waiting", "waiting", "failed", "read", "failed", "read")
+    for day, state in enumerate(states):
+        run = posts(db, tenant, {"title": "Release", "updated": f"2026-10-0{day + 1}T09:30:15.1234567Z"}, state)
+        at = (start + timedelta(days=day)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db.execute("UPDATE runs SET finished_at = ? WHERE id = ?", (at, run))
+
+    def on(day):
+        return (start + timedelta(days=day)).strftime("%Y-%m-%d %H:%M")
+
+    report = build(db, tenant)
+    assert report.sections[2].rows == [
+        [on(5), on(5), 1, "Message centre not fully read"],
+        [on(3), on(3), 1, "Message centre not fully read"],
+        [on(0), on(2), 3, "The client hadn't approved the permission yet"],
+    ]
+    figures = {h.label: h.value for h in report.highlights}
+    assert figures["Collections not compared"] == 5  # collections, not rows
+    # Dates are to the minute, without Microsoft's fractions of a second.
+    posts(db, tenant, {"title": "Release", "updated": "2026-10-09T11:45:00.5Z"})
+    revised = build(db, tenant).sections[0].rows
+    assert "2026-10-07 09:30" in str(revised[0][3]) and str(revised[0][4]).endswith("2026-10-09 11:45")

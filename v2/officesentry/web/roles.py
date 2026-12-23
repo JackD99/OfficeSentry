@@ -13,19 +13,23 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import permissions, roles
 from ..db import transaction
 from .access import current, needs, out_of_reach
+from .confirm import confirm_first
 
 bp = Blueprint("roles", __name__, url_prefix="/admin/roles")
 
-# What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview.
+EVERY = "every-client"  # in MENU: opens only for someone who sees every client
+# What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview. A
+# capability in permissions.EVERY_CLIENT brings EVERY with it (_menu).
 MENU = (
-    ("Today and Accounts home pages", ("clients.compare",)),
+    ("Today and Renewals and costs", ("clients.compare",)),
     ("All clients, What changed and search", ("clients.compare",)),
     ("Coming up", ("clients.compare", "reports.tenant")),
     ("Email reports", ("emails.view",)),
-    ("Month-end", ("month_end.review",)),
+    ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
     ("Client settings and connection health", ()),
-    ("Client groups and onboarding", ("clients.manage",)),
+    ("Onboarding", ("clients.manage",)),
+    ("Client groups", ("clients.manage", EVERY)),
     ("Users and roles", ("users.manage",)),
     ("App connection, email delivery, alerts, branding, licence prices, data retention", ("settings.manage",)),
     ("Activity log", ("activity_log.read",)),
@@ -41,6 +45,13 @@ TABS = (
     ("Emails", ("emails.view",)),
     ("Settings (data collection)", ("collect",)),
 )
+
+
+def _menu() -> list[tuple[str, tuple[str, ...]]]:
+    """``MENU`` with ``EVERY`` on each entry that needs a capability which only works on every client."""
+    return [
+        (label, (*needs, EVERY) if permissions.EVERY_CLIENT.intersection(needs) else needs) for label, needs in MENU
+    ]
 
 
 def _grantable() -> frozenset[str]:
@@ -118,6 +129,7 @@ def index():
 
 @bp.post("")
 @needs("users.manage")
+@confirm_first("make a role")
 def create():
     f = request.form
     kind = permissions.CLIENT if f.get("copy") == "client" else permissions.STAFF
@@ -149,6 +161,7 @@ def create():
 
 @bp.route("/<int:role_id>", methods=["GET", "POST"])
 @needs("users.manage")
+@confirm_first("change what a role can do")
 def edit(role_id: int):
     role = _role_or_404(role_id)
     if request.method == "POST":
@@ -188,10 +201,11 @@ def edit(role_id: int):
         holds_more=holds_more,
         held_by_more=held_by_more,
         template=role.template,
+        others=[r for r in roles.all_roles(g.db) if r.kind == role.kind and r.id != role.id],
         groups=permissions.GROUPS,
         capabilities=_capabilities(role.kind),
         holders=_holders(role_id),
-        menu=MENU if role.kind != permissions.CLIENT else (),
+        menu=_menu() if role.kind != permissions.CLIENT else (),
         grantable=_grantable(),
         scope_fixed=_beyond((), permissions.ALL_CLIENTS, role.kind),
         tabs=TABS,
@@ -204,6 +218,7 @@ def edit(role_id: int):
 
 @bp.post("/<int:role_id>/reset")
 @needs("users.manage")
+@confirm_first("change what a role can do")
 def reset(role_id: int):
     role = _role_or_404(role_id)
     t = role.template

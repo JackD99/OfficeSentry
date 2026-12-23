@@ -151,14 +151,14 @@
 
 (function () {
   function focusable() {
-    document.querySelectorAll('.scroll-x, .table-scroll').forEach(function (box) {
+    document.querySelectorAll('.scroll-x, .table-scroll, .chart-scroll').forEach(function (box) {
       if (box.scrollWidth > box.clientWidth + 1) {
         if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '0');
         if (!box.hasAttribute('role')) box.setAttribute('role', 'region');
         if (!box.hasAttribute('aria-label')) {
           var card = box.closest('section, .card');
           var heading = card && card.querySelector('h1, h2, h3');
-          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'Table (scrolls sideways)');
+          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'More to the side (scrolls sideways)');
         }
       }
     });
@@ -169,24 +169,19 @@
   window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(focusable, 150); });
 })();
 
-/* Tenant pages on laptops: the header's tab bar stays pinned to the top of the window as the page
+/* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
  * scrolls, with the tenant's name in it (.tenant-head[data-pin], app.css). Pure CSS position: sticky with
  * a negative top, so nothing changes height and the page never jumps; this only measures. The Reports tab's
  * picker scrolls to the open report. window.officeSentryHead runs again after a view loads in place. */
 (function () {
-  var wide = window.matchMedia ? window.matchMedia('(min-width: 961px)') : { matches: true };
+  var wide = window.matchMedia ? window.matchMedia('(min-width: 641px) and (min-height: 600px)') : { matches: true };
   var GAP = 10;  // px of the header kept above the tabs while pinned
   var head = null, top = 0;
-  // The app's own bar across the top (the masthead, or the compact header below 1280px) stays in view
-  // too, so the tabs pin just under it instead of over it. Compact's side menu isn't a bar across the top.
+  // The menu's bar across the top stays in view too, so the tabs pin just under it instead of over it. Compact on a
+  // laptop has its menu down the side and no bar.
   function bar() {
-    var height = 0;
-    document.querySelectorAll('.sidebar, .compact-head').forEach(function (el) {
-      var style = window.getComputedStyle(el);
-      if (style.display === 'none' || (style.position !== 'sticky' && style.position !== 'fixed')) return;
-      if (el.offsetWidth > window.innerWidth / 2) height = Math.max(height, el.offsetHeight);
-    });
-    return height;
+    var el = document.querySelector('.topbar');
+    return el ? el.offsetHeight : 0;
   }
   function measure() {
     var root = document.documentElement;
@@ -243,51 +238,6 @@
   else start();
 })();
 
-/* The menu folds to its icons on laptops ([data-fold], .menu-folded on <html>), giving wide reports the
- * room, and stays folded from page to page (localStorage; previous/base.html applies it before the page draws).
- * Folded, each icon's name shows as its tooltip. Compare and inspect has no fold button, so this does nothing there. */
-(function () {
-  var button = document.querySelector('[data-fold]');
-  if (!button) return;
-  var root = document.documentElement;
-  var named = button.closest('.sidebar').querySelectorAll('.nav a, .account .links a, .account button.link, [data-fold]');
-  function show(folded) {
-    root.classList.toggle('menu-folded', folded);
-    button.querySelector('span').textContent = folded ? 'Unfold the menu' : 'Fold the menu';
-    named.forEach(function (el) {
-      if (folded) el.title = el.textContent.trim();
-      else el.removeAttribute('title');
-    });
-  }
-  show(root.classList.contains('menu-folded'));
-  button.addEventListener('click', function () {
-    var folded = !root.classList.contains('menu-folded');
-    show(folded);
-    try { localStorage.setItem('menu', folded ? 'folded' : 'open'); } catch (e) { /* kept for this page only */ }
-    window.dispatchEvent(new Event('resize'));  // tables and the pinned header measure again
-  });
-})();
-
-/* Compact navigation overlays the page. Native details stays usable without script. */
-(function () {
-  var menu = document.querySelector('.mobile-bar');
-  if (!menu) return;
-  function close() {
-    menu.open = false;
-    menu.querySelector('summary').focus();
-  }
-  document.addEventListener('keydown', function (e) {
-    if (menu.open && e.key === 'Escape') {
-      e.preventDefault();
-      close();
-    }
-  });
-  document.addEventListener('click', function (e) {
-    if (menu.open && !menu.contains(e.target)) menu.open = false;
-  });
-  window.matchMedia('(min-width: 1280px)').addEventListener('change', function () { menu.open = false; });
-})();
-
 /* Copy buttons: data-copy="#id" copies that element's text (a textarea's value) to the clipboard and says so;
  * data-copy-text="..." copies the attribute's own text (a link); data-copy-rows="table-id" copies the rows shown
  * in that table, as a table and as tab-separated text (window.officeSentryRows, tables.js). */
@@ -317,7 +267,9 @@
       if (!rows) return;
       text = rows.text;
       html = rows.html;
-      said = 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
+      said = rows.total > rows.rows
+        ? 'Copied ' + rows.rows.toLocaleString('en-GB') + ' of ' + rows.total.toLocaleString('en-GB') + ' rows'
+        : 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
     } else if (text === null) {
       var source = document.querySelector(button.getAttribute('data-copy'));
       if (!source) return;
@@ -370,10 +322,10 @@
 })();
 
 /* Account page parts (<details class="part">): open on laptops, folded to their heading and summary
- * on phones so the page reads as a list of what's there; a link to a part opens it. */
+ * on phones so the page reads as a list of what's there. A link to anything folded (#password) opens it. */
 (function () {
+  if (!document.querySelector('details[id]')) return;
   var parts = document.querySelectorAll('details.part[id]');
-  if (!parts.length) return;
   function reveal(hash) {
     var target = hash && hash.length > 1 && document.getElementById(hash.slice(1));
     if (target && target.tagName === 'DETAILS') target.open = true;
@@ -386,6 +338,7 @@
     if (a) reveal(a.getAttribute('href'));
   });
   window.addEventListener('hashchange', function () { reveal(window.location.hash); });
+  reveal(window.location.hash);
 })();
 
 /* The setup wizards (App connection, Staff sign-in). Copy the sign-in code; fill a field from a button
@@ -407,6 +360,18 @@
       input.focus();
     });
   });
+  // Something the worker is doing for this page (a backup): ask until it's done, then show the result.
+  var doing = document.querySelector('[data-until-done]');
+  if (doing && window.fetch) {
+    (function ask() {
+      setTimeout(function () {
+        fetch(doing.dataset.untilDone, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+          .then(function (r) { return r.ok ? r.json() : {}; })
+          .then(function (d) { if (d.done) { location.reload(); } else { ask(); } })
+          .catch(ask);
+      }, 3000);
+    })();
+  }
   var box = document.querySelector('[data-setup-wait]');
   if (!box || !window.fetch) { return; }
   var token = document.querySelector('input[name=csrf_token]');
@@ -520,6 +485,13 @@
     var after = button('›', 'Day after', function () { pick(at + 1); });
     var open = button('Show this day', '', function () { var go = target(days[at]); if (go) go(); });
     [before, said, after, open].forEach(function (el) { row.appendChild(el); });
+    // The arrow keys step along the line from any of these buttons.
+    row.addEventListener('keydown', function (e) {
+      var to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: days.length - 1 }[e.key];
+      if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      pick(to);
+    });
     var marks = svgs.map(function (svg) {
       return { line: shape(svg, 'line', { 'class': 'picked-line' }), dot: shape(svg, 'circle', { 'class': 'picked', r: 4 }) };
     });

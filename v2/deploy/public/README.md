@@ -80,6 +80,31 @@ The steps for the project's server, in order. Each takes a minute or two.
 7. Run the Deploy workflow once more with action **restart**, so Caddy gets the new certificates straight
    away, then open the three addresses.
 
+<!-- since 2.9.0 -->
+## Letting an AI assistant in
+
+With `PORTAL_ALLOWED_IPS` set, an assistant that connects from its provider's servers, such as Claude on the
+web or Microsoft Copilot Studio, is turned away with everyone else. To let one reach the
+[MCP server](../../docs/mcp.md), and nothing else:
+
+1. Find the addresses the provider connects from. Anthropic publishes
+   [Claude's](https://platform.claude.com/docs/en/api/ip-addresses).
+2. Add them as the repository **variable** `ASSISTANT_ALLOWED_IPS`, separated by spaces, commas or new lines
+   (`203.0.113.0/24 198.51.100.0/24`). If the list holds an address of your own, make it a **secret** of the
+   same name instead, so it stays out of the public run logs. A secret wins when both are set.
+3. Run *Actions → Deploy → Run workflow*, action **deploy**.
+
+From one of those addresses the portal's name then answers `POST /mcp` and nothing else. Caddy rewrites the
+request to exactly that path with no query, drops any cookie, and answers every other path and method with
+the same 404 a stranger gets, so the sign-in page, the pages and the API stay closed to it. Deploy stops,
+before it changes anything, on an entry that isn't an address or a range, or that covers the whole internet.
+
+A provider's addresses are shared by all its customers, so this isn't what keeps a stranger out of your
+data: the assistant's token is, with AI assistants turned on in *Settings → AI assistants* and the clients
+ticked there. Leave the variable empty to close it again. Assistants that run on your own computers, such
+as Claude Code or VS Code, connect from addresses already in `PORTAL_ALLOWED_IPS` and need none of this.
+<!-- /since -->
+
 ## Keeping them up to date
 
 Nothing changes on the server by itself: merges to `main` don't deploy, so they use no Actions minutes

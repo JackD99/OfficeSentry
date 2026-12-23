@@ -7,7 +7,7 @@ from datetime import datetime
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..usage import owner_label
-from .base import Finding, _unavailable, rule
+from .base import Finding, _absent, _unavailable, rule
 
 NEAR = 0.9  # share of the quota that counts as nearly full
 GB = 1024**3
@@ -29,7 +29,7 @@ def _gb(value: float) -> str:
 def mailbox_quota(snap: TenantSnapshot, now: datetime):
     status = snap.objects("mailboxes", "exchange_status")
     if status and not status[0].get("available"):
-        return _unavailable("The tenant has no Exchange Online licence")
+        return _absent("The tenant has no Exchange Online licence")
     rows = snap.objects("mailbox_usage", "mailbox_size")
     if rows is None:
         return _unavailable("Mailbox sizes haven't been collected yet")
@@ -77,7 +77,7 @@ def onedrive_quota(snap: TenantSnapshot, now: datetime):
     if status is None:
         return _unavailable("SharePoint and OneDrive usage hasn't been collected yet")
     if not status.get("available"):
-        return _unavailable("The tenant has no SharePoint licence")
+        return _absent("The tenant has no SharePoint licence")
     rows = [
         r
         for r in snap.objects("sharepoint_usage", "onedrive") or []

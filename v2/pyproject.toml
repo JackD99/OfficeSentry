@@ -9,6 +9,7 @@ dependencies = [
     "Flask==3.1.3",
     "Flask-WTF==1.3.0",
     "cryptography>=50.0.0",  # floors are the first releases without known vulnerabilities (pip-audit in CI)
+    "pyrage>=1.4",  # age encryption for the copies of backups in cloud storage
     "msal>=1.31",
     "PyJWT>=2.15.0",  # through msal
     "requests>=2.32.4",

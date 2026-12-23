@@ -49,6 +49,15 @@ def _latest_runs(tenant_id: int) -> dict:
     return tenant_health.latest_runs(g.db, tenant_id)
 
 
+def _good_reads(tenant_id: int) -> dict[str, str]:
+    """When each source was last read with success, whatever has happened to it since."""
+    rows = g.db.execute(
+        "SELECT collector, MAX(finished_at) FROM runs WHERE tenant_id = ? AND status = 'succeeded' GROUP BY collector",
+        (tenant_id,),
+    )
+    return {collector: finished for collector, finished in rows}
+
+
 def not_connected(tenant) -> str | None:
     """Why collection can't run for this tenant yet, in plain words, or None when it can."""
     if tenant["archived_at"]:
@@ -306,7 +315,7 @@ def tenant(tenant_id: int):
     if peers is not None:
         peers = peers.only(lambda m: can(m.area, t["id"]))
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-    attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), -len(r.findings)))
+    attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), r.unconfirmed, -len(r.findings)))
     from .tenant_admin import _check_problem
 
     setup = tenant_health.assess(g.db, t)  # the onboarding checklist, until every step is done
@@ -334,6 +343,20 @@ def tenant(tenant_id: int):
     )
 
 
+@bp.get("/tenants/<int:tenant_id>/setup-progress")
+@needs("collect")
+def setup_progress(tenant_id: int):
+    """How far a client's collection has got, for its setup checklist (``_progress.html``)."""
+    health = tenant_health.assess(g.db, tenant_or_404(tenant_id))
+    return {
+        "total": health.sources,
+        "done": health.sources_done,
+        "failed": len(health.failing),
+        "finished": not health.collecting,
+        "text": f"{health.sources_done} of {health.sources} data sources done",
+    }
+
+
 @bp.get("/tenants/<int:tenant_id>/collection")
 @needs("collect")
 def collection(tenant_id: int):
@@ -348,6 +371,7 @@ def collection(tenant_id: int):
         capabilities=store.tenant_capabilities(t),
         runs=runs,
         latest=latest,
+        good=_good_reads(t["id"]),
         collectors=REGISTRY,
         sources=for_tenant(g.db, t),
         health=data_health(t, latest),

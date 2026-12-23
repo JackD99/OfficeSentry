@@ -1,0 +1,805 @@
+"""What a restore from the app doesn't put back to how it was, because that would reopen what has been closed since,
+or because the world outside moved on: ``carry`` changes the copy, before it goes in place.
+
+* The activity log is today's, always. So is what's true of Microsoft and other services today: each app's
+  certificate, which app a client uses, where its activity log was read to, tickets already made.
+* Someone deleted since the copy comes back disabled, and someone disabled since stays disabled. A client deleted
+  since stays deleted unless it's asked for; one paused, archived or cut off since stays that way.
+* After something was lost (``LOST``), how each person signs in, what they may see and which ways in are switched on
+  are today's too. After a break-in (``BROKE_IN``) today's may be the intruder's, so they're the copy's, and so is
+  which organisation each client is.
+* Undoing a restore (``UNDO``) brings back who may do what, but everyone signs in as they do today, and what's
+  switched off or stricter today stays so. When that restore was for a break-in, or every sign-in was reset since,
+  the copy may be as an intruder left it: then who may do what is today's too, and an account that's back is
+  disabled (``Asked.over_break_in``).
+* A client left out of AI assistants stays out. A connection for assistants that a team shares is ended: the copy
+  may have it reading more than it was later left with (``_team_connections``).
+* What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
+  a shorter time that came back would cut it, and the activity history no copy holds, the next night.
+* Nothing that was waiting to run, or to be sent, when the copy was made is done again.
+* No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
+
+``losses`` says what a restore takes away, for the page that asks. ``regained`` compares who can see and do what,
+by asking the same code that decides it, so whatever the rules above miss is still shown to an Administrator.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import backup_copies, client_settings, retention, share_links, sso
+from .api import assistants, tokens
+from .client_portal import for_tenant
+from .db import transaction, utcnow
+from .delivery import period_done
+from .events import LAST_KEY, last_key
+from .store import LAST_TENANT_ID
+from .text import plural
+
+LOST, BROKE_IN, UNDO = "lost", "broke_in", "undo"
+REASONS = (LOST, BROKE_IN, UNDO)
+
+# How someone signs in, and what they may see.
+SIGN_IN = (
+    "username password_hash disabled failed_logins locked_until totp_secret_enc totp_pending_enc totp_enabled_at"
+    " totp_last_step must_change_password entra_oid entra_upn entra_linked_at entra_tid alert_email last_login_at"
+).split()
+ACCESS = ("role", "role_id", "all_tenants")
+# Settings that say how this server is doing, not what somebody chose.
+SERVERS_OWN = (
+    "tenant_keys.",
+    "updates.",
+    "worker_seen_at",
+    "erase.state",
+    "backup.copies",
+    "backup.mine",
+    "backup.made",
+    "backup.left_out",
+    "portal_alerts.",
+    "system_alert.",
+)
+# Who gets in and how, and where backups go: closed or tightened since, so they stay so.
+MFA = "require_mfa"
+WAYS_IN = (MFA, *sso.KEYS, tokens.SETTING, tokens.ASSISTANTS, share_links.SETTING, "backup.", "cloud_backup.")
+# On with '1', and off without a value.
+SWITCHES = (tokens.SETTING, tokens.ASSISTANTS, share_links.SETTING, "sso_enabled")
+MFA_ORDER = ("off", "staff", "all")
+
+SAME_USER = "t.id = main.users.id AND t.created_at = main.users.created_at"
+SAME_GROUPS = (
+    "SELECT g.id FROM main.tenant_groups g JOIN today.tenant_groups n ON n.id = g.id AND n.created_at = g.created_at"
+)
+
+
+@dataclass(frozen=True)
+class Asked:
+    why: str
+    by: str  # the Administrator who asked, by name
+    bring_back: tuple[int, ...] = ()  # deleted clients to have back
+    over_break_in: bool = False  # undoing a restore, and the copy may be as an intruder left it
+
+    @property
+    def resets(self) -> bool:
+        """Whether every sign-in is reset (``reset_access``)."""
+        return self.why == BROKE_IN or self.over_break_in
+
+    @property
+    def access_is_todays(self) -> bool:
+        return self.why == LOST or self.over_break_in
+
+
+@dataclass
+class Carried:
+    disabled: list[str] = field(default_factory=list)  # accounts that came back, and are disabled
+    asked_by: int = 0  # whoever asked, in the restored database
+
+
+@contextmanager
+def beside(copy: sqlite3.Connection, live: Path):
+    """``copy`` with today's database attached as ``today``."""
+    copy.execute("ATTACH DATABASE ? AS today", (str(live),))
+    try:
+        yield copy
+    finally:
+        copy.execute("DETACH DATABASE today")
+
+
+def _columns(conn, table: str) -> list[str]:
+    return [r[1] for r in conn.execute(f"PRAGMA main.table_info({table})")]
+
+
+def _names(conn, sql: str, *params) -> list[str]:
+    return [r[0] for r in conn.execute(sql, params)]
+
+
+# -- What a restore takes away -----------------------------------------------------------------------------------
+
+
+def deleted_since(conn) -> list[dict]:
+    """The clients the copy has and today doesn't."""
+    return [
+        {"id": r["id"], "name": r["name"]}
+        for r in conn.execute(
+            "SELECT id, name FROM main.tenants WHERE id NOT IN (SELECT id FROM today.tenants)"
+            " ORDER BY name COLLATE NOCASE"
+        )
+    ]
+
+
+def losses(conn, made_at: str) -> list[str]:
+    """What was added or changed since the copy, in words. The database may hold far more than anyone wants listed,
+    so it's counts, and names only of clients."""
+
+    def count(sql: str) -> int:
+        return conn.execute(f"SELECT COUNT(*) FROM {sql}", {"at": made_at, "now": utcnow()}).fetchone()[0]
+
+    said = []
+    added = _names(conn, "SELECT name FROM today.tenants WHERE id NOT IN (SELECT id FROM main.tenants) ORDER BY name")
+    if added:
+        named = ", ".join(added[:3]) + (f" and {len(added) - 3} more" if len(added) > 3 else "")
+        said.append(f"{plural(len(added), 'client')} added: {named}")
+    changed = _changed_schedules(conn)
+    notes = (
+        count("today.findings WHERE note_at > :at OR accepted_at > :at")
+        + count("today.finding_notes WHERE created_at > :at")
+        + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
+    )
+    nights = conn.execute(
+        "SELECT COUNT(DISTINCT substr(finished_at, 1, 10)) FROM today.runs WHERE status IN ('succeeded', 'partial')"
+        " AND finished_at > ?",
+        (made_at,),
+    ).fetchone()[0]
+    for number, one, many in (
+        (count("today.users t WHERE NOT EXISTS (SELECT 1 FROM main.users WHERE " + SAME_USER + ")"), "account", None),
+        (notes, "note, action or accepted risk", "notes, actions and accepted risks"),
+        (
+            count("today.report_reviews WHERE updated_at > :at"),
+            "change to a month-end report",
+            "changes to month-end reports",
+        ),
+        (
+            count("today.issued_reports WHERE issued_at > :at"),
+            "saved copy of a sent report",
+            "saved copies of sent reports",
+        ),
+        (count("today.client_replies WHERE created_at > :at"), "reply from a client", "replies from clients"),
+        (changed, "new or changed report schedule", None),
+        (
+            count("today.saved_views WHERE created_at > :at") + count("today.report_designs WHERE updated_at > :at"),
+            "saved view or report design",
+            "saved views and report designs",
+        ),
+        (
+            count("today.api_tokens WHERE created_at > :at") + count("today.share_links WHERE created_at > :at"),
+            "API token or auditor link",
+            "API tokens and auditor links",
+        ),
+    ):
+        if number:
+            said.append(plural(number, one, many or one + "s"))
+    if teams := count(f"today.api_tokens WHERE purpose = '{tokens.TEAM}' AND revoked_at IS NULL AND expires_at > :now"):
+        said.append(
+            f"{plural(teams, 'team connection')} for AI assistants, turned off until an Administrator makes "
+            f"{'it' if teams == 1 else 'them'} again"
+        )
+    if nights:
+        said.append(
+            f"{plural(nights, 'day')} of collected data. Sign-ins and admin activity already read from Microsoft stay."
+        )
+    said.append("Any other setting changed since then" if said else "Any setting changed since then")
+    return said
+
+
+SCHEDULE = (
+    "kind tenant_id reports include_xlsx message frequency day_of_week day_of_month hour timezone enabled plan_id"
+    " subject on_approval group_id"
+).split()
+
+
+def _changed_schedules(conn) -> int:
+    same = " AND ".join(f"m.{c} IS t.{c}" for c in ("id", *SCHEDULE))
+    return conn.execute(
+        "SELECT COUNT(*) FROM today.email_schedules t WHERE NOT EXISTS"
+        f" (SELECT 1 FROM main.email_schedules m WHERE {same})"
+    ).fetchone()[0]
+
+
+# -- Changing the copy -------------------------------------------------------------------------------------------
+
+
+def carry(conn, asked: Asked) -> Carried:
+    """Make the changes this module describes to the copy (``main``), from today's database (``today``)."""
+    with transaction(conn, immediate=False):  # an immediate one would hold up today's database as well
+        return _carry(conn, asked)
+
+
+@contextmanager
+def tried(conn, asked: Asked):
+    """The copy as ``carry`` would make it, for as long as the block lasts."""
+    conn.execute("BEGIN")
+    try:
+        yield _carry(conn, asked)
+    finally:
+        conn.execute("ROLLBACK")
+
+
+def _carry(conn, asked: Asked) -> Carried:
+    conn.execute("PRAGMA defer_foreign_keys = ON")
+    done = Carried()
+    _connections(conn)
+    _clients(conn, asked)
+    _people(conn, asked, done)
+    _ways_in(conn, asked)
+    _settings(conn, asked)
+    _assistants(conn, asked)
+    _replace(conn, "audit_log", "1")
+    _team_connections(conn, asked)
+    _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
+    _nothing_twice(conn)
+    _no_id_twice(conn)
+    return done
+
+
+def _replace(conn, table: str, where: str) -> None:
+    columns = ", ".join(_columns(conn, table))
+    conn.execute(f"DELETE FROM main.{table}")
+    conn.execute(f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM today.{table} WHERE {where}")
+
+
+def _take(conn, table: str, columns, where: str) -> None:
+    """Today's ``columns`` for the rows of ``main.<table>`` that are in both, joined by ``where`` (today's is ``t``)."""
+    chosen = ", ".join(columns)
+    conn.execute(
+        f"UPDATE main.{table} SET ({chosen}) = (SELECT {chosen} FROM today.{table} t WHERE {where})"
+        f" WHERE EXISTS (SELECT 1 FROM today.{table} t WHERE {where})"
+    )
+
+
+def _connections(conn) -> None:
+    """Today's app connections: a certificate replaced since the copy is no longer in Entra. One deleted since
+    comes back only for a client that does too (``_clients``)."""
+    columns = _columns(conn, "app_connections")
+    kept = [r["id"] for r in conn.execute("SELECT id FROM today.app_connections")]
+    same = "t.id = main.app_connections.id"
+    # Its number may have gone to another one since, which a client coming back never used.
+    conn.execute(
+        "UPDATE main.tenants SET connection_id = NULL WHERE connection_id IN (SELECT m.id FROM main.app_connections m"
+        " JOIN today.app_connections t ON t.id = m.id AND t.created_at <> m.created_at)"
+    )
+    _take(conn, "app_connections", [c for c in columns if c != "id"], same)
+    chosen = ", ".join(columns)
+    conn.execute(
+        f"INSERT INTO main.app_connections ({chosen}) SELECT {chosen} FROM today.app_connections"
+        " WHERE id NOT IN (SELECT id FROM main.app_connections)"
+    )
+    marks = ",".join("?" * len(kept)) or "NULL"
+    conn.execute(
+        f"DELETE FROM main.app_connections WHERE id NOT IN ({marks}) AND id NOT IN (SELECT connection_id FROM"
+        " main.tenants WHERE connection_id IS NOT NULL AND id NOT IN (SELECT id FROM today.tenants))",
+        kept,
+    )
+
+
+def _clients(conn, asked: Asked) -> None:
+    gone = {c["id"] for c in deleted_since(conn)}
+    if asked.why == UNDO:  # what's missing today is what the restore took away, unless somebody deleted it after
+        gone &= {
+            r[0]
+            for r in conn.execute(
+                "SELECT tenant_id FROM today.audit_log WHERE action = 'tenant_deleted' AND tenant_id IS NOT NULL"
+            )
+        }
+    for tenant_id in sorted(gone - set(asked.bring_back)):
+        conn.execute("DELETE FROM main.tenants WHERE id = ?", (tenant_id,))
+    same = "t.id = main.tenants.id"
+    # After a break-in, which organisation each client is comes from the copy: today's may be the intruder's.
+    which = () if asked.why == BROKE_IN else ("tenant_ref", "cloud")
+    if which:  # out of the way first: two clients may have swapped theirs, and an organisation is only ever one's
+        conn.execute(
+            "UPDATE main.tenants SET tenant_ref = 'restoring ' || id WHERE id IN (SELECT id FROM today.tenants)"
+        )
+    _take(conn, "tenants", (*which, "connection_id", "consented_at", "capabilities", "sign_in_approved_at"), same)
+    _take(
+        conn,
+        "tenants",
+        ("enabled", "paused_at", "archived_at"),
+        same + " AND (t.enabled = 0 OR t.paused_at IS NOT NULL OR t.archived_at IS NOT NULL)",
+    )
+    here = "tenant_id IN (SELECT id FROM main.tenants)"
+    # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
+    for table in ("audit_feeds", "event_cursors"):
+        _replace(conn, table, here)
+    columns = ", ".join(_columns(conn, "event_tenants"))
+    conn.execute(
+        f"INSERT INTO main.event_tenants ({columns}) SELECT {columns} FROM today.event_tenants WHERE {here}"
+        " AND tenant_id NOT IN (SELECT tenant_id FROM main.event_tenants)"
+    )
+
+
+def _people(conn, asked: Asked, done: Carried) -> None:
+    _those_deleted(conn, asked, done)
+    if asked.access_is_todays:
+        _sign_in_as_today(conn, "1")
+        _roles_as_today(conn)
+        _access_as_today(conn)
+        _client_portal_as_today(conn)
+        if asked.over_break_in:
+            _groups_as_today(conn)
+    else:
+        if asked.why == UNDO:  # a password or two-step code changed since the restore was changed for a reason
+            _sign_in_as_today(conn, "1")
+        conn.execute(
+            f"UPDATE main.users SET disabled = 1 WHERE EXISTS (SELECT 1 FROM today.users t WHERE {SAME_USER}"
+            " AND t.disabled = 1)"
+        )
+    done.asked_by = _whoever_asked(conn, asked.by)
+    conn.execute(
+        "UPDATE main.users SET session_version = 1 + MAX(session_version, COALESCE((SELECT t.session_version"
+        f" FROM today.users t WHERE {SAME_USER}), 0))"
+    )
+    # Signed-in browsers and half-finished sign-ins to Microsoft.
+    for table in ("sessions", "consent_requests", "setup_sign_ins"):
+        conn.execute(f"DELETE FROM main.{table}")
+
+
+def _those_deleted(conn, asked: Asked, done: Carried) -> None:
+    """Accounts in the copy that are gone today. A client's own person stays gone, unless their client is back."""
+    missing = f"NOT EXISTS (SELECT 1 FROM today.users t WHERE {SAME_USER})"
+    if asked.over_break_in:  # the restore took them away, and any of them may be the intruder's
+        pass
+    elif asked.why == UNDO:  # gone because of the restore, unless somebody deleted them after
+        missing += (
+            " AND EXISTS (SELECT 1 FROM today.audit_log a WHERE a.action = 'user_deleted'"
+            " AND a.detail = main.users.username)"
+        )
+    else:
+        conn.execute(
+            f"DELETE FROM main.users WHERE role = 'client' AND {missing} AND NOT EXISTS (SELECT 1 FROM"
+            " main.user_tenants g WHERE g.user_id = main.users.id"
+            " AND g.tenant_id NOT IN (SELECT id FROM today.tenants))"
+        )
+    taken = {n.casefold() for n in _names(conn, "SELECT username FROM today.users")}
+    for user in conn.execute(f"SELECT id, username FROM main.users WHERE {missing}").fetchall():
+        name = user["username"]
+        if name.casefold() in taken:
+            name = f"{name} (restored {user['id']})"
+        conn.execute("UPDATE main.users SET disabled = 1, username = ? WHERE id = ?", (name, user["id"]))
+        done.disabled.append(name)
+
+
+def _sign_in_as_today(conn, who: str) -> None:
+    here = f"{SAME_USER} AND {who}"
+    # Out of the way first: two people may have swapped names, and a name or a Microsoft account is only ever one's.
+    conn.execute(
+        "UPDATE main.users SET username = 'restoring ' || id, entra_oid = NULL"
+        f" WHERE EXISTS (SELECT 1 FROM today.users t WHERE {here})"
+    )
+    conn.execute(
+        "UPDATE main.users SET entra_oid = NULL WHERE entra_oid IN (SELECT t.entra_oid FROM today.users t WHERE"
+        f" t.entra_oid IS NOT NULL AND {who})"
+    )
+    _take(conn, "users", SIGN_IN, here)
+    matched = f"SELECT main.users.id FROM main.users JOIN today.users t ON {here}"
+    conn.execute(f"DELETE FROM main.user_recovery_codes WHERE user_id IN ({matched})")
+    conn.execute(
+        "INSERT INTO main.user_recovery_codes (user_id, code_hash, used_at)"
+        f" SELECT user_id, code_hash, used_at FROM today.user_recovery_codes WHERE user_id IN ({matched})"
+    )
+
+
+def _roles_as_today(conn) -> None:
+    """Today's roles, so that one cut down since stays so. Someone who's back, and whose role isn't, has the
+    built-in one for their kind; they're disabled until an Administrator decides."""
+    kept = conn.execute(
+        "SELECT u.role_id, u.id FROM main.users u JOIN main.roles r ON r.id = u.role_id"
+        " JOIN today.roles t ON t.id = r.id AND (t.created_at = r.created_at OR t.key = r.key)"
+    ).fetchall()
+    _replace(conn, "roles", "1")  # which takes everyone's away
+    conn.executemany("UPDATE main.users SET role_id = ? WHERE id = ?", [tuple(k) for k in kept])
+
+
+def _client_portal_as_today(conn) -> None:
+    """What clients' own people see. One that's back has the copy's choice, since today has none for it."""
+    conn.execute(
+        "DELETE FROM main.client_portal WHERE tenant_id IS NULL OR tenant_id IN (SELECT id FROM today.tenants)"
+    )
+    chosen = ", ".join(c for c in _columns(conn, "client_portal") if c != "id")
+    conn.execute(
+        f"INSERT INTO main.client_portal ({chosen}) SELECT {chosen} FROM today.client_portal"
+        " WHERE (tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants))"
+        f" AND (group_id IS NULL OR group_id IN ({SAME_GROUPS}))"
+    )
+
+
+def _groups_as_today(conn) -> None:
+    """Which clients are in the groups that both have, since people see clients through them."""
+    conn.execute(
+        f"DELETE FROM main.tenant_group_members WHERE group_id IN ({SAME_GROUPS})"
+        " AND tenant_id IN (SELECT id FROM today.tenants)"
+    )
+    conn.execute(
+        "INSERT INTO main.tenant_group_members (group_id, tenant_id) SELECT group_id, tenant_id"
+        f" FROM today.tenant_group_members WHERE group_id IN ({SAME_GROUPS})"
+        " AND tenant_id IN (SELECT id FROM main.tenants)"
+    )
+
+
+def _access_as_today(conn) -> None:
+    """What each person may see and do, where the copy still has it: the client and the group."""
+    _take(conn, "users", ACCESS, SAME_USER)
+    matched = f"SELECT main.users.id FROM main.users JOIN today.users t ON {SAME_USER}"
+    known = "SELECT id FROM today.tenants"
+    here = "SELECT id FROM main.tenants"
+    for table, gone, stays in (
+        # What they had on a client that's back stays theirs: nobody took it away.
+        ("user_tenants", f"tenant_id IN ({known})", f"tenant_id IN ({here})"),
+        (
+            "user_access",
+            f"(tenant_id IS NULL OR tenant_id IN ({known}))",
+            f"(tenant_id IS NULL OR tenant_id IN ({here}))",
+        ),
+        ("user_tenant_groups", "1", f"group_id IN ({SAME_GROUPS})"),
+    ):
+        columns = [c for c in _columns(conn, table) if c != "id"]
+        chosen = ", ".join(columns)
+        conn.execute(f"DELETE FROM main.{table} WHERE user_id IN ({matched}) AND {gone}")
+        conn.execute(
+            f"INSERT INTO main.{table} ({chosen}) SELECT {chosen} FROM today.{table}"
+            f" WHERE user_id IN ({matched}) AND {stays}"
+        )
+
+
+def _whoever_asked(conn, name: str) -> int:
+    """The Administrator who asked signs in as they did a minute ago, whatever the copy says of them. Otherwise a
+    restore could leave nobody who can get in to look things over."""
+    me = conn.execute(
+        "SELECT id, created_at FROM today.users WHERE username = ? AND role = 'admin' AND disabled = 0", (name,)
+    ).fetchone()
+    if me is None:
+        raise LookupError(name)
+    if conn.execute("SELECT 1 FROM main.users WHERE id = ? AND created_at = ?", tuple(me)).fetchone():
+        _no_other(conn, name, me["id"])
+        _sign_in_as_today(conn, f"t.id = {int(me['id'])}")
+        mine = me["id"]
+    else:
+        _no_other(conn, name, None)
+        chosen = ", ".join(SIGN_IN)
+        conn.execute("UPDATE main.users SET entra_oid = NULL WHERE entra_oid = (SELECT entra_oid FROM today.users"
+                     " WHERE id = ?)", (me["id"],))  # fmt: skip
+        mine = conn.execute(
+            f"INSERT INTO main.users (created_at, role, {chosen}) SELECT created_at, 'admin', {chosen}"
+            " FROM today.users WHERE id = ?",
+            (me["id"],),
+        ).lastrowid
+    conn.execute(
+        "UPDATE main.users SET role = 'admin', role_id = NULL, disabled = 0, failed_logins = 0, locked_until = NULL"
+        " WHERE id = ?",
+        (mine,),
+    )
+    return mine
+
+
+def _no_other(conn, name: str, mine: int | None) -> None:
+    conn.execute(
+        "UPDATE main.users SET username = username || ' (restored ' || id || ')', disabled = 1"
+        " WHERE username = ? COLLATE NOCASE AND id IS NOT ?",
+        (name, mine),
+    )
+
+
+def _ways_in(conn, asked: Asked) -> None:
+    """API tokens and auditor links: one ended since stays ended, and one that's gone today isn't brought back.
+    After a break-in all of them are ended anyway (``reset_access``)."""
+    for table in ("api_tokens", "share_links"):
+        known = f"SELECT 1 FROM today.{table} t WHERE t.token_hash = main.{table}.token_hash"
+        if asked.why != UNDO or asked.over_break_in:
+            conn.execute(f"DELETE FROM main.{table} WHERE NOT EXISTS ({known})")
+        _take(
+            conn,
+            table,
+            ("revoked_at", "revoked_by"),
+            f"t.token_hash = main.{table}.token_hash AND t.revoked_at IS NOT NULL",
+        )
+
+
+def _settings(conn, asked: Asked) -> None:
+    keys = SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ())
+    where = " OR ".join("substr(key, 1, ?) = ?" if k.endswith(".") else "key = ?" for k in keys)
+    params = [v for k in keys for v in ((len(k), k) if k.endswith(".") else (k,))]
+    conn.execute(f"DELETE FROM main.settings WHERE {where}", params)
+    conn.execute(f"INSERT INTO main.settings (key, value) SELECT key, value FROM today.settings WHERE {where}", params)
+    if asked.access_is_todays:  # after a break-in, the storage from before it: today's may be the intruder's
+        _replace(conn, "backup_destinations", "1")
+    else:
+        _no_looser(conn, asked.why)
+
+
+def _store(conn, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO main.settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+
+
+def _no_looser(conn, why: str) -> None:
+    """Two-step sign-in is as strict as the stricter of the two and, undoing a restore, a way in that's off today
+    stays off."""
+
+    def both(key: str) -> list[str | None]:
+        return [
+            r[0] if (r := conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (key,)).fetchone()) else None
+            for db in ("main", "today")
+        ]
+
+    was, now = (MFA_ORDER.index(v) if v in MFA_ORDER else MFA_ORDER.index("staff") for v in both(MFA))
+    if now > was:
+        _store(conn, MFA, MFA_ORDER[now])
+    for key in SWITCHES if why == UNDO else ():
+        was, now = both(key)
+        if was == "1" and now != "1":
+            _store(conn, key, "0")
+
+
+def _assistants(conn, asked: Asked) -> None:
+    """Which clients AI assistants may read. One that's left out today stays out, whatever the reason."""
+    was, now = (assistants.choice(conn, f"{db}.settings") for db in ("main", "today"))
+    if not (was.own or was.new or now.own or now.new):
+        return
+    new = now.new if asked.access_is_todays or now.new != assistants.ALLOWED else was.new
+    today = {r[0] for r in conn.execute("SELECT id FROM today.tenants")}
+    for (tenant_id,) in conn.execute("SELECT id FROM main.tenants").fetchall():
+        reads = tenant_id not in today or now.reads(tenant_id)
+        if tenant_id not in today or not asked.access_is_todays:
+            reads = reads and was.reads(tenant_id)
+        value = assistants.ALLOWED if reads else assistants.LEFT_OUT
+        _store(conn, f"{assistants.SETTING}.{tenant_id}", value)
+    if new is None:
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (assistants.SETTING,))
+    else:
+        _store(conn, assistants.SETTING, new)
+
+
+def _team_connections(conn, asked: Asked) -> None:
+    """End every connection for AI assistants that a team shares (``api/connections.py``). One reads the reports and
+    clients an Administrator ticked for it, for everyone who has its token, and the copy may hold more of either
+    than it was later left with, or one whose holder has changed. An Administrator makes it again, which asks who
+    they are. ``backups.restore`` does the same for a restore by command."""
+    if "purpose" not in _columns(conn, "api_tokens"):
+        return  # a copy from before there were any, not upgraded yet
+    now = utcnow()
+    ended = conn.execute(
+        "UPDATE main.api_tokens SET revoked_at = ?, revoked_by = 'restore' WHERE purpose = ? AND revoked_at IS NULL",
+        (now, tokens.TEAM),
+    ).rowcount
+    if ended:
+        conn.execute(
+            "INSERT INTO main.audit_log (ts, username, action, detail) VALUES (?, ?, ?, ?)",
+            (now, asked.by, "assistant_team_connections_ended", f"{ended}, by restoring a backup"),
+        )
+
+
+def _nothing_twice(conn) -> None:
+    said = "It was waiting when the backup that was restored was made."
+    for table in ("tasks", "runs"):
+        conn.execute(
+            f"UPDATE main.{table} SET status = 'failed', error = ?, finished_at = ?, lease_until = NULL"
+            " WHERE status IN ('queued', 'running')",
+            (said, utcnow()),
+        )
+    conn.execute("UPDATE main.runs SET retry_at = NULL")
+    # What followed the copy's last collections was done, and its alerts sent, after the copy was made.
+    conn.execute("UPDATE main.runs SET follow_up = 0, lease_until = NULL WHERE follow_up > 0")
+    conn.execute("DELETE FROM main.finding_alerts")
+    conn.execute("DELETE FROM main.once")
+    conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
+    conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
+    # A report that went out since the copy was made isn't due again.
+    for s in conn.execute(
+        "SELECT m.id, m.last_period AS was, t.last_period, t.last_sent_at, t.last_status FROM main.email_schedules m"
+        " JOIN today.email_schedules t ON t.id = m.id AND t.created_at = m.created_at"
+    ).fetchall():
+        if s["last_period"] and not period_done(s["was"], s["last_period"]):
+            conn.execute(
+                "UPDATE main.email_schedules SET last_period = ?, last_sent_at = ?, last_status = ? WHERE id = ?",
+                (s["last_period"], s["last_sent_at"], s["last_status"], s["id"]),
+            )
+
+
+@dataclass(frozen=True)
+class KeptFor:
+    """How long a database says to keep each kind of data, for all clients and for each with a time of its own, and
+    how many backups."""
+
+    plan: retention.Plan
+    clients: frozenset[int]
+    backups: int
+
+
+def kept_for(conn, cfg) -> KeptFor:
+    plan = retention.plan(conn, cfg) if _has_own_times(conn) else retention.Plan(retention.load(conn, cfg))
+    clients = frozenset(r[0] for r in conn.execute("SELECT id FROM tenants"))
+    return KeptFor(plan, clients, backup_copies.keep(conn, cfg))
+
+
+def _has_own_times(conn) -> bool:
+    """Not before 2.9. On the server's command line, a restored database isn't upgraded yet."""
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'client_settings'").fetchone() is not None
+
+
+@dataclass(frozen=True)
+class Longer:
+    """How long data is kept after a restore, where that isn't what both said, in words."""
+
+    than_copy: list[str] = field(default_factory=list)
+    than_today: list[str] = field(default_factory=list)  # for some clients, a shorter time may have been agreed
+
+
+def keep_longer(copy, cfg, today: KeptFor) -> Longer:
+    """Keep each kind of data, and backups, as long as the longer of the two says, client by client. By what applies,
+    so a time that isn't set counts as the default."""
+    was = kept_for(copy, cfg)
+    if today.backups > was.backups:
+        backup_copies.store_setting(copy, backup_copies.KEEP, str(today.backups))
+    names = {t: name for t, name in copy.execute("SELECT id, name FROM tenants ORDER BY name, id")}
+    both = [t for t in names if t in today.clients]
+    theirs = {t: retention.longest(was.plan.policy(t), today.plan.policy(t)) for t in both}
+    default = retention.longest(was.plan.default, today.plan.default)
+    per_client = _has_own_times(copy)
+    if not per_client:  # nowhere to say it for one, so as long for all as for the longest
+        for policy in theirs.values():
+            default = retention.longest(default, policy)
+        theirs = dict.fromkeys(theirs, default)
+    retention.save(copy, default, was.plan.default)
+    if per_client:
+        now = retention.plan(copy, cfg)
+        for t, policy in theirs.items():
+            for key in client_settings.RETENTION_KEYS:
+                name = key.removeprefix(client_settings.RETENTION)
+                if getattr(policy, name) != getattr(now.policy(t), name):
+                    value = retention.stored_value(name, getattr(policy, name))
+                    client_settings.save(copy, t, key, value, "a restore")
+
+    def than(before: retention.Plan) -> list[str]:
+        for_all = retention.lengthened(before.default, default)
+        said = list(for_all)
+        for t, policy in theirs.items():
+            if own := [w for w in retention.lengthened(before.policy(t), policy) if w not in for_all]:
+                said.append(f"{names[t]}: " + ", ".join(own))
+        return said
+
+    return Longer(than(was.plan), than(today.plan))
+
+
+def history_left_out(conn) -> list[int]:
+    """The activity history keys of clients that today has and the copy, as it is now, doesn't."""
+    return [r[0] for r in conn.execute("SELECT id FROM today.event_tenants EXCEPT SELECT id FROM main.event_tenants")]
+
+
+def _no_id_twice(conn) -> None:
+    highest = conn.execute(
+        "SELECT MAX(COALESCE((SELECT MAX(id) FROM today.tenants), 0), COALESCE((SELECT MAX(id) FROM main.tenants), 0),"
+        " COALESCE((SELECT CAST(value AS INTEGER) FROM today.settings WHERE key = :key), 0),"
+        " COALESCE((SELECT CAST(value AS INTEGER) FROM main.settings WHERE key = :key), 0))",
+        {"key": LAST_TENANT_ID},
+    ).fetchone()[0]
+    _store(conn, LAST_TENANT_ID, str(highest))
+    for name, seq in conn.execute("SELECT name, seq FROM today.sqlite_sequence").fetchall():
+        if conn.execute("UPDATE main.sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?", (seq, name)).rowcount == 0:
+            conn.execute("INSERT INTO main.sqlite_sequence (name, seq) VALUES (?, ?)", (name, seq))
+    key = conn.execute("SELECT MAX(CAST(value AS INTEGER)) FROM today.settings WHERE key = ?", (LAST_KEY,)).fetchone()
+    if (key[0] or 0) > last_key(conn):  # from a restore on the command line (``restore_command.py``)
+        _store(conn, LAST_KEY, str(key[0]))
+
+
+# -- Who can do more than before ----------------------------------------------------------------------------------
+
+
+def regained(copy, live) -> list[dict]:
+    """Accounts that will see a client, may do something on one, or see more of their own organisation's portal, that
+    they can't today. Asks the code that decides it on both databases. Clients that only the copy has aren't counted
+    (``came_back`` has those): nobody could see them today."""
+    from . import permissions, roles
+    from .web.access import tenant_ids
+
+    names = {r["id"]: r["name"] for r in copy.execute("SELECT id, name FROM tenants")}
+    today = {r["id"] for r in live.execute("SELECT id FROM tenants")}
+    wider: dict[int, bool] = {}
+    found = []
+    for user in copy.execute("SELECT * FROM users WHERE disabled = 0 ORDER BY username COLLATE NOCASE").fetchall():
+        was = live.execute(
+            "SELECT * FROM users WHERE id = ? AND created_at = ? AND disabled = 0", (user["id"], user["created_at"])
+        ).fetchone()
+        now_access = roles.access_for(copy, user)
+        now_sees = _seen(tenant_ids(copy, user), names) & today
+        may, sees, on, portal = now_access.anywhere(), now_sees, set(), set()
+        if was is not None:
+            before, saw = roles.access_for(live, was), _seen(tenant_ids(live, was), today)
+            sees = now_sees - saw
+            may, on = _may_more(now_access, before, now_sees & saw)
+            if now_access.kind == permissions.CLIENT:
+                for t in now_sees & saw:
+                    if t not in wider:
+                        wider[t] = _shows_more(for_tenant(copy, t).choice, for_tenant(live, t).choice)
+                    if wider[t]:
+                        portal.add(t)
+        if may or sees or portal:
+            found.append(
+                {
+                    "username": user["username"],
+                    "admin": now_access.is_admin,
+                    "clients": sorted(names[i] for i in sees),
+                    "more": len(may),
+                    "on": sorted(names[i] for i in on),  # when it's only on some of the clients they see
+                    "portal": sorted(names[i] for i in portal),
+                }
+            )
+    return found
+
+
+def came_back(copy, live) -> list[dict]:
+    """The clients only the copy has, each with the accounts that see it there without seeing every client."""
+    from .web.access import tenant_ids
+
+    today = {r["id"] for r in live.execute("SELECT id FROM tenants")}
+    back = {
+        r["id"]: {"client": r["name"], "people": []}
+        for r in copy.execute("SELECT id, name FROM tenants ORDER BY name COLLATE NOCASE")
+        if r["id"] not in today
+    }
+    if back:
+        for user in copy.execute("SELECT * FROM users WHERE disabled = 0 ORDER BY username COLLATE NOCASE").fetchall():
+            for t in back.keys() & (tenant_ids(copy, user) or set()):
+                back[t]["people"].append(user["username"])
+    return list(back.values())
+
+
+def _may_more(now, before, clients: set[int]) -> tuple[set[str], set[int]]:
+    """What someone may do that they couldn't: anywhere, or on one of ``clients``, which they saw before too. And
+    those clients, when it's nothing they may do on all of them."""
+    everywhere = set(now.anywhere() - before.anywhere()) | set(now.capabilities - before.capabilities)
+    # Someone's permissions are the same on every client but those with an exception of their own.
+    special = clients & (now.allows.keys() | now.denies.keys() | before.allows.keys() | before.denies.keys())
+    more, on = set(), set()
+    for t in special:
+        gained = {c for c in now.anywhere() if now.can(c, t) and not before.can(c, t)}
+        if gained:
+            more |= gained
+            on.add(t)
+    return everywhere | more, on if not everywhere else set()
+
+
+def _shows_more(now, before) -> bool:
+    return now.narrowed(before) != now
+
+
+# -- Who gets emails -------------------------------------------------------------------------------------------------
+
+SENDS_TO = (
+    ("email_schedule_recipients", "schedule_id", "email_schedules"),
+    ("email_alert_recipients", "alert_id", "email_alerts"),
+)
+
+
+def emailed_again(conn) -> list[dict]:
+    """The people reports and alerts go to in the copy, as it is now, who don't get the same ones today."""
+    found = set()
+    for table, column, owner in SENDS_TO:
+
+        def sent(db: str, table=table, column=column, owner=owner) -> str:
+            return (
+                f"SELECT c.email, c.tenant_id, o.id, o.created_at FROM {db}.{table} r"
+                f" JOIN {db}.contacts c ON c.id = r.contact_id JOIN {db}.{owner} o ON o.id = r.{column}"
+                " WHERE o.enabled = 1"
+            )
+
+        found |= {(r[0], r[1]) for r in conn.execute(f"{sent('main')} EXCEPT {sent('today')}")}
+    names = {r[0]: r[1] for r in conn.execute("SELECT id, name FROM main.tenants")}
+    people = [{"email": email, "client": names.get(tenant_id, "")} for email, tenant_id in found]
+    return sorted(people, key=lambda p: (p["client"].casefold(), p["email"].casefold()))
+
+
+def _seen(ids, every) -> set[int]:
+    return set(every) if ids is None else set(ids)

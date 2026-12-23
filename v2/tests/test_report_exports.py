@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from officesentry import delivery, mailer
 from officesentry.reports import branding, cells, data_reports, docx_writer, tables, workbook
 from officesentry.reports.export import to_xlsx as review_xlsx
+from officesentry.reports.identity_reports import Money
 from officesentry.reports.monthly_review import build
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -251,3 +252,9 @@ def test_logo_sizes_for_email():
     assert branding.fit((720, 180), 32, 200) == (128, 32)
     assert branding.fit((2000, 100), 32, 200) == (200, 10)
     assert branding.fit(None, 32, 200) is None
+
+
+def test_csv_money_is_a_plain_number():
+    # "£1,737.60" would be text to a spreadsheet, and which style it reads in is a setting of the page's.
+    body = tables.to_csv(tables.Table("Waste", ["Client", "Cost"], [["Alpha Ltd", Money(1737.6, "GBP")]]))
+    assert body.decode("utf-8-sig").splitlines()[1] == "Alpha Ltd,1737.6"

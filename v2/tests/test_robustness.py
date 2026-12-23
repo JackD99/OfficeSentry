@@ -231,8 +231,8 @@ def seeded(tmp_path_factory):
 
 
 def check_rule(result) -> list[str]:
-    if not (isinstance(result, tuple) and len(result) in (3, 4, 5)):
-        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep]])"]
+    if not (isinstance(result, tuple) and len(result) in (3, 4, 5, 6)):
+        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep[, absent]]])"]
     status, summary, found, *extra = result
     problems = [f"advice {extra[0]!r}"] if extra and not isinstance(extra[0], (str, type(None))) else []
     if len(extra) > 1 and not (isinstance(extra[1], list) and all(isinstance(k, str) for k in extra[1])):
@@ -292,6 +292,7 @@ def run_rule(s: Seeded, r: Rule):
 def run_report(s: Seeded, key: str):
     title, description, _collectors, builder = data_reports.REPORTS[key]
     report = data_reports.DataReport(key, title, description, dict(s.tenant), s.now)
+    report.usable = data_reports.usable(key, data_reports.everything)
     builder(TenantSnapshot(s.conn, s.tenant), s.now, report)
     return check_report(report)
 
@@ -462,7 +463,7 @@ def test_report_build_reports_a_crashing_builder_as_unavailable(seeded, caplog):
     entry = ("Broken", "A report that crashes.", ("devices",), broken)
     with patch.dict(data_reports.REPORTS, {"broken": entry}):
         with caplog.at_level(logging.ERROR, logger="officesentry.reports.data_reports"):
-            report = data_reports.build(seeded.conn, seeded.tenant, "broken", seeded.now)
+            report = data_reports.build(seeded.conn, seeded.tenant, "broken", seeded.now, opens=data_reports.everything)
     assert report.unavailable == "This report couldn't be built: ValueError"
     assert report.sections == [] and report.sources[0][0] == "Devices"
     assert "Report broken failed" in caplog.text
@@ -640,7 +641,7 @@ def test_findings_sync_survives_a_wrecked_tenant(db, wrecked):
 @pytest.mark.parametrize("key", list(data_reports.REPORTS))
 def test_report_survives_a_wrecked_tenant(wrecked_once, key):
     db, wrecked = wrecked_once
-    report = data_reports.build(db, wrecked, key)
+    report = data_reports.build(db, wrecked, key, opens=data_reports.everything)
     assert not check_report(report)
     if key == "devices":
         assert report.unavailable is None and report.sections

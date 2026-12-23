@@ -106,6 +106,21 @@ def test_the_secret_is_shown_once_and_stored_nowhere(app, client, db, shared):
     assert row["token_hash"] == secret_tokens.digest(secret) and row["hint"] == secret[-4:]
 
 
+def test_refreshing_after_making_a_link_doesnt_make_another(client, db, shared):
+    alpha, _ = shared
+    url = f"/tenants/{alpha}/evidence/{SCHEME}/share"
+    drawn = re.search(r'name="newest" value="(\d+)"', client.get(url).text).group(1)
+    form = {"name": "Sam at the insurer", "days": "30", "newest": drawn}
+    assert client.post(url, data=form).status_code == 200
+    again = client.post(url, data=form, follow_redirects=True)
+    assert "already made this link for Sam at the insurer" in again.text
+    assert db.execute("SELECT COUNT(*) FROM share_links").fetchone()[0] == 1
+    # From a fresh form it is a second link on purpose.
+    form["newest"] = re.search(r'name="newest" value="(\d+)"', client.get(url).text).group(1)
+    assert client.post(url, data=form).status_code == 200
+    assert db.execute("SELECT COUNT(*) FROM share_links").fetchone()[0] == 2
+
+
 def test_what_was_shared_never_changes(app, client, db, shared):
     alpha, _ = shared
     path, stranger = make(client, alpha), app.test_client()

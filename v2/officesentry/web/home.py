@@ -64,8 +64,8 @@ def open_to(user) -> list[str]:
 
 
 def home_key(user) -> str | None:
-    """This person's home page: their chosen Today or Accounts, or the other one when their choice is closed to
-    them. None when neither is open."""
+    """This person's home page: Today or Renewals and costs as they chose, or the other when their choice is closed
+    to them. None when neither is open."""
     pages = open_to(user)
     chosen = home.home_of(user) if pages else None
     return chosen if chosen in pages else next(iter(pages), None)
@@ -139,8 +139,6 @@ def get_started() -> list[first_run.Step] | None:
             step.href = url_for("tenants.new_tenant")
         elif kind == "tenant":
             step.href = url_for("tenants.tenant", tenant_id=int(tenant_id))
-        elif kind == "collection":
-            step.href = url_for("tenants.collection", tenant_id=int(tenant_id))
     return steps
 
 
@@ -196,7 +194,6 @@ def today():
     data = home.today(
         g.db,
         scoped_tenants(),
-        now,
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since=since,
         since_label=label,
@@ -222,7 +219,8 @@ def today():
         since=stamp(data.since, now, zone)[1],
         homes=_homes(),
         mine=home.home_of(g.user),
-        get_started=get_started(),
+        get_started=(steps := get_started()),
+        get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
         holders={} if demo else _holders(lines),
         snoozes=SNOOZES,
@@ -382,9 +380,10 @@ def clients():
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),
-        sentence=data.sentence(lambda v: money(v, currency)),
+        sentence=data.sentence(lambda v: money(v, currency, 2)),
         states=month_end.STATES,
-        get_started=get_started(),
+        get_started=(steps := get_started()),
+        get_started_alone=bool(steps) and first_run.alone(g.db),
     )
 
 

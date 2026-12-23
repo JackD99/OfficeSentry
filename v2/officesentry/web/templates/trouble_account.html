@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% block title %}{{ user.username }} · Something's wrong{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('trouble.index') }}#account">&larr; Something's wrong</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ user.username }}</h2>
+  <div class="sub">What this account did in the last {{ days }} days, and what it left behind.</div></div>
+  {% if user.disabled %}<span class="pill ok">Can't sign in</span>{% else %}<span class="pill warn">Can sign in</span>{% endif %}</div>
+
+<div class="grid-main">
+<div class="stack">
+{% if not user.disabled %}
+<section class="card danger-zone">
+  <h2>{{ icon('shield') }} Shut it out</h2>
+  {% if mine %}<p>This is your own account. <a href="{{ url_for('auth.account') }}#password">Change your password</a> and choose <em>Sign out everywhere else</em>, or ask another Administrator to shut it out.</p>
+  {% else %}<p>Disables the account{% if browsers %}, signs it out of {{ browsers|plural('browser') }}{% endif %}, revokes its API tokens and auditor links, and ends its password and two-step sign-in. Nothing it made is deleted.</p>
+  <form method="post" action="{{ url_for('trouble.secure', user_id=user.id) }}" class="form-actions">{{ csrf() }}<button class="danger">Shut {{ user.username }} out</button></form>{% endif %}
+</section>
+{% endif %}
+
+<section class="card flush">
+  <div class="card-head"><h2>Still in place <span class="count">{{ left|length }}</span></h2></div>
+  {% if left %}
+  <table class="stack-sm">
+    <thead><tr><th>What</th><th>Name</th><th>Client</th><th>When</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{% for l in left %}
+    <tr><td data-label="What">{{ l.kind }}</td><td data-label="Name"><strong>{{ l.name }}</strong></td><td data-label="Client">{{ names.get(l.tenant_id, '') }}</td><td data-label="When" class="nowrap">{{ ts(l.at) }}</td>
+      <td class="right"><a class="btn sm" href="{{ url_for(l.endpoint, **l.args) }}">Check</a></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty compact">Nothing it made or changed in the last {{ days }} days is still in place.</div>{% endif %}
+</section>
+</div>
+
+<div class="stack">
+<section class="card">
+  <h2>{{ icon('download') }} Downloaded</h2>
+  {% if downloads %}<dl class="kv">{% for d in downloads[:10] %}<dt>{{ d.name or 'Several clients' }}</dt><dd>{{ d.files|plural('file') }}</dd>{% endfor %}</dl>
+  {% if downloads|length > 10 %}<p class="footnote">and {{ (downloads|length - 10)|plural('more client') }}.</p>{% endif %}
+  {% else %}<p class="muted small">Nothing in the last {{ days }} days.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ icon('person') }} Signed in from</h2>
+  {% if addresses %}<dl class="kv stacked">{% for a in addresses %}<dt class="mono">{{ a.ip }}</dt><dd class="small">{{ a.times|plural('sign-in') }}, last {{ ts(a.last) }}</dd>{% endfor %}</dl>
+  {% else %}<p class="muted small">No sign-ins in the last {{ days }} days.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Everything it did</h2>
+  <p class="muted small">The activity log has every change, download and sign-in. It doesn't record pages someone only read.</p>
+  <a class="btn" href="{{ url_for('activity.index', user=user.username, **{'from': since}) }}">Open its activity</a>
+</section>
+{% if user.disabled and not mine %}<section class="card">
+  <h2>Let them back in</h2>
+  <p class="muted small">{% if user.entra_oid %}Secure their Microsoft account in Entra first: new password, sign out everywhere, check its sign-in methods. Then untick <em>Disable this account</em>.{% else %}Set a new password and untick <em>Disable this account</em>. They choose their own when they first sign in, and set up two-step sign-in again.{% endif %}</p>
+  <a class="btn" href="{{ url_for('admin.edit_user', user_id=user.id) }}">Open {{ user.username }}</a>
+</section>{% endif %}
+</div>
+</div>
+{% endblock %}

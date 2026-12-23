@@ -3,13 +3,13 @@
 import copy
 import hashlib
 import io
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import store, usage
-from officesentry.reports import data_reports, rollups, views
+from officesentry import licences, store, usage
+from officesentry.reports import data_reports, month_changes, rollups, views
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests import graphdata as gd
@@ -194,6 +194,40 @@ def test_rules_keep_what_a_person_relies_on():
     assert usage.rightsize(mail, ["O365_BUSINESS_ESSENTIALS"], held) == []
 
 
+def test_plans_sold_without_teams_are_the_same_plans():
+    """Microsoft's part numbers and names for the editions without Teams, from its licensing reference."""
+    web = _row(
+        {"exchange", "onedrive", "office"},
+        {"windows": False, "mac": False, "mobile": False, "web": True},
+        {"word": ["web"]},
+    )
+    for part, target in {
+        "O365_BUSINESS_PREMIUM_NOTEAMS": "Microsoft_365_Business_Basic_(no Teams)",
+        "MICROSOFT_365_BUSINESS_STANDARD_NO_TEAMS": "Microsoft_365_Business_Basic_(no Teams)",
+        "Office_365_w/o_Teams_Bundle_Business_Standard": "Microsoft_365_Business_Basic_EEA_(no_Teams)",
+        "Microsoft_365_ Business_ Premium_(no Teams)": None,  # its security features would go too
+        "Office_365_E3_(no_Teams)": "Office_365_E1_(no_Teams)",
+        "O365_w/o_Teams_Bundle_E3": "Office_365_w/o_Teams_Bundle_E1",
+        "O365_w/o\N{NO-BREAK SPACE}Teams\N{NO-BREAK SPACE}Bundle_M3": None,
+    }.items():
+        assert [s.target for s in usage.rightsize(web, [part])] == [target], part
+        assert "(no Teams)" in licences.sku_name(part)
+    mail = _row({"exchange"}, {"windows": False, "mac": False, "mobile": False, "web": False})
+    premium = "Microsoft_365_ Business_ Premium_(no Teams)"
+    [s] = usage.rightsize(mail, [premium])
+    assert s.target == "EXCHANGESTANDARD" and "Intune" in s.caution
+    assert usage.rightsize(mail, [premium], relies_on_security=True) == []
+    held = {"totalBytes": 80 * 1024**3}
+    assert usage.rightsize(mail, ["Microsoft_365_Business_Basic_(no Teams)"], held) == []
+    assert usage.rightsize(web, ["O365_BUSINESS_PREMIUM_NOTEAMS"], held) == []
+    # The usage reports name them too, and the prices page asks for the plan right-sizing would suggest.
+    assert usage.desktop_licensed({"products": ["MICROSOFT 365 BUSINESS PREMIUM (NO TEAMS)"]})
+    assert not usage.desktop_licensed({"products": ["MICROSOFT 365 BUSINESS BASIC EEA (NO TEAMS)"]})
+    assert usage.office_licensed({"products": ["MICROSOFT 365 BUSINESS BASIC EEA (NO TEAMS)"]})
+    assert "Microsoft_365_Business_Basic_(no Teams)" in usage.targets({"O365_BUSINESS_PREMIUM_NOTEAMS"})
+    assert usage.targets({"SPB"}) == set(usage.TARGETS)
+
+
 # -- Reports ---------------------------------------------------------------------------------
 
 
@@ -243,6 +277,15 @@ def test_desktop_apps_count_only_plans_that_include_them(db, two_tenants):
     tiles = {t.label: t for t in _report(db, alpha, "usage").tiles}
     assert tiles["Desktop Office apps"].foot == "1 of 4 with the desktop apps in their plan used them"
     assert tiles["Active people"].foot == "4 of 5 licensed used Microsoft 365"
+
+
+def test_desktop_apps_count_plans_without_teams(db, two_tenants):
+    alpha, _ = two_tenants
+    premium = ud.active_user("fay@x.com", ["MICROSOFT 365 BUSINESS PREMIUM (NO TEAMS)"], exchange=1)
+    apps = ud.APP_USERS + [ud.app_user("fay@x.com", 1, outlook=("Windows",))]
+    seed_tenant(db, alpha, usage_kw={"active": ud.ACTIVE_USERS + [premium], "apps": apps})
+    tiles = {t.label: t for t in _report(db, alpha, "usage").tiles}
+    assert tiles["Desktop Office apps"].foot == "2 of 5 with the desktop apps in their plan used them"
 
 
 def test_rightsizing_report(db, two_tenants, ann_unmanaged):
@@ -388,3 +431,16 @@ def test_rollup_and_pages(client, db, two_tenants, ann_unmanaged):
     assert "Exchange Online (Plan 1)" in page and "Licensed but not used" in page
     prices = client.get("/admin/prices").get_data(as_text=True)
     assert "EXCHANGESTANDARD" in prices  # cheaper plans can be priced before any tenant holds them
+
+
+def test_what_changed_doesnt_match_people_across_hidden_names(db, two_tenants):
+    """A code for somebody at the start and their name now would read as one person gone and another arrived."""
+    alpha, _ = two_tenants
+    hidden = dict(ud.active_user(HASH, ["MICROSOFT 365 BUSINESS STANDARD"], exchange=1), displayName="A" * 32)
+    seed_tenant(db, alpha, usage_kw={"active": [hidden], "apps": []})
+    old = (datetime.now(UTC) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE runs SET finished_at = ?", (old,))
+    seed_tenant(db, alpha)
+    changed = month_changes.build(db, store.get_tenant(db, alpha), 30)
+    notes = {r.key: r.note for r in changed.reports if "hid names" in (r.note or "")}
+    assert "usage" in notes and "mail-apps" in notes

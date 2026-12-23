@@ -111,22 +111,64 @@ def windows_support(version: str | None, today: date) -> OsSupport:
 
 
 BOOL_FIELDS = frozenset({"accountEnabled", "isCompliant", "isManaged", "isEncrypted", "available"})
+SIZE_FIELDS = frozenset({"totalStorageSpaceInBytes", "freeStorageSpaceInBytes"})
 
 
 def clean(record: dict) -> dict:
     """A stored device record with wrongly typed values treated as missing.
 
-    Every device field is text apart from the flags in ``BOOL_FIELDS``, so a value of the
-    wrong type (a list where Graph should have sent a name, say) becomes ``None`` instead of
+    Every device field is text apart from the flags in ``BOOL_FIELDS`` and the sizes in ``SIZE_FIELDS``, so a
+    value of the wrong type (a list where Graph should have sent a name, say) becomes ``None`` instead of
     breaking a check, the Devices report or "what changed".
     """
-    return {k: v if isinstance(v, bool if k in BOOL_FIELDS else str) else None for k, v in record.items()}
+    return {k: v if _right_type(k, v) else None for k, v in record.items()}
+
+
+def _right_type(field: str, value) -> bool:
+    if field in SIZE_FIELDS:
+        return isinstance(value, int) and not isinstance(value, bool)
+    return isinstance(value, bool if field in BOOL_FIELDS else str)
 
 
 def objects(snap, kind: str) -> list[dict] | None:
     """``snap.objects("devices", kind)``, cleaned."""
     rows = snap.objects("devices", kind)
     return None if rows is None else [clean(r) for r in rows if isinstance(r, dict)]
+
+
+def in_use(snap, now: datetime) -> list[dict] | None:
+    """Every device in use, once: those enrolled in Intune, and those that aren't but signed in to Entra ID in the
+    last ``STALE_DAYS`` days. None before devices are collected. Intune's records name their device ``deviceName``
+    and ``osVersion``, Entra ID's ``displayName`` and ``operatingSystemVersion`` (``version``)."""
+    entra = objects(snap, "entra_device")
+    status = objects(snap, "intune_status") or []
+    managed = (objects(snap, "managed_device") or []) if status and status[0].get("available") else []
+    if entra is None and not managed:
+        return None
+    return [*managed, *not_enrolled(entra or [], managed, now)]
+
+
+def not_enrolled(entra: list[dict], managed: list[dict], now: datetime) -> list[dict]:
+    """The Entra ID records of devices Intune doesn't have, leaving out disabled ones and those not seen lately."""
+    ids = {(d.get("azureADDeviceId") or "").lower() for d in managed} - {""}
+    names = {(d.get("deviceName") or "").lower() for d in managed} - {""}
+    return [
+        d
+        for d in entra
+        if d.get("accountEnabled")
+        and (days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= STALE_DAYS
+        and (d.get("deviceId") or "").lower() not in ids
+        and (d.get("displayName") or "").lower() not in names
+    ]
+
+
+def version(device: dict) -> str | None:
+    return device.get("osVersion") or device.get("operatingSystemVersion")
+
+
+def is_personal(device: dict) -> bool:
+    """An Intune device marked as its user's own."""
+    return (device.get("managedDeviceOwnerType") or "").lower() == "personal"
 
 
 def is_server(device: dict) -> bool:
@@ -170,11 +212,11 @@ def days_since(value: str | None, now: datetime) -> int | None:
 
 def os_label(device: dict) -> str:
     os_name = device.get("operatingSystem") or "Unknown"
-    version = device.get("osVersion") or device.get("operatingSystemVersion") or ""
-    release = _release(version) if is_windows(device) else None
+    number = version(device) or ""
+    release = _release(number) if is_windows(device) else None
     if release:
-        return f"{release.name} ({version})"
-    return f"{os_name} {version}".strip()
+        return f"{release.name} ({number})"
+    return f"{os_name} {number}".strip()
 
 
 def bitlocker_state(snap) -> str | None:
@@ -194,22 +236,28 @@ def laps_state(snap) -> str | None:
 
 
 def laps_backups(snap) -> dict[str, dict]:
-    """Local admin passwords backed up in Entra ID by Windows LAPS, by lower-cased Entra device ID: when the
+    """Local admin passwords backed up in Entra ID by Windows LAPS, by lower-cased Entra device ID, and by name
+    for ``laps_backup``: when the
     password was last backed up (``lastBackupDateTime``) and when it's next changed (``refreshDateTime``).
     Never the password: the list doesn't carry it."""
     out = {}
     for r in snap.objects("devices", "laps_backup") or []:
         if isinstance(r, dict) and isinstance(r.get("_id"), str):
             out[r["_id"].lower()] = r
+    for r in list(out.values()):
+        if isinstance(r.get("deviceName"), str) and r["deviceName"]:
+            out.setdefault(_BY_NAME + r["deviceName"].lower(), r)
     return out
+
+
+_BY_NAME = "name:"  # an ID never starts with it
 
 
 def laps_backup(device: dict, backups: dict[str, dict]) -> dict | None:
     """An Entra device's Windows LAPS backup, by its Entra device ID, else by name (Microsoft lists both)."""
     found = backups.get((device.get("deviceId") or "").lower())
     if found is None and device.get("displayName"):
-        name = device["displayName"].lower()
-        found = next((b for b in backups.values() if (b.get("deviceName") or "").lower() == name), None)
+        found = backups.get(_BY_NAME + device["displayName"].lower())
     return found
 
 

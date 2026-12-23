@@ -1,0 +1,11 @@
+{# How far a restore is (restore_pages.steps): on the page everyone gets meanwhile, and on the one it was asked from. #}
+{% macro restore_steps(steps) %}
+{% if steps.stuck %}<p class="callout bad"><span><strong>This hasn't moved for a while.</strong> <span class="fix">On the server, restart the worker: <code class="nowrap">docker compose restart worker</code>. It finds out how far it got, and opens Office Sentry again.</span></span></p>
+{% elif steps.waiting %}<p class="small muted" role="status">Waiting for the work under way to finish.</p>{% endif %}
+<ol class="setup-steps flush-steps restore-steps">
+  {% for s in steps.list %}<li{% if s.state %} class="{{ s.state }}"{% endif %}><div class="step-title">{{ s.title }}</div></li>
+  {% endfor %}
+</ol>
+<p class="small muted">If any step fails, today's data stays as it was.</p>
+<script nonce="{{ csp_nonce }}">setTimeout(function () { location.replace(location.href); }, 5000);</script>
+{% endmacro %}

@@ -25,10 +25,11 @@ from datetime import UTC, date, datetime, timedelta
 from .. import adminactivity, issued, store
 from ..checks import RULES
 from ..collectors import REGISTRY
+from ..findings import CLOSED, OPENED
 from ..formatting import parse
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
-from . import charts, designs, findings_report
+from . import charts, data_reports, designs, findings_report
 from .month_changes import FIGURE_REPORTS, FINDINGS, SEV_RANK
 from .tables import Table
 
@@ -302,11 +303,11 @@ def _finding_entries(rows: list) -> list[Entry]:
         )
     groups: dict[tuple, list] = {}
     for r in rows:
-        if r["first_seen"][:10] != first_day:
+        if r["first_seen"][:10] != first_day and r["check_update"] != OPENED:
             groups.setdefault(("finding", r["first_seen"][:10], r["rule_key"]), []).append(r)
         if r["reopened_at"] and r["reopened_at"] > r["first_seen"]:
             groups.setdefault(("reopened", r["reopened_at"][:10], r["rule_key"]), []).append(r)
-        if r["resolved_at"]:
+        if r["resolved_at"] and r["check_update"] != CLOSED:
             groups.setdefault(("fixed", r["resolved_at"][:10], r["rule_key"]), []).append(r)
     stamp = {"finding": "first_seen", "reopened": "reopened_at", "fixed": "resolved_at"}
     for (kind, _, rule_key), found in groups.items():
@@ -395,15 +396,20 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
 
 def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     """Whether someone who opens ``opens(<report key>)`` may see an issued file of this kind: a detail report or
-    a saved view needs its report, the reviews, evidence and Findings need findings, and a design those and
-    the detail reports it shows (as ``web/email._needs`` decides for the Report history page)."""
+    a saved view needs its report and those it draws on, the reviews, evidence and Findings need findings, and a
+    design those and the same for each detail report it shows (as ``web/email._needs`` decides for the Report
+    history page)."""
     report = kind.removeprefix("view:").removeprefix("data:")
+
+    def whole(key: str) -> bool:
+        return opens(key) and data_reports.whole(key, opens)
+
     if report != kind and report not in findings_report.TITLES:
-        return opens(report)
+        return whole(report)
     if not opens(FINDINGS):
         return False
     if (design_id := designs.id_of(kind)) is not None and (row := designs.get(conn, design_id)) is not None:
-        return all(opens(k) for k in designs.detail_reports(row))
+        return all(whole(k) for k in designs.detail_reports(row))
     return True
 
 
@@ -608,7 +614,9 @@ def _open_severe(rows: list, end: datetime) -> int | None:
         1
         for r in rows
         if r["severity"] in SEVERE
-        and r["first_seen"] < end_iso
+        # A changed check found it or dropped it, on the day of an upgrade: judged as if it always had.
+        and (r["check_update"] == OPENED or r["first_seen"] < end_iso)
+        and r["check_update"] != CLOSED
         and (not r["resolved_at"] or r["resolved_at"] >= end_iso)
         and not (
             r["accepted_at"]

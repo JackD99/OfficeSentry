@@ -166,6 +166,21 @@ def _email_filtering(snap: TenantSnapshot, results):
     return YES, " ".join(parts)
 
 
+def _app_approval(snap: TenantSnapshot, results):
+    """Whether admin consent requests are on, whatever people can approve for themselves (which is as far as the
+    admin_consent_workflow check goes)."""
+    r = results.get("admin_consent_workflow")
+    rows = snap.objects("tenant_policies", "admin_consent_policy")
+    if not rows or r is None or r.status == "unavailable":
+        return NOT_KNOWN, _sentence(r.summary if r else "Consent settings haven't been collected yet")
+    if not rows[0].get("isEnabled"):
+        return NO, "Admin consent requests are off."
+    reviewers = len(rows[0].get("reviewers") or [])
+    if not reviewers:
+        return PARTLY, "Admin consent requests are on but have no reviewers."
+    return YES, f"Admin consent requests are on, with {plural(reviewers, 'reviewer')}."
+
+
 def _data_location(snap: TenantSnapshot, results):
     orgs = snap.objects("tenant_profile", "organization")
     if not orgs:
@@ -194,7 +209,7 @@ def _encryption(snap: TenantSnapshot, results):
 
 def _os_name(d: dict, today) -> str:
     os_name = d.get("operatingSystem") or "an unknown operating system"
-    version = d.get("osVersion") or d.get("operatingSystemVersion") or ""
+    version = devices.version(d) or ""
     if devices.is_windows(d):
         release = devices.windows_support(version, today).release
         return release if release != "Windows" else f"Windows {version}".strip()
@@ -206,22 +221,19 @@ def _os_name(d: dict, today) -> str:
 
 
 def _inventory(snap: TenantSnapshot, want, what: str):
-    managed = devices.objects(snap, "managed_device")
-    entra = devices.objects(snap, "entra_device")
-    if managed is None and entra is None:
-        return NOT_KNOWN, "Devices haven't been collected yet."
     now = datetime.now(UTC)
-    if managed:
-        rows, where = [d for d in managed if want(d)], "managed in Microsoft Intune"
+    found = devices.in_use(snap, now)
+    if found is None:
+        return NOT_KNOWN, "Devices haven't been collected yet."
+    rows = [d for d in found if want(d)]
+    enrolled = sum("deviceName" in d for d in rows)
+    seen = "registered in Microsoft Entra ID and seen in the last 90 days"
+    if not enrolled:
+        where = seen
+    elif enrolled == len(rows):
+        where = "managed in Microsoft Intune"
     else:
-        rows = [
-            d
-            for d in entra or []
-            if want(d)
-            and d.get("accountEnabled") is not False
-            and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
-        ]
-        where = "registered in Microsoft Entra ID and seen in the last 90 days"
+        where = f"managed in Microsoft Intune ({enrolled}) or {seen} ({len(rows) - enrolled})"
     if not rows:
         return NOT_KNOWN, f"No {what} are {where}."
     counted = Counter(((d.get("manufacturer") or "").strip(), _os_name(d, now.date())) for d in rows)
@@ -347,6 +359,18 @@ DATA = (
         template="Sign-ins are monitored for suspicious activity by [tool or service], and alerts are "
         "reviewed by [team or provider] [within one working day].",
         collectors=("sign_ins", "risky_users"),
+    ),
+    Question(
+        "app_approval",
+        "Can people ask for an app to be approved, and do admins review the request?",
+        _app_approval,
+        Source("Tenant settings", "tenant-settings"),
+        lead(
+            "People can ask for an app to be approved, and named reviewers decide on each request.",
+            "People can ask for an app to be approved, but nobody is set to review the requests.",
+            "There is no process in Microsoft 365 for people to ask for an app to be approved.",
+        ),
+        collectors=("tenant_policies",),
     ),
     Question(
         "email_filtering",

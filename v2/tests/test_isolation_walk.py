@@ -113,8 +113,13 @@ OTHER_ARGS = {
     "role_id",
     "ticket_id",
     "prospect_id",
+    "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
+    "name",  # a backup of the whole install, for Administrators
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
     "check_id",
+    # A connection for AI assistants: a person's own, or the team's, which only an Administrator opens. What one
+    # reads is walked with every tool in test_assistant_connections.py.
+    "connection_id",
 }
 # Who is signed in for the walk. Each sees only tenant A.
 ROLES = ["analyst", "client", "analyst-by-group", "client-with-group", "client-by-microsoft", "manager"]
@@ -175,6 +180,7 @@ NOT_POSTED = NO_NETWORK | {
 FORMS = {
     "api_pages.set_client": lambda ids: {"choice": "left_out"},
     "client_portal.save_client": lambda ids: {"action": "inherit"},
+    "client_overrides.save": lambda ids: {"key": "alerts.min_severity", "action": "save", "value": "critical"},
     "client_portal.reply": lambda ids: {"kind": "done", "item": "check:mfa"},
     "client_portal.withdraw": lambda ids: {"id": ids["reply_id"]},
     "client_portal.answer": lambda ids: {"id": ids["reply_id"], "answer": "Thanks"},
@@ -228,11 +234,13 @@ BUTTONS = {
     "email.send_now",
     "email.toggle_schedule",
     "onboarding.check",
+    "reporting.arrived",
     "reporting.delete_note",
     "reporting.send_again",
     "reports.unaccept_finding",
     "share.revoke",
     "tenant_admin.archive",
+    "tenant_admin.cut_off",
     "tenant_admin.check_connection",
     "tenant_admin.pause",
     "tenant_admin.restore",
@@ -504,6 +512,7 @@ def test_every_form_is_accepted_from_an_authorised_person(app, client, db, world
         key=lambda r: (
             r.endpoint != "client_portal.preview",
             r.endpoint == "tenant_admin.delete",
+            r.endpoint == "tenant_admin.cut_off",  # which revokes B's links for auditors
             "delete" in r.endpoint,
             r.rule,
         )

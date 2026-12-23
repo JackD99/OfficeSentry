@@ -16,7 +16,16 @@ from ..codeversion import code_version as _code_version
 from ..collectors import REGISTRY, core
 from ..db import try_write, utcnow
 from ..devices import parse_day
-from ..findings import finding_key, lifecycle_map, resolved_since, standing
+from ..findings import (
+    CLOSED,
+    IS_FIXED,
+    OPEN_FROM,
+    OPENED,
+    finding_key,
+    lifecycle_map,
+    resolved_since,
+    standing,
+)
 from ..licences import (
     LicenceSummary,
     licence_summary,
@@ -76,6 +85,16 @@ class Kpi:
         return round(self.value - self.previous, 1)
 
     @property
+    def unchanged(self) -> bool:
+        """The same as at the start of the period. A figure there's no value for now hasn't stayed the same."""
+        return self.delta == 0
+
+    @property
+    def shown_note(self) -> str:
+        """The note for under the figure: nothing when the note stands in for the figure itself."""
+        return "" if self.key == "waste" and self.value is None else self.note
+
+    @property
     def trend(self) -> str:
         d = self.delta
         if not d or self.better == "none":
@@ -90,6 +109,11 @@ class Freshness:
     finished_at: str | None
     status: str | None
     stale: bool
+
+    @property
+    def partial(self) -> bool:
+        """Collected, with part of it missing (``CollectContext.warn``)."""
+        return self.status == "partial"
 
 
 @dataclass
@@ -170,6 +194,20 @@ class Report:
         """How many checks could run. With none, the counts are all zero because nothing was looked at, not
         because nothing was found, so pages show them as not checked."""
         return len(self.results) - len(self.unavailable)
+
+    @property
+    def known_counts(self) -> dict:
+        """``counts`` without the severities at 0 when most checks couldn't run (``open_counts``)."""
+        return open_counts(self._checked_row) or {}
+
+    @property
+    def checks_note(self) -> str:
+        """Why the counts may be missing some findings (``checks_note``), or ""."""
+        return checks_note(self._checked_row)
+
+    @property
+    def _checked_row(self) -> dict:
+        return {"counts": self.counts, "checked": self.ran, "unavailable": len(self.unavailable)}
 
     @property
     def open_count(self) -> int:
@@ -266,18 +304,18 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     starts = _month_starts(now, months)
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        "SELECT first_seen, reopened_at, resolved_at FROM findings WHERE tenant_id = ?"
+        "SELECT first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
         " AND (first_seen >= ? OR reopened_at >= ? OR resolved_at >= ?)",
         (tenant_id, since, since, since),
     ).fetchall()
     found: dict[str, int] = {}
     fixed: dict[str, int] = {}
     for r in rows:
-        if r["first_seen"] > baseline_end:
+        if r["first_seen"] > baseline_end and r["check_update"] != OPENED:
             found[r["first_seen"][:7]] = found.get(r["first_seen"][:7], 0) + 1
         if r["reopened_at"]:
             found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
-        if r["resolved_at"]:
+        if r["resolved_at"] and r["check_update"] != CLOSED:
             fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
     began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - BASELINE).strftime("%Y-%m")
     out = []
@@ -500,6 +538,31 @@ def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
     }
 
 
+def mostly_unchecked(row: dict) -> bool:
+    """Whether most of the checks behind a rollup row couldn't run, as for a review that says "Partly checked"
+    (``summary.monthly``): what it found is true, and what it didn't find isn't known."""
+    return row.get("unavailable", 0) > row.get("checked", 1)
+
+
+def open_counts(row: dict) -> dict | None:
+    """A rollup row's open findings by severity, as the lists show them. None when no check could run, and
+    without the severities at 0 when most couldn't: a 0 there would read as a clean client."""
+    if not row.get("checked", 1):
+        return None
+    if mostly_unchecked(row):
+        return {s: n for s, n in row["counts"].items() if n} or None
+    return row["counts"]
+
+
+def checks_note(row: dict) -> str:
+    """Why a rollup row's findings may be missing some: "Only 2 of 77 checks could run"."""
+    if not row.get("checked", 1):
+        return "No check could run yet"
+    if mostly_unchecked(row):
+        return f"Only {row['checked']} of {row['checked'] + row['unavailable']} checks could run"
+    return ""
+
+
 def _fingerprint(conn, tenant, now: datetime) -> str:
     """What a tenant's rollup row is built from, cheaply: when this changes, the row is rebuilt.
 
@@ -582,8 +645,8 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     marks = ",".join("?" * len(ids))
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
-        f"SELECT first_seen, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
-        " AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?)",
+        f"SELECT {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
+        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
 

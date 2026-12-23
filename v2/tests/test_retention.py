@@ -1,5 +1,6 @@
 """Data retention: the admin's settings, the daily prune and its dry run."""
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,7 +9,7 @@ from officesentry import retention, store, worker
 from officesentry.collectors import REGISTRY
 from officesentry.db import audit
 
-from .conftest import login, make_user
+from .conftest import confirmed, login, make_user
 from .seed import seed_tenant
 
 
@@ -138,7 +139,9 @@ def test_the_page_says_what_the_settings_keep(client, db, two_tenants):
         " resolved_at) VALUES (?, 'a', ?, 'high', 'someone@alpha', '', ?, ?, ?)",
         [(alpha, f"o{n}", iso(900), iso(900), iso(800)) for n in range(1234)],
     )
-    client.post("/admin/retention", data={**FORM, "keep_monthly_forever": "1"})
+    form = {**FORM, "keep_monthly_forever": "1"}
+    asked = client.post("/admin/retention", data=form)  # it would delete those findings, so it asks first
+    assert confirmed(client, asked, "/admin/retention", form).status_code == 302
     page = client.get("/admin/retention").get_data(as_text=True)
     assert "which is forever for monthly snapshots" in page and "13 months" not in page
     assert "about 1,234 resolved findings" in page
@@ -289,3 +292,32 @@ def test_keep_every_month_forever(db, cfg, two_tenants):
     assert retention.load(db, cfg).keep_monthly is None
     worker.prune(db, cfg)
     assert all(kinds_of(db, r) for r in runs)  # one run in each of 30 different months
+
+
+def test_a_refused_form_comes_back_with_everything_typed(client, db, cfg):
+    make_user(db, "admin")
+    login(client, "admin")
+    answer = client.post("/admin/retention", data={**FORM, "keep_daily": "45", "history_audit_years": "0"})
+    page = answer.get_data(as_text=True)
+    assert answer.status_code == 400 and "Not saved." in page and "1 period can" in page
+    assert re.search(r'name="keep_daily"[^>]*value="45"', page)
+    assert re.search(r'name="history_audit_years"[^>]*value="0"[^>]*aria-invalid="true" autofocus', page)
+    assert "Directory audit history must be between 1 and 100 years." in page
+    assert not db.execute("SELECT 1 FROM settings WHERE key LIKE 'retention.%'").fetchone()
+
+
+def test_the_page_that_asks_lists_each_change_with_a_way_back_to_it(client, db, cfg, two_tenants):
+    alpha, _ = two_tenants
+    make_user(db, "admin")
+    login(client, "admin")
+    finding(db, alpha, "first-scan", iso(1000))
+    finding(db, alpha, "gone", iso(900), resolved_at=iso(800))
+    asked = client.post("/admin/retention", data=FORM).get_data(as_text=True)
+    assert "What you changed" in asked and "What would be deleted" in asked
+    assert 'form="agree" name="edit" value="findings_days"' in asked
+    back = client.post("/admin/retention", data={**FORM, "edit": "findings_days"})
+    page = back.get_data(as_text=True)
+    assert back.status_code == 200 and "data-unsaved" in page
+    assert re.search(r'name="findings_days"[^>]*value="180"[^>]*autofocus', page)
+    assert re.search(r'name="keep_daily"[^>]*value="14"', page)
+    assert retention.load(db, cfg) == retention.defaults(cfg)

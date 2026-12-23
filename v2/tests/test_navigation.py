@@ -107,9 +107,9 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
     auditdata.everywhere(db, vault)  # the add-on's report too
     make_user(db, "admin")
     login(client, "admin")
-    for url, current in (
-        (f"/tenants/{alpha}/evidence", "Evidence and certifications"),
-        (f"/tenants/{alpha}/data/inbox-rules", "Inbox rules"),
+    for url, current, viewed in (
+        (f"/tenants/{alpha}/evidence", "Evidence and certifications", 0),
+        (f"/tenants/{alpha}/data/inbox-rules", "Inbox rules", 1),  # the evidence again, under Recently viewed
     ):
         page = client.get(url).get_data(as_text=True)
         picker = _picker(page)
@@ -117,7 +117,7 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
         assert f"/tenants/{alpha}/report" in hrefs and f"/tenants/{alpha}/evidence" in hrefs
         assert f"/tenants/{alpha}/designs" in hrefs  # Custom reports, for staff
         assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
-        assert len(hrefs) == len(data_reports.REPORTS) + 3
+        assert len(hrefs) == len(data_reports.REPORTS) + 3 + viewed
         assert _active(picker) == [] and re.findall(r'aria-current="page">([^<]+)<', picker) == [current]
         assert 'data-report-search="report-list"' in picker and '<label for="report-find"' in picker
         # Narrower screens get the same list as a select, which the Reports tab URL turns into the page.
@@ -252,25 +252,27 @@ def test_landmarks(client, db, seeded):
     assert report.count("<main") == 1 and report.count("</main>") == 1
     person = client.get(_user_href(client, alpha)).get_data(as_text=True)
     asides = re.findall(r"<aside[^>]*>", person)
-    assert len(asides) == 2
-    labels = [re.search(r'aria-label="([^"]+)"', a).group(1) for a in asides]
-    assert len(set(labels)) == 2
+    assert all('aria-label="' in a for a in asides) and len(set(asides)) == len(asides)
+    assert person.count('<header class="topbar') == 1
     assert 'class="skip-link" href="#main"' in person and '<main id="main"' in person
     dashboard = client.get("/").get_data(as_text=True)
     assert re.search(r'<span class="sevbar" role="img" aria-label="\d+ critical, \d+ high', dashboard)
 
 
 def _menu(page: str) -> tuple[list[str], list[str]]:
-    """The highlighted entries of the sidebar's menu, and of its account links."""
-    side = page[page.index('<aside class="sidebar"') : page.index("</aside>")]
-    nav = side[side.index('<nav class="nav"') : side.index("</nav>")]
-    account = side[side.index('<div class="account">') :]
+    """The highlighted entries of the menu, and of your account's links. Every way it's drawn must agree."""
 
     def lit(part: str) -> list[str]:
         links = re.findall(r'<a [^>]*aria-current="page"[^>]*>(.*?)</a>', part, re.S)
+        links = [re.sub(r'<span class="about">.*?</span>', "", a, flags=re.S) for a in links]  # what it's for
         return [re.sub(r"<[^>]+>", "", a).strip() for a in links]
 
-    return lit(nav), lit(account)
+    top = page[page.index('<header class="topbar') : page.index("</header>")]
+    bar, listed = (lit(nav) for nav in re.findall(r'<nav class="nav[^"]*" aria-label="Main">(.*?)</nav>', top, re.S))
+    assert listed == list(dict.fromkeys(bar)), (bar, listed)  # Settings is under More and at the end of the bar
+    accounts = [lit(part) for part in re.findall(r'<div class="account">(.*?)<p class="powered-by">', top, re.S)]
+    assert len(accounts) == 2 and accounts[0] == accounts[1]
+    return listed, accounts[0]
 
 
 def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
@@ -285,7 +287,7 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/": "Clients",
         "/home": "Today Home",
         "/today": "Today Home",
-        "/clients": "Accounts",
+        "/clients": "Renewals and costs",
         f"/tenants/{alpha}/users": "Clients",
         _user_href(client, alpha): "Clients",
         f"/tenants/{alpha}/findings/resolved": "Clients",
@@ -308,8 +310,8 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/emails": "Email reports",
         "/emails/digests/new": "Email reports",
         "/emails/views/new": "Email reports",
-        "/reporting": "Month-end",
-        "/reporting/plans/new": "Month-end",
+        "/reporting": "Reviews",
+        "/reporting/plans/new": "Reviews",
         "/projects": "Projects",
         "/admin/roles": "Settings",
         "/admin/onboarding": "Settings",

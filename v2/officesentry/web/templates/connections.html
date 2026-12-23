@@ -3,6 +3,7 @@
 {% from "_device_code.html" import device_code %}
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
+{% from "_scope.html" import scope_here with context %}
 {% block title %}App connection · Office Sentry{% endblock %}
 {% block content %}
 {% set ready = connections|selectattr('client_id')|list %}
@@ -10,12 +11,13 @@
 {% set active = status in ('waiting', 'working') %}
 <div class="page-head"><div><h2 class="page-title">App connection</h2>
   <div class="sub">Office Sentry signs in to every client tenant as one multi-tenant, <strong>read-only</strong> Entra app. You set it up once (once per Microsoft cloud, if you have clients in GCC High, DoD or China).</div></div>
-  {% if ready and not sign_in %}<div class="actions"><a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">{{ icon('plus') }} Add a client</a></div>{% endif %}</div>
+  {% if ready and not sign_in and can_open('tenants.new_tenant') %}<div class="actions"><a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">{{ icon('plus') }} Add a client</a></div>{% endif %}</div>
 
+{{ scope_here() }}
 {% if opened_at %}
 <div class="callout warn" role="status">{{ icon('alert') }}<div><strong>Office Sentry's address doesn't match this one.</strong>
   You opened it at <span class="mono">{{ opened_at }}</span>, but it's set up as <span class="mono">{{ redirect_uri.rsplit('/consent/', 1)[0] }}</span>. Consent links send each client's admin back to that address, and Microsoft refuses them (error AADSTS50011) if it's wrong.
-  If people use this address, set <code>OFFICESENTRY_BASE_URL</code> in the <code>.env</code> file to it and restart Office Sentry before you create the app.</div></div>
+  If people use this address, change <code>OFFICESENTRY_DOMAIN</code> in the <code>.env</code> file (and <code>OFFICESENTRY_BASE_URL</code>, if it's there) to match, then restart Office Sentry before you create the app.</div></div>
 {% endif %}
 
 {% macro start_form(choose_cloud=false) %}
@@ -151,7 +153,7 @@
         <button type="button" class="sm" data-copy="#user-code">Copy code</button>
       </div>
       <div class="step-action">
-        <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('arrow') }}</a>
+        <a class="btn primary" href="{{ sign_in.verification_uri }}" target="_blank" rel="noopener noreferrer">Open Microsoft's sign-in page {{ icon('external') }}</a>
         <span class="muted small">{{ sign_in.verification_uri.split('//', 1)[-1] }}</span>
       </div>
       <p class="small">Sign in to your own (the MSP's) tenant as a Global Administrator, Application Administrator or Cloud Application Administrator, or an owner of the app. Office Sentry uses this sign-in once and doesn't keep it.</p>
@@ -186,6 +188,8 @@
   {% endif %}
 
   <dl class="kv">
+    {% if c.client_id and c.kind != 'audit' %}{% set r = reads[c.id] %}
+    <dt>Last good read</dt><dd>{% if r.last %}{{ ts(r.last) }}{% else %}None yet{% endif %} <span class="muted">({{ r.clients|plural('client') }} use{{ 's' if r.clients == 1 else '' }} it)</span></dd>{% endif %}
     <dt>Certificate</dt><dd><span class="mono small">{{ c.thumbprint }}</span> · <a href="{{ url_for('admin.download_certificate', conn_id=c.id) }}">{{ icon('download') }} Download .cer</a></dd>
     <dt>Expires</dt><dd>{{ c.not_after|day }}{% if e %} <span class="muted">({{ e.relative }})</span>{% endif %}</dd>
     <dt>Microsoft cloud</dt><dd>{{ cloud_of(c).label }}{% if not cloud_of(c).is_default %} · register this app at <span class="mono small">{{ cloud_of(c).admin_centre }}</span>{% endif %}</dd>
@@ -235,23 +239,6 @@
 
 {% for c in connections %}{{ connection_card(c) }}{% endfor %}
 
-{#- The audit log add-on: whether it's on, and the way to set it up or manage it (its own Settings page). Its
-    own app's card follows, as its certificate is replaced here like the shared app's. -#}
-{% if addon_connections or (ready and not sign_in) %}
-{% set addon_on = audit_addon_on() %}
-<section class="card addon-card" id="audit-addon">
-  <div class="card-head"><h2>Audit log add-on</h2>
-    {% if addon_on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
-  <div class="addon-card-body">
-    <p class="m0">Who deleted, downloaded or shared files, and who opened someone else's mailbox, from each client's
-      Microsoft 365 audit log. It uses a second app that each client approves only if they want it.
-      {%- if addon_on %} On for {{ addon_on_for|plural('client') }}.{% elif addon_connections %} Its app is ready: switch it on to ask clients.{% endif %}</p>
-    <a class="btn{% if not addon_on %} primary{% endif %}" href="{{ url_for('audit_addon.settings') }}">{{ icon('shield') }} {{ 'Manage the add-on' if addon_on else ('Switch it on' if addon_connections else 'Set up the add-on') }}</a>
-  </div>
-</section>
-{% for c in addon_connections %}{{ connection_card(c) }}{% endfor %}
-{% endif %}
-
 {% if ready and not sign_in %}
 <details class="card add-another" id="another">
   <summary>{{ icon('plus') }} Create an app for another Microsoft cloud</summary>
@@ -271,5 +258,22 @@
   </table>
   <p class="footnote pad">Exchange access only ever runs <code>Get-</code> commands from a fixed list, so it can't change anything.</p>
 </details>
+
+{#- The audit log add-on: whether it's on, and the way to set it up or manage it (its own Settings page). Its
+    own app's card follows, as its certificate is replaced here like the shared app's. -#}
+{% if addon_connections or (ready and not sign_in) %}
+{% set addon_on = audit_addon_on() %}
+<section class="card addon-card" id="audit-addon">
+  <div class="card-head"><h2>Optional: the audit log add-on</h2>
+    {% if addon_on %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+  <div class="addon-card-body">
+    <p class="m0">Who deleted, downloaded or shared files, and who opened someone else's mailbox, from each client's
+      Microsoft 365 audit log. It uses a second app that each client approves only if they want it.
+      {%- if addon_on %} On for {{ addon_on_for|plural('client') }}.{% elif addon_connections %} Its app is ready: switch it on to ask clients.{% endif %}</p>
+    <a class="btn{% if not addon_on %} primary{% endif %}" href="{{ url_for('audit_addon.settings') }}">{{ icon('shield') }} {{ 'Manage the add-on' if addon_on else ('Switch it on' if addon_connections else 'Set up the add-on') }}</a>
+  </div>
+</section>
+{% for c in addon_connections %}{{ connection_card(c) }}{% endfor %}
+{% endif %}
 {% endblock %}
 {% block scripts %}{% if checks.values()|selectattr('pending')|list %}{{ progress_script() }}{% endif %}{% endblock %}

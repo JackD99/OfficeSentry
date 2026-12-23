@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import Blueprint, Response, current_app, g, render_template, request
+from flask import Blueprint, Response, current_app, g, render_template, request, url_for
 
 from .. import __version__, support, system_health
 from ..db import audit, transaction
-from . import public_demo
+from . import access, public_demo
 from .access import current, needs
 
 bp = Blueprint("support", __name__, url_prefix="/admin")
@@ -22,6 +22,7 @@ HELP_URL = "https://officesentry.co.uk/docs/getting-help/"
 @bp.get("/support")
 @needs("system.manage")
 def index():
+    """Starts with what's wrong, then the package and how to report it."""
     cfg = current_app.extensions["officesentry.config"]
     demo = g.public_demo  # nothing about the server it runs on (public_demo.py)
     health = public_demo.health() if demo else system_health.assess(g.db, cfg)
@@ -31,6 +32,7 @@ def index():
         health=health,
         figures=public_demo.figures() if demo else support.preview(g.db, cfg),
         parts=support.PARTS,
+        problems=_problems(),
         failure_days=support.FAILURE_DAYS,
         issue_url=ISSUE_URL,
         security_url=SECURITY_URL,
@@ -40,6 +42,24 @@ def index():
         docker=demo or Path("/.dockerenv").exists(),
         can_identify=current().sees_all,
     )
+
+
+def _problems() -> list[tuple[str, str, str]]:
+    """What people come here with, and the page that sorts each out: (problem, what to do, address). A page this
+    person can't open is left out."""
+    found = [
+        ("A client isn't collecting", "See what Microsoft refused, client by client", "tenant_admin.clients"),
+        ("An email didn't arrive", "Every email sent or failed, and why", "email.overview"),
+        ("Someone can't sign in", "Unlock them, or reset their password or two-step sign-in", "admin.users"),
+        ("Office Sentry is slow or stopped", "The worker, disk, backups and collection", "system.status"),
+        ("Somebody may have got in", "Shut them out and see what they did", "trouble.index"),
+    ]
+    listed = [(title, detail, url_for(page)) for title, detail, page in found if access.can_open(page)]
+    return [
+        *listed,
+        ("A page shows an error or a wrong number", "Make a support package, then report the bug", "#package"),
+        ("I found a security hole", "Tell the maintainer in private, never in a public issue", "#private"),
+    ]
 
 
 @bp.post("/support/package")
