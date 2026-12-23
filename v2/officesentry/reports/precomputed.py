@@ -6,6 +6,7 @@ report twice, a check-matrix row evaluates every check, and so on for each tenan
 tenant's rows are kept in ``summary_cache``, one per kind:
 
 * ``changes:7``, ``changes:30``, ``changes:90``: What changed (``month_changes.across``);
+* ``changes-detail:7``, ``:30``, ``:90``: one client's What changed page (``month_changes.report_for``);
 * ``checks``: the check matrix (``rollups.check_matrix``);
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
@@ -24,8 +25,8 @@ A stored row is used only while its fingerprint matches what the row would be bu
 
 * every kind: the code, the day (checks and ages move with time), the tenant's latest finished
   run, licence flags and cloud, licence prices, currency and Office Sentry's own app IDs;
-* ``changes:<days>``: the tenant's latest run finished by the start of the period, the data the
-  period is compared with;
+* ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
+  start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project.
 

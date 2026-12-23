@@ -615,7 +615,10 @@ def prune(conn, cfg: Config) -> int:
     app_setup.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
-    conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    try:
+        conn.execute("PRAGMA optimize")  # keeps the query planner's statistics current
+    except sqlite3.OperationalError:  # a collection is writing: tomorrow's pass does it, and this one is done
+        log.info("Left the database's statistics for the next daily pass: it was busy")
     return removed
 
 

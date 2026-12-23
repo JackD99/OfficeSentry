@@ -645,7 +645,7 @@ def _tenant_changes(t) -> dict:
     period = as_of.period(g.db, t["id"], request.args.get("from"), request.args.get("to"))
     if period is None:
         days = _days()
-        report = month_changes.build(g.db, t, days)
+        report = month_changes.report_for(g.db, t, days)
         query, slug, title = {"days": days}, f"{days}-days", f"What changed in the last {days} days"
     else:
         days = None

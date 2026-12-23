@@ -24,6 +24,9 @@ class TenantSnapshot:
         # When set, the snapshot is the data as it stood then: runs finished and metrics captured by that time.
         self.as_of = as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of else None
         self._objects: dict[tuple[str, str], list[dict]] = {}
+        # What a report worked out from the tenant's earlier runs, by its own keys. What changed shares one
+        # between the snapshots it compares, so they don't each read the same history.
+        self.memo: dict = {}
 
     @cached_property
     def runs(self) -> dict:

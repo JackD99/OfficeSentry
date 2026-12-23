@@ -20,8 +20,11 @@ every tenant's report. Nothing here calls Microsoft.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+import zlib
+from base64 import b64decode, b64encode
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -133,10 +136,19 @@ class RowChange:
 
 
 @dataclass
+class KeptChange:
+    """A ``RowChange`` as the pages and downloads show it, read back from the stored report (``report_for``)."""
+
+    kind: str
+    subject: str
+    detail: str
+
+
+@dataclass
 class SectionChanges:
     title: str
     columns: list[str]
-    changes: list[RowChange] = field(default_factory=list)
+    changes: list[RowChange | KeptChange] = field(default_factory=list)
 
 
 @dataclass
@@ -210,7 +222,8 @@ def _volatile(column: str) -> bool:
 
 def _same(value) -> str:
     """A cell as compared: text, with day counts that only move with the clock taken out."""
-    return DAY_COUNT_TEXT.sub(r"\1N\2", str(value))
+    text = str(value)
+    return DAY_COUNT_TEXT.sub(r"\1N\2", text) if "No" in text else text  # every pattern has it; few cells do
 
 
 def _key(row: list, width: int) -> tuple:
@@ -420,10 +433,12 @@ def build(
     since: datetime | None = None,
     until: datetime | None = None,
     current: Current | None = None,
+    kept: list[ReportChanges] | None = None,
 ) -> TenantChanges:
     """What changed over the last ``days``, or between ``since`` and ``until``: any two dates, the end one read
     as the data stood then (``TenantSnapshot(as_of=until)``). ``current`` shares the tenant's data as it stands
-    now, and every report built from it, between calls (``precomputed.refresh``)."""
+    now, and every report built from it, between calls (``precomputed.refresh``). ``kept`` is the reports'
+    changes when they're stored (``report_for``): comparing them is nearly all of the work."""
     now = until or now or datetime.now(UTC)
     since = since or now - timedelta(days=days)
     since_iso = since.strftime(ISO)
@@ -434,6 +449,7 @@ def build(
     old_snap = TenantSnapshot(conn, tenant, as_of=since)
     shared = current if until is None else None
     new_snap = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    old_snap.memo = new_snap.memo  # both read the same history
     finished = [r["finished_at"] for r in old_snap.runs.values() if r["finished_at"]]
     baseline = min(finished) if finished else None
 
@@ -458,7 +474,9 @@ def build(
 
     reports = []
     hide = data_reports.hidden(conn, tenant)  # an add-on's report where the add-on isn't on
-    for key in data_reports.REPORTS:
+    if kept is not None:
+        reports = [r for r in kept if r.key not in hide]
+    for key in data_reports.REPORTS if kept is None else ():
         if key in hide:
             continue
         try:
@@ -486,6 +504,48 @@ def build(
         notes,
         until is not None,
     )
+
+
+def _detail_rows(conn, tenant, days: int, now: datetime) -> tuple[Rows, str]:
+    rows = Rows(conn, f"changes-detail:{days}", [tenant], now)
+    return rows, rows.fingerprint(tenant, now - timedelta(days=days))
+
+
+def _keep(rows: Rows, fingerprint: str, tenant, reports: list[ReportChanges]) -> None:
+    """Store the reports' changes as text, compressed: tens of thousands for a very large client."""
+    data = [
+        [
+            r.key,
+            r.title,
+            r.note,
+            [[s.title, s.columns, [[c.kind, c.subject, c.detail] for c in s.changes]] for s in r.sections],
+        ]
+        for r in reports
+    ]
+    packed = zlib.compress(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
+    rows.save(tenant, fingerprint, b64encode(packed).decode())
+
+
+def _kept(packed: str) -> list[ReportChanges]:
+    return [
+        ReportChanges(
+            key, title, [SectionChanges(t, cols, [KeptChange(*c) for c in changes]) for t, cols, changes in s], note
+        )
+        for key, title, note, s in json.loads(zlib.decompress(b64decode(packed)))
+    ]
+
+
+def report_for(conn, tenant, days: int = DEFAULT_DAYS) -> TenantChanges:
+    """One client's change report as it stands now, for the page and its downloads. The changes in its reports
+    come from the row the worker stored (``precomputed``) while that's current, and are worked out and stored
+    when it isn't. Findings, key changes and figures are always read live."""
+    now = datetime.now(UTC)
+    rows, fingerprint = _detail_rows(conn, tenant, days, now)
+    packed = rows.get(tenant, fingerprint)
+    tc = build(conn, tenant, days, now, kept=None if packed is None else _kept(packed))
+    if packed is None:
+        _keep(rows, fingerprint, tenant, tc.reports)
+    return tc
 
 
 def _left_out(opens: Callable[[str], bool]) -> list[str]:
@@ -743,7 +803,10 @@ def _summary(
         started = any(r["finished_at"] for r in TenantSnapshot(conn, tenant, as_of=since).runs.values())
         data = {"changes": 0, "areas": [], "has_baseline": started}
     if data is None:
-        summary = summarise(build(conn, tenant, days, now, current=current))
+        detail = _detail_rows(conn, tenant, days, now)
+        tc = build(conn, tenant, days, now, current=current)
+        _keep(*detail, tenant, tc.reports)
+        summary = summarise(tc)
         stored.save(
             tenant,
             fingerprint,

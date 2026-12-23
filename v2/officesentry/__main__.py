@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gc
 import getpass
 import json
 import logging
@@ -35,6 +36,9 @@ def cmd_worker(args, cfg):
     from .worker import run_worker
 
     logs.setup(cfg.data_dir, "worker")
+    # Working out a large client's reports builds millions of small objects that live until it's done, and
+    # Python's default sweeps through them again and again: fewer sweeps save a tenth to a fifth of the time.
+    gc.set_threshold(100_000, 50, 100)
     try:
         run_worker(cfg, once=args.once)
     except tenant_keys.TenantKeyError as exc:

@@ -5,6 +5,7 @@ never show anyone a tenant they can't open."""
 from __future__ import annotations
 
 import json
+import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
@@ -460,6 +461,7 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     kinds = {r["kind"] for r in db.execute("SELECT kind FROM summary_cache WHERE tenant_id = ?", (alpha,))}
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
+    expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0
     assert alpha in search_index.current(db, _tenants(db))
@@ -530,3 +532,56 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
     page = client.get("/changes").get_data(as_text=True)
     assert "still being worked out" not in page and "Not ready yet" not in page
     assert _summaries(month_changes.across(db, _tenants(db), 30, wait=0)) == _summaries(live)
+
+
+def _shown(tc) -> tuple:
+    """What the page, PDF and spreadsheet show of a change report."""
+    rows = [
+        (r.key, r.title, r.note, [(s.title, s.columns[0], [(c.kind, c.subject, c.detail) for c in s.changes])])
+        for r in tc.reports
+        for s in r.sections or [month_changes.SectionChanges("", [""])]
+    ]
+    return rows, tc.key_changes, tc.figures, [dict(f) for f in tc.new_findings], tc.notes, tc.baseline, tc.total
+
+
+@pytest.mark.parametrize("days", month_changes.PERIODS)
+def test_a_clients_change_page_reads_the_changes_the_worker_stored(db, history, days, monkeypatch):
+    tenant = store.get_tenant(db, history[0])
+    live = month_changes.build(db, tenant, days)
+    precomputed.refresh(db, tenant)
+    compared = []
+    monkeypatch.setattr(month_changes, "compare_report", lambda *a: compared.append(a))
+    stored = month_changes.report_for(db, tenant, days)
+    assert not compared and _shown(stored) == _shown(live)
+    if days < 40:
+        assert stored.report_changes
+    assert month_changes.to_tables(stored)[4].rows == month_changes.to_tables(live)[4].rows
+
+
+def test_a_clients_change_page_follows_new_data(db, history):
+    alpha, _ = history
+    tenant = store.get_tenant(db, alpha)
+    before = month_changes.report_for(db, tenant, 30)  # built and stored
+    seed_tenant(db, alpha)
+    after = month_changes.report_for(db, store.get_tenant(db, alpha), 30)
+    live = month_changes.build(db, store.get_tenant(db, alpha), 30)
+    assert _shown(after) == _shown(live) and after.report_changes != before.report_changes
+
+
+def test_the_daily_pass_is_done_even_if_the_database_is_busy_at_the_end(db, cfg, monkeypatch):
+    """The statistics are only a help to the next queries: failing to update them mustn't undo the rest."""
+
+    class Busy:
+        def __init__(self, conn):
+            self.conn = conn
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+        def execute(self, sql, *args):
+            if sql == "PRAGMA optimize":
+                raise sqlite3.OperationalError("database is locked")
+            return self.conn.execute(sql, *args)
+
+    monkeypatch.setattr(worker.retention, "apply", lambda conn, cfg: {"snapshots": 2, "signin_days": 1})
+    assert worker.prune(Busy(db), cfg) == 3
