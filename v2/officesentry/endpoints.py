@@ -68,6 +68,8 @@ LIMITS: dict[str, Limit] = {
         # Microsoft counts any call on Secure Score or Defender alerts against this one.
         Limit("secure_score", 150, 60, "tenant", "Secure Score and Defender alerts"),
         Limit("intune", 2_000, 20, "tenant", "Intune devices"),
+        # Microsoft gives each app half of the tenant's 180 a minute.
+        Limit("cloud_pcs", 90, 60, "tenant", "Windows 365 Cloud PCs"),
         # Microsoft also allows no more than 800 an hour; Office Sentry makes three calls a collection.
         Limit("service_health", 240, 60, "tenant", "Service health and message centre"),
         Limit("outlook", 10_000, 600, "tenant", "Outlook mail settings"),  # Microsoft's is per mailbox
@@ -384,6 +386,22 @@ GRAPH: tuple[Endpoint, ...] = (
         "actions aren't known without it",
         beta="Microsoft offers it in beta only (a preview)",
     ),
+    # Attack simulation training (permission added in 2.8; skipped while the client hasn't approved it).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "AttackSimulation.Read.All",
+            fallback="Shown as waiting until the client approves the permission (2.8); needs Defender for Office 365 "
+            "Plan 2, and offered in the commercial cloud only",
+        )
+        for path in (
+            "/security/attackSimulation/simulations",
+            "/security/attackSimulation/simulations/{id}/report/simulationUsers",
+            "/reports/security/getAttackSimulationRepeatOffenders",
+            "/reports/security/getAttackSimulationTrainingUserCoverage",
+        )
+    ),
     # Security and devices.
     Endpoint("/security/secureScores", V1, "SecurityEvents.Read.All", ("secure_score",)),
     Endpoint("/security/secureScoreControlProfiles", V1, "SecurityEvents.Read.All", ("secure_score",)),
@@ -464,6 +482,32 @@ GRAPH: tuple[Endpoint, ...] = (
             "/deviceManagement/roleDefinitions/{id}/roleAssignments",
             "/deviceManagement/roleAssignments",
         )
+    ),
+    # Windows Autopilot and who may enrol (permission added in 2.8; skipped while the client hasn't approved it).
+    Endpoint(
+        "/deviceManagement/windowsAutopilotDeviceIdentities",
+        V1,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; shown as waiting until the client approves the permission (2.8)",
+    ),
+    Endpoint(
+        "/deviceManagement/deviceEnrollmentConfigurations",
+        BOTH,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; read from v1.0 if beta fails, and the report says which restrictions it couldn't read",
+        beta="v1.0 has no Android work profile restriction and leaves the settings out of a policy for one platform",
+    ),
+    # Windows 365 (permission added in 2.8; skipped while the client hasn't approved it).
+    Endpoint(
+        "/deviceManagement/virtualEndpoint/cloudPCs",
+        BOTH,
+        "CloudPC.Read.All",
+        ("cloud_pcs",),
+        fallback="Read from v1.0, without when each was last used, if beta fails; shown as waiting until the client "
+        "approves the permission (2.8)",
+        beta="v1.0 doesn't say a Cloud PC's state or when it was last used",
     ),
     Endpoint(
         "/deviceManagement/configurationPolicies",

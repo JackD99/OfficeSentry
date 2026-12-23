@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-72 checks, 44 data sources (collectors) and 62 detail reports.
+75 checks, 47 data sources (collectors) and 65 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -52,6 +52,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | **Every platform in use has a compliance policy**<br>`intune_compliance_coverage` | `devices` | The tenant has no Intune licence, or Intune isn't readable | In Intune (Devices > Compliance), create and assign a compliance policy for each platform with enrolled devices, requiring at least encryption, a screen lock and a minimum OS version, and set devices with no policy to show as not compliant (Compliance settings). Until then those devices count as compliant, so Conditional Access that requires a compliant device lets them through. |
 | **Joined computers are managed by Intune**<br>`intune_enrolled` | `devices` | The tenant has no Intune licence, or Intune isn't readable | Enrol Entra-joined and hybrid-joined computers in Intune (automatic enrolment under Devices > Enrollment > Windows) so compliance, encryption and updates can be enforced on them. |
 | **Windows computers back up their local admin password with LAPS**<br>`laps_backups` | `devices` |  | In Entra ID (Devices > Device settings), turn on Microsoft Entra Local Administrator Password Solution (LAPS), then in Intune (Endpoint security > Account protection) create a Local admin password solution policy that backs the password up to Entra ID and assign it to every Windows computer. Each computer then gets its own local admin password, changed regularly, so one leaked password doesn't open every computer. |
+| **Personal devices can't enrol by default**<br>`personal_enrolment` | none | The tenant has no Intune licence, or Intune isn't readable | In Intune (Devices > Enrollment > Device platform restriction), set personally owned devices to Block in the default policy for every platform. If some people should enrol their own phone, give their group a policy that allows it, or protect company data on personal phones with app protection policies instead, which need no enrolment. |
 | **No old devices left in Entra ID**<br>`stale_devices` | `devices` |  | Disable, then after 30 days delete, device records that haven't signed in for 90 days (Entra admin center > Devices > All devices, filter by activity). Old records can still hold BitLocker keys and count toward device limits. |
 | **Windows computers still get security updates**<br>`supported_windows` | `devices` | The tenant has no Intune licence, or Intune isn't readable | Upgrade computers on Windows 10 or an old Windows 11 release to the current Windows 11 release (Intune: Windows feature updates policy). Replace hardware that can't run Windows 11, or buy Extended Security Updates as a stopgap. |
 
@@ -69,6 +70,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | **Mailbox auditing is on**<br>`mailbox_auditing` | `mailboxes` | The tenant has no Exchange Online licence | Turn mailbox auditing back on for the organisation (Set-OrganizationConfig -AuditDisabled $false). Without it there's no record of who read or deleted mail during an incident. |
 | **Risky attachment types are blocked**<br>`malware_file_filter` | `mailboxes` | The tenant has no Exchange Online licence | Turn on the common attachments filter in the anti-malware policies (it's on by default), so program files, disk images and scripts (.exe, .iso, .js and the like) are quarantined rather than delivered. |
 | **Mail domains require encrypted delivery (MTA-STS)**<br>`mta_sts` | `domain_health` |  | Publish an MTA-STS policy so other mail servers only deliver to the domain over a verified, encrypted connection: a TXT record at _mta-sts.<domain> ("v=STSv1; id=20260101") and a policy file at https://mta-sts.<domain>/.well-known/mta-sts.txt listing the domain's MX hosts (for Microsoft 365, "mx: *.mail.protection.outlook.com"). Start with "mode: testing" and TLS-RPT reports, then switch to "mode: enforce" and change the id. |
+| **People who fell for a phishing simulation finished their training**<br>`phishing_training` | `users` |  | Remind them to finish it: Microsoft Defender portal > Email & collaboration > Attack simulation training. Talk to anyone who keeps falling for simulations, give them training if they've had none, and make sure their account is protected with phishing-resistant MFA. |
 | **Shared mailboxes can't be signed in to**<br>`shared_mailbox_signin` | `mailboxes`, `users` | The tenant has no Exchange Online licence | Block sign-in for each shared mailbox's account (it doesn't need a password). An enabled shared mailbox account usually has no MFA and nobody watching it. |
 | **SMTP AUTH is turned off**<br>`smtp_auth` | `mailboxes` | The tenant has no Exchange Online licence | Turn off SMTP AUTH for the organisation and enable it only on the mailboxes of devices or apps that still need it, such as scanners. It accepts passwords without MFA. |
 | **No sender domains are allowed past the spam filter**<br>`spam_allowed_domains` | `mailboxes`, `tenant_profile` | The tenant has no Exchange Online licence | Remove the allowed sender domains from the anti-spam policies: anyone can send mail claiming to be from a domain, so it skips spam and spoofing checks. Where a partner's mail is wrongly caught, report it to Microsoft or add an allow entry for their spoofed sender in the Tenant Allow/Block List instead. |
@@ -117,6 +119,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
+| **Every Cloud PC is being used**<br>`cloud_pcs_unused` | `users` |  | Ask whether each Cloud PC nobody uses is still needed, and copy off anything saved on it. Then take the Windows 365 licence back (Microsoft 365 admin center > Users, or the group that gives it), and drop the spare licence at renewal or give it to someone else. |
 | **Every licence assignment works**<br>`licence_assignment_errors` | `groups`, `tenant_profile`, `users` |  | Fix each failed licence from the group's Licenses page in the Entra admin center: buy more licences when there aren't enough, remove licences that conflict, and correct usage locations. The Licences and subscriptions report explains each error. |
 | **No licences on disabled accounts**<br>`licensed_disabled` | `mailbox_usage`, `mailboxes`, `users` |  | Remove licences from disabled accounts, or convert leavers' mailboxes to shared mailboxes (free up to 50 GB) before removing the licence. |
 | **No subscriptions are about to lapse**<br>`subscriptions_lapsing` | `tenant_profile` |  | Renew subscriptions in their grace period, buy or cancel trials people use before they end, and move people off suspended subscriptions. Billing > Your products in the Microsoft 365 admin center (or Partner Center for subscriptions you sell) shows each one. |
@@ -170,6 +173,8 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `app_sign_ins` | App sign-ins | When each enterprise app last signed in, for a person or on its own (needs Entra ID P1). | `AuditLog.Read.All` |
 | `auth_methods_policy` | Sign-in methods policy | Which sign-in methods the tenant allows and for whom, the registration campaign and system-preferred MFA. | `Policy.Read.All`, `Directory.Read.All` |
 | `auto_replies` | Automatic replies | Which mailboxes have an out-of-office reply on or scheduled, and who it goes to. | `MailboxSettings.Read` |
+| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, and which devices Intune lets people enrol. | `DeviceManagementServiceConfig.Read.All` |
+| `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
@@ -191,6 +196,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mfa_registration` | MFA registration | Which users have registered a second factor. | `AuditLog.Read.All`, `UserAuthenticationMethod.Read.All` |
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
+| `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
 | `risky_users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and those resolved in the last 90 days (needs Entra ID P2). | `IdentityRiskyUser.Read.All` |
 | `secure_score` | Secure Score | Current Secure Score, per-control scores and up to 90 days of daily history. | `SecurityEvents.Read.All` |
 | `security_alerts` | Security alerts | Microsoft Defender's alerts and incidents: those still open, and those resolved in the last 30 days. | `SecurityAlert.Read.All`, `SecurityIncident.Read.All` |
@@ -221,8 +227,10 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `apps` | Apps and consents | Third-party apps with access to the tenant, and app credential expiry. | `app_consents` |
 | `auth-methods` | Passwords and sign-in methods | How people sign in and how strong that is: methods by strength, admins without phishing-resistant MFA, the methods policy, and password age and expiry. | `admin_roles`, `auth_methods_policy`, `conditional_access`, `directory_sync`, `mfa_registration`, `users` |
 | `auto-replies` | Automatic replies | Mailboxes answering mail with an out-of-office reply, who outside hears it, and replies that have been on so long they look forgotten. | `auto_replies`, `users` |
+| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, and the personal devices enrolled now. | `autopilot`, `devices` |
 | `ca-history` | Conditional Access change history | Policy additions, edits and removals between consecutive collections over the last 90 days. | `conditional_access` |
 | `ca-sessions` | Conditional Access session controls | How often people must sign in and what happens to their sessions in each policy. | `conditional_access` |
+| `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
 | `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
 | `deleted-items` | Deleted users and groups | Users, teams and Microsoft 365 groups in the recycle bin, with the licences they held and the days left to restore each before Microsoft deletes it for good after 30 days. | `deleted_items`, `tenant_profile` |
@@ -257,6 +265,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mfa` | MFA coverage | Who has set up MFA, who is required to use it, and where the two don't match. | `admin_roles`, `conditional_access`, `mfa_registration`, `per_user_mfa`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
+| `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). | `risky_users`, `tenant_profile` |
 | `secure-score` | Secure Score trend | Secure Score over time, which controls changed, and where the points are. | `secure_score` |
@@ -285,18 +294,18 @@ Every application permission the app requests (all read-only) and the collectors
 | `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | not used by a collector yet |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
 | `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection` |
-| `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | not used by a collector yet |
+| `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | `phishing_training` |
 | `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `sign_ins`, `users` |
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
 | `ChannelMember.Read.All` | Microsoft Graph | Who is in each private and shared channel, guests included | `teams` |
-| `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | not used by a collector yet |
+| `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | `cloud_pcs` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `intune_policies` |
 | `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `devices` |
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | not used by a collector yet |
-| `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | not used by a collector yet |
+| `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `autopilot` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `teams`, `tenant_profile` |
 | `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices` |
 | `IdentityRiskEvent.Read.All` | Microsoft Graph | Risk detections: why Entra ID Protection flagged a sign-in or an account | not used by a collector yet |

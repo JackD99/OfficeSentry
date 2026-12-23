@@ -20,6 +20,7 @@ from . import domains  # noqa: F401
 from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
 from . import detected_apps  # noqa: F401
+from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
 from . import directory_sync  # noqa: F401
 from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant profile snapshots)
 from . import sharepoint_storage  # noqa: F401
@@ -33,6 +34,8 @@ from . import app_sign_ins, group_nesting, user_details  # noqa: F401  (their re
 from . import admin_units  # noqa: F401  (its report joins Admin roles, Users and Groups)
 from . import service_health  # noqa: F401
 from . import agents  # noqa: F401  (its report joins Apps and consents and Admin roles)
+from . import phishing_training  # noqa: F401  (its report joins Users)
+from . import cloud_pcs  # noqa: F401  (its report joins Users and the licences)
 from . import audit_activity  # noqa: F401  (the audit log add-on's; only for clients it's on for)
 from .base import REGISTRY, Collector, RunContext, core, for_tenant
 

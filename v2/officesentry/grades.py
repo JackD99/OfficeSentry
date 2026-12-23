@@ -131,8 +131,9 @@ PARTS: tuple[Part, ...] = (
         "devices",
         "Devices",
         "Intune enrolment, compliance policies and whether devices meet them, encryption and saved BitLocker "
-        "keys, Windows versions still getting updates, devices checking in, old devices left in Entra ID, and "
-        "LAPS. Conditional Access must require a compliant or hybrid-joined device.",
+        "keys, Windows versions still getting updates, devices checking in, old devices left in Entra ID, "
+        "LAPS, and personal devices kept out by default. Conditional Access must require a compliant or "
+        "hybrid-joined device.",
         (
             "ca_device_required",
             "device_compliance",
@@ -144,6 +145,7 @@ PARTS: tuple[Part, ...] = (
             "bitlocker_keys",
             "laps_backups",
             "intune_compliance_coverage",
+            "personal_enrolment",
         ),
     ),
     Part(
@@ -182,11 +184,13 @@ UNGRADED = frozenset(
         "unassigned_licences",
         "licence_assignment_errors",
         "subscriptions_lapsing",
+        "cloud_pcs_unused",
         "mailbox_quota",
         "onedrive_quota",
         "sharepoint_storage_space",
         "directory_sync_running",
         "blocked_manager",
+        "phishing_training",  # only clients who test their staff can fail it: it would grade them below the rest
     }
 )
 PART_OF: dict[str, str] = {check: part.key for part in PARTS for check in part.checks}

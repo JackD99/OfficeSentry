@@ -1586,7 +1586,7 @@ def _device_issues(
 
 def _support_advice(support: devices.OsSupport) -> str:
     """What a Windows release's support state means, without the release's name (the row already has it)."""
-    if support.status not in ("ended", "pro_ended", "ending"):
+    if support.status == "supported" or support.release == "Windows":  # nothing to say, or no version to name
         return ""
     text = support.detail.removeprefix(support.release).lstrip(": ")
     return text[:1].upper() + text[1:]

@@ -15,6 +15,8 @@ from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
 from tests import agentdata as agd
+from tests import autopilotdata as apd
+from tests import cloudpcdata as cpd
 from tests import devicedata as dd
 from tests import exchangedata as xd
 from tests import graphdata as gd
@@ -22,6 +24,7 @@ from tests import groupdata as grp
 from tests import hybriddata as hd
 from tests import intunedata as idata
 from tests import licencedata as ld
+from tests import phishingdata as phd
 from tests import securitydata as sec
 from tests import tenantsettingsdata as tsd
 from tests import trustdata as trust
@@ -227,6 +230,9 @@ def mock_tenant(
     partners=None,
     detected_apps=None,
     agents_kw=None,
+    autopilot_kw=None,
+    cloud_pcs_kw=None,
+    phishing_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -345,6 +351,9 @@ def mock_tenant(
     mock_usage(rsps, **(usage_kw or {}))
     mock_teams(rsps, **(teams_kw or {}))
     mock_agents(rsps, **(agents_kw or {}))
+    mock_autopilot(rsps, **(autopilot_kw or {}))
+    mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
+    mock_phishing(rsps, **(phishing_kw or {}))
 
 
 def mock_security(rsps, *, alerts=None, incidents=None, health=None, issues=None, messages=None, status=None) -> None:
@@ -371,6 +380,52 @@ def mock_agents(rsps, *, agents=None, status=None) -> None:
         rsps.get(agd.AGENTS_URL, status=status[0], json=status[1])
     else:
         paged(rsps, agd.AGENTS_URL, agd.AGENTS if agents is None else agents)
+
+
+def mock_autopilot(rsps, *, computers=None, policies=None, status=None) -> None:
+    """Autopilot computers, and enrolment restrictions in beta and v1.0 (``autopilotdata``). ``status`` maps a
+    list's URL to an (HTTP status, body) answer instead."""
+    status = status or {}
+    beta = apd.POLICIES if policies is None else policies
+    for url, items in (
+        (apd.COMPUTERS_URL, apd.COMPUTERS if computers is None else computers),
+        (apd.POLICIES_URL, beta),
+        (apd.POLICIES_V1_URL, [apd.as_v1(p) for p in beta]),
+    ):
+        if url in status:
+            rsps.get(url, status=status[url][0], json=status[url][1])
+        else:
+            paged(rsps, url, items)
+
+
+def mock_cloud_pcs(rsps, *, cloud_pcs=None, status=None, v1_status=None) -> None:
+    """Windows 365 Cloud PCs in beta, and v1.0's shorter list (``cloudpcdata``). ``status`` and ``v1_status`` are
+    an (HTTP status, body) answer instead."""
+    pcs = cpd.CLOUD_PCS if cloud_pcs is None else cloud_pcs
+    short = [{k: v for k, v in p.items() if k not in cpd.BETA_ONLY} for p in pcs]
+    for url, items, answer in ((cpd.URL, pcs, status), (cpd.V1_URL, short, v1_status)):
+        if answer:
+            rsps.get(url, status=answer[0], json=answer[1])
+        else:
+            paged(rsps, url, items)
+
+
+def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=None) -> None:
+    """Attack simulation training (``phishingdata``): the simulations, each one's results (its ``RESULTS``), the
+    repeat offenders and everyone's training. ``status`` maps a list's URL to an (HTTP status, body) answer."""
+    status = status or {}
+    simulations = phd.SIMULATIONS if simulations is None else simulations
+    lists = [
+        (phd.SIMULATIONS_URL, simulations),
+        (phd.REPEAT_URL, phd.REPEAT if repeat is None else repeat),
+        (phd.TRAINING_URL, phd.TRAINING if training is None else training),
+        *((phd.results_url(s["id"]), phd.RESULTS.get(s["id"], [])) for s in simulations),
+    ]
+    for url, items in lists:
+        if url in status:
+            rsps.get(url, status=status[url][0], json=status[url][1])
+        else:
+            paged(rsps, url, items)
 
 
 def mock_intune(rsps, *, compliance=None, configurations=None, settings=None, ios=None, android=None, status=None):

@@ -636,6 +636,19 @@ Each report is listed under its area in the report menu, in menu order.
   `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
   Rules that skip spam filtering or send mail outside, sender domains allowed
   past the spam filter and protection turned off come first.
+<!-- since 2.8.0 -->
+- *Phishing simulations and training*: every phishing simulation run from
+  Microsoft Defender in the last 12 months, with how many people clicked,
+  fell for it and reported it; who keeps falling for them; the training
+  people were given and haven't finished; and everyone tested. Its check
+  names people who fell for one and still have training to do. Where it
+  shows two or more simulations a year reaching most of the staff, it also
+  answers the staff training question on insurance and compliance forms;
+  otherwise that stays yours to write. The results of the newest 24
+  simulations are read. Needs Defender for Office 365 Plan 2 and
+  `AttackSimulation.Read.All`, added in 2.8; until a client approves it the
+  report says it's waiting. Commercial cloud only.
+<!-- /since -->
 
 #### Files and Teams
 
@@ -713,6 +726,17 @@ Each report is listed under its area in the report menu, in menu order.
   every Entra ID device record by last activity. Tenants without Intune
   still get the Entra records and Windows versions.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
+<!-- since 2.8.0 -->
+- *Autopilot and enrolment*: every computer registered with Windows
+  Autopilot by serial number, and whether it's set up, never was (still in
+  its box, or set up another way), failed, or has left Intune since. Then
+  who may enrol a device, for each platform and policy: whether it's
+  allowed, whether people's own devices are, and which OS versions; and the
+  personal devices enrolled now. Its check fails while the default policy
+  lets personal devices in. Needs Intune and
+  `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
+  approves it the report says it's waiting.
+<!-- /since -->
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration
@@ -792,6 +816,15 @@ Each report is listed under its area in the report menu, in menu order.
   Licence waste so nothing is counted twice. When the tenant hides names in
   usage reports, people show as short codes, licences are read from
   Microsoft's product names, and the page explains how to show names.
+<!-- since 2.8.0 -->
+- *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
+  it was last used and what its licence costs at your prices; and the ones
+  nobody uses, with no sign-in for 30 days or an account that's blocked or
+  gone. One Microsoft has no sign-in for is counted separately, never as
+  unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
+  in 2.8; until a client approves it the report says it's waiting. Not
+  offered in the US DoD cloud or in China.
+<!-- /since -->
 - *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
   the Office apps in the last 30 days (share of licensed people per
   service, and a trend from Office Sentry's own history), when each person

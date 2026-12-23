@@ -63,7 +63,12 @@ def test_it_lists_the_reports_and_checks_the_licences_leave_out(db, two_tenants)
     rows = {(str(r[0]), str(r[1])) for r in blocked.rows}
     assert ("Risky users", "Report") in rows  # needs Entra ID P2, which this client doesn't have
     assert ("No accounts are at risk in Entra ID Protection", "Check") in rows
-    assert all(str(r[2]) == "Entra ID P2" for r in blocked.rows)
+    assert {str(r[2]) for r in blocked.rows} == {"Entra ID P2", "Defender for Office 365 P2"}
+    defender = {str(r[0]) for r in blocked.rows if str(r[2]) == "Defender for Office 365 P2"}
+    assert defender == {
+        "Phishing simulations and training",
+        "People who fell for a phishing simulation finished their training",
+    }
     # Everything the client is licensed for stays out of the list.
     assert not any("Mailbox" in str(r[0]) or "Device" in str(r[0]) for r in blocked.rows)
 

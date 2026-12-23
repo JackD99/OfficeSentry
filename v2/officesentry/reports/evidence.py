@@ -83,7 +83,8 @@ CONTROLS = (
         "training",
         "Do staff receive security awareness and phishing training?",
         (),
-        "Training isn't visible in Microsoft 365 data. Provide records from the training provider.",
+        "Microsoft 365 only shows phishing simulations and training run in Microsoft Defender: see the Phishing "
+        "simulations and training report. For anything else, provide records from the training provider.",
     ),
 )
 
