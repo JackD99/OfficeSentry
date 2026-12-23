@@ -616,9 +616,10 @@ EXCHANGE += tuple(
     for cmdlet in cmdlets
 )
 
-# SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members,
-# permission levels and inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against
-# the same tenant SharePoint limits as Graph's SharePoint calls.
+# SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and
+# inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against the same tenant
+# SharePoint limits as Graph's SharePoint calls. ``/roleassignments`` (permission levels) isn't here on purpose:
+# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All.
 _SP_PERMISSION = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # "SharePoint Sites.Read.All", not Graph's
 SHAREPOINT: tuple[Endpoint, ...] = tuple(
     Endpoint(path, ("rest",), _SP_PERMISSION, ("sharepoint",), cost=cost, api="sharepoint", fallback=fallback)
@@ -628,10 +629,14 @@ SHAREPOINT: tuple[Endpoint, ...] = tuple(
             SP_ONE,
             "Asked first on each site; a refusal means the client hasn't approved the SharePoint permission yet",
         ),
-        ("/web/roleassignments", SP_MANY, ""),
         ("/web/sitegroups", SP_MANY, ""),
+        (
+            "/web/sitegroups/getbyid({group})/users",
+            SP_MANY,
+            "One group at a time, only on a site where a group that hides its members gets all of them refused; the "
+            "report says which can't be read",
+        ),
         ("/web/lists", SP_MANY, ""),
-        ("/web/lists(guid'{list}')/roleassignments", SP_MANY, "Read for lists with their own permissions only"),
         ("/web/webs", SP_MANY, ""),
     )
 )

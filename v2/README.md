@@ -702,14 +702,18 @@ Each report is listed under its area in the report menu, in menu order.
   Read from each site's hidden user list and default library with
   `Sites.Read.All`; SharePoint group members on sites with no group are
   in Site permissions.
-- *Site permissions*: each team site's SharePoint groups and who is in
-  them, which permission level each person and group holds, the lists,
+- *Site permissions*: each team site's SharePoint groups (its owners,
+  members, visitors and any others) and who is in them, the lists,
   libraries and subsites that stopped inheriting their site's
-  permissions, and everyone with access by person, guests first. Guests
-  with full control fail a check. Read through SharePoint's own API with
-  `Sites.Read.All` on Office 365 SharePoint Online and the app's
-  certificate; until the client approves that permission the report says
-  it's waiting.
+  permissions, and everyone in a site's groups by person, guests first. A
+  guest in an owners group has full control and fails a check. Read
+  through SharePoint's own API with `Sites.Read.All` on Office 365
+  SharePoint Online and the app's certificate; until the client approves
+  that permission the report says it's waiting. SharePoint only tells an
+  app with full control of every site who holds which permission level, so
+  the report doesn't show people given access to a site one by one or a
+  group whose level was changed, and it says so. A group that hides its
+  members shows as hidden, never as empty.
 - *SharePoint storage*: for a client whose SharePoint is filling up. How
   full the tenant is (its quota estimated from licences: 1 TB + 10 GB per
   licence + extra storage) and when it will be full at the current rate;

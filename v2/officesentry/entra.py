@@ -92,10 +92,10 @@ EXCHANGE_PERMISSIONS: dict[str, str] = {
     "Exchange.ManageAsApp": "Mailbox forwarding, permissions and mail settings (read-only cmdlets)",
 }
 
-# SharePoint's own API, for what Graph doesn't offer: SharePoint group members and who has access to each list.
-# Its Sites.Read.All is a different permission from Graph's of the same name.
+# SharePoint's own API, for what Graph doesn't offer: SharePoint group members and which lists have
+# permissions of their own. Its Sites.Read.All is a different permission from Graph's of the same name.
 SHAREPOINT_PERMISSIONS: dict[str, str] = {
-    "Sites.Read.All": "Who has access to each SharePoint site and list (SharePoint's own permission lists)",
+    "Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of their own",
 }
 
 

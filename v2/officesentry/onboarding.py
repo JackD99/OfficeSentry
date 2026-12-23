@@ -702,8 +702,8 @@ CLIENT_WORDS: dict[str, str] = {
     "DeviceManagementConfiguration.Read.All": "Intune configuration and compliance policies, such as firewall, "
     "screen lock and update settings.",
     "DeviceManagementApps.Read.All": "Intune app protection policies and which managed apps are deployed.",
-    "SharePoint Sites.Read.All": "Who has access to each SharePoint site and list, through SharePoint's own "
-    "permission lists. Never what's in the files.",
+    "SharePoint Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of "
+    "their own. Never what's in the files.",
     # Added in 2.4
     "DeviceLocalCredential.ReadBasic.All": "Whether each computer's local administrator password is backed up "
     "in Entra ID (Windows LAPS), and when. Never the password itself.",
