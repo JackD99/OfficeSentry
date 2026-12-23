@@ -7,6 +7,7 @@ import io
 import json
 import shutil
 import sqlite3
+import time
 
 import pyrage
 import pytest
@@ -22,6 +23,7 @@ from officesentry import (
     portal_alerts,
     s3,
     schedule,
+    secret_text,
     tasks,
 )
 from officesentry import (
@@ -250,6 +252,13 @@ def test_what_looks_like_a_secret_doesnt_go(log):
     (first, second) = [d for _, d in log.sent()[1:]]
     assert "hunter2" not in first and "jo@contoso.example at 203.0.113.1" in first and "x" * 44 not in first
     assert "abcdefghijkl" not in second and "A1b2" not in second
+
+
+@pytest.mark.parametrize("piece", ["a-", "token-", "eyJaaaaaaaa-", "-----BEGIN A-----", "password: "])
+def test_looking_for_secrets_takes_no_longer_whatever_the_text(piece):
+    began = time.process_time()
+    secret_text.without_secrets((piece * 20_000)[:20_000])
+    assert time.process_time() - began < 3
 
 
 def test_a_long_log_goes_in_several_files_and_a_deleted_client_is_said(log, monkeypatch):

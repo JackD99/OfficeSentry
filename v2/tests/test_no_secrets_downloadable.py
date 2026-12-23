@@ -359,7 +359,7 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
         assert client.post(path, data=form).status_code < 500, path
 
     def sent():
-        rows = db.execute("SELECT * FROM audit_log ORDER BY id").fetchall()
+        rows = [cloud_log._row(db, r[0]) for r in db.execute("SELECT id FROM audit_log ORDER BY id").fetchall()]
         return [json.dumps(cloud_log._entry(r, {}), ensure_ascii=False) for r in rows]
 
     everything = secrets | {f"typed for {k}": v for k, v in typed.items()}

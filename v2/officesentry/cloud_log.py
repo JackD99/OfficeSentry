@@ -7,7 +7,7 @@ locked for ``LOCKED`` where the storage can do that. They can stop new entries, 
 * **When.** Once a minute, if there's anything new. A lockdown doesn't stop it. New storage waits a day, as backups do
   (``cloud_backups.reader``).
 * **What.** ``COLUMNS`` and nothing else, with anything that looks like a secret taken out of the detail
-  (``support.without_secrets``). An entry that counts (refused sign-ins, say) goes when it's written, and once more
+  (``secret_text.without_secrets``). An entry that counts (refused sign-ins, say) goes when it's written, and once more
   when its hour is over.
 * **Nobody stops it quietly.** Whoever can write to the database can put anything in it. So an entry is read whatever is
   in its columns, and cut to a length (``_row``). A number the log would never reach by itself doesn't move the place
@@ -40,7 +40,7 @@ import pyrage
 from . import backup_copies, backup_signing, cloud_backups, portal_alerts, s3, schedule, tasks
 from .db import AUDIT_NOISE_DAYS, transaction
 from .schedule import iso
-from .support import without_secrets
+from .secret_text import without_secrets
 from .text import readable
 
 log = logging.getLogger(__name__)
