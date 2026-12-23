@@ -138,3 +138,5 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
   .copy-row { flex-direction: column; }
   .copy-row > button { min-height: 44px; justify-content: center; }
 }
+.btn + details.help { margin-top: var(--space-3); }
+.older-sessions { padding: var(--space-2) var(--space-4) var(--space-3); }
