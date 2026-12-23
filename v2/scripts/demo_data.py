@@ -40,9 +40,11 @@ from werkzeug.security import generate_password_hash  # noqa: E402
 
 from officesentry import dnscheck, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
+from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
+from scripts import demo_phones  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -234,6 +236,7 @@ PRICES = {
     "ENTERPRISEPACK": 18.10,
     "AAD_PREMIUM_P2": 7.40,
     CLOUD_PC: 32.90,
+    demo_phones.CALLING_PLAN: 9.00,
     "THREAT_INTELLIGENCE": 4.10,
 }
 
@@ -534,6 +537,7 @@ def skus(
     assigned_p2: int = 0,
     assigned_cpc: int = 0,
     assigned_defender: int = 0,
+    assigned_calling: int = 0,
 ) -> list[dict]:
     bp = dict(fixture_users.SKUS[0], prepaidUnits={"enabled": assigned_bp + 3}, consumedUnits=assigned_bp)
     purview_plans = ("BPOS_S_DlpAddOn", "MIP_S_CLP1")  # data loss rules and labels, which Business Premium includes
@@ -577,7 +581,17 @@ def skus(
         "consumedUnits": assigned_defender,
         "servicePlans": [{"servicePlanName": "THREAT_INTELLIGENCE", "provisioningStatus": "Success"}],
     }
-    return [bp, basic, fixture_users.SKUS[1], *(sku for sku in (p2, cpc, defender) if sku["consumedUnits"])]
+    calling = {
+        "skuId": "sku-calling",
+        "skuPartNumber": demo_phones.CALLING_PLAN,
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": assigned_calling + 1},
+        "consumedUnits": assigned_calling,
+        "servicePlans": [{"servicePlanName": demo_phones.CALLING_PLAN, "provisioningStatus": "Success"}],
+    }
+    bought = (sku for sku in (p2, cpc, defender, calling) if sku["consumedUnits"])
+    return [bp, basic, fixture_users.SKUS[1], *bought]
 
 
 def fixture_people(t: dict, now: datetime) -> list[dict]:
@@ -2627,11 +2641,13 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         remote = cloud_pc_users(t, everyone)
         cpc_ids = {u["id"] for u in remote}
         everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
+        calling = {u["id"] for u in demo_phones.plan_holders(t, everyone)}
+        everyone = [with_licence(u, "sku-calling", now) if u["id"] in calling else u for u in everyone]
         bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
         basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
         p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
         defender = sum(1 for u in everyone if {"skuId": "sku-mdo2"} in u.get("assignedLicenses", []))
-        tenant_skus = skus(t, bp, basic, p2, len(remote), defender)
+        tenant_skus = skus(t, bp, basic, p2, len(remote), defender, len(calling))
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
         managed, health = laptops(t["name"], managed)
@@ -2656,6 +2672,8 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
+            # The first collection was five weeks ago, so it read the months up to then.
+            phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             laptopdata: health,
@@ -2691,6 +2709,8 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 },
                 inbox_rules=rules,
                 auto_replies=replies(t, everyone, now, first),
+                phones_kw={"numbers": demo_phones.numbers(t, everyone)},
+                calls_kw=demo_phones.calls(t, everyone, now),
                 security_kw=security_alerts(t),
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
@@ -3225,11 +3245,17 @@ def main() -> None:
         if args.public:
             from officesentry.web import public_demo
 
-            # Nobody signs in with a password: visitors are this account without one (public_demo.py).
-            db.execute(
+            # Nobody signs in with a password: visitors are this account without one (public_demo.py). It's Second
+            # line's, and Phone calls too, which that role leaves out.
+            visitor = db.execute(
                 "INSERT INTO users (username, password_hash, role, role_id, all_tenants, created_at)"
                 " VALUES (?, ?, 'analyst', (SELECT id FROM roles WHERE key = 'second_line'), 1, ?)",
                 (public_demo.USERNAME, generate_password_hash(secrets.token_urlsafe(32)), utcnow()),
+            ).lastrowid
+            db.execute(
+                "INSERT INTO user_access (user_id, capability, allow, created_at, created_by)"
+                " VALUES (?, 'reports.calls', 1, ?, 'demo')",
+                (visitor, utcnow()),
             )
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             print(f"Added {len(ids)} demo tenants to {cfg.db_path} for the public demo site")

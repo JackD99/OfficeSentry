@@ -57,9 +57,11 @@ def _name(month: str) -> str:
 
 def _money(cost: Counter, usual: str) -> object:
     """A cost as money, so it sorts and adds up in a spreadsheet; one in several currencies is written out."""
-    if len(cost) > 1:
-        return " + ".join(str(Money(v, c)) for c, v in sorted(cost.items()))
-    return Money(cost[usual], usual) if not cost else Money(*next((v, c) for c, v in cost.items()))
+    charged = {c: v for c, v in cost.items() if v}
+    if len(charged) > 1:
+        return " + ".join(str(Money(v, c)) for c, v in sorted(charged.items()))
+    currency, amount = next(iter(charged.items()), (usual, 0))
+    return Money(amount, currency)
 
 
 def _sum(rows, field: str) -> float:
@@ -84,6 +86,12 @@ def _grouped(months: list[dict], field: str) -> dict[str, list[dict]]:
         for row in month.get(field) or []:
             out.setdefault(row.get("name") or calls.UNKNOWN, []).append(row)
     return out
+
+
+def _direct_only(rows: list[dict]) -> bool:
+    """Whether every call made in these months went over the client's own line, so Microsoft doesn't say where to."""
+    by = {name: _sum(found, "made") for name, found in _grouped(rows, "carriers").items()}
+    return bool(by.get(calls.DIRECT)) and sum(by.values()) == by[calls.DIRECT]
 
 
 def _held(months: dict, people: dict, first: str) -> list[str]:
@@ -124,7 +132,10 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     recent = recent or sorted(months)[-1:]
     covered = [months[m] for m in recent]
     since = day(f"{recent[0]}-01") if recent else ""
-    usual = next(iter(_cost(months.values())), "") or "USD"
+    priced = _cost(months.values())  # empty when carriers bill every call: no cost is known then, which isn't zero
+    usual = next((c for c, v in priced.items() if v), next(iter(priced), ""))
+    direct = calls.DIRECT in _grouped(covered, "carriers")
+    traced = not _direct_only(covered)
     cut = [m for m in months if months[m].get("cut")]
 
     def least(value, over) -> object:
@@ -133,10 +144,11 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     history = Section(
         MONTHS,
         ["Month", "Calls made", "Calls received", "Minutes", "Calls abroad", "Cost"],
-        intro="Microsoft takes a day or two to list a call, so the last two days can be missing.",
+        intro="Microsoft takes a day or two to list a call, so the last two days can be missing."
+        + ("" if priced or not months else " Your phone company bills these calls, so Microsoft has no cost for them."),
         empty="No calls yet.",
         compare=False,
-        chart=Chart("Month", ("Cost",) if len(_cost(months.values())) == 1 else ("Minutes",), ranked=False, top=13),
+        chart=Chart("Month", ("Cost",) if len(priced) == 1 else ("Minutes",), ranked=False, top=13),
     )
     for month in sorted(months, reverse=True):
         row = months[month]
@@ -147,27 +159,28 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 row.get("made") or 0,
                 row.get("received") or 0,
                 _minutes([row]),
-                row.get("abroad") or 0,
-                _money(_cost([row]), usual),
+                "Not known" if _direct_only([row]) else row.get("abroad") or 0,
+                _money(_cost([row]), usual) if priced else ELSEWHERE,
             ]
         )
     out.sections = [history]
 
     if held:
-        out.sections.append(_people(snap, {m: people.get(m, {}) for m in recent}, this, since, usual))
+        out.sections.append(_people(snap, {m: people.get(m, {}) for m in recent}, this, since, usual, traced))
     elif snap.as_of:
         out.notes.append("Who made the calls is only kept with the latest collection, so a past day can't show it.")
 
     countries = Section(
         COUNTRIES,
-        ["Country", "Calls", "Minutes", "Cost"],
+        ["Country", "Calls", "Minutes", *(["Cost"] if priced else [])],
         intro=f"Calls made since {since}. Microsoft doesn't say which country a Direct Routing call went to.",
-        empty="No calls made in this time.",
+        empty="No calls made in this time." if traced else "Microsoft doesn't say where Direct Routing calls went.",
         compare=False,
         chart=Chart("Country", ("Minutes",)),
     )
     for name, rows in sorted(_grouped(covered, "countries").items(), key=lambda kv: (-_minutes(kv[1]), kv[0])):
-        countries.add([name, _sum(rows, "made"), _minutes(rows), _money(_cost(rows), usual)])
+        cost = [_money(_cost(rows), usual)] if priced else []
+        countries.add([name, _sum(rows, "made"), _minutes(rows), *cost])
     carriers = Section(
         CARRIERS,
         ["Carried by", "Calls made", "Calls received", "Minutes", "Cost"],
@@ -176,7 +189,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         compare=False,
     )
     for name, rows in sorted(_grouped(covered, "carriers").items(), key=lambda kv: -_minutes(kv[1])):
-        cost = _money(_cost(rows), usual) if name == calls.CALLING_PLAN else ELSEWHERE
+        cost = _money(_cost(rows), usual) if name == calls.CALLING_PLAN and priced else ELSEWHERE
         carriers.add([name, _sum(rows, "made"), _sum(rows, "received"), _minutes(rows), cost])
     out.sections += [countries, carriers]
 
@@ -188,7 +201,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
     last = calls.month_back(this, 1)
     so_far = _money(_cost([months[this]]), usual) if this in months else None
-    if last in months:
+    if last in months and priced:
         out.tiles.append(
             Tile(
                 "Cost last month",
@@ -207,9 +220,11 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         )
     )
     abroad = _sum(covered, "abroad")
-    out.tiles.append(
-        Tile("Calls abroad", least(abroad, recent), f"Since {since}" if since else "", rows=Rows(COUNTRIES))
-    )
+    if traced:
+        note = f"Since {since}" if since else ""
+        if direct:
+            note += ", without Direct Routing calls"
+        out.tiles.append(Tile("Calls abroad", least(abroad, recent), note, rows=Rows(COUNTRIES)))
     if silent is not None:
         out.tiles.append(
             Tile(
@@ -230,7 +245,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
 
 
-def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: str) -> Section:
+def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: str, traced: bool) -> Section:
     last = calls.month_back(this, 1)
     section = Section(
         PEOPLE,
@@ -240,12 +255,11 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
             "Calls made",
             "Calls received",
             "Minutes",
-            "Calls abroad",
-            "Cost last month",
-            "Cost this month",
-            "Cost in all",
+            *(["Calls abroad"] if traced else []),
+            *(["Cost last month", "Cost this month", "Cost in all"] if usual else []),
         ],
-        intro=f"Each person's calls with outside numbers since {since}, the most expensive first.",
+        intro=f"Each person's calls with outside numbers since {since}, the "
+        + ("most expensive first." if usual else "longest first."),
         empty="No calls in this time.",
         compare=False,
         private=True,
@@ -264,6 +278,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
         upn = "" if nobody else account.get("userPrincipalName") or stored.get("upn") or "Not known"
         name = NOBODY if nobody else account.get("displayName") or stored.get("name") or ""
         cost = _cost(rows)
+        costs = ([by_month.get(last)], [by_month.get(this)], rows)
         lines.append(
             (
                 (-sum(cost.values()), -_sum(rows, "minutes"), str(name)),
@@ -273,10 +288,8 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
                     _sum(rows, "made"),
                     _sum(rows, "received"),
                     _minutes(rows),
-                    _sum(rows, "abroad"),
-                    _money(_cost(filter(None, [by_month.get(last)])), usual),
-                    _money(_cost(filter(None, [by_month.get(this)])), usual),
-                    _money(cost, usual),
+                    *([_sum(rows, "abroad")] if traced else []),
+                    *([_money(_cost(filter(None, held)), usual) for held in costs] if usual else []),
                 ],
             )
         )

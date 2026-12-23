@@ -103,7 +103,7 @@ class Tally:
     received: int = 0
     seconds: float = 0
     abroad: int = 0
-    cost: Counter = field(default_factory=Counter)  # by currency
+    cost: Counter = field(default_factory=Counter)  # by currency; empty when Microsoft doesn't price the calls
 
     def add(self, incoming: bool, seconds: float, abroad: bool, charge: float, currency: str) -> None:
         if incoming:
@@ -112,7 +112,7 @@ class Tally:
             self.made += 1
             self.abroad += abroad
         self.seconds += seconds
-        if charge:
+        if currency:
             self.cost[currency] += charge
 
     def data(self) -> dict:
@@ -147,7 +147,9 @@ class MonthTotals:
             operator = _word(r.get("operator"))
             carrier = CALLING_PLAN if charge or operator.lower() in ("", "microsoft") else OPERATOR
             abroad = _word(r.get("destinationContext")).lower() == "international"
-            currency = _word(r.get("currency")).upper() or UNKNOWN
+            currency = _word(r.get("currency")).upper() or (UNKNOWN if charge else "")
+            if carrier != CALLING_PLAN:
+                currency = ""  # the operator sends its own bill
             incoming = self._add(r, carrier, abroad, charge, currency)
             if not incoming:
                 country = _word(r.get("destinationName")) or UNKNOWN

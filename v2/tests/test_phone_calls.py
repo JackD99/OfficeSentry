@@ -153,6 +153,37 @@ def test_costs_in_two_currencies_are_not_added_together(db, two_tenants):
     assert _tiles(_report(db, alpha))["Cost last month"] == "£1.00 + $2.00"
 
 
+def test_what_microsoft_doesnt_know_isnt_shown_as_zero(db, two_tenants):
+    """Carriers bill their own calls, and Direct Routing calls come without a country."""
+    billed, direct = "Billed by your carrier", [pnd.direct_call("d", f"{LAST}-05", user="u1")]
+    alpha, bravo = two_tenants
+    operator = [pnd.call("o", f"{LAST}-05", operator="Example Telecom", charge=0.0, **pnd.ABROAD_TO)]
+    for tenant, kw in ((alpha, {"calls": [], "direct": direct}), (bravo, {"calls": operator, "direct": []})):
+        seed_tenant(db, tenant, calls_kw=kw)
+
+    report = _report(db, alpha)
+    assert set(_tiles(report)) == {"Calls made", SILENT}
+    assert [(r["Calls made"], r["Calls abroad"], r["Cost"]) for r in _table(report, OPEN[0]) if r["Calls made"]] == [
+        (1, "Not known", billed)
+    ]
+    assert set(_table(report, PEOPLE)[0]) == {"Person", "Name", "Calls made", "Calls received", "Minutes"}
+    places = next(s for s in report.sections if s.title == OPEN[1])
+    assert places.rows == [] and places.empty == "Microsoft doesn't say where Direct Routing calls went."
+
+    report = _report(db, bravo)
+    assert set(_tiles(report)) == {"Calls made", "Calls abroad", SILENT} and _tiles(report)["Calls abroad"] == "1"
+    assert "Cost" not in _table(report, OPEN[1])[0] and _table(report, OPEN[2])[0]["Cost"] == billed
+
+
+def test_calls_inside_the_plans_minutes_cost_nothing(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, calls_kw={"calls": [pnd.call("a", f"{LAST}-05")], "direct": pnd.direct_calls()})
+    report = _report(db, alpha)
+    assert _tiles(report)["Cost last month"] == "£0.00"
+    abroad = next(t for t in report.tiles if t.label == "Calls abroad")
+    assert abroad.value == 0 and abroad.foot.endswith(", without Direct Routing calls")
+
+
 @pytest.mark.parametrize(
     ("kind", "incoming"),
     [
