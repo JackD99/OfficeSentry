@@ -157,7 +157,7 @@ def _record_app_version(conn: sqlite3.Connection) -> None:
         pass
 
 
-def _backup_before_upgrade(conn: sqlite3.Connection, current: int) -> None:
+def _backup_before_upgrade(conn: sqlite3.Connection, current: int, reuse: bool = True, token: str = "") -> Path | None:
     """Copy a database that already has a schema before upgrading it (``backups/pre-upgrade-*.db``),
     so a bad release can be rolled back. A failed copy, or too little disk for one, stops the upgrade.
 
@@ -167,9 +167,9 @@ def _backup_before_upgrade(conn: sqlite3.Connection, current: int) -> None:
 
     db_file = backups.database_file(conn)
     if db_file is None:
-        return
+        return None
     try:
-        backups.before_upgrade(db_file, current, latest_version(), stored_app_version(conn))
+        return backups.before_upgrade(db_file, current, latest_version(), stored_app_version(conn), reuse, token)
     except (OSError, sqlite3.Error) as exc:
         raise RuntimeError(
             f"Couldn't back up the database before upgrading it, so it wasn't upgraded: {exc}. "
@@ -214,13 +214,23 @@ def _too_new_message(conn: sqlite3.Connection, current: int, latest: int) -> str
     )
 
 
-def migrate(conn: sqlite3.Connection) -> int:
+def upgrade(conn: sqlite3.Connection, token: str = "") -> tuple[int, int, Path | None]:
+    """``migrate`` with nothing else running (the ``upgrade-database`` command): it always makes its own copy, with
+    ``token`` in its name. Returns the version before, the version now, and the copy, or None when there was
+    nothing to upgrade."""
+    before, copy = schema_version(conn), None
+    if 0 < before < latest_version():
+        copy = _backup_before_upgrade(conn, before, reuse=False, token=token)
+    return before, migrate(conn, backup=copy is None), copy
+
+
+def migrate(conn: sqlite3.Connection, backup: bool = True) -> int:
     """Apply pending migrations. Returns the resulting schema version.
 
     A database that already has a schema is copied to ``backups/`` next to it
     first (see ``backups.before_upgrade``), before the write lock is taken. A
     database a newer release upgraded is refused (``DatabaseTooNew``) rather
-    than run with code that doesn't know its schema.
+    than run with code that doesn't know its schema. ``backup`` is false when the caller has just made the copy.
 
     Safe to call from several processes at once (gunicorn workers, the
     worker): each migration re-reads ``user_version`` inside its write
@@ -230,7 +240,7 @@ def migrate(conn: sqlite3.Connection) -> int:
     if current > latest_version():
         raise DatabaseTooNew(_too_new_message(conn, current, latest_version()))
     _use_wal(conn)
-    if current and any(version > current for version, _ in migration_files()):
+    if backup and current and any(version > current for version, _ in migration_files()):
         _backup_before_upgrade(conn, current)  # a new database (version 0) has nothing to lose
     for version, path in migration_files():
         if version <= current:

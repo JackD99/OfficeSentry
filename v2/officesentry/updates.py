@@ -50,6 +50,10 @@ MAX_FILE_BYTES = 256 * 1024
 FRESH = timedelta(seconds=90)
 # A request the updater hasn't picked up in this long is refused rather than acted on later.
 REQUEST_MAX_AGE = timedelta(minutes=10)
+# The app's note, in the data folder, about a restore asked for or running, and how long each counts for.
+RESTORE_FILE = "restore.json"
+RESTORE_ASKED = timedelta(minutes=15)
+RESTORE_BEAT = timedelta(minutes=5)
 
 CHECK_KEY = "updates.check"  # "off" turns the daily release check off
 RELEASES_KEY = "updates.releases"
@@ -360,6 +364,12 @@ def folder(data_dir: Path) -> Path:
 
 
 def read_json(path: Path, dir_fd: int | None = None) -> dict | None:
+    """A small JSON object of a format this version knows, or None (``read_object``)."""
+    value = read_object(path, dir_fd)
+    return value if value and value.get("format") == FORMAT else None
+
+
+def read_object(path: Path, dir_fd: int | None = None) -> dict | None:
     """A small JSON object from ``path``, or None when it's missing, too big, not JSON, a symlink or not a
     regular file (a named pipe there is never waited on). With ``dir_fd``, ``path`` is a name in that folder."""
     try:
@@ -377,7 +387,7 @@ def read_json(path: Path, dir_fd: int | None = None) -> dict | None:
         value = json.loads(data)
     except (ValueError, RecursionError):  # RecursionError: nested deeper than Python parses
         return None
-    return value if isinstance(value, dict) and value.get("format") == FORMAT else None
+    return value if isinstance(value, dict) else None
 
 
 def write_json(path: Path, value: dict, mode: int = 0o644, dir_fd: int | None = None) -> None:
@@ -429,6 +439,14 @@ class Job:
     # The release's files it installs besides the image ("docker-compose.yml,Caddyfile"), each kept as
     # <file>.before-update to go back to.
     files: str = ""
+    # The copy of the database made with everything stopped: its name and SHA-256, or NO_COPY when the release
+    # didn't change the database. Until it's known, the token asked for in its name, made once both were stopped
+    # (at ``stopped_at``). ``copy_restored`` is "yes" once going back has put it back, which it does once.
+    copy: str = ""
+    copy_hash: str = ""
+    copy_token: str = ""
+    stopped_at: str = ""
+    copy_restored: str = ""
 
     @property
     def finished(self) -> bool:
@@ -500,6 +518,17 @@ def read_request(data_dir: Path) -> Request | None:
         return None
     request = Request(*(str(data.get(k) or "")[:200] for k in ("id", "version", "by", "at")))
     return request if JOB_ID.fullmatch(request.id) else None
+
+
+def restore_under_way(data_dir: Path, now: datetime) -> bool:
+    """A backup is being restored from the app, or was asked for a moment ago: both would replace the database at
+    once. The app's note about it goes stale, so a restore that died doesn't hold updates up for long."""
+    note = read_object(Path(data_dir) / RESTORE_FILE) or {}
+    for state, key, limit in (("asked", "asked_at", RESTORE_ASKED), ("running", "beat", RESTORE_BEAT)):
+        if note.get("state") == state:
+            at = parse_time(str(note.get(key) or ""))
+            return bool(at) and -timedelta(minutes=1) <= now - at < limit
+    return False
 
 
 def request_update(data_dir: Path, version: Version, username: str, now: datetime | None = None) -> str:

@@ -285,6 +285,11 @@ place, but nobody can sign in with the old one.
 - The updater also installs a release's new `docker-compose.yml` and `Caddyfile`. It reads them from the
   release's image, after checking the image's signature, never from the portal or a separate download, and
   replaces only a copy that is exactly the one the running release came with.
+<!-- since 2.9.0 -->
+- Going back after a failed update puts back the copy of the database made with everything stopped, or
+  nothing. The updater keeps that copy's fingerprint where the portal can't write, so a copy that was changed
+  or left there by someone else is refused.
+<!-- /since -->
 - Only use `OFFICESENTRY_INSECURE_COOKIES=1` for local development over HTTP.
   [Securing the portal](v2/docs/securing-the-portal.md) has the full list of
   what the portal does by itself, what the person running it has to do, and

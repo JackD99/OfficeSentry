@@ -19,12 +19,15 @@ Installing release X.Y.Z, each step shown on the Updates page:
    is exactly the one the running release came with (``server_files``). A file edited on the server, or kept
    from an earlier release, is left to a hand update. With a new compose file, also pull the new pinned
    image of any other service that runs here (Caddy), so nothing is downloaded once it's down.
-4. **switch**: the ``OFFICESENTRY_VERSION`` line in ``.env`` becomes ``X.Y.Z@<digest>`` (the file as it was
-   is kept as ``.env.before-update``), the new files replace the old (kept as ``<file>.before-update``), then
-   ``docker compose up -d web worker`` in a pinned Docker CLI helper, and Caddy is recreated or restarted when
-   its settings or its file changed: the manual update's own steps. The portal is down until the new one
-   passes its health check; when the database changes it first copies it to ``backups/pre-upgrade-*``
-   (``db.migrate``), as it always does.
+4. **switch**: stop the portal and the worker. The ``OFFICESENTRY_VERSION`` line in ``.env`` becomes
+   ``X.Y.Z@<digest>`` (the file as it was is kept as ``.env.before-update``), and the new files replace the old
+   (kept as ``<file>.before-update``). The new version's ``upgrade-database`` command then copies the database to
+   ``backups/pre-upgrade-*`` and upgrades it, when the release changes it. The portal can write that folder but isn't
+   running, and the updater keeps the copy's hash in its own volume, so what goes back later is that copy or nothing.
+   The copy's name carries a token made after the stop, by which an updater cut off before it kept the hash finds it.
+   The token is no secret (it's in the name); it's new, so nothing could be left under it before the stop.
+   Then ``docker compose up -d web worker`` in a pinned Docker CLI helper, and Caddy is recreated or restarted when
+   its settings or its file changed. The portal is down from the stop until the new one passes its health check.
 5. **health**: the portal and the worker report healthy on exactly the pulled image (and Caddy runs, when
    its settings changed).
 6. **finish**: the updater restarts itself on the new version.
@@ -38,15 +41,18 @@ unless an admin asked, and a request older than ten minutes is refused rather th
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import hashlib
 import json
 import logging
 import os
 import re
+import secrets
 import signal
 import socket
 import sqlite3
+import stat
 import time
 from base64 import b64decode, b64encode
 from dataclasses import asdict, dataclass
@@ -110,6 +116,8 @@ TERMINAL_CODES = re.compile(
 POLL_SECONDS = 3
 HEARTBEAT = timedelta(seconds=30)
 COMPOSE_TIMEOUT = 20 * 60  # the portal's health check allows 15 minutes for a database upgrade
+ONE_OFF_LABEL = "officesentry.updater.one-off"
+ONE_OFF = ("run", "--rm", "--no-deps", "--pull", "never", "-T", "--label", f"{ONE_OFF_LABEL}=1", "web")
 STOP_TIMEOUT = 5 * 60  # the worker gets 2 minutes to finish a collection
 VERIFY_TIMEOUT = 5 * 60
 PULL_TIMEOUT = 30 * 60
@@ -541,20 +549,60 @@ def database_version(path: Path) -> int | None:
         return None
 
 
-def pre_upgrade_copy(data_dir: Path, schema: int, since: datetime | None) -> Path | None:
-    """The copy ``db.migrate`` made of the database (at version ``schema``) before this update upgraded it:
-    the newest made since the update started, or in the hour before (``backups.before_upgrade`` reuses a
-    copy that recent only when the database hasn't changed since)."""
-    earliest = (since or datetime.now(UTC)) - timedelta(hours=1)
-    found = [
-        p
-        for p in (Path(data_dir) / "backups").glob(f"{backups.PRE_UPGRADE_PREFIX}v{schema}-to-v*.db")
-        if p.is_file() and datetime.fromtimestamp(p.stat().st_mtime, UTC) >= earliest
-    ]
-    for copy in sorted(found, key=lambda p: p.stat().st_mtime, reverse=True):
-        if backups.copy_version(copy) == schema:
-            return copy
-    return None
+# A name ``backups.before_upgrade`` gives a copy made with the updater's token.
+COPY_NAME = re.compile(
+    re.escape(backups.PRE_UPGRADE_PREFIX) + r"v\d+-to-v\d+-\d{8}-\d{6}-([0-9a-f]{16})(-from-[0-9A-Za-z.+-]+)?\.db"
+)
+NO_COPY = "none"
+
+
+def is_copy(name: str, token: str) -> bool:
+    """``name`` is what a copy made with ``token`` is called."""
+    m = COPY_NAME.fullmatch(name)
+    return bool(m and token and m[1] == token)
+
+
+def token_copies(data_dir: Path, token: str) -> list[str]:
+    """The names in the backups folder of copies made with ``token``."""
+    try:
+        folder = open_folder(Path(data_dir) / "backups")
+    except OSError:
+        return []
+    try:
+        return sorted(name for name in os.listdir(folder) if is_copy(name, token))
+    finally:
+        os.close(folder)
+
+
+def copy_hash(data_dir: Path, name: str, alone: bool = False) -> str | None:
+    """The SHA-256 of a copy in the backups folder, or None when it isn't there. The portal writes that folder, so
+    neither it nor the copy may be a link. With ``alone``, first remove the files SQLite would read along with it
+    (a log beside a database changes what a reader of it sees), and count one that won't go as no copy."""
+    try:
+        folder = open_folder(Path(data_dir) / "backups")
+        try:
+            for side in backups.SIDE_FILES if alone else ():
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(name + side, dir_fd=folder)
+            fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | updates.NOFOLLOW, dir_fd=folder)
+        finally:
+            os.close(folder)
+        with os.fdopen(fd, "rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    except OSError:
+        return None
+
+
+def upgrade_result(output: str) -> dict:
+    """What ``upgrade-database`` said, among what compose and the logs did."""
+    for line in reversed(output.splitlines()):
+        try:
+            said = json.loads(TERMINAL_CODES.sub("", line))
+        except ValueError:
+            continue
+        if isinstance(said, dict) and said.get("format") == 1:
+            return said
+    raise Broken("the new version didn't say how the database upgrade went")
 
 
 def last_line(output: str) -> str:
@@ -780,6 +828,7 @@ class Updater:
         target = Version.parse(request.version)
         if target is None:
             raise Refused(f"{request.version[:20]!r} isn't a release number.")
+        self.no_restore()
         self.refresh()
         install = self.install
         if install is None:
@@ -975,27 +1024,36 @@ class Updater:
     def compose(self, install: Install, args: list[str], timeout: float = COMPOSE_TIMEOUT):
         """``docker compose <args>`` for this install, as an admin would run it in its folder."""
         cmd, options = self._compose_command(install, args)
-        return self.docker.run(
-            COMPOSE_IMAGE, cmd, labels={"officesentry.updater": "compose"}, timeout=timeout, **options
-        )
+        return self.docker.run(COMPOSE_IMAGE, cmd, labels=self.helper_labels(install), timeout=timeout, **options)
+
+    @staticmethod
+    def helper_labels(install: Install) -> dict[str, str]:
+        return {"officesentry.updater": "compose", "officesentry.updater.project": install.project}
 
     def switch(self, install: Install, checked: Checked) -> None:
         """Steps 4 to 6, going back by itself when 4 or 5 fails."""
         self.unchanged()
-        schema = database_version(self.data_dir / DATABASE)
-        self.job.schema = "" if schema is None else str(schema)
+        self.no_restore()  # asked for during the download, say; one asked for from here on waits for the update
         # Before the step starts, so going back always finds this update's copies.
         text = install.env_path.read_bytes().decode("utf-8")
         keep_copy(install.env_path)
         files = self.files()
         for name in files:
             keep_copy(self.project_dir / name)
-        self.begin("switch", "Restarting the portal and the worker. The portal is unavailable until it's back.")
+        self.begin("switch", "Stopping the portal and the worker. The portal is unavailable until it's back.")
         try:
+            self.stop(install, "the portal and the worker")
+            # Both made now, when nothing that writes the data volume is running.
+            schema = database_version(self.data_dir / DATABASE)
+            self.job.schema = "" if schema is None else str(schema)
+            self.job.copy_token, self.job.stopped_at = self.new_token(), _stamp(self.clock())
+            self.save()
             rewrite(install.env_path, set_version(text, checked.pin).encode("utf-8"))
             for change in self.changes:
                 install_file(self.project_dir / change.name, change.data)
                 log.info("Installed %s %s (was %s)", change.name, change.new, change.old)
+            self.upgrade_database(install, checked)
+            self.begin("switch", f"Starting {checked.version}…")
             result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
             if result.code != 0:
                 raise Broken(f"{checked.version} didn't start: {last_line(result.output)}")
@@ -1011,6 +1069,89 @@ class Updater:
         self.job.state, self.job.message = "done", f"Office Sentry {checked.version} is running."
         self.job.finished_at = _stamp(self.clock())
         self.restart_self(install)
+
+    def stop(self, install: Install, what: str) -> None:
+        """The portal, the worker, and whatever an updater that was cut off left running: its compose helper first,
+        which could still start the others, and last its commands at the database, which compose's stop leaves."""
+        self.remove_leftovers(self.helper_labels(install))
+        stopped = self.compose(install, ["stop", "web", "worker"], timeout=STOP_TIMEOUT)
+        if stopped.code != 0:
+            raise Broken(f"{what} wouldn't stop ({last_line(stopped.output)})")
+        self.remove_leftovers({f"{LABEL}project": install.project, ONE_OFF_LABEL: "1"})
+
+    def remove_leftovers(self, labels: dict[str, str]) -> None:
+        for c in self.docker.containers(labels):
+            log.warning("Removing a container an earlier step left behind (%s)", c["Id"][:12])
+            self.docker.remove(c["Id"])
+
+    def upgrade_database(self, install: Install, checked: Checked) -> None:
+        """Have the new version copy the database and upgrade it while nothing else runs, and keep the copy's hash
+        out of the portal's reach: going back only uses that copy (``copy_to_restore``)."""
+        self.begin("switch", "Copying the database, and upgrading it if this release changes it…")
+        command = ["python", "-m", "officesentry", "upgrade-database", "--token", self.job.copy_token]
+        result = self.compose(install, [*ONE_OFF, *command])
+        if result.code != 0:
+            raise Broken(f"the database couldn't be upgraded: {last_line(result.output)}")
+        name = str(upgrade_result(result.output).get("copy") or "")
+        if name:
+            made = is_copy(name, self.job.copy_token) and copy_hash(self.data_dir, name)
+            if not made:
+                raise Broken(f"the copy of the database made before upgrading it wasn't found ({name[:100]})")
+            self.job.copy_hash = made
+        self.job.copy = name or NO_COPY
+        self.save()
+
+    def new_token(self) -> str:
+        return secrets.token_hex(8)
+
+    def started_since(self, install: Install, when: datetime | None) -> str:
+        """The portal or the worker, if Docker says its container started after ``when``; else "". A start time
+        that can't be read counts as after."""
+        for name in ("web", "worker"):
+            container = service(self.docker, install.project, name)
+            started = parse_time(((container or {}).get("State") or {}).get("StartedAt"))
+            if when is None or (container is not None and (started is None or started > when)):
+                return NAMES[name]
+        return ""
+
+    def copy_to_restore(self, install: Install) -> str:
+        """The name of the copy going back puts back, or "" when there's nothing to put back. Called with the
+        portal and the worker stopped. The copy this update made always goes back, whatever version the database
+        says it is now: the new version could write that number."""
+        job = self.job
+        if job.copy_restored:
+            return ""  # put back already, before being cut off: the old version may have run on it since
+        if job.copy and job.copy != NO_COPY:
+            if copy_hash(self.data_dir, job.copy, alone=True) != job.copy_hash:
+                raise Broken(f"{job.copy}, the copy made before the upgrade, has changed since or is gone")
+            return job.copy
+        if not job.copy and job.copy_token:
+            # Cut off before the copy's name was kept: it's the one with the token, so long as nothing that writes
+            # the folder has run since the stop (someone starting the portal by hand on finding it down, say).
+            found = token_copies(self.data_dir, job.copy_token)
+            if found and (started := self.started_since(install, parse_time(job.stopped_at))):
+                raise Broken(
+                    f"{started} was started while the update was cut off, so the copy of the database made before "
+                    "the upgrade can't be told from one left since, and none was put back"
+                )
+            if len(found) > 1:
+                raise Broken("more than one copy of the database carries this update's name, so none was put back")
+            if found:
+                made = copy_hash(self.data_dir, found[0], alone=True)
+                if not made:
+                    raise Broken(f"{found[0]}, the copy made before the upgrade, can't be read")
+                job.copy, job.copy_hash = found[0], made
+                return found[0]
+        # No copy of this update's making, so the database must still be as it was.
+        schema = int(job.schema) if job.schema.isdigit() else None
+        now = database_version(self.data_dir / DATABASE)
+        if schema is not None and now is not None and now != schema:
+            raise Broken(f"the database was upgraded and the copy made before (version {schema}) wasn't found")
+        return ""
+
+    def no_restore(self) -> None:
+        if updates.restore_under_way(self.data_dir, self.clock()):
+            raise Refused("A backup is being restored, so nothing was installed. Press Update again once that's done.")
 
     def unchanged(self) -> None:
         """The files the update replaces are still what was compared. The downloads since can take minutes, long
@@ -1089,30 +1230,25 @@ class Updater:
         self.save()
         restored = ""
         try:
-            stopped = self.compose(install, ["stop", "web", "worker"], timeout=STOP_TIMEOUT)
-            if stopped.code != 0:
-                raise Broken(f"the new version wouldn't stop ({last_line(stopped.output)})")
+            self.stop(install, "the new version")
             kept = install.env_path.with_name(install.env_path.name + ENV_KEPT)
             rewrite(install.env_path, kept.read_bytes())
             files = self.files()
             for name in files:
                 install_file(self.project_dir / name, (self.project_dir / (name + ENV_KEPT)).read_bytes())
-            schema = int(self.job.schema) if self.job.schema.isdigit() else None
-            now_schema = database_version(self.data_dir / DATABASE)
-            if schema is not None and now_schema is not None and now_schema != schema:
-                copy = pre_upgrade_copy(self.data_dir, schema, parse_time(self.job.started_at))
-                if copy is None:
-                    raise Broken(f"the database was upgraded and the copy made before (version {schema}) wasn't found")
-                step.detail = f"Putting the database back from {copy.name}…"
+            if copy := self.copy_to_restore(install):
+                step.detail = f"Putting the database back from {copy}…"
                 self.save()
                 result = self.compose(
                     install,
-                    ["run", "--rm", "--no-deps", "--pull", "never", "-T", "web"]
-                    + ["python", "-m", "officesentry", "restore", f"/data/backups/{copy.name}", "--force"],
+                    [*ONE_OFF, "python", "-m", "officesentry", "restore", f"/data/backups/{copy}", "--force"],
                 )
                 if result.code != 0:
                     raise Broken(f"putting the database back failed ({last_line(result.output)})")
-                restored = f" The database was put back from {copy.name}; the upgraded one is kept in backups."
+                self.job.copy_restored = "yes"
+            if self.job.copy_restored:
+                restored = f" The database was put back from {self.job.copy}; the upgraded one is kept in backups."
+            self.job.copy = self.job.copy or NO_COPY  # settled before anything that writes the folder starts
             step.detail = f"Starting {before} again…"
             self.save()
             result = self.compose(install, ["up", "-d", "--no-build", "--pull", "never", "web", "worker"])
@@ -1201,6 +1337,10 @@ class Updater:
             except Broken as exc:
                 self.rollback(self.install, f"The update was cut off part way ({exc})")
                 return
+            try:  # the helper that was starting it, which nothing else removes now
+                self.remove_leftovers(self.helper_labels(self.install))
+            except Exception as exc:
+                log.warning("Couldn't remove a helper container left behind: %s", exc)
             job.state, job.message = "done", f"Office Sentry {job.target} is running."
             job.finished_at = _stamp(self.clock())
             for key in ("switch", "health"):
