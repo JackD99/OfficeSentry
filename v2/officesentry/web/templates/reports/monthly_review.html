@@ -41,6 +41,7 @@
 {% block toolbar %}
   <a class="back" href="{{ url_for('tenants.tenant', tenant_id=report.tenant.id) }}">&larr; {{ report.tenant.name }}</a>
   <span class="spacer"></span>
+  {% if can_open('reports.tenant_report_pdf', tenant_id=report.tenant.id) %}
   <a class="button primary" href="{{ url_for('reports.tenant_report_pdf', tenant_id=report.tenant.id) }}">Download PDF</a>
   <details class="more-formats">
     <summary class="button">More formats</summary>
@@ -50,6 +51,7 @@
       <a href="{{ url_for('across.review_csv', tenant_id=report.tenant.id) }}"><strong>Findings CSV</strong> Every finding, one row per affected account</a>
     </div>
   </details>
+  {% endif %}
 {% endblock %}
 {#- For whoever writes this month's commentary (reporting.py gives the address to them alone), apart from what the
     client gets too. -#}

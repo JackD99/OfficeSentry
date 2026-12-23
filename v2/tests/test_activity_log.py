@@ -198,3 +198,11 @@ def test_a_stale_form_token_is_counted_and_explained(cfg, db, two_tenants):
     assert row["username"] == "someone" and row["detail"] == "1 attempt, last /account/password"
     # It's sign-in noise: pruned with the rest after AUDIT_NOISE_DAYS.
     assert "csrf_failed" in AUDIT_NOISE
+
+
+def test_auditor_links_are_called_that_in_the_log(client, db):
+    make_user(db, "admin")
+    login(client, "admin")
+    audit(db, "admin", "share_link_created", "tenant 1")
+    page = client.get("/admin/activity").text
+    assert "Auditor link created" in page and "Share link" not in page

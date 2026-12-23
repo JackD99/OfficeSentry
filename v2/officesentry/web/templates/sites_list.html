@@ -6,9 +6,9 @@
 
 {% if notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ notice }}</div></div>{% endif %}
 {% if not collected %}
-<div class="card empty"><h3>No sites yet</h3><p>SharePoint sites show here once SharePoint and OneDrive usage has been collected for this client.</p></div>
+<div class="card empty"><h2>No sites yet</h2><p>SharePoint sites show here once SharePoint and OneDrive usage has been collected for this client.</p></div>
 {% elif not rows %}
-<div class="card empty"><h3>No sites</h3><p>Microsoft's usage report lists no SharePoint sites with a name for this client.</p></div>
+<div class="card empty"><h2>No sites</h2><p>Microsoft's usage report lists no SharePoint sites with a name for this client.</p></div>
 {% else %}
 <div class="tiles">
   {% for h in tiles %}

@@ -8,7 +8,7 @@
 {% set s, a = page.signins, page.audits %}
 
 {% if not page.collected %}
-<div class="card empty"><h3>No activity history yet</h3>
+<div class="card empty"><h2>No activity history yet</h2>
   <p>From the next Sign-ins and Admin activity collections, Office Sentry keeps every sign-in and directory audit event it reads from this client, beyond the 30 days Microsoft keeps them. Sign-ins need Entra ID P1.</p>
   {% if can_open('tenants.collection', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">{{ icon('refresh') }} Data collection</a>{% endif %}</div>
 {% else %}
@@ -49,9 +49,10 @@
   <section class="card flush">
     <div class="card-head"><h2>Sign-ins by month</h2></div>
     {% if page.months %}
-    <p class="intro">From the daily summaries. Download a month for every sign-in in it, while it's kept.</p>
+    {% set downloads = can('export', tenant.id) %}
+    <p class="intro">From the daily summaries.{% if downloads %} Download a month for every sign-in in it, while it's kept.{% endif %}</p>
     <table class="stack-sm compact-sm">
-      <thead><tr><th>Month</th><th class="num">Sign-ins</th><th class="num">Failed</th><th class="num">Used MFA</th><th class="num">People</th><th>Every sign-in</th></tr></thead>
+      <thead><tr><th>Month</th><th class="num">Sign-ins</th><th class="num">Failed</th><th class="num">Used MFA</th><th class="num">People</th>{% if downloads %}<th>Every sign-in</th>{% endif %}</tr></thead>
       <tbody>
       {% for m in page.months %}
       <tr><td>{{ m.label }}</td>
@@ -59,7 +60,7 @@
         <td class="num" data-label="Failed">{{ '{:,}'.format(m.totals.failed) }}</td>
         <td class="num" data-label="Used MFA">{% if m.mfa_share is not none %}{{ m.mfa_share }}%{% else %}<span class="faint">–</span>{% endif %}</td>
         <td class="num" data-label="People">{{ '{:,}'.format(m.totals.people) }}</td>
-        <td data-label="Every sign-in">{% if m.download %}<a href="{{ url_for('history.signins_csv', tenant_id=tenant.id, period=m.month) }}">{{ icon('download') }} CSV</a>{% else %}<span class="faint">Summary only</span>{% endif %}</td></tr>
+        {% if downloads %}<td data-label="Every sign-in">{% if m.download %}<a href="{{ url_for('history.signins_csv', tenant_id=tenant.id, period=m.month) }}">{{ icon('download') }} CSV</a>{% else %}<span class="faint">Summary only</span>{% endif %}</td>{% endif %}</tr>
       {% endfor %}
       </tbody>
     </table>
@@ -68,14 +69,15 @@
 
   <section class="card flush">
     <div class="card-head"><h2>Admin changes to review</h2>{% if page.review_total %}<span class="count-badge">{{ page.review_total }}</span>{% endif %}</div>
+    {% set all_changes = can_open('reports.data_report', tenant_id=tenant.id, key='admin-activity') %}
     {% if page.review %}
-    <p class="intro">Successful changes in the last 90 days worth a second look. <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='admin-activity') }}">Admin activity</a> has every change.</p>
+    <p class="intro">Successful changes in the last 90 days worth a second look.{% if all_changes %} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='admin-activity') }}">Admin activity</a> has every change.{% endif %}</p>
     <ul class="change-list">
       {% for e in page.review %}
       <li><span class="sevtext {{ e.severity }}">{{ e.severity|capitalize }}</span><div>{{ e.activity }}{% if e.targets %}: {{ e.targets|join(', ') }}{% endif %}
         <span class="desc">{{ e.time|when }} by {{ e.actor or 'someone' }}{% if e.detail %} · {{ e.detail }}{% endif %}. {{ e.why }}.</span></div></li>
       {% endfor %}
-      {% if page.review_total > page.review|length %}<li class="muted small">…and {{ page.review_total - page.review|length }} more in Admin activity.</li>{% endif %}
+      {% if page.review_total > page.review|length %}<li class="muted small">…and {{ page.review_total - page.review|length }} more{% if all_changes %} in Admin activity{% endif %}.</li>{% endif %}
     </ul>
     {% elif a.since %}<div class="empty compact"><p>Nothing to review in the last 90 days: no admin roles granted, app secrets added, powerful app permissions approved, Conditional Access policies switched off or deleted, or domain federation changed.</p></div>
     {% else %}<div class="empty compact"><p>No admin changes kept yet. They're read with the Admin activity collection.</p></div>{% endif %}

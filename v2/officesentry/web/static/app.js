@@ -151,14 +151,14 @@
 
 (function () {
   function focusable() {
-    document.querySelectorAll('.scroll-x, .table-scroll').forEach(function (box) {
+    document.querySelectorAll('.scroll-x, .table-scroll, .chart-scroll').forEach(function (box) {
       if (box.scrollWidth > box.clientWidth + 1) {
         if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '0');
         if (!box.hasAttribute('role')) box.setAttribute('role', 'region');
         if (!box.hasAttribute('aria-label')) {
           var card = box.closest('section, .card');
           var heading = card && card.querySelector('h1, h2, h3');
-          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'Table (scrolls sideways)');
+          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'More to the side (scrolls sideways)');
         }
       }
     });
@@ -543,6 +543,13 @@ document.addEventListener('submit', function (e) {
     var after = button('›', 'Day after', function () { pick(at + 1); });
     var open = button('Show this day', '', function () { var go = target(days[at]); if (go) go(); });
     [before, said, after, open].forEach(function (el) { row.appendChild(el); });
+    // The arrow keys step along the line from any of these buttons.
+    row.addEventListener('keydown', function (e) {
+      var to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: days.length - 1 }[e.key];
+      if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      pick(to);
+    });
     var marks = svgs.map(function (svg) {
       return { line: shape(svg, 'line', { 'class': 'picked-line' }), dot: shape(svg, 'circle', { 'class': 'picked', r: 4 }) };
     });

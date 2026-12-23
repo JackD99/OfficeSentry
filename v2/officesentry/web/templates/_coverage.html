@@ -7,7 +7,7 @@
   <p class="intro"><strong>{{ cov.headline }}.</strong>{% if cov.paused %} {{ cov.paused }} paused {{ 'client is' if cov.paused == 1 else 'clients are' }} not counted.{% endif %}</p>
   {% if cov.gaps %}
   <table class="stack-sm coverage-gaps">
-    <thead><tr><th>Client</th><th>What's missing</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th>What's missing</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>
     {% for r in cov.gaps %}
     <tr>
