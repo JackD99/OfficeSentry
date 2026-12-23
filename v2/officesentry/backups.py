@@ -660,6 +660,7 @@ def _restore(
         raise RestoreError(f"The restored database failed its check ({problem}).{kept}")
     events = restore_events(source.parent / EVENTS, db_path.parent / EVENTS, hashes)
     forgotten = 0 if _event_files(db_path.parent / EVENTS) else _forget_history(db_path)
+    _end_team_connections(db_path)
     return {
         "version": version,
         "saved": saved,
@@ -667,6 +668,32 @@ def _restore(
         "events": events,
         "history_forgotten": forgotten,
     }
+
+
+def _end_team_connections(db_path: Path) -> int:
+    """End every connection for AI assistants that a team shares (``api/connections.py``) in a database just
+    restored. A backup may hold one that has since been turned off, or that read more reports or clients than an
+    administrator later left it, and its token is still out there. An administrator makes it again, which asks
+    them who they are. Returns how many were ended."""
+    conn = connect(db_path)
+    try:
+        if "purpose" not in {r[1] for r in conn.execute("PRAGMA table_info(api_tokens)")}:
+            return 0  # from before there were any
+        now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        ended = conn.execute(
+            "UPDATE api_tokens SET revoked_at = ?, revoked_by = 'restore'"
+            " WHERE purpose = 'team' AND revoked_at IS NULL",
+            (now,),
+        ).rowcount
+        if ended:
+            conn.execute(
+                "INSERT INTO audit_log (ts, username, action, detail) VALUES (?, 'restore', ?, ?)",
+                (now, "assistant_team_connections_ended", str(ended)),
+            )
+        conn.commit()
+        return ended
+    finally:
+        conn.close()
 
 
 def _forget_history(db_path: Path) -> int:

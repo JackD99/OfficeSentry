@@ -154,11 +154,27 @@ def test_staff_token_cannot_read_another_clients_data(client, db, two_tenants):
 
 
 def test_refusals_are_limited_by_address(client, db):
+    """Wrong tokens from one address are limited. A token that works still works from it: an AI assistant's
+    provider sends every customer's requests from the same few addresses, so a stranger's guesses mustn't shut a
+    good token out, and with 256 random bits the limit isn't what keeps a guess from working."""
     _, header = issue(db, make_user(db, "operator"))
+    wrong = {"Authorization": "Bearer os_api_" + "x" * 43}
     for _ in range(tokens.REFUSALS_ALLOWED):
-        assert client.get(BASE + "/me", headers={"Authorization": "Bearer invalid"}).status_code == 401
-    assert client.get(BASE + "/me", headers=header).status_code == 429
-    assert client.get(BASE + "/me", headers=header, environ_overrides={"REMOTE_ADDR": "192.0.2.4"}).status_code == 200
+        assert client.get(BASE + "/me", headers=wrong).status_code == 401
+
+    def written():
+        return [
+            db.execute("SELECT COUNT(*) FROM api_refusals").fetchone()[0],
+            *db.execute("SELECT detail FROM audit_log WHERE action = 'api_token_refused'").fetchall(),
+        ]
+
+    before = written()
+    assert client.get(BASE + "/me", headers=wrong).status_code == 429
+    assert client.get(BASE + "/me").status_code == 429  # and no token at all
+    assert client.get(BASE + "/me", headers=header).status_code == 200
+    assert client.get(BASE + "/me", headers=wrong).status_code == 429
+    assert written() == before  # past the limit, nothing more is written
+    assert client.get(BASE + "/me", headers=wrong, environ_overrides={"REMOTE_ADDR": "192.0.2.4"}).status_code == 401
 
 
 def test_browser_forms_still_require_csrf(app, client, db):

@@ -37,6 +37,7 @@ NOT_PAGES = {
     "restore.progress": "JSON polled by the page to restore a copy from",
     "restore.restored_progress": "JSON polled by the page after a restore",
     "restore.restoring_now": "only while a backup is being restored",
+    "assistant_pages.status": "JSON polled by a connection's page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "email.issued_report": "a file download",

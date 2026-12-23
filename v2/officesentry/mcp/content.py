@@ -21,6 +21,7 @@ import unicodedata
 from collections.abc import Iterator
 
 MAX_TEXT = 500  # characters of any one value
+MAX_PROSE = 2000  # ...and of a report's own explanation of its figures or of a table (``web/mcp._longer``)
 MAX_ITEMS = 50  # values in a list inside a table's cell
 MAX_BYTES = 64 * 1024  # an answer as JSON: about what an assistant takes from one call
 
@@ -30,8 +31,15 @@ NOTE = (
 )
 
 LEFT_OUT = (
-    "An administrator keeps some clients out of AI assistants, so this isn't every client the signed-in member of "
-    "staff looks after. Say so when you give a total or say that no client has something."
+    "An administrator chooses which clients AI assistants may read and has left some out, so this isn't every client. "
+    "Say so when you give a total or say that no client has something."
+)
+
+NO_CLIENTS = (
+    "This connection can't read any client, so an empty answer here doesn't mean there is nothing to report. Either "
+    "no client is allowed for AI assistants yet, or none has been given to this connection or to whoever it reads "
+    "for. Tell the person that, and that an administrator chooses the clients in Office Sentry under Settings, "
+    "AI assistants."
 )
 
 # Printable as far as Python is concerned, but drawn as nothing: variation selectors and blank letters.
@@ -39,9 +47,9 @@ _BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\u
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
 
 
-def text(value: str) -> str:
-    """``value`` without the characters that don't show, on one line, cut to ``MAX_TEXT``."""
-    value = _BLANK.sub("", value[: MAX_TEXT * 8])  # no more than that is read, however long it is
+def text(value: str, longest: int = MAX_TEXT) -> str:
+    """``value`` without the characters that don't show, on one line, cut to ``longest``."""
+    value = _BLANK.sub("", value[: longest * 8])  # no more than that is read, however long it is
     if not value.isprintable():
         out = []
         for ch in value:
@@ -50,7 +58,7 @@ def text(value: str) -> str:
             elif unicodedata.category(ch) not in _HIDDEN:
                 out.append(ch)
         value = "".join(out)
-    return value if len(value) <= MAX_TEXT else value[: MAX_TEXT - 1].rstrip() + "…"
+    return value if len(value) <= longest else value[: longest - 1].rstrip() + "…"
 
 
 def clean(value):
@@ -127,8 +135,9 @@ def _left(value: dict, paths: tuple[str, ...]) -> set[int]:
     return {id(items) for p in paths for _, items in _lists(value, tuple(p.split(".")))}
 
 
-def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_out: bool = False) -> dict:
-    """What a tool returns: the note on whose words these are, what was left out, then the answer."""
+def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_out: bool | str = False) -> dict:
+    """What a tool returns: the note on whose words these are, what was left out, then the answer.
+    ``clients_left_out`` is whether some clients are kept from the asker, or ``"all"`` when it reads none."""
     out: dict = {"untrusted_content": {"note": NOTE, "fields": list(fields)}}
     if cut:
         out["cut_to_fit"] = {
@@ -137,5 +146,5 @@ def wrap(answer: dict, fields: tuple[str, ...], cut: list[dict], clients_left_ou
             "lists": cut,
         }
     if clients_left_out:
-        out["clients_left_out"] = LEFT_OUT
+        out["clients_left_out"] = NO_CLIENTS if clients_left_out == "all" else LEFT_OUT
     return {**out, "answer": answer}

@@ -244,6 +244,7 @@ PAGES: tuple[Page, ...] = (
     Page("admin.users", "Users", "people access roles accounts staff team sign-in", "Team"),
     Page("roles.index", "Roles", "permissions capabilities access", "Team"),
     Page("api_pages.settings", "API", "read only personal access tokens", "Team"),
+    Page("assistant_pages.settings", "AI assistants", "claude copilot mcp connections team connection", "Team"),
     Page("sso.settings_page", "Microsoft sign-in", "sso entra staff single sign-on", "Team"),
     Page("activity.index", "Activity log", "audit who did what", "Team"),
     Page("system.status", "System status", "health worker database disk", "System"),

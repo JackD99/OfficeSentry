@@ -327,6 +327,24 @@ def restore(db, cfg) -> None:
     (cfg.data_dir / restoring.FILE).write_text(json.dumps(done | when | {"said": said}), encoding="utf-8")
 
 
+def assistants(db) -> None:
+    """AI assistants turned on for every client, with a connection the team shares and one of the staff member's
+    own, each named as long as a name may be, so the list of connections and a connection's page are tried at
+    their widest."""
+    from officesentry.api import assistants as choice
+    from officesentry.api import connections, tokens
+
+    admin = db.execute("SELECT * FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").fetchone()
+    staff = db.execute("SELECT * FROM users WHERE username = ?", (STAFF_USER,)).fetchone()
+    tokens.switch(db, True, admin["username"])
+    choice._save(db, choice.SETTING, choice.ALLOWED)
+    tokens.switch_assistants(db, True, admin["username"])
+    name = "Assistant for the whole service desk and the out-of-hours escalation team"
+    connections.create(db, admin, name[: tokens.NAME_MAX], 365, connections.AREAS, [], every_client=True)
+    tokens.create(db, staff, name[: tokens.NAME_MAX], 365, purpose=tokens.ASSISTANT)
+    db.commit()
+
+
 def _domain() -> str:
     return f"{TENANT['base']}.{TENANT['tld']}"
 

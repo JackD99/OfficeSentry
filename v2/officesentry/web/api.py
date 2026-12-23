@@ -25,7 +25,8 @@ before any endpoint does:
   page reads (``views.MAX_PARAMS``);
 * 429 with ``Retry-After`` for a token past ``tokens.PER_MINUTE`` requests this minute;
 * 503 with ``Retry-After`` when this process already has ``IN_FLIGHT`` API requests running, so tools can't
-  take every thread from the people using the portal.
+  take every thread from the people using the portal. One more request at a time waits ``BUSY_WAIT`` seconds
+  for a place first (``_place``), and the MCP server says "busy" as an answer instead (``mcp.endpoint``).
 
 Errors are JSON, ``{"error": {"status", "code", "message", "request_id"}}`` (``problem``), including the ones
 the app's own handlers answer for API paths (``web/__init__._error``). Lists come a page at a time:
@@ -89,7 +90,10 @@ LIMIT = 100  # rows in a page of a list, unless ``limit`` asks for another numbe
 MAX_LIMIT = 500
 IN_FLIGHT = 2  # API requests one portal process runs at once; gunicorn gives each 4 threads
 BUSY_RETRY = 2  # seconds
+BUSY_WAIT = 3  # seconds a request waits for a place before it's told to come back
 _slots = threading.BoundedSemaphore(IN_FLIGHT)
+# One request waits at a time, so the API never holds more than IN_FLIGHT + 1 of a process's threads.
+_queue = threading.BoundedSemaphore(1)
 
 RULE_BY_KEY = {r.key: r for r in RULES}
 
@@ -217,10 +221,27 @@ def gate():
             f"This token made more than {tokens.PER_MINUTE} requests this minute.",
             {"Retry-After": str(wait)},
         )
-    if not _slots.acquire(blocking=False):
+    if _place():
+        g.api_slot = True
+    elif request.path == bearer.MCP_PATH:
+        g.api_busy = True  # the endpoint says so as an answer, which an assistant reads; a 503 it doesn't
+    else:
         return problem(503, "busy", ERRORS[503][1], {"Retry-After": str(BUSY_RETRY)})
-    g.api_slot = True
     return None
+
+
+def _place() -> bool:
+    """Take one of this process's places, waiting up to ``BUSY_WAIT`` for one when nobody else is waiting. An
+    assistant asks several questions at once, and most are answered well inside the wait. Only a request whose
+    token worked and is inside its limit gets this far."""
+    if _slots.acquire(blocking=False):
+        return True
+    if not _queue.acquire(blocking=False):
+        return False
+    try:
+        return _slots.acquire(timeout=BUSY_WAIT)
+    finally:
+        _queue.release()
 
 
 def release(_exc=None) -> None:
@@ -720,6 +741,7 @@ def _table(section: data_reports.Section, number: int, limit: int, start: int) -
     return {
         "number": number,
         "title": section.title,
+        "intro": section.intro or None,
         "columns": ([flag] if flagged else []) + list(section.columns),
         "rows": rows,
         "rows_total": len(section.rows),
@@ -754,6 +776,7 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
                 "unavailable": report.unavailable,
                 "notice": report.notice or None,
                 "notes": list(report.notes),
+                "footnote": report.footnote or None,
                 "sources": [{"title": title, "collected_at": at} for title, at in report.sources],
                 "figures": _figures(report),
                 "view": {"query": view.query(), "filters": list(shaped.filtered)},
