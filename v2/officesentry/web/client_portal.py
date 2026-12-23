@@ -139,7 +139,7 @@ def reply(tenant_id):
     if rec is None:
         abort(404)
     with transaction(g.db):
-        if kind == portal.QUESTION and portal.questions_today(g.db, g.user["id"]) >= portal.QUESTIONS_A_DAY:
+        if portal.over_limit(g.db, g.user["id"], kind):
             abort(429)
         rid = portal.reply(g.db, tenant_id, item, rec.title, kind, message, g.user)
         audit(g.db, g.user["username"], "client_reply", tenant_id, f"{kind} {rid}")
@@ -173,7 +173,9 @@ def preview(tenant_id):
     tenant = tenant_or_404(tenant_id)
     if tenant["archived_at"] or g.public_demo:
         abort(404)
-    _preview(tenant_id)
+    with transaction(g.db):
+        _preview(tenant_id)
+        audit(g.db, g.user["username"], "client_preview_started", tenant_id)
     return redirect(url_for("tenants.tenant", tenant_id=tenant_id))
 
 
@@ -181,7 +183,10 @@ def preview(tenant_id):
 @needs(kind="staff")
 def leave():
     tid = g.session_row["see_as"]
-    _preview(None)
+    if tid:
+        with transaction(g.db):
+            _preview(None)
+            audit(g.db, g.user["username"], "client_preview_ended", tid)
     return redirect(url_for(".client", tenant_id=tid) if tid else url_for("tenants.dashboard"))
 
 

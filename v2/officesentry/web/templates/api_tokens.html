@@ -44,7 +44,7 @@
   {% for item in items %}
   <div class="form-row">
     <div><strong>{{ item.name }}</strong> · …{{ item.hint }}{% if admin_page %} · {{ item.username }}{% endif %}
-    <p class="small">{{ item.state()|capitalize }} · Expires {{ ts(item.expires_at) }} · {% if item.last_used_at %}Last used {{ ts(item.last_used_at) }} from {{ item.last_address }}{% else %}Never used{% endif %}</p></div>
+    <p class="small">{{ item.state()|capitalize }} · {% if item.active %}Expires {{ item.expires_at|day }} · {% endif %} {% if item.last_used_at %}Last used {{ ts(item.last_used_at) }} from {{ item.last_address }}{% else %}Never used{% endif %}</p></div>
     {% if item.active %}<form method="post" action="{{ url_for('api_pages.admin_revoke' if admin_page else 'api_pages.revoke') }}">{{ csrf() }}
       <button class="sm" name="id" value="{{ item.id }}" aria-label="Revoke {{ item.name }}">Revoke</button>
     </form>{% endif %}

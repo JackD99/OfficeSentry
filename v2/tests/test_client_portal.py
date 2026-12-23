@@ -181,3 +181,40 @@ def test_scheme_picker_and_downloads_are_curated(client, db, two_tenants):
     assert shown.status_code == 200 and root + "/" + second not in shown.text
     assert client.get(root + "/" + second).status_code == 404
     assert client.get(root + "/" + second + ".pdf").status_code == 404
+
+
+def test_preview_is_in_the_activity_log(client, db, two_tenants):
+    a, _ = two_tenants
+    make_user(db, "owner")
+    login(client, "owner")
+    client.post("/client-portal/exit")  # nothing to leave, so nothing to record
+    client.post(f"/tenants/{a}/client-portal/preview")
+    client.post("/client-portal/exit")
+    rows = db.execute(
+        "SELECT username, action, tenant_id FROM audit_log WHERE action LIKE 'client_preview%' ORDER BY id"
+    )
+    assert [tuple(r) for r in rows] == [("owner", "client_preview_started", a), ("owner", "client_preview_ended", a)]
+
+
+def test_marking_done_is_limited_each_day_even_when_withdrawn(client, db, two_tenants, monkeypatch):
+    a, _ = two_tenants
+    seed_tenant(db, a)
+    make_user(db, "reader", role="client", tenants=[a])
+    login(client, "reader")
+    path = f"/tenants/{a}/client-portal"
+    form = {"kind": "done", "item": re.search(r'name="item" value="([^"]+)"', client.get("/").text)[1]}
+    monkeypatch.setattr(portal, "DONE_A_DAY", 2)
+    for _ in range(2):
+        assert client.post(path + "/reply", data=form).status_code == 302
+        assert client.post(path + "/withdraw", data={"id": portal.waiting(db, [a])[0]["id"]}).status_code == 302
+    assert client.post(path + "/reply", data=form).status_code == 429
+    assert client.post(path + "/reply", data=form | {"kind": "question", "message": "Still ask?"}).status_code == 302
+    db.execute("UPDATE client_replies SET created_at = '2026-01-01T00:00:00Z'")
+    assert client.post(path + "/reply", data=form).status_code == 302
+
+
+def test_replies_drop_characters_nobody_sees():
+    assert portal.plain("Pay \u202egnp.exe\u202c no\u200bw\ufeff\x85\x07!\r\nThanks") == "Pay gnp.exe now !\nThanks"
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    assert portal.plain(family) == family
+    assert portal.plain("\u200b\u2066 \u2069") == ""

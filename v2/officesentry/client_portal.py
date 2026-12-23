@@ -24,6 +24,7 @@ Nothing here reads Microsoft or the ``web`` package.
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import dataclass
 
 from .db import utcnow
@@ -31,6 +32,7 @@ from .db import utcnow
 ALL = "all"
 MESSAGE_MAX = 2000  # a client's question, or the team's answer, in characters
 QUESTIONS_A_DAY = 20  # questions one client account may ask in a day
+DONE_A_DAY = 100  # ...and recommendations it may mark done
 TITLE_MAX = 300
 
 
@@ -381,10 +383,19 @@ DONE, QUESTION = "done", "question"
 REPLY_KINDS = {DONE: "Done on their side", QUESTION: "Question"}
 
 
+# Characters nobody sees that can make text read as something else: direction marks and overrides, zero-width
+# spaces and soft hyphens. The joiners (U+200C, U+200D) stay, since Persian and emoji are written with them.
+UNSEEN = dict.fromkeys(
+    [0x00AD, 0x061C, 0x200B, 0x200E, 0x200F, *range(0x202A, 0x202F), 0x2060, *range(0x2066, 0x206A), 0xFEFF]
+)
+
+
 def plain(text: str, limit: int = MESSAGE_MAX) -> str:
-    """Text a client or the team typed, as it's kept: control characters out (line breaks stay, at most two in a
-    row), spaces trimmed, cut at ``limit`` characters. Pages escape it and never read it as markup."""
-    kept = "".join(ch if ch == "\n" or ch >= " " and ch != "\x7f" else " " for ch in text.replace("\r\n", "\n"))
+    """Text a client or the team typed, as it's kept: control characters and ``UNSEEN`` ones out (line breaks
+    stay, at most two in a row), spaces trimmed, cut at ``limit`` characters. Pages escape it and never read it
+    as markup."""
+    text = text.replace("\r\n", "\n").translate(UNSEEN)
+    kept = "".join(ch if ch == "\n" or unicodedata.category(ch) != "Cc" else " " for ch in text)
     lines = [" ".join(line.split()) for line in kept.split("\n")]
     out: list[str] = []
     for line in lines:
@@ -393,13 +404,18 @@ def plain(text: str, limit: int = MESSAGE_MAX) -> str:
     return "\n".join(out).strip()[:limit]
 
 
-def questions_today(conn, user_id: int, now: str | None = None) -> int:
-    """How many questions this account asked in the last day (``QUESTIONS_A_DAY`` at most)."""
+def over_limit(conn, user_id: int, kind: str) -> bool:
+    """Whether this account sent as many replies of this kind in the last day as it may, withdrawn ones too."""
+    return replies_today(conn, user_id, kind) >= (QUESTIONS_A_DAY if kind == QUESTION else DONE_A_DAY)
+
+
+def replies_today(conn, user_id: int, kind: str, now: str | None = None) -> int:
+    """How many replies of this kind this account sent in the last day."""
     since = (now or utcnow())[:19]
     return conn.execute(
-        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = 'question'"
+        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = ?"
         " AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', ?, '-1 day')",
-        (user_id, since),
+        (user_id, kind, since),
     ).fetchone()[0]
 
 
