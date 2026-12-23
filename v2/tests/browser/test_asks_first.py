@@ -16,7 +16,9 @@ def test_cancel_goes_back_to_the_clients_settings(browser, site):
         row.get_by_text("Change for this client").click()
         row.locator("[name=state_months]").fill("1")
         row.get_by_role("button", name="Save for this client").click()
-        assert page.get_by_text("Nothing has been saved yet.").is_visible()
+        page.get_by_label("Your password").fill(passwords[screenshots.ADMIN])  # changing this asks who you are first
+        page.get_by_role("button", name="Confirm and continue").click()
+        page.get_by_text("Nothing has been saved yet.").wait_for()
         page.get_by_role("link", name="Cancel").click()
         row.wait_for()
         assert page.url.endswith("#retention-state-months") and row.inner_text() == before
