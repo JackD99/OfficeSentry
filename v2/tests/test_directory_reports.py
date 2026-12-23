@@ -326,6 +326,29 @@ def test_group_structure_shows_expiring_role_assignable_and_blocked_members(db, 
     assert tiles["Blocked members"].rows.table == "Blocked members"
 
 
+def test_shared_mailboxes_are_not_leavers_and_synced_groups_may_not_be_empty(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    monkeypatch.setitem(grp.MEMBERS, "s4", [grp._member("u1"), grp._member("u2")])
+    monkeypatch.setitem(grp.MEMBERS, "m1", [*grp.MEMBERS["m1"], grp._member("u2")])
+    monkeypatch.setitem(grp.MEMBERS, "s2", [])  # VPN Users, synced from AD
+    seed_tenant(db, alpha, groups=_expiring_groups(datetime.now(UTC)))
+    tenant = store.get_tenant(db, alpha)
+    before = _rows(_sections(build(db, tenant, "group-structure"))["Blocked members"])
+    assert list(before) == ["Finance alerts", "Helpdesk admins", "Project Phoenix"]
+    run = store.enqueue_run(db, alpha, "mailboxes")
+    shared = {"RecipientTypeDetails": "SharedMailbox", "ExternalDirectoryObjectId": "u2"}
+    store.add_objects(db, run, "mailbox", [("shared-bob", shared)])
+    store.finish_run(db, run, "succeeded")
+    report = build(db, tenant, "group-structure")
+    s = _sections(report)
+    # Bob's account holds a shared mailbox, so its sign-in is meant to be blocked; a role is still worth a look.
+    assert list(_rows(s["Blocked members"])) == ["Helpdesk admins"]
+    assert "1 shared, room or equipment mailbox is left out" in s["Blocked members"].intro
+    assert _rows(s["Empty groups"])["VPN Users"][1] is None and "check those in AD" in s["Empty groups"].intro
+    tile = next(t for t in report.tiles if t.label == "Empty groups")
+    assert tile.foot.endswith("not counting 1 synced from AD")
+
+
 def test_group_structure_without_users_or_expiring_groups(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)

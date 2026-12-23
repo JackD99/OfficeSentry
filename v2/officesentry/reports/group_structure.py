@@ -16,7 +16,7 @@ from ..collectors.group_nesting import GROUP_LIMIT
 from ..deadlines import old_member_of
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import plural, verb
 from .data_reports import DataReport, Rows, Section, Tile, _date
 from .registry import report
 
@@ -39,6 +39,9 @@ KINDS = {
 PROCESSING = {"On": "Running", "Paused": "Paused"}
 STOPPED = "Stopped by Microsoft"  # a rule still on the memberOf preview that ended on 3 November 2026
 UNSURE = "Check it moved"
+
+# Mailboxes Exchange blocks sign-in for by design, so a blocked account that holds one isn't a leaver's.
+BLOCKED_BY_DESIGN = {"SharedMailbox", "RoomMailbox", "EquipmentMailbox"}
 
 NOT_COLLECTED = "Group nesting hasn't been collected yet. Refresh Group nesting on the client page."
 
@@ -80,6 +83,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     by_id = {g["_id"]: g for g in groups if isinstance(g.get("_id"), str)}
     accounts = {u["_id"]: u for u in people or [] if isinstance(u.get("_id"), str)}
     blocked_ids = {uid for uid, u in accounts.items() if u.get("accountEnabled") is False}
+    by_design = {
+        m.get("ExternalDirectoryObjectId")
+        for m in snap.objects("mailboxes", "mailbox") or []
+        if m.get("RecipientTypeDetails") in BLOCKED_BY_DESIGN
+    } & blocked_ids
     guest_ids = {uid for uid, u in accounts.items() if u.get("userType") == "Guest"}
 
     def person(uid: str) -> str:
@@ -159,7 +167,8 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         EMPTY,
         ["Group", "Kind", "Membership", "Email", "Created"],
         intro="Groups with no members at all. Delete the ones nobody needs; a dynamic group here has a "
-        f"rule that matches nobody. Empty groups older than {NEW_DAYS} days are flagged.",
+        f"rule that matches nobody. Empty groups older than {NEW_DAYS} days are flagged, except those synced from "
+        "AD: they can hold computers, contacts or people that aren't synced to Microsoft 365, so check those in AD.",
         empty="Every group has members.",
     )
     nested = Section(
@@ -199,7 +208,14 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Group", "Kind", "Blocked accounts", "Blocked", "Members"],
         intro="Groups that still hold accounts whose sign-in is blocked, usually leavers. Access the group "
         "gives is handed back the moment the account is unblocked, and the member counts others see are "
-        "wrong; blocked accounts in a role-assignable group are flagged higher.",
+        "wrong; blocked accounts in a role-assignable group are flagged higher."
+        + (
+            f" {plural(len(by_design), 'shared, room or equipment mailbox', 'shared, room and equipment mailboxes')} "
+            f"{verb(len(by_design), 'is', 'are')} left out, because sign-in is meant to be blocked for them, except "
+            "in a role-assignable group."
+            if by_design
+            else ""
+        ),
         empty="No blocked account is in a group.",
     )
     every = Section(
@@ -221,7 +237,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             old = created is None or created < now - timedelta(days=NEW_DAYS)
             empty.add(
                 [name(gid), kind, _membership(g), g.get("mail"), _date(g.get("createdDateTime"))],
-                "low" if old else None,
+                "low" if old and not g.get("synced") else None,
             )
         if inner:
             levels = depth(gid)[0]
@@ -260,7 +276,10 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 [name(gid), kind, shown, guests, owner_names(gid), _date(g.get("createdDateTime"))],
                 "medium" if guests else None,
             )
-        gone = sorted((person(i) for i in ids if i in blocked_ids), key=str.lower)
+        gone = sorted(
+            (person(i) for i in ids if i in blocked_ids and (g.get("roleAssignable") or i not in by_design)),
+            key=str.lower,
+        )
         if gone:
             blocked_total += len(gone)
             blocked.add([name(gid), kind, gone, len(gone), shown], "medium" if g.get("roleAssignable") else "low")
@@ -285,7 +304,12 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             EMPTY,
             len(empty.rows),
-            f"{sum(1 for f in empty.flags if f)} older than {NEW_DAYS} days",
+            f"{sum(1 for f in empty.flags if f)} older than {NEW_DAYS} days"
+            + (
+                f", not counting {synced} synced from AD"
+                if (synced := sum(r[2] == "Synced from AD" for r in empty.rows))
+                else ""
+            ),
             "warn" if any(empty.flags) else "ok",
             Rows(EMPTY),
         ),

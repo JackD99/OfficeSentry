@@ -46,3 +46,18 @@ def test_missing_or_disabled_org_does_not_replace_mailbox_value(db, two_tenants)
     for settings, expected in [({}, "Unknown"), ({"AuditDisabled": True}, "Off")]:
         collect(db, tenant, {"mail_settings": [("org", settings)], "mailbox": [("shared", {"AuditEnabled": True})]})
         assert build(db, tenant).sections[1].rows[0][-2:] == [expected, "On"]
+
+
+def test_exchanges_own_mailboxes_are_left_out_and_types_are_in_words(db, two_tenants):
+    tenant, _ = two_tenants
+    boxes = [
+        ("ann", {"RecipientTypeDetails": "UserMailbox", "AuditEnabled": True}),
+        ("info", {"RecipientTypeDetails": "SharedMailbox", "AuditEnabled": True}),
+        ("find", {"RecipientTypeDetails": "DiscoveryMailbox", "AuditEnabled": False}),
+    ]
+    collect(db, tenant, {"mail_settings": [("org", {"AuditDisabled": False})], "mailbox": boxes})
+    report = build(db, tenant)
+    assert {row[0]: row[2] for row in report.sections[1].rows} == {"ann": "User", "info": "Shared"}
+    assert "1 mailbox Exchange keeps for itself, such as the Discovery Search Mailbox, is left out" in (
+        report.sections[1].intro
+    )
