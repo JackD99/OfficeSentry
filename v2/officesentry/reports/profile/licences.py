@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...licences import FREE_SKUS, Assignment, assignment_error, assignments, is_stale, load_prices, sku_name
+from ...snapshot import TenantSnapshot
 from ...text import plural as _plural
 from ..data_reports import Section
 from ..identity_reports import Money
@@ -11,10 +12,18 @@ from .base import INACTIVE_DAYS, Part, Person, _currency, part
 
 def _licences(p: Person) -> tuple[list[tuple[str, str, float | None]], dict]:
     """(sku ID, name, monthly price) for each licence held, and the tenant's SKUs by ID."""
-    skus = {s["skuId"]: s for s in p.snap.objects("tenant_profile", "subscribed_sku") or [] if s.get("skuId")}
-    prices = load_prices(p.snap.conn, p.snap.tenant)
+    skus = _skus(p.snap)
+    return _held(p.user, skus, load_prices(p.snap.conn, p.snap.tenant)), skus
+
+
+def _skus(snap: TenantSnapshot) -> dict[str, dict]:
+    return {s["skuId"]: s for s in snap.objects("tenant_profile", "subscribed_sku") or [] if s.get("skuId")}
+
+
+def _held(user: dict, skus: dict[str, dict], prices) -> list[tuple[str, str, float | None]]:
+    """(sku ID, name, monthly price) for each licence an account holds."""
     out = []
-    for sid in dict.fromkeys(p.user.get("skuIds") or []):
+    for sid in dict.fromkeys(user.get("skuIds") or []):
         part_number = (skus.get(sid) or {}).get("skuPartNumber")
         out.append(
             (
@@ -23,7 +32,7 @@ def _licences(p: Person) -> tuple[list[tuple[str, str, float | None]], dict]:
                 prices.get(part_number) if part_number not in FREE_SKUS else 0.0,
             )
         )
-    return out, skus
+    return out
 
 
 def _assigned(a: Assignment | None, groups: dict) -> str:

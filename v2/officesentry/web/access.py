@@ -118,6 +118,13 @@ def report_capability(key: str) -> str:
     return permissions.area_capability(DECLARED[key].group if key in DECLARED else None)
 
 
+def whole_report_capabilities(key: str) -> set[str]:
+    """What seeing all of a detail report needs: its area, and the area of each report it draws on. For a copy
+    that isn't narrowed to one person's access: an email, or a file issued earlier."""
+    draws_on = DECLARED[key].draws_on if key in DECLARED else ()
+    return {report_capability(k) for k in (key, *draws_on)}
+
+
 def opens_on(tenant_id: int) -> Callable[[str], bool]:
     """Whether the signed-in person opens a report on this client, by its key or "findings" (the Findings
     tab), for a page that shows parts of many reports (What changed). Each capability is asked about once."""

@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 54 data sources (collectors) and 73 detail reports.
+77 checks, 54 data sources (collectors) and 75 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -261,6 +261,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `intune-policies` | Intune policies | Which platforms have a compliance policy, what each compliance policy requires, configuration profiles and Windows update rings, endpoint security policies and app protection for phones, with whom each applies to. | `devices`, `group_nesting`, `groups`, `intune_policies` |
 | `laptop-protection` | Laptop protection | Whether antivirus is on, up to date and scanning on every Windows computer, and the threats it found. | `device_health`, `devices` |
 | `laptop-replacement` | Laptop replacement plan | Which laptops are due to be replaced, when and why, and what to budget for them. | `device_health`, `devices` |
+| `leavers` | Leavers, fully closed | Everyone whose sign-in is blocked, and what is still open on their account: licences, forwarding, phones, shared files, devices, groups and admin roles. | `admin_roles`, `devices`, `distribution_lists`, `groups`, `inbox_rules`, `m365_usage`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `shared_files`, `sharepoint_usage`, `tenant_profile`, `user_details`, `users` |
 | `legacy-auth` | Legacy sign-ins | Sign-ins with SMTP AUTH, IMAP, POP and other protocols that can't do MFA, and which mailboxes still allow them. | `legacy_signins`, `mailboxes` |
 | `licence-changes` | Licence changes | Who was given or lost a licence and when, who made the change, and licences bought and assigned month by month, from Office Sentry's own history. | `tenant_profile`, `users` |
 | `licence-features` | Licence features | What the client's licences cover (Entra ID P1 and P2, Intune, Defender for Office 365, Exchange Online, SharePoint), which licences provide each feature, how many people hold one, and the reports and checks each feature unlocks. | `tenant_profile`, `users` |
@@ -280,6 +281,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `tenant_profile`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
+| `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_roles`, `conditional_access`, `device_health`, `devices`, `email_threats`, `inbox_rules`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |

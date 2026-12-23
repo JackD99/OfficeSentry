@@ -115,7 +115,7 @@ def _rollup_or_404(key: str):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return rollups.build(g.db, _tenants_for(key), key)
+    return rollups.build(g.db, _tenants_for(key), key, opens=opens_on)
 
 
 def _picker() -> dict:
@@ -205,6 +205,7 @@ def _all_rows(key: str) -> rollups.AllRows:
         key,
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
+        opens=opens_on,
     )
 
 
@@ -741,7 +742,7 @@ def data_report_csv(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
     view = defaults.chosen(g.db, key, request.args).view.with_every_table()
-    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of), view)
+    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):

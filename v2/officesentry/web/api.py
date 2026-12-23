@@ -775,7 +775,7 @@ def report(tenant_id: int, key: str):
         fail(404, *ERRORS[404])
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], _args().get("on"))
-    built = data_reports.build(g.db, t, key, as_of=day.as_of)
+    built = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     chosen = defaults.chosen(g.db, key, _args())
     return _report(
         built,
@@ -1000,7 +1000,7 @@ def across_rollup(key: str):
     tenants = _tenants()
     if key in DECLARED and DECLARED[key].shown is not None:
         tenants = [t for t in tenants if key not in data_reports.hidden(g.db, t)]
-    data = rollups.build(g.db, tenants, key)
+    data = rollups.build(g.db, tenants, key, opens=opens_on)
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
 

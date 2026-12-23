@@ -37,6 +37,7 @@ from .access import (
     is_staff,
     login_required,
     needs,
+    opens_on,
     portal_of,
     report_capability,
     require,
@@ -405,7 +406,7 @@ def data_report(tenant_id: int, key: str):
     groups = report_groups(t["id"])
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = data_reports.build(g.db, t, key, as_of=day.as_of)
+    report = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     chosen = defaults.chosen(g.db, key, request.args)
     view = chosen.view
     saved = g.db.execute(
@@ -463,7 +464,10 @@ def data_report_pdf(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return pdf_response(
-        "reports/detail.html", name, report=_viewed(data_reports.build(g.db, t, key, as_of=day.as_of)), day=day
+        "reports/detail.html",
+        name,
+        report=_viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+        day=day,
     )
 
 
@@ -478,7 +482,10 @@ def data_report_xlsx(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return file_response(
-        data_reports.to_xlsx(_viewed(data_reports.build(g.db, t, key, as_of=day.as_of)), brand=branding.load(g.db)),
+        data_reports.to_xlsx(
+            _viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+            brand=branding.load(g.db),
+        ),
         name,
         "xlsx",
     )
