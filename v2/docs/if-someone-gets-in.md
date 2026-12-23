@@ -48,10 +48,11 @@ webhook, within a minute or two when:
   changed. For a day nothing goes to the new place, and the email has a **Stop
   cloud backups** button that works without signing in
   ([Cloud copies](../DEPLOY.md#cloud-copies));
-- a backup is restored from *Settings → Backups*.
+- a backup is restored from *Settings → Backups*;
+- a part of these alerts stops working (*System status* says so too).
 
-Choose which under *Settings → Alerts*, "Signs of a break-in". A lockdown, a
-change to cloud backups and a restore are always sent. They need *Email delivery* or a webhook to be set up, and the
+Choose which under *Settings → Alerts*, "Signs of a break-in". The last four
+above are always sent. They need *Email delivery* or a webhook to be set up, and the
 worker to be running.
 
 ## An account may be compromised

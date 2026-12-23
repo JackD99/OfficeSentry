@@ -21,7 +21,9 @@ demoted or deleted, a Microsoft account connected), so each pass also compares w
 (``_dropped``): whoever fell off the list gets that pass's message too, and it says so.
 
 The state between passes is one ``settings`` row (``STATE_KEY``). It holds account names and IDs, the addresses told
-and alerts still to send, never a secret. Admins choose the kinds under *Settings → Alerts* (``alerts.portal``).
+and alerts still to send, never a secret. Each value is checked when it's read (``_load``). The parts of a pass don't
+depend on each other: one that fails is told once, and stays on System status until it works again (``trouble``).
+Admins choose the kinds under *Settings → Alerts* (``alerts.portal``).
 """
 
 from __future__ import annotations
@@ -30,14 +32,15 @@ import ipaddress
 import json
 import logging
 import re
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, delivery, mailer, roles
+from . import activity_log, alerts, delivery, mailer, roles
 from .db import audit, transaction
 from .devices import parse_ts
 from .schedule import iso, periodic
-from .text import plural
+from .text import one_line, plural, readable
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +52,8 @@ KNOWN_FOR = timedelta(days=90)  # an address someone signed in from this recentl
 RETRY = timedelta(minutes=15)  # after a message no channel took
 MAX_PENDING = 100
 MAX_ROWS = 2000  # activity log rows read in one pass; the next pass reads on from there
+MAX_FAR = 5000  # entries with numbers Office Sentry never gives that are read (``activity_log.new``)
+AGAIN = timedelta(days=1)  # how far back the activity log is read when the state couldn't be
 REFUSED_AT = 25  # refused pages in one hour's activity log row
 DOWNLOADS_AT = 40  # downloads in 24 hours: never alerted below this
 DOWNLOADS_TIMES = 3  # nor below this many times the person's busiest day in DOWNLOADS_PAST
@@ -67,8 +72,11 @@ LABELS = {
     "lockdown": "Lockdown",
     "restore": "Restore",
     "backups": "Cloud backups",
+    "alerts": "Security alerts",
 }
-ALWAYS = frozenset({"lockdown", "restore", "backups"})  # sent whatever is ticked: every Administrator has to know
+ALWAYS = frozenset(
+    {"lockdown", "restore", "backups", "alerts"}
+)  # sent whatever is ticked: every Administrator has to know
 
 
 def item(kind: str, severity: str, subject: str, detail: str, key: str) -> alerts.Item:
@@ -83,20 +91,34 @@ def address_of(user) -> str | None:
     return user["alert_email"] or (user["entra_upn"] if mailer.valid_email(user["entra_upn"] or "") else None)
 
 
-def administrators(conn) -> list:
+def administrators(conn) -> list[dict]:
     """Every Administrator who can sign in."""
-    return conn.execute(
-        "SELECT * FROM users WHERE role = 'admin' AND disabled = 0 ORDER BY username COLLATE NOCASE"
-    ).fetchall()
+    rows = conn.execute(
+        "SELECT id, CAST(username AS BLOB) AS username, CAST(alert_email AS BLOB) AS alert_email,"
+        " CAST(entra_upn AS BLOB) AS entra_upn FROM users WHERE role = 'admin' AND disabled = 0"
+        " ORDER BY users.username COLLATE NOCASE"
+    )
+    return [{"id": r["id"]} | {c: readable(r[c], 320) for c in ("username", "alert_email", "entra_upn")} for r in rows]
+
+
+def _name(conn, user_id: int) -> str:
+    return readable(
+        conn.execute("SELECT CAST(username AS BLOB) FROM users WHERE id = ?", (user_id,)).fetchone()[0], 320
+    )
 
 
 def _told(conn) -> dict[str, str]:
     """Each address told, and whose it is: every Administrator with one, or the team contacts ("") while none has."""
     found: dict[str, tuple[str, str]] = {}
     for u in administrators(conn):
-        if address := address_of(u):
+        if (address := address_of(u)) and mailer.valid_email(address):
             found[address.lower()] = (address, u["username"])
-    return dict(found.values()) or {c["email"]: "" for c in delivery.team_contacts(conn)}
+    if found:
+        return dict(found.values())
+    contacts = conn.execute(
+        "SELECT CAST(email AS BLOB) FROM contacts WHERE tenant_id IS NULL ORDER BY name COLLATE NOCASE, email"
+    )
+    return {email: "" for r in contacts if mailer.valid_email(email := readable(r[0], 320))}
 
 
 def recipients(conn) -> list[str]:
@@ -122,13 +144,74 @@ def email_ready(conn) -> bool:
 # -- State ----------------------------------------------------------------------------------------------------
 
 
-def _load(conn) -> dict | None:
-    row = conn.execute("SELECT value FROM settings WHERE key = ?", (STATE_KEY,)).fetchone()
+def _is_text(v) -> bool:
     try:
-        state = json.loads(row["value"]) if row else None
-    except ValueError:
+        return isinstance(v, str) and v.encode() is not None
+    except UnicodeEncodeError:  # half a character, which nothing could send
+        return False
+
+
+def _is_number(v) -> bool:
+    return type(v) is int and abs(v) <= activity_log.HIGHEST
+
+
+def _is_list(v, of) -> bool:
+    return isinstance(v, list) and all(of(i) for i in v)
+
+
+def _is_names(v) -> bool:
+    return isinstance(v, dict) and all(_is_text(k) and _is_text(i) for k, i in v.items())
+
+
+def _is_accounts(v) -> bool:
+    return _is_names(v) and all(re.fullmatch("[0-9]{1,18}", k) for k in v)
+
+
+def _is_item(v) -> bool:
+    return (
+        isinstance(v, dict)
+        and set(v) == {"severity", "title", "subject", "detail", "data", "label", "key"}
+        and all(_is_text(v[k]) for k in v if k != "data")
+        and _is_names(v["data"])
+    )
+
+
+# What each value of the state has to be. One that isn't is left out.
+_STATE = {
+    "cursor": _is_number,
+    "far": lambda v: _is_list(v, _is_number) and len(v) <= MAX_FAR,
+    "far_told": _is_number,
+    "holders": _is_accounts,
+    "admins": _is_accounts,
+    "told": _is_names,
+    "also": lambda v: _is_list(v, lambda a: _is_text(a) and mailer.valid_email(a)),
+    "warned": lambda v: _is_list(v, _is_text),
+    "refused": lambda v: _is_list(v, _is_number),
+    "downloads": _is_names,
+    "retry_at": lambda v: parse_ts(v) is not None,
+    "broke": lambda v: _is_list(v, _is_text),
+}
+
+
+def _load(conn) -> dict | None:
+    """The state, or None before the first pass. What isn't as Office Sentry writes it is left out, and ``damaged`` then
+    has the next pass start over and say so."""
+    row = conn.execute("SELECT CAST(value AS BLOB) FROM settings WHERE key = ?", (STATE_KEY,)).fetchone()
+    if row is None:
         return None
-    return state if isinstance(state, dict) else None
+    try:
+        kept = json.loads((row[0] or b"").decode())
+    except (ValueError, RecursionError):
+        kept = None
+    if not isinstance(kept, dict):
+        return {"damaged": True}
+    state = {k: v for k, v in kept.items() if k not in _STATE or _STATE[k](v)}
+    if "pending" in kept:
+        waiting = kept["pending"] if isinstance(kept["pending"], list) else []
+        state["pending"] = [i for i in waiting if _is_item(i)]
+    if state != kept:
+        state["damaged"] = True
+    return state
 
 
 def _save(conn, state: dict) -> None:
@@ -160,13 +243,14 @@ def _new_address(conn, row) -> alerts.Item | None:
     user = conn.execute("SELECT role FROM users WHERE username = ?", (row["username"],)).fetchone()
     if user is None or user["role"] == "client" or not row["ip"]:
         return None
-    when = parse_ts(row["ts"]) or datetime.now(UTC)
+    when = max(parse_ts(row["ts"]) or datetime.now(UTC), datetime(2000, 1, 1, tzinfo=UTC))
     earlier = conn.execute(
-        "SELECT DISTINCT ip FROM audit_log WHERE username = ? COLLATE NOCASE AND action = 'login' AND id < ?"
+        "SELECT DISTINCT substr(CAST(ip AS BLOB), 1, 128) AS ip FROM audit_log"
+        " WHERE username = ? COLLATE NOCASE AND action = 'login' AND id < ?"
         " AND ts >= ? AND ip IS NOT NULL",
         (row["username"], row["id"], iso(when - KNOWN_FOR)),
     ).fetchall()
-    if not earlier or _network(row["ip"]) in {_network(r["ip"]) for r in earlier}:
+    if not earlier or _network(row["ip"]) in {_network(readable(r["ip"], 128)) for r in earlier}:
         return None
     severity = "high" if user["role"] == "admin" else "medium"
     return item(
@@ -234,8 +318,8 @@ def _from_log(conn, rows, wanted: set[str]) -> list[alerts.Item]:
             continue
         kind, severity, text = _ACTIONS.get(row["action"], (None, "", ""))
         if kind in wanted:
-            who = row["username"] if row["username"] not in (None, "cli") else "Someone"
-            subject = text.format(who=who, detail=row["detail"] or "")
+            who = row["username"] if row["username"] not in ("", "cli") else "Someone"
+            subject = text.format(who=who, detail=row["detail"])
             found.append(item(kind, severity, subject, _from(row["ip"]), f"log:{row['id']}"))
     if "tokens" in wanted:
         for who, theirs in let_in.items():
@@ -262,7 +346,9 @@ def _from(ip: str | None) -> str:
 def _holders(conn) -> dict[str, str]:
     """Account ID to what it holds, for every account that can sign in and manage people or settings."""
     held = {}
-    for user in conn.execute("SELECT * FROM users WHERE disabled = 0 AND role != 'client'"):
+    for user in conn.execute(
+        "SELECT id, role, role_id, all_tenants FROM users WHERE disabled = 0 AND role != 'client'"
+    ).fetchall():
         access = roles.access_for(conn, user)
         if access.is_admin:
             held[str(user["id"])] = "admin"
@@ -285,7 +371,7 @@ def _gained(conn, before: dict[str, str], now: dict[str, str], since: int) -> li
         old = before.get(user_id, "")
         if old == "admin" or powers == old or (powers != "admin" and set(powers.split(",")) <= set(old.split(","))):
             continue
-        name = conn.execute("SELECT username FROM users WHERE id = ?", (int(user_id),)).fetchone()["username"]
+        name = _name(conn, int(user_id))
         found.append(
             item(
                 "powers",
@@ -300,23 +386,23 @@ def _gained(conn, before: dict[str, str], now: dict[str, str], since: int) -> li
 
 def _who_changed(conn, name: str, since: int) -> str:
     """Who gave it, from the activity log rows about that account (their detail starts with its name)."""
-    row = conn.execute(
-        "SELECT username, ip FROM audit_log WHERE id > ? AND action LIKE 'user\\_%' ESCAPE '\\'"
+    found = activity_log.find(
+        conn,
+        "WHERE id > ? AND action LIKE 'user\\_%' ESCAPE '\\'"
         " AND (detail = ? OR substr(detail, 1, ?) IN (?, ?)) ORDER BY id DESC LIMIT 1",
         (since, name, len(name) + 1, f"{name}:", f"{name} "),
-    ).fetchone()
-    if row is None:
-        role = conn.execute(
-            "SELECT username, ip FROM audit_log WHERE id > ? AND action LIKE 'role\\_%' ESCAPE '\\'"
-            " ORDER BY id DESC LIMIT 1",
-            (since,),
-        ).fetchone()
-        if role is None:
+    )
+    if not found:
+        found = activity_log.find(
+            conn, "WHERE id > ? AND action LIKE 'role\\_%' ESCAPE '\\' ORDER BY id DESC LIMIT 1", (since,)
+        )
+        if not found:
             return "the activity log doesn't say who did it"
-        return f"after {role['username']} changed a role, {_from(role['ip'])}"
+        return f"after {found[0]['username'] or 'someone'} changed a role, {_from(found[0]['ip'])}"
+    row = found[0]
     if row["username"] == name:
         return "through Microsoft sign-in"
-    return f"by {row['username'] if row['username'] != 'cli' else 'someone'}, {_from(row['ip'])}"
+    return f"by {row['username'] if row['username'] not in ('', 'cli') else 'someone'}, {_from(row['ip'])}"
 
 
 # -- Noticing: who is no longer told ---------------------------------------------------------------------------
@@ -379,13 +465,11 @@ def _why_not_contacts(told: dict[str, str]) -> str:
 def _refusals(conn, state: dict, now: datetime) -> list[alerts.Item]:
     """``access_refused`` rows (one per person, address and hour, ``db.audit_counted``) that reached REFUSED_AT."""
     since = iso(now - timedelta(hours=2))
-    told = {int(i) for i in state.get("refused", [])}
+    told = set(state.get("refused", []))
     found, keep = [], []
-    for row in conn.execute(
-        "SELECT * FROM audit_log WHERE action = 'access_refused' AND ts >= ? ORDER BY id", (since,)
-    ).fetchall():
-        head = (row["detail"] or "").split(" ", 1)[0]
-        if not head.isdigit() or int(head) < REFUSED_AT:
+    for row in activity_log.find(conn, "WHERE action = 'access_refused' AND ts >= ? ORDER BY id", (since,)):
+        head = row["detail"].split(" ", 1)[0]
+        if not re.fullmatch("[0-9]{1,9}", head) or int(head) < REFUSED_AT:
             continue
         keep.append(row["id"])
         if row["id"] not in told:
@@ -411,30 +495,32 @@ def _downloads(conn, state: dict, now: datetime) -> list[alerts.Item]:
     told = {who: when for who, when in state.get("downloads", {}).items() if when >= day}
     found = []
     for row in conn.execute(
-        f"SELECT username, COUNT(*) AS n, COUNT(DISTINCT tenant_id) AS clients FROM audit_log"
-        f" WHERE ts >= ? AND {_IS_DOWNLOAD} AND username IS NOT NULL GROUP BY username HAVING n >= ?",
+        f"SELECT CAST(username AS BLOB) AS username, COUNT(*) AS n, COUNT(DISTINCT tenant_id) AS clients FROM audit_log"
+        f" WHERE ts >= ? AND {_IS_DOWNLOAD} AND username IS NOT NULL GROUP BY audit_log.username HAVING n >= ?",
         (day, DOWNLOADS_AT),
     ).fetchall():
-        if row["username"] in told:
+        who = readable(row["username"], 256)
+        if who in told:
             continue
         busiest = conn.execute(
-            f"SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM audit_log WHERE username = ? AND ts >= ? AND ts < ?"
+            "SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM audit_log WHERE username = CAST(? AS TEXT)"
+            f" AND ts >= ? AND ts < ?"
             f" AND {_IS_DOWNLOAD} GROUP BY substr(ts, 1, 10))",
             (row["username"], iso(now - DOWNLOADS_PAST), day),
         ).fetchone()[0]
         if row["n"] < DOWNLOADS_TIMES * (busiest or 0):
             continue
-        told[row["username"]] = iso(now)
+        told[who] = iso(now)
         across = f" across {plural(row['clients'], 'client')}" if row["clients"] else ""
         found.append(
             item(
                 "downloads",
                 "high",
-                f"{row['username']} downloaded {row['n']} files in 24 hours{across}",
+                f"{who} downloaded {row['n']} files in 24 hours{across}",
                 f"their busiest day before was {busiest}"
                 if busiest
                 else "they had downloaded nothing in the 60 days before",
-                f"downloads:{row['username']}:{iso(now)}",
+                f"downloads:{who}:{iso(now)}",
             )
         )
     state["downloads"] = told
@@ -462,33 +548,58 @@ def tell(conn, kind: str, severity: str, what: str, detail: str, key: str, stop:
 # -- A pass ---------------------------------------------------------------------------------------------------------
 
 
+PARTS = {
+    "kinds": "which alerts are ticked",
+    "log": "what's in the activity log",
+    "powers": "who can do what an Administrator can",
+    "told": "who gets these alerts",
+    "refused": "refused pages",
+    "downloads": "downloads",
+    "pass": "any of it",
+}
+
+
 def look(conn, now: datetime) -> list[alerts.Item]:
     """What is new since the last pass, added to the state's pending list in the same write transaction, so it's
     sent once whatever happens next. The first pass of all only notes where things stand."""
     with transaction(conn, immediate=True):
         state = _load(conn)
-        last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM audit_log").fetchone()[0]
-        if state is None or "cursor" not in state:
-            state = {**(state or {}), "cursor": last, "holders": _holders(conn)}
-            _dropped(conn, state, set(), last, now)
+        if state is None or ("cursor" not in state and not state.get("damaged")):
+            state = {**(state or {}), "cursor": activity_log.place(conn), "holders": _holders(conn)}
+            _dropped(conn, state, set(), state["cursor"], now)
             _save(conn, state)
             return []
-        before = dict(state)
-        since = min(int(state["cursor"]), last)
-        rows = conn.execute("SELECT * FROM audit_log WHERE id > ? ORDER BY id LIMIT ?", (since, MAX_ROWS)).fetchall()
-        wanted = alerts.portal_kinds(alerts.settings(conn)) | ALWAYS
-        found = _from_log(conn, rows, wanted)
-        admins = {str(u["id"]) for u in administrators(conn)}
-        known = {i for i, powers in state.get("holders", {}).items() if powers == "admin"}
-        if admins != known or any(r["action"].startswith(_ACCESS_ACTIONS) for r in rows):
-            holders = _holders(conn)
-            if "powers" in wanted:
-                found += _gained(conn, state.get("holders", {}), holders, since)
-            state["holders"] = holders
-        found += _dropped(conn, state, wanted, since, now)
-        refused, downloads = _refusals(conn, state, now), _downloads(conn, state, now)
+        before, found, failed = deepcopy(state), [], []
+        if state.pop("damaged", False):
+            _start_over(conn, state, now)
+            found.append(item("alerts", "critical", *_DAMAGED, f"damaged:{iso(now)}"))
+
+        def part(name: str, do, otherwise):
+            """What ``do`` returns, or ``otherwise`` when it fails, with nothing it did kept."""
+            kept = deepcopy(state)
+            conn.execute("SAVEPOINT part")
+            try:
+                result = do()
+            except Exception:
+                log.exception("A part of the security alerts failed: %s", name)
+                conn.execute("ROLLBACK TO part")
+                state.clear()
+                state.update(kept)
+                failed.append(name)
+                result = otherwise
+            conn.execute("RELEASE part")
+            return result
+
+        wanted = part("kinds", lambda: alerts.portal_kinds(alerts.settings(conn)), set(LABELS)) | ALWAYS
+        since = state["cursor"]
+        new, access = part("log", lambda: _new_entries(conn, state, wanted, now), ([], True))
+        found += new
+        found += part("powers", lambda: _powers(conn, state, wanted, since, access), [])
+        found += part("told", lambda: _dropped(conn, state, wanted, since, now), [])
+        refused = part("refused", lambda: _refusals(conn, state, now), [])
+        downloads = part("downloads", lambda: _downloads(conn, state, now), [])
         found += (refused if "refused" in wanted else []) + (downloads if "downloads" in wanted else [])
-        state["cursor"] = rows[-1]["id"] if rows else since
+        found += _failed(state, failed, now)
         if found:
             _queue(state, found)
         if not state.get("pending"):
@@ -498,13 +609,98 @@ def look(conn, now: datetime) -> list[alerts.Item]:
         return found
 
 
+def _new_entries(conn, state: dict, wanted: set[str], now: datetime) -> tuple[list[alerts.Item], bool]:
+    """What the entries since the last pass say, and whether one can have changed what someone may do."""
+    last = conn.execute("SELECT COALESCE(MAX(id), 0) FROM audit_log").fetchone()[0]
+    state["cursor"] = min(state["cursor"], last)
+    far = activity_log.still_there(conn, state.get("far", []))
+    numbers, near = activity_log.new(conn, state["cursor"], MAX_ROWS, far, MAX_FAR)
+    if near:
+        state["cursor"] = numbers[near - 1]
+    far += numbers[near:]
+    rows = [activity_log.entry(conn, n) for n in numbers]
+    found = _from_log(conn, rows, wanted)
+    how, told = bool(far) + (len(far) >= MAX_FAR), state.get("far_told", 0)
+    if how > told:
+        found.append(item("alerts", "critical", *_far_words(far, how), f"far:{how}:{iso(now)}"))
+    state |= {"far": far, "far_told": max(how, told) if far else 0}
+    if not far:
+        del state["far"], state["far_told"]
+    return found, any(r["action"].startswith(_ACCESS_ACTIONS) for r in rows)
+
+
+def _powers(conn, state: dict, wanted: set[str], since: int, access: bool) -> list[alerts.Item]:
+    admins = {str(u["id"]) for u in administrators(conn)}
+    before = state.get("holders", {})
+    if not access and admins == {i for i, powers in before.items() if powers == "admin"}:
+        return []
+    state["holders"] = _holders(conn)
+    return _gained(conn, before, state["holders"], since) if "powers" in wanted else []
+
+
+def _start_over(conn, state: dict, now: datetime) -> None:
+    """Nothing the state says of who had which powers, or how far the log was read, is believed."""
+    first = conn.execute("SELECT MIN(id) FROM audit_log WHERE id > 0 AND ts >= ?", (iso(now - AGAIN),)).fetchone()[0]
+    place = activity_log.place(conn)
+    state |= {"holders": {}, "cursor": place if first is None else min(place, first - 1)}
+    for key in ("far", "far_told", "broke"):
+        state.pop(key, None)
+
+
+def _failed(state: dict, failed: list[str], now: datetime) -> list[alerts.Item]:
+    """Note which parts of this pass failed. Each is told once, until it has worked again."""
+    new = [name for name in failed if name not in state.get("broke", [])]
+    state["broke"] = failed
+    if not failed:
+        del state["broke"]
+    if not new:
+        return []
+    return [
+        item(
+            "alerts",
+            "critical",
+            "Some of Office Sentry's security alerts aren't working",
+            f"it couldn't look at {', '.join(PARTS[name] for name in new)}. The worker's log says why. If nothing was "
+            "updated or repaired just now, somebody may have changed the database",
+            f"broke:{','.join(new)}:{iso(now)}",
+        )
+    ]
+
+
+_DAMAGED = (
+    "What Office Sentry keeps for its security alerts couldn't be read, so it started over",
+    "alerts that were waiting may be lost. Everyone who can do what an Administrator can is listed again, and so is "
+    "what the activity log says of the last day. Somebody may have changed the database",
+)
+
+
+def _far_words(far: list[int], how: int) -> tuple[str, str]:
+    more = "what comes after them is still looked at"
+    if how > 1:
+        more = f"there are more than {MAX_FAR:,}, and nothing after them is looked at until they're gone"
+    return (
+        "The activity log has entries with numbers Office Sentry never gives",
+        f"from {min(far)} to {max(far)}: {more}. Somebody may have changed the database",
+    )
+
+
+def trouble(conn) -> str:
+    """What isn't working about these alerts, for System status, or ""."""
+    state = _load(conn) or {}
+    if broke := [PARTS[name] for name in state.get("broke", []) if name in PARTS]:
+        return f"Office Sentry couldn't look at {', '.join(broke)}. The worker's log says why."
+    if state.get("far_told", 0) > 1:
+        return "The activity log has too many entries with numbers Office Sentry never gives, so new ones aren't read."
+    return ""
+
+
 def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
     """Send what is waiting. True when a channel took it, False when none did (it stays, for ``RETRY``), and None
     with nothing to send or nowhere to send it."""
     state = _load(conn) or {}
     waiting = state.get("pending", [])
     retry = parse_ts(state.get("retry_at"))
-    if not waiting or (retry and now < retry):
+    if not waiting or (retry and now < retry <= now + RETRY):
         return None
     also = state.get("also", [])
     took = send(app, conn, vault, cfg.base_url, [alerts.Item(**i) for i in waiting], also)
@@ -554,7 +750,11 @@ def send(app, conn, vault, base_url: str, items: list[alerts.Item], also=()) -> 
     True when a channel took it, False when every one set up failed, None when none is set up."""
     try:
         m = message(base_url, items)
-        mailed = _email(app, conn, vault, m, also)
+        try:
+            mailed = _email(app, conn, vault, m, also)
+        except Exception:  # never why the others don't get it
+            log.exception("Emailing a security alert failed")
+            mailed = False
         posted = alerts.deliver(conn, alerts.Alerting(base_url, vault, app), m)
         outcomes = [o for o in (mailed, posted) if o is not None]
         return any(outcomes) if outcomes else None
@@ -569,7 +769,7 @@ def _email(app, conn, vault, m: alerts.Message, also) -> bool | None:
     if app is None or not to or not mailer.is_configured(mailer.mail_settings(conn)):
         return None
     look_, inline = delivery.email_brand(conn)
-    subject = "Security alert: " + m.title
+    subject = one_line("Security alert: " + m.title)
     lines = [f"- {i.label}: {i.subject} ({i.detail})" for i in m.items]
     email = mailer.Email(
         to=to,
@@ -641,5 +841,13 @@ def sample_message(base_url: str) -> alerts.Message:
 @periodic("portal_alerts")
 def _job(ctx) -> None:
     """Registered with the worker through ``worker.JOB_MODULES``."""
-    look(ctx.conn, ctx.now)
+    try:
+        look(ctx.conn, ctx.now)
+    except Exception as exc:
+        log.exception("Looking for security alerts failed")
+        if "locked" not in str(exc):  # the next pass is a minute away
+            with transaction(ctx.conn):
+                state = _load(ctx.conn) or {}
+                _queue(state, _failed(state, ["pass"], ctx.now))
+                _save(ctx.conn, state)
     send_pending(ctx.app, ctx.conn, ctx.vault, ctx.cfg, ctx.now)
