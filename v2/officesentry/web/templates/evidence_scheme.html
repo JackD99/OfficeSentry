@@ -7,7 +7,7 @@
 {% set here = {'tenant_id': tenant.id, 'scheme': scheme.key} %}
 {% set here_since = dict(here, since=since) if since else here %}
 {% block content %}
-{{ tenant_header(tenant, 'evidence') }}
+{{ tenant_header(tenant, 'evidence', slim=true) }}
 <div class="report-layout">
 {{ report_picker(tenant, 'evidence') }}
 {#- data-return: opening a report from a control or an answer here offers the way back to it (static/return.js). -#}
@@ -19,19 +19,19 @@
   {% for title, found in groups if scheme in found %}{% for s in found if can_open('evidence.scheme_page',tenant_id=tenant.id,scheme=s.key) %}<a href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=s.key) }}"{% if s.key == scheme.key %} class="active" aria-current="page"{% endif %}>{{ s.short }}</a>{% endfor %}{% endfor %}
 </nav>
 
-<div class="toolbar report-title">
-  <div>
-    <h2 class="section-title">{{ scheme.title }}</h2>
+<div class="report-top">
+  <div class="report-name">
+    <h1>{{ scheme.title }}</h1>
     <p class="muted small m0">{{ scheme.intro }}</p>
   </div>
-  <div class="toolbar-actions">
+  <div class="report-side"><div class="toolbar-actions">
   {% if sharing %}<a class="btn" href="{{ url_for('share.manage', **here) }}">Share with an auditor</a>{% endif %}
   {{ downloads([('PDF', url_for('evidence.scheme_pdf', **here), 'Evidence pack with the verdicts, fixes and answers'),
                 ('Word', url_for('evidence.scheme_docx', **here), 'To paste from or send on'),
                 ('Text', url_for('evidence.scheme_text', **here), 'Plain text to paste from'),
                 ('XLSX', url_for('evidence.scheme_xlsx', **here), ''),
                 ('CSV', url_for('evidence.scheme_csv', **here), '')]) }}
-  </div>
+  </div></div>
 </div>
 
 <div class="callout verdict-callout {{ HEAD_TONE[r.headline.tone] }}" role="status">

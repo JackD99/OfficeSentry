@@ -8,6 +8,7 @@
 
 :root {
   --brand: #2b4a6b; --brand-ink: #2b4a6b; --on-brand: #fff; --brand-soft: #eef1f3; --brand-line: #bfc9d3; --brand-cover-2: #203850;
+  --radius: 4px; --radius-sm: 3px;  /* a document's corners are squarer than the portal's */
 }
 
 * { box-sizing: border-box; }
@@ -354,6 +355,10 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .staff-bar .who { color: var(--muted); font-weight: 600; }
   .staff-bar .what { color: var(--muted); }
   .staff-bar a { font-weight: 600; text-decoration: underline; }
+}
+@media screen and (min-width: 721px) {
+  /* A pack has five or six of these: room for a domain in each. */
+  body.report:not(.pdf) .cover:not(.compact) .cover-meta:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
 }
 @media screen and (max-width: 720px) {
   /* Who and when share a line; a date range and a tenant's domain each have the whole width. */

@@ -1,8 +1,7 @@
 {#- Every row of one detail report table, from every tenant (rollups.all_rows), with a Tenant column
     first. The table, filters, columns, sort and saved views are the same as on a tenant's report. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, csrf %}
-{% from "_downloads.html" import download_menu with context %}
+{% from "_macros.html" import icon, csrf, downloads with context %}
 {% from "_across.html" import across_head with context %}
 {% from "_report_table.html" import report_table, saved_views with context %}
 {% set report = data.report %}
@@ -23,7 +22,7 @@
                    email=('email.new_views', {}) if can('settings.manage') else false, email_label='Email this view to your team',
                    empty_note="None yet. Filter, sort, hide or move columns, then save the view here. It opens on this page and on each client's own report.") }}
     {% set q = ('?' ~ download_query) if download_query else '' %}
-    {{ download_menu([('PDF', url_for('across.rows_pdf', key=key, table=table) ~ q, 'The rows and columns shown, as a PDF'),
+    {{ downloads([('PDF', url_for('across.rows_pdf', key=key, table=table) ~ q, 'The rows and columns shown, as a PDF'),
                   ('XLSX', url_for('across.rows_download', key=key, table=table, ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
                   ('CSV', url_for('across.rows_download', key=key, table=table, ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}
   </div>
@@ -31,7 +30,7 @@
 </div>
 
 {% if not tv %}
-<div class="card empty"><h3>No rows to show</h3><p>{{ report.unavailable or 'This report has no tables yet.' }}</p></div>
+<div class="card empty"><h2>No rows to show</h2><p>{{ report.unavailable or 'This report has no tables yet.' }}</p></div>
 {% else %}
 {% if tables|length > 1 %}
 <nav class="jump" aria-label="Tables in this report">

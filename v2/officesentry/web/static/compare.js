@@ -66,12 +66,23 @@
     row.parentNode.insertBefore(slot, after);
   }
 
+  /* Whether the comparison has turned into a card per row (table.cards in layouts.css). */
+  function isCards(root) {
+    var head = root.querySelector('.compare-table.cards > thead');
+    return !!head && getComputedStyle(head).display === 'none';
+  }
+
   function layout(root) {
     var side = root.querySelector('.inspect-side');
     var selected = root.querySelector('[data-inspect].is-selected');
     var long = rowsOf(root).filter(function (row) { return !row.hidden; }).length > LONG;
     var beside = wide.matches && !long;
     root.classList.toggle('is-beside', beside);
+    // A table that keeps its rows only on the full width has it: its details open under the row instead.
+    if (beside && isCards(root)) {
+      beside = false;
+      root.classList.remove('is-beside');
+    }
     root.classList.toggle('is-with-row', !beside);
     // Pinned while the page scrolls only when all of it can be seen; taller, it scrolls with the page.
     if (side) {

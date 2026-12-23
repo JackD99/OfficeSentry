@@ -4,6 +4,7 @@
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('reports.overview') }}">Reports</a><span>/</span><a href="{{ url_for('designs.index') }}">Custom reports</a><span>/</span><span>{{ design.name }}</span></div>
 
+<h1 class="sr-only">Edit report: {{ design.name }}</h1>
 <div class="designer" id="designer" data-view="layout" data-save="{{ url_for('designs.save', design_id=design.id) }}" data-preview="{{ url_for('designs.preview', design_id=design.id) }}">
   {{ csrf() }}
   <div class="designer-bar">

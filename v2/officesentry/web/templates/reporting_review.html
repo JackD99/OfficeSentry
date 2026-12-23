@@ -32,7 +32,7 @@
 {% macro suggestion(s) -%}
 <li><form method="post" action="{{ url_for('reporting.add_action', tenant_id=tenant.id) }}">
   {{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ s.rule_key }}">
-  <span class="grow">{{ s.title }}<span class="effort">{{ s.effort }}{% if s.kind == 'quick' %} · {{ s.detail }}{% endif %}</span></span>{% if s.severity %}<span class="pill {{ TONES.get(s.severity, '') }}">{{ s.severity }}</span>{% endif %}
+  <span class="grow">{{ s.title }}<span class="effort">{{ s.effort }}{% if s.kind == 'quick' %} · {{ s.detail }}{% endif %}</span></span>{% if s.severity %}<span class="pill {{ TONES.get(s.severity, '') }}">{{ s.severity|capitalize }}</span>{% endif %}
   <button class="sm" aria-label="Add: {{ s.title }}">{{ icon('plus') }} Add</button>
 </form></li>
 {%- endmacro %}
@@ -173,7 +173,7 @@
     {% set mine = notes|selectattr('rule_key', 'equalto', r.key)|list %}
     {% set item = 'check:' ~ r.key %}
     <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
-      <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity }}</span> <span class="strong grow">{{ r.summary|trim('.') }} <span class="pill left-out-tag">Left out</span></span>
+      <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity|capitalize }}</span> <span class="strong grow">{{ r.summary|trim('.') }} <span class="pill left-out-tag">Left out</span></span>
         {{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}</div>
       {% if r.findings %}
       <details class="review-evidence"><summary>Evidence <span class="faint">· {{ r.findings|length|plural('item') }}</span></summary>
