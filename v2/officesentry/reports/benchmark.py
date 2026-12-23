@@ -7,19 +7,25 @@ the median. A client can be shown this, so what it says is kept to what can't gi
 * a figure needs ``MIN_OTHERS`` other clients that have it, not counting the client itself; with fewer it says
   there aren't enough clients to compare;
 * no client is named or counted, and there is never a lowest, a highest or a place in a list;
-* the other clients' figures are rounded (``_rounded``): percentages to a whole number, counts to the nearest 5
-  from 10 up, waste per user to the nearest half;
-* the other clients' figures are kept once a month (``freeze``) and stay as they were until the next month, so
-  nobody can watch the range move from one day to the next as a client's data changes.
+* the range is rounded (``_rounded``): percentages to the nearest 5, counts to the nearest 5 from 10 up, waste per
+  user to the nearest half. With 5 or 9 others the quartiles and the median are three clients' own figures, so
+  this is all that blurs them;
+* the range is worked out once a month (``freeze``) and stays as it was until the next, whatever happens to the
+  clients behind it: a client's data changing, or a client being archived or deleted, moves nothing, so nobody can
+  take one client's figure from the difference;
+* someone who can open some of the clients behind a figure but not all of them only gets it when at least
+  ``MIN_OTHERS`` are ones they can't open (``Benchmark.seen_by``). Otherwise what they know of the rest would give
+  the hidden ones away.
 
-The cohort is every client that isn't paused or archived and had a collection in the last ``FRESH_DAYS`` days
-when the month's figures were kept. A client archived or deleted since is left out at once. Each client's figures
-are a ``summary_cache`` row of kind ``KIND``, so they go with the client when it's deleted.
+The clients behind a range are every other client that wasn't paused or archived and had a collection in the last
+``FRESH_DAYS`` days when it was worked out. What's kept for a client is a ``summary_cache`` row of kind ``KIND``:
+each figure's range of the *others*, as rounded, and the ids of the clients behind it, and nothing else about them.
+A client added during a month has no row, and no comparison, until the next.
 
 It's shown in three places, and to a client only where the MSP chose it: the "Compared with other clients" block of
 a report design (``designs.py``, in no starting design), the client portal's page of the same name
-(``client_portal.py``, off until picked) and, for staff, a line on the client's Overview. Staff limited to some
-clients see ranges that include clients they can't open; like everyone, they only ever get the range.
+(``client_portal.py``, off until picked) and, for staff, a line on the client's Overview. A file made to be sent
+has no viewer, so it holds the range whoever opens it later.
 
 The Grade page's own comparison (``grades.compare``) is for staff: it's live, by size and only of clients that
 person sees.
@@ -29,14 +35,15 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from statistics import quantiles
 
 from .. import grades
 from ..db import transaction, utcnow
 
-KIND = "peers"  # the summary_cache kind: one client's figures as kept for the month (its fingerprint)
+KIND = "peers"  # the summary_cache kind: the range of a client's others, kept for the month (its fingerprint)
 MIN_OTHERS = 5
 FRESH_DAYS = 31
 ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -90,6 +97,8 @@ class Figure:
     low: object = None  # the ends of the middle half, and the median: rounded, None with too few clients
     median: object = None
     high: object = None
+    behind: tuple[int, ...] = ()  # the clients the range was worked out from, those since deleted left out
+    deleted: bool = False  # whether any of them has been deleted since
 
     @property
     def compared(self) -> bool:
@@ -113,7 +122,7 @@ class Figure:
 
 @dataclass(frozen=True)
 class Benchmark:
-    month: date  # whose figures the other clients' are
+    month: date  # when the ranges were worked out
     figures: tuple[Figure, ...]
 
     @property
@@ -142,6 +151,26 @@ class Benchmark:
         """With only the figures whose measure ``shows`` says this person may see."""
         return Benchmark(self.month, tuple(f for f in self.figures if shows(f.measure)))
 
+    def seen_by(self, sees: Sees) -> Benchmark:
+        """As one person may have it: a figure keeps its range only if they can open every client behind it, or if
+        ``MIN_OTHERS`` or more are ones they can't. In between, knowing the others gives the hidden ones away."""
+        return Benchmark(self.month, tuple(f if _safe(f, sees) else _alone(f) for f in self.figures))
+
+
+# Whether a person can open a measure's figure on a client (its id, or None for one since deleted).
+Sees = Callable[[Measure, "int | None"], bool]
+
+
+def _safe(f: Figure, sees: Sees) -> bool:
+    hidden = sum(1 for tid in f.behind if not sees(f.measure, tid))
+    # A deleted client can't be asked about, so it never helps make up the MIN_OTHERS.
+    return hidden >= MIN_OTHERS or (hidden == 0 and (not f.deleted or sees(f.measure, None)))
+
+
+def _alone(f: Figure) -> Figure:
+    """The client's own figure, without the range."""
+    return replace(f, low=None, median=None, high=None, behind=(), deleted=False)
+
 
 def _join(words: list[str]) -> str:
     return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
@@ -159,7 +188,7 @@ def _rounded(value, unit: str):
     if unit == "count":
         whole = _nearest(value, 1)
         return int(whole if whole < 10 else _nearest(value, 5))
-    return int(_nearest(value, 1))
+    return int(_nearest(value, 5))
 
 
 def _range(values: list, unit: str) -> tuple | None:
@@ -173,19 +202,35 @@ def _range(values: list, unit: str) -> tuple | None:
     return tuple(_rounded(v, unit) for v in quantiles(values, n=4, method="inclusive"))
 
 
-def compare(mine: grades.Peer, others: list[grades.Peer], month: date) -> Benchmark:
-    """This client beside the others. A figure this client doesn't have is left out."""
+def ranges(others: dict[int, grades.Peer]) -> dict[str, dict]:
+    """By measure, the range of these clients (by id) and which of them it's from, for the measures enough of them
+    have. This is all that's ever kept of them."""
+    out = {}
+    for m in MEASURES:
+        known = {tid: v for tid, p in others.items() if (v := getattr(p, m.key)) is not None}
+        if found := _range(list(known.values()), m.unit):
+            out[m.key] = {"range": list(found), "behind": sorted(known)}
+    return out
+
+
+def compare(mine: grades.Peer, kept: dict[str, dict], month: date, existing: set[int] | None = None) -> Benchmark:
+    """This client beside the ranges kept for it (``ranges``). A figure this client doesn't have is left out.
+    ``existing`` are the ids of the clients that haven't been deleted since (None: all of them)."""
     figures = []
     for m in MEASURES:
         value = getattr(mine, m.key)
         if value is None:
             continue
-        known = [v for p in others if (v := getattr(p, m.key)) is not None]
-        figures.append(Figure(m, value, *(_range(known, m.unit) or ())))
+        if m.key not in kept:
+            figures.append(Figure(m, value))
+            continue
+        behind = kept[m.key]["behind"]
+        still = tuple(tid for tid in behind if existing is None or tid in existing)
+        figures.append(Figure(m, value, *kept[m.key]["range"], behind=still, deleted=len(still) < len(behind)))
     return Benchmark(month, tuple(figures))
 
 
-# -- The month's figures ---------------------------------------------------------------------------------
+# -- The month's ranges ----------------------------------------------------------------------------------
 
 
 def _judged(peer: grades.Peer) -> grades.Peer:
@@ -200,10 +245,11 @@ def _month(when: datetime) -> str:
 
 
 def freeze(conn, now: datetime | None = None) -> int:
-    """Keep every client's figures for this month, unless they've been kept already; returns how many. The worker's
-    daily pass calls it, so it happens on the first day of the month the worker runs. Until enough clients have
-    figures for any comparison nothing is kept, and the next day tries again, so an MSP adding its first clients
-    doesn't wait for the next month. The figures are the ones last stored for the Clients list."""
+    """Work out and keep, for every client, the range of its others for this month, unless that's been done already;
+    returns how many clients are behind them. The worker's daily pass calls it, so it happens on the first day of
+    the month the worker runs. Until there are enough clients for any comparison nothing is kept, and the next day
+    tries again, so an MSP adding its first clients doesn't wait for the next month. The figures are the ones last
+    stored for the Clients list. A paused client, or one not collected lately, gets a range but is in nobody's."""
     now = now or datetime.now(UTC)
     month = _month(now)
     if conn.execute("SELECT 1 FROM summary_cache WHERE kind = ? AND fingerprint = ? LIMIT 1", (KIND, month)).fetchone():
@@ -217,44 +263,43 @@ def freeze(conn, now: datetime | None = None) -> int:
             (since,),
         )
     ]
-    kept = grades.peers_by_tenant(conn, ids)
-    if len(kept) <= MIN_OTHERS:
+    peers = {tid: _judged(peer) for tid, peer in grades.peers_by_tenant(conn, ids).items()}
+    if len(peers) <= MIN_OTHERS:
         return 0
+    everyone = [r["id"] for r in conn.execute("SELECT id FROM tenants WHERE archived_at IS NULL")]
+    rows = [
+        (tid, KIND, month, json.dumps(ranges({t: p for t, p in peers.items() if t != tid})), utcnow())
+        for tid in everyone
+    ]
     with transaction(conn):
         conn.execute("DELETE FROM summary_cache WHERE kind = ?", (KIND,))
         conn.executemany(
-            "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)",
-            [
-                (tid, KIND, month, json.dumps({m.key: getattr(_judged(peer), m.key) for m in MEASURES}), utcnow())
-                for tid, peer in kept.items()
-            ],
+            "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)", rows
         )
-    return len(kept)
+    return len(peers)
 
 
-def _others(conn, tenant_id: int, now: datetime) -> tuple[date, list[grades.Peer]] | None:
-    """The other clients' figures as last kept: this month's, or last month's until the worker keeps this one's."""
-    rows = conn.execute(
-        "SELECT c.tenant_id, c.fingerprint, c.data FROM tenants t JOIN summary_cache c ON c.tenant_id = t.id"
-        " AND c.kind = ? WHERE t.archived_at IS NULL",
-        (KIND,),
-    ).fetchall()
-    month = max((r["fingerprint"] for r in rows), default="")
-    if month not in (_month(now), _month(now.replace(day=1) - timedelta(days=1))):
+def _kept(conn, tenant_id: int, now: datetime) -> tuple[date, dict, set[int]] | None:
+    """The ranges kept for this client, this month's or last month's until the worker has worked out this one's, and
+    the clients that still exist."""
+    row = conn.execute(
+        "SELECT fingerprint, data FROM summary_cache WHERE tenant_id = ? AND kind = ?", (tenant_id, KIND)
+    ).fetchone()
+    if row is None or row["fingerprint"] not in (_month(now), _month(now.replace(day=1) - timedelta(days=1))):
         return None
-    peers = [
-        grades.Peer(**json.loads(r["data"])) for r in rows if r["fingerprint"] == month and r["tenant_id"] != tenant_id
-    ]
-    return date.fromisoformat(f"{month}-01"), peers
+    existing = {r["id"] for r in conn.execute("SELECT id FROM tenants")}  # an id is never handed out twice
+    return date.fromisoformat(f"{row['fingerprint']}-01"), json.loads(row["data"]), existing
 
 
-def build(conn, report, now: datetime | None = None) -> Benchmark | None:
+def build(conn, report, now: datetime | None = None, sees: Sees | None = None) -> Benchmark | None:
     """How a client stands, from its monthly review (``monthly_review.Report``, already without what the month-end
-    reviewer left out) and the other clients' figures kept for the month. None before any have been kept."""
-    found = _others(conn, report.tenant["id"], now or datetime.now(UTC))
+    reviewer left out) and the ranges kept for it. None before any have been. ``sees`` is the person looking
+    (``web.access.sees_behind``); a page always gives it, and only a file made to be sent has none."""
+    found = _kept(conn, report.tenant["id"], now or datetime.now(UTC))
     if found is None:
         return None
-    month, others = found
+    month, kept, existing = found
     kpis = {k.key: k for k in report.kpis}
     mine = _judged(grades.peer_of(grades.grade(report.results).letter, kpis, report.counts))
-    return compare(mine, others, month)
+    compared = compare(mine, kept, month, existing)
+    return compared if sees is None else compared.seen_by(sees)

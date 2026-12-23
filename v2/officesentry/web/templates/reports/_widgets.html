@@ -69,7 +69,7 @@
   {% endfor %}
   </tbody>
 </table></div>
-<p class="muted small">Compared with the other organisations {{ brand.display_name }} looks after; about half of them are in the usual range. Their figures are rounded and from {{ b.month|datefmt('%B %Y') }}, and none of them is named.</p>
+<p class="muted small">Compared with the other organisations {{ brand.display_name }} looks after; about half of them are in the usual range. The range is rounded and from {{ b.month|datefmt('%B %Y') }}, and none of them is named.</p>
 {%- endmacro %}
 
 {% macro w_secure_score(item) -%}

@@ -215,6 +215,7 @@ def preview_gate():
         abort(403)
     caps = frozenset(c for c in permissions.allowed_for(permissions.CLIENT, role.capabilities) if staff.can(c, tid))
     g.preview_tenant = tenant
+    g.previewer = (g.user, staff)  # who is really looking (access.sees_behind)
     g.user = {**g.user, "role": "client", "role_id": role.id}
     g.access = roles.Access(g.user, role, permissions.CLIENT, permissions.GRANTED, caps)
     if request.method not in {"GET", "HEAD"}:

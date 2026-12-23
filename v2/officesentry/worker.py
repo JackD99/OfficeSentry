@@ -734,7 +734,7 @@ def _daily(conn, cfg: Config) -> None:
         _rollback(conn)
     warm_rollups(conn)
     try:
-        benchmark.freeze(conn)  # the month's figures for peer comparison, on its first day
+        benchmark.freeze(conn)  # the month's ranges for peer comparison, on its first day
     except sqlite3.Error:
         log.exception("Keeping the month's figures for peer comparison failed")
         _rollback(conn)

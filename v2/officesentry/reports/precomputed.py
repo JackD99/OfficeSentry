@@ -15,7 +15,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   every client header;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
-``peers`` rows share the table but not these rules: a client's figures as kept for the month (``benchmark.py``).
+``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
 
 The worker builds them after the tenant's collection (``queue``) and once a day (``queue_all``),
 as ``precompute`` tasks (``refresh``), and the pages read them.

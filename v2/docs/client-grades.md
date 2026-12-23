@@ -88,23 +88,33 @@ What it says is kept to what can't give another client away:
   to compare; when that's true of every figure, the comparison isn't shown at all.
 - The **usual range** is the middle half of the other clients, with their median. No client is named or counted,
   and the lowest and highest are never shown.
-- The other clients' figures are rounded: percentages to a whole number, counts to the nearest five from ten up,
-  and waste per user to the nearest half of your currency.
-- They're kept **once a month**, on the first day of the month the worker runs, and stay as they were until the
-  next. The client's own figures are always today's.
-- Every other client counts, whatever its size, unless it's paused or archived or wasn't collected in the 31 days
-  before. A client you archive or delete is left out at once.
+- The range is rounded: percentages to the nearest five, counts to the nearest five from ten up, and waste per user
+  to the nearest half of your currency. The client's own figure is shown as it is, and rounded the same way to say
+  where it stands.
+- The range is worked out **once a month**, on the first day of the month the worker runs, and stays as it was
+  until the next. Archiving or deleting a client changes nothing until then, so nobody can take one client's
+  figure from the difference. The client's own figures are always today's.
+- Every other client counts, whatever its size, unless it was paused or archived or hadn't been collected in the 31
+  days before. A client you add during a month gets a comparison from the next one.
+- For each client, Office Sentry keeps only that rounded range and which clients are behind it.
 
 A figure stays out for someone who can't open its report area on that client, and for a client whose month-end
 review left it out. The grade is only compared where the client's page or report may show grades.
 
+**Staff limited to some clients**, and client accounts that hold several, see a figure's range in two cases: when
+they can open that figure on every client behind it, or when at least five of those clients are ones they can't.
+Otherwise what they know of the rest would give away the ones they can't open, so it says there aren't enough
+clients to compare. This holds on the Overview, the client's home page and its preview, and a custom report's page,
+previews and downloads.
+
+A report file made to be sent has the range whoever opens it: the comparison is there for the client who gets it.
+So limited staff who open a file with the block from Report history, or are sent a copy, still see the range. Leave
+the block out of the reports of clients they look after if that matters to you.
+
 Two things to know before you switch it on. If you look after only six or seven clients who know each other,
 someone could still guess at the range's ends from what they know of the others. And someone who writes the range
-down each month can see it move when you gain or lose a client. Rounding and the monthly figures blunt both, but
+down each month can see it move when you gain or lose a client. Rounding and the monthly range blunt both, but
 don't rule them out.
-
-Staff limited to some clients see the same range, which takes in clients they can't open. Like everyone, they only
-get the range.
 <!-- /since -->
 
 ## Who sees it

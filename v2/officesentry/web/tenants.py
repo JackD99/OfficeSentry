@@ -18,7 +18,17 @@ from ..entra import admin_consent_url
 from ..reports import benchmark
 from ..reports.month_changes import CHANGE_REPORTS
 from ..text import one_line, plural
-from .access import can, is_staff, login_required, manages_groups, needs, opens_on, tenant_or_404, visible_tenants
+from .access import (
+    can,
+    is_staff,
+    login_required,
+    manages_groups,
+    needs,
+    opens_on,
+    sees_behind,
+    tenant_or_404,
+    visible_tenants,
+)
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("tenants", __name__)
@@ -292,7 +302,7 @@ def tenant(tenant_id: int):
     grade_row = None
     if can("reports.security", t["id"]):
         grade_row = grades.rows(g.db, [t], graded={t["id"]: grades.grade(report.results)})[t["id"]]
-    peers = benchmark.build(g.db, report)
+    peers = benchmark.build(g.db, report, sees=sees_behind())
     if peers is not None:
         peers = peers.only(lambda m: can(m.area, t["id"]))
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}

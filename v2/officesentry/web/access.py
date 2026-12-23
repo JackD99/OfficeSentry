@@ -373,6 +373,19 @@ def tenant_ids(conn, user) -> set[int] | None:
     return None if a.sees_all else {r[0] for r in conn.execute(_GRANTED, _params(user, a))}
 
 
+def sees_behind() -> Callable:
+    """Which other clients' figures the person at the screen can open, for peer comparison
+    (``benchmark.Benchmark.seen_by``): by measure and client id, or None for a client since deleted. It's their
+    scope and what they may see on each client. An archived client counts as before, so archiving one changes
+    nothing. Staff looking at a client's portal are still themselves (``client_portal.preview_gate``)."""
+    user, a = g.get("previewer") or (g.user, current())
+    granted = None if a.sees_all else {r[0] for r in g.db.execute(_GRANTED, _params(user, a))}
+    if (org := _organisation(user, a)) is not None:
+        rows = g.db.execute("SELECT * FROM tenants").fetchall()
+        granted = {t["id"] for t in rows if t["id"] in (granted or ()) and sso.directory_id(g.db, t) == org}
+    return lambda measure, tenant_id: (granted is None or tenant_id in granted) and a.can(measure.area, tenant_id)
+
+
 def unseen_client_accounts(conn, user) -> dict[int, str]:
     """Client accounts (id -> username) whose every client is outside this person's scope. Their names are the
     client's own people (jane@bravo.example), so pages that list accounts leave them out for whoever doesn't

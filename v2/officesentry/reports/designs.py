@@ -123,6 +123,7 @@ class Context:
         month_end: dict | None = None,
         opens: Callable[[str], bool] | None = None,
         by_quarter: bool = False,
+        sees: benchmark.Sees | None = None,
     ):
         self.conn = conn
         self.tenant = tenant
@@ -135,6 +136,8 @@ class Context:
         self.hidden = set(self.month_end.get("hidden") or ())
         # Whether the person viewing may open a detail report on this tenant (None: anyone, as in an email).
         self.opens = opens or (lambda key: True)
+        # Which other clients they can open, for the peer comparison (None: a file made to be sent).
+        self.sees = sees
         self._review = None
         self._summary = None
         self._evidence = None
@@ -171,7 +174,7 @@ class Context:
     @property
     def benchmark(self) -> benchmark.Benchmark | None:
         if self._benchmark is None:
-            self._benchmark = (benchmark.build(self.conn, self.review, self.now),)
+            self._benchmark = (benchmark.build(self.conn, self.review, self.now, self.sees),)
         return self._benchmark[0]
 
     def report(self, key: str) -> data_reports.DataReport:
@@ -259,8 +262,10 @@ def b_peers(ctx: Context, s: dict) -> dict:
         found = found.only(lambda m: (graded or m.key != "letter") and (not m.report or ctx.opens(m.report)))
     if found is None or not found.compared:
         return {
-            "empty": f"A figure needs {benchmark.MIN_OTHERS} other clients that have it, and their figures are kept "
-            "on the first day of each month."
+            "empty": f"A figure needs {benchmark.MIN_OTHERS} other clients that have it, and the usual range is "
+            "worked out on the first day of each month. It also stays out of this page if you can open some of those "
+            "clients but not all, unless at least "
+            f"{benchmark.MIN_OTHERS} are ones you can't."
         }
     return {"benchmark": found, "currency": ctx.review.currency}
 
@@ -1293,14 +1298,16 @@ def context(
     preview: bool = False,
     client_copy: bool = False,
     opens: Callable[[str], bool] | None = None,
+    sees: benchmark.Sees | None = None,
 ) -> dict:
     """Template context for ``reports/design.html``. ``preview`` is the editor's pane (blocks with nothing to
     show are named); ``client_copy`` draws a page exactly as the client's PDF has it (the month-end review's
     preview), where the PDF itself always is one. ``opens`` leaves out tables of detail reports the person
-    viewing can't open (``Context.opens``)."""
+    viewing can't open (``Context.opens``), and ``sees`` a peer comparison that would give away a client they can't
+    open (``Context.sees``)."""
     doc = document(row)
     by_quarter = any(b["kind"] in QUARTER_BLOCKS for b in doc["blocks"])
-    ctx = Context(conn, tenant, now, brand=brand, month_end=month_end, opens=opens, by_quarter=by_quarter)
+    ctx = Context(conn, tenant, now, brand=brand, month_end=month_end, opens=opens, by_quarter=by_quarter, sees=sees)
     rows = render(ctx, doc, row["id"])
     settings = doc["settings"]
     return {
