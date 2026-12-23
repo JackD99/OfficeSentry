@@ -45,6 +45,7 @@ def _load(snap: TenantSnapshot, report: DataReport) -> tuple[dict, dict[str, dic
     if not status.get("available"):
         report.unavailable = NO_PERMISSION
         return None
+    report.parts |= usage.names_part(status)
     if status.get("concealed"):
         report.notice = usage.CONCEALED_NOTICE
     for key, ok in (status.get("read") or {}).items():

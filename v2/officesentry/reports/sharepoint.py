@@ -16,7 +16,7 @@ from ..devices import parse_day
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
-from ..usage import owner_label
+from ..usage import names_part, owner_label
 from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
@@ -248,6 +248,7 @@ def _usage(snap: TenantSnapshot, report: DataReport) -> dict | None:
     if not status.get("available"):
         report.unavailable = "This tenant has no SharePoint licence."
         return None
+    report.parts |= names_part(status)
     if status.get("concealed"):
         report.notice = CONCEALED_NOTICE
     return status

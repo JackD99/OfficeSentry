@@ -69,6 +69,7 @@ OUTLOOK_SUPPORT_ENDS = {
 }
 _YEAR = re.compile(r"\b(20\d\d)\b")
 
+NAMES = "names"  # a report's part (``names_part``)
 HASHED = re.compile(r"^[0-9A-Fa-f]{32}$")
 
 CONCEALED_NOTICE = (
@@ -140,6 +141,12 @@ def label(row: dict) -> str:
     if row.get("concealed"):
         return f"Hidden name ({(row.get('upn') or '?')[:6]})"
     return row.get("upn") or row.get("name") or "Unknown"
+
+
+def names_part(status: dict) -> dict[str, str]:
+    """For a report's ``parts``: whether Microsoft hid names that day. A code for someone on one day and their name
+    on the other would read as one person gone and another arrived, so What changed doesn't compare the two."""
+    return {NAMES: "hidden" if status.get("concealed") else "shown"}
 
 
 def owner_label(row: dict) -> str | None:
@@ -238,6 +245,12 @@ def outlook_support_ends(version: str) -> date | None:
     and for a version Microsoft couldn't tell."""
     found = _YEAR.search(version or "")
     return OUTLOOK_SUPPORT_ENDS.get(int(found.group(1))) if found else None
+
+
+def microsoft_365_outlook(version: str) -> bool:
+    """Whether a version is Microsoft 365's own Outlook, which is kept up to date. Microsoft's per-person report
+    can call it "ProPlus", after what Microsoft 365 Apps used to be called."""
+    return "M365" in version or version.casefold() == "proplus"
 
 
 def old_outlook(row: dict, today: date) -> list[str]:
