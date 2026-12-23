@@ -67,7 +67,7 @@ def test_everything_secret_has_a_step(db, vault, connection_id, tmp_path, monkey
     held = {
         *(f"column {t}.{c}" for t, _k, c in ENCRYPTED_COLUMNS),
         *(f"setting {k}" for k in ENCRYPTED_SETTINGS),
-        *(f"file {k}" for k in json.loads(path.read_text())),
+        *(f"file {k}" for k in json.loads(path.read_text(encoding="utf-8"))),
         *(f"file {k}" for k in new_secrets()),
         *(f"token {k}" for k in secret_tokens.KINDS),
     }

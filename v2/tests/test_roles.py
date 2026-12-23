@@ -40,6 +40,8 @@ ANYONE = {
     "reports.overview",
     "tenants.dashboard",
     "tenants.tenant",
+    "downloads.ask",  # confirming it's them, on the way to a file that checks for itself who may have it
+    "downloads.ready",
     "views.save",
     "views.delete",
     "favourites.toggle",  # refuses a report the person opens on no client itself (test_favourites.py)
