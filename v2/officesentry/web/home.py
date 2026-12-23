@@ -342,6 +342,9 @@ def hand_line(tenant_id: int):
     kind, key, ids = _line(tenant_id)
     to = request.form.get("to", "").strip()
     who = None
+    if "to" not in request.form:  # sent without its list (today.js fills it in): never "nobody" by accident
+        flash("Pick who to hand it to.", "error")
+        return _back()
     if to:
         who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[kind]) if str(u["id"]) == to), None)
         if who is None:
