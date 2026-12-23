@@ -60,7 +60,7 @@ jobs:
       - name: Install from the lock files
         run: pip install --root-user-action=ignore --require-hashes --no-deps -r requirements-dev.txt -r tests/browser/requirements.txt
       - name: Save new screenshot baselines (accessibility still checked)
-        run: python -m pytest tests/browser --ui --update -p no:cacheprovider
+        run: python -m pytest tests/browser --ui --update -n 4 -p no:cacheprovider
       - name: Commit them to the branch
         id: commit
         working-directory: .

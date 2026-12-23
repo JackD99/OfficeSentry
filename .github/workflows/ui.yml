@@ -67,7 +67,8 @@ jobs:
       - name: Install from the lock files
         run: pip install --root-user-action=ignore --require-hashes --no-deps -r requirements-dev.txt -r tests/browser/requirements.txt
       - name: Screenshots and accessibility
-        run: python -m pytest tests/browser --ui -p no:cacheprovider
+        # Four at once, each with a portal and a browser of its own, so no test sees what another did.
+        run: python -m pytest tests/browser --ui -n 4 -p no:cacheprovider
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -119,7 +120,7 @@ jobs:
       - name: Install from the lock files
         run: pip install --root-user-action=ignore --require-hashes --no-deps -r requirements-dev.txt -r tests/browser/requirements.txt
       - name: Save new baselines (accessibility still checked)
-        run: python -m pytest tests/browser --ui --update -p no:cacheprovider
+        run: python -m pytest tests/browser --ui --update -n 4 -p no:cacheprovider
       - name: Commit them
         env:
           BRANCH: ${{ github.ref_name }}
