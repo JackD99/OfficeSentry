@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shared.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">{% endif %}
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}

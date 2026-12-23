@@ -302,6 +302,8 @@ def test_a_clients_custom_reports_fit_a_small_phone(editor, site):
 
 def _phone(page, width=390):
     page.set_viewport_size({"width": width, "height": 844})
+    if width <= 760:  # drawn again with a + between blocks, which moves the page if the test has scrolled it by then
+        expect(page.locator(".layout-add").first).to_be_attached()
 
 
 def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
@@ -343,14 +345,7 @@ def test_a_phone_opens_on_the_layout_and_adds_a_block_in_place(editor):
 
     page.set_viewport_size({"width": 1366, "height": 900})  # a wide window has the palette beside the layout again
     expect(page.locator(".designer-body > .designer-palette")).to_be_visible()
-    assert page.locator(".layout-add").count() == 0
-
-
-def _switch(page, view):
-    """Tap the bar at the foot of the window. Playwright's click() scrolls the page to the button first, which nobody
-    tapping it does."""
-    box = page.locator(f'[data-show="{view}"]').bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator(".layout-add")).to_have_count(0)
 
 
 @pytest.mark.parametrize("width", [390, 1064])
@@ -360,14 +355,14 @@ def test_layout_and_preview_take_turns_and_keep_their_place(editor, width):
     _phone(page, width)
     frame = page.frame_locator("#preview")
     page.evaluate("window.scrollTo(0, 500)")
-    _switch(page, "preview")
+    page.click('[data-show="preview"]')
     expect(page.locator(".designer-layout")).to_be_hidden()
     expect(frame.locator("#ba")).to_be_visible()
     page.evaluate("document.getElementById('preview').contentWindow.scrollTo(0, 300)")
-    _switch(page, "layout")
+    page.click('[data-show="layout"]')
     expect(page.locator(".designer-layout")).to_be_visible()
     assert page.evaluate("scrollY") == 500
-    _switch(page, "preview")
+    page.click('[data-show="preview"]')
     assert page.evaluate("document.getElementById('preview').contentWindow.scrollY") == 300
     frame.locator("#bm").click()  # a block in the preview opens its settings in the layout
     expect(page.locator("#f-m-heading")).to_be_visible()

@@ -1,4 +1,6 @@
 /* Compare and inspect: pick a row, show that item's details. No new data is fetched.
+ * Beside the table (a wide window, a short list) one row is always chosen. Everywhere else the details open
+ * under the row that was picked, so they appear where the person is looking, and picking it again closes them.
  * Selection is interface state only. It clears when a filter hides the selected row. */
 (function () {
   if (window.officeSentryCompare) {
@@ -15,7 +17,7 @@
 
   function visible(row) {
     // Clearing a search restores the table's "Show all" limit.
-    return !row.hidden && !row.matches('table.capped:not(.searching) tr.over-cap');
+    return !row.hidden && !row.matches('table.capped tr.over-cap');
   }
 
   function firstVisible(root) {
@@ -51,7 +53,7 @@
       slot = document.createElement('tr');
       slot.className = 'inspect-slot';
       var cell = document.createElement('td');
-      cell.colSpan = row.cells.length;
+      cell.colSpan = Array.prototype.reduce.call(row.cells, function (n, c) { return n + c.colSpan; }, 0);
       cell.appendChild(panel);
       slot.appendChild(cell);
     } else {
@@ -64,34 +66,21 @@
     row.parentNode.insertBefore(slot, after);
   }
 
-  function panelHeight(root, id) {
-    var panel = (id && root.querySelector('.inspect-side [data-panel="' + id + '"]'))
-      || root.querySelector('.inspect-side [data-panel]:not([hidden])')
-      || root.querySelector('.inspect-inline.is-open');
-    if (!panel) return 0;
-    var side = root.querySelector('.inspect-side');
-    var hidden = panel.hidden;
-    var sideWasNone = side && getComputedStyle(side).display === 'none';
-    panel.hidden = false;
-    if (sideWasNone) side.classList.add('is-measuring');
-    var height = panel.offsetHeight;
-    panel.hidden = hidden;
-    if (sideWasNone) side.classList.remove('is-measuring');
-    return height;
-  }
-
   function layout(root) {
     var side = root.querySelector('.inspect-side');
     var selected = root.querySelector('[data-inspect].is-selected');
-    var id = selected && selected.getAttribute('data-inspect');
     var long = rowsOf(root).filter(function (row) { return !row.hidden; }).length > LONG;
-    var fits = panelHeight(root, id) + 80 < window.innerHeight;
-    var beside = wide.matches && fits && !long;
+    var beside = wide.matches && !long;
     root.classList.toggle('is-beside', beside);
-    root.classList.toggle('is-with-row', long);
-    if (side) side.classList.toggle('is-pinned', beside);
+    root.classList.toggle('is-with-row', !beside);
+    // Pinned while the page scrolls only when all of it can be seen; taller, it scrolls with the page.
+    if (side) {
+      var panel = side.querySelector('[data-panel]:not([hidden])');
+      side.classList.toggle('is-pinned', beside && !!panel && panel.offsetHeight + 80 < window.innerHeight);
+    }
     if (selected && !selected.hidden) place(root, selected.getAttribute('data-inspect'));
     else clearSlots(root);
+    return beside;
   }
 
   function showDemoReview(root, id) {
@@ -102,7 +91,7 @@
   }
 
   function clear(root) {
-    showDemoReview(root, null);
+    showDemoReview(root, firstVisible(root));
     rowsOf(root).forEach(function (row) {
       row.classList.remove('is-selected');
       var pick = row.querySelector('[data-pick]');
@@ -114,6 +103,12 @@
     });
     clearSlots(root);
     layout(root);
+  }
+
+  function say(root, id, what) {
+    var row = root.querySelector('[data-inspect="' + id + '"]');
+    var live = root.querySelector('[data-compare-live]');
+    if (live && row) live.textContent = (row.getAttribute('data-name-label') || 'Item') + ' ' + what;
   }
 
   function show(root, id, focusPanel) {
@@ -132,10 +127,8 @@
       panel.hidden = !on;
       panel.classList.toggle('is-open', on);
     });
-    var name = root.querySelector('[data-inspect="' + id + '"]');
     showDemoReview(root, id);
-    var live = root.querySelector('[data-compare-live]');
-    if (live && name) live.textContent = (name.getAttribute('data-name-label') || 'Item') + ' selected';
+    say(root, id, 'selected');
     layout(root);
     if (focusPanel) {
       var beside = root.classList.contains('is-beside');
@@ -145,22 +138,30 @@
     }
   }
 
+  // Beside the table something is always chosen; under it, nothing until someone picks a row.
+  function settle(root) {
+    if (root.querySelector('[data-inspect].is-selected')) return;
+    if (layout(root) && firstVisible(root)) show(root, firstVisible(root), false);
+  }
+
   function start(root) {
     var hash = (location.hash.match(/^#inspect-(.+)$/) || [])[1];
-    var startId = hash || firstVisible(root);
-    if (startId) show(root, startId, false);
-    else clear(root);
+    if (hash) {
+      show(root, hash, false);
+      return;
+    }
+    clear(root);
+    settle(root);
   }
 
   function sync(root) {
     var selected = root.querySelector('[data-inspect].is-selected');
-    if (!selected || !visible(selected)) {
-      var next = firstVisible(root);
-      if (next) show(root, next, false);
-      else clear(root);
-    } else {
+    if (selected && visible(selected)) {
       layout(root);
+      return;
     }
+    clear(root);
+    settle(root);
   }
 
   function boot() {
@@ -184,18 +185,44 @@
       }
       return;
     }
+    var figures = e.target.closest && e.target.closest('[data-all-figures]');
+    if (figures) {
+      var open = figures.closest('tr').classList.toggle('all');
+      figures.setAttribute('aria-expanded', open ? 'true' : 'false');
+      return;
+    }
+    var sort = e.target.closest && e.target.closest('[data-compare] button.sort');
+    if (sort) {
+      // tables.js has just put the rows in a new order: the open details go back under their row.
+      sync(sort.closest('[data-compare]'));
+      return;
+    }
     var pick = e.target.closest && e.target.closest('[data-pick]');
     if (!pick) return;
     var root = pick.closest('[data-compare]');
     if (!root) return;
     e.preventDefault();
-    show(root, pick.getAttribute('data-pick'), false);
+    var was = pick.getBoundingClientRect().top;
+    if (!root.classList.contains('is-beside') && pick.getAttribute('aria-pressed') === 'true') {
+      clear(root);
+      say(root, pick.getAttribute('data-pick'), 'closed');
+    } else show(root, pick.getAttribute('data-pick'), false);
+    // Details closing further up move the page; keep the button under the pointer.
+    window.scrollBy(0, pick.getBoundingClientRect().top - was);
   });
 
   // Reflow the current selection across the breakpoint. Only a new page needs boot().
   window.addEventListener('resize', function () {
-    document.querySelectorAll('[data-compare]').forEach(layout);
+    document.querySelectorAll('[data-compare]').forEach(function (root) {
+      layout(root);
+      settle(root);
+    });
   });
+
+  // The panel was measured in a stand-in font if the page's own had not arrived.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { document.querySelectorAll('[data-compare]').forEach(layout); });
+  }
 
   window.officeSentryCompare = boot;
   window.officeSentryCompareSync = syncAll;

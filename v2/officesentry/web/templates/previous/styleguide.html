@@ -3,6 +3,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ICONS, ts, status, change_tag, sev_counts, sev_legend, sev_split, tenant_header, downloads, report_picker with context %}
 {% from "_report_table.html" import report_table with context %}
+{% from "_figure.html" import figure, figure_class %}
 {% block title %}Style guide · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -39,7 +40,7 @@
 
 {# -- Type ------------------------------------------------------------------------------------------ #}
 <section class="card" id="type">
-  <div class="card-head"><h2>Type</h2><span class="meta">IBM Plex Sans · body 14px · client reports in Source Sans 3</span></div>
+  <div class="card-head"><h2>Type</h2><span class="meta">Source Sans 3 · body 14px · client reports in the same family</span></div>
   {% for g in groups if g.title.startswith('Type') %}
   <ul class="list sg-type">
     {% for t in g.tokens %}{% set family = not t.name.startswith('fs-') %}
@@ -129,16 +130,18 @@
     {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
     <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view{% endif %}>
       <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-      <div class="value{{ ' has-spark' if t.trend }}"><span>{{ t.value }}</span>{% if t.trend %}{{ sparkline(t.trend.values, label=t.trend.label)|safe }}{% endif %}</div>
+      <div class="{{ figure_class(t.value) }}{{ ' has-spark' if t.trend }}">{{ figure(t.value) }}{% if t.trend %}{{ sparkline(t.trend.values, label=t.trend.label)|safe }}{% endif %}</div>
       <div class="foot">{% if t.foot %}{{ t.foot }}{% else %}&nbsp;{% endif %}</div>
     </{{ 'a' if href else 'div' }}>
     {% endfor %}
     {% for h in report.highlights %}
-    <div class="tile"><div class="label"><span><span class="dot {{ h.tone }}"></span>{{ h.label }}</span></div><div class="value">{{ h.value }}</div></div>
+    <div class="tile"><div class="label"><span><span class="dot {{ h.tone }}"></span>{{ h.label }}</span></div><div class="{{ figure_class(h.value) }}">{{ figure(h.value) }}</div></div>
     {% endfor %}
     <div class="tile"><div class="label">Secure Score</div><div class="value">33%</div><div class="foot"><span class="delta better">+2 pts</span> in 4 weeks</div></div>
     <div class="tile"><div class="label">Licence waste</div><div class="value">£164</div><div class="foot"><span class="delta worse">+£12</span> in 4 weeks</div></div>
     <div class="tile"><div class="label">Guests</div><div class="value">7</div><div class="foot"><span class="delta flat">No change</span> in 4 weeks</div></div>
+    <div class="tile"><div class="label">In 90 days</div><div class="{{ figure_class('+2.5 points') }}">{{ figure('+2.5 points') }}</div><div class="foot">A unit is quieter than its figure</div></div>
+    <div class="tile"><div class="label">In a year</div><div class="{{ figure_class('Not enough history') }}">{{ figure('Not enough history') }}</div><div class="foot">Words are text, not a figure</div></div>
   </div>
 </section>
 

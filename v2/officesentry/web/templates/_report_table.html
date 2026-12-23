@@ -190,7 +190,7 @@
       {% if flagcol %}<td class="flagcol">{% if flag %}<span class="sevtext {{ flag }}">{{ flag|capitalize }}</span>{% endif %}</td>{% endif %}
       {% for v in cells %}{% if loop.index0 not in notes %}{% set c = tv.shown[loop.index0] %}<td class="{{ 'nowrap' if c.kind == 'date' else 'wrap' }} w-{{ c.width }}{{ ' num' if c.kind == 'num' }}{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ c.name }}"{% endif %}>{{ cell(v) }}{% if loop.first and flag and not flagcol %} <span class="flag-pill {{ flag }}">{{ flag|capitalize }}</span>{% endif %}</td>{% endif %}{% endfor %}
       {% if acts %}<td class="row-action" data-label="{{ action }}">{{ act(key) }}</td>{% endif %}
-      {% if compare %}<td><button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if rid.n == 1 else 'false' }}">{{ icon('arrow') }}<span class="sr-only">Inspect {{ cells[0]|string }}</span></button></td>{% endif %}
+      {% if compare %}<td><button type="button" class="btn sm ghost pick" data-pick="{{ inspect }}" aria-pressed="{{ 'true' if rid.n == 1 else 'false' }}">{{ icon('chevron') }}<span class="sr-only">Inspect {{ cells[0]|string }}</span></button></td>{% endif %}
     </tr>
     {%- set said = [] %}{% for i in notes if i not in once and (cells[i]|string) not in ('', 'Nothing', 'None', '-', '–', '—') %}{% set _ = said.append(i) %}{% endfor %}
     {%- if said %}
