@@ -372,6 +372,7 @@ def cmd_restore(args, cfg):
     import sqlite3
     from pathlib import Path
 
+    from . import restore_command
     from .backups import RestoreError, restore
     from .db import latest_version
     from .worker import is_alive
@@ -385,6 +386,7 @@ def cmd_restore(args, cfg):
             running = False
         finally:
             conn.close()
+    before = restore_command.look(cfg.db_path)
     try:
         result = restore(cfg.db_path, Path(args.file), worker_running=running, force=args.force)
     except RestoreError as exc:
@@ -392,6 +394,7 @@ def cmd_restore(args, cfg):
     with closing(connect(cfg.db_path)) as conn:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             clear_setup_token(cfg.data_dir)  # made while the new server had no admin; the backup has one
+        restore_command.keep(conn, before)
     if result.get("damaged"):
         print(
             f"The database it replaced was damaged, so it couldn't be copied: it was moved aside whole as "

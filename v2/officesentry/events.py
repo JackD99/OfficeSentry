@@ -65,6 +65,7 @@ DAY = 86400
 OVERLAP = 6 * 3600  # each run re-reads the last six hours: Microsoft can add an event an hour or two late
 SLICE = DAY  # a range that times out is read again a day at a time
 MAX_LOST = 20  # lost ranges remembered per log
+LAST_KEY = "events.last_key"  # settings: the highest key of a database that a restore replaced
 MONTH = re.compile(r"^\d{4}-\d{2}$")
 
 
@@ -256,12 +257,43 @@ def tenant_key(conn, tenant_id: int, create: bool = False) -> int | None:
     row = conn.execute("SELECT id FROM event_tenants WHERE tenant_id = ?", (tenant_id,)).fetchone()
     if row or not create:
         return row[0] if row else None
+    on_disk = _last_key_on_disk(root(conn))
     with transaction(conn, immediate=True):
+        # A restored database doesn't know the keys handed out since its backup, but their rows are still on disk.
         conn.execute(
-            "INSERT OR IGNORE INTO event_tenants (tenant_id, created_at) VALUES (?, ?)",
-            (tenant_id, _iso(int(clock().timestamp()))),
+            "INSERT OR IGNORE INTO event_tenants (id, tenant_id, created_at) VALUES (?, ?, ?)",
+            (max(on_disk, last_key(conn)) + 1, tenant_id, _iso(int(clock().timestamp()))),
         )
     return conn.execute("SELECT id FROM event_tenants WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
+
+
+def last_key(conn) -> int:
+    """The highest key handed out, 0 when none was. The tenant that had it may be gone, and so may the database it
+    was handed out in: ``restore_command.py`` notes that one's in ``LAST_KEY``."""
+    row = conn.execute("SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?", (LAST_KEY,)).fetchone()
+    last = int(row[0] or 0) if row else 0
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'event_tenants'").fetchone():  # not before 2.1
+        row = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'event_tenants'").fetchone()
+        last = max(last, int(row[0]) if row else 0)
+    return last
+
+
+def _last_key_on_disk(base: Path | None) -> int:
+    """The highest key that any file has rows of. A file that can't be read is left out: it would stop every new
+    tenant's history, and its rows can't be shown either."""
+    last = 0
+    for store in STORES:
+        for month in months(base, store):
+            path = _path(base, store, month)
+            try:
+                with _open(path, store) as db:
+                    if db is not None:
+                        last = max(last, db.execute("SELECT MAX(tenant) FROM label").fetchone()[0] or 0)
+            except sqlite3.OperationalError:  # locked, say: the run is tried again
+                raise
+            except sqlite3.DatabaseError as exc:
+                log.warning("Couldn't read %s/%s: %s", store, path.name, exc)
+    return last
 
 
 @dataclass
@@ -1371,13 +1403,14 @@ def delete_activity(conn, tenant_id: int) -> int:
 def sweep(conn) -> int:
     """Delete rows whose tenant key is no longer in ``event_tenants`` (a delete that stopped part-way)."""
     base = root(conn)
-    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
     found: set[int] = set()
     for store in STORES:
         for month in months(base, store):
             with _open(_path(base, store, month), store) as db:
                 if db is not None:
                     found |= {r[0] for r in db.execute("SELECT DISTINCT tenant FROM label")}
+    # Read last: a tenant whose first events were stored meanwhile is one of these.
+    known = {r[0] for r in conn.execute("SELECT id FROM event_tenants")}
     return sum(delete_tenant(base, key) for key in sorted(found - known))
 
 
