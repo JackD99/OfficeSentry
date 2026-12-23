@@ -299,6 +299,19 @@ def test_entries_taken_out_of_the_log_are_told_and_the_copy_still_has_them(log):
     assert "1 entry copied more than once" in said
 
 
+def test_its_told_once_even_if_the_storage_is_down(log):
+    log.write("bad_thing")
+    log.minute()
+    log.db.execute("DELETE FROM audit_log WHERE action = 'bad_thing'")
+    log.storage.down = True
+    for _ in range(3):
+        log.minute(HOUR)
+    log.storage.down = False
+    log.minute(HOUR)
+    assert log.told().count("already copied to the cloud are gone") == 1 and log.state["fails"] == 0
+    assert [a for a, _ in log.sent()].count("backup_cloud_log_on") == 2
+
+
 def test_nobody_can_have_months_sent_again_every_minute(log):
     log.minute(HOUR)
     for n in range(5):

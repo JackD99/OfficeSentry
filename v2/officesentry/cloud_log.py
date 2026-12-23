@@ -230,10 +230,12 @@ def _send(conn, cfg, vault, d, cloud: dict, now: datetime) -> int:
             return 0
         _tell(conn, now, "changed", *_changed_words(state))
         state = _new_chain(conn, state, now)
+        _save(conn, cfg, d, state)  # told once, whatever happens to the first file
     if _since(state["looked_at"], now) >= LOOK_EVERY:
         if not _still_there(store, state["file"]):
             _tell(conn, now, "gone", *_gone_words(state))
             state = _new_chain(conn, state, now)
+            _save(conn, cfg, d, state)
         _tidy(store, d["folder"], now)
         state["looked_at"] = iso(now)
     finished = False
