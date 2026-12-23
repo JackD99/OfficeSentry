@@ -19,7 +19,7 @@
 {% if admin_page %}
 <section class="card">
   <h2>API access is {{ 'on' if enabled else 'off' }}</h2>
-  <p>Turning it off immediately stops access for everyone. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
+  <p>Turning it off immediately stops access for everyone, AI assistants included. Unexpired tokens work again if you turn it back on. Revoke any you no longer trust.</p>
   <form method="post" action="{{ url_for('api_pages.switch') }}">{{ csrf() }}
     {{ confirm_identity() }}
     <button name="enabled" value="{{ 'off' if enabled else 'on' }}">Turn API {{ 'off' if enabled else 'on' }}</button>

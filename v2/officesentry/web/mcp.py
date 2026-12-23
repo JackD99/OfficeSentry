@@ -158,6 +158,8 @@ def _call(view: Callable, query: list[tuple[str, object]], /, **values) -> dict:
             _refuse(exc.response.get_json()["error"]["message"])
         if exc.code == 403:
             access.refused()
+            if api.lacks_downloads(view, values.get("tenant_id", values.get("client_id"))):
+                _refuse(api.NO_DOWNLOADS)
         _refuse(api.ERRORS.get(exc.code, ("", "That didn't work."))[1])
 
 

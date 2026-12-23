@@ -515,6 +515,61 @@ def test_an_area_taken_away_is_closed_to_the_tools(client, db, two_tenants, unhu
     assert data(client, header, "list_reports", client_id=alpha) == []
 
 
+REPORT_DATA = {
+    *("list_findings", "get_report", "get_changes", "list_evidence", "get_evidence"),
+    *("compare_clients", "list_upcoming", "search"),
+}
+
+
+def test_report_data_needs_download_files(client, db, two_tenants, unhurried):
+    """Taken away everywhere, or on one client, Download files closes the same data to a tool as to the API, and
+    the answer says that's why."""
+    alpha, bravo = two_tenants
+    for t in two_tenants:
+        seed_tenant(db, t)
+    uid = role_user(db, "engineer", "second_line", tenants=[alpha, bravo])
+    header = issue(db, uid)[1]
+    assert {name for name, _ in calls(alpha)} >= REPORT_DATA
+
+    def refused(client_id):
+        out = [(name, arguments, run(client, header, name, **arguments)) for name, arguments in calls(client_id)]
+        assert all("Download files" in text for *_, text in out if isinstance(text, str))
+        return [(name, "client_id" in arguments) for name, arguments, text in out if isinstance(text, str)]
+
+    assert refused(alpha) == refused(bravo) == []
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("export", None, False)])
+    assert refused(alpha) == [(n, "client_id" in a) for n, a in calls(alpha) if n in REPORT_DATA]
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("export", bravo, False)])
+    assert refused(alpha) == []
+    assert refused(bravo) == [(n, True) for n, a in calls(bravo) if n in REPORT_DATA and "client_id" in a]
+    for name, arguments in (("search", {"query": "ann"}), ("compare_clients", {"report": "mfa"})):
+        assert {row["client"]["id"] for row in data(client, header, name, **arguments)} == {alpha}, name
+    # Another refusal doesn't blame Download files.
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("reports.identity", None, False)])
+    assert "Download" not in run(client, header, "get_report", client_id=alpha, report="mfa")
+
+
+def test_the_teams_note_is_only_for_whoever_keeps_notes(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("UPDATE findings SET note = 'Leaver, HR to confirm'")
+    for role, note in (("second_line", "Leaver, HR to confirm"), ("auditor", None)):
+        header = issue(db, role_user(db, role, role, tenants=[alpha]))[1]
+        found = data(client, header, "list_findings", client_id=alpha)
+        assert found and {f["note"] for f in found} == {note}, role
+
+
+@pytest.mark.parametrize("action", ["reset-two-step", "sign-out"])
+def test_securing_an_account_ends_its_assistants(client, db, action):
+    make_user(db, "owner")
+    uid = role_user(db, "engineer", "second_line")
+    header = issue(db, uid)[1]
+    assert legacy(client, header, "ping").status_code == 200
+    login(client, "owner")
+    client.post(f"/admin/users/{uid}/{action}", data={"admin_password": PASSWORD})
+    assert legacy(client, header, "ping").status_code == 401
+
+
 # -- Reports: pages, filters, size --------------------------------------------------------------------------
 
 
