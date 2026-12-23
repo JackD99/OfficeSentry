@@ -15,14 +15,17 @@ from werkzeug.routing.converters import NumberConverter
 from officesentry import (
     account_review,
     backups,
+    carry_over,
     gate,
     lifecycle,
     permissions,
     portal_alerts,
     reset_access,
+    restoring,
     roles,
     secret_tokens,
     store,
+    tasks,
 )
 from officesentry.__main__ import main
 from officesentry.api import assistants, connections, tokens
@@ -30,6 +33,7 @@ from officesentry.mcp import content
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
 from tests.test_mcp import MARK, URL, calls, data, legacy, run
+from tests.test_restoring import install  # noqa: F401 (a fixture)
 from tests.test_roles import role_user, store_user
 
 V2 = Path(__file__).resolve().parents[1]
@@ -343,6 +347,31 @@ def test_a_restored_backup_brings_no_team_connection_back(env, client, db, two_t
     log = db.execute("SELECT detail FROM audit_log WHERE action = 'assistant_team_connections_ended'").fetchone()
     assert log["detail"] == "2"
     assert backups._end_team_connections(env.db_path) == 0
+
+
+def test_a_restore_from_the_app_brings_no_team_connection_back(install, client, db, two_tenants, admin):  # noqa: F811
+    """The same from the Backups page, which changes the copy before it goes in (``carry_over``), and says so on
+    the page that asks."""
+    alpha, bravo = two_tenants
+    wide, wide_header = team(db, admin, [alpha, bravo], areas=connections.AREAS)
+    _, own = tokens.create(db, store_user(db, admin), "Script", 90)
+    name = install.backup()
+    connections.change(db, wide, IDENTITY, [alpha], False, "manager")
+    assert works(client, wide_header)
+    restoring.look_into(db, name, carry_over.LOST, "boss")
+    task = tasks.claim_next(db)
+    context = tasks.TaskContext(None, db, install.vault, install.own, task, json.loads(task["payload"]))
+    lost = restoring._look(context)["lost"]
+    assert any(line.startswith("1 team connection for AI assistants, turned off until") for line in lost)
+    assert works(client, wide_header)  # looking changes nothing
+    install.restore(name)
+    assert connections.team(db, wide.id).clients == {alpha, bravo}  # what the copy held
+    ended = db.execute("SELECT revoked_at, revoked_by FROM api_tokens WHERE id = ?", (wide.id,)).fetchone()
+    assert ended["revoked_at"] and ended["revoked_by"] == "restore"
+    assert not works(client, wide_header)
+    assert works(client, bearer(own))  # a person's own token is carried as before
+    log = db.execute("SELECT * FROM audit_log WHERE action = 'assistant_team_connections_ended'").fetchone()
+    assert log["username"] == "boss" and log["detail"].startswith("1,")
 
 
 # -- The pages ----------------------------------------------------------------------------------------------
