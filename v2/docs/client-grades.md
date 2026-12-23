@@ -60,6 +60,11 @@ The Grade page sets the client beside the other clients you can see, so you can 
 - Clients are compared with others of about the same size by licensed users (up to 24, 25 to 99, 100 to
   499, 500 or more). When fewer than two other clients are that size, every other client is used instead,
   and with fewer than two other clients in all, nothing is said.
+<!-- since 2.8.0 -->
+  The card's heading says which it is: *Compared with your clients of a similar size*, or *Compared with
+  your other clients*. The Overview's comparison (below) always uses every other client, so its usual
+  range can differ from the median here.
+<!-- /since -->
 - The figures are the median grade, Secure Score, users with MFA, open critical and high findings, and
   licence waste per licensed user a month, each marked better, worse or the same as the median. You only see
   the figures of the report areas you can open on the client.
