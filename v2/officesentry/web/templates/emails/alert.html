@@ -16,6 +16,7 @@
     </td></tr>
   {% endfor %}
 </table>
+{% if note %}<div style="margin-top:14px;font-size:13px;color:#5a5f64;">{{ note }}</div>{% endif %}
 <div style="margin-top:18px;">{{ button(link('reports.tenant_findings', tenant_id=tenant.id), 'See findings for ' ~ tenant.name) }}</div>
 {% endblock %}
 {% block footer %}You get this alert from {{ msp_name }} when Office Sentry finds something new and {{ level }}. Accepted risks are never alerted.{% endblock %}

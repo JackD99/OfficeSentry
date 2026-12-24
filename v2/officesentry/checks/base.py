@@ -10,7 +10,8 @@ and may add advice that replaces the default recommendation (None keeps it),
 then the object ids it couldn't check this time (``RuleResult.keep``), whose
 stored findings stay as they are, then why there's nothing to check
 (``RuleResult.absent``), then whether part of the data was looked at
-(``RuleResult.looked``). ``_unavailable``, ``_absent``, ``_nothing`` and
+(``RuleResult.looked``), then the ids in ``keep`` that are no problem after
+all (``RuleResult.closed``). ``_unavailable``, ``_absent``, ``_nothing`` and
 ``_nothing_in_part`` build the unavailable ones. Checks never call Graph; they only read stored
 snapshots.
 """
@@ -72,12 +73,15 @@ class RuleResult:
     # Unavailable because only part of the data could be read, and that part showed nothing: for a check that starts
     # quiet, a look at the client all the same.
     looked: bool = False
+    # Object ids that were checked after all and aren't a problem, though ``keep`` would leave them: closed.
+    closed: list[str] = field(default_factory=list)
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
     # checks of the same severity that were.
     unconfirmed: bool = False
 
     def keeps(self, object_id: str) -> bool:
-        return object_id in self.keep or object_id.split("|", 1)[0] in self.keep
+        kept = object_id in self.keep or object_id.split("|", 1)[0] in self.keep
+        return kept and object_id not in self.closed
 
     @property
     def severity(self) -> str | None:
@@ -151,9 +155,10 @@ def _nothing(reason: str) -> tuple:
     return ("unavailable", reason, [], None, [], "none")
 
 
-def _nothing_in_part(reason: str, keep: list[str]) -> tuple:
-    """Unavailable because only part of the data could be read, and that part showed nothing. Earlier findings stay."""
-    return ("unavailable", reason, [], None, keep, "", True)
+def _nothing_in_part(reason: str, keep: list[str], closed: list[str]) -> tuple:
+    """Unavailable because only part of the data could be read, and that part showed nothing. Earlier findings stay,
+    but for those in ``closed``."""
+    return ("unavailable", reason, [], None, keep, "", True, closed)
 
 
 def _subjects(findings: list[Finding]) -> int:
@@ -214,6 +219,7 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 list(extra[1]) if len(extra) > 1 else [],
                 extra[2] if len(extra) > 2 and status == "unavailable" else "",
                 bool(len(extra) > 3 and extra[3] and status == "unavailable"),
+                list(extra[4]) if len(extra) > 4 else [],
             )
         )
     return results

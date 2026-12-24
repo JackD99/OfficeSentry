@@ -15,7 +15,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import client_portal as portal
-from officesentry import delivery, findings, month_end, store
+from officesentry import delivery, findings, mailer, month_end, store
 from officesentry.alerts import Alerting, after_sync
 from officesentry.checks import RULES
 from officesentry.reports import data_reports, designs, schemes
@@ -201,30 +201,126 @@ def test_nothing_emailed_to_the_client_says_it(app, db, vault, alpha):
     assert all(told.values()), told
 
 
-def test_an_alert_that_goes_to_the_client_leaves_it_out(app, db, vault, cfg, alpha):
+@pytest.fixture
+def alert(app, db, vault, cfg, alpha):
+    """The client's alert, which goes to one of its own people and one of the team, and an ordinary finding beside the
+    routes. Called with the contacts, it sends what a collection would, and returns the emails."""
     _smtp_ready(db)
-    ids = [f["id"] for f in routes(db, alpha).values()]
+    ordinary = db.execute(
+        "SELECT id FROM findings WHERE tenant_id = ? AND rule_key <> ? AND severity = 'high' AND resolved_at IS NULL",
+        (alpha, KEY),
+    ).fetchone()["id"]
+    news = [f["id"] for f in routes(db, alpha).values()]
     # An alert never covers what the client's first collection found.
-    db.execute(f"UPDATE findings SET first_seen = '2099-01-01T00:00:00Z' WHERE id IN ({','.join('?' * len(ids))})", ids)
+    for i in (ordinary, *news):
+        db.execute("UPDATE findings SET first_seen = '2099-01-01T00:00:00Z' WHERE id = ?", (i,))
     aid = db.execute(
         "INSERT INTO email_alerts (tenant_id, min_severity, created_at) VALUES (?, 'high', '2026-10-01T00:00:00Z')",
         (alpha,),
     ).lastrowid
-    team, theirs = delivery.add_contact(db, None, "", "me@msp.com"), delivery.add_contact(db, alpha, "", "it@alpha.com")
+    contacts = {"team": (None, "me@msp.com"), "client": (alpha, "it@alpha.com")}
 
-    def alerted(*contacts) -> int:
-        before = len(sends())
-        delivery.set_recipients(db, "alert", aid, list(contacts))
-        after_sync(db, Alerting(cfg.base_url, vault, app), store.get_tenant(db, alpha), {"opened": ids})
-        return len(sends()) - before
+    def send(*to, routes_only: bool = False, once_key: str = "") -> dict:
+        ids = [delivery.add_contact(db, contacts[t][0], "", contacts[t][1]) for t in to]
+        delivery.set_recipients(db, "alert", aid, ids)
+        before, found = len(sends()), news if routes_only else [ordinary, *news]
+        alerting, tenant = Alerting(cfg.base_url, vault, app), store.get_tenant(db, alpha)
+        after_sync(db, alerting, tenant, {"opened": found}, once_key=once_key)
+        return {", ".join(s[3]): _whole(s[2]) for s in sends()[before:]}
 
-    assert alerted(team) == 1 and says(db, alpha, _whole(sends()[-1][2]))
-    # One that failed to reach the team isn't tried again with the client on it.
-    failed = db.execute("SELECT * FROM email_deliveries WHERE alert_id = ? ORDER BY id DESC", (aid,)).fetchone()
-    assert alerted(theirs) == alerted(team, theirs) == 0
-    assert delivery.retry_delivery(app, db, vault, failed, "admin") and len(sends()) == 1
+    send.id = aid
+    return send
+
+
+TOLD = "Not sent to Alpha Ltd's own contacts: "
+
+
+def test_the_team_gets_an_alert_of_its_own_when_something_is_kept_from_the_client(db, alpha, alert):
+    sent = alert("client", "team")
+    assert set(sent) == {"it@alpha.com", "me@msp.com"}
+    assert not says(db, alpha, sent["it@alpha.com"]) and "1 new critical or high finding" in sent["it@alpha.com"]
+    assert says(db, alpha, sent["me@msp.com"]) and "3 new critical or high findings" in sent["me@msp.com"]
+    assert sent["me@msp.com"].count(TOLD) == 2 and TOLD not in sent["it@alpha.com"]
+    rows = db.execute("SELECT recipients, status FROM email_deliveries ORDER BY id").fetchall()
+    assert [tuple(r) for r in rows] == [("it@alpha.com", "sent"), ("me@msp.com", "sent")]
+
+    assert set(alert("client", "team", routes_only=True)) == {"me@msp.com"}
+    assert alert("client", routes_only=True) == {}
+    (alone,) = alert("team").values()
+    assert says(db, alpha, alone) and TOLD not in alone
     portal.save(db, PICKED, "admin", alpha)
-    assert alerted(team, theirs) == 1
+    assert list(alert("client", "team")) == ["it@alpha.com, me@msp.com"]  # one email again, the team as a hidden copy
+
+
+def test_each_of_the_two_alerts_is_tried_again_by_itself(app, db, vault, cfg, alpha, alert):
+    fake = mailer.smtplib.SMTP
+    fake.fail_with = OSError("connection refused")
+    assert alert("client", "team") == {}
+    rows = db.execute("SELECT * FROM email_deliveries ORDER BY id").fetchall()
+    assert [r["status"] for r in rows] == ["failed"] * 2 and all(r["retry_at"] for r in rows)
+    fake.fail_with = None
+    due = datetime.now(UTC) + timedelta(hours=1)
+    assert delivery.tick(app, db, vault, cfg, due) == 2 and delivery.tick(app, db, vault, cfg, due) == 0
+    sent = {", ".join(s[3]): _whole(s[2]) for s in sends()}
+    assert len(sends()) == 2 and not says(db, alpha, sent["it@alpha.com"]) and TOLD in sent["me@msp.com"]
+    # By hand, also once the client has been given the report: each still goes to the people it was for.
+    portal.save(db, PICKED, "admin", alpha)
+    for row, to in zip(rows, (["it@alpha.com"], ["me@msp.com"]), strict=True):
+        assert delivery.retry_delivery(app, db, vault, row, "admin") is None and sends()[-1][3] == to
+    assert not says(db, alpha, _whole(sends()[-2][2]))
+
+
+def test_an_alert_to_the_team_tried_again_with_the_client_on_it_still_goes_to_the_team_alone(
+    app, db, vault, alpha, alert
+):
+    alert("team", routes_only=True)
+    row = db.execute("SELECT * FROM email_deliveries").fetchone()
+    contacts = [delivery.add_contact(db, None, "", "me@msp.com"), delivery.add_contact(db, alpha, "", "it@alpha.com")]
+    delivery.set_recipients(db, "alert", alert.id, contacts)
+    assert delivery.retry_delivery(app, db, vault, row, "admin") is None
+    assert [s[3] for s in sends()] == [["me@msp.com"]] * 2
+
+
+def test_a_worker_that_stops_between_the_two_sends_only_the_other(db, alpha, alert):
+    assert len(alert("client", "team", once_key="run:1")) == 2
+    assert alert("client", "team", once_key="run:1") == {}
+    db.execute("DELETE FROM once WHERE key LIKE '%:team'")
+    assert set(alert("client", "team", once_key="run:1")) == {"me@msp.com"}
+
+
+def test_the_alerts_preview_shows_both_emails(client, db, alpha, alert):
+    make_user(db, "admin")
+    login(client, "admin")
+    alert("client", "team")
+    url = f"/alerts/{alert.id}/preview"
+
+    def shown(path: str) -> str:
+        answer = client.get(path)
+        assert answer.status_code == 200, path
+        return unescape(answer.text)
+
+    page = shown(url)
+    assert "Alpha Ltd isn't told about new findings of" in page and "in an email of its own" in page
+    assert f'href="{url}?to=client" aria-current="page"' in page and f'href="{url}?to=team"' in page
+    assert "it@alpha.com" in page and "me@msp.com" not in page
+    page = shown(f"{url}?to=team")
+    assert "me@msp.com" in page and f'src="{url}/body?to=team"' in page
+    assert not says(db, alpha, shown(f"{url}/body")) and not says(db, alpha, shown(f"{url}/body?to=client"))
+    body = shown(f"{url}/body?to=team")
+    assert "Route " in body and TOLD in body
+
+    alert("client")
+    page = shown(url)
+    assert "Nobody on your team gets this alert either" in page and "?to=team" not in page
+    db.execute("UPDATE findings SET resolved_at = first_seen WHERE rule_key <> ?", (KEY,))
+    page = shown(url)
+    assert "nothing to build an example from" in page and "good news" not in page and "isn't told about" in page
+    alert("team")
+    page = shown(url)
+    assert "isn't told about" not in page and "?to=team" not in page
+    portal.save(db, PICKED, "admin", alpha)
+    alert("client", "team")
+    assert "isn't told about" not in shown(url) and "Route " in shown(f"{url}/body")
 
 
 def test_only_the_checks_behind_such_a_report_are_held_back(db, alpha):

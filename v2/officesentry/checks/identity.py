@@ -433,6 +433,9 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
     )
 
 
+MAYBE_AN_ADMIN = "This may be somebody who's already an admin through a group that couldn't be read"
+
+
 def _routes_read_in_full(snap: TenantSnapshot) -> bool:
     finder = Finder(snap, lambda report: True)
     return not finder.missing() and not finder.gaps()
@@ -459,11 +462,14 @@ def admin_routes(snap: TenantSnapshot, now: datetime):
     finder.by_group()
     finder.by_app()
     gaps = finder.gaps()
+    # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
+    unlicensed = UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles"))
     findings = [
         Finding(
             r.severity,
             f"Route {r.reference}",
-            "An account could give itself admin rights. Routes to admin has the details under this reference",
+            "An account could give itself admin rights. Routes to admin has the details under this reference"
+            + (f". {MAYBE_AN_ADMIN}" if r.maybe_held else ""),
             f"{'later' if r.later else 'now'}|{r.reference}",
             # Read in part, it can seem to reach less than it did.
             worse=(f"now|{r.further}", f"later|{r.further}") if gaps and r.further else (),
@@ -472,15 +478,17 @@ def admin_routes(snap: TenantSnapshot, now: datetime):
     ]
     if gaps:
         # What's found is real, and one thing that can never be read mustn't hide it. Nothing closes, though: a route
-        # that isn't here may only be out of sight.
+        # that isn't here may only be out of sight, unless its account turns out to be a Global Administrator.
         unread = f"Couldn't read {listed(gaps, len(gaps))}, so no route counts as closed. Routes to admin says which"
+        keep = ["now", "later"]
+        known = ["now"] if unlicensed else keep
+        closed = [f"{when}|{reference}" for when in known for reference in sorted(finder.closed)]
         return (
-            ("fail", f"Routes to admin rights to review. {unread}", findings, None, ["now", "later"])
+            ("fail", f"Routes to admin rights to review. {unread}", findings, None, keep, "", False, closed)
             if findings
-            else _nothing_in_part(f"No routes to admin rights in what could be read. {unread}", ["now", "later"])
+            else _nothing_in_part(f"No routes to admin rights in what could be read. {unread}", keep, closed)
         )
-    # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
-    keep = ["later"] if UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles")) else []
+    keep = ["later"] if unlicensed else []
     return (
         ("fail", f"{plural(len(findings), 'route')} to admin rights to review", findings, None, keep)
         if findings

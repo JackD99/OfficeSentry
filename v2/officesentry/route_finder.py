@@ -106,6 +106,7 @@ class Route:
     reference: str
     severity: str
     later: bool  # it has to switch on being the group's owner first (PIM for groups)
+    maybe_held: bool = False  # the account may already hold what it leads to, through a group that wasn't read
     further: str = ""  # what its reference would be if it reached everything, for one that doesn't
 
 
@@ -135,6 +136,7 @@ class Finder:
         self.snap, self.may_use = snap, may_use
         self.routes: list[Route] = []  # through something they control
         self._key: str | None = None
+        self.closed: set[str] = set()  # the references of a Global Administrator's, for whom nothing is a route
         self.looked: list[Look] = []
         self.unasked: set[str] = set()  # the roles whose rules for switching them on weren't read
         self.accounts: dict[str, Account] = {}
@@ -143,6 +145,12 @@ class Finder:
         self.roles = snap.objects("admin_roles", "role_assignment") if may_use("admins") else None
         self.pim = _status(snap, "admin_roles", "pim_groups_status") or {}
         self.standing = self._standing()
+        # The roles held all the time by the members of a group whose members weren't read: anyone could be one.
+        self._unread_roles = {
+            r.get("roleName")
+            for r in self.roles or []
+            if r.get("membersRead") is False and r.get("assignment") == "active" and ar.everywhere(r)
+        }
         self._admins = [r for r in self.roles or [] if ar.matters(r) and ar.everywhere(r) and r.get("principalId")]
         units = self.snap.objects("admin_units", "admin_unit") if may_use("admin-units") else None
         self._units = {u["_id"]: u for u in units or []}
@@ -354,6 +362,7 @@ class Finder:
         todo: str,
         over: str = "",  # the group or app it's through, for a route through something they control
         later: bool = False,
+        roles: set[str] | None = None,  # what it leads to, for a route through something they control
     ) -> None:
         uid, account = self._who(given)
         account = self.accounts.setdefault(uid, account)
@@ -362,9 +371,10 @@ class Finder:
         if over and severity in FOUND:
             # The same account and thing reaching further than before is another route.
             furthest = self.reference(uid, over, FULL)
-            found = Route(furthest, severity, later)
+            maybe_held = self._covers(self.standing.get(uid, set()) | self._unread_roles, roles or set())
+            found = Route(furthest, severity, later, maybe_held)
             if not full:
-                found = Route(self.reference(uid, over, SOME), severity, later, furthest)
+                found = Route(self.reference(uid, over, SOME), severity, later, maybe_held, furthest)
             if found not in self.routes:
                 self.routes.append(found)
             how += f" Reference {found.reference}."
@@ -379,11 +389,19 @@ class Finder:
 
     def has(self, given: dict, roles: set[str]) -> bool:
         """Whether the account already holds everything a route leads to, all the time, so it's no route for it."""
+        return self._covers(self.standing.get(self._who(given)[0], set()), roles)
+
+    @staticmethod
+    def _covers(held: set[str], roles: set[str]) -> bool:
+        return GLOBAL_ADMIN in held or (bool(roles) and roles <= held)
+
+    def no_route(self, given: dict, roles: set[str], over: str) -> bool:
+        """``has``, for a route through the group or app ``over``. A Global Administrator already has everything, so
+        whatever else wasn't read, one of theirs that was found before isn't a route now (``closed``)."""
         uid = self._who(given)[0]
-        held = self.standing.get(uid, set())
-        if GLOBAL_ADMIN in held:
-            return True
-        return bool(roles) and roles <= held
+        if over and GLOBAL_ADMIN in self.standing.get(uid, set()):
+            self.closed |= {self.reference(uid, over, FULL), self.reference(uid, over, SOME)}
+        return self.has(given, roles)
 
     def reference(self, *parts: str) -> str:
         """The same short code for the same route on every collection, which says nothing without the report."""
@@ -475,15 +493,17 @@ class Finder:
             severity = "high" if full else "medium" if whole else "low"
             later = {self._who(o)[0] for o in can_own[gid]}
             for o in self.owners_of(gid) or []:
-                if not self.has(o, roles):
+                if not self.no_route(o, roles, gid):
                     # Switched on for now is the same route as being able to, not another that comes and goes.
                     over = "" if self._who(o)[0] in later else gid
-                    self.add(o, BY_GROUP, full, severity, f"Owns {what}", f"Take them off the owners of {name}.", over)
+                    todo = f"Take them off the owners of {name}."
+                    self.add(o, BY_GROUP, full, severity, f"Owns {what}", todo, over, roles=roles)
             for o in can_own[gid]:
-                if not self.has(o, roles):
+                if not self.no_route(o, roles, gid):
                     lower = "medium" if full else "low"
                     how = f"Can switch on being an owner of {what}"
-                    self.add(o, BY_GROUP, full, lower, how, f"Take away their eligible ownership of {name}.", gid, True)
+                    todo = f"Take away their eligible ownership of {name}."
+                    self.add(o, BY_GROUP, full, lower, how, todo, gid, True, roles)
 
     def owners_of(self, gid: str) -> list[dict] | None:
         """Who owns a group that holds a role, or None when that wasn't read."""
@@ -524,7 +544,8 @@ class Finder:
 
     def _controls(self, given: dict, app: App, how: str, todo: str, over: str = "", later: bool = False) -> None:
         only_roles = not (app.row.get("permissions") or app.groups or app.runs)
-        if self.has(given, app.roles if only_roles else set()):
+        roles = app.roles if only_roles else set()
+        if self.no_route(given, roles, over):
             return
         severity = "low" if app.off or app.idle else "high" if app.full else "medium"
         said = f"{how}, which {app.text}."
@@ -533,7 +554,15 @@ class Finder:
         elif app.idle:
             said += " What it can act as is switched off."
         self.add(
-            given, BY_APP, app.full, severity, said, f"{todo}, or remove what the app no longer needs.", over, later
+            given,
+            BY_APP,
+            app.full,
+            severity,
+            said,
+            f"{todo}, or remove what the app no longer needs.",
+            over,
+            later,
+            roles,
         )
 
     # -- How it went ---------------------------------------------------------------------------------

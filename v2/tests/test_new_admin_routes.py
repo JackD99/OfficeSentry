@@ -37,6 +37,7 @@ from tests.test_routes_to_admin import (  # noqa: F401
     REFUSED,
     build,
     found,
+    group,
     owns,
     role,
     world,
@@ -334,6 +335,54 @@ def test_a_route_that_reaches_further_is_news_on_a_night_with_gaps_too(
     monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [*gd.ROLE_ASSIGNMENTS, given])
     seed_tenant(db, alpha, **apps(world, status={"owners": REFUSED}))
     assert [f["severity"] for f in news(db, synced[-1])] == ["high"]
+
+
+@pytest.fixture
+def admins(monkeypatch, world):  # noqa: F811
+    """Mo is a Global Administrator through a group, and owns the strong app: no route, since Mo has everything."""
+    locked = {"unified": False, "mail": False, "security": True, "isAssignableToRole": True}
+    for gid, name in (("rg3", "Break glass"), ("rg4", "Partners")):
+        world["groups"].append(grp._group(gid, name, **locked))
+    given = [role("r10", gd.GA, group("rg3", "Break glass")), role("r11", gd.EXCH, group("rg4", "Partners"))]
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [*gd.ROLE_ASSIGNMENTS, *given])
+    mo = {"@odata.type": "#microsoft.graph.user", **MO}
+    monkeypatch.setattr(grp, "MEMBERS", {**grp.MEMBERS, "rg3": [mo], "rg4": []})
+    monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, "rg3": [], "rg4": []})
+    owners = {**world["admin_apps_kw"]["owners"]}
+    owners["sp-evil"] = [*owners["sp-evil"], owns(MO)]
+    return apps(world, owners=owners)
+
+
+def unread(monkeypatch, *gids):
+    monkeypatch.setattr(grp, "MEMBERS", {**grp.MEMBERS, **dict.fromkeys(gids, 403)})
+
+
+def test_an_admin_through_a_group_that_was_not_read_may_be_one_already(db, two_tenants, monkeypatch, synced, admins):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, **admins)
+    had = routes(db, alpha)
+    assert len(had) == 4 and not any("already an admin" in f["detail"] for f in had.values())
+    as_read = grp.MEMBERS
+    unread(monkeypatch, "rg3", "rg4")
+    seed_tenant(db, alpha, **admins)
+    (new,) = news(db, synced[-1])
+    assert new["detail"].endswith(". This may be somebody who's already an admin through a group that couldn't be read")
+    assert not [s for s in SECRET if s in new["detail"].replace("through a group that couldn't", "")]
+
+    # Mo's group is read again, and the other never is: that nothing closes doesn't hold for this one.
+    monkeypatch.setattr(grp, "MEMBERS", as_read)
+    unread(monkeypatch, "rg4")
+    seed_tenant(db, alpha, **admins)
+    assert set(routes(db, alpha)) == set(had) and not news(db, synced[-1])
+    assert "the members of 1 group" in said(db, alpha)[1]
+
+
+def test_only_a_route_the_unread_group_could_explain_says_so(db, two_tenants, monkeypatch, admins):
+    """The unread group holds Exchange Administrator, which is what the guest's group leads to and nobody else's."""
+    unread(monkeypatch, "rg4")
+    seed_tenant(db, two_tenants[0], **admins)
+    maybe = [f for f in routes(db, two_tenants[0]).values() if "already an admin" in f["detail"]]
+    assert [f["severity"] for f in maybe] == ["medium"]
 
 
 def test_a_check_that_cannot_say_whether_it_settled_stops_nothing(db, alpha, monkeypatch):

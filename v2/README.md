@@ -700,14 +700,17 @@ Each report is listed under its area in the report menu, in menu order.
   a collection that misses part of what it needs, such as the owners of one
   app, still opens new routes but closes none, and the check says what's
   missing. One that misses a whole source, such as who holds admin roles,
-  opens and closes nothing. The finding, the alert
+  opens and closes nothing. When the members of a group that holds an admin
+  role couldn't be read, the finding says that it may be somebody who's already
+  an admin through that group. The finding, the alert
   and the ticket carry only a reference, such as *Route 7KQ2M9XA*: who it is,
   and how, is next to the same reference in the report, for people who can
   open it. A route to full control is rated high; one with less reach, or being
   able to switch on owning a group, medium. A client's own people see the check
   only when the report is selected for them. Otherwise it's left out of their
-  pages, their downloads and what you email them, also of an alert that goes to
-  any of them, and Reviews says so.
+  pages, their downloads and what you email them, and Reviews says so. An alert
+  that goes to them and to your team is then sent as two emails: theirs without
+  it, and your team's with everything.
 <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers

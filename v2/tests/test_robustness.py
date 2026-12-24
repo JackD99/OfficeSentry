@@ -236,13 +236,14 @@ def seeded(tmp_path_factory):
 
 
 def check_rule(result) -> list[str]:
-    if not (isinstance(result, tuple) and len(result) in (3, 4, 5, 6, 7)):
-        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep[, absent[, looked]]]])"]
+    if not (isinstance(result, tuple) and 3 <= len(result) <= 8):
+        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep[, absent[, looked[, closed]]]]])"]
     status, summary, found, *extra = result
     problems = [f"advice {extra[0]!r}"] if extra and not isinstance(extra[0], (str, type(None))) else []
     if len(extra) > 1 and not (isinstance(extra[1], list) and all(isinstance(k, str) for k in extra[1])):
         problems.append(f"keep {extra[1]!r}")
-    if len(extra) > 3 and (status != "unavailable" or found or not extra[1] or extra[3] is not True):
+    looked = status == "unavailable" and not found and bool(extra[1:2] and extra[1])
+    if len(extra) > 3 and extra[3] is not looked:
         problems.append(f"looked {extra[3]!r}, which is for a check that found nothing in the part it could read")
     if status not in ("pass", "fail", "unavailable"):
         problems.append(f"status {status!r}")

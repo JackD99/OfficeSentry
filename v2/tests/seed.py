@@ -323,7 +323,10 @@ def mock_tenant(
 
     def people(request):  # /v1.0/groups/<id>/owners or /members
         gid, kind = request.path_url.split("?")[0].split("/")[3:5]
-        return 200, {}, json.dumps({"value": getattr(grp, kind.upper()).get(gid, [])})
+        found = getattr(grp, kind.upper()).get(gid, [])
+        if isinstance(found, int):  # the status Microsoft refuses this group with
+            return found, {}, json.dumps({"error": {"code": "Refused", "message": "Refused"}})
+        return 200, {}, json.dumps({"value": found})
 
     rsps.add_callback(
         responses.GET,
