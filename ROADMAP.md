@@ -7,21 +7,23 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.13
+## Now: 2.14
 
-2.13 is the current release. It adds five reports, and connects to the tools you already work in:
+2.14 is the current release. It makes what's already there easier to use:
 
-- **Who can get in.** Which other organisations still reach something at a client, who could give themselves
-  admin rights, and what each Conditional Access policy really does.
-- **New starters** with what's still missing, and **domain names** that are about to run out.
-- **Seats to bill**: the people and computers at each client, beside the number you agreed.
-- **Tickets in ConnectWise PSA and HaloPSA**, and **a record of each client in Hudu or IT Glue**.
+- **Find a report by asking.** Type a whole question, or pick one. Reports are in 14 short groups, and five that
+  overlapped are now part of another.
+- **Select anything to see what it's about**, with a page for each device beside those for people, mailboxes,
+  groups and sites.
+- **An email only when there's something new** on a list you choose, and a check of who may still get each email.
+- **Six new checks**, and evidence packs that answer from the data on antivirus, software and updates.
 
-Those four connections are built from the vendors' documentation and haven't been tried on a real account
-yet, and nor have the [Azure reports](v2/docs/azure.md) from 2.11. If you try one, please
-[say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
+2.13, just before it, added five reports on who can get in, new starters and domain names, and *Seats to bill*. It
+also connects to ConnectWise PSA, HaloPSA, Hudu and IT Glue. Those four connections are built from the vendors'
+documentation and haven't been tried on a real account yet, and nor have the [Azure reports](v2/docs/azure.md) from
+2.11. If you try one, please [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
-2.12, just before it, made Office Sentry dependable: quicker with many clients, a settled
+2.12 made Office Sentry dependable: quicker with many clients, a settled
 [read-only API](v2/docs/api.md), and an Update button that can install 3.0 when it's out.
 
 2.10 was the first release since 2.8: what was planned for 2.9 is in it.
@@ -47,8 +49,9 @@ It brought deeper reports, and made Office Sentry easier to run and protect:
 - **Faster pages for large MSPs**, starting with What changed.
 - **A fuller demo**, with 32 varied made-up clients and a year of history.
 
-Cloud backups, Azure Blob Storage above all, the cloud copy of the activity log, audit log alerts
-through the day and the watch on Office Sentry's own app are new and haven't been tried on real accounts yet. If you try one, please
+Backups to Azure Blob Storage have now been tried on a real account, apart from restoring a whole server from one. The
+other kinds of cloud storage, the cloud copy of the activity log, audit log alerts through the day and the watch on
+Office Sentry's own app haven't been tried on real accounts yet. If you try one, please
 [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 ## Next: more depth

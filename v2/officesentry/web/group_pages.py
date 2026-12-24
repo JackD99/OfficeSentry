@@ -47,8 +47,9 @@ def group(tenant_id: int, gid: str):
 @needs("reports.people", "export")
 def group_pdf(tenant_id: int, gid: str):
     t, page = _page(tenant_id, gid)
+    resp = pdf_response("reports/detail.html", f"group-{_slug(page.name)}", report=page.as_report())
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "group.pdf")
-    return pdf_response("reports/detail.html", f"group-{_slug(page.name)}", report=page.as_report())
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/groups/<gid>.xlsx")

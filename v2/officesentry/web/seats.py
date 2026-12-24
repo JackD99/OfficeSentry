@@ -327,12 +327,14 @@ def download(tenant_id: int, ext: str):
     shown = _shown(tenant, month)
     report = seat_tables.client_report(tenant, month, shown.figures, shown.names, shown.rules, private=False)
     name = tables.filename(seat_tables.KEY, tenant["name"], month)
-    audit(g.db, g.user["username"], "report_downloaded", tenant_id, f"{seat_tables.KEY}.{ext}, {month}")
     if ext == "csv":
-        return file_response(tables.to_csv(seat_tables.client_table(report, shown.figures, shown.names)), name, ext)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db, tenant_id)), name, ext)
-    return pdf_response("reports/detail.html", name, report=report)
+        resp = file_response(tables.to_csv(seat_tables.client_table(report, shown.figures, shown.names)), name, ext)
+    elif ext == "xlsx":
+        resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db, tenant_id)), name, ext)
+    else:
+        resp = pdf_response("reports/detail.html", name, report=report)
+    audit(g.db, g.user["username"], "report_downloaded", tenant_id, f"{seat_tables.KEY}.{ext}, {month}")
+    return resp
 
 
 def _back(tenant_id: int, anchor: str = "", **args):

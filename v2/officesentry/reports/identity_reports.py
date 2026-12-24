@@ -14,7 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
-from .. import clouds, coverage, outsiders, score_history
+from .. import authmethods, clouds, coverage, outsiders, score_history
 from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
@@ -191,43 +191,7 @@ def _privileged_names(holders, eligible: bool = False) -> list[str]:
     return sorted(names) or ["Global Administrator"]
 
 
-METHOD_NAMES = {
-    "microsoftauthenticatorpush": "Authenticator app",
-    "microsoftauthenticator": "Authenticator app",
-    "microsoftauthenticatorpasswordless": "Authenticator passwordless",
-    "softwareonetimepasscode": "Authenticator code",
-    "softwareoath": "Authenticator code",
-    "hardwareonetimepasscode": "Hardware token",
-    "hardwareoath": "Hardware token",
-    "mobilephone": "Phone",
-    "alternatemobilephone": "Phone",
-    "officephone": "Phone",
-    "phone": "Phone",
-    "fido2securitykey": "Security key",
-    "fido2": "Security key",
-    "passkeydevicebound": "Passkey",
-    "passkeydeviceboundauthenticator": "Passkey",
-    "passkey": "Passkey",
-    "passkeydeviceboundwindowshello": "Windows Hello",
-    "passkeysynced": "Synced passkey",
-    "windowshelloforbusiness": "Windows Hello",
-    "email": "Email",
-    "securityquestion": "Security questions",
-    "temporaryaccesspass": "Temporary pass",
-    "x509certificatemultifactor": "Certificate",
-    "x509certificate": "Certificate",
-    "platformcredential": "Platform credential",
-}
 PHISHING_RESISTANT = ("fido2", "passkey", "windowshello", "x509", "platformcredential", "macossecureenclave")
-
-
-def _methods(reg: dict | None) -> list[str]:
-    names = []
-    for m in (reg or {}).get("methodsRegistered") or []:
-        name = METHOD_NAMES.get(m.lower(), m)
-        if m.lower() != "password" and name not in names:
-            names.append(name)
-    return names
 
 
 def _phishing_resistant(reg: dict | None) -> bool:
@@ -480,7 +444,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
         if registered and required and not cant_sign_in:
             counts["protected"] += 1
-            protected.add([label, roles.get(uid), _methods(reg.get(uid)), required_text], key=uid)
+            protected.add([label, roles.get(uid), authmethods.short_names(reg.get(uid)), required_text], key=uid)
             report.facts["members"][uid] = Coverage("protected", registered, required, admin, _named(u))
             continue
         if cant_sign_in:
@@ -906,7 +870,7 @@ def _break_glass(
                 not user.get("onPremisesSyncEnabled") if user else "Unknown",
                 on_ms_domain,
                 _some(excluded),
-                _methods(row) or ("None" if row is not None else "Unknown"),
+                authmethods.short_names(row) or ("None" if row is not None else "Unknown"),
                 _sign_in(user or None),
                 "; ".join(t for _, t in problems) or "Nothing",
             ],

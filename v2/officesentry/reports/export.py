@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import functools
 import io
+import os
+import shutil
+import sys
+import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
 
-from .. import numerals
+from .. import memory, numerals
 from ..text import subject_label
 from .monthly_review import Report
 from .summary import NOT_CHECKED
@@ -96,12 +104,138 @@ def url_fetcher():
 PDF_VARIANT = "pdf/ua-1"
 
 
-def to_pdf(html: str, base_url: str) -> bytes:
-    """Every PDF the app makes goes through here (web downloads and emailed reports)."""
+# WeasyPrint takes about 1 MB of memory for each 1,000 characters it lays out. So a process makes one large PDF at a
+# time, and beside it one short one, so nobody waits half a minute for two pages. Python lays out one at a time however
+# many are asked for: two at once took twice the memory, and twice as long as two in turn.
+LARGE_PDF = 100_000
+_large_pdf = threading.Lock()
+_short_pdf = threading.Lock()
+_next_large = threading.Lock()  # held by the one person waiting for it
+
+
+_patience: ContextVar[tuple[float, object] | None] = ContextVar("pdf_patience", default=None)
+_asking: set = set()  # who a large PDF is being made for, or waits for its turn
+_asking_lock = threading.Lock()
+
+
+class Busy(Exception):
+    """Other large PDFs are being made, and the person asking should try again."""
+
+
+@contextmanager
+def waiting_at_most(seconds: float, who: object = None) -> Iterator[None]:
+    """For someone waiting at a browser: a large PDF made in here is ``Busy`` when its turn takes longer than this, or
+    at once when somebody is waiting already, because each person who waits keeps one of the process's few threads from
+    everybody's pages. ``who`` is asking: each person has one large PDF at a time, and another of theirs is
+    ``Busy`` at once. Anywhere else it waits as long as it takes: a report that's emailed still has to go out."""
+    before = _patience.set((seconds, who))
+    try:
+        yield
+    finally:
+        _patience.reset(before)
+
+
+@contextmanager
+def _only_one_for(who: object) -> Iterator[None]:
+    if who is None:
+        yield
+        return
+    with _asking_lock:
+        if who in _asking:
+            raise Busy
+        _asking.add(who)
+    try:
+        yield
+    finally:
+        with _asking_lock:
+            _asking.discard(who)
+
+
+@contextmanager
+def _turn() -> Iterator[None]:
+    wait, who = _patience.get() or (None, None)
+    with _only_one_for(who), _large(wait):
+        yield
+
+
+@contextmanager
+def _large(wait: float | None) -> Iterator[None]:
+    if wait is None:
+        _large_pdf.acquire()
+    elif not _large_pdf.acquire(blocking=False):
+        if not _next_large.acquire(blocking=False):
+            raise Busy
+        try:
+            if not _large_pdf.acquire(timeout=wait):
+                raise Busy
+        finally:
+            _next_large.release()
+    try:
+        yield
+    finally:
+        _large_pdf.release()
+
+
+_FONTS = "officesentry-pdf-"  # in the temporary folder: the fonts of a PDF being made, then its process's number
+
+
+def _running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (OSError, OverflowError):  # somebody else's, or no process's number at all
+        return True
+    return True
+
+
+def _clear_fonts() -> None:
+    """Remove the fonts left by processes that were stopped half-way through a PDF. The temporary folder is memory in
+    Docker, so each one stopped for using too much left less for the next."""
+    if sys.platform == "win32":  # os.kill would stop the process there, not ask after it
+        return
+    for folder in Path(tempfile.gettempdir()).glob(f"{_FONTS}*"):
+        pid = folder.name.removeprefix(_FONTS).partition("-")[0]
+        if pid.isdecimal() and not _running(int(pid)):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+@contextmanager
+def _fonts() -> Iterator:
+    """WeasyPrint's fonts for one PDF, in a folder that's removed with it. WeasyPrint's own stays until Python next
+    sweeps up, and says nothing about whose it is.
+
+    Older versions of Pango, which sets the text (Ubuntu 24.04's, not the Docker image's), never let go of the list of
+    fonts they were given: 0.3 MB for every PDF until the process restarts. Given no list instead, they let go."""
+    from weasyprint.text.ffi import ffi, pangoft2
+    from weasyprint.text.fonts import FontConfiguration
+
+    _clear_fonts()
+    fonts = FontConfiguration()
+    fonts._folder = folder = Path(tempfile.mkdtemp(prefix=f"{_FONTS}{os.getpid()}-"))
+    try:
+        yield fonts
+    finally:
+        pangoft2.pango_fc_font_map_set_config(ffi.cast("PangoFcFontMap *", fonts.font_map), ffi.NULL)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _draw(html: str, base_url: str) -> bytes:
     import weasyprint
 
+    with _fonts() as fonts:
+        page = weasyprint.HTML(string=html, base_url=base_url, url_fetcher=url_fetcher())
+        return page.write_pdf(font_config=fonts, pdf_variant=PDF_VARIANT)
+
+
+def to_pdf(html: str, base_url: str) -> bytes:
+    """Every PDF the app makes goes through here (web downloads and emailed reports)."""
     html = numerals.document(html)  # figures in the install's style
-    return weasyprint.HTML(string=html, base_url=base_url, url_fetcher=url_fetcher()).write_pdf(pdf_variant=PDF_VARIANT)
+    with _turn() if len(html) > LARGE_PDF else _short_pdf:
+        try:
+            return _draw(html, base_url)
+        finally:
+            memory.give_back()  # before the next large one starts
 
 
 RESULTS = {"pass": "Passed", "fail": "Needs attention", "unavailable": "Not checked", "accepted": "Accepted risk"}

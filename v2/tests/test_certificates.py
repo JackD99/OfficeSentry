@@ -11,7 +11,7 @@ import responses
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
-from officesentry import alerts, cert_lifecycle, delivery, mailer, store
+from officesentry import alerts, cert_lifecycle, delivery, gate, mailer, store
 from officesentry.cert_lifecycle import days_left, level
 from officesentry.certs import generate_certificate
 from officesentry.graph import GRAPH_ROOT
@@ -377,6 +377,16 @@ def test_without_a_channel_the_banner_is_the_warning(cfg, db, vault, connection_
     _expires_in(db, connection_id, 25, now)
     assert cert_lifecycle.warn(None, db, vault, cfg.base_url, now) == 1  # nothing to retry through
     assert store.get_connection(db, connection_id)["expiry_warned"] == "30"
+
+
+def test_a_warning_waits_while_nothing_may_be_sent(cfg, db, vault, connection_id, two_tenants):
+    now = datetime.now(UTC)
+    _expires_in(db, connection_id, 25, now)
+    gate.hold(cfg.data_dir, "admin", "r1")
+    assert cert_lifecycle.warn(None, db, vault, cfg.base_url, now) == 0
+    assert store.get_connection(db, connection_id)["expiry_warned"] is None
+    gate.let_go(cfg.data_dir)
+    assert cert_lifecycle.warn(None, db, vault, cfg.base_url, now) == 1
 
 
 def test_worker_runs_the_expiry_job(cfg, db, vault, connection_id, two_tenants, monkeypatch):

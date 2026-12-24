@@ -305,11 +305,7 @@ def build(
             sheet.fix = steps(result[0].recommendation)
     if not sheet.fix and rule:
         sheet.fix = steps(rule.recommendation)
-    sheet.sources = [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in watched.read
-        if c in REGISTRY
-    ]
+    sheet.sources = [(REGISTRY[c].title, snap.last_read(c)) for c in watched.read if c in REGISTRY]
 
     # The account or item: a person's page and its facts, or an object's page.
     people = people_index(snap)

@@ -937,6 +937,13 @@ class World:
             policy(7, "Admins: sign in again after 8 hours", 66, {"includeRoles": admin_roles}, grant=()),
             policy(8, "Joining a device: require MFA", 61, apps={"includeUserActions": ["urn:user:registerdevice"]}),
             policy(9, "Guests: require MFA", 57, {"includeUsers": ["GuestsOrExternalUsers"]}),
+            policy(
+                12,
+                "All users: block device code sign-in",
+                55,
+                grant=("block",),
+                authenticationFlows={"transferMethods": "deviceCodeFlow"},
+            ),
         ]
         if self.c.p2:
             rows += [

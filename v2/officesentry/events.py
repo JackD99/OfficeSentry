@@ -449,6 +449,38 @@ def _merge(gaps: list[list[int]]) -> list[list[int]]:
     return out
 
 
+# A read by day (``daytime.py``) looks back this far, for what Microsoft listed late. The night after covers the rest.
+DAY_OVERLAP = 6 * 3600
+
+
+def _by_day(source: str) -> str:
+    """The cursor of a log's reads by day. They keep their own, so that the night still reads the whole day again, and
+    the six hours before it: an event Microsoft adds hours late would otherwise be missed for good."""
+    return f"{source}:day"
+
+
+def _day_coverage(conn, tenant_id: int, source: str, now: int) -> Coverage | None:
+    """What a read by day has to read: what came since the last one, or since the night. None before a first night."""
+    night, cov = coverage(conn, tenant_id, source), coverage(conn, tenant_id, _by_day(source))
+    if night.read_to is None:
+        return None
+    if cov.read_to is None or cov.read_to < night.read_to:  # a night has been since
+        cov = Coverage(cov.source, since=night.read_to, read_to=night.read_to)
+    cov.gaps = _merge([[cov.read_to - DAY_OVERLAP, now], *cov.gaps])
+    cov.read_to = max(now, cov.read_to)
+    return cov
+
+
+def so_far(conn, tenant_id: int, source: str) -> Coverage:
+    """How far a log has been read, by night and since by day: for what's shown now. The night's own reading goes on
+    from ``coverage``."""
+    cov, day = coverage(conn, tenant_id, source), coverage(conn, tenant_id, _by_day(source))
+    if cov.read_to is not None and day.read_to is not None and day.read_to > cov.read_to:
+        cov.gaps = _merge([*cov.gaps, *day.gaps])
+        cov.read_to, cov.updated_at = day.read_to, day.updated_at
+    return cov
+
+
 def extend(cov: Coverage, now: int, floor: int, overlap: int = OVERLAP) -> None:
     """Add this run's range (from ``overlap`` before where the last one read to), and move what Microsoft no
     longer keeps (before ``floor``) out of the gaps."""
@@ -892,11 +924,24 @@ def _with_details(sign_in: dict, more: tuple, names: dict[int, str]) -> dict:
     }
 
 
+def _ids_of(names: dict[int, str], people: Iterable[str]) -> list[int]:
+    """The labels that hold one of ``people`` (sign-in names, addresses or object IDs, in any case)."""
+    wanted = {p.lower() for p in people if isinstance(p, str) and p}
+    return [i for i, name in names.items() if name and name.lower() in wanted]
+
+
 def signins_between(
-    conn, tenant_id: int, start: datetime, end: datetime, oldest_first: bool = False, details: bool = False
+    conn,
+    tenant_id: int,
+    start: datetime,
+    end: datetime,
+    oldest_first: bool = False,
+    details: bool = False,
+    people: Iterable[str] | None = None,
 ) -> Iterator[dict]:
     """Stored sign-ins from ``start`` to ``end`` (inclusive), newest first (or oldest first), in the sign-in
     log's own shape. Rows are read as they're used, so a month's download never holds the month in memory. With
+    ``people`` (sign-in names or object IDs, any case), only theirs, picked by the database. With
     ``details``, each also has its session, device, browser and network: they're kept from 2.15 on, so None before."""
     where = _where(conn, tenant_id)
     if where is None:
@@ -909,28 +954,35 @@ def signins_between(
             if db is None:
                 continue
             names = _names(db, key)
+            sql, ids = "", []
+            if people is not None:
+                ids = _ids_of(names, people)
+                if not ids:
+                    continue
+                marks = ", ".join("?" * len(ids))
+                sql = f" AND (user IN ({marks}) OR user_id IN ({marks}))"
             if details:
-                yield from _detailed(db, names, (key, lo, hi), order)
+                yield from _detailed(db, names, (key, lo, hi, *ids, *ids), sql, order)
                 continue
             yield from (
                 _signin_dict(r, names)
                 for r in db.execute(
-                    f"SELECT {', '.join(SIGNIN_COLUMNS)} FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ?"
+                    f"SELECT {', '.join(SIGNIN_COLUMNS)} FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ?{sql}"
                     f" ORDER BY {order}",
-                    (key, lo, hi),
+                    (key, lo, hi, *ids, *ids),
                 )
             )
 
 
-def _detailed(db: sqlite3.Connection, names: dict[int, str], args: tuple, order: str) -> Iterator[dict]:
-    """One file's sign-ins for ``signins_between``, with their details."""
+def _detailed(db: sqlite3.Connection, names: dict[int, str], args: tuple, only: str, order: str) -> Iterator[dict]:
+    """One file's sign-ins for ``signins_between``, with their details. ``only`` is SQL that picks whose."""
     n = len(SIGNIN_COLUMNS)
     if _beside(db, "signins"):
         more, joined = ", ".join(MORE_COLUMNS), " LEFT JOIN signin_more USING (tenant, ts, id)"
     else:
         more, joined = ", ".join(["NULL"] * len(MORE_COLUMNS)), ""
     for r in db.execute(
-        f"SELECT {', '.join(SIGNIN_COLUMNS)}, {more} FROM signin{joined} WHERE tenant = ? AND ts BETWEEN ? AND ?"
+        f"SELECT {', '.join(SIGNIN_COLUMNS)}, {more} FROM signin{joined} WHERE tenant = ? AND ts BETWEEN ? AND ?{only}"
         f" ORDER BY {order}",
         args,
     ):
@@ -999,16 +1051,39 @@ def _newest_untold(base: Path, key: int, start: int, end: int, told_by: Callable
     return newest if told else None
 
 
+def _names_one_of(people: Iterable[str]) -> Callable[[bytes], bool]:
+    """Whether an audit event's stored text has one of ``people`` in it, without reading it as JSON. A name with
+    letters outside ASCII is stored escaped, so with one of those every event may have it."""
+    wanted = [p.lower() for p in people if isinstance(p, str) and p]
+    if not all(p.isascii() for p in wanted):
+        return lambda text: True
+    needles = [json.dumps(p)[1:-1].encode() for p in wanted]
+
+    def named(text: bytes) -> bool:
+        lowered = text.lower()
+        return any(n in lowered for n in needles)
+
+    return named
+
+
 def audits_between(
-    conn, tenant_id: int, start: datetime, end: datetime, keep: Callable[[str, str], bool] | None = None
+    conn,
+    tenant_id: int,
+    start: datetime,
+    end: datetime,
+    keep: Callable[[str, str], bool] | None = None,
+    people: Iterable[str] | None = None,
 ) -> Iterator[dict]:
     """Stored directory audit events from ``start`` to ``end``, newest first, as Graph returned them.
-    ``keep(category, activity)`` picks events before their text is unpacked."""
+    ``keep(category, activity)`` picks events before their text is unpacked. With ``people`` (sign-in names or
+    addresses, any case), only events that name one of them somewhere: whether as who did it, what it was done to
+    or in the detail is the caller's to check."""
     where = _where(conn, tenant_id)
     if where is None:
         return
     base, key = where
     lo, hi = int(start.timestamp()), int(end.timestamp())
+    about = None if people is None else _names_one_of(people)
     for month in _months(lo, hi):
         with _open(_path(base, "audits", month), "audits") as db:
             if db is None:
@@ -1027,7 +1102,10 @@ def audits_between(
                     if not chosen[pair]:
                         continue
                 try:
-                    yield json.loads(zlib.decompress(detail))
+                    text = zlib.decompress(detail)
+                    if about is not None and not about(text):
+                        continue
+                    yield json.loads(text)
                 except (zlib.error, ValueError):
                     log.warning("Unreadable directory audit event in %s", month)
 
@@ -1256,6 +1334,78 @@ def daily_for(conn, tenant_id: int, names: Iterable[str], first_day: str, last_d
                     )
                 )
     return out
+
+
+@dataclass
+class Visit:
+    """When one person signed in from one country, either side of a moment (``visits``)."""
+
+    user: str
+    user_id: str | None
+    country: str
+    before: date | None = None  # the last day they did before it
+    first: int | None = None  # the first time they did from it on
+
+
+def visits(conn, tenant_id: int, countries: Iterable[str], since: datetime, until: datetime) -> list[Visit]:
+    """Everyone who signed in from one of ``countries``: the last day they did before ``since`` and the first time
+    they did from then to ``until``. Days before come from the daily summaries, which are kept for longest, and
+    the rest from the sign-ins themselves. Counted by the database, so it's quick for a large client."""
+    where, wanted = _where(conn, tenant_id), sorted(set(countries))
+    if where is None or not wanted:
+        return []
+    base, key = where
+    lo, hi = int(since.timestamp()), int(until.timestamp())
+    midnight = lo - lo % DAY
+    found: dict[tuple[str, str], Visit] = {}
+
+    def note(names: dict[int, str], user: int, user_id: int, country: int, before: date | None, first: int | None):
+        upn, uid = names.get(user) or "", names.get(user_id) or None
+        visit = found.setdefault((uid or upn.lower(), names[country]), Visit(upn, uid, names[country]))
+        visit.before = max(filter(None, (visit.before, before)), default=None)
+        visit.first = min((t for t in (visit.first, first) if t is not None), default=None)
+
+    for month in (m for m in months(base, "daily") if m <= _month(lo)):
+        with _open(_path(base, "daily", month), "daily") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            ids = [i for i, name in names.items() if name in wanted]
+            for user, user_id, country, last in db.execute(
+                "SELECT user, user_id, country, MAX(day) FROM daily WHERE tenant = ? AND day < ? AND succeeded > 0"
+                f" AND country IN ({', '.join('?' * len(ids))}) GROUP BY user, user_id, country",
+                (key, _day(lo), *ids),
+            ):
+                note(names, user, user_id, country, date.fromisoformat(last), None)
+    for month in _months(midnight, hi):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            ids = [i for i, name in names.items() if name in wanted]
+            for user, user_id, country, before, first in db.execute(
+                "SELECT user, user_id, country, MAX(CASE WHEN ts < ? THEN ts END), MIN(CASE WHEN ts >= ? THEN ts END)"
+                " FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ? AND interactive = 1 AND code = 0"
+                f" AND country IN ({', '.join('?' * len(ids))}) GROUP BY user, user_id, country",
+                (lo, lo, key, midnight, hi, *ids),
+            ):
+                earlier = None if before is None else datetime.fromtimestamp(before, UTC).date()
+                note(names, user, user_id, country, earlier, first)
+    return list(found.values())
+
+
+def daily_from(conn, tenant_id: int) -> date | None:
+    """The first day in the tenant's daily summaries, which go back further than the sign-ins themselves."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return None
+    base, key = where
+    for month in months(base, "daily"):
+        with _open(_path(base, "daily", month), "daily") as db:
+            row = db and db.execute("SELECT MIN(day) FROM daily WHERE tenant = ?", (key,)).fetchone()
+        if row and row[0]:
+            return date.fromisoformat(row[0])
+    return None
 
 
 @dataclass
@@ -1648,6 +1798,7 @@ def ingest(
     retries: int | None = None,
     deadline: Callable[[], Callable[[], bool]] = _no_deadline,
     now: datetime | None = None,
+    by_day: bool = False,
 ) -> Ingest:
     """Read the log from where the last run got to, into the event files. See the module docstring.
 
@@ -1656,6 +1807,7 @@ def ingest(
     ``now`` is the caller's own clock reading, so the window it then checks with ``coverage.missing`` starts
     exactly where this run's coverage does (reading the clock again can land a second later and leave a
     one-second "unread" gap at the start).
+    ``by_day`` reads only what came since the last read, and leaves the night's cursor where it is.
     Raises the first failure when every request failed, and anything that isn't a timeout or server
     error (no licence or permission); the cursor is saved first, so the next run carries on.
     """
@@ -1665,8 +1817,13 @@ def ingest(
         raise RuntimeError("Activity history needs the database in a file")
     key = tenant_key(conn, tenant_id, create=True)
     now = int((now or clock()).timestamp())
-    cov = coverage(conn, tenant_id, source.source)
-    extend(cov, now, now - keep_days * DAY)
+    if by_day:
+        cov = _day_coverage(conn, tenant_id, source.source, now)
+        if cov is None:
+            raise RuntimeError("Nothing has been read by night yet")
+    else:
+        cov = coverage(conn, tenant_id, source.source)
+        extend(cov, now, now - keep_days * DAY)
     reader = _Reader(ctx, source, base, key, cov, now, budget, retries, deadline)
     reader.save()
     try:

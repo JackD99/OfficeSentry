@@ -10,6 +10,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import events, issued
+from officesentry.happenings import Happening
 from officesentry.reports import charts, timeline
 from tests import adminactivitydata as ad
 from tests.conftest import login, make_user
@@ -66,7 +67,7 @@ def finding(db, tid, rule, subject, severity, first, resolved=None, reopened=Non
     db.commit()
 
 
-def entries(tl: timeline.Timeline, kind: str | None = None) -> list[timeline.Entry]:
+def entries(tl: timeline.Timeline, kind: str | None = None) -> list[Happening]:
     return [e for m in tl.months for e in m.entries if kind is None or e.kind == kind]
 
 

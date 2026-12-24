@@ -121,7 +121,6 @@ When the checklist is finished, open **Monthly review** at the top of the client
 If something says **not checked**, the client's licence usually doesn't include it, or the data hasn't arrived yet.
 The reason is always next to it.
 
-<!-- since 2.14.0 -->
 ## Your own tools
 
 Under Microsoft's steps, the checklist has a second part, **Your own tools**. It only lists what you use:
@@ -144,7 +143,6 @@ The client's own people never see this part.
 
 **Which clients were missed?** *Settings → Client settings → Something left to set up* lists every client with a step
 left, in Microsoft 365 or in your own tools, and names what's left in your tools.
-<!-- /since -->
 
 ## What next
 

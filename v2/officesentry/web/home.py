@@ -53,6 +53,7 @@ bp = Blueprint("home", __name__)
 NEEDS = {home.TODAY: ("clients.compare",), home.CLIENTS: ("clients.compare", "reports.tenant")}
 LINE_NEEDS = {
     "finding": "reports.security",
+    "first": "reports.security",
     "fixed": "reports.security",
     "collection": "collect",
     "access": "collect",
@@ -347,7 +348,7 @@ def picked(tenant) -> Picked:
     tenant_id = tenant["id"]
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind == "fixed" or (rest and kind in ("collection", "access")):
+    if kind not in LINE_NEEDS or kind in ("first", "fixed") or (rest and kind in ("collection", "access")):
         abort(400)
     require(LINE_NEEDS[kind], tenant_id=tenant_id)
     line = Picked(dict(tenant), kind, key, states=item_states.load(g.db, [tenant_id]))

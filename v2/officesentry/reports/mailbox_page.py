@@ -12,11 +12,13 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 
 from .. import store, usage
 from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..devices import parse_ts
 from ..findings import open_findings
+from ..happenings import Happening, noticed
 from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, mailbox_forwarding, org_holds, retention_hold, tenant_domains
 from ..snapshot import TenantSnapshot
@@ -52,7 +54,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Event, Part
+from .profile.base import HISTORY_LIMIT, Part
 from .profile.mailbox import PROTOCOLS
 from .sharepoint import storage_chart
 
@@ -481,38 +483,39 @@ def activity_part(m: Mailbox) -> Part | None:
 # -- The page -----------------------------------------------------------------------------
 
 
-def _history(m: Mailbox) -> tuple[list[Event], str | None]:
+def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
     """What changed for the mailbox between stored snapshots, newest first, and the oldest snapshot it's in."""
     conn, tid = m.snap.conn, m.tenant_id
-    events: list[Event] = []
+    events: list[Happening] = []
+    seen = partial(noticed, "mailboxes")
     copies = store.object_copies(conn, tid, "mailboxes", "mailbox", m.id)
     since = copies[0][0] if copies else None
     for (_, old), (when, new) in zip(copies, copies[1:], strict=False):
         day = when[:10]
         a, b = mailbox_forwarding(old), mailbox_forwarding(new)
         if a != b:
-            events.append(Event(day, "Forwarding", f"Set to {b}" if b else "Removed", "warn" if b else None))
+            events.append(seen(day, "Forwarding", f"Set to {b}" if b else "Removed", "warn" if b else None))
         if old.get("RecipientTypeDetails") != new.get("RecipientTypeDetails") and new.get("RecipientTypeDetails"):
             events.append(
-                Event(day, "Type", f"Converted to a {mailbox_type(new['RecipientTypeDetails']).lower()} mailbox")
+                seen(day, "Type", f"Converted to a {mailbox_type(new['RecipientTypeDetails']).lower()} mailbox")
             )
         for key, label in (("LitigationHoldEnabled", "Litigation hold"), ("HiddenFromAddressListsEnabled", "Hidden")):
             if bool(old.get(key)) != bool(new.get(key)):
-                events.append(Event(day, "Settings", f"{label} turned {'on' if new.get(key) else 'off'}"))
+                events.append(seen(day, "Settings", f"{label} turned {'on' if new.get(key) else 'off'}"))
         was, now_ = (
             old.get("ArchiveStatus") not in (None, "", "None"),
             new.get("ArchiveStatus") not in (None, "", "None"),
         )
         if was != now_:
-            events.append(Event(day, "Settings", f"Archive turned {'on' if now_ else 'off'}"))
+            events.append(seen(day, "Settings", f"Archive turned {'on' if now_ else 'off'}"))
         if old.get("DisplayName") and new.get("DisplayName") and old["DisplayName"] != new["DisplayName"]:
-            events.append(Event(day, "Name", f"Renamed from {old['DisplayName']} to {new['DisplayName']}"))
+            events.append(seen(day, "Name", f"Renamed from {old['DisplayName']} to {new['DisplayName']}"))
         before = {str(x).lower() for x in old.get("GrantSendOnBehalfTo") or []}
         after = {str(x).lower() for x in new.get("GrantSendOnBehalfTo") or []}
-        events += [Event(day, "Access", f"Send on behalf given to {w}", "warn") for w in sorted(after - before)]
-        events += [Event(day, "Access", f"Send on behalf removed from {w}") for w in sorted(before - after)]
+        events += [seen(day, "Access", f"Send on behalf given to {w}", "warn") for w in sorted(after - before)]
+        events += [seen(day, "Access", f"Send on behalf removed from {w}") for w in sorted(before - after)]
 
-    def seen_by_run(collector: str, kind: str, field: str, area: str, label) -> None:
+    def seen_by_run(report: str, collector: str, kind: str, field: str, area: str, label) -> None:
         """Events for rows naming the mailbox appearing in or vanishing from one collection to the next. A run
         that read nothing counts (the tenant's last inbox rule removed), one whose snapshot retention removed
         doesn't."""
@@ -530,11 +533,25 @@ def _history(m: Mailbox) -> tuple[list[Event], str | None]:
                 held[run_id].add(label(d))
         pairs = [(r["finished_at"], held[r["id"]]) for r in runs]
         for (_, old), (when, new) in zip(pairs, pairs[1:], strict=False):
-            events.extend(Event(when[:10], area, f"{x} added", "warn") for x in sorted(new - old))
-            events.extend(Event(when[:10], area, f"{x} removed") for x in sorted(old - new))
+            events.extend(noticed(report, when, area, f"{x} added", "warn") for x in sorted(new - old))
+            events.extend(noticed(report, when, area, f"{x} removed") for x in sorted(old - new))
 
-    seen_by_run("mailboxes", "mailbox_permission", "mailboxId", "Access", lambda d: f"Full access for {d.get('User')}")
-    seen_by_run("inbox_rules", "inbox_rule", "mailboxId", "Inbox rules", lambda d: f'Rule "{d.get("displayName")}"')
+    seen_by_run(
+        "mailbox-permissions",
+        "mailboxes",
+        "mailbox_permission",
+        "mailboxId",
+        "Access",
+        lambda d: f"Full access for {d.get('User')}",
+    )
+    seen_by_run(
+        "inbox-rules",
+        "inbox_rules",
+        "inbox_rule",
+        "mailboxId",
+        "Inbox rules",
+        lambda d: f'Rule "{d.get("displayName")}"',
+    )
     events.sort(key=lambda e: e.day, reverse=True)
     return events[:HISTORY_LIMIT], since
 

@@ -18,8 +18,8 @@ def devices_part(p: Person) -> Part:
     status = devices.objects(p.snap, "intune_status") or []
     if not (status and status[0].get("available")):
         result.unavailable = (
-            "This tenant has no Intune, and Entra ID doesn't record who uses each device, "
-            "so devices can't be listed per person. The Devices report lists them all."
+            "This tenant has no Intune, and Office Sentry doesn't read who set each device up, "
+            "so devices can't be listed for each person. The Devices report lists them all."
         )
         return result
     mine = [d for d in devices.objects(p.snap, "managed_device") or [] if p.named(d.get("userPrincipalName"))]

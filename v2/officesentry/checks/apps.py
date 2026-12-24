@@ -144,18 +144,35 @@ def custom_consent_policies(policy: dict) -> list[str]:
     "Users can't consent to apps on their own",
     "Apps",
     'Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" '
-    "or turn it off and use the admin consent workflow. Consent phishing relies on this setting.",
+    "or turn it off and use the admin consent workflow. Consent phishing relies on this setting. If people can approve "
+    "apps Microsoft thinks are risky, turn that off too: set allowUserConsentForRiskyApps to false with Microsoft "
+    "Graph PowerShell (Update-MgPolicyAuthorizationPolicy).",
+    revised="2.15",
 )
 def user_consent(snap: TenantSnapshot, now: datetime):
     policy = _authorization_policy(snap)
     if policy is None:
         return _unavailable("Consent settings haven't been collected yet")
     level = user_consent_level(policy)
+    # Off unless somebody turned it on, and it changes nothing where nobody can approve an app at all.
+    risky = (
+        [
+            Finding(
+                "medium",
+                "Tenant",
+                "Users can approve apps Microsoft thinks are risky. Microsoft sends those to an admin unless somebody "
+                "turns that off",
+                "risky-apps",
+            )
+        ]
+        if level != "off" and policy.get("allowUserConsentForRiskyApps") is True
+        else []
+    )
     if level == "any":
         return (
             "fail",
-            "Users can consent to any app",
-            [Finding("medium", "Tenant", "Any user can grant any app access to their mail and files")],
+            "Users can consent to any app" + (", risky ones included" if risky else ""),
+            [Finding("medium", "Tenant", "Any user can grant any app access to their mail and files"), *risky],
         )
     if custom := custom_consent_policies(policy):
         names = nouns(len(custom), "custom consent policy", "custom consent policies")
@@ -166,9 +183,12 @@ def user_consent(snap: TenantSnapshot, now: datetime):
             [
                 Finding(
                     "low", "Tenant", f"Users can consent to apps under {names} {', '.join(custom)}; review what {what}"
-                )
+                ),
+                *risky,
             ],
         )
+    if risky:
+        return ("fail", "Users can consent to apps Microsoft thinks are risky", risky)
     if level == "limited":
         return ("pass", "Users can consent only to verified publishers' low-risk permissions", [])
     return ("pass", "User consent is turned off", [])

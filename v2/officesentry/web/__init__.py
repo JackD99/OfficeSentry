@@ -27,6 +27,7 @@ from .. import (
     issued,
     logs,
     mailer,
+    memory,
     numerals,
     store,
     system_alerts,
@@ -41,6 +42,7 @@ from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
+from ..reports import export
 from ..updates import available as release_available
 from . import (
     access,
@@ -62,6 +64,7 @@ from . import (
     client_overrides,
     client_portal,
     client_tools,
+    data_collection,
     data_retention,
     designs,
     device_pages,
@@ -132,6 +135,7 @@ log = logging.getLogger(__name__)
 # worker waits its usual 30 seconds; a person at a browser shouldn't, and a lock held longer than this is a
 # restore, a backup or an erase's VACUUM, which no wait of a few seconds outlasts.
 WEB_BUSY_TIMEOUT_MS = 5_000
+PDF_AGAIN = 15  # seconds before the browser asks again for a long PDF that's waiting for others
 
 # The largest integer SQLite stores. Python's are unbounded, and a bigger one stops the query with OverflowError.
 SQLITE_MAX_INT = 2**63 - 1
@@ -552,6 +556,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         )
         return page, 503, {"Retry-After": "10"}
 
+    @app.errorhandler(export.Busy)
+    def _pdf_waiting(_exc):
+        # app.js, on this page or on the one with the link, sees X-PDF-Waiting and asks again by itself.
+        page = render_template("pdf_waiting.html", again=PDF_AGAIN)
+        return page, 503, {"Retry-After": str(PDF_AGAIN), "X-PDF-Waiting": "1"}
+
     @app.errorhandler(OverflowError)
     def _too_big(exc):
         # A number in the address or a form (?page=, a client or role picked) past what SQLite stores: the
@@ -662,6 +672,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         app.register_blueprint(blueprint)
     app.register_blueprint(documentation.bp)
     app.register_blueprint(branding.bp)
+    app.register_blueprint(data_collection.bp)
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)
     app.register_blueprint(people.bp)
@@ -700,4 +711,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_overrides.bp)
     app.register_blueprint(domain_lookups.bp)
     app.register_blueprint(client_tools.bp)
+    if portal and not cfg.testing:
+        app.wsgi_app = memory.GivesBack(app.wsgi_app)
     return app

@@ -376,11 +376,12 @@ def _no_start(conn, key: str, old_snap: TenantSnapshot, new_snap: TenantSnapshot
 
 
 def _same_runs(key: str, old_snap: TenantSnapshot, new_snap: TenantSnapshot) -> bool:
-    """Whether nothing a report is made from was collected since, so nothing in it can have changed."""
-    ids = [
-        [r["id"] if (r := snap.runs.get(c)) else None for c in data_reports.REPORTS[key][2]]
-        for snap in (old_snap, new_snap)
-    ]
+    """Whether nothing a report is made from was collected since, by night or by day, so nothing in it can have
+    changed."""
+    sources = data_reports.REPORTS[key][2]
+    if any(c in new_snap.pictures for c in sources):
+        return False
+    ids = [[r["id"] if (r := snap.runs.get(c)) else None for c in sources] for snap in (old_snap, new_snap)]
     return ids[0] == ids[1]
 
 
@@ -622,7 +623,7 @@ def build(
         baseline,
         notes,
         until is not None,
-        collected=max((r["finished_at"] for r in new_snap.runs.values() if r["finished_at"]), default=None),
+        collected=max(new_snap.last_reads(), default=None),
     )
 
 

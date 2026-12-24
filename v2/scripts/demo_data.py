@@ -2482,6 +2482,14 @@ def ca_policies(t: dict) -> list[dict]:
             {"includeUsers": ["All"]},
             apps={"includeUserActions": ["urn:user:registerdevice"]},
         ),
+        policy(
+            13,
+            "Block device code sign-in",
+            {"includeUsers": ["All"]},
+            grant=("block",),
+            state=rollout,
+            authenticationFlows={"transferMethods": "deviceCodeFlow"},
+        ),
         policy(10, "Insider risk: Step-up MFA", {"includeUsers": ["All"]}, userRiskLevels=["high"]),
         policy(11, "High sign-in risk: Block", {"includeUsers": ["All"]}, grant=("block",), signInRiskLevels=["high"]),
     ]

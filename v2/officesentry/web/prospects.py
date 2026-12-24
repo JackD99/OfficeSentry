@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import prospects, worker
+from ..db import audit
 from ..reports import tables
 from .access import needs
 from .printing import pdf_response
@@ -92,4 +93,6 @@ def pdf(prospect_id: int):
     if result is None:
         abort(404)  # not read yet: the page says so and offers no PDF
     name = tables.filename(row["domain"], "prospect-check")
-    return pdf_response("reports/prospect.html", name, result=result, row=row, prepared=datetime.now(UTC))
+    resp = pdf_response("reports/prospect.html", name, result=result, row=row, prepared=datetime.now(UTC))
+    audit(g.db, g.user["username"], "report_downloaded", None, f"prospect-check.pdf, {row['domain']}")
+    return resp

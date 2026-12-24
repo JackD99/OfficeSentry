@@ -19,6 +19,7 @@
 /* -- Which report this is: its name, then whose data and from when ----------------------------------------- */
 .report-scope { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 .report-scope > span + span::before { content: "·"; margin-right: var(--space-2); color: var(--muted); }
+.report-scope button.link { min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
 
 /* -- One client's report (data_report.html) -----------------------------------------------------------------
    The client is a line at the top with its switcher, so the report's name is the largest text on the page. */
@@ -398,6 +399,8 @@ tr.opens:hover a:is(.row-open, [data-opens]) { text-decoration: underline; text-
 a.row-page { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0 -4px var(--space-1); border-radius: var(--radius-sm); color: var(--muted); vertical-align: middle; }
 a.row-page:hover, a.row-page:focus-visible { color: var(--text); background: var(--sunken); }
 a.row-page .icon { width: 15px; height: 15px; }
+/* Beside a severity, more than its colour says that the name is a link. */
+td:has(> .flag-pill) > a.row-open { font-weight: 500; }
 tr.opening > td { opacity: .6; }
 @media (max-width: 640px) {
   /* A card that opens says so with an arrow at its right edge; its other links keep a finger's room. */

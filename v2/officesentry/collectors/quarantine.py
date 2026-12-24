@@ -45,6 +45,18 @@ KINDS = {
 }
 OTHER = "other"
 THREATS = ("high_phish", "phish", "malware")
+# Worst first, as reports and people's timelines name them.
+KIND_NAMES = {
+    "high_phish": "High confidence phishing",
+    "phish": "Phishing",
+    "malware": "Malware",
+    "file_type": "Blocked attachment type",
+    "spam": "Spam",
+    "bulk": "Bulk mail",
+    "rule": "Mail flow rule",
+    "dlp": "Data loss prevention",
+    OTHER: "Other",
+}
 REQUESTED, RELEASED, DENIED = "requested", "released", "denied"
 STATES = {"requested": REQUESTED, "released": RELEASED, "approved": RELEASED, "denied": DENIED}
 

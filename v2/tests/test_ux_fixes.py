@@ -23,6 +23,7 @@ SETTINGS_AREAS = {
         "/admin/groups",
         "/admin/client-portal",
         "/admin/connections",
+        "/admin/data-collection",
         "/admin/audit-addon",
         "/admin/defender",
         "/admin/domain-lookups",

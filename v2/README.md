@@ -140,13 +140,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
-<!-- since 2.14.0 -->
   So is everything else Microsoft is switching off that something at the
   client still uses, such as printers that send email with a password or a
   version of Windows about to lose its updates. One that somebody has to look
   at says so. The client's *Microsoft deadlines* report has who and what each
   one affects, and which couldn't be checked.
-<!-- /since -->
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
 - **Search all clients** (*Search* in the menu, `/search`, for
@@ -226,6 +224,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   group. Sign the TV in with an account that holds only what the board should
   show. Like any session it ends after `OFFICESENTRY_SESSION_HOURS` (8 unless
   you set it), so the TV is signed in again each morning.
+  <!-- since 2.15.0 -->
+  A client you've just added says *New client* for a day. What its first read
+  found isn't counted as new.
+  <!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
   and the Renewals and costs page. A licence's price is your own price for it when you've
@@ -315,8 +317,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
-  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them.
-<!-- since 2.14.0 -->
   - **Only when there's something new**, for saved views: the email goes when a row is on the list that wasn't at the
     last check, such as a new guest or a file shared outside, and names it. Check weekly, monthly, quarterly or every
     weekday. What's compared is who or what each row is about, so a changed date, size or name isn't news, and neither
@@ -341,8 +341,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     - Alerts about Office Sentry itself, such as a failed backup, and reminders about certificates that expire go to
       every team contact whose account isn't disabled or deleted. System status says so when that leaves nobody.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
-<!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
+<!-- since 2.15.0 -->
+    It opens with what's new, critical first, and names each one. What a client's first read finds isn't new: a client
+    you've just added has one line, such as *First read on 18 Dec 2026, 9 high findings*, there and on Today.
+<!-- /since -->
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
   - **Today's ledger** for your team every weekday morning, at a time in its own timezone: what happened across every client (or one group) since the last email, worst first, with who each line is handed to, then what was seen before and is still open. Monday's covers the weekend, and snoozed lines are left out as on Today.
@@ -479,7 +482,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
-  <!-- since 2.14.0 -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
@@ -488,8 +490,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the page and in its downloads. Someone on your team who can't open one is
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
+  <!-- since 2.15.0 -->
+  An account's *Timeline* is what happened to it in the last 90 days, oldest
+  first: admin changes, failed, risky and unusual sign-ins, risk detections,
+  dangerous links clicked, quarantined phishing, security alerts, phishing
+  tests, and new inbox rules, forwarding, app consents, MFA methods and admin
+  roles. A change that only a nightly read noticed is dated "Between 22 and
+  23 Dec 2026". It says what it looked at and what hasn't been read, and
+  leaves out what comes from a report you can't open.
   <!-- /since -->
-  <!-- since 2.14.0 -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,
@@ -513,7 +522,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its page goes there. On *What changed*, a change opens its row in the report it
   came from (as it was at the start, when it has gone since) and a finding opens
   that finding. A counted computer on *Seats to bill* opens its page.
-  <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
@@ -620,14 +628,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
-<!-- since 2.14.0 -->
   Antivirus, supported software and updates come from the data where it's
   there. Defender off or out of date on a Windows computer, or an application
   past its support date, is a gap. When all is well on what can be seen, the
   text says so with the numbers and leaves the rest for you to complete, such
   as phones, Macs, servers and licences. Updates still waiting are listed, but
   14 days is never judged: Office Sentry can't see when one was installed.
-<!-- /since -->
   An earlier day is judged with the risks accepted on that day, also when one was renewed or withdrawn since.
   For days before the update to 2.12.0 those come from the activity log, so one may be missing, and the page says so.
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
@@ -753,6 +759,18 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
   Phone call totals per person have a period of their own, and the same page
   says whether phone numbers show in full.
+<!-- since 2.15.0 -->
+- **Security data through the day** (*Settings → Data collection*, `/admin/data-collection`;
+  [docs/how-often-clients-are-read.md](docs/how-often-clients-are-read.md)): admin changes, risky users, risk
+  detections and Defender alerts are read about every 15 minutes as well as every night (`daytime.py`), so they show and
+  alert within the half hour. A read by day isn't a run: what it finds is laid over the night's (`day_pictures.py`) until
+  the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
+  Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
+  for all clients or for one.
+- **Last read and Refresh now** on each report: when its data was last read, by night or by day
+  (`TenantSnapshot.last_read`), and a way to read that report's own sources again (`refreshing.py`) for people with
+  *Refresh data*. Each source waits 5 minutes for each client, or an hour when it takes many requests.
+<!-- /since -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that
   apply to all clients, as this client has them. Any of them can be given a
@@ -945,6 +963,14 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   looks wrong, or when their account could do a lot of damage and is easy to
   steal. Then what to do about each reason, and what was looked at: anything
   that isn't licensed or couldn't be read says so.
+  <!-- since 2.15.0 -->
+  It also names an inbox rule that hides mail about invoices or payments, other
+  ways somebody could get admin rights (such as owning a group that holds a
+  role), and signing in with only a password through an old mail app. The ways
+  to admin rights show only to somebody who can open *Routes to admin* and the
+  reports it draws on. They're never in an emailed copy. A client's own people
+  see them if you picked those reports for them.
+  <!-- /since -->
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
@@ -967,6 +993,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
+<!-- since 2.15.0 -->
+  Beside each unusual country, *Seen before* says whether it's the first time
+  for anyone at the client, the first time for that person, or when they were
+  last there. It looks back as far as the daily summaries go, says how far that
+  is, and stays blank in a client's first month.
+<!-- /since -->
 - *Admin activity*: security-relevant changes from the Entra ID directory
   audit log over the last 12 months of the activity history (Microsoft keeps
   30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
@@ -1438,9 +1470,17 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 
 ### Checks
 
-78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
-Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
-settings and Threats. Each check has a title that states its goal ("No inactive
+<!-- since 2.15.0 -->
+*Signing in with a device code is blocked* looks for a Conditional Access policy that stops it for everyone. Attackers
+send people a code and ask them to type it on Microsoft's real page, which gets past MFA. It isn't checked for clients
+without Entra ID P1, or on Security Defaults, because neither can block it. It doesn't count towards a grade.
+<!-- /since -->
+
+There are 85 checks. <!-- since 2.15.0 -->
+
+The checks come in 16 areas: Accounts, Admins, Apps, Azure, Data protection,
+Devices, Email, Groups, Guests, Hybrid identity, Identity, Licences, Sharing,
+Storage, Tenant settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
 a recommendation that says what to do and where, and, when it fails, a
 severity taken from its worst finding. A check whose data hasn't been
@@ -1450,7 +1490,6 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
-<!-- since 2.14.0 -->
 Six checks look at what the newer reports read: antivirus on Windows computers
 (*Laptop protection*), software with a known attack and an update waiting,
 software past its support date (*Software weaknesses*), data loss policies left
@@ -1474,7 +1513,6 @@ to the internet (*Azure security and access*).
   finding until Defender is off on fewer than a tenth of them.
 - A client's own people see each check only when they were given its report
   (see [what clients see](docs/client-portal.md)).
-<!-- /since -->
 
 ### Reviews: checking monthly reports before they go
 
@@ -1626,6 +1664,7 @@ work without it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
+- [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it. <!-- since 2.15.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
@@ -1823,7 +1862,6 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
-  <!-- since 2.14.0 -->
   *Something left to set up* shows only the clients that were missed: a step
   left in Microsoft 365, or in the tools you've switched on (ticket company,
   documentation record, agreed seats).
@@ -1834,7 +1872,6 @@ and follows it through consent, Global Reader and its first collection.
   show to people who can open them. Offboarding lists the same tools, so
   nothing carries on after a client leaves
   ([Your own tools](docs/onboarding-a-client.md#your-own-tools)).
-  <!-- /since -->
 - **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and

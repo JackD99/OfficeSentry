@@ -2,7 +2,8 @@
 
 Every directory audit event is kept in the activity history (``events.py``): each run reads only what is
 new since the last one, from a stored cursor, and the first run reads back as far as Microsoft keeps the
-log (30 days with Entra ID P1, otherwise 7). The snapshot holds the last 30 days of the changes worth
+log (30 days with Entra ID P1, otherwise 7). Through the day (``daytime.py``) it reads what came since the last read
+and the snapshot is worked out again. The snapshot holds the last 30 days of the changes worth
 knowing about (``adminactivity.ACTIVITIES``), for the federation check and the account page; the Admin
 activity report reads further back from the history itself.
 """
@@ -45,7 +46,12 @@ class AdminActivity(Collector):
         }
         try:
             got = events.ingest(
-                ctx, events.AUDIT_LOG, FREE_RETENTION_DAYS if p1 is False else WINDOW_DAYS, PAGE_BUDGET, now=now
+                ctx,
+                events.AUDIT_LOG,
+                FREE_RETENTION_DAYS if p1 is False else WINDOW_DAYS,
+                PAGE_BUDGET,
+                now=now,
+                by_day=ctx.by_day,
             )
         except (LicenseRequired, PermissionMissing) as exc:
             why = (
@@ -59,8 +65,9 @@ class AdminActivity(Collector):
 
         # Without P1 Microsoft only has the last 7 days, so the rest of the 30 isn't missing, just not there.
         floor = now - timedelta(days=FREE_RETENTION_DAYS) if p1 is False else start
-        missing = got.coverage.missing(int(floor.timestamp()), int(now.timestamp()))
-        if missing:
+        coverage = events.so_far(ctx.conn, ctx.tenant["id"], events.AUDIT_LOG.source)
+        missing = coverage.missing(int(floor.timestamp()), int(now.timestamp()))
+        if missing and (got.coverage.gaps or not ctx.by_day):  # by day, what the night left is the night's to read
             ranges = ", ".join(f"{from_unix(lo)} to {from_unix(hi)}" for lo, hi in missing[:3])
             ctx.truncated = got.budget_hit
             ctx.warn(
@@ -77,7 +84,7 @@ class AdminActivity(Collector):
         stored = list(events.audits_between(ctx.conn, ctx.tenant["id"], start, now))
         times = sorted(e["activityDateTime"] for e in stored if isinstance(e.get("activityDateTime"), str))
         kept = [(e["id"], normalise(e)) for e in stored if e.get("id") and kind_of(e)]
-        history = got.coverage.detailed_from
+        history = coverage.detailed_from
         ctx.objects(
             "audit_window",
             [

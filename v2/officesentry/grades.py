@@ -197,6 +197,7 @@ UNGRADED = frozenset(
         "admin_access_reviews",
         "guest_access_reviews",
         "admin_routes",  # watches for what's new, and says nothing of a client until what it needs was read
+        "device_code_blocked",  # added in 2.15: grading it would lower most clients the night they update
         # From data only some clients have: grading it would put a client below another nobody could look at.
         "antivirus_on",
         "software_attacks",

@@ -72,6 +72,67 @@ def test_legacy_auth(seeded, db, two_tenants):
     assert results(db, two_tenants[1])["legacy_auth_blocked"].status == "pass"
 
 
+def _device_code(state="enabled", flows="deviceCodeFlow,authenticationTransfer", users=None, **conditions) -> dict:
+    cond = {**gd.CA_MFA_ALL["conditions"], "authenticationFlows": {"transferMethods": flows}, **conditions}
+    cond["users"] = users or cond["users"]
+    grant = {"operator": "OR", "builtInControls": ["block"]}
+    return {
+        **gd.CA_MFA_ALL,
+        "id": "ca9",
+        "displayName": "Block codes",
+        "state": state,
+        "conditions": cond,
+        "grantControls": grant,
+    }
+
+
+REGISTERS_DEVICES = "01cb2876-7ebd-4aa4-9cc9-d28bd4d359a9"
+
+
+@pytest.mark.parametrize(
+    ("policy", "status", "says"),
+    [
+        (_device_code(), "pass", 'Blocked by "Block codes", which leaves out 1 account'),
+        (
+            _device_code(users={"includeUsers": ["All"], "excludeUsers": ["a", "b"], "excludeGroups": ["g"]}),
+            "pass",
+            "leaves out 2 accounts and 1 group",
+        ),
+        (
+            _device_code(
+                applications={"includeApplications": ["All"], "excludeApplications": [REGISTERS_DEVICES]},
+                users={"includeUsers": ["All"]},
+            ),
+            "pass",
+            'Blocked by "Block codes"',
+        ),
+        (_device_code("enabledForReportingButNotEnforced"), "fail", '"Block codes" is in report-only mode'),
+        (_device_code("disabled"), "fail", "No enabled policy blocks this"),
+        (_device_code(users={"includeGroups": ["g"]}), "fail", '"Block codes" covers only some people'),
+        (_device_code(flows="authenticationTransfer"), "fail", "No enabled policy blocks this"),
+        (_device_code(signInRiskLevels=["high"]), "fail", "No enabled policy blocks this"),
+        (_device_code(clientAppTypes=["browser"]), "fail", "No enabled policy blocks this"),
+        (_device_code(applications={"includeApplications": ["Office365"]}), "fail", "No enabled policy blocks this"),
+        ({**_device_code(), "grantControls": {"builtInControls": ["mfa"]}}, "fail", "No enabled policy blocks this"),
+    ],
+)
+def test_device_code_sign_in_is_blocked_for_everyone_or_it_fails(db, two_tenants, policy, status, says):
+    seed_tenant(db, two_tenants[0], ca=[gd.CA_MFA_ALL, policy])
+    result = results(db, two_tenants[0])["device_code_blocked"]
+    assert result.status == status
+    assert says in (result.summary if status == "pass" else result.findings[0].detail)
+
+
+def test_device_code_sign_in_isnt_judged_where_nothing_can_block_it(db, two_tenants):
+    seed_tenant(db, two_tenants[0], ca=[], defaults=True)
+    result = results(db, two_tenants[0])["device_code_blocked"]
+    assert result.status == "unavailable" and "Security Defaults" in result.summary
+    seed_tenant(db, two_tenants[1], ca=[])
+    db.execute("UPDATE tenants SET capabilities = json_set(capabilities, '$.entra_p1', json('false'))")
+    result = results(db, two_tenants[1])["device_code_blocked"]
+    assert result.status == "unavailable" and "no Entra ID P1" in result.summary
+
+
 def _excluding(policy: dict, *apps: str) -> dict:
     cond = policy["conditions"]
     apps_ = {**cond["applications"], "excludeApplications": list(apps)}

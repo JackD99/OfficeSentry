@@ -10,9 +10,7 @@ It adds three reports:
 - **Azure backup and updates**: every server, whether Azure Backup is really backing it up, which updates are waiting, and whether an attacker could delete the backups.
 - **Azure security and access**: who can change things and how they got that, what anyone on the internet can reach, and what Defender for Cloud recommends.
 
-<!-- since 2.14.0 -->
 Two checks go with them, on Findings and in alerts: *Every Azure server is backed up*, and *No Azure server has remote control or a database open to the internet*. What they find the first time is listed without alerting anyone; after that a new one is news. A server in a subscription that couldn't be read keeps the findings it had. So does one in a subscription Azure no longer lists, since Azure answers the same whether it was deleted or Office Sentry's role was taken away. If it was deleted, switch Azure off and on again for the client to clear them.
-<!-- /since -->
 
 *Leavers, fully closed* also shows roles in Azure still on a blocked account, and *Microsoft deadlines* has the Azure services being retired. The leaver checklist on a person's page, and its PDF, list the Azure roles they hold as well. Anyone with the *People* permission for the client sees those, even if they can't open *Azure security and access*.
 
@@ -47,7 +45,7 @@ It can't change anything. Every request to Azure is a GET, to an address on a fi
 
 ## What the reports can't see
 
-- **Spending without a budget.** What a client has spent comes from the budgets they set in Azure. Set a monthly one on each subscription: it's free, and without it the report says *Not known*. It can run a day behind the bill. A client who buys Azure through a partner may see list prices, or nothing.
+- **Spending without a budget.** What a client has spent comes from the budgets they set in Azure. Set a monthly one on each subscription: it's free, and without it the report says *Not known*. Azure takes a while to work out what's been spent against a new budget. Until then the report shows the budget as *Not worked out yet*. It can run a day behind the bill. A client who buys Azure through a partner may see list prices, or nothing.
 - **Cost by service.** Azure only gives that in answer to a kind of request Office Sentry doesn't send.
 - **Backups made with another product.** Such a server shows as having no Azure Backup.
 - **Updates on a server that never checks.** Turn on periodic assessment in Azure Update Manager. Until then the report says *Never checked*, not *Up to date*.
@@ -61,9 +59,7 @@ When something couldn't be read, the report says *Not known* and names the subsc
 
 On the same page. Nothing more is read, and the Azure reports go from the client's pages. Tick **Also delete everything collected from their Azure** to delete it too; otherwise it's kept, and shows again if you switch it back on.
 
-<!-- since 2.14.0 -->
 Findings about their Azure close without counting as fixed. Deleting what was collected deletes those findings too, with their notes and accepted risks.
-<!-- /since -->
 
 The Reader role stays in the client's Azure until they remove it, under **Access control (IAM) → Role assignments** where they gave it. Deleting the Office Sentry app from their Microsoft 365 ends it too.
 

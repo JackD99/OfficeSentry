@@ -453,7 +453,7 @@ def _data_row(
     reports already built from ``snap`` by key (``month_changes.Current``). The store only ever holds the whole
     report: for someone who can't open everything it draws on (``opens``), the line is built for them, and neither
     read from the store nor kept."""
-    if not data_reports.whole(key, opens):
+    if not data_reports.fullest(key, opens):
         stored = built = None
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:

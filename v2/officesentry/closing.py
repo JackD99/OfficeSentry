@@ -356,6 +356,7 @@ OTHERS: dict[str, Callable[[Closed], str | None]] = {
     "domain_federation_changed": lambda closed: NOT_APPLICABLE,  # it's no longer among the last 30 days' changes
 }
 WHOLE_CLIENT = {
+    "device_code_blocked",
     "legacy_auth_blocked",
     "audit_log",
     "mailbox_auditing",

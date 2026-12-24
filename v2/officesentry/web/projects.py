@@ -93,14 +93,15 @@ def pdf(tenant_id: int):
     """The client-facing proposal: every recommendation they haven't declined, without staff notes."""
     t = tenant_or_404(tenant_id)
     recs = [r for r in projects.recommend(g.db, t) if r.status != "declined"]
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "projects.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/projects.html",
         f"recommended-projects-{tables.slug(t['name'])}",
         tenant=t,
         recs=recs,
         today=datetime.now(UTC),
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "projects.pdf")
+    return resp
 
 
 @bp.post("/tenants/<int:tenant_id>/projects/<key>")

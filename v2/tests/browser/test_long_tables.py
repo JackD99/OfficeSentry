@@ -51,7 +51,9 @@ def test_a_search_covers_the_rows_not_drawn_yet_and_keeps_the_cursor(findings):
     first = _rows(findings).evaluate_all("rows => rows.map(r => r.dataset.key)")
     findings.locator("a.show-all").first.click()
     expect(_rows(findings)).to_have_count(total)
-    names = _rows(findings).evaluate_all("rows => rows.map(r => [r.dataset.key, r.cells[1].innerText.trim()])")
+    names = _rows(findings).evaluate_all(
+        "rows => rows.map(r => [r.dataset.key, (r.cells[1].querySelector('.row-open') || r.cells[1]).innerText.trim()])"
+    )
     word = next(name for key, name in names if key not in first and name).lower()
     findings.go_back()
     expect(_rows(findings)).to_have_count(LIMIT)

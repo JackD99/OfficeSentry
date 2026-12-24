@@ -380,6 +380,12 @@ needs https with a certificate the worker trusts.
 
 Some cron examples: `0 2 * * 1-5` is weeknights only, and `30 1,13 * * *` is twice a day, at 01:30 and 13:30.
 
+<!-- since 2.15.0 -->
+**Through the day.** Admin changes, risky users, risk detections and Defender alerts are also read about every 15 minutes.
+*Settings → Data collection* turns that off for all clients, and a client can have its own choice
+([How often clients are read](docs/how-often-clients-are-read.md)).
+<!-- /since -->
+
 **What goes first.** "Run now", a client's first collection and the refresh before an emailed report go ahead of the
 nightly queue.
 

@@ -144,7 +144,15 @@ def last_read(tenants, key: str = "") -> dict[int, str]:
         " WHERE t.id IN (SELECT value FROM json_each(?)) GROUP BY t.id",
         (json.dumps(list(collectors)), json.dumps(["succeeded", "partial"]), json.dumps([t["id"] for t in tenants])),
     )
-    return {tenant_id: finished for tenant_id, finished in rows if finished}
+    read = {tenant_id: finished for tenant_id, finished in rows if finished}
+    for tenant_id, at in g.db.execute(
+        "SELECT tenant_id, MAX(read_at) FROM day_reads WHERE read_at IS NOT NULL"
+        " AND collector IN (SELECT value FROM json_each(?)) GROUP BY tenant_id",
+        (json.dumps(list(collectors)),),
+    ):
+        if tenant_id in read:
+            read[tenant_id] = max(read[tenant_id], at)
+    return read
 
 
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
@@ -359,8 +367,9 @@ def rows_download(key: str, table: str, ext: str):
 @group_aware
 def rows_pdf(key: str, table: str):
     report = _rows_report(key, table)
+    resp = pdf_response("reports/detail.html", _across_name(key, table), report=report)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf")
-    return pdf_response("reports/detail.html", _across_name(key, table), report=report)
+    return resp
 
 
 @bp.post("/across/<key>/rows/<table>/views")
@@ -574,8 +583,9 @@ def our_work_pdf():
     work = _our_work()
     named = request.args.get("names") != "0"
     name = _our_work_name(work) + ("" if named else "-without-names")
+    resp = pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.pdf")
-    return pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
+    return resp
 
 
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})
@@ -611,8 +621,9 @@ def rollup_download(key: str, ext: str):
 @group_aware
 def rollup_pdf(key: str):
     data = _rollup_or_404(key)
+    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.pdf")
-    return pdf_response("reports/rollup.html", _across_name(key), rollup=data)
+    return resp
 
 
 # -- Month-over-month changes ----------------------------------------------------------
@@ -659,8 +670,7 @@ def changes():
 def changes_pdf():
     days = _days()
     summaries, totals = _across_changes(days)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/changes.html",
         _across_name("changes", f"{days}-days"),
         summaries=summaries,
@@ -668,6 +678,8 @@ def changes_pdf():
         days=days,
         generated_at=datetime.now(UTC),
     )
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.pdf")
+    return resp
 
 
 @bp.get("/changes.csv", defaults={"ext": "csv"})
@@ -767,8 +779,9 @@ def tenant_changes(tenant_id: int):
 def tenant_changes_pdf(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _tenant_changes(t)
+    resp = pdf_response("reports/tenant_changes.html", tables.filename("changes", page["slug"], t["name"]), **page)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"changes-{page['slug']}.pdf")
-    return pdf_response("reports/tenant_changes.html", tables.filename("changes", page["slug"], t["name"]), **page)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/changes.csv", defaults={"ext": "csv"})

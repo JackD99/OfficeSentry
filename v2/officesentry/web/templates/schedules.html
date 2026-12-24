@@ -76,7 +76,7 @@
     {% endif %}
     {% if edits %}<details class="alert-edit"><summary class="small">Change who gets them</summary>{% endif %}
     {% endif %}
-    {% if not alert %}<p class="muted small">Get an email as soon as a nightly scan finds a new critical problem, instead of waiting for the next report.</p>{% endif %}
+    {% if not alert %}<p class="muted small">Get an email as soon as a collection finds a new critical problem, instead of waiting for the next report.</p>{% endif %}
     {% if not findings %}<p class="small muted">Alerts name this client's new findings, so someone who can see security findings chooses who gets them.</p>
     {% elif not edits %}<p class="small muted">Someone who sets up this client's emails {{ 'chooses who gets them' if alert else 'turns them on' }}.</p>
     {% else %}

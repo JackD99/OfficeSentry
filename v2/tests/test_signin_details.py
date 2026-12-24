@@ -106,6 +106,14 @@ def test_each_is_kept_with_its_sign_in_and_a_second_read_adds_nothing(db, two_te
     assert not set(DETAILS) & plain.keys() and "deviceId" not in plain["deviceDetail"]
 
 
+def test_one_persons_sign_ins_with_details_are_theirs_alone(db, two_tenants):
+    alpha, _ = two_tenants
+    read(db, alpha, [signin(1), signin(2) | {"userPrincipalName": "bob@x.com", "userId": "id-bob"}])
+    assert [s["id"] for s in kept(db, alpha, people=["BOB@x.com"])] == ["si-2"]
+    assert kept(db, alpha, people=["bob@x.com"])[0]["sessionId"] == DETAILS["sessionId"]
+    assert kept(db, alpha, people=[]) == []
+
+
 def test_the_oldest_first_order_holds_with_details(db, two_tenants):
     alpha, _ = two_tenants
     read(db, alpha, [signin(n, days=n) for n in range(1, 15)])

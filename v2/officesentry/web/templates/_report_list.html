@@ -14,8 +14,8 @@
 
 {#- Something else the search finds: a question, a client, a settings page. -#}
 {% macro other_item(id, href, title, about, search) -%}
-<li data-name="{{ search }}"><a href="{{ href }}" aria-describedby="about-{{ id }}"><span class="title">{{ title }}</span></a>
-  <span class="desc" id="about-{{ id }}">{{ about }}</span></li>
+<li data-name="{{ search }}"><a href="{{ href }}" aria-describedby="other-{{ id }}"><span class="title">{{ title }}</span></a>
+  <span class="desc" id="other-{{ id }}">{{ about }}</span></li>
 {%- endmacro %}
 
 {#- The line under the list. Screen readers get each link's own description instead. -#}

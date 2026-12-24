@@ -75,7 +75,7 @@ def test_seeded_tenant_gets_projects_and_quick_fixes(db, seeded):
     assert ranks == sorted(ranks)
     identity = recs[1]
     assert {r.check for r in identity.reasons} >= {"legacy_auth_blocked", "users_mfa_registered", "guest_admins"}
-    assert identity.size.endswith("users") and identity.status == "suggested" and identity.effort == "About 6 hours"
+    assert identity.size.endswith("users") and identity.status == "suggested" and identity.effort == "About 7 hours"
     # A critical fix that's small on its own (an admin without MFA) is done now, not held for the project.
     quick = {q.key: q for q in found.quick_fixes}
     assert "admin_mfa" not in {r.check for r in identity.reasons}
@@ -186,16 +186,17 @@ def test_accepted_risks_dont_count(db, seeded):
     findings.sync(db, tenant)
     assert "identity" in _recs(db, seeded)
     for row in db.execute(
-        "SELECT id FROM findings WHERE tenant_id = ? AND rule_key IN ('legacy_auth_blocked', 'supported_windows')",
+        "SELECT id FROM findings WHERE tenant_id = ?"
+        " AND rule_key IN ('legacy_auth_blocked', 'device_code_blocked', 'supported_windows')",
         (seeded,),
     ).fetchall():
         findings.accept(db, row["id"], "ann", "Being replaced next month", None)
     found = projects.assess(db, tenant)
-    # Without legacy authentication to block, what's left of identity is under half a day: quick fixes.
+    # Without legacy authentication and device codes to block, what's left of identity is under half a day: quick fixes.
     assert "identity" not in {r.project.key for r in found.projects}
     quick = {q.key for q in found.quick_fixes}
     assert "users_mfa_registered" in quick
-    assert not quick & {"legacy_auth_blocked", "supported_windows"}
+    assert not quick & {"legacy_auth_blocked", "device_code_blocked", "supported_windows"}
 
 
 def test_status_is_kept_and_cleared(db, seeded):
@@ -225,7 +226,7 @@ def test_pipeline_lists_open_and_declined_separately(db, seeded, two_tenants):
     assert data.tenants_with == 1
     table = projects.to_table(data.items())
     assert table.columns[:3] == ["Client", "Tenant ID", "Project"] and len(table.rows) == len(open_keys)
-    assert table.rows[0][table.columns.index("Estimated hours")] == 6
+    assert table.rows[0][table.columns.index("Estimated hours")] == 7
 
 
 def test_pages(client, db, seeded, two_tenants):
@@ -235,7 +236,7 @@ def test_pages(client, db, seeded, two_tenants):
     assert "Alpha Ltd" in page and "Identity and Conditional Access" in page and "Bravo Inc" not in page
     assert "Identity and Conditional Access" in client.get("/projects?project=identity").get_data(as_text=True)
     page = client.get(f"/tenants/{seeded}/projects").get_data(as_text=True)
-    assert "Legacy authentication is allowed" in page and "About 6 hours" in page
+    assert "Legacy authentication is allowed" in page and "About 7 hours" in page
     assert "Goal: Legacy authentication is blocked" in page  # the check's goal, not a second finding
     assert f"/tenants/{seeded}/findings#check-legacy_auth_blocked" in page
     quick = page[page.index('id="quick-fixes"') :]

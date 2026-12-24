@@ -239,7 +239,7 @@ def test_findings_sync_once_when_a_tenants_queue_drains(cfg, db, two_tenants, mo
     monkeypatch.setattr(
         worker.findings,
         "sync",
-        lambda conn, tenant, alert: (
+        lambda conn, tenant, alert, **_: (
             synced.append(tenant["id"]) or {"new": 0, "reopened": 0, "resolved": 0, "opened": []}
         ),
     )
@@ -250,7 +250,7 @@ def test_findings_sync_once_when_a_tenants_queue_drains(cfg, db, two_tenants, mo
 def test_failed_runs_alone_dont_sync(db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     synced = []
-    monkeypatch.setattr(worker.findings, "sync", lambda conn, tenant, alert: synced.append(tenant["id"]))
+    monkeypatch.setattr(worker.findings, "sync", lambda conn, tenant, alert, **_: synced.append(tenant["id"]))
     store.enqueue_run(db, alpha, "users")
     run = store.claim_next_run(db)
     assert worker.execute_run(db, run, lambda *a: (_ for _ in ()).throw(worker.NotConnected("no"))) == "failed"

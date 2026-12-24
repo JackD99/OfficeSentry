@@ -23,6 +23,12 @@ Not everyone who opens it can open all of those, so its builder asks ``report.ma
 anything that report shows (``data_reports.build``). Someone who can open none of them is refused, unless the
 report is ``alone``: it has an answer of its own, and only adds to it from the others.
 
+``quietly`` is for a report whose content is added only for somebody who can open it and everything it draws on
+(Routes to admin, in People to look at first). For anybody else it's as if this version didn't have it: nothing says
+it was left out, and nobody needs its area to open the report or be sent it. An email is one file for everybody who
+gets it, so it never has that part (``data_reports.emailed``). Its data sources come with it, so they aren't declared
+again.
+
 ``part_of`` is for a report that belongs on another one's page (Risk detections on Risky users). It has no entry of its
 own in the menus: that report's page shows it under ``heading``, after its own tables, and so do a download and an API
 answer that ask for its parts. Nothing gets a part without asking (``data_reports.build`` never adds one). It keeps its
@@ -205,6 +211,7 @@ class Declaration:
     # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
     capability: str = ""
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
+    quietly: tuple[str, ...] = ()  # those it says nothing about to whoever can't open them; see the module docstring
     compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
     # With ``shown``: what has to be on for the report to be there, as it reads in the middle of a sentence.
     comes_from: str = ""
@@ -241,6 +248,7 @@ def report(
     shown: Callable | None = None,
     capability: str = "",
     draws_on: tuple[str, ...] = (),
+    quietly: tuple[str, ...] = (),
     compared: bool = True,
     comes_from: str = "",
     alone: bool = False,
@@ -272,6 +280,7 @@ def report(
             shown,
             capability,
             tuple(draws_on),
+            tuple(quietly),
             compared,
             comes_from,
             alone,
@@ -355,7 +364,7 @@ def check_parts() -> None:
         main = DECLARED.get(d.part_of)
         if main is None or main.part_of:
             raise ValueError(f"Report {d.key!r} is part of {d.part_of!r}, which isn't a report of its own")
-        for name in ("group", "capability", "shown", "draws_on"):
+        for name in ("group", "capability", "shown", "draws_on", "quietly"):
             if getattr(d, name) != getattr(main, name):
                 raise ValueError(f"Report {d.key!r} is part of {main.key!r}, but differs from it in {name}")
 

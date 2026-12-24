@@ -157,6 +157,40 @@ def test_guest_access_levels():
     assert "the default" in _check("guest_access_level", {"guestUserRoleId": tsd.LIMITED_GUESTS})[1]
 
 
+@pytest.mark.parametrize(
+    ("consent", "status", "found"),
+    [
+        ("microsoft-user-default-legacy", "fail", 2),
+        ("contoso-sales-apps", "fail", 2),
+        ("microsoft-user-default-low", "fail", 1),
+        (None, "pass", 0),  # nobody can approve any app, so it changes nothing
+    ],
+)
+def test_approving_risky_apps_fails_unless_nobody_can_approve_apps(db, two_tenants, consent, status, found):
+    may = [f"ManagePermissionGrantsForSelf.{consent}"] if consent else []
+    policy = {
+        **tsd.LOCKED_POLICY,
+        "allowUserConsentForRiskyApps": True,
+        "defaultUserRolePermissions": {
+            **tsd.LOCKED_POLICY["defaultUserRolePermissions"],
+            "permissionGrantPoliciesAssigned": may,
+        },
+    }
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, auth_policy=policy)
+    result = _results(db, alpha)["user_consent"]
+    assert result.status == status and len(result.findings) == found
+    assert any("Microsoft thinks are risky" in f.detail for f in result.findings) == bool(found)
+    report = data_reports.build(db, store.get_tenant(db, alpha), "tenant-settings")
+    settings = next(s for s in report.sections if s.title == "Settings")
+    row = next(i for i, r in enumerate(settings.rows) if "risky" in r[0])
+    assert settings.rows[row][1] == "Yes" and settings.flags[row] == "medium"
+
+    seed_tenant(db, bravo, auth_policy={**policy, "allowUserConsentForRiskyApps": None})
+    result = _results(db, bravo)["user_consent"]
+    assert not any("risky" in f.detail for f in result.findings)
+
+
 def test_admin_consent_workflow_depends_on_user_consent():
     off = [{"isEnabled": False, "reviewers": []}]
     legacy = {"permissionGrantPolicies": ["ManagePermissionGrantsForSelf.microsoft-user-default-legacy"]}
@@ -216,6 +250,7 @@ def test_tenant_settings_report(db, two_tenants, monkeypatch):
     settings = sections["Settings"]
     rows = {row[0]: (row[1:], flag) for row, flag in zip(settings.rows, settings.flags, strict=True)}
     assert rows["Users can create tenants"] == (["Yes", "No"], "low")
+    assert rows["Users can approve apps Microsoft thinks are risky"] == (["No (Microsoft's default)", "No"], None)
     assert rows["Guest access to the directory"] == (["Same as members", "Limited or most restrictive"], "medium")
     assert rows["People can join by verifying an email address"][1] == "low"
     assert rows["Users can look up other users in the directory"] == (["Yes", "Yes"], None)
@@ -238,7 +273,7 @@ def test_tenant_settings_report_workflow_off(db, two_tenants):
     report = data_reports.build(db, store.get_tenant(db, alpha), "tenant-settings")
     sections = {s.title: s for s in report.sections}
     assert all(f is None for f in sections["Settings"].flags)
-    assert dict(zip(sections["Settings"].columns, sections["Settings"].rows[2], strict=True)) == {
+    assert dict(zip(sections["Settings"].columns, sections["Settings"].rows[3], strict=True)) == {
         "Setting": "Guest access to the directory",
         "Value": "Only their own objects (most restrictive)",
         "Recommended": "Limited or most restrictive",
