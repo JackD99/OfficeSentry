@@ -20,6 +20,7 @@ import os
 import subprocess  # noqa: S404 (the repository's own scale script)
 import sys
 import time
+from datetime import UTC, datetime
 
 import pytest
 
@@ -126,9 +127,13 @@ def test_page_stays_fast_at_200_tenants(page, scale, summary):
     url = page.format(**fill)
     times = []
     for visit in range(2):
-        if visit and page == "/changes":
+        while visit and page == "/changes":  # again when midnight UTC passes: what's stored is for the day
+            day = datetime.now(UTC).date()
             worker = _worker_catches_up(db_path)
+            if datetime.now(UTC).date() != day:
+                continue
             assert worker <= WORKER_BUDGET, f"What changed took the worker {worker:.0f} s (budget {WORKER_BUDGET} s)"
+            break
         start = time.monotonic()
         resp = client.get(url)
         times.append(time.monotonic() - start)
