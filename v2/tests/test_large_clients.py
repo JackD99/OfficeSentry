@@ -10,12 +10,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import adminactivity, events, store
-from officesentry.reports import data_reports, month_changes, precomputed
+from officesentry.reports import data_reports, month_changes, precomputed, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
 from tests.adminactivitydata import DIRECTORY_AUDITS
 from tests.auditdata import addon_on, collect, iso, sample
-from tests.seed import seed_tenant
+from tests.conftest import login, make_user
+from tests.seed import USERS, seed_tenant
 from tests.test_rollups import _backdate
 
 
@@ -79,6 +80,32 @@ def test_the_worker_builds_each_log_once_and_lets_it_go(db, two_nights, monkeypa
         stored = month_changes.across(db, [two_nights], days)[0]
         live = month_changes.across(db, [two_nights], days, now=datetime.now(UTC))[0]
         assert (stored.changes, stored.areas) == (live.changes, live.areas)
+
+
+def test_a_long_what_changed_draws_its_first_rows_and_a_link_to_them_all(client, db, two_tenants, monkeypatch):
+    """A 6,000-account client's page was 13 MB. Counts and downloads still cover every change."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _backdate(db, alpha, 40)
+    new = [
+        {**USERS[0], "id": f"new{n}", "userPrincipalName": f"new{n}@x.com", "mail": f"new{n}@x.com"} for n in range(5)
+    ]
+    seed_tenant(db, alpha, users=[*USERS, *new])
+    make_user(db, "admin")
+    login(client, "admin")
+    url = f"/tenants/{alpha}/changes?days=30"
+    assert "Showing the first" not in client.get(url).get_data(as_text=True)
+
+    monkeypatch.setattr(views, "PAGE_ROWS", 3)
+    page = client.get(url).get_data(as_text=True)
+    users = page.split('id="in-all-users"', 1)[1].split("</section>", 1)[0]
+    assert users.count('<td class="wrap">new') == 3 and "Showing the first 3 of 5 rows. Show them all" in users
+    assert f'href="/tenants/{alpha}/changes?days=30&amp;rows=all#in-all-users"' in users
+    assert '<span class="count-badge">7</span>' in users
+
+    whole = client.get(f"{url}&rows=all").get_data(as_text=True)
+    assert "Showing the first" not in whole and all(whole.count(f"new{n}@x.com") >= 2 for n in range(5))
+    assert all(u["mail"] in client.get(f"/tenants/{alpha}/changes.csv?days=30").get_data(as_text=True) for u in new)
 
 
 def test_a_report_that_isnt_compared_still_says_why_it_cant_be_built(db, two_nights, monkeypatch):

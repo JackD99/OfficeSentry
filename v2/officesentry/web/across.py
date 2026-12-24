@@ -716,7 +716,9 @@ def _change_areas(report) -> list[tuple[str, list]]:
 @needs("reports.changes")
 def tenant_changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    return render_template("tenant_changes.html", tenant=t, periods=month_changes.PERIODS, **_tenant_changes(t))
+    return render_template(
+        "tenant_changes.html", tenant=t, periods=month_changes.PERIODS, page_rows=views.PAGE_ROWS, **_tenant_changes(t)
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/changes.pdf")
