@@ -138,6 +138,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `codeversion.py` | a hash of Office Sentry's own code, so stored rows from another version are rebuilt |
 | `config.py` | configuration from the environment, with separate session and encryption keys |
 | `connection_check.py` | checking a tenant's app connection, and sign-in failures in plain words |
+| `connectwise.py` | tickets in the MSP's own ConnectWise PSA | <!-- since 2.13.0 -->
 | `coverage.py` | Conditional Access coverage: which enabled policies apply to which users |
 | `crypto.py` | encryption of stored credentials (Fernet, rotatable) |
 | `db.py` | SQLite access and schema migrations |
@@ -146,6 +147,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `defender_app.py` | the Defender app: which clients are asked, what they approved and how that's checked |
 | `defender_jobs.py` | the hourly check on who has approved the Defender app |
 | `delivery.py` | scheduled emails: what gets sent, to whom and when |
+| `desks.py` | every PSA tickets can be made in | <!-- since 2.13.0 -->
 | `devices.py` | device helpers for the device checks and the Devices report, and the shared timestamp parsers |
 | `discovery.py` | which tenant a domain belongs to, from Microsoft's public sign-in metadata |
 | `dnscheck.py` | email domain health from public DNS: MX, SPF, DMARC, DKIM, MTA-STS and TLS-RPT |
@@ -159,6 +161,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `formatting.py` | numbers, money, dates and labels as people read them, for pages, reports and emails |
 | `grades.py` | a grade from A to E for every client, the worst of five parts |
 | `graph.py` | the Microsoft Graph client: app-only, read-only, paging and throttling-aware |
+| `halopsa.py` | tickets in the MSP's own HaloPSA | <!-- since 2.13.0 -->
 | `home.py` | the Today and Accounts home pages, each one sentence and then the detail |
 | `hybrid.py` | hybrid identity helpers for the directory sync checks and the Hybrid identity report |
 | `identity_protection.py` | Entra ID Protection's risky users: what the states and details mean |
@@ -187,6 +190,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `price_list.py` | reading a reseller's price list from a CSV |
 | `projects.py` | recommended projects: the work a client's tenant shows it needs |
 | `prospects.py` | the prospect check: a domain judged from public information only |
+| `psa_answers.py` | reading what ConnectWise and HaloPSA answer | <!-- since 2.13.0 -->
 | `purview.py` | the Microsoft Purview client: data protection rules, `Get-` cmdlets only |
 | `ratelimit.py` | Microsoft's limits shared by every collector thread, and each run's request counts |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
@@ -213,6 +217,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `tenant_health.py` | whether a client is set up and collecting properly, in plain words with fixes |
 | `text.py` | counted nouns for summaries: "1 admin", "3 admins" |
 | `throttle.py` | sign-in throttling by address that can't be turned against the person signing in |
+| `ticketing.py` | what every PSA's tickets have in common: which alerts, whose company, trying again | <!-- since 2.13.0 -->
 | `totp.py` | one-time codes for two-step sign-in, and recovery codes |
 | `upcoming.py` | Coming up: what becomes a problem in the next 30, 60 or 90 days, across clients |
 | `updater.py` | the updater container: checks a release's signature, installs it, goes back if it fails |

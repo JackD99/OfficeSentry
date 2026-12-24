@@ -362,7 +362,7 @@ def test_a_match_that_could_be_a_mistake_is_asked_about(client, db, desk, on, tw
     url = f"/admin/{desk.key}/companies"
     # Already somebody else's, and another name. The page asks, and saves nothing yet.
     page = client.post(url, data={f"company-{bravo}": "Alpha Ltd (#174)"}).get_data(as_text=True)
-    assert "Are these the right" in page and "already matched to Alpha Ltd" in page and "not Bravo Inc" in page
+    assert "Are these matches right?" in page and "already matched to Alpha Ltd" in page and "not Bravo Inc" in page
     assert bravo not in desk.mappings(db)
     # Not ticked, or ticked for another company than the one asked about: left as it is.
     asked = {f"company-{bravo}": "Alpha Ltd (#174)", "asked": "1"}

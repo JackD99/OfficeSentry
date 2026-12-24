@@ -102,7 +102,8 @@ def _page(desk: Desk, asking: list[dict] | None = None):
 def _ticket(desk: Desk, s: dict, row) -> dict:
     # A ticket from another account has an ID that's something else's in this one.
     link = None if row["old_account"] else desk.ticket_link(s, row["ticket_id"])
-    return {"row": row, "state": _state(row), "link": link}
+    why = (row["error"] or "").removeprefix(HELD)
+    return {"row": row, "state": _state(row), "link": link, "error": why[:1].upper() + why[1:]}
 
 
 def _press(desk: Desk, what: str, anchor: str = "", **payload):

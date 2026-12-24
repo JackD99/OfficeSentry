@@ -320,7 +320,7 @@ class Desk:
         if not all(s.get(f"{self.key}.priority_{p}") for p in PRIORITY_SEVERITIES):
             gaps.append("a priority for each severity")
         if self.own_company(s) is None:
-            gaps.append(f"your own {self.company}")
+            gaps.append("your own company")
         return gaps
 
     def ready(self, s: dict) -> bool:
@@ -546,7 +546,7 @@ class Desk:
         match = conn.execute(
             f"SELECT * FROM {self.key}_companies WHERE tenant_id = ? AND company_id = ?", (row["tenant_id"], company)
         ).fetchone()
-        was = match["company_name"] if match else f"your own {self.company}"
+        was = match["company_name"] if match else "your own company"
         if name is None:
             raise self.error(
                 f"{HELD}{was} (#{company}) isn't an active {self.company} in {self.name} any more. Choose another"
@@ -810,7 +810,7 @@ def press_test(desk: Desk, conn, vault: Vault, user: str, *, base_url: str, **_)
         audit(conn, user, f"{desk.key}_test_failed", detail=str(exc)[:500])
         raise desk.error(f"No ticket was created: {exc}") from exc
     audit(conn, user, f"{desk.key}_test_created", detail=number)
-    return f"Test ticket {number} created in your own {desk.company}."
+    return f"Test ticket {number} created in your own company."
 
 
 def press_retry(desk: Desk, conn, vault: Vault, user: str, *, ticket: int, **_) -> str:
