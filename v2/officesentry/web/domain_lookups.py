@@ -12,19 +12,31 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_settings, domain_lookups, store
+from .. import client_settings, domain_lookups
 from .. import domain_names as names
-from ..collectors.domains import tenant_domain_names
+from ..collectors.domain_registration import held
 from .access import needs, visible_tenants
-from .client_overrides import differing
 from .confirm import confirm_first
 
 bp = Blueprint("domain_lookups", __name__)
+
+# What the largest registries ask of whoever looks names up, from the links in their own answers.
+TERMS = {
+    "rdap.identitydigital.services": "https://www.identity.digital/policies/rdds-access-policy",
+    "rdap.nic.biz": "https://www.registry.godaddy/rdap",
+    "rdap.nic.us": "https://www.registry.godaddy/rdap",
+    "rdap.nominet.uk": "https://nominet.uk/rdap-tos",
+    "rdap.publicinterestregistry.org": "https://thenew.org/org-people/about-pir/policies/",
+    "rdap.verisign.com": (
+        "https://www.verisign.com/domain-names/registration-data-access-protocol/terms-service/index.xhtml"
+    ),
+}
 
 
 @dataclass(frozen=True)
 class Registry:
     host: str
+    terms: str
     endings: list[str]
     names: int
 
@@ -38,16 +50,14 @@ def _asked() -> tuple[list[Registry], int]:
     for t in visible_tenants(g.db, g.user):
         if t["id"] in left_out or not t["enabled"]:
             continue
-        run = store.latest_run(g.db, t["id"], "tenant_profile")
-        held = tenant_domain_names(store.run_objects(g.db, run["id"], "organization")) if run else []
-        found = {names.lookup(name) for name in held if not names.microsofts(name)}
+        found = held(g.db, t["id"])
         without |= {f.name for f in found if not f.url}
         for f in found:
             if f.url:
                 host = urlsplit(f.url).hostname or ""
                 count[host] += 1
                 endings.setdefault(host, set()).add(f".{f.ending}")
-    return [Registry(h, sorted(endings[h]), n) for h, n in count.most_common()], len(without)
+    return [Registry(h, TERMS.get(h, ""), sorted(endings[h]), n) for h, n in count.most_common()], len(without)
 
 
 @bp.get("/admin/domain-lookups")
@@ -59,7 +69,8 @@ def settings():
         enabled=domain_lookups.enabled(g.db),
         registries=registries,
         without=without,
-        differs=differing(client_settings.LOOKUP_KEY),
+        clients=visible_tenants(g.db, g.user, archived=True),
+        left_out=client_settings.every(g.db, (client_settings.LOOKUP_KEY,)),
         soon=names.SOON,
     )
 
@@ -73,6 +84,14 @@ def switch():
     choice = request.form.get("enabled")
     if choice not in ("on", "off"):
         abort(400)
+    if choice == "on":  # first, so nobody left out is ever asked about; one added since the page was drawn is, too
+        ticked = set(request.form.getlist("clients", type=int))
+        changed = [
+            domain_lookups.leave_out(g.db, t["id"], t["id"] not in ticked, g.user["username"])
+            for t in visible_tenants(g.db, g.user, archived=True)
+        ]
+        if domain_lookups.enabled(g.db):
+            flash("Saved." if any(changed) else "Nothing changed.", "success")
     if domain_lookups.switch(g.db, choice == "on", g.user["username"]):
         flash(
             "Domain lookups are on. The first answers come with tonight's collection."

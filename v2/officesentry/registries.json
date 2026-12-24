@@ -364,9 +364,6 @@
   "https://rdap.crown.fury.ca/rdap/": [
    "crown"
   ],
-  "https://rdap.denic.de/": [
-   "de"
-  ],
   "https://rdap.dns.pl/": [
    "pl"
   ],
@@ -1129,9 +1126,6 @@
   "https://rdap.nic.cbre/": [
    "cbre"
   ],
-  "https://rdap.nic.ch/": [
-   "ch"
-  ],
   "https://rdap.nic.chase/": [
    "chase"
   ],
@@ -1398,9 +1392,6 @@
   ],
   "https://rdap.nic.leclerc/": [
    "leclerc"
-  ],
-  "https://rdap.nic.li/": [
-   "li"
   ],
   "https://rdap.nic.lifeinsurance/": [
    "lifeinsurance"
@@ -2111,9 +2102,6 @@
   "https://rdap.nominet.uk/zappos/": [
    "zappos"
   ],
-  "https://rdap.norid.no/": [
-   "no"
-  ],
   "https://rdap.pandi.id/rdap/": [
    "id"
   ],
@@ -2211,9 +2199,6 @@
   ],
   "https://rdap.sgnic.sg/rdap/": [
    "sg"
-  ],
-  "https://rdap.sidn.nl/": [
-   "nl"
   ],
   "https://rdap.ta.sgnic.sg/rdap/": [
    "xn--clchc0ea0b2g2a9gcd"

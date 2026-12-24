@@ -9,8 +9,10 @@ The address only ever comes from the file, so nothing a client's tenant or a reg
 request goes.
 
 **Which name.** ``mail.contoso.co.uk`` was registered as ``contoso.co.uk``, and only that is ever sent: a subdomain is
-nobody else's business. Where names are registered comes from ``public_suffixes.txt``. A name bought from a company that
-sells names under its own (``contoso.uk.com``) isn't looked up, since the registry would answer about the company's.
+nobody else's business. Names are put in ASCII with the ``idna`` package, since Python's own codec turns
+``straße.com`` into somebody else's domain. Where names are registered comes from ``public_suffixes.txt``. A name bought
+from a company that sells names under its own (``contoso.uk.com``) isn't looked up, since the registry would answer
+about the company's.
 
 **When it runs out.** Only the date the registry gives. A registry that gives none is said so, and never filled in from
 the registration date or an earlier year. One trap is handled in ``renewal``: when a .com runs out the registry adds
@@ -19,12 +21,15 @@ a year by itself, so for about 45 days its date is a year away whether or not an
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import cache
 from pathlib import Path
+
+import idna
 
 from .devices import parse_day, parse_ts
 from .mcp.content import text as shown
@@ -37,14 +42,19 @@ KIND = "registration"
 
 # How the last try went, in a stored row's ``outcome``.
 READ = "read"
-MISSING = "missing"  # the registry has no such name
+MISSING = "missing"  # the registry has no such name, on two days running or more, and neither has DNS
 FAILED = "failed"  # and ``reason`` says why
 UNLISTED = "unlisted"  # no registry to ask
+UNDATED_ENDING = "undated"  # its registry never gives an end date, so it isn't asked
 RESELLER = "reseller"  # bought from a company that sells names under its own
 WAITING = "waiting"  # not its turn yet
 ASKED = (READ, MISSING, FAILED, WAITING)
 
+# Registries that answer, but never with an end date: asking would tell them about a client for nothing.
+NO_DATES = frozenset({"ch", "de", "li", "nl", "no"})
+
 REASONS = {
+    "not_found": "the registry found no record of it, which can also mean its names moved to another registry",
     "busy": "the registry said it had too many requests",
     "refused": "the registry refused the request",
     "elsewhere": "the registry pointed to another address, which Office Sentry doesn't follow",
@@ -61,9 +71,10 @@ HOLDS = ("client hold", "server hold")
 STATUSES = (AUTO_RENEWED, REDEMPTION, PENDING_DELETE, *HOLDS)
 
 SOON, AHEAD = 30, 90  # days left that make it urgent, and worth listing
-AGAIN = timedelta(days=7)  # a name is looked up once a week...
-AGAIN_SOON = timedelta(days=1)  # ...or once a day when it's close, or the last try failed
-NEVER_SOONER = timedelta(hours=20)  # and never twice in this long, whoever presses Collect now
+# A name is looked up once a week, on a day of its own (or this long after the last time, if that day was missed), and
+# every night when it's close to running out or the last try failed.
+AGAIN = timedelta(days=8)
+NEVER_SOONER = timedelta(hours=20)  # never twice in this long, whoever presses Collect now
 
 MICROSOFTS = (".onmicrosoft.com", ".onmicrosoft.us", ".onmschina.cn")
 NAME_LENGTH = 253
@@ -126,13 +137,27 @@ def valid(name: str) -> bool:
     return len(name) <= NAME_LENGTH and len(labels) > 1 and all(_LABEL.fullmatch(x) for x in labels)
 
 
+def in_ascii(name: str) -> str:
+    """A name as DNS writes it ("xn--..."), in lower case; "" for one that can't be a domain name."""
+    if len(name) > NAME_LENGTH:
+        return ""
+    try:
+        encoded = idna.encode(name.strip(" "), uts46=True, transitional=False).decode("ascii")
+    except (idna.IDNAError, UnicodeError, ValueError):
+        return ""
+    encoded = encoded.lower().removesuffix(".")
+    return encoded if valid(encoded) else ""
+
+
 def lookup(name: str) -> Lookup:
     """What to ask about a client's domain, and whom."""
-    name = name.strip().rstrip(".").lower()
+    written, name = name, in_ascii(name)
+    if not name:
+        return Lookup(shown(written, NAME_LENGTH).strip().lower(), "", outcome=UNLISTED)
     labels = name.split(".")
     ending = labels[-1]
     url = registries().get(ending)
-    if url is None or not valid(name):
+    if url is None and ending not in NO_DATES:
         return Lookup(name, ending, outcome=UNLISTED)
     rules = _rules()
     own = max(1, _ending_length(labels, rules["ICANN"]))
@@ -141,7 +166,10 @@ def lookup(name: str) -> Lookup:
         return Lookup(".".join(labels[-sold - 1 :]), ".".join(labels[-sold:]), outcome=RESELLER)
     if len(labels) <= own:
         return Lookup(name, ending, outcome=UNLISTED)  # the ending itself, which nobody registers
-    return Lookup(".".join(labels[-own - 1 :]), ending, url)
+    registered = ".".join(labels[-own - 1 :])
+    if url is None:
+        return Lookup(registered, ending, outcome=UNDATED_ENDING)
+    return Lookup(registered, ending, url)
 
 
 # -- A registry's answer -------------------------------------------------------------------------------
@@ -212,6 +240,7 @@ EMPTY = {
     "nameServersChanged": None,  # the day a lookup first found other name servers than the one before
     "checkedAt": None,  # when the registry last answered
     "triedAt": None,  # when it was last asked
+    "missingSince": None,  # the first day running that the registry had no record of it
 }
 
 
@@ -225,21 +254,38 @@ def unasked(found: Lookup, names: list[str], before: dict | None = None) -> dict
     return {**EMPTY, "outcome": WAITING, "reason": "", **kept, "names": names, "ending": found.ending}
 
 
-def answered(row: dict, outcome: str, now: datetime, facts: dict | None = None, reason: str = "") -> dict:
-    """``row`` after the registry was asked. A failed try keeps the last answer, with its date."""
+def not_found(row: dict, now: datetime, in_dns: bool) -> dict:
+    """``row`` after the registry had no record of the name. On its own that proves nothing: a registry says the same
+    of a name another one holds. So it only counts on a second day, and when DNS has no name servers for it."""
     at = now.strftime(_ISO)
-    if outcome == FAILED:
-        return {**row, "outcome": FAILED, "reason": reason, "triedAt": at}
-    out = {**row, "outcome": outcome, "reason": "", "triedAt": at, "checkedAt": at}
-    if outcome == MISSING:
-        return out  # what it said before stays, so the page can say who it was registered with
+    since = row["missingSince"] or at[:10]
+    gone = since < at[:10] and not in_dns
+    out = {**row, "triedAt": at, "missingSince": since}
+    return {**out, "outcome": MISSING, "reason": ""} if gone else {**out, "outcome": FAILED, "reason": "not_found"}
+
+
+def failed(row: dict, now: datetime, reason: str) -> dict:
+    """``row`` after a try that came to nothing: the last answer stays, with its date."""
+    return {**row, "outcome": FAILED, "reason": reason, "triedAt": now.strftime(_ISO)}
+
+
+def answered(row: dict, now: datetime, facts: dict) -> dict:
+    """``row`` after the registry answered with ``facts`` (``read``)."""
+    at = now.strftime(_ISO)
+    out = {**row, "outcome": READ, "reason": "", "triedAt": at, "checkedAt": at, "missingSince": None}
     had, has = row["nameServers"], facts["nameServers"]
     if had and has and had != has:
         out |= {"nameServersBefore": had, "nameServersChanged": at[:10]}
     return {**out, **facts, "nameServers": has or had}
 
 
-def due(row: dict, now: datetime) -> bool:
+def _own_day(name: str) -> int:
+    """The day of the week a name is asked about. A registry that got a client's names one after another would see
+    which belong together; spread over the week they're mixed with everybody else's."""
+    return hashlib.sha256(name.encode()).digest()[0] % 7
+
+
+def due(name: str, row: dict, now: datetime) -> bool:
     """Whether it's time to ask the registry about this name again."""
     if row["outcome"] not in ASKED:
         return False
@@ -249,7 +295,9 @@ def due(row: dict, now: datetime) -> bool:
     ends = parse_day(row["expires"])
     close = ends is not None and (ends - now.date()).days <= SOON
     pressing = close or row["outcome"] != READ or bool(row["statuses"])
-    return now - tried >= (NEVER_SOONER if pressing else AGAIN - (AGAIN_SOON - NEVER_SOONER))
+    if now - tried < NEVER_SOONER:
+        return False
+    return pressing or now.weekday() == _own_day(name) or now - tried > AGAIN
 
 
 # -- What it means ------------------------------------------------------------------------------------------
@@ -289,10 +337,17 @@ def renewal(row: dict, today: date) -> Renewal:
     outcome, statuses, who = row["outcome"], row["statuses"], with_registrar(row)
 
     if outcome == UNLISTED:
-        return Renewal(NO_LOOKUP, None, f"There's no public lookup for .{row.get('ending', '')} names.")
+        of = f".{row['ending']} names" if row.get("ending") else "this name"
+        return Renewal(NO_LOOKUP, None, f"There's no public lookup for {of}. Ask {who}.")
     if outcome == RESELLER:
         text = f"Names under {row.get('ending', '')} are sold by a company, not a registry, so there's nobody to ask."
         return Renewal(NO_LOOKUP, None, text)
+    if outcome == UNDATED_ENDING:
+        text = f"The registry for .{row.get('ending', '')} doesn't publish when names run out, so it isn't asked."
+        return Renewal(NO_DATE, None, f"{text} Check with {who}.")
+    if outcome == MISSING:
+        text = f"The registry has no record of this name, and DNS has no name servers for it. Check with {who} today."
+        return Renewal(NO_RECORD, "high", text)
     if checked is None:
         if outcome == FAILED:
             text = f"No answer yet: {REASONS.get(row['reason'], REASONS['unreadable'])}. It's tried again every day."
@@ -308,11 +363,8 @@ def renewal(row: dict, today: date) -> Renewal:
                 f"It was due to run out on {day(row['expires'])}, and there's been no answer since. Check with {who}."
             )
             return Renewal(UNKNOWN, "high", text + old, ends, days)
-    if outcome == MISSING:
-        text = f"The registry has no record of this name, so anyone may be able to register it. Check with {who} today."
-        return Renewal(NO_RECORD, "high", text)
     if PENDING_DELETE in statuses:
-        text = f"It ran out and the registry is about to delete it, then anyone can register it. Call {who} today."
+        text = f"It ran out and the registry is about to delete it. Call {who} today."
         return Renewal(RAN_OUT, "high", text + old, ends, days)
     if REDEMPTION in statuses:
         text = f"It ran out and has been taken back. It can usually still be restored for a fee: call {who} today."
@@ -330,7 +382,7 @@ def renewal(row: dict, today: date) -> Renewal:
         )
         return Renewal(EXTENDED, "medium", text + old, ends, days)
     if ends is None:
-        return Renewal(NO_DATE, None, f"This registry doesn't publish when names run out. Ask {who}.{old}")
+        return Renewal(NO_DATE, None, f"The registry gave no date for this name. Ask {who}.{old}")
     if days <= AHEAD:
         text = f"Mail and websites on it stop when it does. Check it's set to renew with {who}."
         return Renewal(ENDS, "high" if days <= SOON else "medium", text + old, ends, days)

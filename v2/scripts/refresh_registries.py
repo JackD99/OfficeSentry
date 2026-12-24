@@ -8,7 +8,8 @@ A development script, not part of the package: a running Office Sentry never dow
 addresses it can ask are the ones in the release. It writes:
 
 * ``officesentry/registries.json``: each registry's RDAP address and the endings it answers for, from IANA's list.
-  Only https addresses are kept, and ``EXTRA`` adds registries that answer but haven't told IANA yet.
+  Only https addresses are kept, and registries that never give an end date are left out (``domain_names.NO_DATES``).
+  ``EXTRA`` adds registries that answer but haven't told IANA yet.
 * ``officesentry/public_suffixes.txt``: the endings people register names under ("co.uk"), from the Public Suffix List,
   for the registries above only. That file stays under the list's own licence (MPL 2.0).
 
@@ -24,17 +25,17 @@ from urllib.parse import urlsplit
 
 import requests
 
+from officesentry.domain_names import NO_DATES
+
 IANA = "https://data.iana.org/rdap/dns.json"
 SUFFIXES = "https://publicsuffix.org/list/public_suffix_list.dat"
 PACKAGE = Path(__file__).resolve().parent.parent / "officesentry"
 
 # Registries that answer at an address of their own but aren't on IANA's list, each tried by hand on 24 December 2026.
-# IANA's own entry wins as soon as there is one.
+# IANA's own entry wins as soon as there is one. One that never gives an end date isn't worth asking: see
+# ``domain_names.NO_DATES``.
 EXTRA = {
-    "ch": "https://rdap.nic.ch/",  # SWITCH: no end date
-    "de": "https://rdap.denic.de/",  # DENIC: no end date
     "io": "https://rdap.identitydigital.services/rdap/",
-    "li": "https://rdap.nic.li/",  # SWITCH: no end date
     "me": "https://rdap.identitydigital.services/rdap/",
     "us": "https://rdap.nic.us/",
 }
@@ -68,7 +69,7 @@ def registries(iana: dict) -> dict[str, list[str]]:
         if url is None:
             print(f"Left out, no https address: {', '.join(endings)}")
             continue
-        for ending in endings:
+        for ending in set(endings) - NO_DATES:
             by_ending[ending.lower()] = url.rstrip("/") + "/"
     out: dict[str, list[str]] = {}
     for ending, url in sorted(by_ending.items()):
@@ -119,7 +120,7 @@ def main() -> None:
     found = registries(iana)
     data = {"source": IANA, "published": iana["publication"], "registries": found}
     (PACKAGE / "registries.json").write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    endings = {e for listed in found.values() for e in listed}
+    endings = {e for listed in found.values() for e in listed} | NO_DATES
     (PACKAGE / "public_suffixes.txt").write_text(suffixes(_read(args.suffixes, SUFFIXES), endings), encoding="utf-8")
     print(f"{len(endings)} endings at {len(found)} addresses")
 

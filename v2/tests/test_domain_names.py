@@ -31,7 +31,8 @@ def test_every_registry_is_a_plain_https_address():
 
 def test_the_common_registries_are_there():
     held = names.registries()
-    assert {"com", "net", "org", "info", "biz", "uk", "fr", "nl", "de", "io", "me", "us", "ch"} <= held.keys()
+    assert {"com", "net", "org", "info", "biz", "uk", "fr", "io", "me", "us"} <= held.keys()
+    assert not names.NO_DATES & held.keys()  # they never give a date, so asking would only tell them something
     assert "ie" not in held and "example" not in held and "kg" not in held  # .kg only offers plain http
 
 
@@ -43,6 +44,9 @@ def test_the_common_registries_are_there():
         ("a.b.c.contoso.org", "contoso.org"),
         ("office.school.kent.sch.uk", "school.kent.sch.uk"),
         ("contoso.uk", "contoso.uk"),
+        ("straße.com", "xn--strae-oqa.com"),  # not strasse.com, which is somebody else's
+        ("mail\u3002contoso\uff0ecom", "contoso.com"),  # other scripts' full stops
+        ("BÜCHER.com", "xn--bcher-kva.com"),
         ("uk.com", "uk.com"),  # the company's own name was registered like any other
     ],
 )
@@ -59,7 +63,15 @@ def test_only_the_registered_name_is_asked_about(name, asked):
         ("contoso.uk.com", names.RESELLER),
         ("localhost", names.UNLISTED),
         ("", names.UNLISTED),
-        ("müller.de", names.UNLISTED),
+        ("müller.de", names.UNDATED_ENDING),
+        ("mail.contoso.de", names.UNDATED_ENDING),
+        ("contoso.nl", names.UNDATED_ENDING),
+        ("..", names.UNLISTED),
+        ("a..com", names.UNLISTED),
+        ("..com", names.UNLISTED),
+        ("contoso.com\n", names.UNLISTED),
+        ("contoso.com/..", names.UNLISTED),
+        ("xn--a.com", names.UNLISTED),
         ("a/../b.com", names.UNLISTED),
         ("contoso.com?x=.com", names.UNLISTED),
         ("evil.example#.com", names.UNLISTED),
@@ -135,20 +147,18 @@ def test_a_change_of_name_servers_is_noticed_once():
     row = dd.row("contoso.com", days_ago=8)
     assert row["nameServersChanged"] is None
     moved = names.read(dd.answer("contoso.com", servers=("ns1", "ns9")), "contoso.com")
-    row = names.answered(row, names.READ, dd.at(-1), moved)
+    row = names.answered(row, dd.at(-1), moved)
     assert row["nameServersChanged"] == dd.at(-1).date().isoformat()
     assert row["nameServersBefore"] == ["ns1.dns.example", "ns2.dns.example"]
     # A registry that leaves them out of one answer hasn't said they changed, and the date stays put after that.
     for servers in ((), ("ns1", "ns9")):
-        row = names.answered(
-            row, names.READ, dd.at(), names.read(dd.answer("contoso.com", servers=servers), "contoso.com")
-        )
+        row = names.answered(row, dd.at(), names.read(dd.answer("contoso.com", servers=servers), "contoso.com"))
         assert row["nameServersChanged"] == dd.at(-1).date().isoformat() and len(row["nameServers"]) == 2
 
 
 def test_a_failed_try_keeps_the_last_answer_and_its_date():
     before = dd.row("contoso.com", days_ago=8)
-    row = names.answered(before, names.FAILED, dd.at(), reason="busy")
+    row = names.failed(before, dd.at(), "busy")
     assert row["expires"] == before["expires"] and row["checkedAt"] == before["checkedAt"]
     r = names.renewal(row, TODAY)
     assert r.state == names.IN_DATE and "too many requests" in r.detail
@@ -158,26 +168,40 @@ def test_a_failed_try_keeps_the_last_answer_and_its_date():
     assert r.state == names.UNKNOWN and r.flag == "high"
 
 
-@pytest.mark.parametrize(
-    ("row", "after_hours", "again"),
-    [
-        ({}, 24 * 5, False),
-        ({}, 24 * 7, True),
-        ({"ends": 20}, 19, False),
-        ({"ends": 20}, 23, True),
-        ({"ends": None}, 24 * 3, False),
-        ({"status": ["auto renew period"]}, 23, True),
-    ],
-)
-def test_how_often_a_name_is_asked_about(row, after_hours, again):
-    stored = dd.row("contoso.com", days_ago=0, **row)
-    assert names.due(stored, dd.at() + timedelta(hours=after_hours)) is again
+def _nights(row: dict, name: str = "contoso.com") -> list[int]:
+    """Which of the next 21 nights it's asked about, when every one of them it is asked gives the same answer."""
+    asked = []
+    for night in range(1, 22):
+        now = dd.at(night)
+        if names.due(name, row, now):
+            asked.append(night)
+            row = {**row, "triedAt": now.strftime(dd.ISO)}
+    return asked
+
+
+def test_a_name_is_asked_about_once_a_week_on_its_own_day():
+    nights = _nights(dd.row("contoso.com", days_ago=0))
+    assert len(nights) == 3 and {b - a for a, b in zip(nights, nights[1:], strict=False)} == {7}
+    days = {dd.at(_nights(dd.row(f"name{n}.com", days_ago=0), f"name{n}.com")[0]).weekday() for n in range(60)}
+    assert len(days) == 7  # a client's names don't go together
+
+
+@pytest.mark.parametrize("row", [{"ends": 20}, {"ends": -2}, {"status": ["auto renew period"]}])
+def test_a_name_that_matters_now_is_asked_about_every_night(row):
+    assert len(_nights(dd.row("contoso.com", days_ago=0, **row))) == 21
+
+
+def test_never_twice_in_twenty_hours():
+    failed = names.failed(names.unasked(names.lookup("contoso.com"), ["contoso.com"]), dd.at(), "busy")
+    for row in (dd.row("contoso.com", days_ago=0, ends=3), failed):
+        assert not names.due("contoso.com", row, dd.at() + timedelta(hours=19))
+        assert names.due("contoso.com", row, dd.at() + timedelta(hours=21))
 
 
 def test_a_name_with_nobody_to_ask_is_never_due():
     row = names.unasked(names.lookup("contoso.ie"), ["contoso.ie"])
-    assert not names.due(row, dd.at(9999))
-    assert names.due(names.unasked(names.lookup("contoso.com"), ["contoso.com"]), dd.at())
+    assert not names.due("contoso.ie", row, dd.at(9999))
+    assert names.due("contoso.com", names.unasked(names.lookup("contoso.com"), ["contoso.com"]), dd.at())
 
 
 # -- What it means --
@@ -210,10 +234,22 @@ def test_no_date_is_ever_worked_out():
     ):
         r = names.renewal(names.unasked(names.lookup(name), [name]), TODAY)
         assert (r.state, r.due, r.days, r.flag) == (outcome, None, None, None)
-    r = names.renewal(dd.row("contoso.de", ends=None), TODAY)
+    r = names.renewal(names.unasked(names.lookup("contoso.de"), ["contoso.de"]), TODAY)
     assert (r.state, r.due, r.days) == (names.NO_DATE, None, None)
-    row = names.answered(dd.row("contoso.com", days_ago=9), names.MISSING, dd.at())
-    assert names.renewal(row, TODAY).state == names.NO_RECORD
+
+
+def test_not_found_isnt_proof_on_its_own():
+    """A registry says the same of a name another one holds, so it takes two days and DNS having nothing either."""
+    row = names.not_found(names.unasked(names.lookup("contoso.com"), ["contoso.com"]), dd.at(-1), in_dns=False)
+    assert names.renewal(row, TODAY).state == names.UNKNOWN and names.renewal(row, TODAY).flag is None
+    still = names.not_found(row, dd.at(), in_dns=True)
+    assert names.renewal(still, TODAY).state == names.UNKNOWN
+    gone = names.not_found(row, dd.at(), in_dns=False)
+    r = names.renewal(gone, TODAY)
+    assert (r.state, r.flag, r.due) == (names.NO_RECORD, "high", None)
+    assert "register it" not in r.detail and "free" not in r.detail
+    back = names.answered(gone, dd.at(), names.read(dd.answer("contoso.com"), "contoso.com"))
+    assert names.renewal(back, TODAY).state == names.IN_DATE and back["missingSince"] is None
 
 
 # -- The report and Coming up --
@@ -222,15 +258,14 @@ def test_no_date_is_ever_worked_out():
 @pytest.fixture
 def held(db, two_tenants):
     dd.switch_on(db)
-    gone = names.answered(dd.row("gone.org", days_ago=9), names.MISSING, dd.at())
     irish = names.unasked(names.lookup("contoso.ie"), ["contoso.ie"])
     rows = {
         "fine.com": dd.row("fine.com"),
         "soon.co.uk": dd.row("soon.co.uk", ends=12, registrar="<b>Names</b> & Co"),
         "extended.net": dd.row("extended.net", ends=360, status=["auto renew period"]),
-        "gone.org": gone,
+        "gone.org": dd.gone("gone.org"),
         "contoso.ie": irish,
-        "nodate.de": dd.row("nodate.de", ends=None),
+        "nodate.de": names.unasked(names.lookup("nodate.de"), ["nodate.de"]),
     }
     dd.store_rows(db, two_tenants[0], rows)
     return two_tenants[0]

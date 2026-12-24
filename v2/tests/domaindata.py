@@ -38,7 +38,13 @@ def row(name: str, *, days_ago: float = 1, **kwargs) -> dict:
     """What's stored after a registry answered about ``name`` ``days_ago`` days ago."""
     empty = domain_names.unasked(domain_names.lookup(name), [name])
     facts = domain_names.read(answer(name, **kwargs), name)
-    return domain_names.answered(empty, domain_names.READ, at(-days_ago), facts)
+    return domain_names.answered(empty, at(-days_ago), facts)
+
+
+def gone(name: str) -> dict:
+    """What's stored about a name the registry and DNS both had nothing on, two days running."""
+    row_ = domain_names.not_found(row(name, days_ago=9), at(-1), in_dns=False)
+    return domain_names.not_found(row_, at(), in_dns=False)
 
 
 def switch_on(db) -> None:

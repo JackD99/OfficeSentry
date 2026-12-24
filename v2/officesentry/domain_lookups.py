@@ -29,11 +29,42 @@ def shown(conn, tenant=None) -> bool:
     return enabled(conn) and (tenant is None or not left_out(conn, tenant["id"]))
 
 
+def asks(conn, tenant_id: int) -> bool:
+    """Whether registries may be asked about this client's names now. Read before every request, so switching it off,
+    or leaving a client out, stops a run that's under way."""
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'public_demo'").fetchone():
+        return False  # made-up clients, whose names may be somebody's
+    tenant = conn.execute("SELECT enabled, archived_at FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+    here = tenant is not None and bool(tenant["enabled"]) and not tenant["archived_at"]
+    return here and enabled(conn) and not left_out(conn, tenant_id)
+
+
+def leave_out(conn, tenant_id: int, out: bool, actor: str) -> bool:
+    """Leave a client out, or let it be looked up like the rest. Returns whether anything changed."""
+    if out == left_out(conn, tenant_id):
+        return False
+    with transaction(conn):
+        if out:
+            client_settings.save(conn, tenant_id, client_settings.LOOKUP_KEY, OUT, actor)
+        else:
+            client_settings.clear(conn, tenant_id, client_settings.LOOKUP_KEY)
+        stop(conn, tenant_id)
+        what = "left out" if out else "back to the default"
+        audit(
+            conn,
+            actor,
+            "client_setting_changed" if out else "client_setting_cleared",
+            tenant_id,
+            f"Its domain names: {what}",
+        )
+    return True
+
+
 def switch(conn, on: bool, actor: str) -> bool:
     """Turn lookups on or off for every client. Returns whether anything changed."""
     if on == enabled(conn):
         return False
-    with transaction(conn, immediate=True):
+    with transaction(conn):
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (SETTING, "1" if on else "0"),
