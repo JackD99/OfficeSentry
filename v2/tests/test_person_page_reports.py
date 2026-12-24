@@ -16,12 +16,14 @@ from officesentry import client_portal as portal
 from officesentry import store
 from officesentry.reports import data_reports
 from officesentry.reports import profile as profiles
+from tests import devicedata as dd
 from tests import graphdata as gd
 from tests import laptopdata as lap
 from tests import test_ca_in_practice as ca
 from tests import test_new_starters as ns
 from tests import test_people_and_leavers as pl
 from tests import test_routes_to_admin as rta
+from tests import weaknessdata as wkd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -220,6 +222,44 @@ def test_a_computer_nothing_is_known_about_is_never_fine(db, two_tenants, broken
     assert mine.tone != "ok" and mine.summary != "No problem found" and mine.note
 
 
+def _healthy(db, tenant_id: int, level: str | None = None) -> None:
+    """Antivirus is fine everywhere, and Defender lists Ann's laptop with one weakness of this level, or none."""
+    chrome = wkd.installed("m-ann", "google", "chrome", weaknesses=int(bool(level)))
+    found = [wkd.weakness("m-ann", "google", "chrome", "CVE-2026-1001" if level else None, level, None)]
+    fine = {"antivirus": {i: lap.antivirus(i) for i in ("md1", "md2", "md3", "md8")}, "threats": []}
+    weak = {"software": [chrome], "weaknesses": found, "advice": []}
+    seed_tenant(db, tenant_id, laptops_kw=fine, weaknesses_kw=weak)
+
+
+@pytest.mark.parametrize(
+    ("level", "summary", "tone"),
+    [
+        (None, "No problem found", "ok"),
+        ("High", "Has weaknesses to update", None),
+        ("Critical", "1 thing to fix", "bad"),
+    ],
+)
+def test_a_known_weakness_is_never_no_problem_found(db, two_tenants, level, summary, tone):
+    alpha, _ = two_tenants
+    _healthy(db, alpha, level)
+    profile = build(db, alpha, "u1")
+    mine = part(profile, "protection")
+    assert (mine.summary, mine.tone) == (summary, tone)
+    assert any("1 critical weakness" in t for _, t in said(profile, "protection")) == (level == "Critical")
+
+
+def test_one_fine_computer_does_not_speak_for_another(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    ann = next(d for d in dd.MANAGED_DEVICES if d["id"] == "md1")
+    second = {**ann, "id": "md8", "deviceName": "SECOND-PC", "azureADDeviceId": "d-8", "serialNumber": "S8"}
+    mac = {**ann, "id": "md9", "deviceName": "ANNS-MAC", "operatingSystem": "macOS", "azureADDeviceId": "d-9"}
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", [*dd.MANAGED_DEVICES, second, mac])
+    _healthy(db, alpha)
+    mine = part(build(db, alpha, "u1"), "protection")
+    assert (mine.summary, mine.tone) == (NOT_KNOWN, None)
+    assert "doesn't list ANNS-MAC, SECOND-PC" in mine.note and "it isn't known for ANNS-MAC" in mine.note
+
+
 # -- Report-only policies -------------------------------------------------------------------------------------
 
 
@@ -247,6 +287,15 @@ def test_what_a_report_only_policy_would_do_to_them(db, two_tenants):
     assert said(profile, "policies") == [("low", "A report-only policy would stop them if it was switched on.")]
     bob = part(build(db, alpha, "id-bob"), "policies")
     assert bob.summary in ("None found", NOT_KNOWN) and bob.tone is None and not bob.tables
+
+
+def test_policies_that_were_never_read_are_not_known(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("DELETE FROM runs WHERE collector = 'conditional_access'")
+    policies = part(build(db, alpha, "u1"), "policies")
+    assert (policies.summary, policies.tone, policies.tables) == (NOT_KNOWN, None, [])
+    assert part(build(db, alpha, "u1", but("ca-in-practice")), "policies") is None
 
 
 # -- Who sees what --------------------------------------------------------------------------------------------

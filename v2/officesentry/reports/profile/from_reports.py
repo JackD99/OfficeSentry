@@ -211,6 +211,14 @@ def routes_part(p: Person) -> Part | None:
     return result
 
 
+def _name(device: dict) -> str:
+    return str(device.get("deviceName") or "a computer with no name")
+
+
+def _names(computers: list[dict]) -> str:
+    return ", ".join(sorted(map(_name, computers), key=str.lower))
+
+
 ANTIVIRUS = ("Computer", "Protection", "Why", "Last quick scan", "Last reported")
 WEAKNESSES = ("Device", "State", "With a known attack", "Critical", "Weaknesses", "Software to update", "Last seen")
 
@@ -228,7 +236,7 @@ def protection_part(p: Person) -> Part | None:
     if not reports:
         return None
     result = Part("protection", "Computer protection", reports=tuple(reports))
-    notes, unknown, wrong = [], False, 0
+    notes, unknown, some, wrong = [], False, False, 0
 
     if report := reports.get("laptop-protection"):
         rows = _rows(_table(report, antivirus.EVERY), mine)
@@ -239,13 +247,16 @@ def protection_part(p: Person) -> Part | None:
             notes.append(why)
         elif any(laptops.has_antivirus(d) for d in computers):
             notes.append("Whether antivirus is on isn't known.")
+        if others := [d for d in computers if not laptops.has_antivirus(d)]:
+            notes.append(f"Intune reports antivirus for Windows only, so it isn't known for {_names(others)}.")
         if report.parts and report.parts.get(laptops.THREATS) != laptops.READ:
             notes.append("Whether a threat was found isn't known.")
         if any(c["Protection"] == laptops.OFF for c, _ in rows):
             notes.append("Another antivirus product may be on instead of Defender. Intune doesn't say, so check there.")
         notes += [f"{x}." for x in old]
         silent = any(c["Protection"] == laptops.SILENT for c, _ in rows)
-        unknown |= bool(old) or not rows or silent or report.parts.get(laptops.THREATS) != laptops.READ
+        unread = report.parts.get(laptops.THREATS) != laptops.READ
+        unknown |= bool(old) or not rows or silent or unread or bool(others)
         for cells, flag in rows:
             if cells["Protection"] in antivirus.ATTENTION:
                 wrong += 1
@@ -258,19 +269,27 @@ def protection_part(p: Person) -> Part | None:
             result.tables.append(_cut("Known weaknesses", WEAKNESSES, rows))
         else:
             notes.append(report.unavailable or "Defender for Endpoint lists none of their computers.")
+        listed = {str(c["Device"]).lower() for c, _ in rows}
+        unlisted = [d for d in computers if _name(d).lower() not in listed]
+        if rows and unlisted:
+            notes.append(f"Defender for Endpoint doesn't list {_names(unlisted)}, so weaknesses there aren't known.")
         notes += [f"{x}." for x in old]
-        unknown |= bool(old) or not rows or any(c["State"] == weak.NOT_KNOWN for c, _ in rows)
+        unknown |= bool(old) or bool(unlisted) or any(c["State"] == weak.NOT_KNOWN for c, _ in rows)
+        some = any(c["State"] == weak.SOME for c, _ in rows)
         for cells, _ in rows:
-            attacks = cells["With a known attack"]
-            if isinstance(attacks, int) and attacks:
+            if cells["State"] == weak.FIRST:  # the report's own rule: a critical weakness, or one with a known attack
                 wrong += 1
-                said = f"{plural(attacks, 'known weakness', 'known weaknesses')} with a published attack"
+                if attacks := cells["With a known attack"]:
+                    said = f"{plural(attacks, 'known weakness', 'known weaknesses')} with a published attack"
+                else:
+                    said = plural(cells["Critical"], "critical weakness", "critical weaknesses")
                 p.flag(
                     "high", f"{cells['Device']} has {said}. Update {cells['Software to update'] or 'it'}.", "protection"
                 )
 
-    result.summary = f"{plural(wrong, 'thing')} to fix" if wrong else NOT_KNOWN if unknown else "No problem found"
-    result.tone = "bad" if wrong else None if unknown or len(reports) < 2 else "ok"
+    fine = "Has weaknesses to update" if some else NOT_KNOWN if unknown else "No problem found"
+    result.summary = f"{plural(wrong, 'thing')} to fix" if wrong else fine
+    result.tone = "bad" if wrong else None if some or unknown or len(reports) < 2 else "ok"
     result.empty, result.note = "Nothing is known about their computers.", " ".join(dict.fromkeys(notes))
     return result
 
@@ -281,8 +300,8 @@ def policies_part(p: Person) -> Part | None:
 
     if not p.enabled or not p.opens("ca-in-practice"):  # asked first, so that leaving it out says nothing of them
         return None
-    policies = p.snap.objects("conditional_access", "ca_policy") or []
-    if not any(x.get("state") == "enabledForReportingButNotEnforced" for x in policies):
+    policies = p.snap.objects("conditional_access", "ca_policy")
+    if policies is not None and not any(x.get("state") == "enabledForReportingButNotEnforced" for x in policies):
         return None  # nothing is being tried out
     report = p.report("ca-in-practice")
     if report is None:
@@ -290,6 +309,9 @@ def policies_part(p: Person) -> Part | None:
     result = Part("policies", "Report-only policies", reports=("ca-in-practice",))
     if report.unavailable:
         result.unavailable = report.unavailable
+        return result
+    if policies is None:
+        result.summary, result.empty = NOT_KNOWN, "Conditional Access hasn't been collected yet."
         return result
     # The sign-in log names people as they were called then.
     log = p.snap.objects("sign_ins", "sign_in_policy_person") or []
