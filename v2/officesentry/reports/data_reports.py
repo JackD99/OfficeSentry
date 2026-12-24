@@ -459,6 +459,7 @@ class DataReport:
     parts: dict[str, str] = field(default_factory=dict)
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
+    collectors: tuple[str, ...] = ()  # the data sources it was made from, for this person (``build``)
     # The one table wanted (its slug), for a page that shows one from every client. A builder may use it to count the
     # rows of its other tables (``Section.unmade``) rather than make them, and to leave out everything but the tables.
     only: str = ""
@@ -480,14 +481,14 @@ class DataReport:
 
     def may_use(self, key: str) -> bool:
         """Whether what the report ``key`` shows may be used here, for a report declared with ``draws_on``."""
-        if key not in _draws_on(self.key):
+        if key not in (*_draws_on(self.key), *_quietly(self.key)):
             raise ValueError(f"Report {self.key!r} uses {key!r}, which its draws_on doesn't name")
         return key in self.usable
 
     @property
     def sees_all(self) -> bool:
-        """Whether nothing was left out for the person reading."""
-        return self.usable == set(_draws_on(self.key))
+        """Whether nothing was left out for the person reading that the report would mention."""
+        return self.usable >= set(_draws_on(self.key))
 
 
 def _cell(value):
@@ -2358,18 +2359,34 @@ def _draws_on(key: str) -> tuple[str, ...]:
     return DECLARED[key].draws_on if key in DECLARED else ()
 
 
+def _quietly(key: str) -> tuple[str, ...]:
+    return DECLARED[key].quietly if key in DECLARED else ()
+
+
+def emailed(key: str) -> bool:
+    """The ``opens`` of a report made to be sent. Everybody who gets it gets the same file, and nobody is asked for
+    the area of what a report only adds ``quietly``, so that's never in it."""
+    return not any(key in d.quietly for d in DECLARED.values())
+
+
 def usable(key: str, opens: Opens | None) -> frozenset[str]:
     """The reports ``key`` draws on that ``opens`` allows. Without one, only those in its own area, which whoever
     opens the report can open: a caller that doesn't say who is reading never shows more than that."""
     if opens is None:
         area = attrgetter("group", "capability")
         return frozenset(k for k in _draws_on(key) if area(DECLARED[k]) == area(DECLARED[key]))
-    return frozenset(k for k in _draws_on(key) if opens(k))
+    added = (k for k in _quietly(key) if all(map(opens, (k, *_draws_on(k)))))
+    return frozenset((*filter(opens, _draws_on(key)), *added))
 
 
 def whole(key: str, opens: Opens | None) -> bool:
-    """Whether someone with this access sees the whole report, not one with parts left out."""
-    return usable(key, opens) == set(_draws_on(key))
+    """Whether someone with this access sees the whole report, not one that says parts are left out."""
+    return usable(key, opens) >= set(_draws_on(key))
+
+
+def fullest(key: str, opens: Opens | None) -> bool:
+    """Whether they see all there is, with what's only added ``quietly``: what the stored rows hold."""
+    return usable(key, opens) == {*_draws_on(key), *_quietly(key)}
 
 
 def build(
@@ -2391,11 +2408,14 @@ def build(
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
     report = DataReport(key, title, description, dict(tenant), now, only=only)
+    report.usable = usable(key, opens)
+    report.collectors = collectors = tuple(
+        dict.fromkeys((*collectors, *(c for k in _quietly(key) if k in report.usable for c in REPORTS[k][2])))
+    )
     report.sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
     ]
     draws_on = _draws_on(key)
-    report.usable = usable(key, opens)
     try:
         if draws_on and not report.usable and not DECLARED[key].alone:
             report.unavailable = NONE_OPEN

@@ -383,7 +383,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
             without=checks_left_out(left_out),
         )
     else:
-        report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.everything)
+        report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.emailed)
         report = data_reports.to_send(report)
     return views.apply(report, v.view())
 
@@ -806,7 +806,7 @@ def _attachments(
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
-            report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.everything)
+            report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.emailed)
             report = views.apply(data_reports.to_send(report), defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
@@ -1379,7 +1379,7 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(
-            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.everything
+            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.emailed
         )
         report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))

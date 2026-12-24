@@ -1,9 +1,10 @@
 """People to look at first: whose account would worry us most if somebody stole it, and why, in words.
 
-Brings together what other reports show about each person who can sign in: their second factor, admin roles, risk,
-forwarding, other people's mailboxes, dangerous links, phishing tests, devices and whether the account is used. There
-is no score. Somebody is listed when something already looks wrong, when their account could do a lot of damage and
-something makes it easier to steal, or when several things do; the reasons say which.
+Brings together what other reports show about each person who can sign in: their second factor, admin roles and other
+ways to admin rights, risk, forwarding, rules that hide mail, sign-ins with old mail apps, other people's mailboxes,
+dangerous links, phishing tests, devices and whether the account is used. There is no score. Somebody is listed when
+something already looks wrong, when their account could do a lot of damage and something makes it easier to steal, or
+when several things do; the reasons say which.
 
 Each reason comes from a report of its own (``Kind.report``), and is only used when the person reading can open that
 report (``DataReport.may_use``). Reads stored data only.
@@ -17,12 +18,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cached_property
 
-from .. import authmethods, clouds, coverage, laptops, phishing
+from .. import admin_routes, authmethods, clouds, coverage, laptops, phishing
 from .. import identity_protection as ip
 from ..collectors.email_threats import READ, UNLICENSED, WENT_PAST
 from ..devices import parse_ts
 from ..licences import is_stale, last_sign_in, never_signed_in
 from ..mailflow import forwarding_allowed, inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
+from ..route_finder import Finder
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .data_reports import DataReport, PageLink, Rows, Section, Tile, _device_problems
@@ -47,6 +49,8 @@ FLAGS = {NOW: "high", DAMAGE: "high", EASY: "medium"}
 OLD_PASSWORD_YEARS = 3
 IN_USE_DAYS = 7
 NAMED = 3  # mailboxes named before "and N more"
+ROUTES = "routes-to-admin"
+WAYS = 2  # routes to admin rights said before "and N more ways"
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,13 @@ KINDS: dict[str, Kind] = {
         NOW,
         "Ask whether they made the rule. If they didn't, delete it and treat the account as stolen.",
     ),
+    "hides": Kind(
+        "An inbox rule hides mail",
+        "inbox-rules",
+        NOW,
+        "Ask whether they made the rule. If they didn't, delete it, treat the account as stolen, and check recent "
+        "invoices for changed bank details.",
+    ),
     "links": Kind(
         "Went on to a dangerous link",
         "email-threats",
@@ -97,6 +108,12 @@ KINDS: dict[str, Kind] = {
         "admins",
         DAMAGE,
         "Check they still need the role. Give people who do a separate admin account with no mailbox.",
+    ),
+    "routes": Kind(
+        "Could get admin rights another way",
+        ROUTES,
+        DAMAGE,
+        "Check they need it. The report says how to close each way.",
     ),
     "mailbox": Kind(
         "Can open someone else's mailbox",
@@ -116,6 +133,12 @@ KINDS: dict[str, Kind] = {
         "mfa",
         EASY,
         "Require it for everyone, with Conditional Access or Security Defaults.",
+    ),
+    "legacy": Kind(
+        "Signs in with only a password, through an old mail app",
+        "legacy-auth",
+        EASY,
+        "Move what they use to an app that asks for a second factor, then block old sign-ins.",
     ),
     "phone": Kind(
         "Text message or phone call codes only",
@@ -220,9 +243,16 @@ class _Reader:
         self.domains = tenant_domains(snap) or set()
         self.registration = Registration(snap)
 
+    @cached_property
+    def glass(self) -> set[str]:
+        """The emergency accounts, which are left out of the rules and sit unused on purpose."""
+        return coverage.break_glass(self.snap, {uid: _text(u.get("displayName")) for uid, u in self.users.items()})
+
     def read(self, what: str, key: str, reader: Callable[[], tuple[str, bool]]) -> None:
         """``reader`` adds its reasons and returns how it went: (words, whether something is missing)."""
         if not self.out.may_use(key):
+            if key in DECLARED[self.out.key].quietly:
+                return
             self.looked.append((what, key, "Left out: you can't open this report", True))
             return
         self.looked.append((what, key, *reader()))
@@ -290,9 +320,13 @@ class _Reader:
             return self._no_mail(rules)
         for r in rules:
             risk = inbox_rule_risk(r, self.domains)
-            if risk.external and r.get("isEnabled", True):
+            if not r.get("isEnabled", True):
+                continue
+            if risk.external:
                 targets = _listed(sorted(set(risk.external)))
                 self.add(self.who(r.get("mailbox")), "rule", f"An inbox rule sends mail outside, to {targets}.")
+            if risk.hides:
+                self.add(self.who(r.get("mailbox")), "hides", f"An inbox rule {risk.hides}.")
         return LOOKED_AT, False
 
     def links(self) -> tuple[str, bool]:
@@ -362,6 +396,38 @@ class _Reader:
             self.add(uid, "admin", _listed(names) + (", on their everyday account." if daily else "."))
         return LOOKED_AT, False
 
+    def routes(self) -> tuple[str, bool]:
+        if not any(self.snap.has(c) for c in ("admin_roles", admin_routes.COLLECTOR)):
+            return WAITING, True
+        f = Finder(self.snap, lambda key: True)  # only read for somebody who can open everything it draws on
+        for find in (f.by_group, f.by_app, f.by_role, f.switched_on, f.look):
+            find()
+        for uid, account in f.accounts.items():
+            if uid in self.glass or not account.live:
+                continue
+            more = len(account.live) - WAYS
+            said = " ".join(account.live[:WAYS]) + (f" And {plural(more, 'more way')}." if more > 0 else "")
+            self.add(uid, "routes", said)
+        return (PART_READ, True) if any(look.gap for look in f.looked) else (LOOKED_AT, False)
+
+    def legacy(self) -> tuple[str, bool]:
+        status = (self.snap.objects("legacy_signins", "legacy_signin_status") or [None])[0]
+        if not isinstance(status, dict):
+            return WAITING, True
+        if not status.get("available"):
+            return _needs("Entra ID P1") if self.snap.capabilities.get("entra_p1") is False else (NOT_READ, True)
+        used: dict[str, set[str]] = defaultdict(set)
+        for s in self.snap.objects("legacy_signins", "legacy_signin") or []:
+            uid = self.who(s.get("user"))
+            if uid and uid not in self.glass and s.get("succeeded"):
+                used[uid].add(_text(s.get("client")) or "an old protocol")
+        for uid, clients in used.items():
+            said = "Signed in with only a password through an old mail app in the last 30 days"
+            self.add(uid, "legacy", f"{said} ({_listed(sorted(clients))}).")
+        if self.snap.runs["legacy_signins"]["status"] == "partial":  # Microsoft's log timed out, or was too long
+            return PART_READ, True
+        return LOOKED_AT, False
+
     def mailboxes(self) -> tuple[str, bool]:
         boxes = self.snap.objects("mailboxes", "mailbox")
         if boxes is None or self.no_exchange:
@@ -391,7 +457,6 @@ class _Reader:
 
     def second_factor(self) -> tuple[str, bool]:
         reg, enf = self.registration, Enforcement(self.snap)
-        glass = coverage.break_glass(self.snap, {uid: _text(u.get("displayName")) for uid, u in self.users.items()})
         for uid, u in self.users.items():
             sources = enf.for_user(uid, _text(u.get("userPrincipalName")), "Member")[0] if enf.known else []
             required = None if not enf.known or (not sources and enf.unread(uid)) else bool(sources)
@@ -406,7 +471,9 @@ class _Reader:
                     if required is False
                     else "No second factor set up.",
                 )
-            elif required is False and uid not in glass:  # an emergency account is left out of the rules on purpose
+            elif (
+                required is False and uid not in self.glass
+            ):  # an emergency account is left out of the rules on purpose
                 self.add(uid, "not_asked", "Never asked for a second factor.")
         if reg.note:
             return (WAITING if self.snap.objects("mfa_registration", "mfa_registration") is None else NOT_READ), True
@@ -467,10 +534,9 @@ class _Reader:
     def unused(self) -> tuple[str, bool]:
         if not any(u.get("signInActivityAvailable") for u in self.users.values()):
             return _needs("Entra ID P1")
-        glass = coverage.break_glass(self.snap, {uid: _text(u.get("displayName")) for uid, u in self.users.items()})
         read = self.snap.read_at("users", self.now)
         for uid, u in self.users.items():
-            if uid in glass or not is_stale(u, read):  # an emergency account is meant to sit unused
+            if uid in self.glass or not is_stale(u, read):  # an emergency account is meant to sit unused
                 continue
             last = last_sign_in(u)
             self.add(
@@ -500,6 +566,7 @@ class _Reader:
 LOOKED_AT = "Looked at"
 WAITING = "Not collected yet"
 NOT_READ = "Couldn't be read"
+PART_READ = "Only part of it could be read"
 NO_MAIL = "This client has no Exchange Online"
 
 
@@ -520,6 +587,7 @@ def _needs(licence: str) -> tuple[str, bool]:
         "risky_users",
         "mailboxes",
         "inbox_rules",
+        "legacy_signins",
         "email_threats",
         "phishing_training",
         "devices",
@@ -532,7 +600,8 @@ def _needs(licence: str) -> tuple[str, bool]:
     keywords="riskiest users priority vip exposed people worst accounts stolen hacked compromised attack who first "
     "review call account takeover human risk",
     uses=("quarterly", "compromise"),
-    draws_on=("all-users", *dict.fromkeys(k.report for k in KINDS.values())),
+    draws_on=("all-users", *dict.fromkeys(k.report for k in KINDS.values() if k.report != ROUTES)),
+    quietly=(ROUTES,),  # it needs an area this report doesn't, and nobody should lose the report over one reason
     compared=False,
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -550,8 +619,10 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         ("Dangerous links clicked", "email-threats", r.links),
         ("Antivirus and threats on computers", "laptop-protection", r.threats),
         ("Admin roles", "admins", r.admins),
+        ("Other ways to get admin rights", ROUTES, r.routes),
         ("Access to other people's mailboxes", "mailbox-permissions", r.mailboxes),
         ("Second factor", "mfa", r.second_factor),
+        ("Sign-ins with old mail apps", "legacy-auth", r.legacy),
         ("Sign-in methods and passwords", "auth-methods", r.methods),
         ("Phishing tests", "phishing-training", r.tests),
         ("Devices", "devices", r.device),
@@ -643,7 +714,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             f"Somebody could be missing, because {plural(len(unread), 'thing')} {verb(len(unread), 'wasn', 'weren')}'t "
             f"fully looked at: {', '.join(unread)}. {LOOKED}, below, says why."
         )
-    if part := partly_read(snap, DECLARED[out.key].collectors):
+    if part := partly_read(snap, out.collectors):
         out.notes.append(part)
 
 

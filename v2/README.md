@@ -864,6 +864,14 @@ Each report is listed under its area in the report menu, in menu order.
   looks wrong, or when their account could do a lot of damage and is easy to
   steal. Then what to do about each reason, and what was looked at: anything
   that isn't licensed or couldn't be read says so.
+  <!-- since 2.15.0 -->
+  It also names an inbox rule that hides mail about invoices or payments, other
+  ways somebody could get admin rights (such as owning a group that holds a
+  role), and signing in with only a password through an old mail app. The ways
+  to admin rights show only to somebody who can open *Routes to admin* and the
+  reports it draws on. They're never in an emailed copy. A client's own people
+  see them if you picked those reports for them.
+  <!-- /since -->
 - *Leavers, fully closed*: every blocked account with what's still open on it
   (licences and what they cost, forwarding, phones and tablets, access to other
   mailboxes, shared files, devices, admin roles, and groups and lists nobody

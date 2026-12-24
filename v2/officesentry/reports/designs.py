@@ -182,7 +182,9 @@ class Context:
 
     def report(self, key: str) -> data_reports.DataReport:
         if key not in self._reports:
-            report = data_reports.build(self.conn, self.tenant, key, self.now, opens=self.opens)
+            report = data_reports.build(
+                self.conn, self.tenant, key, self.now, opens=lambda k: self.opens(k) and data_reports.emailed(k)
+            )
             # Made to be sent, so never with what an email leaves out, on the preview either.
             self._reports[key] = data_reports.to_send(report)
         return self._reports[key]

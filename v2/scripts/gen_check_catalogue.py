@@ -163,7 +163,12 @@ def main_reports() -> dict:
     with it."""
     sources = set(core())
     return {
-        k: (title, with_parts(description, parts_of(k)), {s for f in family(k) for s in REPORTS[f][2]}, builder)
+        k: (
+            title,
+            with_parts(description, parts_of(k)),
+            {s for f in family(k) for g in (f, *DECLARED[f].quietly) for s in REPORTS[g][2]},
+            builder,
+        )
         for k, (title, description, reads, builder) in REPORTS.items()
         if sources & set(reads) and DECLARED[k].shown is None and not DECLARED[k].part_of
     }

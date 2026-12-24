@@ -27,7 +27,7 @@ from tests import weaknessdata as wkd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
-microsoft, world = ns.microsoft, rta.world  # fixtures
+microsoft, world, every_app_known = ns.microsoft, rta.world, pl.every_app_known  # fixtures
 GATED = {
     "look_first": "people-first",
     "starter": "new-starters",
