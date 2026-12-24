@@ -809,6 +809,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
+  <!-- since 2.18.0 -->
+- **Distributors' bills** (`/bills`), for administrators until it's given to
+  another role: upload a distributor's bill as a CSV and see where it differs
+  from the licences each client has, in number or in price, with the bill's own
+  lines beside the client's figure. Names are matched once and never guessed,
+  part-month charges, credits and currencies are kept apart, and what can't be
+  known says so. Bills are kept for 25 months, and can be deleted
+  ([Distributors' bills](docs/distributor-bills.md)).
+  <!-- /since -->
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -1823,6 +1832,7 @@ work without it.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
+- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has. <!-- since 2.18.0 -->
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
 ## Sign-in security

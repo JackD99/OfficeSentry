@@ -24,6 +24,7 @@ SUGGEST = {
     "issued_days": 365 * 3,
     "keep_monthly": 12,
     "seat_months": 25,
+    "bill_months": 25,
 }
 
 # As the page has them.
@@ -34,6 +35,7 @@ ORDER = (
     "signin_days",
     "call_months",
     "seat_months",
+    "bill_months",
     "history_signin_days",
     "history_daily_months",
     "history_audit_years",

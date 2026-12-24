@@ -48,7 +48,15 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
+from scripts import (  # noqa: E402
+    demo_admin_routes,
+    demo_azure,
+    demo_bills,
+    demo_domains,
+    demo_phones,
+    demo_score,
+    demo_seats,
+)
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -3105,6 +3113,7 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
+    demo_bills.fill(db, ids, now=now)
     return ids
 
 

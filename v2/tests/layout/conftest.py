@@ -189,6 +189,7 @@ RESOLVERS = {
     ),
     "sign_id": lambda site, browser, page, tenant: site.query("SELECT id FROM own_app_signs ORDER BY id LIMIT 1"),
     "period": _period,
+    "bill_id": lambda site, browser, page, tenant: site.query("SELECT MAX(id) FROM bills WHERE state = 'kept'"),
     "secret": _shared_link,
     "code": _stop_code,
     "name": _backup,

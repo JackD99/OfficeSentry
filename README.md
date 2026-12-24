@@ -391,6 +391,12 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
 
+<!-- since 2.18.0 -->
+**Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
+see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
+entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
+<!-- /since -->
+
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the
 meeting, what's already good, and a PDF to leave behind.
@@ -647,6 +653,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
+- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has <!-- since 2.18.0 -->
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them <!-- since 2.18.0 -->

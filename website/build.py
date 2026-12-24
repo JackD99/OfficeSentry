@@ -135,6 +135,11 @@ SECTIONS = [
                 blurb="Count the people and computers at each client, beside the number you agreed.",
             ),
             Doc(
+                "v2/docs/distributor-bills.md",
+                "distributor-bills",
+                blurb="Compare your distributor's bill with the licences each client really has.",
+            ),
+            Doc(
                 "v2/docs/our-standard.md",
                 "our-standard",
                 blurb="Choose the checks you promise at each service level, and see which clients are below them.",

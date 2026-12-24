@@ -48,6 +48,8 @@ If the client is still in your own tools, the page has one more step, **Stop it 
 still be open in Autotask, ConnectWise or HaloPSA, the record in Hudu or IT Glue, and the seats you agreed. Office Sentry
 won't close those tickets or change your bills, so do that yourself.
 
+The client's lines on your [distributors' bills](distributor-bills.md) are deleted too, once their name was matched. <!-- since 2.18.0 -->
+
 It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 
 ### What's left afterwards

@@ -58,6 +58,7 @@ from . import (
     azure_client,
     backup_pages,
     bearer,
+    bills,
     board,
     branding,
     client_access,
@@ -318,6 +319,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
+        if request.endpoint == "bills.upload":  # a bill has a line for each licence at each client
+            request.max_content_length = bills.MAX_BODY
 
     csrf.init_app(app)
     filters.register(app)
@@ -621,7 +624,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
 
     @app.errorhandler(413)
     def _too_large(_e):
-        limit = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        limit = (request.max_content_length or app.config["MAX_CONTENT_LENGTH"]) // (1024 * 1024)
         return _error(413, "That file is too large.", f"Uploads are limited to {limit} MB.")
 
     @app.errorhandler(500)
@@ -673,6 +676,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
+    app.register_blueprint(bills.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)

@@ -1,0 +1,21 @@
+{#- One distributor's bill as it was kept, with whose each line is (web/bills.bill). Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% from "_bill_lines.html" import bill_lines with context %}
+{% block title %}{{ bill.distributor }}, {{ month_words(bill.month) }} · Office Sentry{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('bills.month', period=bill.month) }}">&larr; {{ month_words(bill.month) }}</a></div>
+<div class="page-head"><div><h1>{{ bill.distributor }}, {{ month_words(bill.month) }}</h1>
+  <div class="sub">{{ bill.lines|counted('line') }} that come to {{ amounts(bill.totals) }} before tax. Added {{ bill.at|day }} by {{ bill.by }}.</div></div>
+  <div class="actions"><form method="post" action="{{ url_for('bills.delete', bill_id=bill.id) }}" data-confirm="Delete this bill? What you matched is remembered, and you can add the bill again.">{{ csrf() }}<button class="danger">Delete this bill</button></form></div></div>
+{% if bill.unread %}<div class="callout warn">{{ icon('alert') }}<div>{{ bill.unread|plural('row') }} of the file couldn't be read, so {{ 'it isn\'t' if bill.unread == 1 else 'they aren\'t' }} here or in what the bill comes to.</div></div>{% endif %}
+{% if bill.removed %}<div class="callout">{{ icon('info') }}<div>{{ bill.removed|plural('line') }} went when a client was deleted from Office Sentry, so this comes to less than the invoice.</div></div>{% endif %}
+<section class="card flush">
+  <div class="card-head toolbar"><h2>Lines <span class="count-badge">{{ lines|length }}</span></h2>
+    {% if lines|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="bill-lines" placeholder="Filter…" aria-label="Filter the lines"></div>{% endif %}</div>
+  {{ bill_lines(lines, names, kinds, money_of) }}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}
