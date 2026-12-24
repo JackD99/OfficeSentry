@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import checks, store
-from officesentry.reports import evidence_answers, schemes
+from officesentry.reports import data_reports, evidence_answers, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
 from officesentry.reports import schemes_iasme as iasme
@@ -343,3 +343,33 @@ def test_a_control_isnt_met_while_a_check_it_rests_on_couldnt_run():
     none = _ruled("smtp_auth", "unavailable", "The tenant has no Exchange Online licence", "kept")
     assert _judge("nist-csf", ran, none).verdict == PASS
     assert _judge("cyber-essentials", ran, none, strict=True).verdict == PASS
+
+
+def test_a_pack_never_says_something_isnt_read_when_a_report_shows_it():
+    """Antivirus, app versions, Defender for Endpoint, Intune profiles and retention policies each have a report. The
+    pack doesn't work its answers out from them, so it says where to look, and that not every client has them."""
+    told = {q.key: q.answer(None, {})[1] for q in evidence_answers.QUESTIONS if q.outside}
+    told.update((f"{s.key}:{c.key}", c.scope) for s in schemes.SCHEMES.values() for c in s.controls)
+    for where, text in told.items():
+        for wrong in (
+            "read Microsoft Defender",
+            "read anti-malware",
+            "read device configuration",
+            "read Microsoft 365 retention",
+            "application versions",
+            "report what's installed",
+            "a permission the app doesn't hold",
+        ):
+            assert wrong not in text, where
+    for key, report in {
+        "anti_malware": "Laptop protection",
+        "edr": "Software weaknesses",
+        "software_supported": "Installed apps",
+        "app_updates": "Software weaknesses",
+        "software_firewall": "Intune policies",
+        "device_lock": "Intune policies",
+        "removable_media": "Intune policies",
+        "data_retention": "Data protection",
+    }.items():
+        assert f"licences and permissions allow, the {report} report" in told[key], key
+        assert report in {title for title, *_ in data_reports.REPORTS.values()}

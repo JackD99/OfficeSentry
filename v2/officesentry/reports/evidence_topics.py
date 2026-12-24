@@ -3,8 +3,9 @@
 Some are answered from the stored snapshot (the device and cloud service lists
 Cyber Essentials asks for, how mail is filtered, admin access, sign-in risk).
 The rest are outside what Microsoft 365 can show (firewalls, patch timing,
-anti-malware, plans and processes): each one says so and gives the engineer a
-fill-in text with the [parts] to complete. Nothing here is guessed.
+plans and processes) or aren't worked out here (anti-malware, software
+versions): each one says so, and which report has part of it, and gives the
+engineer a fill-in text with the [parts] to complete. Nothing here is guessed.
 
 The texts are worded the way forms expect, third person, about "the
 organisation". Imported at the bottom of ``evidence_answers`` (which the
@@ -435,6 +436,43 @@ DATA = (
 )
 
 M365 = "Microsoft 365 can't show this."
+IN_PART = "Microsoft 365 can't show all of this."
+
+# Where to look for the part Office Sentry does read, for the topics here and the schemes' notes on a control. The
+# answers aren't worked out from it, and a client may not have the licence or the permission, so each says both.
+_WHERE = "Where the client's licences and permissions allow, the"
+ANTIVIRUS = (
+    f"{_WHERE} Laptop protection report shows whether Microsoft Defender Antivirus is on and up to date on Windows "
+    "computers in Intune. Check phones, Macs, servers and any other antivirus product yourself."
+)
+EDR = (
+    f"{_WHERE} Software weaknesses report lists the devices Microsoft Defender for Endpoint knows about. It doesn't "
+    "say who watches the alerts, and Office Sentry doesn't read other EDR products."
+)
+APPS = f"{_WHERE} Installed apps report lists the apps Intune has found on devices, and their versions."
+SUPPORTED_APPS = f"{APPS} The Software weaknesses report says which software is no longer supported."
+APP_UPDATES = (
+    f"{_WHERE} Software weaknesses report lists the updates still to install. Office Sentry can't see when an update "
+    "was installed."
+)
+_POLICIES = f"{_WHERE} Intune policies report lists"
+FIREWALL_POLICIES = f"{_POLICIES} the policies for the software firewall, not whether it's on for each computer."
+LOCK_POLICIES = (
+    f"{_POLICIES} the policies that ask for a PIN, a password or a screen lock, but not what's inside settings catalog "
+    "policies."
+)
+AUTORUN_POLICIES = f"{_POLICIES} the client's policies, but not their AutoPlay and AutoRun settings."
+STORAGE_POLICIES = (
+    f"{_POLICIES} the device profiles that block removable storage, but not what's inside settings catalog policies."
+)
+APP_CONTROL_POLICIES = (
+    f"{_POLICIES} App Control policies by name, but not what they allow. Office Sentry doesn't read AppLocker or other "
+    "allow-lists."
+)
+RETENTION_POLICIES = (
+    f"{_WHERE} Data protection report lists the Microsoft 365 retention policies. Office Sentry can't see whether "
+    "personal data kept anywhere else is deleted."
+)
 
 GAPS = (
     gap(
@@ -455,14 +493,14 @@ GAPS = (
     gap(
         "edr",
         "Is endpoint detection and response (EDR) installed and monitored on all computers and servers?",
-        f"{M365} Office Sentry doesn't read Microsoft Defender for Endpoint or other EDR consoles.",
+        f"{IN_PART} {EDR}",
         "[EDR product, for example Microsoft Defender for Endpoint] is installed on all [number] computers and "
         "servers. Alerts are monitored by [team or security provider] [24/7 or in business hours].",
     ),
     gap(
         "anti_malware",
         "Are all computers, tablets and phones protected from malware?",
-        f"{M365} Office Sentry doesn't read anti-malware settings.",
+        f"{IN_PART} {ANTIVIRUS}",
         "All desktops and laptops run [anti-malware product, for example Microsoft Defender Antivirus], which "
         "updates automatically, scans files when they're opened and blocks malicious websites. Tablets and phones "
         "only install apps from the official app stores.",
@@ -479,7 +517,7 @@ GAPS = (
     gap(
         "software_supported",
         "Is every application supported by its vendor and licensed, with unsupported software removed?",
-        f"{M365} Office Sentry doesn't see which application versions are installed.",
+        f"{IN_PART} {SUPPORTED_APPS}",
         "All software in use is supported by its vendor and licensed: [browser and version], [anti-malware "
         "product and version], [email application and version] and [office applications and version]. Software "
         "that is no longer supported has been removed[, or runs on a separate sub-set outside the scope].",
@@ -487,7 +525,7 @@ GAPS = (
     gap(
         "app_updates",
         "Are critical and high-risk updates for applications installed within 14 days of release?",
-        f"{M365} Office Sentry doesn't see which application versions are installed.",
+        f"{IN_PART} {APP_UPDATES}",
         "Applications update automatically where they can (Microsoft 365 Apps, web browsers and [other software]). "
         "Updates that can't install automatically are applied within 14 days of release by [process or tool].",
     ),
@@ -525,7 +563,7 @@ GAPS = (
     gap(
         "software_firewall",
         "Are software firewalls turned on for all computers, laptops and servers?",
-        f"{M365} Office Sentry doesn't read firewall settings from Intune.",
+        f"{IN_PART} {FIREWALL_POLICIES}",
         "The built-in software firewall (Microsoft Defender Firewall on Windows, the macOS firewall on Macs) is "
         "turned on for all computers and servers [and enforced by Intune policy].",
     ),
@@ -582,14 +620,14 @@ GAPS = (
     gap(
         "autorun",
         "Is automatic running of files from USB drives and downloads turned off?",
-        f"{M365} Office Sentry doesn't read device configuration profiles.",
+        f"{M365} {AUTORUN_POLICIES}",
         "AutoPlay and AutoRun are turned off on Windows computers [by Intune policy], and downloaded files can't run "
         "without the user's permission.",
     ),
     gap(
         "device_lock",
         "Do devices lock automatically and need a PIN, password or biometric to unlock?",
-        f"{M365} Office Sentry doesn't read device configuration profiles.",
+        f"{IN_PART} {LOCK_POLICIES}",
         "Computers lock after [5 to 15] minutes of inactivity and need a password, PIN or Windows Hello to unlock. "
         "Phones and tablets need a PIN of at least 6 digits or biometrics [enforced by Intune].",
     ),
@@ -786,7 +824,7 @@ GAPS = (
     gap(
         "data_retention",
         "Is personal data deleted when it's no longer needed?",
-        f"{M365} Office Sentry doesn't read Microsoft 365 retention policies.",
+        f"{IN_PART} {RETENTION_POLICIES}",
         "A retention schedule sets how long each kind of data is kept. Data past its retention period is deleted [by "
         "Microsoft 365 retention policies or at a review every (period)], and the data held is reviewed [every 12 "
         "months] to check it's still needed.",
@@ -802,7 +840,7 @@ GAPS = (
     gap(
         "removable_media",
         "Is the use of USB drives and other removable media controlled?",
-        f"{M365} Office Sentry doesn't read Intune device restriction profiles.",
+        f"{IN_PART} {STORAGE_POLICIES}",
         "Removable media is [blocked by Intune policy or allowed only on encrypted, company-issued drives], and drives "
         "that hold the organisation's data are recorded in the asset register.",
     ),
@@ -832,7 +870,7 @@ GAPS = (
     gap(
         "application_control",
         "Is only approved software allowed to run on computers?",
-        f"{M365} Office Sentry doesn't read App Control for Business, AppLocker or other allow-lists.",
+        f"{IN_PART} {APP_CONTROL_POLICIES}",
         "Application control ([App Control for Business, AppLocker or product]) lets only approved programs, "
         "scripts and installers run on [workstations and servers], including from user profile and temporary "
         "folders. Blocked attempts are logged and reviewed by [team].",
