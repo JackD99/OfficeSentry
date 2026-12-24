@@ -53,6 +53,8 @@ SETTINGS_PAGES = frozenset(
         "assistant_pages.settings",
         "audit_addon.settings",
         "autotask.settings",
+        "connectwise.settings",
+        "halopsa.settings",
         "backups.index",
         "branding.settings",
         "client_overrides.page",

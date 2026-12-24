@@ -263,7 +263,8 @@ def _carry(conn, asked: Asked) -> Carried:
     _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
-    _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
+    for tickets in ("autotask_tickets", "connectwise_tickets", "halopsa_tickets"):
+        _replace(conn, tickets, "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
     _nothing_twice(conn)
     _no_id_twice(conn)
     return done

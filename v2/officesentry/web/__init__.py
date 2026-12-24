@@ -52,7 +52,6 @@ from . import (
     appearance,
     assistant_pages,
     auth,
-    autotask,
     azure_client,
     backup_pages,
     bearer,
@@ -101,6 +100,7 @@ from . import (
     system,
     tenant_admin,
     tenants,
+    ticketing,
     timeline,
     trouble,
     upcoming,
@@ -638,7 +638,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
-    app.register_blueprint(autotask.bp)
+    for blueprint in ticketing.BLUEPRINTS:
+        app.register_blueprint(blueprint)
     app.register_blueprint(branding.bp)
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)

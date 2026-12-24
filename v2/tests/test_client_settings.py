@@ -665,29 +665,33 @@ FOR_ALL_CLIENTS = {
     ("alerts.py", "destinations"),
     ("alerts.py", "send"),
     ("auditlog/day.py", "_due"),  # reads every client's own beside it, in one go
-    ("autotask.py", "_ready"),
     ("autotask.py", "check"),
-    ("autotask.py", "test_ticket"),
-    ("autotask.py", "retry_due"),  # tickets already decided on: only the connection is read
-    ("autotask.py", "retry_one"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("connectwise.py", "check"),
+    ("desks.py", "connected"),
+    ("halopsa.py", "check"),
     ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
+    ("ticketing.py", "_ready"),
+    ("ticketing.py", "test_ticket"),
+    ("ticketing.py", "retry_due"),  # tickets already decided on: only the connection is read
+    ("ticketing.py", "retry_one"),
     ("web/alerts.py", "*"),
-    ("web/autotask.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
     ("web/system.py", "_page"),
+    ("web/ticketing.py", "*"),
 }
 
 
 def _default_loads() -> set[tuple[str, str]]:
-    """Every call of ``alerts.settings``, ``autotask.settings`` or ``retention.load`` that names no client."""
-    needs = {("alerts", "settings"): 2, ("autotask", "settings"): 2, ("retention", "load"): 3}
+    """Every call of ``alerts.settings``, a ticketing desk's ``settings`` or ``retention.load`` that names no client."""
+    needs = {("alerts", "settings"): 2, ("retention", "load"): 3}
+    needs |= {(desk, "settings"): 2 for desk in ("autotask", "desk", "d", "self", "DESK")}
     found = set()
     for path in PACKAGE.rglob("*.py"):
         name = path.relative_to(PACKAGE).as_posix()

@@ -76,6 +76,12 @@ def accepts_tickets(ticket_id=9001, number="T20261024.0001"):
     responses.get(f"{TICKETS}/{ticket_id}", json={"item": {"id": ticket_id, "ticketNumber": number}})
 
 
+def names_company(company_id=174, name="Alpha Ltd"):
+    """What Autotask calls an active company now, read before each ticket for a matched client."""
+    items = [{"id": company_id, "companyName": name}] if name else []
+    return responses.get(f"{API}v1.0/Companies/query", json={"items": items, "pageDetails": {}})
+
+
 # -- Connecting ------------------------------------------------------------------
 
 
@@ -192,12 +198,15 @@ def test_new_findings_make_a_ticket_in_the_clients_company(db, vault, alerting, 
     companies(db, (174, "Alpha Ltd"))
     autotask.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
     accepts_tickets()
+    names_company()
     ids = [add_finding(db, alpha, severity=s, object_id=s) for s in ("low", "high", "medium")]
     before = datetime.now(UTC)
 
     assert alerts.after_sync(db, alerting, store.get_tenant(db, alpha), {"opened": ids}) is True
 
-    ticket = created(responses, 0)
+    asked = json.loads(responses.calls[0].request.params["search"])["filter"]
+    assert asked == [{"op": "eq", "field": "id", "value": 174}, {"op": "eq", "field": "isActive", "value": True}]
+    ticket = created(responses, 1)
     due = datetime.strptime(ticket.pop("dueDateTime"), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     assert before + timedelta(hours=23, minutes=59) < due < before + timedelta(hours=24, minutes=1)
     description = ticket.pop("description")
@@ -276,7 +285,7 @@ def test_a_failing_collection_makes_one_ticket_and_its_recovery_a_note(db, vault
     first = add_run(db, alpha, "failed", error="Graph said no")
     assert alerts.after_run(db, alerting, first, "failed") is True
     ticket = created(responses, 0)
-    assert ticket["title"] == "Alpha Ltd: Users collection failed" and ticket["priority"] == 2  # medium
+    assert ticket["title"] == "Alpha Ltd: a collection failed" and ticket["priority"] == 2  # medium
 
     # Failing again the next night isn't a new failure, so it isn't alerted.
     assert alerts.after_run(db, alerting, add_run(db, alpha, "failed", error="Graph said no"), "failed") is None
@@ -286,7 +295,7 @@ def test_a_failing_collection_makes_one_ticket_and_its_recovery_a_note(db, vault
     assert alerts.after_run(db, alerting, fixed, "succeeded") is True
     note = created(responses)
     assert note["ticketID"] == 9001 and (note["noteType"], note["publish"]) == (1, 1)
-    assert note["title"] == "Alpha Ltd: Users collection working again"
+    assert note["title"] == "Alpha Ltd: the problem has cleared"
     assert "Added by Office Sentry." in note["description"]
     (row,) = tickets(db)
     assert row["resolved_at"] is not None and row["alert_key"] == f"collection:{alpha}:users"
@@ -454,7 +463,7 @@ def test_saving_new_credentials_checks_them_and_keeps_them_encrypted(client, db,
     assert vault.decrypt(s["autotask.secret_enc"]) == SECRET and vault.decrypt(s["autotask.code_enc"]) == CODE
     assert s["autotask.enabled"] == "1" and s["autotask.zone_api"] == API
     detail = db.execute("SELECT detail FROM audit_log WHERE action = 'autotask_settings_updated'").fetchone()[0]
-    assert "changed=user,secret,code" in detail and SECRET not in detail
+    assert "changed=username,secret,code" in detail and SECRET not in detail
 
     # Saving again without them keeps them, and keeps the connection.
     client.post(
@@ -493,7 +502,9 @@ def test_clients_are_matched_to_companies(client, db, vault, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/admin/autotask").get_data(as_text=True)
-    assert 'value="Alpha Ltd (#174)"' in page and "Suggested" in page  # matched by name, not saved yet
+    # A name that looks right is offered beside an empty box, not filled in.
+    assert f'name="use-{alpha}" value="174"' in page and "checked" not in page.split(f'name="use-{alpha}"')[1][:40]
+    assert 'value=""' in page.split(f'name="company-{alpha}"')[1].split(">")[0]
     assert SECRET not in page and CODE not in page
 
     html = client.post(
@@ -504,12 +515,17 @@ def test_clients_are_matched_to_companies(client, db, vault, two_tenants):
     assert "No single Autotask company matches what was typed for Bravo Inc" in html
     assert autotask.mappings(db).keys() == {alpha}
 
-    client.post("/admin/autotask/companies", data={f"company-{bravo}": "Contoso (#176)"})
+    sure = {f"company-{bravo}": "Contoso (#176)", f"sure-{bravo}": "176", "asked": "1"}
+    client.post("/admin/autotask/companies", data=sure)
     assert autotask.mappings(db)[bravo]["company_id"] == 176
     client.post("/admin/autotask/companies", data={f"company-{bravo}": ""})
     assert autotask.mappings(db).keys() == {alpha}
-    details = [r["detail"] for r in audit_rows(db, "autotask_companies_mapped")]
-    assert details == ["Alpha Ltd: Alpha Ltd", "Bravo Inc: Contoso", "Bravo Inc: none"]
+    # One entry for each client, with both companies and their IDs.
+    assert [(r["tenant_id"], r["detail"]) for r in audit_rows(db, "autotask_company_matched")] == [
+        (alpha, "Alpha Ltd (#174), was none"),
+        (bravo, "Contoso (#176), was none"),
+        (bravo, "none, was Contoso (#176)"),
+    ]
 
 
 @responses.activate

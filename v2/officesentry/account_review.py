@@ -64,6 +64,8 @@ SETTINGS = {
     "report_plan_created": ("Report plans", "reporting.plans"),
     "report_plan_saved": ("Report plans", "reporting.plans"),
     "autotask_settings_updated": ("Autotask", "autotask.settings"),
+    "connectwise_settings_updated": ("ConnectWise PSA", "connectwise.settings"),
+    "halopsa_settings_updated": ("HaloPSA", "halopsa.settings"),
 }
 _PEOPLE = {
     "user_created": "Account it made",

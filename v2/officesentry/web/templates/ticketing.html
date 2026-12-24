@@ -1,0 +1,194 @@
+{#- Settings, Autotask PSA, ConnectWise PSA and HaloPSA (web/ticketing.py): one page for each ticketing.Desk. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% from "_overrides.html" import differing as differing_list with context %}
+{% from "_progress.html" import progress_script with context %}
+{% from "_scope.html" import scope_here, sends with context %}
+{% from "_signin_check.html" import signin_check with context %}
+{% block title %}{{ desk.title }} · Office Sentry{% endblock %}
+{% macro field_select(name, field, label, optional=true, hint='') -%}
+  {% set options = choices.get(field, []) %}
+  <label>{{ label }}{% if optional %} <span class="faint">(optional)</span>{% endif %} <select name="{{ name }}">
+    {% if optional or not s[name] %}<option value="">{{ desk.name ~ ' decides' if optional else 'Choose…' }}</option>{% endif %}
+    {% for value, text, _ in options %}<option value="{{ value }}" {% if s[name] == value|string %}selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</label>
+{%- endmacro %}
+{% macro ticket_row(t, was=false) -%}
+  {% set r = t.row %}
+    <tr><td class="nowrap"><time title="{{ r.created_at|when }}">{{ r.created_at|ago }}</time></td>
+      <td data-label="Client">{{ r.tenant_name or ('Test' if r.event == 'test' else 'Office Sentry') }}</td>
+      {% if was %}<td data-label="Made in">{{ listed_name(r.company_name or 'Not active now', r.company_id) }}</td>{% endif %}
+      <td data-label="Ticket">
+        {% if not was %}{{ {'created': '<span class="pill ok">Created</span>', 'cleared': '<span class="pill">Cleared</span>', 'retrying': '<span class="pill warn">Trying again</span>', 'held': '<span class="pill warn">Waiting for you</span>', 'unfinished': '<span class="pill warn">Without its details</span>', 'failed': '<span class="pill bad">Failed</span>'}[t.state]|safe }}{% endif %}
+        {% if t.link %}<a href="{{ t.link }}" target="_blank" rel="noopener noreferrer">{{ r.ticket_number or ('Ticket ' ~ r.ticket_id) }}{{ icon('external', 'out') }}</a>{% elif r.ticket_id %}{{ r.ticket_number or r.ticket_id }}{% endif %}
+        <span class="muted small">{{ r.title }}</span>
+        {% if not was %}
+        {% if r.error and t.state not in ('created', 'cleared') %}<div class="small">{{ r.error }}</div>{% endif %}
+        {% if t.state in ('failed', 'held', 'unfinished') and not r.retry_at %}<form method="post" action="{{ url_for(desk.key ~ '.retry', ticket_id=r.id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Try again</button></form>{% endif %}
+        {% endif %}
+      </td></tr>
+{%- endmacro %}
+{% block content %}
+{% set Company = desk.company|capitalize %}
+{% set companies_word = 'companies' if desk.company == 'company' else desk.company ~ 's' %}
+{% if companies %}<datalist id="{{ desk.key }}-companies">{% for c in companies %}<option value="{{ listed_name(c.name, c.company_id) }}">{% endfor %}</datalist>{% endif %}
+<div class="page-head"><div><h2 class="page-title">{{ desk.title }}</h2><div class="sub">Create a ticket in your {{ desk.name }} for the alerts you choose: new findings, risky changes in a client's tenant, a collection that starts failing and problems with Office Sentry itself. Each goes to the client's {{ 'own company' if desk.company == 'company' else 'record there' }}, with a link back here.</div></div>
+  {% if s.enabled == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
+{{ scope_here() }}
+{% if desk.untried %}<div class="callout">{{ icon('alert') }}<span class="grow"><strong>New, and not yet tried on a real {{ desk.name }} account.</strong> It's built from {{ desk.name }}'s documentation. Create a test ticket first, and check that your clients can't see what's in it.</span></div>{% endif %}
+{{ signin_check(work, url_for(desk.key ~ '.progress', task_id=work.id) if work else '') }}
+{% if asking %}
+<form method="post" action="{{ url_for(desk.key ~ '.companies') }}" class="card" id="asking">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="asked" value="1">
+  <h2>Are these the right {{ companies_word }}?</h2>
+  <p class="muted small">These matches aren't saved yet. A wrong one puts one client's alerts where another client may see them. Tick each one you're sure of.</p>
+  {% for a in asking %}
+  <input type="hidden" name="company-{{ a.tenant.id }}" value="{{ listed_name(a.company.name, a.company.company_id) }}">
+  <label class="check"><input type="checkbox" name="sure-{{ a.tenant.id }}" value="{{ a.company.company_id }}"> <span><strong>{{ a.tenant.name }}</strong> is {{ listed_name(a.company.name, a.company.company_id) }}
+    {% for doubt in a.doubts %}<span class="hint">{{ doubt }}.</span>{% endfor %}</span></label>
+  {% endfor %}
+  <div class="form-actions"><button class="primary">Save the ones ticked</button><a class="button ghost" href="{{ url_for(desk.endpoint) }}#clients">Cancel</a></div>
+</form>
+{% endif %}
+<section class="card" id="now">
+  <h2>Now</h2>
+  <dl class="kv">
+    <dt>Connection</dt><dd>{% if connected %}Connected to <span class="mono">{{ address }}</span>, checked <time title="{{ s.checked_at|when }}">{{ s.checked_at|ago }}</time>{% elif saved %}Saved but not checked yet{% else %}Not set up{% endif %}</dd>
+    <dt>Tickets for</dt><dd>{% if s.enabled != '1' %}Nothing: tickets are off{% elif not chosen %}Nothing chosen{% else %}{% for key, label in events.items() if key in chosen %}{{ label if loop.first else label[0]|lower ~ label[1:] }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</dd>
+    <dt>Clients</dt><dd>{{ tenants|length - unmapped }} of {{ tenants|length }} matched to {{ desk.a_company }}{% if unmapped %}; the rest {{ 'get no tickets' if s.unmapped == 'skip' else 'file tickets in your own ' ~ desk.company }}{% endif %}</dd>
+  </dl>
+</section>
+<div class="grid-main">
+<form method="post" action="{{ url_for(desk.key ~ '.save') }}" class="card" data-changes>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Connection</h2>
+  {% if desk.key == 'autotask' %}
+  <p class="muted small">In Autotask, add an API user (<em>Admin › Account Settings &amp; Users › Resources/Users › New API User</em>) with the API User (system) security level, and choose <em>Custom (Internal Integration)</em> for its tracking identifier. Office Sentry only reads companies and the ticket fields' choices, and creates tickets and notes.</p>
+  {% elif desk.key == 'connectwise' %}
+  <p class="muted small">In ConnectWise, make a security role that can only read companies and the service board, priority and source tables, and add and read service tickets. Give it to a new API member (<em>System › Members › API Members</em>), and make its keys there. ConnectWise also wants a client ID, free from <span class="mono">developer.connectwise.com</span>. The setup guide lists each permission.</p>
+  {% else %}
+  <p class="muted small">In HaloPSA, add an API application (<em>Configuration › Integrations › Halo API › View Applications › New</em>) that signs in with <em>Client ID and Secret (Services)</em>, as a role made only for this. Give it <span class="mono">read:tickets</span>, <span class="mono">edit:tickets</span> and <span class="mono">read:customers</span>. HaloPSA has no permission for only adding tickets. Office Sentry never changes one that's there.</p>
+  {% endif %}
+  {% for c in desk.credentials %}
+  {% if c.secret %}
+  <label>{{ c.label }} <input type="password" name="{{ c.field }}" autocomplete="new-password" maxlength="500" placeholder="{{ 'Saved, leave blank to keep' if s[c.stored] else '' }}">
+    {% if loop.last %}<span class="hint">The {{ desk.keys_word }} are stored encrypted and never shown again.</span>{% endif %}</label>
+  {% else %}
+  <label>{{ c.label }}{% if c.optional %} <span class="faint">(optional)</span>{% endif %} <input name="{{ c.field }}" value="{{ s[c.stored] }}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" placeholder="{{ c.placeholder }}">{% if c.hint %}<span class="hint">{{ c.hint }}</span>{% endif %}</label>
+  {% endif %}
+  {% endfor %}
+  {% if saved or address or s.checked_at %}<label class="check"><input type="checkbox" name="disconnect" value="1"> Remove the connection</label>{% endif %}
+
+  <h2>Which alerts make a ticket</h2>
+  {% for key, label in events.items() %}<label class="check"><input type="checkbox" name="events" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label }}</label>
+  {% endfor %}
+  <label>New findings rated <select name="min_severity">
+    {% for v in severities %}<option value="{{ v }}" {% if s.min_severity == v %}selected{% endif %}>{{ v|capitalize }}{{ ' only' if v == 'critical' else ' or worse' }}</option>{% endfor %}
+  </select>
+    <span class="hint">All of a client's new findings from one collection go in one ticket. Accepted risks are left out.</span></label>
+  <p class="footnote">A failing collection or a problem with Office Sentry makes one ticket, however long it lasts. When it clears, Office Sentry adds a note to the ticket and leaves closing it to you (for a collection, when <em>A failing collection works again</em> is ticked under <a href="{{ url_for('alerts.settings') }}">Alerts</a>).</p>
+
+  <h2>New tickets</h2>
+  {% if choices %}
+  {% for f in desk.fields if f.required %}{{ field_select(f.setting, f.choices, f.label, optional=false, hint='Best one your clients can\'t see. Save after changing it, to read its statuses, types and teams.' if f.setting == 'board' else '') }}
+  {% endfor %}
+  {% for pair in priority_severities|batch(2) %}<div class="form-row">
+  {% for sev in pair %}{{ field_select('priority_' ~ sev, 'priority', sev|capitalize ~ ' priority', optional=false) }}{% endfor %}
+  </div>{% endfor %}
+  <p class="footnote">The priority follows the worst finding or change in the alert. A failing collection is medium; problems with Office Sentry are high.</p>
+  {% for pair in (desk.fields|rejectattr('required')|list)|batch(2) %}<div class="form-row">
+  {% for f in pair %}{{ field_select(f.setting, f.choices, f.label) }}{% endfor %}
+  </div>{% endfor %}
+  {% if desk.own_company_id is none %}<label>Your own {{ desk.company }} <input name="own_company" list="{{ desk.key }}-companies" value="{{ own }}" autocomplete="off" maxlength="300" placeholder="Choose…"><span class="hint">For problems with Office Sentry itself, and the test ticket.</span></label>{% endif %}
+  {% else %}
+  <p class="muted small">Check the connection first: what you can choose here comes from your {{ desk.name }}.</p>
+  {% endif %}
+  <label>Due in <span class="faint">(optional)</span> <input name="due_hours" inputmode="numeric" value="{{ s.due_hours }}" placeholder="Hours" maxlength="3">
+    <span class="hint">Hours from when the ticket is created. Leave empty to let {{ 'the ticket category' if desk.key == 'autotask' else desk.name }} set it.</span></label>
+  <fieldset class="choices"><legend>What a ticket says</legend>
+    <label class="check"><input type="radio" name="text" value="all" {% if s.text != 'link' %}checked{% endif %}> <span>Everything in the alert, and a link<span class="hint">{% if desk.key == 'connectwise' %}It goes in the ticket's internal analysis, never its discussion.{% elif desk.details_in_note %}It goes in a private note on the ticket. The ticket itself has only the link.{% else %}It goes in the ticket's description.{% endif %}</span></span></label>
+    <label class="check"><input type="radio" name="text" value="link" {% if s.text == 'link' %}checked{% endif %}> <span>Only the title and the link<span class="hint">Nothing about what was found leaves Office Sentry.</span></span></label>
+    <p class="footnote">The title says whose it is and how many, such as “Contoso: 3 new findings”.</p>
+  </fieldset>
+  <fieldset class="choices"><legend>A client without {{ desk.a_company }}</legend>
+    <label class="check"><input type="radio" name="unmapped" value="own" {% if s.unmapped != 'skip' %}checked{% endif %}> Create its tickets in your own {{ desk.company }}</label>
+    <label class="check"><input type="radio" name="unmapped" value="skip" {% if s.unmapped == 'skip' %}checked{% endif %}> Don't create tickets for it</label>
+  </fieldset>
+  <label class="check"><input type="checkbox" name="enabled" value="1" {% if s.enabled == '1' %}checked{% endif %}> Create tickets</label>
+  {% if missing %}<p class="footnote">To turn tickets on, choose {{ missing|join(' and ') }}.</p>{% endif %}
+  <div class="form-actions"><button class="primary">Save</button></div>
+</form>
+<div class="stack">
+<section class="card">
+  <h2>Check the connection</h2>
+  <p class="muted small">Reads your active {{ companies_word }} and the ticket fields' choices again. It creates nothing.</p>
+  <form method="post" action="{{ url_for(desk.key ~ '.check') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions"><button {% if not saved %}disabled{% endif %}>{{ icon('refresh') }} Check connection</button></div></form>
+</section>
+<section class="card" id="test">
+  <h2>Create a test ticket</h2>
+  {{ sends('Creates one real ticket', 'in your own ' ~ desk.company ~ ' in ' ~ desk.name ~ ', not a client\'s. Close it when you\'ve seen it.') }}
+  {% if missing %}<p class="small">First choose {{ missing|join(' and ') }}, and save.</p>
+  {% else %}
+  <dl class="kv"><dt>Title</dt><dd>Office Sentry test ticket</dd>{% if own %}<dt>{{ Company }}</dt><dd>{{ own }}</dd>{% endif %}
+  {%- for f in desk.fields if f.required or f.setting in ('queue', 'status') %}{% set picked = namespace(text=desk.name ~ ' decides') %}
+  {%- for v, text, _ in choices.get(f.choices, []) if v|string == s[f.setting] %}{% set picked.text = text %}{% endfor %}<dt>{{ f.label }}</dt><dd>{{ picked.text }}</dd>{% endfor %}</dl>
+  {% endif %}
+  <form method="post" action="{{ url_for(desk.key ~ '.test') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions"><button {% if missing %}disabled{% endif %}>{{ icon('send') }} Create test ticket</button></div></form>
+</section>
+{{ differing_list(differing, 'ticket severity') }}
+<section class="card flush" id="tickets">
+  <div class="card-head"><h2>Recent tickets</h2></div>
+  {% if tickets %}
+  <table class="stack-sm">
+    <thead><tr><th>When</th><th>Client</th><th>Ticket</th></tr></thead>
+    <tbody>
+    {% for t in tickets %}{{ ticket_row(t) }}{% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty compact"><p>No tickets created yet.</p></div>
+  {% endif %}
+</section>
+{% if elsewhere %}
+<section class="card flush" id="elsewhere">
+  <div class="card-head"><h2>Tickets in another {{ desk.company }}</h2><span class="pill warn">{{ elsewhere|length }}</span></div>
+  <p class="muted small pad">These were made for a client in {{ 'a company' if desk.company == 'company' else 'a ' ~ desk.company }} it isn't matched to now. If that was a mistake, somebody else may be able to read that client's details: open each one and remove it. Office Sentry never changes them.</p>
+  <table class="stack-sm">
+    <thead><tr><th>When</th><th>Client</th><th>Made in</th><th>Ticket</th></tr></thead>
+    <tbody>{% for t in elsewhere %}{{ ticket_row(t, was=true) }}{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+</div>
+</div>
+
+<form method="post" action="{{ url_for(desk.key ~ '.companies') }}" class="card" id="clients">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Clients and their {{ companies_word }}</h2>
+  {% if not companies %}
+  <p class="muted small">Check the connection to read your {{ desk.name }} {{ companies_word }}, then match each client to one here.</p>
+  {% elif not tenants %}
+  <p class="muted small">No clients yet.</p>
+  {% else %}
+  <p class="muted small">Type or pick each client's {{ desk.company }}. Where one {{ desk.company }} has a client's name, it's offered beside the box: tick it if it's right. Clear a box to remove the {{ desk.company }}. {% if unmapped %}{% set one = unmapped == 1 %}{{ unmapped }} client{{ '' if one else 's' }} without one {% if s.unmapped != 'skip' %}{{ 'files its' if one else 'file their' }} tickets in your own {{ desk.company }}.{% else %}{{ 'gets' if one else 'get' }} no tickets.{% endif %}{% endif %}</p>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>{{ desk.name }} {{ desk.company }}</th></tr></thead>
+    <tbody>
+    {% for t in tenants %}{% set m = mapped.get(t.id) %}{% set guess = suggested.get(t.id) %}
+    <tr><td>{{ t.name }}</td>
+      <td data-label="{{ desk.name }} {{ desk.company }}"><input name="company-{{ t.id }}" list="{{ desk.key }}-companies" autocomplete="off" maxlength="300" aria-label="{{ desk.name }} {{ desk.company }} for {{ t.name }}"
+        value="{{ listed_name(m.company_name, m.company_id) if m else '' }}" placeholder="{{ 'Your own ' ~ desk.company if s.unmapped != 'skip' else 'No tickets' }}">
+        {% if guess %}<label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ guess.company_id }}"> Use {{ listed_name(guess.name, guess.company_id) }}</label>{% endif %}
+        {% if m and not m.listed %}<span class="pill warn">Not active in {{ desk.name }}</span>
+        {% elif m and m.name_now != m.company_name %}<span class="pill warn">Renamed</span><label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ m.company_id }}"> It's called {{ m.name_now }} now, and it's still {{ t.name }}</label>{% endif %}
+        {% if t.id in shared %}<span class="pill warn" title="Also matched to {{ shared[t.id]|join(', ') }}">Shared with {{ shared[t.id][0] }}{{ ' and %d more'|format(shared[t.id]|length - 1) if shared[t.id]|length > 1 }}</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="form-actions sticky-actions"><button class="primary">Save {{ companies_word }}</button></div>
+  {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{{ progress_script() }}{% endblock %}

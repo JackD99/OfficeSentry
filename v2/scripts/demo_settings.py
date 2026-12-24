@@ -135,7 +135,7 @@ def tickets(db, vault, ids: dict[str, int]) -> None:
         [
             (
                 r["tenant_id"],
-                f"{r['name']}: new finding, {r['subject']}"[: autotask.TITLE_MAX],
+                f"{r['name']}: 1 new finding",
                 companies[r["name"]],
                 88_100 + n,
                 f"T2026{88_100 + n:08d}",

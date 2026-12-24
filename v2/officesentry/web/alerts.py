@@ -12,7 +12,6 @@ from .. import (
     alert_email,
     alerts,
     audit_alerts,
-    autotask,
     client_settings,
     delivery,
     download_limits,
@@ -21,7 +20,9 @@ from .. import (
 )
 from ..auditlog import addon, watch
 from ..db import audit, transaction
+from ..desks import DESKS
 from ..text import plural
+from ..ticketing import EVENTS, Desk
 from . import client_overrides
 from .access import needs
 from .confirm import confirm_first
@@ -70,7 +71,6 @@ def _places(s: dict, team: int, mail_ready: bool, administrators: list[tuple[str
     system = ["problems with Office Sentry"] if s["alerts.system"] == "1" else []
     url = alerts.masked_url(app_vault(), s)
     reached = [address for _, address in administrators if address]
-    psa = autotask.settings(g.db)
     return [
         Place(
             alerts.FORMATS[s["alerts.format"]],
@@ -93,18 +93,20 @@ def _places(s: dict, team: int, mail_ready: bool, administrators: list[tuple[str
             signs,
             url_for("auth.account") + "#security-alerts",
         ),
-        Place(
-            "Tickets in Autotask PSA",
-            "In each client's company",
-            autotask.ready(psa),
-            [
-                autotask.EVENTS[k][0].lower() + autotask.EVENTS[k][1:]
-                for k in autotask.EVENTS
-                if k in autotask.chosen_events(psa)
-            ],
-            url_for("autotask.settings"),
-        ),
+        *(_tickets(desk) for desk in DESKS),
     ]
+
+
+def _tickets(desk: Desk) -> Place:
+    s = desk.settings(g.db)
+    chosen = desk.chosen_events(s)
+    return Place(
+        f"Tickets in {desk.title}",
+        "In each client's company" if desk.company == "company" else f"For each {desk.company}",
+        desk.ready(s),
+        [words[0].lower() + words[1:] for k, words in EVENTS.items() if k in chosen],
+        url_for(desk.endpoint),
+    )
 
 
 def _previews() -> list[tuple[str, str, alerts.Message, list[tuple[str, str]]]]:
