@@ -60,7 +60,8 @@
 <div class="callout"><strong>Not available.</strong> {{ report.unavailable }}</div>
 {% else %}
 {% if report.notice %}<div class="callout warn">{{ report.notice }}</div>{% endif %}
-{% if report.filtered %}<div class="callout"><strong>Filtered view.</strong> {{ report.filtered|join(' ') }} The headline figures cover every row.</div>{% endif %}
+{% if report.following %}<div class="callout"><strong>Only what's about {{ report.following }}.</strong> {% if not report.sections %}Nothing in this report names them. {% endif %}{{ report.filtered|join(' ') }}</div>
+{% elif report.filtered %}<div class="callout"><strong>Filtered view.</strong> {{ report.filtered|join(' ') }} The headline figures cover every row.</div>{% endif %}
 {{ contents(report, report.sections) }}
 {% for part in report.joined %}
 <section class="report-part">

@@ -55,7 +55,7 @@
 </section>
 {% else %}
 {% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
-{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **day.query) ~ ('&' ~ download_query if download_query), **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **stays) ~ ('&' ~ download_query if download_query), **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
 {% if tv.folded %}</details>{% endif %}
 {% endif %}
 {% endmacro %}
@@ -109,13 +109,14 @@
         {% if review_href %}<a href="{{ review_href }}">{{ icon('doc') }} <span>Monthly review<span class="sr-only"> for {{ tenant.name }}</span></span></a>{% endif %}
       </div>
     </details>
-    {% set shown = [day_query, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
+    {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
   {% endif %}
   </div>
 </div>
+{% if strip %}{% from "_follow.html" import follow_strip with context %}{{ follow_strip(strip, day.query, view_query) }}{% endif %}
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=base) }}
 {% if carried %}
 <p class="carried muted">{% if carried.kept %}Still filtered as on {{ carried.title }}: {{ filter_words(carried.kept)|join(', ') }}.{% endif %}
@@ -125,7 +126,7 @@
 {% if day.on %}
 <div class="callout as-of">{{ icon('clock') }}<div><strong>As it was on {{ day.label }}</strong>
   <p class="m0">{{ day.note or 'This is the data Office Sentry held at the end of that day.' }}
-    <a href="{{ request.path }}{{ ('?' ~ view_query) if view_query }}">Back to today</a> ·
+    <a href="{{ request.path }}{% set back = [strip.query|urlencode if strip else '', view_query]|select|join('&') %}{{ ('?' ~ back) if back }}">Back to today</a> ·
     <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': day.changes_from.isoformat()}) }}">What changed since then</a></p></div></div>
 {% endif %}
 
@@ -140,6 +141,9 @@
 <div class="card empty"><h2>Not available</h2><p>{{ report.unavailable }}</p></div>
 {% else %}
 {% if report.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ report.notice }}</div></div>{% endif %}
+{% if strip and not strip.rows %}
+<div class="card empty"><h2>Nothing here names {{ strip.who }}</h2><p>That's what this report held when it was last read, not an all-clear.</p></div>
+{% endif %}
 {{ headline(report, links) }}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}

@@ -519,6 +519,7 @@ class DataReport:
     highlights: list[Highlight] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # what couldn't be checked, and why
     filtered: list[str] = field(default_factory=list)  # the table view a download applies, in words
+    following: str = ""  # who or what a download is only about (``about.only``)
     # For a report read in parts, what each part held: "read", "waiting" (for the client to approve a new
     # permission) or "failed". What changed only compares two days that read the same parts.
     parts: dict[str, str] = field(default_factory=dict)
@@ -2735,6 +2736,7 @@ def xlsx_cover(report: DataReport, brand=None) -> workbook.Cover:
     for p in report.joined:
         said = [p.unavailable] if p.unavailable else [p.notice, *p.notes]
         notes += [(p.heading, note) for note in said if note]
+    notes += [("Only about", report.following)] if report.following else []
     notes += [("Filtered view", line) for line in report.filtered]
     if report.unavailable:
         notes.append(("Not available", report.unavailable))

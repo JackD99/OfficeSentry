@@ -40,6 +40,9 @@
   {% for name, v in row.notes %}
   <section><h3>{{ name }}</h3><p class="m0">{{ cell(v) }}</p></section>
   {% endfor %}
+  {% if row.elsewhere %}{% from "_follow.html" import other_clients %}
+  <section><h3>Your other clients</h3><p class="m0">{{ other_clients(row.elsewhere) }}</p></section>
+  {% endif %}
   {% if row.related %}
   <section><h3>Related rows</h3>
     <ul class="sheet-list">{% for r in row.related %}<li><a href="{{ r.href }}">{{ '{:,}'.format(r.count) }} {{ r.text }}</a></li>{% endfor %}</ul>

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
+from typing import TYPE_CHECKING
 
 from ... import adminactivity, devices, outsiders
 from ...happenings import Happening
@@ -31,6 +32,9 @@ from ..data_reports import (
 from ..identity_reports import _roles
 from ..monthly_review import setting
 
+if TYPE_CHECKING:
+    from ..about import Followed
+
 # In a page's downloads, for someone who can't open findings on this client: true whether there are any or not.
 FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, so they aren't included."
 # These pages show what an account, mailbox, group or site is and has to whoever opens them. What they repeat from a
@@ -48,6 +52,8 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
+    href: str = ""
 
 
 @dataclass
@@ -91,6 +97,7 @@ class Profile:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
+    followed: Followed | None = None  # which reports name them (``about.add_to``), for the team
 
     @property
     def left_out(self) -> str:
@@ -121,7 +128,9 @@ class Profile:
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, titles.get(a.part, "Account")], a.severity)
+            todo.add([a.text, a.report or titles.get(a.part, "Account")], a.severity)
+        if self.followed:
+            todo.intro = " ".join(self.followed.lines)
         account = Section("Account", ["Detail", "Value"])
         for label, value in self.account:
             account.add([label, value])
