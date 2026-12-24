@@ -259,7 +259,6 @@ def test_the_persons_page_and_the_report_that_follows_them_go_by_it_too(client, 
     make_user(db, "boss")
     tid = two_tenants[0]
     seed_tenant(db, tid)
-    collect(db, tid, [role(1, 3, who="ann@alpha.example")])
     tenant = store.get_tenant(db, tid)
     login(client, "boss")
 
@@ -272,9 +271,11 @@ def test_the_persons_page_and_the_report_that_follows_them_go_by_it_too(client, 
     path = f"/tenants/{tid}/data/admin-activity?about=users/u1"
     page = client.get(path).get_data(as_text=True)
     assert "We expected this" in page and "follow-strip" in page
+    review = report(db, tid)[1]["Changes to review"]
+    key = next(k for k, r in zip(review.keys, review.rows, strict=True) if r[3] == "ann@x.com")
     back = client.post(
         f"/tenants/{tid}/expected-changes",
-        data={"change": key_of(db, tid), "note": WHY, "say": "expected", "view": path.partition("?")[2]},
+        data={"change": key, "note": WHY, "say": "expected", "view": path.partition("?")[2]},
     )
     assert "about=users" in back.location  # still following them
     assert flagged() == 0
