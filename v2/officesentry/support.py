@@ -185,8 +185,6 @@ COMPANY_NAMED: tuple[str, ...] = (
     "autotask_company_matched",
     "connectwise_company_matched",
     "halopsa_company_matched",
-)
-COMPANY_NAMED: tuple[str, ...] = (
     "documentation_matched",
     "documentation_on",
     "documentation_record_made",
