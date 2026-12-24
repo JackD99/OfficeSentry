@@ -6,20 +6,20 @@ from datetime import datetime
 from functools import cached_property
 
 from . import store
+from .devices import parse_ts
 
 
 def own_app_ids(conn) -> set[str]:
     """Client IDs of Office Sentry's own apps.
 
     Every configured app connection counts (a tenant may not be linked to
-    one yet), plus the app ``live-test`` signed in with.
+    one yet), plus the app ``live-test`` signed in with and the one staff sign
+    in to the portal with, which is in the MSP's own tenant.
     """
     rows = conn.execute("SELECT client_id FROM app_connections WHERE client_id IS NOT NULL").fetchall()
     ids = {r["client_id"].lower() for r in rows}
-    live = conn.execute("SELECT value FROM settings WHERE key = 'live_test_client_id'").fetchone()
-    if live:
-        ids.add(live["value"].lower())
-    return ids
+    others = conn.execute("SELECT value FROM settings WHERE key IN ('live_test_client_id', 'sso_client_id')")
+    return ids | {r["value"].lower() for r in others if r["value"]}
 
 
 class TenantSnapshot:
@@ -87,6 +87,15 @@ class TenantSnapshot:
 
     def has(self, collector: str) -> bool:
         return collector in self.runs
+
+    def read_at(self, collector: str, now: datetime) -> datetime:
+        """When what ``objects`` gives for a collector was read, or ``now`` when it hasn't been.
+
+        Use it, not the time now, to judge how long ago something last happened: a last sign-in, sync or
+        check-in may well have happened again since. Dates ahead, such as an expiry, are judged by now."""
+        run = self.runs.get(collector)
+        finished = parse_ts(run["finished_at"]) if run is not None else None
+        return min(finished, now) if finished else now
 
     def objects(self, collector: str, kind: str) -> list[dict] | None:
         run = self.runs.get(collector)

@@ -151,7 +151,7 @@ def in_use(snap, now: datetime) -> list[dict] | None:
     managed = (objects(snap, "managed_device") or []) if status and status[0].get("available") else []
     if entra is None and not managed:
         return None
-    return [*managed, *not_enrolled(entra or [], managed, now)]
+    return [*managed, *not_enrolled(entra or [], managed, snap.read_at("devices", now))]
 
 
 def not_enrolled(entra: list[dict], managed: list[dict], now: datetime) -> list[dict]:
@@ -178,7 +178,15 @@ def is_personal(device: dict) -> bool:
 
 
 def is_server(device: dict) -> bool:
-    return "server" in (device.get("operatingSystem") or "").lower()
+    """Windows Server, which Entra ID often records as just "Windows", as it does for domain controllers."""
+    return "server" in (device.get("operatingSystem") or "").lower() or _is_server_2025(version(device))
+
+
+def _is_server_2025(number: str | None) -> bool:
+    """Windows Server 2025 has Windows 11 24H2's build, but since January 2026 its updates are numbered from 32230
+    (Windows 11's were at 7623 then), so a record that doesn't name it can still be told apart."""
+    parts = (number or "").split(".")
+    return parts[:3] == ["10", "0", "26100"] and len(parts) == 4 and parts[3].isdigit() and int(parts[3]) >= 32000
 
 
 def is_windows(device: dict) -> bool:
@@ -225,6 +233,8 @@ def days_since(value: str | None, now: datetime) -> int | None:
 def os_label(device: dict) -> str:
     os_name = device.get("operatingSystem") or "Unknown"
     number = version(device) or ""
+    if _is_server_2025(number):
+        return f"Windows Server 2025 ({number})"
     release = _release(number) if is_windows(device) else None
     if release:
         return f"{release.name} ({number})"

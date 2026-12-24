@@ -226,13 +226,14 @@ def intune_enrolled(snap: TenantSnapshot, now: datetime):
         return _unavailable("Device data hasn't been collected yet")
     if not status or not status[0].get("available"):
         return _unavailable("The tenant has no Intune licence, or Intune isn't readable")
+    read = snap.read_at("devices", now)
     joined = [
         d
         for d in entra
         if d.get("trustType") in ("AzureAd", "ServerAd")
         and devices.is_computer(d)
         and d.get("accountEnabled")
-        and (devices.days_since(d.get("approximateLastSignInDateTime"), now) or 0) <= devices.STALE_DAYS
+        and (devices.days_since(d.get("approximateLastSignInDateTime"), read) or 0) <= devices.STALE_DAYS
     ]
     if not joined:
         return _unavailable("No active Entra-joined or hybrid-joined computers")
@@ -265,9 +266,9 @@ def device_checkin(snap: TenantSnapshot, now: datetime):
     managed, reason = _managed_devices(snap)
     if managed is None:
         return _unavailable(reason)
-    findings = []
+    findings, read = [], snap.read_at("devices", now)
     for d in managed:
-        days = devices.days_since(d.get("lastSyncDateTime"), now)
+        days = devices.days_since(d.get("lastSyncDateTime"), read)
         if days is not None and days > devices.NO_SYNC_DAYS:
             findings.append(Finding("low", _device_label(d), f"Last check-in {days} days ago", d["_id"]))
     return (
@@ -295,9 +296,9 @@ def stale_devices(snap: TenantSnapshot, now: datetime):
     entra = devices.objects(snap, "entra_device")
     if entra is None:
         return _unavailable("Device data hasn't been collected yet")
-    findings = []
+    findings, read = [], snap.read_at("devices", now)
     for d in entra:
-        days = devices.days_since(d.get("approximateLastSignInDateTime"), now)
+        days = devices.days_since(d.get("approximateLastSignInDateTime"), read)
         if d.get("accountEnabled") and days is not None and days > devices.STALE_DAYS:
             findings.append(
                 Finding(
@@ -342,7 +343,7 @@ def bitlocker_keys(snap: TenantSnapshot, now: datetime):
         return _unavailable(
             "BitLocker recovery keys couldn't be read" if state else "BitLocker recovery keys haven't been read yet"
         )
-    computers = [d for d in entra if devices.escrows_keys(d, now)]
+    computers = [d for d in entra if devices.escrows_keys(d, snap.read_at("devices", now))]
     if not computers:
         return _unavailable("No Windows computers are joined to Entra ID")
     keys = devices.recovery_keys(snap)
@@ -412,7 +413,9 @@ def laps_backups(snap: TenantSnapshot, now: datetime):
             "Windows LAPS backups couldn't be read" if state else "Windows LAPS backups haven't been read yet"
         )
     # Hybrid joined computers may back theirs up to on-premises Active Directory, which Office Sentry can't see.
-    computers = [d for d in entra if devices.escrows_keys(d, now) and d.get("trustType") == "AzureAd"]
+    computers = [
+        d for d in entra if devices.escrows_keys(d, snap.read_at("devices", now)) and d.get("trustType") == "AzureAd"
+    ]
     if not computers:
         return _unavailable("No Windows computers are joined to Entra ID")
     backups = devices.laps_backups(snap)

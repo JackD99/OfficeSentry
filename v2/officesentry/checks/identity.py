@@ -501,9 +501,9 @@ def stale_users(snap: TenantSnapshot, now: datetime):
         return _unavailable("User data hasn't been collected yet")
     if users and not any(u.get("signInActivityAvailable") for u in users):
         return _unavailable("Sign-in activity needs Entra ID P1")
-    findings = []
+    findings, read = [], snap.read_at("users", now)
     for u in users:
-        if not u.get("accountEnabled") or not is_stale(u, now):
+        if not u.get("accountEnabled") or not is_stale(u, read):
             continue
         last = last_sign_in(u)
         when = (

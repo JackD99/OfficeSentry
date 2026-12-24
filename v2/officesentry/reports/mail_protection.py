@@ -14,6 +14,7 @@ from datetime import datetime
 from .. import mailprotection as mp
 from ..mailflow import tenant_domains
 from ..snapshot import TenantSnapshot
+from ..text import plural, verb
 from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
@@ -177,7 +178,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             "Safe Links and Safe Attachments need Defender for Office 365, which this client doesn't have."
         )
     found_policies = mp.objects(snap, "protection_policy")
-    allowed_domains = 0
+    allowed_domains, overridden = 0, {}
     for p in sorted(
         found_policies,
         key=lambda p: (
@@ -187,6 +188,10 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         ),
     ):
         problems = mp.policy_problems(p, domains, defender)
+        level = "" if mp.preset_level(p) else mp.overridden(snap, as_text(p.get("kind")))
+        if problems and level:  # it applies to nobody while the preset is on
+            overridden[level] = overridden.get(level, 0) + 1
+            problems = []
         title = mp.KIND_TITLES.get(as_text(p.get("kind")), as_text(p.get("kind")))
         for severity, text in problems:
             needs.append(([p.get("Name"), f"{title} policy", text], severity))
@@ -194,7 +199,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             allowed_domains += len(mp.text_list(p.get("AllowedSenderDomains")))
         policies.add(
             [
-                p.get("Name"),
+                mp.policy_name(p),
                 title,
                 mp.applies_to(p),
                 mp.preset_level(p) or "",
@@ -206,6 +211,11 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
 
     for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], as_text(n[0][1]), as_text(n[0][0]).lower())):
         attention.add(row, flag)
+    for level, n in overridden.items():
+        out.notes.append(
+            f"{plural(n, 'policy', 'policies')} {verb(n, 'is', 'are')} weaker than it should be, but the {level} "
+            "preset covers everyone, so it only matters if the preset is turned off."
+        )
     out.sections = [attention, rules, connectors, policies]
 
     presets = mp.presets_on(snap)

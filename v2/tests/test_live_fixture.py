@@ -235,12 +235,13 @@ def _results(db, tenant):
 
 def test_every_check_runs_on_real_data(db, live):
     results = _results(db, live)
-    # The test tenant has no Intune devices and no MTA-STS, so those checks have nothing to read, and no
-    # Entra ID P2, so sign-in risk and risky users are hidden. Its one Windows PC is only Entra-registered,
-    # and nobody has a manager set. It hasn't approved the SharePoint permission, so site permissions and the
-    # owners of its sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor
-    # the BitLocker permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS
-    # and Defender alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
+    # The test tenant has no Intune devices and no MTA-STS, so those checks have nothing to read, and no Entra
+    # ID P2, so sign-in risk and risky users are hidden. Its one Windows record is a Windows Server 2025 that
+    # Entra ID calls "Windows", only registered, so there's no PC to judge the release of, and nobody has a
+    # manager set. It hasn't approved the SharePoint permission, so site permissions and the owners of its
+    # sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor the BitLocker
+    # permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS and Defender
+    # alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
     nothing_to_check = {
         "personal_enrolment",
         "cloud_pcs_unused",
@@ -257,6 +258,7 @@ def test_every_check_runs_on_real_data(db, live):
         "device_encryption",
         "intune_enrolled",
         "device_checkin",
+        "supported_windows",
         "risky_sign_ins",
         "risky_users",
         # Access reviews need the 2.8 permission, and Entra ID P2 or Governance. It has no guests to review.
@@ -265,7 +267,6 @@ def test_every_check_runs_on_real_data(db, live):
     assert {k for k, r in results.items() if r.status == "unavailable"} == nothing_to_check
     assert results["legacy_auth_blocked"].status == "pass"
     assert results["admins_ca_mfa"].status == "pass"
-    assert results["supported_windows"].status == "fail"  # Windows 11 24H2, whose support ends on 13 Oct 2026
 
 
 def test_own_and_microsoft_apps_are_not_flagged(db, live):

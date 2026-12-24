@@ -143,8 +143,8 @@ def test_report_marks_new_findings(db, two_tenants):
     report = build(db, store.get_tenant(db, alpha))
     # The first collection is the baseline: nothing is "new" yet.
     assert report.first_report and report.new_count == 0 and sum(report.counts.values())
-    # Collected since 2020; one finding appeared this week.
-    db.execute("UPDATE runs SET finished_at = '2020-01-01T00:00:00Z'")
+    # Collected since 2020, the first time as the oldest run; one finding appeared this week.
+    db.execute("UPDATE runs SET finished_at = '2020-01-01T00:00:00Z' WHERE id = (SELECT MIN(id) FROM runs)")
     db.execute("UPDATE findings SET first_seen = '2020-01-01T00:00:00Z'")
     later = build(db, store.get_tenant(db, alpha))
     assert not later.first_report and later.new_count == 0

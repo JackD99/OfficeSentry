@@ -207,8 +207,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     readiness = laptops.by_device(snap.objects(laptops.COLLECTOR, "windows_readiness"), computers)
     performance = laptops.by_device(snap.objects(laptops.COLLECTOR, "device_performance"), computers)
     years = laptops.replace_years(snap.conn)
+    read = snap.read_at("devices", now)
     found = [
-        laptops.assess(d, readiness.get(key), performance.get(key), years, now)
+        laptops.assess(d, readiness.get(key), performance.get(key), years, read, now)
         for d in planned
         for key in [(d.get("_id") or "").lower()]
     ]

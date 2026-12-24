@@ -24,6 +24,7 @@ from officesentry.sharepoint_api import SharePointAccessDenied, SharePointClient
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
 from tests import sharepoint_data as sd
+from tests import stored
 from tests.conftest import login, make_user
 from tests.seed import graph_factory, mock_tenant, seed_tenant
 
@@ -615,3 +616,33 @@ def test_page_and_exports(client, db, two_tenants):
     wb = load_workbook(io.BytesIO(client.get(f"/tenants/{alpha}/data/site-permissions.xlsx").data))
     assert "Access by person" in wb.sheetnames
     assert client.get(f"/tenants/{bravo}/data/site-permissions").status_code == 200  # the empty state renders
+
+
+def test_lists_and_subsites_that_werent_read_are_never_none(db, two_tenants):
+    alpha, _ = two_tenants
+    lists, subsites = "Lists and libraries with their own permissions", "Subsites with their own permissions"
+    seed_tenant(db, alpha)
+    run = store.latest_run(db, alpha, "site_permissions")["id"]
+    stored.unpack(db, "site")
+    rows = db.execute("SELECT rowid AS id, data FROM objects WHERE run_id = ? AND kind = 'site'", (run,)).fetchall()
+
+    def without(sites) -> object:
+        """The report when SharePoint wouldn't list what's in ``sites``."""
+        unread = {"lists": [], "listCount": None, "uniqueListCount": None, "subsites": [], "subsiteCount": None}
+        for r in sites:
+            data = json.dumps({**json.loads(r["data"]), **unread})
+            db.execute("UPDATE objects SET data = ? WHERE rowid = ?", (data, r["id"]))
+        return _report(db, alpha)
+
+    some = without(rows[:1])
+    tile = next(t for t in some.tiles if t.label == lists)
+    assert str(tile.value).startswith("At least") and tile.foot == "1 site couldn't be read"
+    everything = without(rows)
+    tile = next(t for t in everything.tiles if t.label == lists)
+    assert tile.value == "Not read" and tile.foot == "2 sites couldn't be read"
+    for title in (lists, subsites):
+        assert _section(everything, title).empty == "Couldn't be read; see the notes above."
+    assert [n for n in everything.notes if "2 sites" in n] == [
+        f"The {what} of 2 sites couldn't be read; see the Site permissions collection's log."
+        for what in ("lists and libraries", "subsites")
+    ]

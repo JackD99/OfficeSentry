@@ -79,7 +79,7 @@ def test_a_check_that_passes_the_rest_still_fails_on_what_it_couldnt_check(db, t
             (alpha, f"{domain}:SPF", domain, stamp, stamp),
         )
     passed = RuleResult("spf_record", "SPF", "Email", "pass", "Every domain has SPF", keep=["kept.com:SPF"])
-    monkeypatch.setattr(findings, "evaluate", lambda snap, now: [passed])
+    monkeypatch.setattr(findings, "evaluate", lambda snap, now, only=None: [passed])
     [spf] = findings.standing(TenantSnapshot(db, store.get_tenant(db, alpha)))
     assert spf.status == "fail" and [f.subject for f in spf.findings] == ["kept.com"]
     assert spf.summary == "1 earlier finding still open, since it couldn't be checked again"

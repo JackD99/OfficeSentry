@@ -108,3 +108,22 @@ def test_settings_are_named_in_words_and_new_ones_by_microsofts_name(db, two_ten
     row = build(db, tenant).sections[0].rows[0]
     assert row[3].parts == ("conditions.brandNew", "Grant controls needed (AND is all, OR is any one)", "State")
     assert "State: Report-only" in str(row[4]) and "State: On" in str(row[5])
+
+
+def test_settings_and_groups_are_in_words(db, two_tenants):
+    tenant, _ = two_tenants
+    for groups, hours in (([], 1), (["g1"], 4)):
+        item = {
+            "state": "enabled",
+            "displayName": "Staff",
+            "conditions": {"users": {"includeGroups": groups}},
+            "sessionControls": {"signInFrequency": {"value": hours, "isEnabled": True}},
+        }
+        run = store.enqueue_run(db, tenant, "groups")
+        store.add_objects(db, run, "group", [("g1", {"displayName": "Finance", "memberIds": []})])
+        store.finish_run(db, run, "succeeded")
+        store.add_metric(db, collect(db, tenant, {"ca_policy": [("one", item)]}), tenant, "ca.policies_total", 1)
+    (row,) = build(db, tenant).sections[0].rows
+    assert row[3].parts == ("Groups included", "Sign-in frequency (value)")
+    assert row[4].parts == ("Groups included: None", "Sign-in frequency (value): 1")
+    assert row[5].parts == ("Groups included: Finance", "Sign-in frequency (value): 4")

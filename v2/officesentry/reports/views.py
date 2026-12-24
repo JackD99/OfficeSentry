@@ -403,15 +403,17 @@ def sort_key(cell):
 
 
 def _age_matches(cell, preset: str, today: date) -> bool:
-    return _is_age(as_date(cell), preset, today)
+    return _is_age(as_date(cell), preset, today, getattr(cell, "days", None))
 
 
-def _is_age(d: date | None, preset: str, today: date) -> bool:
+def _is_age(d: date | None, preset: str, today: date, days: int | None = None) -> bool:
+    """``days`` is how old it is, when that isn't counted to today: a device's last sign-in or check-in counts to when
+    it was read (``data_reports.Seen``)."""
     if preset == "none":
         return d is None
     if d is None:
         return False
-    days = (today - d).days
+    days = (today - d).days if days is None else days
     if preset == "future":
         return days < 0
     if preset == "lt30":
@@ -1051,8 +1053,8 @@ def _options(
     cells: list, key: Key, view: View, path: str, table: str, kind: str, today: date, always: bool = False
 ) -> list[Option]:
     if kind == "date":
-        dates = Counter(as_date(c) for c in cells)
-        counts = {p: sum(n for d, n in dates.items() if _is_age(d, p, today)) for p in AGES}
+        dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells)
+        counts = {p: sum(n for (d, days), n in dates.items() if _is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
         return [
             Option(label, counts[p], active == p, link(path, view.toggle_age(key, p), anchor(table)))

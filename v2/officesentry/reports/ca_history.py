@@ -1,8 +1,10 @@
 """Compare adjacent policy collections without collapsing reversals."""
 
 import json
+import re
 from datetime import datetime, timedelta
 
+from .. import coverage
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -84,14 +86,36 @@ def _fields(before, after, prefix=""):
             yield path, old, new
 
 
-def _show(value, field=""):
+def _label(path: str) -> str:
+    """A setting in words. One this list doesn't have goes by the nearest it's part of: "Sign-in frequency: value"."""
+    known, rest = path, []
+    while known not in FIELDS and "." in known:
+        known, _, last = known.rpartition(".")
+        rest.insert(0, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", last).lower())
+    return f"{FIELDS[known]} ({' '.join(rest)})" if known in FIELDS and rest else FIELDS.get(known, path)
+
+
+def _show(value, field="", names=None):
     if value is None:
         return "Not set"
     if field == "state":
         return STATES.get(value, value)
     if isinstance(value, str):
-        return value
+        return (names or {}).get(value, value)
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, list) and all(isinstance(v, str) for v in value):
+        return ", ".join((names or {}).get(v, v) for v in value) or "None"
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def _names(snap: TenantSnapshot) -> dict[str, str]:
+    """What the IDs in a policy stand for, as far as the latest collections know: people, groups and roles."""
+    found = coverage.directory(snap)
+    names = {**found.names, **found.role_names} if found else {}
+    for collector, kind in (("groups", "group"), (SOURCE, "ca_group"), (SOURCE, "named_location")):
+        names |= {o["_id"]: o.get("displayName") for o in snap.objects(collector, kind) or []}
+    return {k: v for k, v in names.items() if isinstance(v, str) and v}
 
 
 def _runs(snap, now):
@@ -157,6 +181,7 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="A complete collection after a gap sets a new baseline.",
         compare=False,
     )
+    names = _names(snap)
     previous = last = None
     seen = False
     for run in _runs(snap, now):
@@ -192,9 +217,9 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                             at,
                             name,
                             "Edited",
-                            [FIELDS.get(f, f) for f, _, _ in fields],
-                            [f"{FIELDS.get(f, f)}: {_show(v, f)}" for f, v, _ in fields],
-                            [f"{FIELDS.get(f, f)}: {_show(v, f)}" for f, _, v in fields],
+                            [_label(f) for f, _, _ in fields],
+                            [f"{_label(f)}: {_show(v, f, names)}" for f, v, _ in fields],
+                            [f"{_label(f)}: {_show(v, f, names)}" for f, _, v in fields],
                             key,
                         ]
                     )

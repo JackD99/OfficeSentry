@@ -150,7 +150,7 @@ def test_report_describes_each_rule_connector_and_policy_and_what_needs_a_look(d
 
     policies = {(p["Kind"], p["Policy"]): p for p in _table(report, "Protection policies")}
     assert policies["Anti-spam", "Default"]["Applies to"] == "Everyone no other policy covers"
-    assert policies["Anti-spam", "Standard Preset Security Policy1702000000000"]["Preset"] == "Standard"
+    assert policies["Anti-spam", "Standard Preset Security Policy"]["Preset"] == "Standard"
     assert policies["Anti-malware", "Finance malware"]["Applies to"] == "Members of Finance"
     assert "Common attachments filter: on (50 file types)" in policies["Anti-malware", "Default"]["Settings"]
     section = next(s for s in report.sections if s.title == "Protection policies")
@@ -355,3 +355,26 @@ def test_a_long_allow_list_is_checked_whole():
     assert severity == "high"
     assert text.startswith("Lets mail claiming to be from partner0.com, ") and "and 51 more skip spam filtering" in text
     assert text.endswith("; gmail.com is free mail or the organisation's own")
+
+
+def test_policies_a_preset_overrides_for_everyone_dont_need_attention(db, two_tenants):
+    alpha, _ = two_tenants
+    preset = [{"Name": "Standard Preset Security Policy", "State": "Enabled", "Priority": 0}]
+    rules = {"Get-EOPProtectionPolicyRule": preset, "Get-ATPProtectionPolicyRule": preset}
+    seed_tenant(db, alpha, skus=DEFENDER_SKUS, exchange=_exchange(**{**mpd.DEFENDER, **rules}))
+    report = _report(db, alpha)
+    assert not [r for r in _table(report, "Needs attention") if r["Kind"].endswith("policy")]
+    assert any("the Standard preset covers everyone" in n for n in report.notes)
+
+    # Someone left out of the preset is still on the policies below it.
+    but = [{**preset[0], "ExceptIfSentTo": ["ann@x.com"]}]
+    seed_tenant(
+        db,
+        alpha,
+        skus=DEFENDER_SKUS,
+        exchange=_exchange(**{**mpd.DEFENDER, **rules, "Get-EOPProtectionPolicyRule": but}),
+    )
+    report = _report(db, alpha)
+    kinds = {r["Kind"] for r in _table(report, "Needs attention")}
+    assert "Anti-phishing policy" in kinds and "Safe Links policy" not in kinds
+    assert mp.presets_on(_snap(db, alpha)) == {"Standard": "some people"}

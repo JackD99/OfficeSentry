@@ -75,3 +75,27 @@ def test_no_policies_is_different_from_unavailable(db, two_tenants):
     assert build(db, tenant).sections[0].rows == []
     store.set_capabilities(db, tenant, {"entra_p1": False})
     assert "P1" in build(db, tenant).unavailable
+
+
+def test_a_policy_that_can_never_apply_isnt_counted_as_on(db, two_tenants):
+    """Coverage says the same policy never applies: it goes by risk, which needs Entra ID P2."""
+    tenant, _ = two_tenants
+    hours = {"signInFrequency": {"isEnabled": True, "type": "hours", "value": 1}}
+    policies = [
+        ("a", {"displayName": "Browser", "state": "enabled", "sessionControls": hours}),
+        (
+            "b",
+            {
+                "displayName": "Risky",
+                "state": "enabled",
+                "sessionControls": hours,
+                "conditions": {"signInRiskLevels": ["high"]},
+            },
+        ),
+    ]
+    collect(db, tenant, {"ca_policy": policies})
+    db.execute("UPDATE tenants SET capabilities = ? WHERE id = ?", ('{"entra_p1": true, "entra_p2": false}', tenant))
+    report = build(db, tenant)
+    never = "On, but never applies (needs Entra ID P2)"
+    assert [row[:2] for row in report.sections[0].rows] == [["Browser", "On"], ["Risky", never]]
+    assert {h.label: h.value for h in report.highlights[1:]} == {"On": 1, never: 1, "Report-only": 0, "Off": 0}
