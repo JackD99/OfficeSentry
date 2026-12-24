@@ -41,7 +41,7 @@
   {% if problem %}
   <p class="muted m0">{{ problem }}</p>
   {% else %}
-  <form method="post" action="{{ url_for('azure.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="primary">Switch on for {{ tenant.name }}</button></form>
+  <form method="post" action="{{ url_for('azure.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="primary">Switch on Azure</button></form>
   {% endif %}
   {% if deleting %}<p class="small muted">{{ icon('refresh') }} What was collected is being deleted.</p>
   {% elif row and row.off_at %}<p class="small muted">Switched off {{ ts(row.off_at) }}{% if row.off_by %} by {{ row.off_by }}{% endif %}.{% if stored %} What was collected before that is kept, and shows again if you switch it back on.{% endif %}</p>{% endif %}

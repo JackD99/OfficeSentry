@@ -354,6 +354,16 @@ def test_a_client_without_azure_sees_nothing_of_it(db, two_tenants, alpha):
         assert key not in registry.hidden(db, store.get_tenant(db, alpha))
 
 
+def test_licence_features_only_counts_reports_that_are_there(db, two_tenants, alpha):
+    _, bravo = two_tenants
+    for tenant_id in (alpha, bravo):
+        az.stored(db, tenant_id, "tenant_profile", "subscribed_sku", [("s1", {"skuId": "s1", "servicePlans": []})])
+        report = _report(db, tenant_id, "licence-features")
+        tile = next(h for h in report.highlights if h.label == "Reports they allow")
+        there = set(registry.DECLARED) - registry.hidden(db, store.get_tenant(db, tenant_id))
+        assert str(tile.value).endswith(f" of {len(there)}") and ("azure-overview" in there) == (tenant_id == alpha)
+
+
 def test_the_reports_page_only_counts_and_offers_reports_that_are_there(client, db, two_tenants, monkeypatch):
     make_user(db, "admin")
     login(client, "admin")
