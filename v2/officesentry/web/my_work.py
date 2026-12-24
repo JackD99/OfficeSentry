@@ -3,8 +3,9 @@ for each person on the team.
 
 Staff only. A list has only what its reader may open: clients they see, and at each the kinds of line they open there
 (``home.LINE_NEEDS``, as on Today), whoever holds it. The team's page is for those who hand work on
-(``findings.manage``), and hands on only at clients where they hold that. What someone was handed and can't do any more, because their account
-is gone or they lost access, is listed first there, and everyone who could hand it on is told on their own list.
+(``findings.manage``), and hands on only at clients where they hold that. What someone was handed and can't do any more,
+because their account is gone or they lost access, is listed first there, and everyone who could hand it on is told on
+their own list.
 
 Whoever holds a job may set its date and say it's in hand; handing it to someone else takes ``findings.manage``. Nothing
 is written to a tenant, and nothing here is shown to a client.

@@ -174,7 +174,8 @@ def test_paused_clients_are_named_not_listed(client, db, two_tenants):
 def test_a_collection_handed_on_stays_while_it_is_read_again(client, db, two_tenants):
     alpha, _ = two_tenants
     uid = make_user(db, "ana")
-    run = "INSERT INTO runs (tenant_id, collector, status, created_at, finished_at, trigger) VALUES (?, ?, ?, ?, ?, 'schedule')"
+    run = "INSERT INTO runs (tenant_id, collector, status, created_at, finished_at, trigger)"
+    run += " VALUES (?, ?, ?, ?, ?, 'schedule')"
     db.execute("UPDATE tenants SET consented_at = ?", (_ago(90),))
     db.execute(run, (alpha, "users", "failed", _ago(0.1), _ago(0.1)))
     login(client, "ana")
@@ -341,7 +342,8 @@ def test_a_report_area_taken_away_on_one_client_leaves_both_lists(client, db, tw
     lead = role_user(db, "lead", "second_line", tenants=[alpha, bravo])
     for n, tenant_id in enumerate((alpha, bravo)):
         _finding(db, tenant_id, ana, n=n)
-    deny = "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at) VALUES (?, ?, 'reports.security', 0, '')"
+    deny = "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at)"
+    deny += " VALUES (?, ?, 'reports.security', 0, '')"
     db.execute(deny, (lead, bravo))
     login(client, "lead")
     page = client.get(f"/my-work/team?person={ana}").get_data(as_text=True)
@@ -407,7 +409,8 @@ def test_someone_cannot_move_what_they_only_see(client, db, two_tenants):
     ana = role_user(db, "ana", "second_line", tenants=[alpha, bravo])
     lead = role_user(db, "lead", "second_line", tenants=[alpha, bravo])
     db.execute(
-        "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at) VALUES (?, ?, 'findings.manage', 0, '')",
+        "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at)"
+        " VALUES (?, ?, 'findings.manage', 0, '')",
         (lead, bravo),
     )
     first = _finding(db, alpha, ana)
