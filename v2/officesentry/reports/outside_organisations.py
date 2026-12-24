@@ -10,7 +10,7 @@ Each way in comes from the report that shows it, and is only used when the perso
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -22,6 +22,7 @@ from ..collectors.sharepoint_lookup import is_system_site
 from ..devices import parse_ts
 from ..licences import last_sign_in
 from ..mailflow import forwarding_allowed, inbox_rule_risk, is_external, is_personal_address, mailbox_forwarding
+from ..phone_codes import is_external as signs_in_elsewhere
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import counted, plural, verb
@@ -47,13 +48,13 @@ ADMIN = "Holds an admin role"
 IDLE = f"No account used for {IDLE_DAYS} days"
 ACTIVE = f"Used or invited in the last {IDLE_DAYS} days"
 NO_DATES = "Sign-in dates not known"
-NO_ACCOUNT = "No guest account"
+NO_ACCOUNT = "No account here"
 STOPPED = "Exchange stops mail going there"
 FLAGS = {SENT: "high", ADMIN: "high", IDLE: "medium"}
 ORDER = (SENT, ADMIN, IDLE, ACTIVE, NO_DATES, NO_ACCOUNT, STOPPED)
 
 # The ways in, in the order they're listed for a person.
-ACCOUNT = "Guest account"
+ACCOUNT = "Account here"
 ROLE = "Admin role"
 AZURE = "Azure role"
 FORWARD = "Mail forwarding"
@@ -112,24 +113,30 @@ class _Reader:
         self.domains = self.stored.domains
         self.people: dict[str, Outsider] = {}
         self.missing: list[str] = []
+        self.partly: Counter = Counter()  # what was read, but not to the end: how many channels, lists, groups or sites
         self.unnamed: set[str] = set()  # outsiders Microsoft only gives a name for
         self.anyone = 0  # files anybody with the link can open
         self.read = 0  # how many kinds of data were there to read
 
         users = snap.objects("users", "user")
-        guests = [u for u in users or [] if u.get("userType") == "Guest"]
+        # Usually a guest, but an admin can make an outside account a member, and cross-tenant sync does so itself.
+        outside = [u for u in users or [] if u.get("userType") == "Guest" or signs_in_elsewhere(u)]
         self.dated = any(u.get("signInActivityAvailable") for u in users or [])
         self.by_id: dict[str, str] = {}
-        for u in guests:
-            if address := address_of(u.get("mail")) or address_of(u.get("userPrincipalName")):
+        for u in outside:
+            if address := self._home(u):
                 self.by_id[u["_id"]] = address
-        self.listed = self._got("guests", users, "guest accounts")
-        if self.listed:
-            for u in guests:
-                if u["_id"] not in self.by_id:
-                    self.unnamed.add(u.get("displayName") or u["_id"])
-                elif who := self._who(self.by_id[u["_id"]]):
-                    who.account = u
+        self.addresses = set(self.by_id.values())
+        guests = self._got("guests", users, "guest accounts")
+        members = self._got("all-users", users, "guest accounts")
+        self.listed = guests and members
+        for u in outside:
+            if not (guests if u.get("userType") == "Guest" else members):
+                continue
+            if u["_id"] not in self.by_id:
+                self.unnamed.add(u.get("displayName") or u["_id"])
+            elif who := self._who(self.by_id[u["_id"]]):
+                who.account = u
         self._files()
         self._sites_and_groups()
         self._channels()
@@ -147,6 +154,12 @@ class _Reader:
             return False
         self.read += 1
         return True
+
+    def _home(self, user: dict) -> str:
+        """The address an outside account has where it comes from. One made a member can be given an address here
+        too, and then only its sign-in name still says where it's from."""
+        found = [a for a in (address_of(user.get("mail")), address_of(user.get("userPrincipalName"))) if a]
+        return next((a for a in found if is_external(a, self.domains)), found[0] if found else "")
 
     def _who(self, value) -> Outsider | None:
         """The person outside at an address; None for one of the client's own, or for only a name."""
@@ -189,6 +202,7 @@ class _Reader:
         groups = m365_groups(self.snap)
         if self._got("group-membership", groups, "groups"):
             for g in groups or []:
+                self.partly["group"] += not g.get("examined") or g.get("memberIdsComplete") is False
                 ids = {self.by_id.get(m) for m in g.get("memberIds") or [] if isinstance(m, str)}
                 for address in {a for a in ids if a} | {a for a in g.get("guests") or [] if isinstance(a, str)}:
                     if who := self._who(address):
@@ -203,6 +217,7 @@ class _Reader:
         for s in sites or []:
             if not isinstance(s, dict) or is_system_site(s.get("url"), s.get("template")):
                 continue
+            self.partly["site"] += (s.get("guestCount") or 0) > len(s.get("guests") or [])
             # A member of the site's own group is listed with the group.
             _, listed = _group_guests(s, by_id) if self.out.may_use("group-membership") else (None, set())
             for address in s.get("guests") or []:
@@ -217,11 +232,17 @@ class _Reader:
         if not self._got("teams", read, "Teams channels"):
             return
         for team in read or []:
+            self.partly["team"] += team.get("channels") is None
             for c in team.get("channels") or []:
-                if not isinstance(c, dict) or c.get("membersRead") is not True:
-                    continue
-                for m in c.get("members") or []:
-                    if not isinstance(m, dict) or not (m.get("external") or m.get("role") == "guest"):
+                if not isinstance(c, dict) or c.get("type") not in ("private", "shared"):
+                    continue  # everybody in the team is in a standard channel
+                members = c.get("members") or []
+                self.partly["channel"] += c.get("membersRead") is not True or (c.get("memberCount") or 0) > len(members)
+                for m in members:
+                    if not isinstance(m, dict):
+                        continue
+                    known = address_of(m.get("email")) in self.addresses  # an outside account that is a member here
+                    if not (known or m.get("external") or m.get("role") == "guest"):
                         continue
                     if not address_of(m.get("email")):
                         self.unnamed.add(m.get("name") or "")
@@ -249,8 +270,11 @@ class _Reader:
         lists = self.snap.objects("distribution_lists", "distribution_list") if known else None
         if self._got("distribution-lists", lists, "distribution lists"):
             for g in lists or []:
-                for m in g.get("members") or []:
-                    if m.get("type") in EXTERNAL_TYPES and (who := self._who(m.get("address"))):
+                members = g.get("members") or []
+                self.partly["email list"] += not g.get("membersRead") or (g.get("memberCount") or 0) > len(members)
+                for m in members:
+                    known = m.get("type") in EXTERNAL_TYPES or address_of(m.get("address")) in self.addresses
+                    if known and (who := self._who(m.get("address"))):
                         who.has[LISTS].add(g.get("DisplayName") or g.get("Name") or "Unnamed list")
 
     def _roles(self) -> None:
@@ -314,6 +338,7 @@ class _Reader:
     uses=("sharing",),
     draws_on=(
         "guests",
+        "all-users",
         "file-permissions",
         "group-membership",
         "site-access",
@@ -367,7 +392,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     items = Section(
         ITEMS,
         ["Organisation", "Who", "Through", "What", "Details"],
-        intro="One row for each way in, by organisation. To take access away, remove the guest account and stop "
+        intro="One row for each way in, by organisation. To take access away, remove the account and stop "
         "sharing the files: a file shared by a link that needs no account stays open without one.",
         empty="Nothing to show.",
         compare=False,
@@ -428,7 +453,9 @@ def _way(r: _Reader, p: Outsider, way: str) -> tuple[object, str, str | None]:
 def _account(r: _Reader, p: Outsider) -> tuple[str, str, str | None]:
     u, last = p.account or {}, r.seen(p)
     invited = _day(u.get("createdDateTime"))
-    said = [f"Added {invited}"] if invited else []
+    said = ["set up as a member"] if u.get("userType") != "Guest" else []
+    if invited:
+        said.append(f"added {invited}")
     if u.get("accountEnabled") is False:
         said.append("sign-in blocked")
     if u.get("externalUserState") == "PendingAcceptance":
@@ -443,7 +470,7 @@ def _account(r: _Reader, p: Outsider) -> tuple[str, str, str | None]:
 
 
 def _tiles(out: DataReport, organisations: Section, single: Section, companies, r: _Reader) -> None:
-    whole = not r.missing and out.sees_all
+    whole = not r.missing and not +r.partly and out.sees_all
     unsure = "Not everything could be checked"
     worst = min((f for f in organisations.flags if f), key=SEVERITY_RANK.get, default=None)
     idle = sum(row[-1] == IDLE for row in organisations.rows)
@@ -457,15 +484,19 @@ def _tiles(out: DataReport, organisations: Section, single: Section, companies, 
         ),
         Tile(
             "To look at first",
-            organisations.flagged,
-            "Mail sent on, an admin role, or accounts nobody uses" if organisations.flagged else "None found",
+            organisations.flagged if organisations.flagged or whole else NOT_KNOWN,
+            "Mail sent on, an admin role, or accounts nobody uses"
+            if organisations.flagged
+            else "None found"
+            if whole
+            else unsure,
             "bad" if worst == "high" else "warn" if worst else "ok" if whole else None,
             Rows(ORGANISATIONS, flagged=True),
         ),
         Tile(
             f"Not used for {IDLE_DAYS} days",
             idle if r.dated else NOT_KNOWN,
-            "Organisations whose guests have all gone quiet" if r.dated else "Sign-in dates need Entra ID P1",
+            "Organisations whose accounts have all gone quiet" if r.dated else "Sign-in dates need Entra ID P1",
             ("warn" if idle else "ok") if r.dated else None,
             Rows(ORGANISATIONS, {"Status": IDLE}),
         ),
@@ -484,6 +515,10 @@ def _notes(out: DataReport, r: _Reader) -> None:
         out.notes.append(
             f"Not checked, because the data hasn't been collected or couldn't be read: {', '.join(r.missing)}."
         )
+    if some := [plural(n, what) for what, n in (+r.partly).items()]:
+        out.notes.append(
+            f"Not everybody in these could be read, so somebody outside could be missing: {', '.join(some)}."
+        )
     if part := partly_read(
         r.snap,
         ("users", "shared_files", "groups", "site_access", "teams", "mailboxes", "inbox_rules", "distribution_lists"),
@@ -492,7 +527,9 @@ def _notes(out: DataReport, r: _Reader) -> None:
     said = [
         "An organisation is the domain after the @, so a company with two domains is listed twice. Organisations "
         "trusted in Entra's cross-tenant settings are only known by an ID, and are in Trusted organisations and "
-        "locations."
+        "locations.",
+        "Two other ways in aren't counted here: partners with delegated admin access (GDAP), which the Microsoft 365 "
+        "admin centre lists, and apps made by other companies, which are in Apps and consents.",
     ]
     if r.anyone:
         said.append(

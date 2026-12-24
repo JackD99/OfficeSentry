@@ -15,6 +15,8 @@ from officesentry.reports import data_reports, library
 from officesentry.reports.outside_organisations import address_of
 from officesentry.reports.registry import DECLARED
 from tests import graphdata as gd
+from tests import groupdata as grp
+from tests import teamsdata as td
 from tests.conftest import login, make_user
 from tests.devicedata import days_ago
 from tests.seed import seed_tenant
@@ -25,7 +27,7 @@ KEY = "outside-organisations"
 ORGANISATIONS, PERSONAL, ITEMS = "Outside organisations", "Personal addresses", "What each person has"
 SENT, ADMIN = "Gets mail automatically", "Holds an admin role"
 IDLE, ACTIVE = "No account used for 90 days", "Used or invited in the last 90 days"
-NO_DATES, NO_ACCOUNT = "Sign-in dates not known", "No guest account"
+NO_DATES, NO_ACCOUNT = "Sign-in dates not known", "No account here"
 STOPPED = "Exchange stops mail going there"
 BLOCKED = [{"Name": "Default", "AutoForwardingMode": "Off", "IsDefault": True}]
 
@@ -111,7 +113,7 @@ def test_each_company_once_with_every_way_in(db, alpha):
         "partner.example": NO_ACCOUNT,
     }
     assert list(found)[:2] == ["home.example", "itfirm.example"]  # the worst first
-    assert found["supplier.com"]["Through"] == "Teams and groups, Guest account"
+    assert found["supplier.com"]["Through"] == "Teams and groups, Account here"
     assert found["supplier.com"]["Last sign-in"] == days_ago(200)[:10]
     assert found["builders.example"]["Last sign-in"] == "Never"
     assert found["other.com"]["Last sign-in"] == "Not known"
@@ -124,13 +126,47 @@ def test_what_one_person_has(db, alpha):
     report = build(db, alpha)
     pat = has(report, "pat@supplier.com")
     assert pat["Teams and groups"]["What"] == "Project Phoenix, Sales"
-    assert pat["Guest account"]["What"] == "Pat Supplier"
-    assert "last signed in" in pat["Guest account"]["Details"]
-    assert "invitation not accepted" in has(report, "zoe@builders.example")["Guest account"]["Details"]
+    assert pat["Account here"]["What"] == "Pat Supplier"
+    assert "last signed in" in pat["Account here"]["Details"]
+    assert "invitation not accepted" in has(report, "zoe@builders.example")["Account here"]["Details"]
     assert has(report, "partner@other.com")["Files and folders"]["What"] == "Budget.xlsx"
     assert set(has(report, "pat@partner.example")) == {"Private and shared channels", "Email lists"}
-    assert set(has(report, "lee@partner.org")) == {"Teams and groups", "Guest account"}  # matched by the sign-in name
+    assert set(has(report, "lee@partner.org")) == {"Teams and groups", "Account here"}  # matched by the sign-in name
     assert "Admin role" in has(report, "ivy@itfirm.example")
+
+
+def as_member(account: dict, **fields) -> dict:
+    """The same outside account set up as a member, by an admin or by cross-tenant sync."""
+    return {**account, "userType": "Member", **fields}
+
+
+def test_an_outside_account_made_a_member_is_still_outside(db, two_tenants, microsoft, monkeypatch):
+    """Where somebody comes from decides it, not the Guest mark: an outside admin made a member mustn't disappear."""
+    monkeypatch.setattr(
+        grp, "MEMBERS", {**grp.MEMBERS, "g1": [*grp.MEMBERS["g1"], {**grp._member("gx5"), "userType": "Member"}]}
+    )
+    channel = [*td.MEMBERS["c2"], td._member("Ivy Admin", "ivy@itfirm.example")]
+    monkeypatch.setattr(td, "MEMBERS", {**td.MEMBERS, "c2": channel})
+    given_one_here = as_member(
+        LEE, mail="lee@x.com"
+    )  # an address of the client's own; the sign-in name says partner.org
+    everyone = [*USERS, *(g for g in GUESTS if g not in (IVY, LEE)), as_member(IVY), given_one_here]
+    seed(db, two_tenants[0], users=everyone)
+    report = build(db, two_tenants[0])
+    assert organisations(report)["itfirm.example"]["Status"] == ADMIN
+    ivy = has(report, "ivy@itfirm.example")
+    assert set(ivy) == {"Admin role", "Teams and groups", "Private and shared channels", "Account here"}
+    assert ivy["Account here"]["Details"].startswith("Set up as a member, added ")
+    assert "member" not in has(report, "zoe@builders.example")["Account here"]["Details"]
+    assert "Account here" in has(report, "lee@partner.org")
+    assert not {"x.com"} & set(organisations(report))
+
+    # Members are in All users, not in Guests and sharing. Somebody who can't open it still sees the admin role.
+    report = build(db, two_tenants[0], opens=lambda key: key != "all-users")
+    assert "Admin role" in has(report, "ivy@itfirm.example")
+    assert "Account here" not in has(report, "ivy@itfirm.example")
+    assert "Account here" in has(report, "zoe@builders.example")
+    assert NO_ACCOUNT not in {r["Status"] for r in rows(report, ORGANISATIONS)}
 
 
 def test_personal_addresses_are_kept_apart(db, alpha):
@@ -193,6 +229,20 @@ def test_a_part_that_was_not_read_is_said(db, alpha):
     assert organisations(report)["supplier.com"]["Files and folders"] == "Not known"
 
 
+def test_a_channel_that_could_not_be_read_is_said(db, two_tenants, microsoft):
+    seed(db, two_tenants[0], users=USERS, teams_kw={"gone": ("c2", "g4")})
+    report = build(db, two_tenants[0])
+    note = next(n for n in report.notes if n.startswith("Not everybody"))
+    assert "1 channel" in note and "1 team" in note and "email list" not in note
+    assert "gail@partner.example" in str(rows(report, ITEMS))  # what was read is still there
+
+
+def test_the_foot_says_which_ways_in_are_not_counted(db, alpha):
+    report = build(db, alpha)
+    assert "delegated admin access (GDAP)" in report.footnote and "Apps and consents" in report.footnote
+    assert not [n for n in report.notes if n.startswith("Not everybody")]
+
+
 def test_nothing_collected_is_not_nobody(db, two_tenants):
     assert build(db, two_tenants[0]).unavailable
 
@@ -206,7 +256,7 @@ def test_nothing_collected_is_not_nobody(db, two_tenants):
         ("mailboxes", "Mail forwarding", "priya@home.example"),
         ("distribution-lists", "Email lists", "pat@partner.example"),
         ("admins", "Admin role", "ivy@itfirm.example"),
-        ("guests", "Guest account", "zoe@builders.example"),
+        ("guests", "Account here", "zoe@builders.example"),
     ],
 )
 def test_nobody_sees_a_part_of_a_report_they_cannot_open(db, alpha, hidden, way, who):

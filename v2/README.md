@@ -777,8 +777,10 @@ Each report is listed under its area in the report menu, in menu order.
   accounts nobody has used for 90 days (Entra ID P1). Personal addresses, such
   as Gmail, are listed one by one, since nothing says who they work for. Files
   shared with anyone who has the link can't be put down to a company, so they're
-  counted apart. Like *Leavers*, it leaves out what comes from a report you
-  can't open.
+  counted apart. An outside account is known by where it signs in, so one set up
+  as a member counts too. Partners with delegated admin access and other
+  companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
+  from a report you can't open.
 <!-- /since -->
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
