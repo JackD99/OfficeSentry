@@ -816,7 +816,9 @@ def _findings_page(t, resolved: bool, open_finding=None):
     """The Findings tab; with ``open_finding`` (a findings row), its sheet is open beside the table (the
     sheet page, ``finding``), and the table starts on the columns that leave it room."""
     without = left_out_checks(t["id"])
-    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None, without=without)
+    report = findings_report.build(
+        g.db, t, resolved=resolved, compact=open_finding is not None, without=without, opens=opens_on(t["id"])
+    )
     view = views.View.parse(request.args)
     saved = saved_views.mine(g.db, g.user["id"], report.key)
     on_view = saved_views.opened(saved, view, request.args)

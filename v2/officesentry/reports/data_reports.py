@@ -72,6 +72,42 @@ class Chart:
 
 
 @dataclass
+class Heading:
+    """One heading of a ``Grouping``, with what's said beside its name."""
+
+    label: str
+    value: str = ""  # what a download calls it in the column the headings stand in for; "" for the label
+    side: str = ""  # who or what it is, or whose
+    line: str = ""  # a sentence about its rows, said only while every one of them is shown
+    anchor: str = ""  # its place on the page
+    href: str = ""  # a page about its rows together, with what the link to it says
+    action: str = ""
+
+
+@dataclass
+class Grouping:
+    """Another way to put a table's rows under headings (``Section.groupings``), chosen with ``by=<table>:<its key>``.
+
+    The headings stand in for one column (``covers``), which the page leaves out while they show. Every row is under
+    exactly one, so the table counts the same whichever way it's grouped."""
+
+    name: str  # what they're grouped by, in the menu: "person, device or item"
+    covers: str
+    headings: list[Heading]  # in the order they show
+    of: list[int]  # each row's heading, by its place in ``headings``
+    cells: dict[int, dict[str, object]] = field(default_factory=dict)  # {row: {column: what it says under its heading}}
+    intro: str = ""  # said above the table while every row is shown
+
+    def cell(self, section: Section, row: int, column: int, download: bool = False) -> object:
+        """What a cell says while the rows are grouped this way."""
+        name = section.columns[column]
+        if download and name == self.covers:
+            heading = self.headings[self.of[row]]
+            return heading.value or heading.label
+        return self.cells.get(row, {}).get(name, section.rows[row][column])
+
+
+@dataclass
 class Section:
     title: str
     columns: list[str]
@@ -90,6 +126,8 @@ class Section:
     flag_name: str = "Flag"
     group: str = ""
     group_ids: dict[str, str] = field(default_factory=dict)
+    # Other ways to group its rows than ``group``, by the key ``by=`` names them with (``views.View.by``).
+    groupings: dict[str, Grouping] = field(default_factory=dict)
     filter_columns: tuple[str, ...] = ()
     # Columns the page leaves out until someone shows them (Columns), so a wide table fits a laptop with the
     # columns that answer its question. Downloads keep them (views._visible).

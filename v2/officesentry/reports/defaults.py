@@ -138,4 +138,6 @@ def summary(raw: str) -> str:
         parts.append("sorted")
     if v.orders:
         parts.append("columns moved")
+    if v.by:
+        parts.append("grouped another way")
     return ", ".join(parts) or "No changes"

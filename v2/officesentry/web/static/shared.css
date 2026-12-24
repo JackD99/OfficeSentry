@@ -450,3 +450,19 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
 [data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* -- Rows under a table's other headings (Section.groupings, "Group by") ------------------------------------
+   What's said beside a heading's name, the link to its rows together, and a sentence about all of them. */
+.group-row { display: flex; align-items: center; }
+.group-row .group-toggle { flex: 1; min-width: 0; }
+.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; overflow-wrap: anywhere; }
+.group-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.group-link .icon { width: 14px; height: 14px; }
+.group-line { margin: 0; padding: 0 var(--space-4) var(--space-2-5) calc(var(--space-4) + 16px + var(--space-2)); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; white-space: normal; }
+tbody.group.folded .group-line { display: none; }
+@media (max-width: 640px) {
+  .group-toggle:has(.group-side) { flex-wrap: wrap; gap: 0 var(--space-2); }
+  .group-toggle:has(.group-side) .group-label { flex: 1 1 calc(100% - 9rem); }
+  .group-toggle:has(.group-side) .group-side { order: 3; flex: 1 0 100%; padding-left: calc(16px + var(--space-2)); }
+  .group-link { min-height: 44px; }
+}

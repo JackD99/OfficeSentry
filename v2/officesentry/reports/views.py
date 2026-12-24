@@ -8,6 +8,7 @@ A view lives in the query string, so it can be linked to, saved and exported:
     show=<table>/<column>           show one of the section's ``optional`` columns, which the page leaves out
     sort=<table>/<column>:asc|desc  sort a table
     order=<table>:<column>.<column>  the order of a table's columns, by slug (``arranged``)
+    by=<table>:<grouping>           put a table's rows under other headings, one of its ``Section.groupings``
 
 ``<table>`` and ``<column>`` are slugs of the section title and column name.
 The flag column is ``flag``, with values critical, high, medium, low and none.
@@ -28,9 +29,9 @@ from urllib.parse import urlencode
 
 from ..text import fold
 from . import charts
-from .data_reports import FLAG_ORDER, DataReport, Many, Part, Rows, Section
+from .data_reports import FLAG_ORDER, DataReport, Grouping, Heading, Many, Part, Rows, Section
 
-PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order")
+PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order", "by")
 # The rows of a table a page draws before "Show all" (?rows=all): thousands more make a page of tens of megabytes
 # that a browser is slow to open. Filters, sorting, counts and downloads always cover every row.
 PAGE_ROWS = 1_000
@@ -138,6 +139,7 @@ class View:
     tops: dict[str, int] = field(default_factory=dict)
     omitted: list[str] = field(default_factory=list)
     orders: dict[str, list[str]] = field(default_factory=dict)  # table -> its column slugs, in the order shown
+    by: dict[str, str] = field(default_factory=dict)  # table -> the grouping its rows are under
 
     @classmethod
     def parse(cls, args) -> View:
@@ -149,7 +151,7 @@ class View:
         pairs = list(args.items(multi=True)) if hasattr(args, "items") and hasattr(args, "getlist") else list(args)
         view = cls()
         for name, raw in [p for p in pairs if p[0] in PARAMS][:MAX_PARAMS]:
-            if name in ("top", "omit", "order"):  # a whole table: no column
+            if name in ("top", "omit", "order", "by"):  # a whole table: no column
                 table, _, value = str(raw).partition(":")
                 if not _SLUG.match(table):
                     continue
@@ -157,6 +159,8 @@ class View:
                     view.omitted.append(table)
                 elif name == "top" and value.isdigit() and int(value) in TOPS:
                     view.tops[table] = int(value)
+                elif name == "by" and _SLUG.match(value):
+                    view.by[table] = value
                 elif name == "order":
                     slugs = [RENAMED.get(c, c) for c in value.split(".")[:MAX_COLUMNS] if _SLUG.match(c)]
                     if slugs:
@@ -196,6 +200,7 @@ class View:
         out += [("top", f"{t}:{n}") for t, n in self.tops.items()]
         out += [("omit", t) for t in self.omitted]
         out += [("order", f"{t}:{'.'.join(slugs)}") for t, slugs in self.orders.items()]
+        out += [("by", f"{t}:{grouping}") for t, grouping in self.by.items()]
         return out
 
     def query(self) -> str:
@@ -204,7 +209,7 @@ class View:
     def __bool__(self) -> bool:
         return bool(
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
-        ) or bool(self.omitted or self.orders)
+        ) or bool(self.omitted or self.orders or self.by)
 
     def split(self, owner) -> dict[str, View]:
         """The view cut by whose tables it shapes: ``owner(<table's slug>)`` names whose each is."""
@@ -215,7 +220,14 @@ class View:
 
     def tables(self) -> set[str]:
         keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
-        return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted) | set(self.orders)
+        return (
+            {t for t, _ in keys}
+            | set(self.sorts)
+            | set(self.tops)
+            | set(self.omitted)
+            | set(self.orders)
+            | set(self.by)
+        )
 
     # Each edit returns a new view, so the page can build a link for every option.
 
@@ -249,6 +261,7 @@ class View:
             dict(self.tops),
             list(self.omitted),
             {t: list(slugs) for t, slugs in self.orders.items()},
+            dict(self.by),
         )
 
     @staticmethod
@@ -341,6 +354,17 @@ class View:
             v.orders[table] = list(slugs)
         else:
             v.orders.pop(table, None)
+        return v
+
+    def grouped_by(self, table: str, grouping: str | None) -> View:
+        """``table``'s rows under the headings of ``grouping``, or under the report's own (None). A sort shows the
+        rows without headings, so it's dropped."""
+        v = self._copy()
+        v.sorts.pop(table, None)
+        if grouping:
+            v.by[table] = grouping
+        else:
+            v.by.pop(table, None)
         return v
 
     def without(self, key: Key) -> View:
@@ -488,6 +512,13 @@ def _about_rows(section: Section) -> dict[str, tuple[str, list[tuple[str, ...]]]
     return out
 
 
+def _grouping(section: Section, table: str, view: View) -> Grouping | None:
+    """The other headings the view puts the table's rows under. None under its own, or while it's sorted."""
+    if table in view.sorts or len(section.keys) != len(section.rows):
+        return None
+    return section.groupings.get(view.by.get(table, ""))
+
+
 def _matching_rows(section: Section, table: str, view: View, today: date) -> list[int]:
     cols = column_slugs(section)
     index = {s: i for i, s in enumerate(cols)}
@@ -529,6 +560,8 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
             numbers = sorted((x for x in keyed if isinstance(x[0], float)), key=lambda x: x[0], reverse=descending)
             texts = sorted((x for x in keyed if isinstance(x[0], str)), key=lambda x: x[0], reverse=descending)
             rows = [r for _, r in numbers + texts] + [r for k, r in keyed if k is None]
+    elif grouping := _grouping(section, table, view):
+        rows.sort(key=lambda r: (grouping.of[r], FLAG_ORDER.get(flags[r], 5)))
     if table in view.tops:
         rows = rows[: view.tops[table]]
     return rows
@@ -612,6 +645,8 @@ def describe(report: DataReport, view: View) -> list[str]:
                 parts.append(f"{names[c]}: {AGES[preset].lower()}")
         if table in view.tops:
             parts.append(f"the first {view.tops[table]} rows")
+        if grouping := _grouping(section, table, view):
+            parts.append(f"grouped by {grouping.name}")
         hidden = sum(1 for t, c in view.hidden if t == table and c in names)
         if hidden:
             parts.append(f"{hidden} column{'s' if hidden > 1 else ''} hidden")
@@ -683,6 +718,8 @@ def in_words(view: View) -> list[str]:
             out.append(f"{count} {one if count == 1 else many}")
     if view.orders:
         out.append("columns moved")
+    if view.by:
+        out.append("grouped another way")
     return out
 
 
@@ -734,11 +771,16 @@ def apply(report: DataReport, view: View) -> DataReport:
         cols = _visible(section, table, view)
         flags = section.flags or [None] * len(section.rows)
         beside = _said_beside(section, table, view)
+        grouping = _grouping(section, table, view)
+
+        def cell(r: int, i: int, section=section, grouping=grouping):
+            return grouping.cell(section, r, i, download=True) if grouping else section.rows[r][i]
+
         out.sections.append(
             Section(
                 section.title,
                 [section.columns[i] for i in cols] + [name for name, _ in beside],
-                rows=[[section.rows[r][i] for i in cols] + [said[r] for _, said in beside] for r in rows],
+                rows=[[cell(r, i) for i in cols] + [said[r] for _, said in beside] for r in rows],
                 flags=[flags[r] for r in rows],
                 intro=section.intro,
                 empty="No rows match the filters." if section.rows else section.empty,
@@ -1013,6 +1055,13 @@ class Group:
     anchor: str
     rows: list[tuple[list, str | None, object]]  # (cells of the shown columns, flag, row key)
     whole: Group | None = None  # the group these are only the first rows of (TableView.first)
+    heading: Heading | None = None  # what's said beside its name, under one of the section's ``groupings``
+    total: int = 0  # how many rows it has when no filter leaves any out
+
+    @property
+    def line(self) -> str:
+        """What the heading says about its rows, while it's about every one of them that shows."""
+        return self.heading.line if self.heading and self.count == self.total else ""
 
     @property
     def flag(self) -> str | None:
@@ -1028,7 +1077,10 @@ class Group:
     @property
     def words(self) -> str:
         """Every row's text, so a row search keeps the heading while any of its rows match."""
-        return " ".join([self.label] + [" ".join(map(str, cells)) + f" {flag or ''}" for cells, flag, _ in self.rows])
+        side = [self.heading.side] if self.heading and self.heading.side else []
+        return " ".join(
+            [self.label, *side] + [" ".join(map(str, cells)) + f" {flag or ''}" for cells, flag, _ in self.rows]
+        )
 
 
 class Cells(list):
@@ -1062,6 +1114,8 @@ class TableView:
     # the group column is then left out of the rows, since the heading says it.
     groups: list[Group] = field(default_factory=list)
     group_column: Column | None = None
+    grouping: Grouping | None = None  # which of the section's ``groupings`` they're under; None for its own
+    ways: list[Option] = field(default_factory=list)  # what the rows can be grouped by, when there's a choice
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
     marks: list[Column] = field(default_factory=list)  # filters on what the rows' cells don't say (WHO, MOVED)
     opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
@@ -1073,11 +1127,21 @@ class TableView:
             return self.rows, self.groups
         room = shares([len(group.rows) for group in self.groups], PAGE_ROWS)
         groups = [
-            Group(group.label, group.anchor, group.rows[:n], whole=group)
+            Group(group.label, group.anchor, group.rows[:n], group, group.heading, group.total)
             for group, n in zip(self.groups, room, strict=True)
             if n
         ]
         return self.rows[:PAGE_ROWS], groups
+
+    @property
+    def grouped_by(self) -> str:
+        """What the rows are under headings by, in words."""
+        return self.grouping.name if self.grouping else self.section.group.lower()
+
+    @property
+    def intro(self) -> str:
+        """What the grouping says about the whole table, while it shows every row."""
+        return self.grouping.intro if self.grouping and len(self.rows) == self.total else ""
 
     @property
     def visible(self) -> list[Column]:
@@ -1368,7 +1432,31 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
     tv.omitted = table in left_out(report, view)
     if tv.omitted or len([t for t in slugs_all if t not in view.omitted]) > 1:
         tv.omit_href = link(path, view.toggle_omit(table), anchor(table))
-    if section.group in section.columns and table not in view.sorts:
+    if section.groupings and section.rows:
+        chosen = view.by.get(table)
+        tv.ways = [
+            Option(name, 0, chosen == key, link(path, view.grouped_by(table, key), anchor(table)))
+            for key, name in [(None, section.group.lower()), *((k, g.name) for k, g in section.groupings.items())]
+        ]
+        if chosen not in section.groupings:
+            tv.ways[0].active = True
+    if grouping := _grouping(section, table, view):
+        tv.grouping = grouping
+        at = section.columns.index(grouping.covers)
+        tv.group_column = columns[at]
+        cells_of = [i for i in visible if i != at]
+        sizes = Counter(grouping.of)
+        under: dict[int, Group] = {}
+        for n, r in enumerate(rows):
+            h = grouping.of[r]
+            if h not in under:
+                heading = grouping.headings[h]
+                under[h] = Group(heading.label, heading.anchor, [], heading=heading, total=sizes[h])
+            cells = Cells(grouping.cell(section, r, i) for i in cells_of)
+            cells.at = r
+            under[h].rows.append((cells, flags[r], keys[n]))
+        tv.groups = list(under.values())
+    elif section.group in section.columns and table not in view.sorts:
         at = section.columns.index(section.group)
         tv.group_column = columns[at]
         cells_of = [i for i in visible if i != at]
