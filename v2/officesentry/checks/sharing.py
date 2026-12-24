@@ -80,6 +80,7 @@ def guest_invites(snap: TenantSnapshot, now: datetime):
     "No old, unaccepted guest invitations",
     "Guests",
     "Delete guest accounts whose invitation has gone unaccepted for 30 days; re-invite if still needed.",
+    revised="2.13",
 )
 def pending_guests(snap: TenantSnapshot, now: datetime):
     users = snap.objects("users", "user")

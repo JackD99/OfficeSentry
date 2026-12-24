@@ -834,7 +834,9 @@ Each report is listed under its area in the report menu, in menu order.
   as Gmail, are listed one by one, since nothing says who they work for. Files
   shared with anyone who has the link can't be put down to a company, so they're
   counted apart. An outside account is known by where it signs in, so one set up
-  as a member counts too. Partners with delegated admin access and other
+  as a member counts too. Somebody whose only address is one of the client's own
+  is listed by name under *Organisation not known*, and a note says how many
+  there are and how many hold an admin role. Partners with delegated admin access and other
   companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
   from a report you can't open.
 <!-- /since -->

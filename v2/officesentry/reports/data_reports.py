@@ -1193,13 +1193,15 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 "low" if stale or pending else None,
             )
         sections.append(guest)
+        members = sum(outsiders.is_outside_member(u) for u in rows)
         report.tiles += [
             Tile(
                 "Guests",
                 len(rows),
-                outsiders.as_members(sum(not outsiders.is_guest(u) for u in rows)),
+                outsiders.as_members(members),
                 rows=Rows(guest.title),
-                trend=metric_trend(snap, "users.guests", now),
+                # Members from outside are only counted since 2.13: a longer line would show them all arriving that day.
+                trend=metric_trend(snap, "users.from_outside" if members else "users.guests", now),
             ),
             Tile(
                 "Guests to review",
@@ -1601,7 +1603,11 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             len(with_guests),
             plural(sum(g["guestCount"] for g in with_guests), "guest membership"),
             rows=Rows(outside.title),
-            trend=metric_trend(snap, "groups.with_guests", now),
+            trend=metric_trend(
+                snap,
+                "groups.with_outside" if any(g.get("outsideMemberCount") for g in checked) else "groups.with_guests",
+                now,
+            ),
         ),
     ]
     outside.rows.sort(key=lambda r: (r[0].lower(), r[1].lower()))

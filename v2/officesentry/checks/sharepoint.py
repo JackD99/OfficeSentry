@@ -181,6 +181,12 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     return ("pass", f"{plural(known, 'site')} checked, each with two or more owners", [], None, unread)
 
 
+def _outsiders_counted(snap: TenantSnapshot) -> bool:
+    """Whether the groups have been read since members from outside were kept with their guests (2.13)."""
+    groups = snap.objects("groups", "group") or []
+    return all("outsideMemberCount" in g for g in groups if isinstance(g, dict) and g.get("examined"))
+
+
 @rule(
     "site_guest_full_control",
     "Guests don't have full control of sites",
@@ -189,6 +195,8 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     "group instead. Owners have Full Control, which lets someone outside the organisation change who can open "
     "the site and delete anything on it. The Site permissions report lists them.",
     needs=("sharepoint",),
+    revised="2.13",
+    settled=_outsiders_counted,
 )
 def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     status = (snap.objects("site_permissions", "permissions_status") or [None])[0]
