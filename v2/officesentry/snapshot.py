@@ -55,6 +55,16 @@ class TenantSnapshot:
             found = {collector: state_history.whole(self.conn, run) for collector, run in found.items()}
         return found
 
+    def read_in_full(self) -> TenantSnapshot | None:
+        """The same with the last data read in full in place of what was only read in part (``whole``), or None when
+        that changes nothing."""
+        if self.whole or all(run["status"] != "partial" for run in self.runs.values()):
+            return None
+        other = TenantSnapshot(self.conn, self.tenant, whole=True)
+        other.as_of = self.as_of
+        same = all(run["id"] == self.runs[collector]["id"] for collector, run in other.runs.items())
+        return None if same else other
+
     def _latest_runs(self) -> dict:
         if not self.as_of:
             latest = store.latest_runs_sql("status IN ('succeeded', 'partial')")

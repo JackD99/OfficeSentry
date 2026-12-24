@@ -5,10 +5,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import changes, store
+from officesentry import changes, findings, store
 from officesentry.reports import month_changes, precomputed
 from officesentry.snapshot import TenantSnapshot
 from officesentry.times import ISO
+from tests import graphdata
 from tests.seed import seed_tenant
 from tests.unanswered import collect
 
@@ -93,3 +94,55 @@ def test_the_stored_rows_and_the_key_changes_use_it_too(db, alpha):
         assert not [r for r in built.reports if r.key == "apps" and r.sections]
     assert current.whole and not current.reports  # nothing built from what was read in part
     precomputed.refresh(db, tenant)
+
+
+def service_principals(db, tenant_id):
+    return TenantSnapshot(db, store.get_tenant(db, tenant_id)).objects("app_consents", "service_principal")
+
+
+def is_open(db, tenant_id, rule_key="risky_app_permissions"):
+    rows = db.execute(
+        "SELECT object_id FROM findings WHERE tenant_id = ? AND rule_key = ? AND resolved_at IS NULL",
+        (tenant_id, rule_key),
+    )
+    return {r[0] for r in rows}
+
+
+@pytest.fixture
+def no_grants(monkeypatch):
+    """The apps hold only what an administrator gave them, which is asked for app by app."""
+    monkeypatch.setattr(graphdata, "DELEGATED_GRANTS", [])
+
+
+@pytest.mark.usefixtures("no_grants")
+def test_a_finding_does_not_close_when_microsoft_did_not_answer_for_it(db, alpha):
+    tenant = store.get_tenant(db, alpha)
+    aged(db, collect(db, alpha, "app_consents"), 30)
+    findings.sync(db, tenant)
+    before = is_open(db, alpha)
+    assert before
+    run = collect(db, alpha, "app_consents", PARTS["app_consents"][0])
+    stats = findings.sync(db, tenant, alert=True)
+    assert is_open(db, alpha) == before and not stats["resolved"]
+    (shown,) = [r for r in findings.standing(TenantSnapshot(db, tenant)) if r.key == "risky_app_permissions"]
+    assert {f.object_id for f in shown.findings} == before and shown.status == "fail"  # the pages say the same
+    # It answers again: nothing is new. And after days without an answer, what was read is all there is to go by.
+    aged(db, run, 5)
+    collect(db, alpha, "app_consents")
+    assert not findings.sync(db, tenant, alert=True)["opened"]
+    db.execute("UPDATE runs SET finished_at = ?", ((NOW - timedelta(days=4)).strftime(ISO),))
+    collect(db, alpha, "app_consents", PARTS["app_consents"][0])
+    findings.sync(db, tenant)
+    assert not is_open(db, alpha) & before
+
+
+@pytest.mark.usefixtures("no_grants")
+def test_what_another_source_says_is_fixed_still_closes(db, alpha, monkeypatch):
+    tenant = store.get_tenant(db, alpha)
+    aged(db, collect(db, alpha, "app_consents"), 30)
+    findings.sync(db, tenant)
+    assert is_open(db, alpha)
+    collect(db, alpha, "app_consents", PARTS["app_consents"][0])
+    monkeypatch.setattr(TenantSnapshot, "own_app_ids", {a["appId"] for a in service_principals(db, alpha)})
+    findings.sync(db, tenant)
+    assert not is_open(db, alpha)

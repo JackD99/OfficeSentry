@@ -1419,6 +1419,8 @@ to the internet (*Azure security and access*).
 - When Microsoft Defender is off on at least half of the computers that
   reported, and on more than one, that's one finding rather than one for each:
   another antivirus product is probably protecting them, and Intune doesn't say.
+  Computers that already had a finding of their own keep it, and it stays one
+  finding until Defender is off on fewer than a tenth of them.
 - A client's own people see each check only when they were given its report
   (see [what clients see](docs/client-portal.md)).
 <!-- /since -->
