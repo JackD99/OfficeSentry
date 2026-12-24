@@ -1,7 +1,7 @@
 {
   "about": [
     "What stays the same in the read-only API, the assistants' tools and the alert webhook while 3.0 is supported.",
-    "docs/api.md, 'What stays the same', says it in words. tests/test_api_promise.py fails when something here disappears or changes type.",
+    "docs/api.md says it in words, and api/spec.py describes the answers from it. tests/test_api_promise.py fails when something here disappears or changes type.",
     "A type is string, integer, number, boolean, time (2027-05-01T09:30:00Z), date (2027-05-01), object or list.",
     "'|null' can be null. A '?' at the end can be left out, when the token's owner can't open it or it doesn't apply.",
     "'map of' has names that vary, such as a report's columns. 'cell' is a value from a report: text, a number, true or false, null, a list, an amount with its currency, or a text with its url.",
@@ -278,6 +278,7 @@
       "data.reports[].changes[].differences[].before": "cell",
       "data.reports[].changes[].differences[].after": "cell",
       "data.reports[].changes_total": "integer",
+      "data.reports[].next": "string|null",
       "data.findings": "object?",
       "data.findings.new": "list",
       "data.findings.new[].id": "integer",
@@ -484,11 +485,16 @@
     ],
     "/clients/{client_id}/changes": [
       "limit",
+      "cursor",
+      "report",
       "from",
       "to",
       "days"
     ],
-    "/clients/{client_id}/evidence": [],
+    "/clients/{client_id}/evidence": [
+      "limit",
+      "cursor"
+    ],
     "/clients/{client_id}/evidence/{scheme}": [
       "since"
     ],
@@ -535,6 +541,7 @@
     "bad_severity": 400,
     "bad_days": 400,
     "unknown_group": 400,
+    "unknown_report": 400,
     "unknown_parameter": 400,
     "query_too_long": 400,
     "unauthorized": 401,
@@ -710,10 +717,34 @@
     "unused-apps",
     "usage"
   ],
-  "comparisons": [
-    "evidence",
-    "review"
-  ],
+  "comparisons": {
+    "evidence": [
+      "in_place",
+      "gaps",
+      "mfa_all",
+      "mfa_admins",
+      "legacy_auth",
+      "privileged",
+      "email_auth",
+      "forwarding",
+      "logging",
+      "accounts",
+      "apps",
+      "sharing",
+      "devices"
+    ],
+    "review": [
+      "open_findings",
+      "new_findings_4_weeks",
+      "fixed_findings_4_weeks",
+      "secure_score_percent",
+      "mfa_registered_percent",
+      "privileged_accounts",
+      "licensed_users",
+      "inactive_90_days",
+      "licence_waste_per_month"
+    ]
+  },
   "schemes": [
     "cis-m365",
     "cyber-essentials",

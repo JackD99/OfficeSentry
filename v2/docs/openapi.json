@@ -20,6 +20,44 @@
         "type": "http",
         "scheme": "bearer"
       }
+    },
+    "schemas": {
+      "Cell": {
+        "nullable": true,
+        "description": "A value from a report: text, a number, true or false, null, a list, an amount with its currency ({amount, currency}), a text with its address ({text, url}), or a count for each severity."
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "integer"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "status",
+              "code",
+              "message",
+              "request_id"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
     }
   },
   "paths": {
@@ -33,13 +71,105 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "username": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "name"
+                          ]
+                        },
+                        "admin": {
+                          "type": "boolean"
+                        },
+                        "clients_total": {
+                          "type": "integer"
+                        },
+                        "token": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "hint": {
+                              "type": "string"
+                            },
+                            "created_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "expires_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "hint",
+                            "created_at",
+                            "expires_at",
+                            "scopes"
+                          ]
+                        },
+                        "api": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "username",
+                        "role",
+                        "admin",
+                        "clients_total",
+                        "token",
+                        "api",
+                        "version"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -60,7 +190,14 @@
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -95,13 +232,61 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "clients_total": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "category",
+                          "clients_total"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -144,13 +329,184 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "tenant": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "detail": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "label",
+                              "detail"
+                            ]
+                          },
+                          "figures": {
+                            "type": "object",
+                            "properties": {
+                              "open_findings": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "critical": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "high": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "medium": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "low": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "info": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "critical",
+                                  "high",
+                                  "medium",
+                                  "low",
+                                  "info"
+                                ]
+                              },
+                              "new_findings_4_weeks": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "fixed_findings_4_weeks": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "secure_score_percent": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "mfa_registered_percent": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "privileged_accounts": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "licensed_users": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "inactive_90_days": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "licence_waste_per_month": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "amount": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "note": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "amount",
+                                  "currency"
+                                ]
+                              }
+                            }
+                          },
+                          "changes_4_weeks": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "note": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "portal_url": {
+                            "type": "string"
+                          },
+                          "grade": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "tenant",
+                          "status",
+                          "figures",
+                          "changes_4_weeks",
+                          "note",
+                          "portal_url"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -174,13 +530,430 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "tenant": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "detail": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "label",
+                            "detail"
+                          ]
+                        },
+                        "figures": {
+                          "type": "object",
+                          "properties": {
+                            "open_findings": {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "info": {
+                                  "type": "integer",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "critical",
+                                "high",
+                                "medium",
+                                "low",
+                                "info"
+                              ]
+                            },
+                            "new_findings_4_weeks": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "fixed_findings_4_weeks": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "secure_score_percent": {
+                              "type": "number",
+                              "nullable": true
+                            },
+                            "mfa_registered_percent": {
+                              "type": "number",
+                              "nullable": true
+                            },
+                            "privileged_accounts": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "licensed_users": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "inactive_90_days": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "licence_waste_per_month": {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "amount": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "amount",
+                                "currency"
+                              ]
+                            }
+                          }
+                        },
+                        "changes_4_weeks": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        },
+                        "note": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "portal_url": {
+                          "type": "string"
+                        },
+                        "grade": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "data_sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "finished_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "title",
+                              "status",
+                              "finished_at"
+                            ]
+                          }
+                        },
+                        "figure_details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Cell"
+                              },
+                              "previous": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "change": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "unit": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "better": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "value",
+                              "previous",
+                              "change",
+                              "unit",
+                              "better",
+                              "note"
+                            ]
+                          }
+                        },
+                        "links": {
+                          "type": "object",
+                          "properties": {
+                            "findings": {
+                              "type": "string"
+                            },
+                            "evidence": {
+                              "type": "string"
+                            },
+                            "changes": {
+                              "type": "string"
+                            },
+                            "reports": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "reports"
+                          ]
+                        },
+                        "grade_details": {
+                          "type": "object",
+                          "properties": {
+                            "letter": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "reason": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "partial": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "grade": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "key",
+                                  "title",
+                                  "grade"
+                                ]
+                              }
+                            },
+                            "trend": {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "direction": {
+                                  "type": "string"
+                                },
+                                "previous": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "since": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "nullable": true
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "direction",
+                                "previous",
+                                "since",
+                                "text"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "letter",
+                            "reason",
+                            "partial",
+                            "parts",
+                            "trend"
+                          ]
+                        },
+                        "findings": {
+                          "type": "object",
+                          "properties": {
+                            "open": {
+                              "type": "object",
+                              "nullable": true,
+                              "properties": {
+                                "critical": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "high": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "medium": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "low": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "info": {
+                                  "type": "integer",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "critical",
+                                "high",
+                                "medium",
+                                "low",
+                                "info"
+                              ]
+                            },
+                            "new_4_weeks": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "fixed_4_weeks": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "note": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "open",
+                            "new_4_weeks",
+                            "fixed_4_weeks",
+                            "note"
+                          ]
+                        },
+                        "needs_attention": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "check": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "category": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "severity": {
+                                "type": "string"
+                              },
+                              "findings": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "check",
+                              "title",
+                              "category",
+                              "severity",
+                              "findings"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "tenant",
+                        "status",
+                        "figures",
+                        "changes_4_weeks",
+                        "note",
+                        "portal_url",
+                        "data_sources",
+                        "figure_details",
+                        "links"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -239,13 +1012,161 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "check": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "first_seen": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "resolved_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "category": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "last_seen": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reopened_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "team_note": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "handed_to": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "portal_url": {
+                            "type": "string"
+                          },
+                          "accepted": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "until": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at",
+                              "until",
+                              "note"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "check",
+                          "title",
+                          "severity",
+                          "subject",
+                          "first_seen",
+                          "resolved_at",
+                          "category",
+                          "detail",
+                          "status",
+                          "last_seen",
+                          "reopened_at",
+                          "team_note",
+                          "handed_to",
+                          "portal_url"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "client": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next",
+                    "client",
+                    "note"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -280,13 +1201,72 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "title",
+                          "description",
+                          "area"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -329,13 +1309,92 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "area": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title"
+                            ]
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "title",
+                          "description",
+                          "area",
+                          "url"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "client": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next",
+                    "client"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -510,13 +1569,213 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "generated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "unavailable": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "notice": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "footnote": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "collected_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "collected_at"
+                            ]
+                          }
+                        },
+                        "figures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Cell"
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "tone": {
+                                "description": "Not promised: it may change or go."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value",
+                              "note",
+                              "tone"
+                            ]
+                          }
+                        },
+                        "view": {
+                          "description": "Not promised: it may change or go."
+                        },
+                        "tables": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "integer"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "intro": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "columns": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "$ref": "#/components/schemas/Cell"
+                                  }
+                                }
+                              },
+                              "rows_total": {
+                                "type": "integer"
+                              },
+                              "next": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "empty": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "number",
+                              "title",
+                              "intro",
+                              "columns",
+                              "rows",
+                              "rows_total",
+                              "next",
+                              "empty"
+                            ]
+                          }
+                        },
+                        "portal_url": {
+                          "type": "string"
+                        },
+                        "client": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "on": {
+                          "type": "string",
+                          "format": "date",
+                          "nullable": true
+                        },
+                        "team_default": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "title",
+                        "description",
+                        "generated_at",
+                        "unavailable",
+                        "notice",
+                        "notes",
+                        "footnote",
+                        "sources",
+                        "figures",
+                        "view",
+                        "tables",
+                        "portal_url",
+                        "client",
+                        "on",
+                        "team_default"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -542,6 +1801,22 @@
               "minimum": 1,
               "maximum": 500,
               "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -577,13 +1852,325 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "client": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "since": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "days": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "baseline": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "figures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "better": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "before": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "after": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "change": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "unit",
+                              "better",
+                              "before",
+                              "after",
+                              "change"
+                            ]
+                          }
+                        },
+                        "key_changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "area": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "subject": {
+                                "type": "string"
+                              },
+                              "detail": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "area",
+                              "kind",
+                              "subject",
+                              "detail"
+                            ]
+                          }
+                        },
+                        "reports": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "changes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "table": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    },
+                                    "differences": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "column": {
+                                            "type": "string"
+                                          },
+                                          "before": {
+                                            "$ref": "#/components/schemas/Cell"
+                                          },
+                                          "after": {
+                                            "$ref": "#/components/schemas/Cell"
+                                          }
+                                        },
+                                        "required": [
+                                          "column",
+                                          "before",
+                                          "after"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "table",
+                                    "kind",
+                                    "subject",
+                                    "detail",
+                                    "differences"
+                                  ]
+                                }
+                              },
+                              "changes_total": {
+                                "type": "integer"
+                              },
+                              "next": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title",
+                              "note",
+                              "changes",
+                              "changes_total",
+                              "next"
+                            ]
+                          }
+                        },
+                        "findings": {
+                          "type": "object",
+                          "properties": {
+                            "new": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "integer"
+                                  },
+                                  "check": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "first_seen": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "resolved_at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "check",
+                                  "title",
+                                  "severity",
+                                  "subject",
+                                  "first_seen",
+                                  "resolved_at"
+                                ]
+                              }
+                            },
+                            "fixed": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "integer"
+                                  },
+                                  "check": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "first_seen": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "resolved_at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "nullable": true
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "check",
+                                  "title",
+                                  "severity",
+                                  "subject",
+                                  "first_seen",
+                                  "resolved_at"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "new",
+                            "fixed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "client",
+                        "since",
+                        "until",
+                        "days",
+                        "baseline",
+                        "notes",
+                        "total",
+                        "figures",
+                        "key_changes",
+                        "reports"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -599,6 +2186,25 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -607,13 +2213,111 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "short": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "strict": {
+                            "type": "boolean"
+                          },
+                          "overall": {
+                            "type": "object",
+                            "properties": {
+                              "tone": {
+                                "description": "Not promised: it may change or go."
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "tone",
+                              "label",
+                              "text"
+                            ]
+                          },
+                          "control_counts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "integer"
+                            }
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "title",
+                          "short",
+                          "group",
+                          "strict",
+                          "overall",
+                          "control_counts",
+                          "url"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "client": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next",
+                    "client"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -654,13 +2358,272 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "client": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "scheme": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "short": {
+                              "type": "string"
+                            },
+                            "group": {
+                              "type": "string"
+                            },
+                            "strict": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "title",
+                            "short",
+                            "group",
+                            "strict"
+                          ]
+                        },
+                        "generated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "oldest_data": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "overall": {
+                          "type": "object",
+                          "properties": {
+                            "tone": {
+                              "description": "Not promised: it may change or go."
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "tone",
+                            "label",
+                            "text"
+                          ]
+                        },
+                        "control_counts": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          }
+                        },
+                        "themes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "verdict": {
+                                "type": "string"
+                              },
+                              "controls": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "ref": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    },
+                                    "requirement": {
+                                      "type": "string"
+                                    },
+                                    "verdict": {
+                                      "type": "string"
+                                    },
+                                    "evidence": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "gaps": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "figures": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "label": {
+                                            "type": "string"
+                                          },
+                                          "value": {
+                                            "$ref": "#/components/schemas/Cell"
+                                          }
+                                        },
+                                        "required": [
+                                          "label",
+                                          "value"
+                                        ]
+                                      }
+                                    },
+                                    "fix": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "reason": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "report": {
+                                      "type": "string",
+                                      "nullable": true
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "ref",
+                                    "title",
+                                    "requirement",
+                                    "verdict",
+                                    "evidence",
+                                    "gaps",
+                                    "figures",
+                                    "fix",
+                                    "reason",
+                                    "report"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title",
+                              "verdict",
+                              "controls"
+                            ]
+                          }
+                        },
+                        "portal_url": {
+                          "type": "string"
+                        },
+                        "comparison": {
+                          "type": "object",
+                          "properties": {
+                            "since": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "note": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "changes": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "control": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "before": {
+                                    "type": "string"
+                                  },
+                                  "after": {
+                                    "type": "string"
+                                  },
+                                  "better": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "control",
+                                  "title",
+                                  "before",
+                                  "after",
+                                  "better"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "since",
+                            "available",
+                            "note",
+                            "changes"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "client",
+                        "scheme",
+                        "generated_at",
+                        "oldest_data",
+                        "overall",
+                        "control_counts",
+                        "themes",
+                        "portal_url"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -695,13 +2658,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "title",
+                          "url"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -752,13 +2758,142 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "client": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "values": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "$ref": "#/components/schemas/Cell"
+                            }
+                          },
+                          "changes": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "note": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "client",
+                          "values",
+                          "changes",
+                          "note"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "report": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "generated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "footnote": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "columns": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "better": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "hint": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "label",
+                              "kind",
+                              "better",
+                              "hint"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "title",
+                        "description",
+                        "generated_at",
+                        "footnote",
+                        "columns"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "total",
+                    "next",
+                    "report"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -908,13 +3043,254 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "generated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "unavailable": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "notice": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "footnote": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "collected_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "collected_at"
+                            ]
+                          }
+                        },
+                        "figures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Cell"
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "tone": {
+                                "description": "Not promised: it may change or go."
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value",
+                              "note",
+                              "tone"
+                            ]
+                          }
+                        },
+                        "view": {
+                          "description": "Not promised: it may change or go."
+                        },
+                        "tables": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "number": {
+                                "type": "integer"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "intro": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "columns": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "$ref": "#/components/schemas/Cell"
+                                  }
+                                }
+                              },
+                              "rows_total": {
+                                "type": "integer"
+                              },
+                              "next": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "empty": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "number",
+                              "title",
+                              "intro",
+                              "columns",
+                              "rows",
+                              "rows_total",
+                              "next",
+                              "empty"
+                            ]
+                          }
+                        },
+                        "portal_url": {
+                          "type": "string"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "properties": {
+                            "now": {
+                              "type": "integer"
+                            },
+                            "days_0_to_7": {
+                              "type": "integer"
+                            },
+                            "days_8_to_30": {
+                              "type": "integer"
+                            },
+                            "days_31_to_60": {
+                              "type": "integer"
+                            },
+                            "days_61_to_90": {
+                              "type": "integer"
+                            },
+                            "no_date": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "now",
+                            "days_0_to_7",
+                            "days_8_to_30",
+                            "days_31_to_60",
+                            "days_61_to_90",
+                            "no_date"
+                          ]
+                        },
+                        "clients_total": {
+                          "type": "integer"
+                        },
+                        "not_read": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "client": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "integer"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "client",
+                              "reason"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "title",
+                        "description",
+                        "generated_at",
+                        "unavailable",
+                        "notice",
+                        "notes",
+                        "footnote",
+                        "sources",
+                        "figures",
+                        "view",
+                        "tables",
+                        "portal_url",
+                        "counts",
+                        "clients_total",
+                        "not_read"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
                 }
               }
             }
           },
           "default": {
-            "description": "Error with status, code, message and request_id"
+            "description": "Error with status, code, message and request_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from officesentry import upcoming
+from officesentry import roles, upcoming
 from officesentry.reports import data_reports, defaults, month_changes, rollups, views
 from officesentry.reports.data_reports import DataReport, Section
 from officesentry.reports.identity_reports import Money
@@ -13,6 +13,8 @@ from officesentry.web import api
 from tests.conftest import make_user
 from tests.seed import seed_tenant
 from tests.test_api import BASE, issue
+from tests.test_collectors import USERS
+from tests.test_roles import role_user, store_user
 
 
 @pytest.fixture
@@ -281,3 +283,62 @@ def test_downloads_keep_blank_cells_and_leave_out_the_flag(ask, db, two_tenants)
 
 def ask_tenant(db, tenant_id: int):
     return db.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+
+
+# -- Long lists -------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def grown(ask, db, two_tenants):
+    """The client had one account when it was first collected, 60 days ago."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, users=USERS[:1])
+    then = f"{_day(60)}T03:00:00Z"
+    db.execute("UPDATE runs SET created_at = ?, started_at = ?, finished_at = ?", (then, then, then))
+    db.execute("UPDATE state_runs SET finished_at = ?", (then,))
+    seed_tenant(db, alpha)
+
+
+def test_all_of_a_reports_changes_can_be_read(ask, grown):
+    whole = ask(f"{ask.client}/changes?days=30&limit=500")["data"]
+    longest = max(whole["reports"], key=lambda r: r["changes_total"])
+    assert longest["changes_total"] > 3 and longest["next"] is None
+    first = ask(f"{ask.client}/changes?days=30&limit=2")["data"]
+    page = next(r for r in first["reports"] if r["key"] == longest["key"])
+    found = list(page["changes"])
+    assert len(found) == 2 and "days=30" in page["next"]
+    while page["next"]:
+        answer = ask(page["next"])["data"]
+        (page,) = answer["reports"]
+        assert page["key"] == longest["key"] and page["changes_total"] == longest["changes_total"]
+        assert answer["key_changes"] == whole["key_changes"] and answer["findings"] == whole["findings"]
+        found += page["changes"]
+    assert found == longest["changes"]
+
+
+def test_changes_of_one_report(ask, grown, client, db):
+    (only,) = ask(f"{ask.client}/changes?days=30&report=mfa")["data"]["reports"]
+    assert only["key"] == "mfa"
+    ask(f"{ask.client}/changes?report=nothing", "unknown_report")
+    ask(f"{ask.client}/changes?cursor={api.cursor(2)}", "bad_cursor")
+    # A report this person can't open gets the answer of one that doesn't exist.
+    uid = role_user(db, "limited", "second_line", all_tenants=True)
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("reports.identity", None, False)])
+    _, header = issue(db, uid)
+    said = [
+        client.get(f"{BASE}{ask.client}/changes?report={key}", headers=header).json["error"]
+        for key in ("mfa", "nothing")
+    ]
+    assert said[0]["code"] == "unknown_report" and said[0]["message"] == said[1]["message"]
+
+
+def test_evidence_comes_a_page_at_a_time(ask):
+    whole = ask(f"{ask.client}/evidence")
+    page, found = ask(f"{ask.client}/evidence?limit=5"), []
+    assert len(page["data"]) == 5 and page["total"] == whole["total"] == len(whole["data"])
+    while True:
+        found += page["data"]
+        if not page["next"]:
+            break
+        page = ask(page["next"])
+    assert found == whole["data"] and whole["next"] is None

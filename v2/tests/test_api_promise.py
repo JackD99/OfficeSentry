@@ -1,7 +1,7 @@
 """What people build on doesn't change under them: the read-only API, the assistants' tools and the alert webhook.
 
-``docs/api-promise.json`` lists every address, parameter, field and type, and ``docs/api.md`` ("What stays the same")
-says what is promised about them. These tests ask for every answer over HTTP and fail when something on the list is
+``officesentry/api/promise.json`` lists every address, parameter, field and type, and ``docs/api.md`` says what is
+promised about them. These tests ask for every answer over HTTP and fail when something on the list is
 missing, has another type, or was added without being listed.
 
 Adding to an answer is fine: add the field to the list as well, or as "not promised". Taking something off the list, or
@@ -30,7 +30,7 @@ from tests.test_api import BASE, issue
 from tests.test_collectors import USERS
 from tests.test_identity_reports import price
 
-PROMISE = json.loads((Path(__file__).parents[1] / "docs" / "api-promise.json").read_text(encoding="utf-8"))
+PROMISE = spec.PROMISE
 ANSWERS = PROMISE["answers"]
 NOT_PROMISED = "not promised"
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
@@ -40,7 +40,6 @@ CELL_OBJECTS = ({"amount", "currency"}, {"amount", "currency", "note"}, {"text",
 ANY_ALERT = set.intersection(*(set(fields) for fields in PROMISE["webhook"].values()))  # what every alert carries
 # Fields always null in one answer, because the code that builds it also builds others where they aren't.
 ALWAYS_NULL = {
-    "/clients/{client_id}/evidence": {"next"},
     "/upcoming": {
         "data.unavailable",
         "data.notice",
@@ -84,7 +83,7 @@ def _is(value, kind: str) -> bool:
             if isinstance(value, dict):
                 return set(value) in CELL_OBJECTS
             return value is None or isinstance(value, str | int | float)
-    raise AssertionError(f"docs/api-promise.json has a type this test doesn't know: {kind}")
+    raise AssertionError(f"officesentry/api/promise.json has a type this test doesn't know: {kind}")
 
 
 class Listed:
@@ -121,7 +120,7 @@ class Listed:
                 found.append(f"{prefix}{name} is gone")
         for name, inner in value.items():
             if name not in listed:
-                found.append(f"{prefix}{name} is new: add it to docs/api-promise.json")
+                found.append(f"{prefix}{name} is new: add it to officesentry/api/promise.json")
             else:
                 found += self.problems(inner, prefix + name)
         return found
@@ -149,7 +148,7 @@ def asked(client, db, two_tenants, connection_id, monkeypatch):
         return (now - timedelta(days=days)).strftime(tokens.ISO)
 
     then = ago(60)
-    seed_tenant(db, alpha, users=[u for u in USERS if u["id"] != "u2"])
+    seed_tenant(db, alpha, users=USERS[:1])  # so its reports have changes, some more than one
     db.execute("UPDATE runs SET created_at = ?, started_at = ?, finished_at = ?", (then, then, then))
     db.execute("UPDATE state_runs SET finished_at = ?", (then,))
     db.execute("UPDATE metrics SET captured_at = ?", (then,))
@@ -213,9 +212,9 @@ def test_every_answer(asked):
             f"{b}/reports/mfa",
         ],
         "/clients/{client_id}/changes": [
-            f"{x}/changes{q}" for x in (a, b) for q in ("", "?days=90", f"?from={day(9)}&to={day(2)}")
+            f"{x}/changes{q}" for x in (a, b) for q in ("", "?days=90", "?limit=1", f"?from={day(9)}&to={day(2)}")
         ],
-        "/clients/{client_id}/evidence": [f"{a}/evidence", f"{b}/evidence"],
+        "/clients/{client_id}/evidence": [f"{a}/evidence", f"{a}/evidence?limit=1", f"{b}/evidence"],
         "/clients/{client_id}/evidence/{scheme}": [
             *(f"{a}/evidence/{key}?since=1m" for key in PROMISE["schemes"]),
             f"{a}/evidence/cyber-essentials?since=12m",
@@ -260,6 +259,55 @@ def test_a_change_to_an_answer_is_noticed(asked, change, said):
 # -- Addresses, parameters, errors and words --------------------------------------------------------------------
 
 
+def test_openapi_describes_every_field():
+    """The OpenAPI document's answers are written from the list: a type for each field, and which are always there."""
+    kinds = {
+        "a": "object|null?",
+        "a.b": "time",
+        "a.c": "list of string",
+        "d": "list",
+        "d[].e": "integer|null",
+        "d[].f": "map of cell",
+        "d[].g": "not promised",
+        "d[].h": "list?",
+        "d[].h[].i": "date?",
+    }
+    cell = {"$ref": "#/components/schemas/Cell"}
+    of_h = {"type": "object", "properties": {"i": {"type": "string", "format": "date"}}}
+    assert spec._schema(kinds) == {
+        "type": "object",
+        "required": ["d"],
+        "properties": {
+            "a": {
+                "type": "object",
+                "nullable": True,
+                "required": ["b", "c"],
+                "properties": {
+                    "b": {"type": "string", "format": "date-time"},
+                    "c": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+            "d": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["e", "f", "g"],
+                    "properties": {
+                        "e": {"type": "integer", "nullable": True},
+                        "f": {"type": "object", "additionalProperties": cell},
+                        "g": spec.TYPES[NOT_PROMISED],
+                        "h": {"type": "array", "items": of_h},
+                    },
+                },
+            },
+        },
+    }
+    paths = spec.document("x", "")["paths"]
+    for path in ANSWERS:
+        answer = paths[path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert set(answer["properties"]) == {p for p in ANSWERS[path] if "." not in p}
+
+
 def test_addresses_and_parameters():
     offered = {path: set(query.split()) for path, (_, query) in spec.ROUTES.items()}
     assert set(PROMISE["parameters"]) == set(ANSWERS) | {"/openapi.json"}
@@ -281,6 +329,7 @@ def test_errors(asked, client, db, monkeypatch):
         "bad_days": f"{a}/changes?days=5",
         "unknown_group": "/clients?group=99",
         "unknown_parameter": "/clients?severty=high",
+        "unknown_report": f"{a}/changes?report=x",
         "query_too_long": f"{a}/reports/mfa?{long}",
         "not_found": "/nothing",
     }
@@ -330,6 +379,12 @@ def test_reports_and_schemes_keep_their_keys():
     assert set(PROMISE["schemes"]) <= set(schemes.SCHEMES)
 
 
+def test_comparisons_keep_their_columns(asked):
+    for key, names in PROMISE["comparisons"].items():
+        columns = {c["key"] for c in asked(f"/across/{key}")["report"]["columns"]}
+        assert set(names) <= columns, key
+
+
 # -- The assistants' tools ----------------------------------------------------------------------------------------
 
 
@@ -355,6 +410,16 @@ def test_every_tool_is_listed():
 
 
 # -- The alert webhook ----------------------------------------------------------------------------------------------
+
+
+def test_the_webhooks_example_in_the_guide():
+    """The example has every field a new-findings alert carries, of the types it carries them in."""
+    guide = (Path(__file__).parents[1] / "DEPLOY.md").read_text(encoding="utf-8")
+    example = json.loads(re.search(r"### What a Generic JSON alert holds.*?```json\n(.*?)```", guide, re.S)[1])
+    listed = Listed(PROMISE["webhook"][example["event"]])
+    assert not listed.problems(example) + listed.unseen()
+    table = guide.partition("### What a Generic JSON alert holds")[2].partition("### Signed")[0]
+    assert all(f"`{event}`" in table for event in PROMISE["webhook"])
 
 
 @responses.activate

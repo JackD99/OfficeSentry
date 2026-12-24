@@ -161,8 +161,8 @@ def _shaped(tool: Tool, answer: dict, left_out: bool | str = False) -> dict:
     """An endpoint's answer as the tool gives it: without the API's own addresses, cleaned, short enough, with
     ``next_cursor`` where a list or a table goes on, and marked as data."""
     data = answer["data"]
-    tables = data.get("tables", []) if isinstance(data, dict) else []
-    for item in (answer, *(data if isinstance(data, list) else [data]), *tables):
+    parts = [*data.get("tables", ()), *data.get("reports", ())] if isinstance(data, dict) else []
+    for item in (answer, *(data if isinstance(data, list) else [data]), *parts):
         for key in _API_ONLY:
             item.pop(key, None)
     answer = _longer(answer, content.clean(answer))

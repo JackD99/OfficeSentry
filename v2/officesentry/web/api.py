@@ -950,9 +950,16 @@ def _brief(f) -> dict:
 def changes(tenant_id: int):
     """What changed in a client's Microsoft 365: over ``days=7|30|90`` (30 by default), or ``from=`` to ``to=``
     (dates). Only what the person opens there: each report's changes need that report, findings need
-    findings. Each report lists at most ``limit`` of its changes and says how many there were."""
+    findings. Each report lists at most ``limit`` of its changes, with how many there were and the link to the next;
+    ``report=<key>`` keeps to one report. Key changes and findings are always whole."""
     t = tenant_or_404(tenant_id)
     limit = _limit()
+    only = _args().get("report")
+    if only is not None and only not in {r["key"] for r in _catalogue(t["id"])}:
+        fail(400, "unknown_report", "There's no report with that key here. This client's reports list them.")
+    if only is None and _args().get("cursor"):
+        fail(400, "bad_cursor", "A cursor pages through one report's changes: send the report it came with.")
+    start = offset()
     raw, first, last = _args().get("days"), _date("from"), _date("to")
     if last and not first:
         fail(400, "bad_date", "to needs from. Give both days, or days on its own.")
@@ -970,7 +977,7 @@ def changes(tenant_id: int):
     tc = month_changes.only(built, opens_on(t["id"]))
     reports_out = []
     for r in tc.reports:
-        if not r.count and not r.note:
+        if (not r.count and not r.note) or (only is not None and r.key != only):
             continue
         rows = [_row_change(c, s.title) for s in r.sections for c in s.changes]
         reports_out.append(
@@ -978,8 +985,9 @@ def changes(tenant_id: int):
                 "key": r.key,
                 "title": r.title,
                 "note": r.note or None,
-                "changes": rows[:limit],
+                "changes": rows[start : start + limit],
                 "changes_total": len(rows),
+                "next": _link(report=r.key, cursor=cursor(start + limit)) if start + limit < len(rows) else None,
             }
         )
     data = {
@@ -1032,16 +1040,16 @@ def _headline(result: schemes.SchemeResult) -> dict:
 def evidence(tenant_id: int):
     """Every scheme (Cyber Essentials, the insurance proposal, ISO 27001 ...) with its verdict for one client."""
     t = tenant_or_404(tenant_id)
-    data = [
-        {
+
+    def show(r: schemes.SchemeResult) -> dict:
+        return {
             **_scheme(r.scheme),
             "overall": _headline(r),
             "control_counts": r.counts,
             "url": url_for("api.evidence_scheme", tenant_id=t["id"], scheme=r.scheme.key),
         }
-        for r in schemes.assess_all(g.db, t)
-    ]
-    return _json({"data": data, "total": len(data), "next": None, "client": _client(t)})
+
+    return _page(schemes.assess_all(g.db, t), show, client=_client(t))
 
 
 def _control(c: schemes.ControlResult) -> dict:

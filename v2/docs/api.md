@@ -133,6 +133,12 @@ A theme's own `verdict` and `controls` haven't changed, and the parameter is sti
 | `""` in a blank cell | `null` |
 | `4.0` for a whole number | `4` |
 
+### Long lists, and code written from the OpenAPI document
+
+`/clients/{client_id}/changes` gives up to `limit` changes for each report. When a report has more, it has a `next` link to the rest, and `report=` with a report's key keeps to that one. Key changes and findings are always complete. `/clients/{client_id}/evidence` now follows `limit` and `cursor` like the other lists.
+
+The OpenAPI document describes every field of every answer, with its type and whether it can be `null`, so a tool that writes code from it gets something to work with.
+
 The OpenAPI document calls the client's id in an address `client_id`. It was `tenant_id`; the addresses themselves are the same.
 <!-- /since -->
 
