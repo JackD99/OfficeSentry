@@ -46,7 +46,7 @@
             <label class="small">Reason <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if finding.accepted_note %} value="{{ finding.accepted_note }}"{% endif %}></label>
             <label class="small">Review on (optional) <input type="date" name="until" min="{{ first_review_day }}"></label>
             <button class="btn sm primary">Accept risk</button>
-            <p class="menu-note">It leaves the totals and the monthly review's findings, and comes back on its review date.</p>
+            <p class="menu-note">The client can read this reason and your username in their monthly review. The finding leaves the totals and the monthly review's findings, and comes back on its review date.</p>
           </form>
         </div>
       </details>

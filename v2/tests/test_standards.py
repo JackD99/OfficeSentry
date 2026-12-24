@@ -345,3 +345,12 @@ def test_what_a_reviewer_leaves_out_stays_out_of_the_promise(db, reviewed):
     assert monthly_review.leave_out(report, {"part:standard"}).standard is None
     assert monthly_review.leave_out(report, {"part:standard", f"check:{missing}"}).standard is None
     assert len(report.standard.items) == 3
+
+
+def test_accepting_a_risk_says_the_client_can_read_why(client, db, judged):
+    alpha, *_ = judged
+    make_user(db, "admin")
+    login(client, "admin")
+    r = db.execute("SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL LIMIT 1", (alpha,)).fetchone()
+    page = client.get(f"/tenants/{alpha}/findings/{r['id']}").get_data(as_text=True)
+    assert "The client can read this reason and your username in their monthly review." in page
