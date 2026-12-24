@@ -6,12 +6,13 @@ out in ``domain_names.renewal``, which *Coming up* uses too, so both say the sam
 
 from __future__ import annotations
 
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 
 from .. import domain_lookups
 from .. import domain_names as names
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import plural
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -21,6 +22,7 @@ TABLE = "Every domain name"
 STATE = "Renewal"
 OFF = "Domain lookups are switched off for this client."
 FLAGS = ("high", "medium", None)
+MOVED = "Its name servers changed. They decide where mail and visitors go, so check the change was meant."
 
 
 @report(
@@ -49,7 +51,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = "This client has no domain names of its own, only the one Microsoft gave it."
         return
     today = now.date()
-    found = [(row, names.renewal(row, today)) for row in rows]
+    found = [(row, _with_a_move(names.renewal(row, today), row, today)) for row in rows]
     found.sort(key=lambda f: (FLAGS.index(f[1].flag), f[1].due is None, f[1].due or today, f[0]["_id"]))
     table = Section(
         TABLE,
@@ -93,12 +95,6 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         )
     out.sections = [table]
     _tiles(out, [r for _, r in found])
-    moved = [row["_id"] for row, _ in found if row["nameServersChanged"] and _lately(row, now)]
-    if moved:
-        out.notes.append(
-            f"The name servers of {', '.join(moved)} changed in the last 30 days. They decide where mail and visitors "
-            f"go, so check {verb(len(moved), 'the change was', 'the changes were')} meant."
-        )
     out.footnote = (
         "From each registry's public lookup, about once a week, and every day once a name has 30 days left. Dates are "
         "the registry's own. Where it gives none, none is worked out. A name can be set to renew by itself, which "
@@ -106,9 +102,13 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
 
 
-def _lately(row: dict, now: datetime) -> bool:
+def _with_a_move(r: names.Renewal, row: dict, today: date) -> names.Renewal:
+    """The renewal, with what to check first when the name's servers changed in the last 30 days."""
     changed = names.parse_day(row["nameServersChanged"])
-    return changed is not None and (now.date() - changed).days <= 30
+    if changed is None or (today - changed).days > 30:
+        return r
+    rest = r.detail.removeprefix(names.NOTHING_TO_DO).strip()
+    return replace(r, flag=r.flag or "medium", detail=f"{MOVED} {rest}".strip())
 
 
 def _tiles(out: DataReport, found: list[names.Renewal]) -> None:

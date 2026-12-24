@@ -31,7 +31,7 @@ history.
 
 - **Coming up** lists each name that runs out in the next 90 days, and each one that needs somebody now.
 - The **Domain names** report has every name: when it runs out, who it's registered with, its name servers, and the day those
-  changed. *All clients* compares them.
+  changed. A change in the last 30 days is marked, so you can check it was meant. *All clients* compares them.
 
 | It says | What it means |
 |---|---|

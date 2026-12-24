@@ -10,7 +10,7 @@ import pytest
 
 from officesentry import domain_lookups, store, upcoming
 from officesentry import domain_names as names
-from officesentry.reports import data_reports
+from officesentry.reports import data_reports, domain_registration
 from tests import domaindata as dd
 
 TODAY = dd.at().date()
@@ -282,6 +282,26 @@ def test_the_report_leads_with_what_needs_someone(db, held):
     by = {str(r[0]): r for r in table.rows}
     assert by["contoso.ie"][2] == by["contoso.ie"][3] == by["nodate.de"][2] == ""
     assert [t.value for t in out.tiles] == [6, 2, 1, 2]
+
+
+def test_a_name_whose_servers_just_changed_is_flagged_on_its_row(db, two_tenants):
+    """It was checked, so it isn't a note about what couldn't be."""
+    dd.switch_on(db)
+    day = lambda ago: dd.at(-ago).date().isoformat()  # noqa: E731
+    rows = {
+        "contoso.com": dd.row("contoso.com"),
+        "moved.com": {**dd.row("moved.com"), "nameServersChanged": day(9)},
+        "settled.com": {**dd.row("settled.com"), "nameServersChanged": day(60)},
+        "soon.com": {**dd.row("soon.com", ends=12), "nameServersChanged": day(9)},
+    }
+    dd.store_rows(db, two_tenants[0], rows)
+    out = _report(db, two_tenants[0])
+    [table] = out.sections
+    said = {str(r[0]): (flag, r[7]) for r, flag in zip(table.rows, table.flags, strict=True)}
+    assert list(said) == ["soon.com", "moved.com", "contoso.com", "settled.com"] and not out.notes
+    assert said["moved.com"] == ("medium", domain_registration.MOVED)
+    assert said["soon.com"][0] == "high" and said["soon.com"][1].startswith(f"{domain_registration.MOVED} ")
+    assert said["settled.com"] == said["contoso.com"] == (None, names.NOTHING_TO_DO)
 
 
 def test_coming_up_lists_the_same_names(db, held):
