@@ -320,6 +320,45 @@ If the scan fails, there is no release and no version tag on the image (it
 stays in the registry under its digest only). Fix the cause, usually by
 merging Dependabot's newer base image or dependency, and run it again.
 
+<!-- since 2.12.0 -->
+### Fixes to the long-term version
+
+3.0 is kept going with fixes while `main` moves on to 3.1 and later. The first release of a long-term version, 3.0.0,
+comes from `main` like any other. Its fixes come from a branch called `maintenance-3.0`. The updater, the release
+workflow and the image clean-up all read which versions are long-term from `LONG_TERM` in
+`v2/officesentry/release_lines.py`.
+
+**Setting the branch up, on the day 3.0.0 comes out.** Don't leave it until the first fix: until the branch and its rule
+exist, anyone who can push here could make the branch first. Servers refuse a release from one that isn't protected.
+
+1. On GitHub, make the branch `maintenance-3.0` from the tag `v3.0.0`. Do the next steps straight away.
+2. **Settings** → **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**. Name it and set **Enforcement
+   status** to **Active**.
+3. Under **Target branches**, include by pattern: `maintenance-*`.
+4. Turn on **Restrict creations**, **Restrict deletions**, **Require a pull request before merging**, **Require status
+   checks to pass** (choose the ones `main` asks for) and **Block force pushes**, then press **Create**.
+5. Check it: `gh api repos/JackD99/OfficeSentry/rules/branches/maintenance-3.0 --jq '.[].type'` lists `creation`,
+   `deletion`, `non_fast_forward`, `pull_request` and `required_status_checks`.
+
+**When the next long-term version is coming.** Add it to `LONG_TERM` (`(4, 0)`) in a 3.0 fix, and on `main`, before 4.0.0
+comes out. A server only takes a fix from `maintenance-4.0` when the version it runs lists 4.0. A long-term version is always
+the first of a major one, because that's what the Updates page offers someone on the one before.
+
+**Making a fix.**
+
+1. Fix it on `main` first, then open a pull request with the same change against `maintenance-3.0`. CI tests it there as
+   on `main`.
+2. Don't change a database migration. Their numbers are one series shared with `main`, so the release workflow refuses a
+   maintenance release that adds or changes one.
+3. Release as above, from a pull request against `maintenance-3.0`, choosing `maintenance-3.0` under "Use workflow from".
+   The images get `3.0.1` and `3.0`. `3` and `latest` stay with the newest version, and so does GitHub's *Latest* mark.
+4. Copy the release's changelog section to `main`.
+5. If the later versions need the fix too, release it in them **after** the 3.0 one (3.0.5, then 3.1.2). A server never
+   moves to a version published before its own, so the other way round leaves servers on 3.0.5 waiting for 3.1.3.
+
+The clean-up of old images keeps the newest three releases of each long-term version, and the newest of each major version.
+<!-- /since -->
+
 ## Reporting security issues
 
 See [SECURITY.md](SECURITY.md). Please don't open a public issue.

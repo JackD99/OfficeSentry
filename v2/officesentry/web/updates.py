@@ -38,6 +38,11 @@ class Offer:
     brings: list[updates.Release] = field(default_factory=list)  # newest first, the target included
     reason: str = ""  # "" when the button is offered
     cut: bool = False  # it brings older releases than the check read, whose notes only GitHub shows
+    major: bool = False  # it's a new major version, so the page asks for its changes to be read whatever they are
+    next_major: updates.Release | None = None  # out too, and offered once ``target`` is installed
+    left_out: updates.Release | None = None  # the newest one that following the long-term version leaves out
+    # A higher number that came out before the one running, or before ``target`` (``before_ours``).
+    held: updates.Release | None = None
 
     @property
     def button(self) -> bool:
@@ -50,6 +55,11 @@ class Offer:
         return self.cut or any(r.asks for r in self.brings)
 
     @property
+    def must_read(self) -> bool:
+        """Whether Update waits for the tick that says the notes were read."""
+        return self.asks or self.major
+
+    @property
     def upgrades_database(self) -> bool:
         return any(r.upgrades_database for r in self.brings)
 
@@ -60,24 +70,41 @@ def _cfg():
 
 def offer(
     current: updates.Version | None,
-    newer: list[updates.Release],
+    known: list[updates.Release],
     state: updates.Status,
     waiting: updates.Request | None,
     public_demo: bool = False,
     docker: bool = True,
     cut: bool = False,
+    follow: str = "long_term",
 ) -> Offer:
+    """``known``: the releases from the last check, newest first, with the one running among them."""
     if current is None:
         return Offer(None, reason="development")
-    if not newer:
-        return Offer(None, reason="current")
-    # The button only installs a release of the running major version; a new major version is updated by hand.
-    same = [r for r in newer if r.parsed.major == current.major]
-    target = same[0] if same else newer[-1]
-    plan = Offer(target, [r for r in newer if r.parsed <= target.parsed], cut=cut)
+    newer = [r for r in known if r.parsed > current]
+    ours = next((r for r in known if r.parsed == current), None)
+    target = updates.pick(known, current, follow)
+    # What else is out, as it will look from the release offered: a lower number is part of that one.
+    base = target.parsed if target else current
+    later = [r for r in newer if r.parsed > base]
+    followed = [
+        r
+        for r in later
+        if updates.fits(r, current, follow) or (r.parsed.major > base.major and updates.fits(r, base, follow))
+    ]
+    left_out = next((r for r in later if r not in followed and r.parsed.major <= base.major + 1), None)
+    held = next((r for r in followed if updates.before_ours(r, base, target or ours)), None)
+    if target is None:
+        return Offer(None, reason="current", left_out=left_out, held=held)
+    # A fix to the long-term version that came out after a later version isn't in it.
+    brings = [r for r in newer if r.parsed <= target.parsed and not updates.before_ours(target, r.parsed, r)]
+    plan = Offer(target, brings, cut=cut, major=target.parsed.major != current.major, left_out=left_out, held=held)
+    plan.next_major = updates.pick([target, *(r for r in later if r.parsed.major > base.major)], base, follow)
+    if held and plan.next_major and held.parsed < plan.next_major.parsed:
+        plan.held = None  # what comes next has what it brought
     if public_demo:
         plan.reason = "demo"
-    elif not same:
+    elif target.parsed.major > current.major + 1:
         plan.reason = "major"
     elif waiting or state.running_job:
         plan.reason = "running"
@@ -85,6 +112,8 @@ def offer(
         plan.reason = "updater_gone" if state.seen_at else ("updater_off" if docker else "no_docker")
     elif not state.ready:
         plan.reason = "not_ready"
+    elif plan.major and not state.next_major:
+        plan.reason = "old_updater"
     return plan
 
 
@@ -107,10 +136,13 @@ def index():
     current = updates.running()
     state = updates.status(cfg.data_dir, now)
     waiting = updates.waiting(cfg.data_dir, state, now)
-    newer = updates.newer(g.db, current)
+    follow = updates.following(g.db)
     docker = g.public_demo or in_docker()  # the demo says how most portals run, not how it does
     check = updates.check_state(g.db)
-    plan = offer(current, newer, state, waiting, public_demo=cfg.public_demo, docker=docker, cut=check.cut)
+    known = updates.releases(g.db)
+    plan = offer(
+        current, known, state, waiting, public_demo=cfg.public_demo, docker=docker, cut=check.cut, follow=follow
+    )
     job = state.job
     # A request from the last day that the updater never picked up (it isn't running, say).
     asked = updates.read_request(cfg.data_dir)
@@ -129,7 +161,8 @@ def index():
         waiting=waiting,
         missed=missed,
         plan=plan,
-        later=[r for r in newer if plan.target and r.parsed > plan.target.parsed],
+        follow=follow,
+        long_term=_long_term(current),
         notes=lambda text, release: render(text, release.version),
         check=check,
         signature=_signature(state, waiting),
@@ -140,6 +173,18 @@ def index():
         deploy_rollback=DEPLOY_ROLLBACK,
         deploy_guides=DEPLOY_GUIDES,
     )
+
+
+def _long_term(current: updates.Version | None) -> dict:
+    """The long-term version, for the card that asks what to follow. ``past``: this server runs a later one."""
+    line = updates.long_term_line(current) if current else None
+    major, minor = line or max(updates.LONG_TERM)
+    return {
+        "name": f"{major}.{minor}",
+        "next": f"{major}.{minor + 1}",
+        "on_it": bool(current and current.line == line),
+        "past": bool(current and line is None),
+    }
 
 
 def in_docker() -> bool:
@@ -177,16 +222,16 @@ def start():
     current = updates.running()
     state = updates.status(cfg.data_dir, now)
     waiting = updates.waiting(cfg.data_dir, state, now)
-    cut = updates.check_state(g.db).cut
-    plan = offer(current, updates.newer(g.db, current), state, waiting, cfg.public_demo, in_docker(), cut)
+    cut, follow = updates.check_state(g.db).cut, updates.following(g.db)
+    plan = offer(current, updates.releases(g.db), state, waiting, cfg.public_demo, in_docker(), cut, follow)
     wanted = updates.Version.parse(request.form.get("version"))
     if wanted is None:
         abort(400)
     if not plan.button or plan.target.parsed != wanted:
         flash("That update can't be started now; this page says why.", "error")
         return redirect(url_for("updates.index"))
-    if plan.asks and request.form.get("read") != "1":
-        flash("Tick that you've read Action required first.", "error")
+    if plan.must_read and request.form.get("read") != "1":
+        flash(f"Tick that you've read {'what changes' if plan.major else 'Action required'} first.", "error")
         return redirect(url_for("updates.index"))
     updates.request_update(cfg.data_dir, wanted, g.user["username"], now)
     with transaction(g.db):
@@ -209,6 +254,21 @@ def check_now():
             flash(f"Office Sentry {__version__} is the newest release.", "success")
         else:
             flash("GitHub lists no releases yet.", "success")
+    return redirect(url_for("updates.index"))
+
+
+@bp.post("/updates/follow")
+@needs("system.update")
+def follow():
+    choice = request.form.get("follow")
+    if choice not in updates.FOLLOWS:
+        abort(400)
+    with transaction(g.db):
+        if updates.following(g.db) != choice:
+            updates.follow(g.db, choice)
+            detail = "every release" if choice == "every" else "the long-term version"
+            audit(g.db, g.user["username"], "update_follow_changed", detail=detail)
+    flash("This page shows every release." if choice == "every" else "This page stays with the long-term version.")
     return redirect(url_for("updates.index"))
 
 

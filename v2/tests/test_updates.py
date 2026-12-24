@@ -81,7 +81,11 @@ def known(db, *items) -> None:
         updates.check(db, NOW)
 
 
-def updater_says(data_dir, *, seen=None, ready=True, problem="", job=None) -> None:
+def newer_ones(db) -> list[updates.Release]:
+    return [r for r in updates.releases(db) if r.parsed > updates.running()]
+
+
+def updater_says(data_dir, *, seen=None, ready=True, problem="", job=None, next_major=True) -> None:
     """updater.json as the updater writes it."""
     folder = updates.folder(data_dir)
     folder.mkdir(parents=True, exist_ok=True)
@@ -92,6 +96,7 @@ def updater_says(data_dir, *, seen=None, ready=True, problem="", job=None) -> No
             "seen_at": (seen or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "version": "2.2.0",
             "ready": ready,
+            "next_major": next_major,
             "problem": problem,
             "install": {"project": "officesentry", "folder": "/opt/officesentry", "image": "x"},
             "job": job,
@@ -144,7 +149,7 @@ def test_a_development_build_is_never_offered_an_update(db, monkeypatch):
     monkeypatch.setattr(updates, "__version__", "2.3.0.dev0")
     known(db, gh("2.4.0"))
     assert updates.running() is None
-    assert updates.newer(db) == [] and updates.available(db) is None
+    assert updates.available(db) is None
 
 
 def test_notes_keep_the_summary_and_what_to_read_before_updating():
@@ -218,7 +223,7 @@ def test_the_check_keeps_releases_newest_first(db, release_build):
     found = updates.check(db, NOW)
     assert [r.version for r in found] == ["2.10.0", "2.3.0", "2.1.0"]
     assert [r.version for r in updates.releases(db)] == ["2.10.0", "2.3.0", "2.1.0"]
-    assert [r.version for r in updates.newer(db)] == ["2.10.0", "2.3.0"]
+    assert [r.version for r in newer_ones(db)] == ["2.10.0", "2.3.0"]
     assert updates.available(db).version == "2.10.0"
     state = updates.check_state(db)
     assert state.on and state.checked_at == "2026-11-02T09:00:00Z" and state.error is None
@@ -261,7 +266,7 @@ def test_the_check_keeps_every_release_since_the_running_one(db, release_build):
         _pages(rsps, [newer[:100], [*newer[100:], gh("2.2.0"), gh("2.1.0")], [gh("2.0.0")]])
         updates.check(db, NOW)
         assert len(rsps.calls) == 2  # the second page reached 2.2.0, so the third isn't read
-    assert len(updates.newer(db)) == 120 and not updates.check_state(db).cut
+    assert len(newer_ones(db)) == 120 and not updates.check_state(db).cut
     # Not that far behind: the newest 15 are kept, as before.
     with responses.RequestsMock() as rsps:
         rsps.get(updates.RELEASES_URL, json=[gh(f"2.1.{n}") for n in range(30, 0, -1)])
@@ -275,7 +280,7 @@ def test_the_check_says_when_there_were_more_releases_than_it_read(db, release_b
         _pages(rsps, [newer[:100], newer[100:200], newer[200:]])
         updates.check(db, NOW)
         assert len(rsps.calls) == 2
-    assert len(updates.newer(db)) == 200 and updates.check_state(db).cut
+    assert len(newer_ones(db)) == 200 and updates.check_state(db).cut
     with responses.RequestsMock() as rsps:  # a later check that reads them all
         rsps.get(updates.RELEASES_URL, json=[gh("2.3.0"), gh("2.2.0")])
         updates.check(db, NOW)
@@ -560,15 +565,241 @@ def test_no_button_when_the_updater_cant(admin, cfg, db, release_build, docker, 
     assert said in page_ and "Update to 2.4.0" not in page_
 
 
-def test_a_new_major_version_is_installed_by_hand(admin, cfg, db, release_build, docker):
-    known(db, gh("3.0.0", "### Action required\n\n- New compose file.\n"))
+MAJOR = """The version to stay on.
+
+### Changed
+
+- **The old webhook format is gone.**
+
+### Removed
+
+- The previous layout.
+
+### Action required
+
+None.
+"""
+
+
+def test_the_next_major_version_shows_what_changes_and_waits_for_the_tick(admin, cfg, db, release_build, docker):
+    known(db, gh("3.0.0", MAJOR), gh("2.2.0"))
     updater_says(cfg.data_dir)
     page_ = admin.get("/admin/updates").get_data(as_text=True)
-    assert "is a new major version" in page_ and "New compose file." in page_ and "Update to 3.0.0" not in page_
-    # With a 2.x release out too, the button offers that, and the new major version is mentioned.
-    known(db, gh("3.0.0"), gh("2.4.0"))
+    assert "3.0 is a new major version, and the long-term one" in page_ and "Update to 3.0.0" in page_
+    assert "The old webhook format is gone." in page_ and "The previous layout." in page_
+    # Even though it asks nothing under Action required.
+    assert "<strong>what changes</strong> in 3.0 above" in page_ and 'name="read" value="1" required' in page_
+    refused = admin.post("/admin/updates/start", data={"version": "3.0.0"}, follow_redirects=True)
+    assert "read what changes first" in refused.get_data(as_text=True) and updates.read_request(cfg.data_dir) is None
+    admin.post("/admin/updates/start", data={"version": "3.0.0", "read": "1"})
+    assert updates.read_request(cfg.data_dir).version == "3.0.0"
+
+
+def test_the_last_releases_of_a_major_version_come_before_the_next(admin, cfg, db, release_build, docker):
+    known(db, gh("3.0.1"), gh("3.0.0"), gh("2.4.0"), gh("2.2.0"))
+    updater_says(cfg.data_dir)
     page_ = admin.get("/admin/updates").get_data(as_text=True)
-    assert "Update to 2.4.0" in page_ and "Also out:" in page_ and "3.0.0</a>, a new major version" in page_
+    assert "Update to 2.4.0" in page_ and "Also out:" in page_ and "3.0.1</a>, a new major version" in page_
+    assert "is a new major version" not in page_
+
+
+def test_more_than_one_major_version_ahead_is_by_hand(admin, cfg, db, release_build, docker):
+    known(db, gh("4.0.0"), gh("2.2.0"))
+    updates.follow(db, "every")
+    updater_says(cfg.data_dir)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "is more than one major version ahead" in page_ and "Update to 4.0.0" not in page_
+
+
+def test_an_updater_from_before_is_restarted_first(admin, cfg, db, release_build, docker):
+    known(db, gh("3.0.0", MAJOR), gh("2.2.0"))
+    updater_says(cfg.data_dir, next_major=False)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "The updater is still on 2.2.0" in page_ and "Update to 3.0.0" not in page_
+    known(db, gh("2.4.0"), gh("2.2.0"))  # nothing to do with an ordinary release
+    assert "Update to 2.4.0" in admin.get("/admin/updates").get_data(as_text=True)
+
+
+# -- The long-term version, or every release --------------------------------------------------------------
+
+
+def on(day: int) -> dict:
+    return {"published_at": f"2027-06-{day:02}T10:00:00Z"}
+
+
+# In the order they came out: 3.0.1 and 3.0.2 are fixes to the long-term version, made beside 3.1 and 3.2.
+HISTORY = [("2.12.0", 1), ("3.0.0", 2), ("2.12.1", 3), ("3.0.1", 4), ("3.1.0", 5), ("3.0.2", 6)]
+MORE = [*HISTORY, ("3.2.0", 7)]
+# 4.0 is out, and 3.0 still gets fixes. Then 3.0's support ends, and 4.0 has a fix of its own.
+FOUR = [*MORE, ("4.0.0", 8), ("3.0.3", 9)]
+ENDED = [*FOUR, ("4.0.1", 10), ("4.1.0", 11)]
+
+
+@pytest.mark.parametrize(
+    ("running", "out", "long_term", "every"),
+    [
+        ("2.12.0", HISTORY, "2.12.1", "2.12.1"),  # what's left of 2.x first
+        ("2.12.1", HISTORY, "3.0.2", "3.1.0"),
+        ("3.0.0", HISTORY, "3.0.2", "3.1.0"),
+        ("3.0.1", HISTORY, "3.0.2", "3.1.0"),
+        ("3.0.2", HISTORY, None, None),  # 3.1.0 is older than 3.0.2, so it lacks its fixes
+        ("3.0.2", MORE, None, "3.2.0"),
+        ("3.1.0", MORE, "3.2.0", "3.2.0"),  # past the long-term version: no going back
+        ("3.2.0", MORE, None, None),
+        ("2.12.1", [("2.12.1", 1), ("3.1.0", 2)], None, "3.1.0"),
+        ("3.0.2", FOUR[:-1], "4.0.0", "3.2.0"),  # nothing newer in 3.0, so 4.0 can be chosen
+        ("3.0.2", FOUR, "3.0.3", "3.2.0"),  # 3.0's own fix first
+        ("3.0.3", FOUR, None, None),  # 4.0.0 is older than 3.0.3, so it lacks its fix
+        ("3.0.3", ENDED, "4.0.1", "4.1.0"),  # 4.0's newest, not 4.1's
+        ("3.0.3", [*ENDED, ("5.0.0", 12)], "4.0.1", "4.1.0"),
+        ("3.0.3", [("3.0.3", 1), ("5.0.0", 12)], None, "5.0.0"),
+        ("3.2.0", ENDED, "4.1.0", "4.1.0"),
+        ("2.12.0", ENDED, "2.12.1", "2.12.1"),
+        ("2.12.1", ENDED, "3.0.3", "3.2.0"),  # 3.0 before 4.0
+        ("2.12.1", [("2.12.1", 9), ("3.0.0", 2), ("4.0.0", 10)], None, "4.0.0"),
+    ],
+)
+def test_what_is_offered_follows_the_choice(db, running, out, long_term, every):
+    known(db, *[gh(version, **on(day)) for version, day in reversed(out)])
+    current = Version.parse(running)
+    for choice, expected in (("long_term", long_term), ("every", every)):
+        updates.follow(db, choice)
+        found = updates.available(db, current)
+        assert (found.version if found else None) == expected, choice
+
+
+@pytest.fixture
+def long_term_build(monkeypatch):
+    monkeypatch.setattr(updates, "__version__", "3.0.2")
+    monkeypatch.setattr(page, "__version__", "3.0.2")
+
+
+def test_choosing_what_to_follow(admin, cfg, db, long_term_build, docker):
+    known(db, *[gh(version, f"Notes of {version}.", **on(day)) for version, day in reversed(MORE)])
+    updater_says(cfg.data_dir)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "You're up to date" in page_ and "Stay on 3.0, with" in page_ and 'value="long_term" checked' in page_
+    assert "3.2.0</a>. It isn't offered because you follow the long-term version. To move to it" in page_
+    assert 'To move to it, choose <a href="#follow">Every release</a>' in page_ and 'id="follow"' in page_
+    assert "3.2.0 is available" not in page_  # the menu's foot
+    admin.post("/admin/updates/start", data={"version": "3.2.0", "read": "1"})
+    assert updates.read_request(cfg.data_dir) is None
+
+    page_ = admin.post("/admin/updates/follow", data={"follow": "every"}, follow_redirects=True).get_data(as_text=True)
+    assert "Update to 3.2.0" in page_ and 'value="every" checked' in page_ and "It isn't offered" not in page_
+    assert "Notes of 3.1.0." in page_ and "2 releases since 3.0.2" in page_
+    admin.post("/admin/updates/follow", data={"follow": "every"})  # no change, so nothing more in the log
+    admin.post("/admin/updates/follow", data={"follow": "long_term"})
+    assert admin.post("/admin/updates/follow", data={"follow": "nightly"}).status_code == 400
+    rows = db.execute("SELECT detail FROM audit_log WHERE action = 'update_follow_changed' ORDER BY id").fetchall()
+    assert [r[0] for r in rows] == ["every release", "the long-term version"]
+
+
+def test_the_long_term_version_still_gets_its_fixes(admin, cfg, db, long_term_build, docker):
+    fix = gh("3.0.3", "### Security\n\n- A hole closed.", **on(8))
+    known(db, fix, *[gh(version, **on(day)) for version, day in reversed(MORE)])
+    updater_says(cfg.data_dir)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert 'value="long_term" checked' in page_ and "Update to 3.0.3" in page_ and "A hole closed." in page_
+    assert "3.0.3 is available" in admin.get("/admin/backups").get_data(as_text=True)  # the menu's foot
+    assert "Also out:" in page_ and "3.2.0</a>" in page_
+
+
+def _out(db, history):
+    known(db, *[gh(version, f"Notes of {version}.", **on(day)) for version, day in reversed(history)])
+
+
+def test_the_next_major_version_is_a_choice_for_the_long_term_one(admin, cfg, db, long_term_build, docker):
+    updater_says(cfg.data_dir)
+    _out(db, FOUR)  # 3.0.3 came out after 4.0.0, so 4.0.0 isn't an update for a server that has it
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "Update to 3.0.3" in page_ and "Newest 3.0 release" in page_ and 'name="read"' not in page_
+    assert "4.0.0</a> isn't offered: it came out before 3.0.3" in page_ and "a new major version" not in page_
+
+    _out(db, [*FOUR, ("4.0.1", 10)])
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "Update to 3.0.3" in page_ and "Update to 4.0.1" not in page_
+    assert "4.0.1</a>, a new major version. This page offers it once 3.0.3 is installed" in page_
+    assert "4.0.0</a> isn't offered" not in page_
+    admin.post("/admin/updates/start", data={"version": "4.0.1", "read": "1"})
+    assert updates.read_request(cfg.data_dir) is None
+
+
+def test_moving_on_once_the_long_term_versions_support_has_ended(admin, cfg, db, monkeypatch, docker):
+    monkeypatch.setattr(updates, "__version__", "3.0.3")
+    monkeypatch.setattr(page, "__version__", "3.0.3")
+    updater_says(cfg.data_dir)
+    _out(db, ENDED)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "4.0 is a new major version." in page_ and "Update to 4.0.1" in page_ and "Newest release for you" in page_
+    assert "you can stay on 3.0 for as long as it gets fixes" in page_
+    assert "Notes of 3.2.0." in page_ and "Notes of 4.0.0." in page_ and "Notes of 4.1.0." not in page_
+    assert "4.1.0</a>. It isn't offered because you follow the long-term version" in page_
+    admin.post("/admin/updates/start", data={"version": "4.0.1"})
+    assert updates.read_request(cfg.data_dir) is None  # not before what changes is read
+    admin.post("/admin/updates/start", data={"version": "4.0.1", "read": "1"})
+    assert updates.read_request(cfg.data_dir).version == "4.0.1"
+
+
+def test_two_long_term_versions_out_come_one_after_the_other(admin, cfg, db, monkeypatch, docker):
+    monkeypatch.setattr(updates, "__version__", "2.12.1")
+    monkeypatch.setattr(page, "__version__", "2.12.1")
+    updater_says(cfg.data_dir)
+    _out(db, ENDED)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "3.0 is a new major version, and the long-term one" in page_ and "Update to 3.0.3" in page_
+    assert "4.0.1</a>, a new major version. This page offers it once 3.0.3 is installed" in page_
+
+
+@pytest.mark.parametrize("lines", [((3, 0),), ((3, 0), (4, 0))])
+def test_the_next_major_version_is_offered_whether_or_not_its_listed(monkeypatch, lines):
+    monkeypatch.setattr(updates, "LONG_TERM", lines)
+    found = [updates.from_github(gh(version, **on(day))) for version, day in ENDED]
+    offered = [updates.pick(found, Version.parse(v), "long_term") for v in ("2.12.1", "3.0.2", "3.0.3")]
+    assert [r.version for r in offered] == ["3.0.3", "3.0.3", "4.0.1"]
+
+
+def test_long_term_versions_are_the_first_of_a_major_one():
+    assert all(minor == 0 for _, minor in updates.LONG_TERM)  # what ``fits`` offers next
+
+
+def test_a_later_version_that_came_out_before_isnt_offered(admin, cfg, db, long_term_build, docker):
+    known(db, *[gh(version, **on(day)) for version, day in reversed(HISTORY)])
+    updates.follow(db, "every")
+    updater_says(cfg.data_dir)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "3.1.0</a> isn't offered: it came out before 3.0.2" in page_ and "Update to" not in page_
+    assert "3.0.2 is the newest release for you" in page_
+    known(db, *[gh(version, **on(day)) for version, day in reversed(MORE)])  # 3.2.0 has them all
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "Update to 3.2.0" in page_ and "isn't offered" not in page_
+
+
+def test_past_the_long_term_version_there_is_no_choice(admin, db, monkeypatch, docker):
+    monkeypatch.setattr(updates, "__version__", "3.1.0")
+    monkeypatch.setattr(page, "__version__", "3.1.0")
+    known(db, *[gh(version, **on(day)) for version, day in reversed(MORE)])
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "3.1.0 is past the long-term version, 3.0," in page_ and 'name="follow"' not in page_
+    assert "3.2.0 available" in page_
+
+
+def test_a_fix_that_came_out_after_a_release_isnt_among_what_it_brings():
+    releases = [updates.from_github(gh(version, **on(day))) for version, day in reversed(MORE[:-1])]
+    releases.sort(key=lambda r: r.parsed, reverse=True)
+    plan = page.offer(Version(3, 0, 0), releases, updates.Status(), None, follow="every")
+    assert plan.target.version == "3.1.0"
+    assert [r.version for r in plan.brings] == ["3.1.0", "3.0.1"]  # 3.0.2 came out after 3.1.0
+
+
+def test_the_check_reads_on_past_older_lines_fixes(db, monkeypatch):
+    """GitHub's list goes by date: a fix to an older line on the first page isn't the end of the newer ones."""
+    monkeypatch.setattr(updates, "__version__", "3.0.1")
+    first = [gh("3.0.2", **on(9)), gh("2.12.4", **on(8)), gh("3.0.1", **on(7))]
+    with responses.RequestsMock() as rsps:
+        _pages(rsps, [first, [gh("3.1.0", **on(6)), gh("3.0.0", **on(5))]])
+        updates.check(db, NOW)
+    assert [r.version for r in updates.releases(db)][:3] == ["3.1.0", "3.0.2", "3.0.1"]
 
 
 def test_pressing_update_asks_the_updater(admin, cfg, db, release_build, docker):
