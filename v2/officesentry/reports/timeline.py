@@ -362,7 +362,7 @@ def _day_text(iso: str) -> str:
 
 
 def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list[Entry]:
-    found = adminactivity.from_history(conn, tenant_id, since, now)
+    found = adminactivity.from_history(conn, tenant_id, since, now, TOLD_KINDS)
     if found is None:
         return []
     out = []
