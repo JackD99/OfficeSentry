@@ -80,12 +80,47 @@ To turn it off, take `updater` out of `COMPOSE_PROFILES` and run
 `docker compose --profile updater rm --stop --force updater`. Updating by hand works the same with or without it, and you
 can replace a version the button pinned (`<version>@sha256:...`) with a plain one.
 
+<!-- since 2.12.0 -->
+### Which releases to follow
+
+3.0 is the **long-term version**: it gets fixes and security updates for around two years, while new features go into 3.1,
+3.2 and so on. *Settings → Updates → Which releases to follow* has two choices, and you can change it whenever you like:
+
+- **The long-term version**, which is how it starts. The page offers every release up to 3.0, and after that only 3.0's own
+  fixes (3.0.1, 3.0.2 and so on).
+- **Every release.** The page offers 3.1 and later too, as they come out. Once you've installed one there's no going back to
+  3.0, except by [rolling back](#rolling-back-an-update) to the data from before.
+
+Either way nothing installs by itself, and a release you aren't being offered is still named on the page.
+
+### Moving to 3.0
+
+From 2.12.0 the Update button installs 3.0 like any other release, with two differences. The page shows what changes and
+what's removed, not only what the release asks of you, and you tick that you've read it before **Update** works.
+
+1. If there's a newer 2.x release than yours, the page offers that first. Install it.
+2. Check that your newest [backup](backups.md) is somewhere other than this server.
+3. Read *What changes*, *Removed* and *Action required*, tick the box and press **Update to 3.0.0**.
+
+If 3.0 doesn't start, the updater goes back to your 2.x by itself. To go back later, follow
+[Rolling back an update](#rolling-back-an-update): it returns you to the data from just before the update.
+
+**On a version before 2.12.0?** Install the newest 2.x first, then 3.0. An older updater refuses a new major version. You
+can also go straight to 3.0 [by hand](#updating-by-hand).
+<!-- /since -->
+
 ### What it won't install
 
 - **A new major version** (3.0.0 on 2.x). Read its notes and update by hand, since it can need new files.
 - **A release that changes a `docker-compose.yml` or `Caddyfile` you've edited**, or kept from an earlier release. The page
   says which file. Update by hand once, and keep your changes in `docker-compose.override.yml`.
 - **An older version.** Going back is [Rolling back an update](#rolling-back-an-update).
+<!-- since 2.12.0 -->
+- **From 2.12.0, only a version two or more majors ahead** is by hand (4.0.0 on 2.x). It installs the next one, 3.0.0 on
+  2.x, once you've read [what changes](#moving-to-30).
+- **A later version that came out before yours.** 3.1.0 can be older than 3.0.5, and then it may lack what 3.0.5 fixed. The
+  page says so and offers the next release after it.
+<!-- /since -->
 - **Anything on a server that builds Office Sentry from source**, runs another image, or doesn't run it in Docker.
 - **Anything while a backup is being restored from the app.** Press Update again once it's done. If it keeps saying so and nothing is being restored, update by hand.
 
@@ -120,6 +155,12 @@ The page follows along, through the portal's restart, and the activity log recor
    (`<version>@sha256:...`), and the old file is kept as `.env.before-update`.
 5. **Checks it's working.** The portal and the worker must report healthy on exactly that image.
 6. **Restarts the updater** on the new version too.
+
+<!-- since 2.12.0 -->
+From 2.12.0, step 1 also takes the next major version, refuses a version that came out before yours, and takes a fix to
+3.0 from the `maintenance-3.0` branch as well as from `main`. It does that only while GitHub says the branch is protected
+the way `main` is: no direct pushes, no rewritten history, and every change through a pull request that passed the tests.
+<!-- /since -->
 
 From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade the database while
 nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the portal can't write, and going back only

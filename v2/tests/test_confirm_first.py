@@ -159,6 +159,7 @@ NOT_CONFIRMED = {
     # App IDs and client contacts to keep on paper: no key or password (recovery.py).
     "trouble.sheet": STAFF_WORK,
     "updates.check_now": NOTHING_SAVED,
+    "updates.follow": STAFF_WORK,
     "updates.settings": STAFF_WORK,
     "views.delete": OWN_SCREEN,
     "views.remove_default": STAFF_WORK,
