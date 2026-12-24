@@ -434,7 +434,7 @@ def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
     if g.get("user") is None:
         return hidden
     if is_staff():
-        everything = tenant_id is not None or tenant_ids(g.db, g.user) is None
+        everything = tenant is not None or tenant_ids(g.db, g.user) is None
         return hidden if everything else hidden | _on_no_client_of_theirs(hidden)
     keys = registry.REPORTS.keys()
     if tenant_id is not None:
@@ -446,7 +446,11 @@ def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
 def _on_no_client_of_theirs(hidden: frozenset[str]) -> frozenset[str]:
     """The reports that are there for some client (not in ``hidden``), but for none this person sees."""
     left = {k: d.shown for k, d in DECLARED.items() if d.shown is not None and k not in hidden}
-    for tenant in visible_tenants(g.db, g.user) if left else ():
+    said = g.get("clients_left_out")
+    tenants = visible_tenants(g.db, g.user) if left else []
+    if not said:  # a list of reports isn't an answer about clients, and saying so only sometimes would hint why
+        g.pop("clients_left_out", None)
+    for tenant in tenants:
         left = {k: shown for k, shown in left.items() if not shown(g.db, tenant)}
         if not left:
             break

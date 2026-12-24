@@ -15,6 +15,7 @@ from officesentry.api import assistants, tokens
 from officesentry.mcp import content, protocol, tools
 from officesentry.reports import data_reports, defaults, month_changes, views
 from officesentry.web import api, mcp
+from tests import azuredata
 from tests import seed as seedmod
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
@@ -585,6 +586,17 @@ def test_leaving_a_client_out_changes_nothing_else(client, db, two_tenants):
     assert "clients_left_out" not in run(client, engineer, "list_clients")
     login(client, "manager")
     assert "Bravo" in client.get("/").text
+
+
+def test_the_list_of_reports_never_says_that_clients_are_left_out(client, db, two_tenants):
+    """It isn't about any client, so it reads the same whether or not a client kept from assistants has Azure on."""
+    _, bravo = two_tenants
+    left_out(db, bravo)
+    header = issue(db, make_user(db, "manager"))[1]
+    before = run(client, header, "list_reports")
+    azuredata.switched_on(db, bravo)
+    assert run(client, header, "list_reports") == before and "clients_left_out" not in before
+    assert run(client, header, "list_clients")["clients_left_out"] == content.LEFT_OUT
 
 
 def ask_again(db):
