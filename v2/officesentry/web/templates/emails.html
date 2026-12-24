@@ -14,6 +14,8 @@
   {% if admin %}<a href="{{ url_for('email.settings') }}">Set up email delivery</a>{% else %}Ask an admin to set it up.{% endif %}</div></div>
 {% endif %}
 
+{#- Four zeros say nothing: the figures start with the first scheduled email or alert. -#}
+{% if schedules or digests or coming_up or view_emails or ledgers or tenant_alerts or deliveries or sent or failed %}
 <div class="tiles">
   {{ next_tile(upcoming, (tenants[upcoming.tenant_id].name if upcoming.tenant_id else upcoming.titles[0]) if upcoming else '') }}
   <div class="tile"><div class="label">Scheduled emails</div><div class="value">{{ (schedules + digests + coming_up + view_emails + ledgers)|selectattr('enabled')|list|length }}</div>
@@ -23,6 +25,7 @@
   <div class="tile"><div class="label">Failed in the last 30 days</div><div class="value {{ 'bad-text' if failed }}">{{ failed }}</div>
     <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% elif failed %}alerts and other emails: see Delivery history{% else %}Everything arrived{% endif %}</div></div>
 </div>
+{% endif %}
 
 {% for s in failing %}{% set d = last.get(s.id) %}
 <div class="callout bad">{{ icon('alert') }}<div class="grow"><strong>{{ tenants[s.tenant_id].name ~ ': ' if s.tenant_id }}“{{ s.titles|join(' + ') }}” didn't send{% if d %} {{ ts(d.created_at) }}{% endif %}.</strong>
@@ -41,7 +44,7 @@
     <ul class="list sched-list">{% for s in schedules %}{{ schedule_item(s, True, tenants[s.tenant_id].name) }}{% endfor %}</ul>
     {% else %}
     <div class="empty"><h3>No client report emails yet</h3>
-      <p>Open a client and use its <strong>Emailed reports</strong> tab to send its reports every week, month or quarter.</p>
+      <p>Open a client and use its <strong>Emails</strong> tab to send its reports every week, month or quarter.</p>
       <a class="btn" href="{{ url_for('tenants.dashboard') }}">Go to Clients</a></div>
     {% endif %}
   </section>
