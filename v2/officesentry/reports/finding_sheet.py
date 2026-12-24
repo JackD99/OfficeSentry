@@ -407,7 +407,8 @@ def together(
         if new:
             sheet.fix.append((rules[key].title, new))
     sheet.sources = _sources(snap, watched.read)
-    if thing.kind == finding_groups.PERSON:
+    itself = any(things.itself(r) == thing for r in mine)  # and not only the cause of findings on something else
+    if thing.kind == finding_groups.PERSON and (itself or opens("all-users")):
         sheet.evidence = _account_evidence(conn, tenant, thing.id, "", now, opens)[0]
     return sheet
 

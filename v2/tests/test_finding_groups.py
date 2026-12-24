@@ -305,3 +305,42 @@ def test_a_device_s_sheet_says_what_else_is_on_it(client, db, world):
         findings.accept(db, f["id"], "admin", "Known", None)
     page = client.get(f"/findings/{first['id']}/sheet").get_data(as_text=True)
     assert "Also on this" not in page and "See all" not in page
+
+
+# -- What the reader opens ----------------------------------------------------------------------------
+
+
+def _of_cause(db, tenant_id):
+    """The seed's blocked account, and the findings on others that it caused."""
+    things = finding_groups.Things(TenantSnapshot(db, store.get_tenant(db, tenant_id)), NOW)
+    rows = [f for f in _open(db, tenant_id) if things.of(f).kind == finding_groups.PERSON and things.names_another(f)]
+    person = things.of(rows[0])
+    return things.users[person.id], [f for f in rows if things.of(f) == person]
+
+
+def test_a_heading_says_what_the_findings_say_without_the_list_of_accounts(db, world):
+    alpha, _ = world
+    user, _ = _of_cause(db, alpha)
+    name, address = user["displayName"], user["userPrincipalName"]
+    assert name in [g.label for g in _table(db, alpha).groups]
+    without = [g.label for g in _table(db, alpha, opens=lambda key: key != "all-users").groups]
+    assert address in without and name not in without
+
+
+def test_who_caused_findings_on_others_has_no_facts_without_the_list_of_accounts(db, world):
+    alpha, _ = world
+    user, rows = _of_cause(db, alpha)
+    assert len(rows) > 1
+    tenant = store.get_tenant(db, alpha)
+    sheet = finding_sheet.together(db, tenant, rows[0], rows, opens=lambda key: key != "all-users")
+    assert sheet.about.label == user["displayName"] and not sheet.evidence
+    assert user["userPrincipalName"] not in sheet.ticket
+    assert finding_sheet.together(db, tenant, rows[0], rows, opens=everything).evidence
+
+
+def test_a_download_without_the_account_column_does_not_say_it_in_another(db, world):
+    alpha, _ = world
+    report = findings_report.build(db, store.get_tenant(db, alpha))
+    hidden = "hide=open-findings/account-or-item"
+    plain, grouped = (views.apply(report, views.View.parse(q)).sections[0].rows for q in (hidden, f"{hidden}&{BY}"))
+    assert sorted(map(str, plain)) == sorted(map(str, grouped))

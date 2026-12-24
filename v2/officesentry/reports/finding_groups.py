@@ -223,8 +223,10 @@ class Things:
             return Together(thing, WHOLE_CLIENT, "Whole client", noun="client", rows=rows)
         if thing.kind == PERSON:
             user = self.users[thing.id]
-            address = user.get("userPrincipalName") or user.get("displayName") or first
-            name = user.get("displayName") or address
+            name = user.get("displayName") or user.get("userPrincipalName") or first
+            address = user.get("userPrincipalName") or name
+            if not self.opens("all-users"):  # only what its findings say: its address, or the name of who caused them
+                name = address = address if any(self.itself(r) == thing for r in rows) else name
             side = [address if address != name else "", self.marks.get(thing.id, "")]
             return Together(thing, name, address, " · ".join(s for s in side if s), noun="account", rows=rows)
         if thing.kind == DEVICE:

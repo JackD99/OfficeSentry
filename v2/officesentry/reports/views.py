@@ -772,6 +772,8 @@ def apply(report: DataReport, view: View) -> DataReport:
         flags = section.flags or [None] * len(section.rows)
         beside = _said_beside(section, table, view)
         grouping = _grouping(section, table, view)
+        if grouping and section.columns.index(grouping.covers) not in cols:
+            grouping = None  # the rows keep their order, but a column left out isn't said in another
 
         def cell(r: int, i: int, section=section, grouping=grouping):
             return grouping.cell(section, r, i, download=True) if grouping else section.rows[r][i]
