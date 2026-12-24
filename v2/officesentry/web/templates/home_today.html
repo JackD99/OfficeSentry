@@ -170,6 +170,7 @@
   </div>
 </div>
 
+{% if held %}<p class="callout warn" id="held">{{ icon('clock') }}<span><strong>{% if held|length == 1 %}{{ held[0][0].name|possessive }} first report is waiting to go.</strong> {{ held[0][1].text }}{% else %}{{ held|length }} first reports are waiting to go.</strong>{% if held|map(attribute=1)|map(attribute='why')|unique|list == ['name'] %} Your company name is missing. Add it under Settings, Branding.{% endif %}{% endif %} <a href="{{ url_for('email.overview') }}">See what's waiting</a></span></p>{% endif %}
 {% if left_out %}<p class="callout warn">{{ icon('send') }}<span><strong>{{ left_out|length|plural('address', 'addresses') }} no longer {{ 'gets' if left_out|length == 1 else 'get' }} some emails.</strong> {{ 'Its account is' if left_out|length == 1 else 'Their accounts are' }} gone, or can't open what's in them. <a href="{{ url_for('email.overview', _anchor='left-out') }}">See who and which emails</a></span></p>{% endif %}
 {% set mine = data.handed_to(current_user.id) %}
 {% if mine %}

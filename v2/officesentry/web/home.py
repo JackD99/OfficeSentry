@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, left_out, month_end, today_seen, upcoming
+from .. import delivery, findings, first_run, formatting, home, left_out, month_end, today_seen, upcoming
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
@@ -43,6 +43,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .current import app_config
 from .filters import money
 from .groups import group_aware, scoped_tenants
 
@@ -270,6 +271,12 @@ def today():
         left_out=(
             left_out.everything(g.db, visible_tenants(g.db, g.user), across=can("settings.manage")).to_look_at
             if not demo and can("emails.manage") and can_open("email.overview")
+            else []
+        ),
+        # First reports that should have gone and are held: nobody would know to look for them.
+        held=(
+            delivery.first_reports_waiting(g.db, app_config(), {t["id"] for t in visible_tenants(g.db, g.user)})
+            if not demo and can("emails.view") and can_open("email.overview")
             else []
         ),
         snoozes=SNOOZES,

@@ -75,6 +75,20 @@ def test_a_first_report_waits_for_the_msps_name_and_then_goes_once(app, db, vaul
     assert len(_emails()) == 1
 
 
+def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(client, db, two_tenants, new_client):
+    _to_client(db, new_client, last_period="2020-01")
+    make_user(db, "boss")
+    make_user(db, "other", role="analyst", tenants=[two_tenants[1]])
+    login(client, "boss")
+    assert 'id="held"' not in client.get("/today").get_data(as_text=True)
+    db.execute("DELETE FROM settings WHERE key = 'brand_name'")
+    page = client.get("/today").get_data(as_text=True)
+    assert "first report is waiting to go" in page and "Your company name is missing" in page
+    client.post("/logout")
+    login(client, "other")
+    assert 'id="held"' not in client.get("/today").get_data(as_text=True)
+
+
 def test_a_first_report_waits_for_the_first_collection(app, db, vault, cfg, new_client, fresh_enough):
     _to_client(db, new_client, last_period="2026-11")
     run = db.execute("SELECT id FROM runs WHERE tenant_id = ? AND collector = 'users'", (new_client,)).fetchone()["id"]
