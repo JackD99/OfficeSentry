@@ -53,6 +53,12 @@ OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS
 
 # How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
 SETTLE_DAYS = 14
+# A finding that closes and comes back sooner than this is the same problem still. Through the day a list can lose
+# something and have it back within the hour. It's less than a day, so what one night closed and the next found again
+# is news, as it always was.
+SAME_PROBLEM = timedelta(hours=20)
+# The checks a read by day can answer (``daytime.py``).
+BY_DAY = {r.key for r in RULES if r.by_day}
 SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
 
 
@@ -89,14 +95,21 @@ def _not_open_as_worse(found: dict, open_ids: Collection[str]) -> dict:
     return {k: f for k, f in found.items() if k in open_ids or not any(w in open_ids for w in f.worse)}
 
 
-def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
+def sync(conn, tenant, now: datetime | None = None, alert: bool = False, by_day: bool = False) -> dict:
     """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
     in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
-    would otherwise never alert on it, since it isn't new the next time."""
+    would otherwise never alert on it, since it isn't new the next time.
+
+    ``by_day`` judges only the checks whose data is read through the day (``Rule.by_day``), after such a read, and
+    leaves every other finding alone. A finding that comes back within ``SAME_PROBLEM`` of closing is the same problem
+    still: nobody is told twice."""
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
     snap = TenantSnapshot(conn, tenant)
-    results = evaluate(snap, now)
+    if by_day:  # as of the time every page judges them
+        results = evaluate(snap, judged_at(conn, tenant["id"], now), only=BY_DAY)
+    else:
+        results = evaluate(snap, now)
     stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
@@ -163,6 +176,14 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                         opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None
+                    if reopened and not quiet and _same_problem(row, f, now):
+                        conn.execute(
+                            "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
+                            " resolved_at = NULL WHERE id = ?",
+                            (f.severity, f.subject, f.detail, ts, row["id"]),
+                        )
+                        stats["reopened"] += 1
+                        continue
                     conn.execute(
                         "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
                         " resolved_at = NULL, reopened_at = CASE WHEN ? THEN ? ELSE reopened_at END WHERE id = ?",
@@ -198,6 +219,13 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
     return {**stats, "opened": opened}
 
 
+def _same_problem(row, f: Finding, now: datetime) -> bool:
+    """Whether a finding that's back is the one that closed a moment ago, no worse than it was."""
+    closed = parse_ts(row["resolved_at"])
+    worse = SEVERITY_RANK.get(f.severity, 9) < SEVERITY_RANK.get(row["severity"], 9)
+    return closed is not None and now - closed < SAME_PROBLEM and not worse and row["check_update"] != CLOSED
+
+
 def _judged_with(conn, tenant_id: int, rule_key: str, revised: str) -> None:
     conn.execute(
         "INSERT INTO check_revisions (tenant_id, rule_key, revised) VALUES (?, ?, ?)"
@@ -220,11 +248,13 @@ def judged_at(conn, tenant_id: int, now: datetime | None = None) -> datetime:
     """The moment a tenant's findings were last brought up to date, or when its data was last collected if that
     is later (a night's first collections, before their sync). Checks with a clock in them ("inactive for 90
     days") are judged as of then on every page: judged as of each page view they disagreed with the findings
-    table, and with a page built earlier the same day, although nothing had been collected in between."""
+    table, and with a page built earlier the same day, although nothing had been collected in between. The few
+    checks judged again by day (``BY_DAY``) don't move it, or the others would be judged as of a time nobody did."""
     now = now or datetime.now(UTC)
+    others = f"tenant_id = :t AND rule_key NOT IN ({','.join(repr(k) for k in sorted(BY_DAY))})"
     row = conn.execute(
-        "SELECT MAX(IFNULL((SELECT MAX(last_seen) FROM findings WHERE tenant_id = :t), ''),"
-        " IFNULL((SELECT MAX(resolved_at) FROM findings WHERE tenant_id = :t), ''),"
+        f"SELECT MAX(IFNULL((SELECT MAX(last_seen) FROM findings WHERE {others}), ''),"
+        f" IFNULL((SELECT MAX(resolved_at) FROM findings WHERE {others}), ''),"
         " IFNULL((SELECT MAX(finished_at) FROM runs WHERE tenant_id = :t AND status IN ('succeeded', 'partial')), ''))",
         {"t": tenant_id},
     ).fetchone()

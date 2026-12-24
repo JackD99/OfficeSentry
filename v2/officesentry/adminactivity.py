@@ -385,7 +385,7 @@ def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dic
     from . import events
     from .snapshot import own_app_ids
 
-    cov = events.coverage(conn, tenant_id, "audits")
+    cov = events.so_far(conn, tenant_id, "audits")
     if cov.detailed_from is None:
         return None
 

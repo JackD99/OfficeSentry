@@ -49,6 +49,8 @@ class Claim:
 def claims(endpoint: Endpoint | None, app: str, tenant: str, *, graph: bool = True) -> list[Claim]:
     """The buckets one request to ``endpoint`` takes from. Every Graph request also counts against ``graph``."""
     names = list(endpoint.limits if endpoint else ())
+    if "directory" in names:
+        names.append("directory_app")
     if graph and "graph" not in names:
         names.append("graph")
     out = []

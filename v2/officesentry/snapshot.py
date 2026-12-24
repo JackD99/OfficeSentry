@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from functools import cached_property
 
-from . import outsiders, store
+from . import day_pictures, outsiders, store
 from .devices import parse_ts
 
 
@@ -27,6 +27,9 @@ class TenantSnapshot:
 
     The latest data is read from the snapshots. An earlier date reads each run's snapshot while retention
     keeps it, and the daily history (``state_history``) once it doesn't, so any recorded day can be shown.
+
+    Where a read by day found a data source changed since the night (``day_pictures``), the latest data is what that
+    read found: ``runs`` still names the run it came after, and ``objects`` and ``metric`` give what it holds now.
 
     ``objects(collector, kind)`` returns ``None`` when the collector has never
     run successfully, so callers can tell "no data" from "nothing found".
@@ -74,6 +77,21 @@ class TenantSnapshot:
         return out
 
     @cached_property
+    def pictures(self) -> dict[str, day_pictures.Picture]:
+        """What reads by day found changed, by data source; none for a past date."""
+        return {} if self.as_of else day_pictures.of(self.conn, self.tenant["id"], self.runs)
+
+    @cached_property
+    def day_reads(self) -> dict[str, str]:
+        """When each data source read by day was last read, changed or not; none for a past date."""
+        return {} if self.as_of else day_pictures.reads(self.conn, self.tenant["id"], self.runs)
+
+    def last_read(self, collector: str) -> str | None:
+        """When what's held for a data source was last read, by night or by day."""
+        run = self.runs.get(collector)
+        return (self.day_reads.get(collector) or run["finished_at"]) if run is not None else None
+
+    @cached_property
     def capabilities(self) -> dict:
         """What the client's licences cover. For a past day, from the licences it held then, when they're still
         kept, so a check that a licence bought since lets run isn't judged as if it could have run."""
@@ -97,8 +115,7 @@ class TenantSnapshot:
         Use it, not the time now, to judge how long ago something last happened: a last sign-in, sync or
         check-in may well have happened again since. Dates ahead, such as an expiry, are judged by now."""
         self.asked.add(collector)
-        run = self.runs.get(collector)
-        finished = parse_ts(run["finished_at"]) if run is not None else None
+        finished = parse_ts(self.last_read(collector))
         return min(finished, now) if finished else now
 
     def objects(self, collector: str, kind: str) -> list[dict] | None:
@@ -107,6 +124,8 @@ class TenantSnapshot:
         if run is None:
             return None
         key = (collector, kind)
+        if key not in self._objects and collector in self.pictures:
+            self._objects[key] = self.pictures[collector].objects.get(kind, [])
         if key not in self._objects:
             from . import state_history
 
@@ -128,6 +147,9 @@ class TenantSnapshot:
     def metric(self, key: str) -> float | None:
         """The value written by the same collector run the objects come from. Missing is not zero, and a
         later failed or in-progress run does not replace it."""
+        for picture in self.pictures.values():
+            if key in picture.metrics:
+                return picture.metrics[key]
         run_ids = [r["id"] for r in self.runs.values()]
         cutoff = " AND captured_at <= ?" if self.as_of else ""
         if not run_ids:

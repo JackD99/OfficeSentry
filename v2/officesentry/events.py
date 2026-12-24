@@ -424,6 +424,37 @@ def _merge(gaps: list[list[int]]) -> list[list[int]]:
     return out
 
 
+DAY_OVERLAP = 3600  # a read by day (``daytime.py``) looks back this far; the night after it covers the rest
+
+
+def _by_day(source: str) -> str:
+    """The cursor of a log's reads by day. They keep their own, so that the night still reads the whole day again, and
+    the six hours before it: an event Microsoft adds hours late would otherwise be missed for good."""
+    return f"{source}:day"
+
+
+def _day_coverage(conn, tenant_id: int, source: str, now: int) -> Coverage | None:
+    """What a read by day has to read: what came since the last one, or since the night. None before a first night."""
+    night, cov = coverage(conn, tenant_id, source), coverage(conn, tenant_id, _by_day(source))
+    if night.read_to is None:
+        return None
+    if cov.read_to is None or cov.read_to < night.read_to:  # a night has been since
+        cov = Coverage(cov.source, since=night.read_to, read_to=night.read_to)
+    cov.gaps = _merge([[cov.read_to - DAY_OVERLAP, now], *cov.gaps])
+    cov.read_to = max(now, cov.read_to)
+    return cov
+
+
+def so_far(conn, tenant_id: int, source: str) -> Coverage:
+    """How far a log has been read, by night and since by day: for what's shown now. The night's own reading goes on
+    from ``coverage``."""
+    cov, day = coverage(conn, tenant_id, source), coverage(conn, tenant_id, _by_day(source))
+    if cov.read_to is not None and day.read_to is not None and day.read_to > cov.read_to:
+        cov.gaps = _merge([*cov.gaps, *day.gaps])
+        cov.read_to, cov.updated_at = day.read_to, day.updated_at
+    return cov
+
+
 def extend(cov: Coverage, now: int, floor: int, overlap: int = OVERLAP) -> None:
     """Add this run's range (from ``overlap`` before where the last one read to), and move what Microsoft no
     longer keeps (before ``floor``) out of the gaps."""
@@ -1438,6 +1469,7 @@ def ingest(
     retries: int | None = None,
     deadline: Callable[[], Callable[[], bool]] = _no_deadline,
     now: datetime | None = None,
+    by_day: bool = False,
 ) -> Ingest:
     """Read the log from where the last run got to, into the event files. See the module docstring.
 
@@ -1446,6 +1478,7 @@ def ingest(
     ``now`` is the caller's own clock reading, so the window it then checks with ``coverage.missing`` starts
     exactly where this run's coverage does (reading the clock again can land a second later and leave a
     one-second "unread" gap at the start).
+    ``by_day`` reads only what came since the last read, and leaves the night's cursor where it is.
     Raises the first failure when every request failed, and anything that isn't a timeout or server
     error (no licence or permission); the cursor is saved first, so the next run carries on.
     """
@@ -1455,8 +1488,13 @@ def ingest(
         raise RuntimeError("Activity history needs the database in a file")
     key = tenant_key(conn, tenant_id, create=True)
     now = int((now or clock()).timestamp())
-    cov = coverage(conn, tenant_id, source.source)
-    extend(cov, now, now - keep_days * DAY)
+    if by_day:
+        cov = _day_coverage(conn, tenant_id, source.source, now)
+        if cov is None:
+            raise RuntimeError("Nothing has been read by night yet")
+    else:
+        cov = coverage(conn, tenant_id, source.source)
+        extend(cov, now, now - keep_days * DAY)
     reader = _Reader(ctx, source, base, key, cov, now, budget, retries, deadline)
     reader.save()
     try:

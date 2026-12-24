@@ -18,6 +18,7 @@ from .base import Finding, _unavailable, rule
     "provider). If it wasn't, an attacker with admin rights may have federated the domain to their own identity "
     "provider so they can sign in as any user without a password or MFA: switch the domain back to managed "
     "sign-in, remove unknown federation settings, reset admin credentials and review the audit log.",
+    by_day=True,
 )
 def domain_federation_changed(snap: TenantSnapshot, now: datetime):
     window = (snap.objects("admin_activity", "audit_window") or [None])[0]

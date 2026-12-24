@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
+from .. import day_pictures
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -626,6 +627,7 @@ def _fingerprint(conn, tenant, now: datetime) -> str:
             _code_version(),
             now.date().isoformat(),
             list(run or ()),
+            day_pictures.stamp(conn, tenant["id"]),
             tenant["capabilities"],
             list(findings),
             prices,

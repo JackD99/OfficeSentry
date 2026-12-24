@@ -6,7 +6,8 @@ it, ``cfg.worker_concurrency`` collector threads each claim and execute runs
 (one tenant per thread at a time, see ``store.claim_next_run``) and
 ``TASK_THREADS`` task threads run ``tasks.py`` work (month-end approvals,
 due report emails and each tenant's precomputed cross-tenant rows), two more read
-the audit log add-on's clients through the day (``auditlog/day.py``), while the main thread does the once-a-minute
+the audit log add-on's clients through the day (``auditlog/day.py``) and ``daytime.THREADS`` every client's
+security data (``daytime.py``), while the main thread does the once-a-minute
 housekeeping, so a long collection or a month-end of PDFs doesn't hold up the
 schedule. Every thread has its own SQLite connection. Claimed runs and tasks
 carry a lease the heartbeat thread renews; one whose worker died is failed
@@ -39,7 +40,9 @@ from . import (
     alerts,
     app_setup,
     audit_alerts,
+    change_ledger,
     clouds,
+    daytime,
     defender_app,
     download_limits,
     findings,
@@ -136,7 +139,7 @@ def connection_cloud(tenant: dict, connection: dict | None) -> str:
     return cloud.key
 
 
-def default_graph_factory(vault: Vault):
+def default_graph_factory(vault: Vault, **options):
     def factory(tenant: dict, connection: dict | None) -> GraphClient:
         cloud = connection_cloud(tenant, connection)
         return GraphClient.from_certificate(
@@ -147,6 +150,7 @@ def default_graph_factory(vault: Vault):
             cloud=cloud,
             session=_session(),
             limiter=ratelimit.LIMITER,
+            **options,
         )
 
     return factory
@@ -241,8 +245,7 @@ def _update_findings(conn, run, alerting: alerts.Alerting | None) -> None:
         _sync(conn, tenant, run["id"], alerting)
         # Rebuild the tenant's dashboard row now rather than on the next page load, and its rows on
         # What changed and the check matrix in a background task.
-        warm_rollup(conn, store.get_tenant(conn, tenant["id"]))
-        _queue_precompute(conn, tenant["id"])
+        _refigure(conn, tenant["id"])
 
 
 def _follow(conn, run, status: str, alerting) -> None:
@@ -250,6 +253,7 @@ def _follow(conn, run, status: str, alerting) -> None:
     alerts.after_run(conn, alerting, run["id"], status)
     activity_alerts.after_run(conn, alerting, run["id"], status)
     audit_alerts.after_run(conn, alerting, run["id"], status)
+    daytime.plan(conn, conn.execute("SELECT * FROM runs WHERE id = ?", (run["id"],)).fetchone())
     store.followed_up(conn, run["id"])
 
 
@@ -268,25 +272,46 @@ def _resume(conn, run, alerting, liveness: Liveness) -> None:
 _alerting_on = defaultdict(threading.Lock)  # by client: one thread at a time sends its findings' alerts
 
 
-def _sync(conn, tenant, run_id: int, alerting: alerts.Alerting | None) -> None:
+def _sync_by_day(alerting: alerts.Alerting | None, conn, tenant) -> None:
+    """After a read by day (``daytime.py``) found something changed: the findings of the checks it answers, and the
+    alerts for new ones."""
+    _sync(conn, tenant, None, alerting, by_day=True)
+
+
+def _refigure(conn, tenant_id: int) -> None:
+    """Work out a client's stored figures again, as after its collection."""
+    warm_rollup(conn, store.get_tenant(conn, tenant_id))
+    _queue_precompute(conn, tenant_id)
+
+
+def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by_day: bool = False) -> None:
+    def note(level: str, message: str) -> None:
+        if run_id is not None:
+            store.log_event(conn, run_id, level, message)
+        elif level == "error":
+            log.error("%s", message)
+        else:
+            log.info("%s", message)
+
     if not conn.execute(
         "SELECT 1 FROM runs WHERE tenant_id = ? AND status IN ('succeeded', 'partial') LIMIT 1", (tenant["id"],)
     ).fetchone():
         return  # nothing collected yet
     try:
-        stats = findings.sync(conn, tenant, alert=alerting is not None)
+        stats = findings.sync(conn, tenant, alert=alerting is not None, by_day=by_day)
         if any(stats.values()):
             said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
             if stats.get("updated"):
                 said += f", {stats['updated']} opened or closed because Office Sentry's checks changed"
-            store.log_event(conn, run_id, "info", said)
+            note("info", said)
         if alerting is not None:
             with _alerting_on[tenant["id"]]:
                 for alert_id, opened in findings.unsent_alerts(conn, tenant["id"]):
                     alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
                     findings.alerts_sent(conn, alert_id)
     except Exception:  # a rule bug must not mark a good collection as failed
-        store.log_event(conn, run_id, "error", "Updating findings failed:\n" + traceback.format_exc())
+        _rollback(conn)
+        note("error", "Updating findings failed:\n" + traceback.format_exc())
 
 
 def _collect(
@@ -737,6 +762,7 @@ def prune(conn, cfg: Config) -> int:
     app_setup.prune(conn)
     token_ids.prune(conn)
     download_limits.prune(conn)
+    change_ledger.prune(conn, datetime.now(UTC))
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     try:
@@ -994,6 +1020,8 @@ def _run_worker(
     if restoring.at_start(conn, cfg, vault):
         conn.close()
         return AGAIN
+    # Read again in half an hour anyway (daytime.py), so one retry is enough.
+    day_graph = graph_factory or default_graph_factory(vault, max_retries=1)
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
     day_feeds = feed_factory or default_feed_factory(vault, max_retries=1)  # it's read again in half an hour anyway
@@ -1043,6 +1071,9 @@ def _run_worker(
     ]
     collectors += [_task_thread(app, vault, cfg, n + 1, stop, liveness) for n in range(TASK_THREADS)]
     collectors += day.start(cfg, stop, alerting, day_feeds, liveness)
+    _step(conn, "work out what's read through the day", lambda: daytime.plan_all(conn))
+    reader = daytime.Reader(cfg, alerting, day_graph, partial(_sync_by_day, alerting), _refigure)
+    collectors += daytime.start(cfg, stop, reader, liveness)
 
     last_day = daily = None
     again = False
