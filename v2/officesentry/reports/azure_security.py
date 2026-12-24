@@ -104,6 +104,7 @@ PLANS = {
     "lighthouse elevate access",
     uses=("access-review", "insurance"),
     shown=azure.shown,
+    comes_from="Azure",
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     estate = ready(snap, out, SECURITY, TITLE)

@@ -13,6 +13,7 @@ from officesentry import client_portal as portal
 from officesentry import tenant_groups
 from officesentry.db import utcnow
 from officesentry.reports.file_activity import KEY
+from officesentry.reports.registry import DECLARED
 from officesentry.web import portal_people
 from tests.auditdata import addon_on
 from tests.conftest import login, make_user
@@ -131,7 +132,23 @@ def test_a_report_whose_add_on_is_off_is_not_blamed_on_a_role(app, client, db, v
         assert seen.off == [("report", KEY)] and not seen.kept_back and ("report", "mfa") in seen.shown
         assert portal_people.nobody_opens(alpha, [("report", KEY)]) == []
     login(client, "admin")
-    assert "the audit log add-on it comes from is off" in _page(client, f"/tenants/{alpha}/client-portal")
+    assert "the audit log add-on is off for this client" in _page(client, f"/tenants/{alpha}/client-portal")
+
+
+def test_the_portal_settings_say_what_a_missing_report_comes_from(client, db, two_tenants):
+    """Azure isn't an add-on, so its reports say Azure is off, and the audit log's say the add-on is."""
+    alpha, _ = two_tenants
+    make_user(db, "ann", role="client", tenants=[alpha])
+    portal.save(
+        db, portal.Choice(frozenset(), frozenset({KEY, "azure-overview"}), frozenset()), "admin", tenant_id=alpha
+    )
+    _admin(client, db)
+    page = _page(client, f"/tenants/{alpha}/client-portal")
+    assert f"but the audit log add-on is off for this client:</strong> {DECLARED[KEY].title}<" in page
+    assert "but Azure is off for this client:</strong> Azure on a page<" in page
+    assert page.count("Not there for this client until Azure is on.") == 3
+    assert page.count("Not there for this client until the audit log add-on is on.") == 1
+    assert [k for k, d in DECLARED.items() if d.shown is not None and not d.comes_from] == []
 
 
 def test_showing_less_never_says_show(client, db, two_tenants):

@@ -83,6 +83,7 @@ WHAT = {
     "patches patching updates missing reboot restart soft delete immutable ransomware",
     uses=("insurance",),
     shown=azure.shown,
+    comes_from="Azure",
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     estate = ready(snap, out, ESTATE, TITLE)
