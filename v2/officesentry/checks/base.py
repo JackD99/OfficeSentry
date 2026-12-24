@@ -138,7 +138,20 @@ def rule(
     starts_quiet: bool = False,
 ):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled, lapses, starts_quiet))
+        RULES.append(
+            Rule(
+                key,
+                title,
+                category,
+                recommendation,
+                fn,
+                needs,
+                revised,
+                settled,
+                lapses=lapses,
+                starts_quiet=starts_quiet,
+            )
+        )
         return fn
 
     return decorator

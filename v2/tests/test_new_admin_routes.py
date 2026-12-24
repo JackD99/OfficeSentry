@@ -15,6 +15,7 @@ import responses
 
 from officesentry import alerts, autotask, findings, roles, store
 from officesentry.admin_routes import UNIT_ROLE
+from officesentry.checks import RULES
 from officesentry.graph import GraphClient
 from officesentry.reports import behind
 from officesentry.snapshot import TenantSnapshot
@@ -114,6 +115,12 @@ def test_the_first_collection_is_the_starting_point(db, alpha, synced):
     assert sorted(f["severity"] for f in routes(db, alpha).values()) == ["high", "high", "high", "medium"]
     assert not any(news(db, s) for s in synced) and judged(db, alpha)
     assert not db.execute("SELECT 1 FROM findings WHERE check_update IS NOT NULL").fetchone()  # nor an update's doing
+
+
+def test_only_this_check_starts_quiet_and_only_the_sync_checks_lapse():
+    """The two settings sit side by side on a check. Swapped, a new client's first collection would alert everyone."""
+    assert {r.key for r in RULES if r.starts_quiet} == {"admin_routes"}
+    assert {r.key for r in RULES if r.lapses} == {"directory_sync_running", "password_hash_sync"}
 
 
 def test_a_client_from_before_the_upgrade_starts_the_same_way(client, db, alpha, synced, world):  # noqa: F811
