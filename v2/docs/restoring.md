@@ -9,7 +9,6 @@ Which of these is it?
 | An update went wrong | [Roll back the update](updating.md#rolling-back-an-update) |
 | Nothing is broken, but you want a different server | [Move to a new server](#moving-to-a-new-server) |
 
-<!-- since 2.9.0 -->
 **Something was lost, but the portal works?** [Restore from the portal](#from-the-portal), with nothing to type on the
 server.
 
@@ -17,12 +16,10 @@ server.
 
 **Someone broke in?** Start with [If someone gets in](if-someone-gets-in.md). If the server itself was taken over, build
 a new one rather than restoring on it.
-<!-- /since -->
 
 You'll need the [two key files](keys.md) you saved for anything but a restore on the same server. Your clients' Microsoft
 365 isn't touched by any of this.
 
-<!-- since 2.9.0 -->
 ## From the portal
 
 This works for copies the worker made and signed, on the server or in your [cloud storage](backups.md#cloud-copies). You
@@ -81,13 +78,10 @@ and today's, client by client where one has its own.
   `secrets.json` from its time.
 
 A copy from an older version is fine: it's upgraded as it's restored.
-<!-- /since -->
 
 ## From the server
 
-<!-- since 2.9.0 -->
 Use this when the portal won't start, nobody can sign in, or the copy isn't one the worker made.
-<!-- /since -->
 
 Run everything in the folder with `docker-compose.yml`.
 
@@ -130,11 +124,9 @@ Run everything in the folder with `docker-compose.yml`.
    here opens the backup's certificate keys.
 5. **Start again** with `docker compose up -d`. A backup from an older version is upgraded when the portal starts.
 
-<!-- since 2.9.0 -->
 Data is kept for the longer of the backup's time and what was set until now, and the command says when that isn't the
 backup's. The sign-ins and admin activity of clients added since the backup stay on disk for 30 days, in case you restore
 the `pre-restore` file.
-<!-- /since -->
 
 ### The old database was damaged
 
@@ -237,7 +229,6 @@ both key files from your password manager. We've tested these steps on a fresh s
 **Need an older copy?** The storage holds the last nights too. For a list, run
 `docker compose --profile offsite run --rm offsite snapshots`.
 
-<!-- since 2.9.0 -->
 ## Restoring from the cloud
 
 For when the server is lost and you had [cloud copies](backups.md#cloud-copies). You need the note you saved with your
@@ -287,6 +278,10 @@ It shows which copies your server really made, because someone with the storage 
 changes when you change the worker's keys, so save the note again then (*Settings → Backups*, *What to keep with it*). If
 it's lost, press Enter at that question. The copies are then listed as unchecked, with the time each was stored.
 
+Don't do that because no copy fits the check you have: those copies may be somebody else's. Try the check in your other
+notes first. After restoring an unchecked copy, use *Settings → Something's wrong → Reset every sign-in*, and look over
+who has access and where emails and backups go.
+
 ### Opening a copy without Office Sentry
 
 Any age tool opens the files with the recovery key: `age -d -i key.txt officesentry-....db.gz.age > backup.db.gz`.
@@ -298,4 +293,3 @@ files stored first and the 5,000 stored last that look like copies, so it finds 
 million files in the bucket it can't list them at all. Your copies are still intact then: fetch one with your provider's
 own tools, by the date in its name (`officesentry-<id>/copies/officesentry-<date>-<time>.db.gz.age`), and open it with age
 as above. The worker's alert about files it didn't store comes the first night, long before that.
-<!-- /since -->

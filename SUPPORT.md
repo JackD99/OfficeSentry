@@ -16,7 +16,7 @@ first answer can be the useful one.
 | Let your team sign in with their Microsoft accounts | [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md) |
 | Let your clients' people sign in with their own work accounts | [Client sign-in with Microsoft](v2/docs/client-sign-in.md) |
 | Choose what your clients see when they sign in, and answer their replies | [Client portal](v2/docs/client-portal.md) |
-| Give one client its own value for a setting that applies to all clients | [Defaults and overrides](v2/docs/client-overrides.md) | <!-- since 2.9.0 -->
+| Give one client its own value for a setting that applies to all clients | [Defaults and overrides](v2/docs/client-overrides.md) |
 | Read reports from your own scripts and tools | [Read-only API](v2/docs/api.md) |
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
 | See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log add-on](v2/docs/audit-log-addon.md) |

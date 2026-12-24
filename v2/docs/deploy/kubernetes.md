@@ -127,7 +127,6 @@ kubectl -n officesentry exec deploy/officesentry -c web -- python -m officesentr
 They're on the same volume as the data, so keep copies elsewhere too: volume snapshots (your cloud's, or Velero), or a
 scheduled job of your own that copies the newest file out with `kubectl cp`.
 
-<!-- since 2.9.0 -->
 **To have the worker [sign them](../backups.md#signed-backups),** add a signing key to its own Secret, which the portal is
 never given, then restart the pod:
 
@@ -142,7 +141,6 @@ kubectl -n officesentry rollout restart deploy/officesentry
 
 **Installed before 2.9.0?** These files used to have a CronJob for a nightly backup. The worker's own replaces it, so
 delete it: `kubectl -n officesentry delete cronjob officesentry-backup`.
-<!-- /since -->
 
 ## Updating
 
@@ -161,7 +159,7 @@ to 15. A running collection gets two minutes to finish first.
 
 ## Restoring a backup
 
-An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../restoring.md)). When the portal won't start: <!-- since 2.9.0 -->
+An Administrator can restore a copy on *Settings → Backups* ([Restoring a backup](../restoring.md)). When the portal won't start:
 
 1. Stop Office Sentry:
 

@@ -87,7 +87,7 @@ can replace a version the button pinned (`<version>@sha256:...`) with a plain on
   says which file. Update by hand once, and keep your changes in `docker-compose.override.yml`.
 - **An older version.** Going back is [Rolling back an update](#rolling-back-an-update).
 - **Anything on a server that builds Office Sentry from source**, runs another image, or doesn't run it in Docker.
-- **Anything while a backup is being restored from the app.** Press Update again once it's done. If it keeps saying so and nothing is being restored, update by hand. <!-- since 2.9.0 -->
+- **Anything while a backup is being restored from the app.** Press Update again once it's done. If it keeps saying so and nothing is being restored, update by hand.
 
 The update *to* 2.8.0 is by hand, because the updater doing it is the older one, which only changes the image.
 
@@ -98,7 +98,6 @@ the database was upgraded, starts the old version and waits for it to be healthy
 as a `pre-restore-*` copy. An update cut off by the server restarting is finished, or gone back, when the updater starts
 again. If going back fails too, the page says so: follow [Rolling back an update](#rolling-back-an-update).
 
-<!-- since 2.9.0 -->
 **"The copy has changed since or is gone":** the updater restored nothing, and Office Sentry stays stopped. Follow
 [Rolling back an update](#rolling-back-an-update), but in step 4 restore your newest backup from before the update instead:
 an off-site one if you keep them, or else the newest `officesentry-*.db.gz` in the backups folder.
@@ -106,7 +105,6 @@ an off-site one if you keep them, or else the newest `officesentry-*.db.gz` in t
 **Disk space.** An update needs about three times the size of the database free, which is what going back takes at its
 fullest. The updater looks before the download and again after it. With less it installs nothing and says how much it needs.
 If the disk fills up part way all the same, free some space, and the updater goes back by itself within a few minutes.
-<!-- /since -->
 
 ### What happens when you press Update
 
@@ -123,12 +121,10 @@ The page follows along, through the portal's restart, and the activity log recor
 5. **Checks it's working.** The portal and the worker must report healthy on exactly that image.
 6. **Restarts the updater** on the new version too.
 
-<!-- since 2.9.0 -->
 From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade the database while
 nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the portal can't write, and going back only
 restores a copy that still matches it. The copy's name also has 16 random letters and digits after the time. The portal is
 down for a few seconds longer than before, about ten more for each 3 GB of database.
-<!-- /since -->
 
 **When a release changes `docker-compose.yml` or `Caddyfile`**, the updater installs the new file too, from 2.8.0 on. The
 files come from inside the release's image, so the signature covers them. A new file only replaces yours when yours is

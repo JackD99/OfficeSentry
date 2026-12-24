@@ -95,10 +95,8 @@ In the **client's** tenant:
 2. Press *Add assignments* and pick the Office Sentry app, usually called **Office Sentry (read-only)**.
 3. Back in Office Sentry, press **Check again** on the checklist. Microsoft can take up to an hour to apply the role.
 
-<!-- since 2.9.0 -->
 The checklist links to the client's Entra admin centre and gives the app's exact name to search for. Once **Check
 again** finds the role, the mailbox data is collected straight away.
-<!-- /since -->
 
 Skip this and most reports still work. You'll be missing mailboxes and their sizes, forwarding addresses, mobile
 devices, distribution lists, mail flow, mail protection, quarantine and whether the client's audit log is on. The

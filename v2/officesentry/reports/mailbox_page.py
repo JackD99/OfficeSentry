@@ -9,12 +9,14 @@ together and ``directory()`` lists every mailbox for the Mailboxes page.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
 from .. import store, usage
 from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..devices import parse_ts
+from ..findings import open_findings
 from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, mailbox_forwarding, org_holds, retention_hold, tenant_domains
 from ..snapshot import TenantSnapshot
@@ -600,8 +602,11 @@ def _reports(m: Mailbox) -> list[tuple[str, str]]:
     return links
 
 
-def build(conn, tenant, mailbox_id: str, now: datetime | None = None) -> ObjectPage | None:
-    """The page for one mailbox, or None when the latest Mailboxes snapshot doesn't have it."""
+def build(
+    conn, tenant, mailbox_id: str, now: datetime | None = None, without: Collection[str] = ()
+) -> ObjectPage | None:
+    """The page for one mailbox, or None when the latest Mailboxes snapshot doesn't have it.
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     box = find_mailbox(snap, mailbox_id)
@@ -627,7 +632,7 @@ def build(conn, tenant, mailbox_id: str, now: datetime | None = None) -> ObjectP
     page.parts = build_parts(m)
     page.about = _about(m)
     page.attention = sort_attention(m.attention)
-    page.findings = findings_for(snap, {m.id}, m.keys)
+    page.findings = findings_for(snap, {m.id}, m.keys, without)
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
@@ -691,8 +696,11 @@ class MailboxRow:
     findings: int
 
 
-def directory(conn, tenant, now: datetime | None = None) -> tuple[list[MailboxRow], list[Highlight]] | None:
-    """Every mailbox with the few facts that tell you where to look. None before Mailboxes is collected."""
+def directory(
+    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+) -> tuple[list[MailboxRow], list[Highlight]] | None:
+    """Every mailbox with the few facts that tell you where to look. None before Mailboxes is collected.
+    ``without``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     boxes = mailboxes(snap)
@@ -712,9 +720,7 @@ def directory(conn, tenant, now: datetime | None = None) -> tuple[list[MailboxRo
         rules.setdefault(key, []).append(r)
     addresses = {_text(m.get("PrimarySmtpAddress")).lower(): m["_id"] for m in boxes}
     counts: dict[str, int] = {}
-    for r in conn.execute(
-        "SELECT object_id, subject FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant["id"],)
-    ):
+    for r in open_findings(conn, tenant["id"], without):
         key = r["object_id"] if r["object_id"] in addresses.values() else addresses.get((r["subject"] or "").lower())
         if key:
             counts[key] = counts.get(key, 0) + 1

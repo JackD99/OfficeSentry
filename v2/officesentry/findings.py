@@ -22,6 +22,7 @@ been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -285,6 +286,13 @@ def lifecycle_map(conn, tenant_id: int, now: datetime | None = None) -> dict[tup
             row["check_update"] == OPENED,
         )
     return out
+
+
+def open_findings(conn, tenant_id: int, without: Collection[str] = ()) -> list:
+    """Every open finding, accepted risks included, without those of the checks in ``without``: the ones left out
+    of the client's copy of the month, for a client account (``web/reporting.left_out_checks``)."""
+    rows = conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,))
+    return [r for r in rows if r["rule_key"] not in without]
 
 
 def resolved_since(conn, tenant_id: int, since: str) -> list:

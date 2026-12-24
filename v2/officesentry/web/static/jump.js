@@ -292,6 +292,8 @@
   });
   /* "/" (not while typing in a field) or Ctrl+K, ⌘K anywhere. */
   function typing(el) {
+    // For a moment after the box closes, the browser still has the focus in its field. Nobody types there.
+    if (el && !dialog.open && dialog.contains(el)) return false;
     return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
   }
   document.addEventListener('keydown', function (e) {

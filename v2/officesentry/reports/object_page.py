@@ -13,7 +13,7 @@ names already do.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from urllib.parse import quote, urlencode
@@ -21,6 +21,7 @@ from urllib.parse import quote, urlencode
 from .. import devices
 from ..checks import RULES
 from ..collectors import REGISTRY
+from ..findings import open_findings
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
 from .profile.base import SEVERITY_RANK, Attention, Event, Part, _day, _when, _yes  # noqa: F401
@@ -178,15 +179,13 @@ def object_path(tenant_id: int, kind: str, object_id: str) -> str:
     return f"/tenants/{tenant_id}/{kind}/{quote(str(object_id), safe='/')}"
 
 
-def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str]) -> list[dict]:
-    """Open findings whose object is one of ``ids`` or whose subject is one of ``names`` (lower case)."""
+def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str], without: Collection[str] = ()) -> list[dict]:
+    """Open findings whose object is one of ``ids`` or whose subject is one of ``names`` (lower case), without
+    the checks in ``without`` (``findings.open_findings``)."""
     titles = {r.key: r.title for r in RULES}
-    rows = snap.conn.execute(
-        "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (snap.tenant["id"],)
-    ).fetchall()
     out = [
         dict(r, title=titles.get(r["rule_key"], r["rule_key"]))
-        for r in rows
+        for r in open_findings(snap.conn, snap.tenant["id"], without)
         if r["object_id"] in ids or (r["subject"] or "").lower() in names
     ]
     out.sort(key=lambda f: (SEVERITY_RANK.get(f["severity"], 4), f["title"]))

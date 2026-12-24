@@ -1,5 +1,6 @@
 /* Today: opening a line is seeing it. The line's own "Mark as seen" form is sent on the way out, so coming back to the
- * page finds it seen; without this script the button in the line's menu does the same. */
+ * page finds it seen; without this script the button in the line's menu does the same. Opening a line's menu fills in its
+ * lists. */
 (function () {
   'use strict';
   function opened(e) {
@@ -17,6 +18,18 @@
       })
       .catch(function () {}); // not marked: the line stays new
   }
+  /* The lists of colleagues and snoozes are on the page once: a line's menu gets its copies as it's opened. */
+  function fill(e) {
+    var summary = e.target.closest('.line-actions > summary');
+    if (!summary) { return; }
+    summary.parentNode.querySelectorAll('noscript[data-list]').forEach(function (gap) {
+      var list = document.getElementById(gap.getAttribute('data-list')).content.firstElementChild.cloneNode(true);
+      list.value = gap.getAttribute('data-chosen') || list.options[0].value;
+      if (list.selectedIndex < 0) { list.selectedIndex = 0; } // handed to someone who can't see it any more
+      gap.replaceWith(list);
+    });
+  }
+  document.addEventListener('click', fill, true);
   document.addEventListener('click', opened);
   document.addEventListener('auxclick', opened);
 })();

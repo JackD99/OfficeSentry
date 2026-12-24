@@ -318,6 +318,12 @@ class View:
         v.excluded.pop(key, None)
         return v
 
+    def without_values(self, key: Key) -> View:
+        """The column's rows no longer kept to the values chosen. What's left out stays out."""
+        v = self._copy()
+        v.filters.pop(key, None)
+        return v
+
     def without_filters(self, table: str) -> View:
         """The table's rows all back: no value shown only or left out, no date preset and no row limit."""
         v = self._copy()
@@ -859,6 +865,9 @@ def _width(cells: list, kind: str) -> str:
     return "s" if longest <= SHORT_TEXT else "l" if longest > LONG_TEXT else "m"
 
 
+CHIP_VALUES = 2  # values of one column with a chip each; more share one
+
+
 @dataclass
 class Chip:
     label: str
@@ -1125,8 +1134,12 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
     chips = []
     for (t, c), values in view.filters.items():
         if t == table and c in names:
-            for v in values:
-                label = FLAGS.get(v, v) if c == FLAG else (v or "Blank")
+            labels = [FLAGS.get(v, v) if c == FLAG else (v or "Blank") for v in values]
+            if len(values) > CHIP_VALUES:  # one filter, as a figure's link sets it: one chip, not a row of them
+                words = f"{names[c]}: {labels[0]} or {len(values) - 1} others"
+                chips.append(Chip(words, link(path, view.without_values((t, c)), anchor(table))))
+                continue
+            for v, label in zip(values, labels, strict=True):
                 chips.append(Chip(f"{names[c]}: {label}", link(path, view.toggle_value((t, c), v), anchor(table))))
     for (t, c), values in view.excluded.items():
         if t == table and c in names:

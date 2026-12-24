@@ -422,67 +422,66 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.8.0",
-        "title": "Seven new reports, auditor links and safer keys",  # the band's heading
+        "version": "2.9.0",
+        "title": "Backups from the app, help after a break-in and six new reports",  # the band's heading
         # a sentence under it
-        "summary": "New reports cover risky sign-ins, access reviews, quarantine, Autopilot, Cloud PCs, Intune "
-        "admins and phishing training. Auditors get a link instead of an account, and only the background "
-        "worker can use the keys to your clients' tenants.",
-        "chip": "Seven new reports and auditor links",  # a few words for the link at the top of the page
+        "summary": "Make, check and restore backups from a page, and send copies to cloud storage of your own. One "
+        "page has the buttons for a break-in. No client needs to approve anything.",
+        "chip": "Backups, break-in help and six reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "shield",
-                "title": "Why a sign-in was risky",
-                "text": "Risk detections, access reviews and Intune admins each have a report. New read-only "
-                "permissions cover them, and each client approves once.",
+                "icon": "history",
+                "title": "Backups you can see and restore",
+                "text": "See that backups work, make one now, and restore one without a command line. Copies in your "
+                "own cloud storage are encrypted before they leave your server.",
+                "href": "/docs/backups/",
+                "link": "Backups",
+            },
+            {
+                "icon": "alert",
+                "title": "If someone gets in",
+                "text": "Office Sentry emails you about signs of a break-in. One page shuts out an account, cuts off a "
+                "client or locks everything down.",
+                "href": "/docs/if-someone-gets-in/",
+                "link": "If someone gets in",
+            },
+            {
+                "icon": "review",
+                "title": "A review that asks for a decision",
+                "text": "The monthly review opens with up to three things your client needs to decide, in their words, "
+                "with why each one matters.",
+                "href": "/docs/client-portal/",
+                "link": "Client portal",
+            },
+            {
+                "icon": "device",
+                "title": "Which laptops to replace, and when",
+                "text": "A replacement plan with a budget for each year, and a report on whether Microsoft Defender is "
+                "on and up to date on every computer.",
                 "href": "/docs/checks/",
                 "link": "Check catalogue",
             },
             {
-                "icon": "alert",
-                "title": "Who loses their text codes",
-                "text": "Microsoft stops sending its own text and voice codes from 1 February 2027. See everyone "
-                "with no other second factor, for every client.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
-            },
-            {
-                "icon": "sign-in",
-                "title": "Links for auditors",
-                "text": "Send one client's evidence pack to an auditor or insurer without an account. The link ends "
-                "by itself, and you can revoke it sooner.",
-                "href": "/docs/auditor-links/",
-                "link": "Auditor links",
+                "icon": "shield",
+                "title": "People to look at first",
+                "text": "Whose account would worry you most if it were stolen, and which leavers still have something "
+                "open, with what to do about each.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
             },
             {
                 "icon": "table",
-                "title": "Compare a client with your others",
-                "text": "A client's grade, MFA and licence waste beside the usual range of your other clients, "
-                "without naming any of them.",
-                "href": "/docs/client-grades/",
-                "link": "Client grades",
-            },
-            {
-                "icon": "search",
-                "title": "Ask an AI assistant about your clients",
-                "text": "Connect an assistant to a read-only server. It's off until you turn it on, and you choose "
-                "which clients it may read.",
-                "href": "/docs/mcp/",
-                "link": "AI assistants",
-            },
-            {
-                "icon": "update",
-                "title": "Safer keys, easier updates",
-                "text": "The portal can no longer open the certificates that sign in to clients. After this "
-                "release, the Update button installs changed server files too.",
-                "href": "/docs/install/",
-                "link": "Install guide",
+                "title": "Settings for one client",
+                "text": "Keep one default for everyone, and give a client its own value for how long history is kept, "
+                "its alerts, its contact and more.",
+                "href": "/docs/client-overrides/",
+                "link": "Defaults and overrides",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "open findings are counted the same way on every page",
-            "a clearer Clients page and report pages",
-            "the custom report designer works on a phone",
+            "one menu in both layouts, with refreshed colours",
+            "Microsoft's deadlines and what email protection stopped, for each client",
+            "What changed opens in seconds with hundreds of clients",
         ],
     },
 ]

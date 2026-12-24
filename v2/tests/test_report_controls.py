@@ -107,6 +107,17 @@ def test_toggles_move_a_value_between_shown_only_and_left_out():
     assert views.View.parse("omit=other").toggle_omit("other").omitted == []
 
 
+def test_many_values_of_one_column_share_a_chip():
+    """A figure's link can keep a table to every privileged role: that's one filter, and one chip that removes it."""
+    names = [f"f=sites/kind:{v}" for v in ("Team", "Communication", "Classic", "")]
+    view = views.View.parse("&".join([*names, "x=sites/kind:Hub"]))
+    (kept, out) = views.table_view(long_sample(), 0, view, "/r").chips
+    assert (kept.label, out.label) == ("Kind: Team or 3 others", "Kind: not Hub")
+    assert "f=" not in kept.href and "x=sites%2Fkind%3AHub" in kept.href
+    two = views.table_view(long_sample(), 0, views.View.parse("&".join(names[:2])), "/r")
+    assert [c.label for c in two.chips] == ["Kind: Team", "Kind: Communication"]
+
+
 def test_the_table_view_offers_each_control():
     report = long_sample()
     view = views.View.parse("x=sites/kind:Communication&top=sites:10")

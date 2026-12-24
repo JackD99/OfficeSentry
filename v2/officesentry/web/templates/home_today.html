@@ -12,6 +12,18 @@
 {% macro line_ref(e) -%}
 <input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
 {%- endmacro %}
+{#- A drop-down list in every line's menu makes a browser take a minute over a thousand lines, so each list is on the
+    page once and today.js puts a copy in the menu that's opened. Without script every menu has its own. -#}
+{% set lists = {} %}
+{% macro hand_list(people, chosen=none) -%}
+<select name="to">
+  <option value=""{{ ' selected' if not chosen }}>Nobody</option>
+  {% for u in people %}<option value="{{ u.id }}"{{ ' selected' if chosen == u.id }}>{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% macro snooze_list() -%}
+<select name="until">{% for k, label in snoozes.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+{%- endmacro %}
 {% macro actions(e) -%}
 {% set people = holders.get((e.tenant.id, e.kind)) if e.acts %}
 {% if marks_seen and not e.snoozed_until or people is not none and e.acts %}
@@ -28,15 +40,13 @@
     {% endif %}
     {% if people is not none and e.acts %}
     <form method="post" action="{{ url_for('home.hand_line', tenant_id=e.tenant.id) }}">{{ csrf() }}{{ line_ref(e) }}
-      <label class="small">Hand to <select name="to">
-        <option value=""{{ ' selected' if not e.handed_to }}>Nobody</option>
-        {% for u in people %}<option value="{{ u.id }}"{{ ' selected' if e.handed_to == u.id }}>{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
-      </select></label>
+      {% set list = 'hand-' ~ people|map(attribute='id')|join('-') %}{% set _ = lists.update({list: people}) %}
+      <label class="small">Hand to <noscript data-list="{{ list }}" data-chosen="{{ e.handed_to or '' }}">{{ hand_list(people, e.handed_to) }}</noscript></label>
       <button class="btn sm">Hand on</button>
     </form>
     <form method="post" action="{{ url_for('home.snooze_line', tenant_id=e.tenant.id) }}">{{ csrf() }}{{ line_ref(e) }}
       {% if e.snoozed_until %}<button class="btn sm">{{ icon('undo') }} Back in the list</button>
-      {% else %}<label class="small">Snooze <select name="until">{% for k, label in snoozes.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+      {% else %}<label class="small">Snooze <noscript data-list="snooze-for">{{ snooze_list() }}</noscript></label>
       <button class="btn sm">{{ icon('clock') }} Snooze</button>{% endif %}
     </form>
     {% endif %}
@@ -194,6 +204,8 @@
 {% endif %}
 {% if data.without %}<p class="footnote">Couldn't read: {% for t, part in data.without %}{{ part }} for {{ t.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
 <p class="footnote">{% if data.entries and data.fine %}{{ data.fine|plural('other client') }} {{ 'needs' if data.fine == 1 else 'need' }} nothing today. {% endif %}Every client, worst first, is on <a href="{{ url_for('tenants.dashboard') }}">Clients</a>.</p>
+{% for id, people in lists.items() %}<template id="{{ id }}">{{ hand_list(people) }}</template>{% endfor %}
+{% if lists %}<template id="snooze-for">{{ snooze_list() }}</template>{% endif %}
 {% endif %}
 {% endblock %}
 {% block scripts %}

@@ -5,14 +5,17 @@ from contextlib import closing
 from datetime import UTC, datetime
 from html import unescape
 from io import BytesIO
+from urllib.parse import quote
 
 from openpyxl import load_workbook
 
 from officesentry import client_portal as portal
 from officesentry import db as database
 from officesentry import delivery, month_end, store, tenant_groups
-from officesentry.reports import schemes
+from officesentry.reports import group_page, mailbox_page, schemes, site_page
+from officesentry.reports import profile as profiles
 from officesentry.reports.month_changes import RULE_TITLES
+from officesentry.web import group_pages, mailboxes, people, site_pages
 from tests.conftest import confirmed, login, make_user
 from tests.seed import seed_tenant
 from tests.test_roles import role_user
@@ -341,3 +344,79 @@ def test_a_check_left_out_of_the_month_is_left_out_of_what_changed(client, db, t
     assert re.search(rf'New findings</div><div class="value">{left}<', seen()[0])
     month_end.put_back(db, alpha, period)
     assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed))
+
+
+def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list(
+    client, db, two_tenants, full_client_portal, monkeypatch
+):
+    """People, mailboxes, groups and sites: the page for one, its PDF and workbook, and the count in the list. Staff
+    still see it, a preview of the portal agrees with the client, and other checks stay."""
+    alpha, beta = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    out, kept = "guest_admins", "stale_users"
+    period = month_end.current_period("UTC")
+    month_end.leave_out(db, alpha, period, f"check:{out}", "admin")
+    month_end.leave_out(db, beta, period, f"check:{kept}", "admin")  # another client's month changes nothing here
+    kinds = {
+        "users": (people, profiles.directory, "id"),
+        "mailboxes": (mailboxes, mailbox_page.directory, "id"),
+        "groups": (group_pages, group_page.directory, "id"),
+        "sites": (site_pages, site_page.directory, "key"),
+    }
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = {}  # kind -> the id of one thing with both a left-out finding and another
+    db.execute("DELETE FROM findings WHERE tenant_id = ?", (alpha,))
+    for kind, (_, directory, key) in kinds.items():
+        row = directory(db, tenant)[0][0]
+        rows[kind] = str(getattr(row, key))
+        subject = getattr(row, "url", "") or getattr(row, "address", "") or row.name
+        for rule in (out, kept):
+            db.execute(
+                "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen,"
+                " last_seen) VALUES (?, ?, ?, 'high', ?, 'Something to fix', ?, ?)",
+                (alpha, rule, f"{kind}:{getattr(row, key)}", subject, now, now),
+            )
+    printed = []
+    for module, *_ in kinds.values():
+        monkeypatch.setattr(module, "pdf_response", lambda *a, report, **kw: printed.append(report) or "pdf")
+
+    def seen(kind: str) -> list[tuple[bool, bool]]:
+        """Whether the left-out check and the other one are on the page, the workbook and the PDF."""
+        url = f"/tenants/{alpha}/{kind}/{quote(rows[kind], safe='')}"
+        page = client.get(url)
+        assert page.status_code == 200, kind
+        book = load_workbook(BytesIO(client.get(f"{url}.xlsx").data))
+        cells = [str(c) for sheet in book for row in sheet.iter_rows(values_only=True) for c in row if c is not None]
+        assert client.get(f"{url}.pdf").status_code == 200
+        pdf = [str(c) for s in printed.pop().sections for row in s.rows for c in row]
+        texts = (unescape(page.get_data(as_text=True)), "\n".join(cells), "\n".join(pdf))
+        return [(RULE_TITLES[out] in t, RULE_TITLES[kept] in t) for t in texts]
+
+    def counted(kind: str) -> int:
+        """The findings counted in the list, all rows together."""
+        page = client.get(f"/tenants/{alpha}/{kind}").get_data(as_text=True)
+        return sum(
+            int(n) for n in re.findall(r'data-label="Open findings"[^>]*>\s*<span class="pill[^>]*>(\d+)<', page)
+        )
+
+    make_user(db, "admin")
+    login(client, "admin")
+    everything = {kind: counted(kind) for kind in kinds}
+    assert all(n >= 2 for n in everything.values()), everything
+    for kind in kinds:
+        assert seen(kind) == [(True, True)] * 3, kind
+
+    client.post(f"/tenants/{alpha}/client-portal/preview")
+    assert all(seen(kind) == [(False, True)] * 3 for kind in kinds)
+    client.post("/client-portal/exit")
+    client.post("/logout")
+
+    make_user(db, "reader", role="client", tenants=[alpha])
+    login(client, "reader")
+    for kind in kinds:
+        assert seen(kind) == [(False, True)] * 3, kind
+        assert counted(kind) < everything[kind], kind
+    month_end.put_back(db, alpha, period)
+    for kind in kinds:
+        assert seen(kind) == [(True, True)] * 3 and counted(kind) == everything[kind], kind
