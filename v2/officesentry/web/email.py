@@ -1328,7 +1328,11 @@ def _sending_changes() -> bool:
 
 @bp.route("/admin/email", methods=["GET", "POST"])
 @needs("settings.manage")
-@confirm_first("change how email is sent", when=_sending_changes)
+@confirm_first(
+    "change how email is sent",
+    when=_sending_changes,
+    secrets={"graph_secret": "Client secret, again", "smtp_password": "Email password, again"},
+)
 def settings():
     vault = app_vault()
     current = _settings()

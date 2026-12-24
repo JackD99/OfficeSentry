@@ -385,7 +385,9 @@ def pages(desk: Desk) -> Blueprint:
 
     @bp.post(f"/{desk.key}")
     @needs("settings.manage")
-    @confirm_first("change where tickets are created")
+    @confirm_first(
+        "change where tickets are created", secrets={c.field: f"{c.label}, again" for c in desk.credentials if c.secret}
+    )
     def save():
         return _save(desk)
 

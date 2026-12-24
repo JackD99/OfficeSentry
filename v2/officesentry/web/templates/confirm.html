@@ -16,10 +16,28 @@
   <div class="form-actions"><button class="primary">Confirm and continue</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
   <p class="footnote">You won't be asked again on this browser for {{ minutes }} minutes.</p>
 </form>
-{% else %}
-<form method="post" action="{{ url_for('sso.confirm', next=microsoft_back or back) }}" class="card narrow">{{ csrf() }}
-  <p>You have no password here, so sign in to Microsoft again. {% if microsoft_back %}Your download then starts. You won't be asked again on this browser for {{ minutes }} minutes.{% else %}You'll come back to the page you were on; make the change again there within {{ minutes }} minutes.{% endif %}</p>
+{% elif microsoft_back %}
+<form method="post" action="{{ url_for('sso.confirm', next=microsoft_back) }}" class="card narrow">{{ csrf() }}
+  <p>You have no password here, so sign in to Microsoft again. Your download then starts. You won't be asked again on this browser for {{ minutes }} minutes.</p>
   <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
 </form>
+{% else %}
+{#- Microsoft opens in another tab, so what was typed stays here and nowhere else. sso_confirmed.html says when it's
+    done; pressing Continue early only asks again. -#}
+<div class="card narrow" data-confirm-here>
+  <p>You have no password here, so sign in to Microsoft again. It opens in a new tab. Keep this one: it has what you entered.</p>
+  <form method="post" action="{{ url_for('sso.confirm', next=url_for('sso.confirmed_page')) }}" target="_blank" data-no-busy>{{ csrf() }}
+    <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button></div></form>
+  <form method="post">{{ csrf() }}<input type="hidden" name="confirm_microsoft" value="1">
+    {% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+    <p role="status" data-confirm-said>When Microsoft has confirmed it's you, come back to this tab and continue.</p>
+    {% for name, label in again.items() %}<label>{{ label }} <input type="password" name="{{ name }}" autocomplete="off" required></label>
+    {% endfor %}
+    <div class="form-actions"><button data-confirm-go>Continue</button><a class="btn ghost" href="{{ back }}">Cancel</a></div>
+    <p class="footnote">You won't be asked again on this browser for {{ minutes }} minutes.</p>
+  </form>
+</div>
+<script src="{{ url_for('static', filename='confirm.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endif %}
 {% endblock %}

@@ -12,7 +12,7 @@
     {% for c in rows %}
     <tr><td><strong>{{ c.made_at|when }}</strong>{% if c.tested %}<div class="muted small">Tested {{ c.tested|ago }}</div>{% elif why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
       <td data-label="Status">{% if not c.here %}<span class="pill ok">Stored</span>{% elif c.here.state == 'ok' and c.here.small %}<span class="pill warn">Unusually small</span>{% else %}{% set state = states.get(c.here.state, states.changed) %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>{% endif %}</td>
-      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server' }}<div class="muted small">{% if c.there and c.there.until %}Locked until {{ c.there.until|when('%d %b %Y') }}{% else %}Not locked{% endif %}</div></td>{% endif %}
+      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server only' if c.here.server_only else 'Server' }}<div class="muted small">{% if c.there and c.there.until %}Locked until {{ c.there.until|when('%d %b %Y') }}{% elif c.here and c.here.server_only and not c.there %}Isn't sent to the cloud{% else %}Not locked{% endif %}</div></td>{% endif %}
       <td data-label="Size">{{ size(c.bytes) }}<div class="muted small">{% if c.clients is not none %}{{ c.clients|plural('client') }}, {% endif %}version {{ c.release }}</div></td>
       {% if may_restore %}<td class="row-action">{% if c.there or c.here and c.here.state == 'ok' %}<a class="btn sm" href="{{ url_for('restore.choose', name=c.name) }}" aria-label="Restore the copy from {{ c.made_at|when }}">Restore</a>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
@@ -22,7 +22,26 @@
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Backups</h2>
   <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
-  <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form></div>
+  {% if not storage or waiting %}
+  <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form>
+  {% else %}
+  {% set held = not cloud or waits and not cloud.reader %}{#- nothing goes there yet: it's the first day -#}
+  <details class="menu backup-now" id="backup-now">
+    <summary class="btn primary">Back up now {{ icon('chevron', 'chev') }}</summary>
+    <div class="menu-panel wide" role="group" aria-label="Where to back up to">
+      <form method="post" action="{{ url_for('backups.now') }}">{{ csrf() }}
+        <button class="menu-choice"><strong>Server and cloud</strong>
+          <span>{% if held %}Saved on this server now. {% if waits %}Nothing goes to {{ provider }} until {{ waits|when }}, and then only the newest backup does.{% else %}Nothing goes to {{ provider }} in the first day.{% endif %}{% else %}Saved on this server, then sent to {{ provider }}.{% endif %}</span></button>
+        <button class="menu-choice" name="where" value="server"><strong>Server only</strong>
+          <span>This one isn't sent to {{ provider }}, now or later, unless you choose to send it.{% if expr %} Scheduled backups still are.{% endif %}</span></button>
+      </form>
+      {% if newest and not held and not newest_sent %}<form method="post" action="{{ url_for('backups.send_newest') }}">{{ csrf() }}
+        <button class="menu-choice"{% if cloud_busy %} disabled{% endif %}><strong>Send the newest to the cloud</strong>
+          <span>Makes no new backup. Sends the one from {{ newest.made_at|when }} to {{ provider }}.</span></button>
+      </form>{% endif %}
+    </div>
+  </details>
+  {% endif %}</div>
 
 {{ scope_here() }}
 {% if waiting and worker_ok %}
@@ -38,7 +57,11 @@
 {% endif %}
 {% if check.data.cloud_moved %}
 <div class="callout" role="status">{{ icon('info') }}<span class="grow"><strong>{{ check.data.cloud_moved.summary }} {{ ts(check.data.cloud_moved.since) }}.{% if waits %}{% if cloud.reader %} Copies open with the new key from {{ waits|when }}.{% else %} The {{ 'next' if cloud.copies else 'first' }} copy goes to {{ provider }} on {{ waits|when }}.{% endif %}{% endif %}</strong>
-  {% if waits %}{% if cloud.reader %}Until then they open with the one before.{% else %}Until then nothing is sent, and backups go on being made on this server.{% endif %} The wait is there so that if this wasn't one of you, you can stop it before your clients' data is somebody else's.{% else %}{{ check.data.cloud_moved.fix }}{% endif %}</span>
+  {% if waits %}{% if cloud.reader %}Until then they open with the one before.{% else %}Until then nothing is sent, and backups go on being made on this server.{% endif %} The wait is there so that if this wasn't one of you, you can stop it before your clients' data is somebody else's.{% else %}{{ check.data.cloud_moved.fix }}{% endif %}
+  {% if waits and current_user.role == 'admin' and not public_demo %}<details class="small"><summary>{{ 'Use the new key now' if cloud.reader else 'Send it now instead' }}</summary>
+    <p>If it was you, run this on the server, in the folder Office Sentry is installed in. It shows where your copies go, and asks you to type yes.</p>
+    <pre class="secret recovery-key" id="send-now">{{ send_now }}</pre>
+    <div class="form-actions"><button type="button" class="sm" data-copy="#send-now" data-copied="Copied">Copy</button></div></details>{% endif %}</span>
   {% if waits and current_user.role == 'admin' and not public_demo %}<form method="post" action="{{ url_for('backups.cloud_stop') }}">{{ csrf() }}<button class="sm danger">Stop cloud backups</button></form>{% endif %}</div>
 {% endif %}
 {% if cloud and cloud.check and not cloud.check.ok and not cloud_busy %}
@@ -126,11 +149,12 @@
     <dt>Keep</dt><dd>Every copy for 30 days, then one a month for a year</dd></dl>
   {% if cloud and cloud.check and cloud.check.ok and not cloud.check.protected %}<p class="small"><span class="pill warn">Not locked</span> This bucket lets files be deleted at once, so somebody who took over this server could delete these copies too. Use {% if storage.provider == 'azure' %}a container made with version-level immutability, and a SAS token that allows Immutable storage{% else %}a bucket made with Object Lock, and a key that may lock files{% endif %}.{% if cloud.check.why %} What it said: {{ cloud.check.why }}{% endif %}</p>{% endif %}
   {% if cloud and cloud.check and cloud.check.unsure %}<p class="small"><span class="pill warn">Lock not confirmed</span> The storage says files are locked. {{ cloud.check.unsure }}</p>{% endif %}
-  {% if storage.provider == 'azure' %}<p class="small"><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet.{% if cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %} The last check of yours stored a locked file and read it back. It could be neither replaced nor deleted.{% endif %}</p>{% endif %}
+  {% if storage.provider == 'azure' and cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %}<p class="muted small">The last check stored a locked file and read it back. It could be neither replaced nor deleted.</p>{% endif %}
   {% if cloud and cloud.strangers %}<p class="small"><span class="pill bad">Not this server's</span> {{ cloud.strangers|plural('file') }} in the storage {{ 'says it is a backup' if cloud.strangers == 1 else 'say they are backups' }}, and this server didn't store {{ 'it' if cloud.strangers == 1 else 'them' }}. Somebody else has the storage key: make a new one at your provider, delete the old one there, and enter the new one under Change.</p>{% endif %}
   {% if cloud and cloud.stuck %}<p class="small"><span class="pill warn">Old copies stay</span> The storage wouldn't delete {{ cloud.stuck|plural('old copy', 'old copies') }}. Give the key permission to delete files and their versions.</p>{% endif %}
   {% if cloud and cloud.last and cloud.last.ok is false %}<p class="small"><span class="pill bad">Last try failed</span> {{ cloud.last.error }} It's tried again every hour.</p>{% endif %}
-  {% if not public_demo %}<div class="form-actions"><form method="post" action="{{ url_for('backups.check_cloud') }}" class="inline">{{ csrf() }}<button class="sm"{% if cloud_busy %} disabled{% endif %}>Check it now</button></form>
+  {% if not public_demo %}<div class="form-actions wrap"><form method="post" action="{{ url_for('backups.check_cloud') }}" class="inline">{{ csrf() }}<button class="sm"{% if cloud_busy %} disabled{% endif %}>Check it now</button></form>
+    {% if cloud and cloud.copies and cloud.testable is not false %}<form method="post" action="{{ url_for('backups.test_cloud') }}" class="inline">{{ csrf() }}<button class="sm" title="Downloads the newest cloud copy, opens it and checks the database in it, as the weekly test does"{% if cloud_busy %} disabled{% endif %}>Test the newest copy</button></form>{% endif %}
     {% if current_user.role == 'admin' %}<a class="btn sm" href="{{ url_for('backups.cloud') }}">Change</a>{% endif %}</div>
   {% if current_user.role == 'admin' %}<details class="backup-schedule"><summary>Turn off cloud backups</summary>
     <form method="post" action="{{ url_for('backups.cloud_off') }}">{{ csrf() }}<p class="small">No more copies go there. The ones already there stay, and their locks run out by themselves.</p>
@@ -139,6 +163,8 @@
 <section class="card">
   <h2>Recovery key</h2>
   <p class="muted small">Needed to get your data back on a new server. Office Sentry doesn't have it and can't show it to you.</p>
+  <dl class="kv"><dt>Key code</dt><dd class="mono">{{ key_code }}</dd></dl>
+  <p class="muted small">The note you saved has the same code if it's for this key. An older note has no code: paste its key below instead.</p>
   <details data-recovery-test="{{ storage.recovery_public }}"><summary>Check I still have it</summary>
     <label>Recovery key<input type="text" autocomplete="off" spellcheck="false"><span class="hint">Checked in your browser. It isn't sent. <output></output></span></label></details>
   {% if current_user.role == 'admin' %}<details><summary>What to keep with it</summary>
@@ -174,7 +200,7 @@
 {% elif current_user.role == 'admin' and not public_demo %}
 <section class="card">
   <h2>Cloud storage</h2>
-  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them, and Azure, which is new and not tried on a real account yet.</p>
+  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them, and Azure.</p>
   <div class="form-actions"><a class="btn" href="{{ url_for('backups.cloud') }}">Connect cloud storage</a></div>
 </section>
 {% endif %}
@@ -185,5 +211,6 @@
 </section>
 </div>
 </div>
-{% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+{% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 {% endblock %}

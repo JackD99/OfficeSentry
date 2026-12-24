@@ -126,7 +126,10 @@ you** page shows **Confirm with Microsoft** instead:
 
 1. Press it and sign in to Microsoft again. Microsoft asks for your password and MFA, even if you're already signed in. Use the
    Microsoft account that's connected to yours; a different one confirms nothing.
-2. You come back to the page you were on. Make the change again.
+2. Microsoft opens in a new tab. When it says you're confirmed, close that tab, go back to the one before it and press
+   **Continue**. What you entered is still there, except passwords and keys, which you type again.
+
+Connecting cloud storage and making a new recovery key ask before they show you the form, in the same tab.
 
 You won't be asked again on that browser for ten minutes.
 

@@ -64,20 +64,22 @@
 
 {# The password and code that web/confirm.confirm_first asks for, inside the change's own form, for a page where being
    asked on another page would mean typing something twice. Shown unless they confirmed it's them just now
-   (confirmed_lately). Someone with no password signs in to Microsoft again first, and comes back to this page. #}
+   (confirmed_lately), to someone with a password: anyone else was asked before the form (microsoft_first). #}
 {% macro confirm_here(me) -%}
-{% if me.password_hash %}
 <label>Your password <input type="password" name="confirm_password" autocomplete="current-password" required></label>
 {% if me.totp_enabled_at %}<label>Code from your authenticator app <input class="code" name="confirm_code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required></label>{% endif %}
-{% else %}
-<p class="small">You sign in with Microsoft, so confirm it's you there first. You'll come back to this page.</p>
-<div class="form-actions"><button formaction="{{ url_for('sso.confirm', next=request.path) }}" formnovalidate>{{ microsoft_logo() }} Confirm with Microsoft</button></div>
-{% endif %}
 {%- endmacro %}
 
-{# A security change asks again who's making it: the signed-in person's password, or for someone with no
-   password (they sign in with Microsoft) a fresh Microsoft sign-in, which counts for a few minutes (sso.confirm).
-   Goes inside the change's form; the button signs in to Microsoft and comes back to this page. #}
+{# In place of a form, for someone with no password (web/confirm.microsoft_first): they go to Microsoft and come back
+   here before there's anything to lose. #}
+{% macro microsoft_first(lead, cancel) -%}
+<form method="post" action="{{ url_for('sso.confirm', next=request.path) }}" class="card narrow">{{ csrf() }}
+  <h2>Confirm it's you first</h2>
+  <p>{{ lead }} You sign in with Microsoft, so confirm it's you there. You'll come back to this page.</p>
+  <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button><a class="btn ghost" href="{{ cancel }}">Cancel</a></div>
+</form>
+{%- endmacro %}
+
 {% macro ts(value, empty='never') -%}
 {% if value %}<time datetime="{{ value }}" title="{{ value|when }}">{{ value|ago }}</time>{% else %}<span class="muted">{{ empty }}</span>{% endif %}
 {%- endmacro %}

@@ -76,8 +76,9 @@ S3-compatible storage. Someone who takes over a server usually goes for its back
   can't read them.
 - **You hold the recovery key.** Your browser makes it when you connect, and only its public half reaches the server.
 
-Cloud copies are new in 2.10 and were tested with a stand-in, not yet at a real provider. Keep another copy off the server
-until *Settings → Backups* says one of yours was tested.
+Cloud copies are new in 2.10. Connecting, locking, sending a copy and opening it again have been tried on a real account at
+Azure. The other providers have only been tested with a stand-in, and nobody has restored a whole server from a real provider
+yet. Keep another copy off the server until *Settings → Backups* says one of yours was tested.
 
 ### Set it up
 
@@ -100,8 +101,8 @@ You need to be an Administrator.
 
 The file is locked for 30 days, as a copy is, and the worker also stores another over it, to see that the first is still
 there. Then it deletes the other one, which isn't locked. If the storage refuses that too, it may not be the lock that
-protects the first, so the page says the lock isn't confirmed. This check is new in 2.10 and hasn't been tried on a real
-provider yet, only on a stand-in. If the page says *not confirmed* on a bucket you know is locked, copies still go up:
+protects the first, so the page says the lock isn't confirmed. This check is new in 2.10. It has been tried on a real
+Azure account, and at the other providers only on a stand-in. If the page says *not confirmed* on a bucket you know is locked, copies still go up:
 please [say so](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 **The first copy goes a day later.** Otherwise someone signed in as an Administrator could have every client's data sent
@@ -112,15 +113,31 @@ it without waiting, run this on the server. It shows where copies would go, and 
 docker compose exec worker python -m officesentry cloud-send-now
 ```
 
+<!-- since 2.14.0 -->
+*Settings → Backups* shows the same command, with a *Copy* button, for as long as there's a wait.
+<!-- /since -->
+
 After that each backup goes up when it's made. Once a week the worker downloads the newest cloud copy, opens it and
 checks the database in it. The team gets a system alert when any of that fails.
 
+<!-- since 2.14.0 -->
+To try one without waiting for the week, press *Test the newest copy* under *Cloud storage*. It's the same test.
+
+**Back up now** asks where to once cloud storage is connected:
+
+- **Server and cloud** makes a backup on the server and sends it to the cloud when it's done. In the first day it stays on
+  the server, and the newest backup is sent when the day is over.
+- **Server only** makes one that isn't sent, now or later. The list of copies marks it *Server only*. The scheduled
+  backups still go to the cloud. If a scheduled one was due at that moment, this one takes its place and is sent.
+- **Send the newest to the cloud** makes no new backup. It's there when the newest isn't in the cloud yet, and also sends
+  one that was made for the server only.
+<!-- /since -->
+
 ### Azure Blob Storage
 
-This is new in 2.10, and hasn't been tried on a real Azure account yet: it was tested with a stand-in that follows
-Microsoft's documentation, and in part with Microsoft's own emulator, which has no versions or locks. When you connect,
-Office Sentry checks your container and says what it can't confirm. Until you've seen a copy tested there (*Settings →
-Backups* says when), keep another copy off the server too.
+Tried on a real Azure account in December 2026, with version-level immutability and the Cool tier: Office Sentry connected,
+confirmed the lock, sent a copy, and downloaded and opened it again. Restoring a whole server from Azure hasn't been tried
+yet. When you connect, Office Sentry checks your container and says what it can't confirm.
 
 Use a storage account of your own company's,
 never one in a client's subscription, with versioning for blobs on and without a
@@ -163,6 +180,12 @@ Every copy is kept for 30 days, then the first of each month for a year. Your pr
 client stays in the copies made before until they go, and a locked copy can't be deleted sooner.
 
 ### Changing the recovery key
+
+<!-- since 2.14.0 -->
+Every recovery key has a short *key code*, such as `x7q2-9mfa-t4ke`. It's in the note you saved and under *Recovery key* on
+*Settings → Backups*. If the two are the same, your note is for the key in use. A note saved before 2.14 has no code: use
+*Check I still have it* on the page, which checks the key itself in your browser. The code is no secret.
+<!-- /since -->
 
 Press *Make a new one* on the page. The new key opens the copies made from a day after you save it.
 
