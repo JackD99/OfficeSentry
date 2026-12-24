@@ -1,0 +1,57 @@
+{#- Microsoft's own outages (outages.py), the first thing on the page: whether a problem is theirs, before anyone
+    spends an hour on it. One outage is one line, however many clients it affects. -#}
+{% from "_macros.html" import icon, ts with context %}
+{% set SHOWN = 3 %}
+
+{% macro _list(outages, tail) -%}
+<ul class="outages-list">
+  {% for o in outages %}
+  <li><strong>{{ o.sentence() }}</strong>
+    {% if o.impact or o.title %}<div class="small">{{ o.impact or o.title }}</div>{% endif %}
+    {{ tail(o) }}</li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro _callout(outages, tail) -%}
+<section class="callout warn outages" aria-label="Microsoft outages">{{ icon('alert') }}
+  <div class="grow">
+    {{ _list(outages[:SHOWN], tail) }}
+    {% if outages|length > SHOWN %}
+    <details class="small"><summary>{{ (outages|length - SHOWN)|plural('more outage') }}</summary>{{ _list(outages[SHOWN:], tail) }}</details>
+    {% endif %}
+    {{ caller() if caller }}
+  </div>
+</section>
+{%- endmacro %}
+
+{% macro _client(t) %}<a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>{% endmacro %}
+
+{% macro _clients(o) -%}
+{% if o.clients|length == 1 %}<div class="small">Affects {{ _client(o.clients[0].tenant) }}</div>
+{% else %}<details class="small"><summary>Affects {{ o.clients|length|plural('client') }}</summary>
+  <ul class="outages-clients">{% for c in o.clients %}<li>{{ _client(c.tenant) }}</li>{% endfor %}</ul></details>{% endif %}
+{%- endmacro %}
+
+{#- Over many clients (``outages.Across``). -#}
+{% macro outages_across(found) -%}
+{% if found.outages %}
+{% call _callout(found.outages, _clients) %}
+{% if found.unchecked %}
+<details class="small muted"><summary>{{ found.unchecked|length|plural('client') }} couldn't be checked</summary>
+  <ul class="outages-clients">{% for t in found.unchecked %}<li>{{ _client(t) }}</li>{% endfor %}</ul></details>
+{% endif %}
+{% endcall %}
+{% endif %}
+{%- endmacro %}
+
+{#- At one client, or for one of its people. -#}
+{% macro outages_here(outages, tenant) -%}
+{% if outages %}
+{% macro read(o) -%}
+<div class="small muted">{{ o.id }}{% if o.updated %} · Microsoft's last update {{ ts(o.updated.isoformat()) }}{% endif %} · Checked {{ ts(o.clients[0].read_at.isoformat()) }}
+  {%- if can_open('reports.data_report', tenant_id=tenant.id, key='service-health') %} · <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='service-health') }}">Service health</a>{% endif %}</div>
+{%- endmacro %}
+{{ _callout(outages, read) }}
+{% endif %}
+{%- endmacro %}

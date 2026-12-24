@@ -28,7 +28,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, public_demo
+from . import finding, outages, public_demo
 from .access import (
     access_of,
     can,
@@ -225,7 +225,8 @@ def today():
     now = datetime.now(UTC)
     demo = public_demo.active(g.db)  # every visitor is one account: the line stays the last day for all
     last, _, keep = home.since_for({} if demo else g.user, now)
-    data = _today(scoped_tenants(), None if demo else now)
+    tenants = scoped_tenants()
+    data = _today(tenants, None if demo else now)
     if not demo:
         try_write(
             g.db,
@@ -253,6 +254,7 @@ def today():
     return render_template(
         "home_today.html",
         data=data,
+        outages=outages.across(tenants),
         first_visit=not demo and g.user["today_opened_at"] is None,
         # Findings that came in since the last visit, when some new ones are older than that.
         arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),

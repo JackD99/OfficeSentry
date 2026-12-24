@@ -6,6 +6,7 @@
 {% from "_across.html" import clients_head, across_bar, across_counts, still_working with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
+{% from "_outages.html" import outages_across with context %}
 {% set review = key == 'review' %}
 {# Detail reports supply their own headlines or table counts. Only summaries use the curated sets. Insurance
    evidence compares its two counts and lists every control for the selected client. #}
@@ -178,6 +179,7 @@
 {% set overview = review and rollup.rows %}
 {% if overview %}{% include "_clients_header.html" %}
 {% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
+{% if outages is defined %}{{ outages_across(outages) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
 

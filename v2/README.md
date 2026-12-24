@@ -228,6 +228,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   A client you've just added says *New client* for a day. What its first read
   found isn't counted as new.
   <!-- /since -->
+<!-- since 2.18.0 -->
+- **When it's Microsoft's fault**: an open Microsoft 365 incident shows as one line, such as *Microsoft is having trouble
+  delivering mail, since 23 December*, at the top of Today and the office board, on each affected client's Overview, and
+  on a person's page when it's about something their licences or mailbox use. One incident at 30 clients is one line that
+  says how many and opens to their names. Advisories stay on *Service health*. First line see it without opening a
+  report, at the top of Clients because they have no Today, and only for the clients they're granted. A client's own
+  people don't see it. It's read about every 15 minutes (`outages.py`). While an incident is open, the line also
+  counts the clients whose outages weren't read in the last 36 hours. With none open, nothing shows.
+<!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
   and the Renewals and costs page. A licence's price is your own price for it when you've

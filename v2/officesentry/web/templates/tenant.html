@@ -6,6 +6,7 @@
 {% from "_peers.html" import peers_table %}
 {% from "_review.html" import review_steps, next_run, STATE_PILLS with context %}
 {% from "_progress.html" import progress_script with context %}
+{% from "_outages.html" import outages_here with context %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -14,6 +15,7 @@
 {% set open_total = report.open_count %}
 {% set collected = report.freshness|map(attribute='finished_at')|select|list %}
 {{ tenant_header(tenant, 'overview', counts={'findings': open_total}) }}
+{{ outages_here(outages, tenant) }}
 
 {% if cloud_problem %}
 <div class="callout warn" role="status"><div><strong>Set up an app for {{ cloud_of(tenant).label }}.</strong> {{ cloud_problem }}{% if can('settings.manage') %} <a href="{{ url_for('admin.connections') }}">App connection</a>{% endif %}</div></div>
