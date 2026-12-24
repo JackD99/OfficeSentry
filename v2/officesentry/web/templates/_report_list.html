@@ -30,7 +30,7 @@
 {% set makes = can_open('designs.index') %}
 {% set VIEWS_SHOWN = 6 %}
 {% macro view_opt(v) -%}
-<a class="opt" href="{{ v.href }}" data-name="{{ v.search }}" title="{{ v.report }}: {{ v.words|join(', ') }}">{{ v.name }}<span class="n">{{ v.report }}</span></a>
+<a class="opt" href="{{ v.href }}" data-name="{{ v.search }}" title="{{ v.report }}: {{ v.words|join(', ') }}{% if clients %}. For {{ tenant.name if tenant else 'All clients' }}{% endif %}">{{ v.name }}<span class="n">{{ v.report }}</span></a>
 {%- endmacro %}
 <div class="report-own">
   {% if favs %}
