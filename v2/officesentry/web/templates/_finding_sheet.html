@@ -43,7 +43,7 @@
           <div class="menu-head"><strong>Accept this risk</strong></div>
           <form method="post" action="{{ url_for('reports.accept_finding', finding_id=finding.id) }}" class="sheet-form">
             {{ csrf() }}<input type="hidden" name="from" value="sheet">
-            <label class="small">Reason <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if finding.accepted_note %} value="{{ finding.accepted_note }}"{% endif %}></label>
+            <label class="small">Reason <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if accept_reason %} value="{{ accept_reason }}"{% endif %}></label>
             <label class="small">Review on (optional) <input type="date" name="until" min="{{ first_review_day }}"></label>
             <button class="btn sm primary">Accept risk</button>
             <p class="menu-note">It leaves the totals and the monthly review's findings, and comes back on its review date.</p>

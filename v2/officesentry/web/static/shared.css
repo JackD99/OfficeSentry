@@ -360,6 +360,9 @@ label.choice.of-page { margin-left: var(--space-6); }
 .client-asks .rec-title { font-size: var(--fs-md); }
 .client-asks .rec-action { color: var(--text-2); }
 .rec-ask { margin-top: var(--space-1); }
+.rec-answer { margin-top: var(--space-2); max-width: 36rem; }
+.rec-answer p { margin: var(--space-1) 0; }
+.rec-answer .choices { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
 .rec-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 
 /* -- A client's data and its review: the header of its pages, its overview, Reviews (_review.html) ---------------- */

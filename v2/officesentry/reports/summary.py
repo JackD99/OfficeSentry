@@ -226,6 +226,7 @@ class Decision:
     checked: str | None = None  # when that evidence was collected
     added: str | None = None  # when the MSP added it, for one with no check behind it
     marked: tuple[str, tuple[str, ...]] | None = None  # which of the check's findings it's about, and why
+    yes_no: bool = False  # the client can answer the request with a yes or a no
 
 
 @dataclass
@@ -343,13 +344,14 @@ def _asked(r, report, anchors: bool) -> Decision:
         anchor=f"check-{r.key}" if anchors else "",
         checked=report.checked_on(r),
         marked=answer.marked,
+        yes_no=answer.yes_no if answer.request else not ask or ask.yes_no,
     )
 
 
 def _found(r, report, anchors: bool) -> Decision:
     """A failing check as what was found, before the MSP has approved asking the client for anything."""
     asked = _asked(r, report, anchors)
-    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="", marked=None)
+    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="", marked=None, yes_no=False)
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:

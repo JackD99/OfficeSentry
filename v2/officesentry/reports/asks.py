@@ -24,6 +24,7 @@ class Ask:
     request: str  # the one thing the client is asked for
     known: Callable[[facts.Known, object], facts.Answer | None] | None = None  # what we can answer ourselves
     by_design: bool = False  # ``known`` may say that what was found is meant to be that way
+    yes_no: bool = False  # the request needs a yes or a no, and nothing else
 
 
 ASKS = {
@@ -101,6 +102,7 @@ ASKS = {
         "Give administrators a separate account for administration",
         "Today a break-in on your own servers could carry straight over to Microsoft 365.",
         "Let us know you're happy for us to create the separate accounts.",
+        yes_no=True,
     ),
     "domain_federation_changed": Ask(
         "Confirm that a change to how people sign in was planned",
@@ -148,6 +150,7 @@ ASKS = {
         "Turn on protection against fake senders",
         "Mail that pretends to be from your own people or suppliers can reach inboxes unmarked.",
         "Let us know you're happy for us to switch it on.",
+        yes_no=True,
     ),
     "dmarc_policy": Ask(
         "Stop other people sending mail as you",
@@ -163,6 +166,7 @@ ASKS = {
         "Turn on the record of who did what",
         "After a break-in or a mistake there would be no record of what was read, changed or deleted.",
         "Let us know you're happy for us to switch it on.",
+        yes_no=True,
     ),
     "mailbox_quota": Ask(
         "Make room in mailboxes that are nearly full",

@@ -142,6 +142,39 @@ recommendation while it's on the client's home page.
 - While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them.
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
+<!-- since 2.16.0 -->
+### Yes or no
+
+When all you need is a go-ahead, the client sees **Yes, go ahead** and **No, leave it as it is**, with room for a reason.
+Neither changes anything in Microsoft 365, closes a finding or accepts a risk.
+
+- You see who answered, when, what they were asked and why, on **Today** and the client's **Client portal** page.
+- After a no, **Accept risk** on that finding starts with the client's reason. Change it, or don't accept the risk.
+- If what you're asking changes, the client is asked again. Their earlier answer stays, marked as being about something
+  else.
+- After a yes, the client's page says when the check has passed on newer data.
+- Each client account can answer 100 times a day.
+
+### Requests that use what you already know
+
+Some requests ask only what Office Sentry can't tell. This works from the reports the client sees in their portal, so a
+report you haven't picked is never mentioned.
+
+| The check found | The report it needs | What changes |
+|---|---|---|
+| Administrators MFA doesn't cover | *Admins and roles* | An emergency account you've confirmed isn't asked about |
+| Apps that can read mail or files | *Unused apps* | Each app is named with when it was last used |
+| Devices that break your rules | *Devices* | Only devices with no check-in for more than 30 days are asked about |
+| Too many Global Administrators | *Admin activity* | Says how many made a change lately, and asks about the rest |
+
+When something is missing, such as a date, the client reads the usual request.
+
+**Confirm an emergency account** on the client's month-end review, under *not covered by MFA*. It shows accounts that look
+like one, with when each was created and last used. Attackers use names like *breakglass* too, so check with whoever set it
+up. The finding stays open, and what the client reads doesn't name the account. An account with no second sign-in step is
+still asked about, because a password alone gets into it.
+<!-- /since -->
+
 ## Who can change it
 
 | To | You need |
@@ -150,3 +183,4 @@ recommendation while it's on the client's home page.
 | Set one client's choice | *Manage clients* and *Security findings and reviews* on that client |
 | See as this client | *Security findings and reviews* on that client |
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
+| Confirm an emergency account <!-- since 2.16.0 --> | *Review month-end reports*, *Accept risks and annotate* and *Identity and access reports* on that client |
