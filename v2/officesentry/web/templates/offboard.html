@@ -26,7 +26,7 @@
     </div>
   </li>
   <li>
-    <div class="step-title">Remove Office Sentry from {{ tenant.name }}'s Microsoft 365</div>
+    <div class="step-title">Remove Office Sentry from {{ tenant.name|possessive }} Microsoft 365</div>
     <div class="step-body">Office Sentry can't do this itself: it only ever reads the tenant. A Global Administrator of {{ tenant.name }} (you, or the client) does it in the Microsoft Entra admin centre:
       <ol>
         <li><em>Roles and admins</em> → <em>Global Reader</em> → select {{ app }} → <em>Remove assignments</em>{% if r.roles_checked and not r.global_reader %} (it didn't hold the role at the last check){% endif %}.</li>
@@ -74,6 +74,13 @@ This stops all access straight away. We are deleting everything Office Sentry co
       <div class="check-list">
       {% for u in client_users %}<label class="check"><input type="checkbox" name="delete_users" value="{{ u.id }}"> Also delete <strong>{{ u.username }}</strong>{% if u.last_login_at %} <span class="muted small">(last signed in {{ u.last_login_at|ago }})</span>{% endif %}</label>{% endfor %}
       </div>
+    </fieldset>
+    {% endif %}
+    {% if documentation %}
+    <fieldset>
+      <legend>Its record in {{ documentation.tool }}</legend>
+      <p class="small muted">Office Sentry marks its record in {{ documentation.company }} as no longer updated, and the last copy stays there. It never deletes one, so do that in {{ documentation.tool }} if you want it gone.</p>
+      <div class="check-list"><label class="check"><input type="checkbox" name="empty_record" value="1"> Empty the record instead</label></div>
     </fieldset>
     {% endif %}
     <label>Type <strong>{{ tenant.name }}</strong> to confirm

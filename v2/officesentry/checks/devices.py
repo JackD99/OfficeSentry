@@ -326,8 +326,8 @@ HYBRID_NO_KEY = "Encrypted, no recovery key in Entra ID: check it's saved in on-
     "bitlocker_keys",
     "Windows computers have their BitLocker recovery key saved",
     "Devices",
-    "Make Intune's disk encryption policy (Endpoint security > Disk encryption) require the recovery key to be "
-    "saved in Entra ID before BitLocker turns on, and on computers already encrypted run "
+    "Require the recovery key to be saved in Entra ID before BitLocker turns on, in Intune's disk encryption policy "
+    "(Endpoint security > Disk encryption), and on computers already encrypted run "
     "BackupToAAD-BitLockerKeyProtector (or re-run the policy). Without the key, a computer that asks for it after a "
     "firmware or hardware change can't be unlocked, and its data is lost.",
     needs=("intune",),
@@ -395,7 +395,7 @@ def bitlocker_keys(snap: TenantSnapshot, now: datetime):
     "laps_backups",
     "Windows computers back up their local admin password with LAPS",
     "Devices",
-    "In Entra ID (Devices > Device settings), turn on Microsoft Entra Local Administrator Password Solution (LAPS), "
+    "Turn on Local Administrator Password Solution (LAPS) in Entra ID (Devices > Device settings), "
     "then in Intune (Endpoint security > Account protection) create a Local admin password solution policy that "
     "backs the password up to Entra ID and assign it to every Windows computer. Each computer then gets its own "
     "local admin password, changed regularly, so one leaked password doesn't open every computer.",
@@ -437,8 +437,8 @@ def laps_backups(snap: TenantSnapshot, now: datetime):
     "intune_compliance_coverage",
     "Every platform in use has a compliance policy",
     "Devices",
-    "In Intune (Devices > Compliance), create and assign a compliance policy for each platform with enrolled "
-    "devices, requiring at least encryption, a screen lock and a minimum OS version, and set devices with no "
+    "Create and assign a compliance policy for each platform with enrolled devices, in Intune (Devices > "
+    "Compliance), requiring at least encryption, a screen lock and a minimum OS version, and set devices with no "
     "policy to show as not compliant (Compliance settings). Until then those devices count as compliant, so "
     "Conditional Access that requires a compliant device lets them through.",
     needs=("intune",),
@@ -490,8 +490,8 @@ def intune_compliance_coverage(snap: TenantSnapshot, now: datetime):
     "personal_enrolment",
     "Personal devices can't enrol by default",
     "Devices",
-    "In Intune (Devices > Enrollment > Device platform restriction), set personally owned devices to Block in the "
-    "default policy for every platform. If some people should enrol their own phone, give their group a policy that "
+    "Block personally owned devices for every platform in Intune's default policy (Devices > Enrollment > Device "
+    "platform restriction). If some people should enrol their own phone, give their group a policy that "
     "allows it, or protect company data on personal phones with app protection policies instead, which need no "
     "enrolment.",
     needs=("intune",),

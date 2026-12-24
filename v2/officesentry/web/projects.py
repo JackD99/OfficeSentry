@@ -8,7 +8,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .. import projects
 from ..db import audit
-from ..reports import tables
+from ..reports import precomputed, tables
 from ..snapshot import TenantSnapshot
 from .access import needs, tenant_or_404, visible_tenants
 from .across import _cover
@@ -32,7 +32,7 @@ def _filters():
 @needs("projects.view", "clients.compare")
 def index():
     project, status = _filters()
-    data = projects.pipeline(g.db, visible_tenants(g.db, g.user))
+    data = projects.pipeline(g.db, visible_tenants(g.db, g.user), wait=precomputed.ROWS_WAIT)
     return render_template(
         "projects.html",
         data=data,

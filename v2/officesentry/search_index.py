@@ -1,6 +1,6 @@
 """An index of what the sidebar search box finds, so a search reads one table instead of every snapshot.
 
-``web/search.py`` finds people, mailboxes, forwarding addresses, sign-in IP addresses, apps, devices
+``web/search.py`` finds people, licences, mailboxes, forwarding addresses, sign-in IP addresses, apps, devices
 and domains in each tenant's latest snapshot. Scanning those objects in Python grows with every tenant
 and every account: at 200 small tenants a search took most of a second, and a real estate of large
 tenants would take many. So the worker keeps ``search_index``: one row per tenant, object and value
@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from . import store
 from .codeversion import code_version as _code_version
 from .db import transaction, utcnow
+from .licences import sku_name
 from .mailflow import inbox_rule_risk, mailbox_forwarding
 from .snapshot import TenantSnapshot
 
@@ -56,9 +57,16 @@ def _domain_names(org: dict) -> list[str]:
     return [d["name"] for d in org.get("verifiedDomains") or [] if d.get("name")]
 
 
+def _licence_names(sku: dict) -> list[str]:
+    """What a licence is called: its name on every page, and Microsoft's product code."""
+    part = sku.get("skuPartNumber")
+    return [sku_name(part), part] if isinstance(part, str) and part else []
+
+
 # In the order results are listed within a tenant.
 KINDS: tuple[Kind, ...] = (
     Kind("person", "users", "user", lambda u: (u.get("displayName"), u.get("userPrincipalName"), u.get("mail"))),
+    Kind("licence", "tenant_profile", "subscribed_sku", _licence_names),
     Kind("group", "groups", "group", lambda g: (g.get("displayName"), g.get("mail"))),
     Kind(
         "mailbox",

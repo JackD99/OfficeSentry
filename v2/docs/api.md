@@ -44,7 +44,7 @@ Report data needs the **Download files** capability, as downloading the same dat
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
-When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 77 checks could run"), and a severity nothing was found at is `null` in its open findings.
+When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 78 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
 ### Asking for a day, a filter or a table
 

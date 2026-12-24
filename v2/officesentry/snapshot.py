@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from functools import cached_property
 
-from . import store
+from . import outsiders, store
 from .devices import parse_ts
 
 
@@ -44,14 +44,9 @@ class TenantSnapshot:
 
     @cached_property
     def runs(self) -> dict:
-        latest = """
-            SELECT runs.*{readable} FROM runs JOIN (
-                SELECT collector, MAX(id) AS id FROM runs
-                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
-            ) latest ON latest.id = runs.id
-            """
         if not self.as_of:
-            rows = self.conn.execute(latest.format(readable="", where=""), (self.tenant["id"],)).fetchall()
+            latest = store.latest_runs_sql("status IN ('succeeded', 'partial')")
+            rows = self.conn.execute(latest, {"tenant": self.tenant["id"]}).fetchall()
             return {r["collector"]: r for r in rows}
         # An older snapshot skips runs that can't be read: retention removed their objects, and they aren't
         # in the daily history (state_history.py). Nearly every latest run can be, so only a collector whose
@@ -59,6 +54,12 @@ class TenantSnapshot:
         # What changed did.
         from . import state_history  # here: it imports the worker's schedule, which imports this
 
+        latest = """
+            SELECT runs.*{readable} FROM runs JOIN (
+                SELECT collector, MAX(id) AS id FROM runs
+                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
+            ) latest ON latest.id = runs.id
+            """
         cutoff = " AND finished_at <= ?"
         args = (self.tenant["id"], self.as_of)
         rows = self.conn.execute(
@@ -106,8 +107,19 @@ class TenantSnapshot:
             from . import state_history
 
             read = state_history.objects_of if self.as_of else store.run_objects
-            self._objects[key] = read(self.conn, run["id"], kind)
+            rows = read(self.conn, run["id"], kind)
+            if key == ("groups", "group"):
+                rows = self._with_outsiders(rows)
+            elif key == ("site_access", "site"):
+                rows = outsiders.counted_in_sites(rows, self.objects("groups", "group") or [])
+            self._objects[key] = rows
         return self._objects[key]
+
+    def _with_outsiders(self, groups: list[dict]) -> list[dict]:
+        """Groups read before 2.13 with their members from outside counted, so they compare with newer ones."""
+        if all("outsideMemberCount" in g for g in groups if g.get("examined")):
+            return groups
+        return outsiders.counted_in_groups(groups, self.objects("users", "user") or [])
 
     def metric(self, key: str) -> float | None:
         """The value written by the same collector run the objects come from. Missing is not zero, and a

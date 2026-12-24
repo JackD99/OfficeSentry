@@ -20,23 +20,25 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from .. import store
+from .. import outsiders, store
 from ..checks.groups import group_owner_problem
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..devices import parse_ts
 from ..findings import open_findings
 from ..licences import sku_name
+from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
 from ..values import as_text
-from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, PageIndex, PageLink, Section
+from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
 from .distribution_lists import UNUSED_DAYS as MAIL_UNUSED_DAYS
 from .group_structure import NEW_DAYS, PROCESSING
 from .mail_reports import _size
 from .object_page import (
+    CLOSED,
     ObjectPage,
     Subject,
     _day,
@@ -163,13 +165,13 @@ class _People:
 
     @staticmethod
     def account(u: dict | None) -> str:
-        """Active, Sign-in blocked, Guest, Guest (sign-in blocked)."""
+        """Active, Sign-in blocked, Guest, Guest (sign-in blocked), and the same for a member from outside."""
         if u is None:
             return "Not in the user list"
-        guest = u.get("userType") == "Guest"
+        kind = outsiders.kind(u) if outsiders.from_outside(u) else ""
         if u.get("accountEnabled") is False:
-            return "Guest (sign-in blocked)" if guest else "Sign-in blocked"
-        return "Guest" if guest else "Active"
+            return f"{kind} (sign-in blocked)" if kind else "Sign-in blocked"
+        return kind or "Active"
 
     @staticmethod
     def label(u: dict | None, fallback: str) -> str:
@@ -179,8 +181,8 @@ class _People:
 class Group(Subject):
     kind = KIND
 
-    def __init__(self, snap: TenantSnapshot, g: dict, now: datetime):
-        super().__init__(snap, g, now)
+    def __init__(self, snap: TenantSnapshot, g: dict, now: datetime, opens: Opens = everything):
+        super().__init__(snap, g, now, opens)
         self.g = g
         self.name = as_text(g.get("displayName")) or self.id
         self.mail = as_text(g.get("mail"))
@@ -348,12 +350,11 @@ def members_part(m: Group) -> Part:
                 continue
             listed.add(_lower(u.get("userPrincipalName")))
             listed.add(_lower(u.get("mail")))
-            guest = u.get("userType") == "Guest"
             table.add(
                 [
                     m.people.label(u, uid),
                     as_text(u.get("displayName")),
-                    "Guest" if guest else "Member",
+                    outsiders.kind(u),
                     m.people.account(u),
                 ],
                 "low" if u.get("accountEnabled") is False else None,
@@ -362,7 +363,12 @@ def members_part(m: Group) -> Part:
             if _lower(address) not in listed:
                 u = m.people.find(address=address)
                 table.add(
-                    [address, as_text((u or {}).get("displayName")), "Guest", m.people.account(u) if u else "Guest"]
+                    [
+                        address,
+                        as_text((u or {}).get("displayName")),
+                        outsiders.kind(u) if u else outsiders.GUEST,
+                        m.people.account(u) if u else outsiders.GUEST,
+                    ]
                 )
                 if u is None and g.get("memberIdsComplete") is not False:
                     unmatched -= 1  # its object ID was among the unmatched ones
@@ -382,7 +388,7 @@ def members_part(m: Group) -> Part:
             f", {guests} {'guest' if guests == 1 else 'guests'}" if guests else ""
         )
         result.note = "; ".join(notes) + ("." if notes else "")
-        if guests and g.get("visibility") == "Private" and g.get("isTeam"):
+        if marked_guests(g) and g.get("visibility") == "Private" and g.get("isTeam"):
             result.tone = "warn"
         if not count:
             result.empty = "Nobody is a member."
@@ -767,6 +773,9 @@ def admin_changes_part(m: Group) -> Part | None:
     if events is None:
         return None
     result = Part("admin", "Admin changes")
+    if not m.opens("admin-activity"):
+        result.unavailable, result.left_out = CLOSED, True
+        return result
     cutoff = (m.now - timedelta(days=ADMIN_CHANGE_DAYS)).strftime("%Y-%m-%d")
     mine = [
         e for e in events if any(m.named(t) for t in e.get("targets") or []) and as_text(e.get("time"))[:10] >= cutoff
@@ -831,7 +840,12 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
                 events.append(Event(day, "Owners", "No active owner left", "bad"))
             before_g = {_lower(x) for x in old.get("guests") or []}
             after_g = {_lower(x) for x in new.get("guests") or []}
-            events += [Event(day, "Guests", f"{w} added as a guest", "warn") for w in sorted(after_g - before_g)]
+            for w in sorted(after_g - before_g):
+                member = outsiders.is_outside_member(m.people.find(address=w) or {})
+                if member and "outsideMemberCount" not in old:
+                    continue  # only guests were counted then, so this isn't somebody new
+                text = f"{w} added, from outside" if member else f"{w} added as a guest"
+                events.append(Event(day, "Guests", text, None if member else "warn"))
             events += [Event(day, "Guests", f"{w} removed") for w in sorted(before_g - after_g)]
             a, b = old.get("memberCount"), new.get("memberCount")
             if isinstance(a, int) and isinstance(b, int) and a != b:
@@ -940,17 +954,24 @@ def _reports(m: Group) -> list[tuple[str, str]]:
 
 
 def build(
-    conn, tenant, gid: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+    conn,
+    tenant,
+    gid: str,
+    now: datetime | None = None,
+    without: Collection[str] = (),
+    findings: bool = True,
+    opens: Opens = everything,
 ) -> ObjectPage | None:
     """The page for one group, or None when the latest Groups and Teams snapshot doesn't have it.
     ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
-    ``findings`` is False for one who can't open findings here at all: the page then has None."""
+    ``findings`` is False for one who can't open findings here at all: the page then has None. ``opens`` is
+    whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     g = find_group(snap, gid)
     if g is None:
         return None
-    m = Group(snap, g, now)
+    m = Group(snap, g, now, opens)
     tid = tenant["id"]
     page = ObjectPage(
         KIND,
@@ -973,6 +994,9 @@ def build(
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
+    page.closed = m.reader.closed
+    if page.closed:
+        page.nothing = "Nothing stands out in the reports you can open."
 
     page.badges = [(m.type, None)]
     if m.m365 and g.get("visibility"):
@@ -985,7 +1009,7 @@ def build(
         page.badges.append(("No active owner", "bad"))
 
     parts = {p.key: p for p in page.parts}
-    page.tiles = [attention_tile(page.attention)]
+    page.tiles = [attention_tile(page.attention, page.closed)]
     owners = parts.get("owners")
     if owners is not None:
         page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone))
@@ -1016,7 +1040,8 @@ class GroupRow:
     owners: str  # "2", "1 of 2 active", "None", "Not checked", ""
     owners_ok: bool
     members: int | None
-    guests: int
+    guests: int  # everyone from outside
+    marked_guests: int  # those Microsoft marks as guests: the rest are set up as members
     membership: str
     created: str
     findings: int | None  # None for someone who can't open findings
@@ -1046,7 +1071,7 @@ def directory(
             counts[key] = counts.get(key, 0) + 1
 
     out = []
-    ownerless = with_guests = empty = dynamic = teams = m365 = 0
+    ownerless = with_guests = with_marked = empty = dynamic = teams = m365 = 0
     for g in rows:
         m365_group = g.get("kind") == "microsoft365"
         n, dl = nesting.get(g["_id"]) or {}, lists.get(g["_id"])
@@ -1071,6 +1096,7 @@ def directory(
             members = n["memberCount"]
         ownerless += not ok
         with_guests += bool(guests)
+        with_marked += bool(guests and marked_guests(g))
         empty += members == 0
         is_dynamic = bool(g.get("dynamic") or n.get("dynamic"))
         dynamic += is_dynamic
@@ -1085,6 +1111,7 @@ def directory(
                 ok,
                 members,
                 guests or 0,
+                marked_guests(g) if guests else 0,
                 "Dynamic" if is_dynamic else ("Synced" if synced else "Assigned"),
                 (as_text(g.get("createdDateTime")) or as_text((dl or {}).get("WhenCreatedUTC")))[:10],
                 counts.get(g["_id"], 0) if findings else None,
@@ -1104,7 +1131,7 @@ def directory(
             "Nobody approves members or renews them",
             "warn" if ownerless else "ok",
         ),
-        Highlight("With guests", with_guests, "People from outside are members", "warn" if with_guests else None),
+        Highlight("With guests", with_guests, "People from outside are members", "warn" if with_marked else None),
         Highlight("Empty", empty, "No members at all", "warn" if empty else None),
         Highlight("Dynamic", dynamic, "Members set by a rule"),
     ]

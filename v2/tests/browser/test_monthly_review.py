@@ -10,7 +10,9 @@ from playwright.sync_api import expect
 SMALLEST = """() => Math.min(...[...document.querySelectorAll('body *')]
   .filter(e => e.offsetParent && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
   .map(e => parseFloat(getComputedStyle(e).fontSize)))"""
-LINES = "e => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }"
+# Counted by where each piece starts: a name that may break after a dot is several pieces on one line.
+LINES = """e => { const r = document.createRange(); r.selectNodeContents(e);
+  return new Set([...r.getClientRects()].map(p => Math.round(p.top))).size; }"""
 # A chart's words, as tall as they come out once it has shrunk to the screen.
 CHART_WORDS = """() => Math.min(...[...document.querySelectorAll('svg.chart text')]
   .map(t => parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a))"""

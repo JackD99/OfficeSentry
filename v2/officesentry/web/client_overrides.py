@@ -16,10 +16,11 @@ from dataclasses import dataclass, field, replace
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, autotask, client_portal, client_settings, licences, retention
+from .. import alerts, client_portal, client_settings, domain_lookups, licences, retention, seats
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
+from ..desks import DESKS
 from ..mailer import valid_email
 from ..reports import branding
 from ..text import one_line
@@ -94,7 +95,9 @@ def margin_words(value: float) -> str:
 
 def _words(key: str) -> Callable[[str], str]:
     """How a stored value of one of the text settings reads."""
-    if key in ("alerts.min_severity", "autotask.min_severity"):
+    if key == client_settings.LOOKUP_KEY:
+        return lambda value: LEFT_OUT if value == domain_lookups.OUT else LOOKED_UP
+    if key == "alerts.min_severity" or key in client_settings.TICKET_KEYS:
         return severity_words
     return lambda value: ticked_words(
         value, alerts.ACTIVITY_ALERTS if key == "alerts.activity" else alerts.AUDIT_ALERTS
@@ -106,8 +109,11 @@ TEXT_TITLES = {
     "alerts.activity": "Changes that alert",
     "alerts.audit": "Files and mailbox alerts",
     "autotask.min_severity": "New findings that make a ticket",
+    "connectwise.min_severity": "New findings that make a ticket in ConnectWise",
+    "halopsa.min_severity": "New findings that make a ticket in HaloPSA",
 }
 SUPPORT_TITLE = "Who its people contact"
+LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
 MARGIN_TITLE = "Licence margin"
 
 
@@ -116,6 +122,10 @@ def title_of(key: str) -> str:
         return MARGIN_TITLE
     if key == client_settings.SUPPORT_KEY:
         return SUPPORT_TITLE
+    if key == client_settings.LOOKUP_KEY:
+        return LOOKUP_TITLE
+    if key in client_settings.SEAT_KEYS:
+        return seats.LABELS[key.removeprefix(seats.PREFIX)]
     return TEXT_TITLES.get(key) or retention.LABELS[key.removeprefix(client_settings.RETENTION)]
 
 
@@ -128,8 +138,11 @@ def _offered(tenant_id: int) -> frozenset[str]:
     off = set()
     if not addon.enabled(g.db):
         off |= {"alerts.audit", "retention.history_activity_months"}
-    if not autotask.ready(autotask.settings(g.db)):
-        off |= set(client_settings.AUTOTASK_KEYS)
+    for desk in DESKS:
+        if not desk.ready(desk.settings(g.db)):
+            off |= set(desk.client_keys)
+    if not domain_lookups.enabled(g.db):
+        off.add(client_settings.LOOKUP_KEY)
     return client_settings.KEYS - (off - client_settings.own(g.db, tenant_id, client_settings.KEYS).keys())
 
 
@@ -254,6 +267,22 @@ def _assistants_row(tenant_id: int) -> Row | None:
     )
 
 
+def _lookup_row(tenant_id: int, changed) -> Row:
+    out = domain_lookups.left_out(g.db, tenant_id)
+    by, at = changed.get(client_settings.LOOKUP_KEY, ("", ""))
+    return Row(
+        client_settings.LOOKUP_KEY,
+        LOOKUP_TITLE,
+        LEFT_OUT if out else LOOKED_UP,
+        LOOKED_UP if domain_lookups.enabled(g.db) else "Off for every client",
+        client_settings.LOOKUP_KEY in changed,
+        by,
+        at,
+        help="Left out, no registry is asked about this client's names, and nobody is told when they run out.",
+        kind="leave_out",
+    )
+
+
 def _margin_row(tenant) -> Row:
     own, default = licences.own_margin(tenant), licences.msp_margin(g.db)
     return Row(
@@ -265,6 +294,28 @@ def _margin_row(tenant) -> Row:
         help="Added to every licence price, for a client on a discount or another reseller. Negative for a discount.",
         kind="margin",
         value=f"{default if own is None else own:g}",
+    )
+
+
+def _seats_row(tenant_id: int, changed) -> Row:
+    """What counts as a seat: a row for all its rules, which are set on a page of their own."""
+    own = [k for k in client_settings.SEAT_KEYS if k in changed]
+    here, all_clients = seats.rules(g.db, tenant_id), seats.rules(g.db)
+
+    def said(r: seats.Rules) -> str:
+        names = [k.removeprefix(seats.PREFIX) for k in own]
+        return "; ".join(f"{seats.LABELS[n]}: {seats.words(n, getattr(r, n))}" for n in names) or "The same rules"
+
+    by, at = max((changed[k] for k in own), key=lambda c: c[1], default=("", ""))
+    return Row(
+        client_settings.SEAT_KEYS[0],
+        "What counts as a seat",
+        said(here),
+        said(all_clients),
+        bool(own),
+        by,
+        at,
+        link=("the rules", url_for("seats.client_rules", tenant_id=tenant_id)),
     )
 
 
@@ -290,18 +341,23 @@ def _areas(tenant) -> list[Area]:
                 *_text_rows(
                     client_settings.ALERT_KEYS, alerts.settings(g.db), alerts.settings(g.db, tid), offered, changed
                 ),
-                *_text_rows(
-                    client_settings.AUTOTASK_KEYS,
-                    autotask.settings(g.db),
-                    autotask.settings(g.db, tid),
-                    offered,
-                    changed,
+                *(
+                    row
+                    for desk in DESKS
+                    for row in _text_rows(
+                        desk.client_keys, desk.settings(g.db), desk.settings(g.db, tid), offered, changed
+                    )
                 ),
             ],
         ),
     ]
+    about = "Who and what counts when you charge for people or computers."
+    out.append(Area("Seats to bill", about, [_seats_row(tid, changed)]))
     if row := _assistants_row(tid):
         out.append(Area("AI assistants", "Whether your team may read this client with an AI assistant.", [row]))
+    if client_settings.LOOKUP_KEY in offered:
+        about = "Whether registries are asked when this client's domain names run out."
+        out.append(Area("Domain lookups", about, [_lookup_row(tid, changed)]))
     if can("settings.manage"):  # what the MSP adds to prices is only on Licence prices, which needs this too
         out.append(Area("Licence prices", "What this client pays for its licences.", [_margin_row(tenant)]))
     return out
@@ -327,17 +383,21 @@ def page(tenant_id: int):
 
 
 def _asks_for_all_clients() -> bool:
-    """Whether the same change for all clients asks people to confirm it's them."""
-    return request.form.get("key") in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+    """Whether the same change for all clients asks people to confirm it's them. Leaving a client out of domain lookups
+    doesn't; putting it back in sends its names out, as turning them on does."""
+    key = request.form.get("key")
+    if key == client_settings.LOOKUP_KEY:
+        return request.form.get("action") == "clear"
+    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
-@confirm_first("change a client's alerts or how long its data is kept", when=_asks_for_all_clients)
+@confirm_first("change a client's alerts, domain lookups or how long its data is kept", when=_asks_for_all_clients)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
-    if action not in ("save", "clear") or key not in (client_settings.KEYS | {MARGIN}):
+    if action not in ("save", "clear") or key not in (client_settings.KEYS - set(client_settings.SEAT_KEYS) | {MARGIN}):
         abort(400)
     clear = action == "clear"
     if key in client_settings.RETENTION_KEYS:
@@ -352,6 +412,8 @@ def save(tenant_id: int):
             return _back(tenant, key)
     with transaction(g.db):
         _store(tenant["id"], key, raw)
+        if key == client_settings.LOOKUP_KEY:
+            domain_lookups.stop(g.db, tenant["id"])
     return _done(tenant, key, clear)
 
 
@@ -369,6 +431,8 @@ def _done(tenant, key: str, clear: bool, note: str = ""):
 
 
 def _text_value(key: str) -> str:
+    if key == client_settings.LOOKUP_KEY:
+        return domain_lookups.OUT
     if key.endswith("min_severity"):
         value = request.form.get("value", "")
         if value not in alerts.ALERT_SEVERITIES:
@@ -510,7 +574,10 @@ def _clients():
 
 
 def _differs(tenant, key: str, items) -> Differs:
-    href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(key))
+    if key in client_settings.SEAT_KEYS:
+        href = url_for("seats.client_rules", tenant_id=tenant["id"])
+    else:
+        href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(key))
     return Differs(tenant["id"], tenant["name"], items, href)
 
 
@@ -521,4 +588,8 @@ def _value_words(key: str, raw: str, tenant_id: int, plan) -> str:
     if key == client_settings.SUPPORT_KEY:
         found = branding.parse_support(raw)
         return support_words(**found) if found else "Can't be read, so the default is shown"
+    if key in client_settings.SEAT_KEYS:
+        name = key.removeprefix(seats.PREFIX)
+        value = seats.parse(name, raw)
+        return "Can't be read, so the default is used" if value is None else seats.words(name, value)
     return _words(key)(raw)

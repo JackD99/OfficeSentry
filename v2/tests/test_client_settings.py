@@ -111,6 +111,11 @@ def fill(db, tenant, who) -> dict:
         [],
         "batch",
     )
+    db.executemany(
+        "INSERT INTO seat_months (tenant_id, month, version, currency, figures, rules, items, recorded_by, recorded_at)"
+        " VALUES (?, ?, 1, 'GBP', '{}', '{}', X'00', 'x', ?)",
+        [(tenant, f"{w:%Y-%m}", f"{w:%Y-%m-%dT%H:%M:%SZ}") for w in when],
+    )
     for days in reversed(AGES):
         history._collect(db, tenant, {"user": [("u", history.person(f"{who} {days}"))]}, days_ago=days)
     return {
@@ -135,6 +140,7 @@ def held(db, tenant, rows) -> dict:
             "SELECT COUNT(*) FROM state_runs r JOIN runs x ON x.id = r.run_id"
             f" WHERE x.tenant_id = {tenant} AND x.collector = 'users'"
         ),
+        "seat_months": count(f"SELECT COUNT(*) FROM seat_months WHERE tenant_id = {tenant} AND items IS NOT NULL"),
         "signin_days": sum("sign_in_account" in kinds_of(db, r) for r in rows["signins"]),
         "findings_days": count(f"SELECT COUNT(*) FROM findings WHERE id IN ({marks(rows['findings'])})"),
         "issued_days": count(f"SELECT COUNT(*) FROM issued_reports WHERE id IN ({marks(rows['issued'])})"),
@@ -147,6 +153,7 @@ SHORT = {
     "history_audit_years": 1,
     "history_activity_months": 6,
     "state_months": 6,
+    "seat_months": 2,
     "signin_days": 60,
     "findings_days": 30,
     "issued_days": 365,
@@ -158,6 +165,7 @@ LONG = {
     "history_audit_years": None,
     "history_activity_months": None,
     "state_months": None,
+    "seat_months": None,
     "signin_days": None,
     "findings_days": None,
     "issued_days": None,
@@ -169,6 +177,7 @@ LEFT = {
     "history_audit_years": 2,
     "history_activity_months": 2,
     "state_months": 2,
+    "seat_months": 1,
     "signin_days": 1,
     "findings_days": 1,
     "issued_days": 1,
@@ -665,29 +674,34 @@ FOR_ALL_CLIENTS = {
     ("alerts.py", "destinations"),
     ("alerts.py", "send"),
     ("auditlog/day.py", "_due"),  # reads every client's own beside it, in one go
-    ("autotask.py", "_ready"),
     ("autotask.py", "check"),
-    ("autotask.py", "test_ticket"),
-    ("autotask.py", "retry_due"),  # tickets already decided on: only the connection is read
-    ("autotask.py", "retry_one"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("connectwise.py", "check"),
+    ("desks.py", "connected"),
+    ("halopsa.py", "check"),
     ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
+    ("ticketing.py", "_ready"),
+    ("ticketing.py", "for_log"),  # only where it's connected to
+    ("ticketing.py", "test_ticket"),
+    ("ticketing.py", "retry_due"),  # tickets already decided on: only the connection is read
+    ("ticketing.py", "retry_one"),
     ("web/alerts.py", "*"),
-    ("web/autotask.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
     ("web/system.py", "_page"),
+    ("web/ticketing.py", "*"),
 }
 
 
 def _default_loads() -> set[tuple[str, str]]:
-    """Every call of ``alerts.settings``, ``autotask.settings`` or ``retention.load`` that names no client."""
-    needs = {("alerts", "settings"): 2, ("autotask", "settings"): 2, ("retention", "load"): 3}
+    """Every call of ``alerts.settings``, a ticketing desk's ``settings`` or ``retention.load`` that names no client."""
+    needs = {("alerts", "settings"): 2, ("retention", "load"): 3}
+    needs |= {(desk, "settings"): 2 for desk in ("autotask", "desk", "d", "self", "DESK")}
     found = set()
     for path in PACKAGE.rglob("*.py"):
         name = path.relative_to(PACKAGE).as_posix()

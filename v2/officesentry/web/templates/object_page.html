@@ -100,7 +100,7 @@
     <details class="card part" id="part-{{ p.key }}" open>
       <summary class="card-head">
         <h2>{{ p.title }}</h2>
-        {% if p.unavailable %}<span class="pill">Not checked</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
+        {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
       </summary>
       {% if p.unavailable %}
       <p class="muted m0">{{ p.unavailable }}</p>

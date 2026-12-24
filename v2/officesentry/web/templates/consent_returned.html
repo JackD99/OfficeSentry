@@ -11,7 +11,7 @@
 <p class="muted small">You can close this page.</p>
 {% elif approved %}
 <h1>Thank you</h1>
-<p>You've approved read-only access for {{ brand.display_name }}'s Microsoft 365 reports. Office Sentry is checking it can sign in now; nothing else happens until then.</p>
+<p>You've approved read-only access for {{ brand.display_name|possessive }} Microsoft 365 reports. Office Sentry is checking it can sign in now; nothing else happens until then.</p>
 <h2 class="h3">One more step, for mailbox reports</h2>
 <p>In the Microsoft Entra admin centre (<a href="{{ cloud.admin_centre }}" rel="noopener">{{ cloud.admin_centre.split('//')[-1] }}</a>), go to <strong>Roles and admins</strong> → <strong>Global Reader</strong> → <strong>Add assignments</strong> and select <strong>{{ app }}</strong>. Global Reader can view settings but can't change anything.</p>
 <p class="muted small">You can close this page.</p>

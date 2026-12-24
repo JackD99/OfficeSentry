@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, laptops, licences, list_prices, price_list, store, usage
+from .. import delivery, findings, laptops, licences, list_prices, month_end, price_list, store, usage
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
@@ -194,9 +194,13 @@ def overview():
     hidden = hidden_reports(tenant["id"] if tenant else None)
     areas = library.catalogue(hidden)
     for area in areas:
+        area.entries = [e for e in area.entries if can(entry_capability(e), tenant["id"] if tenant else None)]
+    # What each question and the page count is what this person can open, so the figures match the list.
+    opens = [e for area in areas for e in area.entries]
+    uses = [(u, sum(u.key in e.uses for e in opens)) for u in library.jobs()]
+    for area in areas:
         if use:
             area.entries = [e for e in area.entries if use.key in e.uses]
-        area.entries = [e for e in area.entries if can(entry_capability(e), tenant["id"] if tenant else None)]
         for e in area.entries:
             e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
             e.across = _library_href(e, None) if compares and tenant else ""
@@ -209,8 +213,8 @@ def overview():
         staff=staff,
         compares=compares,
         use=use,
-        uses=[(u, n) for u, n in library.uses(hidden) if is_staff() or u.key != library.NEW],
-        total=library.count(hidden),
+        uses=[(u, n) for u, n in uses if is_staff() or u.key != library.NEW],
+        total=len(opens),
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
         saved=my_views(tenant["id"] if tenant else None) if tenants and not use else [],
@@ -222,9 +226,12 @@ def overview():
 def tenant_report(tenant_id: int):
     t = tenant_or_404(tenant_id)
     extras = report_extras(t, page=True)
+    report = build(g.db, t)
+    held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=_client_copy(t, extras),
+        report=leave_out(report, extras["month_end"]["hidden"]),
+        held_back=[r.title for r in report.failing if r.key in held_back],
         pdf=False,
         css_href=url_for("static", filename="report.css"),
         **extras,

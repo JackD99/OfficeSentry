@@ -59,7 +59,7 @@ def test_the_activity_log_reads_in_words_and_names_only_clients_you_see(client, 
     page = client.get("/admin/activity").get_data(as_text=True)
     assert (
         "jordan.desk: allowed Refresh data for Alpha Ltd; not allowed Download files for Bravo Inc; "
-        "not allowed Email reports"
+        "not allowed Email and mailboxes"
     ) in page
     question = "Are critical and high-risk security updates installed within 14 days of release?"
     assert f"{question} Answer: Yes (suggested: Not known)" in page

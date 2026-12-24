@@ -84,6 +84,13 @@ def every(n: int, noun: str, many: str | None = None, start: bool = False) -> st
     return text[0].upper() + text[1:] if start else text
 
 
+def listed(names: list[str], most: int = 3) -> str:
+    """``A, B and C``, or the first ``most`` and how many more."""
+    if len(names) > most:
+        return f"{', '.join(names[:most])} and {len(names) - most:,} more"
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}" if names else ""
+
+
 def duration(seconds: float) -> str:
     """How long, roughly, for text people read: "40 seconds", "12 minutes", "5 hours", "3 days"."""
     seconds = max(0, int(seconds))

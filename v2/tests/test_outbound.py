@@ -155,3 +155,9 @@ def test_internal_addresses_are_refused(monkeypatch):
     monkeypatch.setattr(outbound, "resolve", lambda host, port: ["52.1.2.3", "10.0.0.1"])
     with pytest.raises(outbound.NotPublic):
         outbound.get("https://a.example/", seconds=1, max_bytes=1)
+
+
+def test_an_address_a_cloud_keeps_for_itself_is_not_public(monkeypatch):
+    monkeypatch.setattr(outbound, "resolve", lambda host, port: ["168.63.129.16"])
+    with pytest.raises(outbound.NotPublic):
+        outbound.public_address("hooks.example")

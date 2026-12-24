@@ -138,7 +138,7 @@ def test_the_public_demo_works_on_a_few_requests_at_a_time():
     demo = text[text.index("{$DEMO_SITE_ADDRESS} {") :]
     assert "@pdf path *.pdf" in demo
     pdfs = demo[demo.index("handle @pdf {") : demo.index("\thandle {")]
-    pages = demo[demo.index("\thandle {") : demo.index("\thandle_errors {")]
+    pages = demo[demo.index("\thandle {") :]
     assert "reverse_proxy demo-pdf:8000" in pdfs and "unhealthy_request_count 2" in pdfs
     assert "reverse_proxy demo:8000" in pages and "unhealthy_request_count 6" in pages
     assert "lb_try_duration" in pdfs and "lb_try_duration" in pages
@@ -146,6 +146,12 @@ def test_the_public_demo_works_on_a_few_requests_at_a_time():
     compose = yaml.safe_load((V2 / "deploy" / "public" / "compose.yml").read_text(encoding="utf-8"))
     assert compose["services"]["demo"]["networks"] == {"public": {"aliases": ["demo-pdf"]}}
     assert "The demo is busy" in demo and "Retry-After" in demo
+    # Caddy counts a request until its answer has been taken, so the places are behind a hop that takes it at once:
+    # a visitor who stops reading, or sending, doesn't keep one.
+    front, places = demo.split("http://:8001 {")
+    assert "reverse_proxy 127.0.0.1:8001" in front and "request_buffers" in front and "max_size" in front
+    assert "demo:8000" not in front and "bind 127.0.0.1" in places
+    assert places.count("header_up X-Forwarded-For {header.X-Forwarded-For}") == 2  # the visitor's, not this hop's
 
 
 def test_only_the_demo_turns_crawlers_away():

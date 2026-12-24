@@ -36,6 +36,14 @@ class Use:
 
 USES: tuple[Use, ...] = (
     Use(
+        "onboarding",
+        "Is a new starter ready to work?",
+        "Someone has joined: check they have the licence and groups their team has, have set up their second factor, "
+        "and have signed in.",
+        ("new-starters", "licences", "mfa", "group-membership", "devices"),
+        also="Onboarding check",
+    ),
+    Use(
         "offboarding",
         "Has a leaver lost all access?",
         "Someone has left: check their access is gone, their mail isn't forwarded and their licences come back.",
@@ -88,7 +96,7 @@ USES: tuple[Use, ...] = (
         "Who's ready for passkeys?",
         "Moving admins, then everyone, to passkeys: who signs in with what, what the methods policy allows, and "
         "which Conditional Access policies require it.",
-        ("auth-methods", "mfa", "admins", "conditional-access", "legacy-auth"),
+        ("auth-methods", "mfa", "admins", "conditional-access", "ca-in-practice", "legacy-auth"),
         also="Phishing-resistant MFA rollout",
     ),
     Use(
@@ -96,6 +104,7 @@ USES: tuple[Use, ...] = (
         "Who can access client data?",
         "Who outside the organisation can reach what: guests, shared files and sites, and mailbox access.",
         (
+            "outside-organisations",
             "guests",
             "shared-files",
             "sharepoint",
@@ -170,6 +179,7 @@ USES: tuple[Use, ...] = (
 # The reports each release adds, newest release first: the running one's are a job of their own on the Reports page
 # (``whats_new``), so they're found without reading the release notes. A key that isn't there yet is skipped.
 ADDED: dict[str, tuple[str, ...]] = {
+    "2.13": ("ca-in-practice", "new-starters", "domain-names", "outside-organisations", "routes-to-admin"),
     "2.11": ("azure-overview", "azure-backup", "azure-security"),
     "2.10": (
         "software-weaknesses",
@@ -235,7 +245,7 @@ SUMMARIES = (
     (
         "review",
         "Monthly review",
-        "Security and licensing summary with recommendations, ready to send to the client.",
+        "Security and licensing summary with recommendations, as the client gets it.",
         "review",
         "summary pdf client report recommendations",
     ),

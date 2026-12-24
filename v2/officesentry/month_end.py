@@ -31,11 +31,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import delivery, issued, mailer, projects, store, tasks
+from . import client_portal, delivery, issued, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
-from .reports import designs, monthly_review, summary
+from .reports import designs, monthly_review, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
 
@@ -381,7 +381,7 @@ class QueueRow:
     plan: dict
     state: str
     reviewer: str | None
-    verdict: object
+    verdict: object  # None while ``pending``
     new_severe: int
     flags: list[str]
     sent_at: str | None = None
@@ -391,6 +391,7 @@ class QueueRow:
     blocked: str | None = None  # why approving would send nothing (``nothing_to_send``)
     edited: bool = False  # changed since it was approved (``changed_since_approval``)
     going: Going | None = None  # who it goes to and when, and the last one that went (``going``)
+    pending: bool = False  # the worker is still working out its verdict and flags
 
     @property
     def state_label(self) -> str:
@@ -411,7 +412,8 @@ class QueueRow:
 
     @property
     def ready(self) -> bool:
-        return self.state in ("draft", "in_review") and not self.flags and not self.paused and not self.approving
+        waiting = self.pending or self.paused or self.approving
+        return self.state in ("draft", "in_review") and not self.flags and not waiting
 
 
 def _last_report_at(conn, tenant_id: int, period: str) -> str:
@@ -552,30 +554,41 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
     return counts["severe"] or 0, flags
 
 
-def queue(conn, tenants, period: str, now: datetime | None = None, *, cached: bool | None = None) -> list[QueueRow]:
+def queue(
+    conn,
+    tenants,
+    period: str,
+    now: datetime | None = None,
+    *,
+    cached: bool | None = None,
+    wait: float | None = None,
+) -> list[QueueRow]:
     """One row per visible tenant on a plan, for ``period``.
 
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
-    review facts from the stored rows while those are current.
+    review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
+    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    facts = review_facts(conn, planned, None if cached else now)
+    built = precomputed.ready(conn, planned, ("review",), wait)[0] if wait is not None else planned
+    facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
         r = review(conn, t["id"], period)
         state = state_of(conn, t["id"], period, r)
-        severe, flags = flags_for(conn, t, facts[t["id"]], period, now)
+        known = facts.get(t["id"])
+        severe, flags = flags_for(conn, t, known, period, now) if known else (0, [])
         rows.append(
             QueueRow(
                 dict(t),
                 dict(plan),
                 state,
                 r["reviewer"] if r else None,
-                facts[t["id"]].verdict,
+                known.verdict if known else None,
                 severe,
                 flags,
                 sent_at=r["sent_at"] if r else None,
@@ -584,6 +597,7 @@ def queue(conn, tenants, period: str, now: datetime | None = None, *, cached: bo
                 task=dict(jobs[t["id"]]) if t["id"] in jobs else None,
                 blocked=nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
+                pending=known is None,
             )
         )
     rows.sort(key=lambda q: (list(STATES).index(q.state), -len(q.flags), q.tenant["name"].lower()))
@@ -869,25 +883,30 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
     (``approved_copy``): a change made since waits until the month is approved again. For a client whose months
     wait for approval it says so (``waiting``), and nothing asks them for a decision yet. What the reviewer left
     out (``hidden``) is left out either way, and callers drop the checks and figures with
-    ``monthly_review.leave_out``.
+    ``monthly_review.leave_out``. So are the checks whose report nobody picked for this client (``held_back``, from
+    ``client_portal.checks_held_back``): as that is now, also in a month approved before, so it's never stored.
     """
+    month = _month(conn, tenant_id, period, staff=staff, approved_only=approved_only)
+    held_back = {f"check:{key}" for key in client_portal.checks_held_back(conn, tenant_id)} - month["hidden"]
+    month |= {"hidden": month["hidden"] | held_back, "held_back": held_back, "staff": staff, "period": period}
+    return {"month_end": month}
+
+
+def _month(conn, tenant_id: int, period: str, *, staff: bool, approved_only: bool) -> dict:
+    """The month as ``report_context`` picks it, with what the reviewer left out and nothing more."""
     r = review(conn, tenant_id, period)
     if approved_only:
         if state_of(conn, tenant_id, period, r) not in ("approved", "sent"):
             return {
-                "month_end": {
-                    "commentary": "",
-                    "actions": [],
-                    "notes": {},
-                    "staff": False,
-                    "period": period,
-                    "hidden": hidden(conn, tenant_id, period),
-                    "waiting": needs_approval(conn, tenant_id),
-                }
+                "commentary": "",
+                "actions": [],
+                "notes": {},
+                "hidden": hidden(conn, tenant_id, period),
+                "waiting": needs_approval(conn, tenant_id),
             }
         if (copy := approved_copy(r)) is not None:
-            return {"month_end": {**copy, "staff": False, "period": period}}
-    return {"month_end": {**_month_parts(conn, tenant_id, period, r, staff), "staff": staff, "period": period}}
+            return copy
+    return _month_parts(conn, tenant_id, period, r, staff)
 
 
 def _month_parts(conn, tenant_id: int, period: str, r, staff: bool) -> dict:
@@ -916,7 +935,7 @@ def _copy_json(month: dict) -> str:
             "commentary": month["commentary"],
             "actions": month["actions"],
             "notes": month["notes"],
-            "hidden": sorted(month["hidden"]),
+            "hidden": sorted(month["hidden"] - month.get("held_back", set())),
         },
         sort_keys=True,
     )

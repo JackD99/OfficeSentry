@@ -85,10 +85,11 @@ LABELS = {
     "lockdown": "Lockdown",
     "restore": "Restore",
     "backups": "Cloud backups",
+    "services": "Connected services",
     "alerts": "Security alerts",
 }
 ALWAYS = frozenset(
-    {"lockdown", "restore", "backups", "alerts"}
+    {"lockdown", "restore", "backups", "services", "alerts"}
 )  # sent whatever is ticked: every Administrator has to know
 
 

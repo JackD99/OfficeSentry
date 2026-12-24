@@ -30,7 +30,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import emailthreatsdata, laptopdata, replay, weaknessdata
+from tests import adminroutesdata, emailthreatsdata, laptopdata, replay, weaknessdata
 from tests.conftest import login, make_user
 
 FIXTURE = replay.load()
@@ -155,10 +155,18 @@ STAND_INS: dict[str, dict] = {
         if e.get("url", "").split("?")[0].endswith("/drive/root/permissions")
         and "Communication site Members" in json.dumps(e["body"])
     ),
+    **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
 }
-NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices"})
+NEW_FIELDS: frozenset[str] = frozenset(
+    {
+        "/v1.0/deviceManagement/managedDevices",
+        "/beta/auditLogs/signIns",
+        # The members of the recording's groups: externalUserState, asked for since 2.13.
+        *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),
+    }
+)
 
 
 # Replaying every collector takes a few seconds, and the tests below only read what it stored, so the
@@ -360,6 +368,8 @@ def test_detail_reports_and_exports(db, live, key):
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
         assert "ServiceMessage.Read.All" in report.unavailable
+    elif key == "ca-in-practice":  # The recording predates asking which policies applied to each sign-in.
+        assert "without saying which policies applied" in report.unavailable and not report.sections
     elif key in data_reports.hidden(db, live):  # nor the audit log add-on
         assert report.unavailable and not report.sections
     else:

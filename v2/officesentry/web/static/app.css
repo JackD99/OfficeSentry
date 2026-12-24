@@ -95,6 +95,7 @@ tbody tr:hover td { background: var(--surface-2); }
 .card:not(.flush) table th { background: none; }
 td .sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 td.wrap { overflow-wrap: break-word; }
+.run-error { overflow-wrap: anywhere; }  /* a web address in what went wrong breaks rather than widening the page */
 tr.row-link { cursor: pointer; }
 
 /* -- Pills, badges, status ------------------------------------------------- */
@@ -1123,6 +1124,8 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
     border-left: 1px solid var(--border-strong); background: linear-gradient(to right, var(--scroll-shade), transparent); }
 }
 .table-scroll.tall { max-height: max(420px, calc(100vh - 140px - var(--pin-h, 0px))); overflow: auto; overscroll-behavior: contain; }
+/* A link to one check's findings stops with the group's name under the headings that stay in view, not behind them. */
+@media (min-width: 641px) { .table-scroll tbody.group { scroll-margin-top: 2.75rem; } }
 .table-scroll thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border-strong); }
 th a.sort { color: inherit; }
 th a.sort:hover { color: var(--text); text-decoration: none; }
@@ -2260,7 +2263,7 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 .overrides tr:target > td { background: var(--accent-soft); }
 
 /* Settings > Backups */
-.backup-copies + .footnote.pad, .more-copies + .footnote.pad { max-width: none; }
+.backup-copies + .footnote.pad, .more-copies + .footnote.pad, .registries + .footnote.pad { max-width: none; }
 @media (min-width: 641px) {
   .backup-copies td:first-child { min-width: 11em; }
   .backup-copies td[data-label=Where] .small { white-space: nowrap; }

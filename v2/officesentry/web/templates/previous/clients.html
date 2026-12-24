@@ -48,7 +48,7 @@
 {% if overview %}{% include "_clients_header.html" %}
 {% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
-{{ still_working(rollup) }}
+{{ still_working(rollup.pending) }}
 
 {% if not rollup.rows %}
 {% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
@@ -133,7 +133,7 @@
         {%- if not can(cell_capability[c.key], t.id) %}<span class="faint">–</span>
         {%- elif link and row.values.get(c.key) not in (none, '') and can_open(figure_href(t, link)) %}<a class="figure-link" href="{{ figure_href(t, link) }}" title="Open {{ t.name }}: {{ c.label }}">{{ figure(row, c) }}</a>{% else %}{{ figure(row, c) }}{% endif %}</td>
       {% endfor %}
-      {% if reviews %}<td data-label="Review">{% if t.consented_at and can('reports.security', t.id) %}{% if can('export', t.id) %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}" title="Download {{ t.name }}'s monthly review as a PDF">{{ icon('download') }} PDF</a>{% else %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}" title="Open {{ t.name }}'s monthly review">Open</a>{% endif %}
+      {% if reviews %}<td data-label="Review">{% if t.consented_at and can('reports.security', t.id) %}{% if can('export', t.id) %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report_pdf', tenant_id=t.id) }}" title="Download {{ t.name|possessive }} monthly review as a PDF">{{ icon('download') }} PDF</a>{% else %}<a class="btn sm ghost" href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}" title="Open {{ t.name|possessive }} monthly review">Open</a>{% endif %}
         {% else %}<span class="faint">–</span>{% endif %}</td>{% endif %}
       {% endif %}
     </tr>
@@ -154,7 +154,9 @@
   </table>
   </div>
 </div>
-<p class="footnote">{% if review %}+2 pts is the change in 4 weeks, in percentage points (green is better, red is worse); the line is the last 90 days. Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
+{#- Only what's on the page is explained: a limited person's columns, or a client with no figures yet, may leave none of it. -#}
+{% set shown = columns|map(attribute='key')|list %}{% set figured = rollup.rows|length > rollup.without_data %}
+<p class="footnote">{% if review %}{% if figured and ('secure_score.pct' in shown or 'mfa.registered_pct' in shown) %}+2 pts is the change in 4 weeks, in percentage points (green is better, red is worse); the line is the last 90 days. {% endif %}{% if figured and 'waste' in shown %}Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% endif %}{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

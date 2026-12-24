@@ -7,8 +7,9 @@ so a later change to the default still reaches everything a client hasn't set. T
 works out the value in force from what's here, and everything else asks that module, naming the client:
 
 * ``retention.load(conn, cfg, tenant_id)``: how long the client's history is kept;
-* ``alerts.settings(conn, tenant_id)`` and ``autotask.settings(conn, tenant_id)``: which alerts about it go out;
-* ``reports.branding.load(conn, tenant_id)``: who its people contact for support.
+* ``alerts.settings(conn, tenant_id)`` and ``ticketing.Desk.settings(conn, tenant_id)``: which alerts about it go out;
+* ``reports.branding.load(conn, tenant_id)``: who its people contact for support;
+* ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill.
 
 ``tests/test_client_settings.py`` fails when code that has a client in hand loads one without naming it.
 
@@ -36,12 +37,28 @@ RETENTION_KEYS = (
     "retention.findings_days",
     "retention.issued_days",
     "retention.call_months",
+    "retention.seat_months",
 )
 ALERT_KEYS = ("alerts.min_severity", "alerts.activity", "alerts.audit")
-AUTOTASK_KEYS = ("autotask.min_severity",)
+TICKET_KEYS = ("autotask.min_severity", "connectwise.min_severity", "halopsa.min_severity")
 # One value, not three: a client's own contact name must never sit beside the default contact's phone number.
 SUPPORT_KEY = "support_contact"
-KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *AUTOTASK_KEYS, SUPPORT_KEY))
+LOOKUP_KEY = "domain_lookups"  # "off" leaves the client out of domain lookups (domain_lookups.py)
+# What counts as a person or a computer to bill for. Set on the client's Seats to bill page.
+SEAT_KEYS = (
+    "seats.lines",
+    "seats.people",
+    "seats.blocked",
+    "seats.guests",
+    "seats.shared",
+    "seats.services",
+    "seats.names",
+    "seats.computers",
+    "seats.personal",
+    "seats.servers",
+    "seats.stale_days",
+)
+KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, *SEAT_KEYS))
 
 
 def own(conn, tenant_id: int, keys) -> dict[str, str]:

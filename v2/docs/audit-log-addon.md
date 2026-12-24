@@ -93,9 +93,10 @@ client isn't signed in to, and its feed isn't started, until it's resumed.
 - **Files and mailbox access**, a report under *Files and Teams*. It leads with the last 30 days (files deleted and
   downloaded, anyone links created, mailboxes opened by someone else, inbox rules changed, forwarding set). Then **Needs
   attention**, a table per kind of activity, who did most, and OneDrive sync per person and day.
-- **Alerts**, under *Settings → Alerts*, "Files and mailboxes": a Teams, Slack or webhook post, an Autotask ticket or an
+- **Alerts**, under *Settings → Alerts*, "Files and mailboxes": a Teams, Slack or webhook post, a ticket in your PSA or an
   email to your team.
-- **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did to their mailbox.
+- **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did to their mailbox,
+  for whoever can open *Files and mailbox access* for that client.
 - **The client's Activity history page** says how many records are kept and where the add-on is up to.
 
 The report has filters, saved views, schedules, PDF, XLSX and CSV like any other, and one row per client on the Clients page.
@@ -153,7 +154,7 @@ client's mailboxes counts as outside.
 - **If the audit log can't be read any more**, because someone removed the add-on or stopped the feed, you get an
   alert that says so, after three to four hours of refusals or as soon as the nightly collection finds out. Reading
   through the day never switches a client off by itself.
-- **If your webhook, email or Autotask doesn't answer**, Office Sentry tries again for 3 days, then gives up and
+- **If your webhook, email or PSA doesn't answer**, Office Sentry tries again for 3 days, then gives up and
   says so under *Recent alerts*. Alerts wait during a lockdown, and that time doesn't count.
 - **Who's read through the day:** clients the add-on is on for, while alerts have somewhere to go and at least one of
   the kinds on the left is ticked for them. To go back to once a night, change *Check for them* under

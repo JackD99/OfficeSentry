@@ -116,6 +116,8 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
         for t in _tenants(demo)
         for key in (
             "people-first",
+            "new-starters",
+            "outside-organisations",
             "leavers",
             "email-threats",
             "microsoft-deadlines",
@@ -134,6 +136,8 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
     poor, good = "Fabrikam Dental Group", "Wexmoor Wealth"
     for key, label in (
         ("people-first", "People to look at first"),
+        ("new-starters", "With something left to do"),
+        ("outside-organisations", "To look at first"),
         ("leavers", "Leavers with something open"),
         ("email-threats", "Blocked links possibly opened"),
         ("microsoft-deadlines", "Affect this client"),
@@ -180,12 +184,14 @@ def test_the_settings_pages_are_filled_in(demo):
         for r in demo.execute("SELECT value FROM settings WHERE key LIKE '%\\_enc' ESCAPE '\\'")
     ]
     assert len(secrets) == 4  # the mail app's key, the webhook, and Autotask's two
+    secrets.append(vault.decrypt(demo.execute("SELECT value_enc FROM service_keys").fetchone()[0]))  # Hudu's
     shows = {
         "/admin/users": "sam.lead",
         "/admin/roles": "Apprentice",
         "/admin/email": "reports@harbourit.example",
         "/admin/alerts": "findings.new via teams",
         "/admin/autotask": "Service desk",
+        "/admin/documentation": "Contoso Legal LLP (#",
         "/admin/report-defaults": "Licence waste",
         "/admin/activity": "Break-glass account, reviewed",
         "/admin/branding": "Harbour IT service desk",

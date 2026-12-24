@@ -13,6 +13,10 @@ Where it lives
     one row each with its full text compressed, and OneDrive sync traffic counted per person and day
     (``activity_count``, one row per batch Microsoft delivered it in, so reading a batch twice counts it once).
 
+  A sign-in's ``ca`` label holds its Conditional Access result and, on lines after it, which policies applied and how
+  each came out (``policy_results.py``): sign-ins share a few hundred combinations, so it costs next to nothing, and
+  the files are laid out as before for an older version put back by a rollback.
+
   Rows are keyed ``(tenant, time, id)`` in ``WITHOUT ROWID`` tables and written with ``INSERT OR IGNORE``,
   so reading the same event twice stores it once. Repeated text (names, apps, places) goes in a small
   per-tenant ``label`` table. ``tenant`` is the tenant's key in ``event_tenants`` (never reused, unlike
@@ -50,7 +54,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import plainfile, signins
+from . import plainfile, policy_results, signins
 from .backups import database_file
 from .db import is_locked, transaction
 from .devices import parse_ts
@@ -452,7 +456,9 @@ class Added:
     days: set[str] = field(default_factory=set)
 
 
-def _write(base: Path, store: str, key: int, items, time_key: str, row: Callable) -> Added:
+def _write(base: Path, store: str, key: int, items, time_key: str, put: Callable) -> Added:
+    """Store ``items`` by month with ``put(db, label, (tenant key, time, id), item)``, which returns how many rows
+    it added."""
     added = Added()
     by_month: dict[str, list[tuple[int, object, dict]]] = {}
     for item in items:
@@ -465,15 +471,16 @@ def _write(base: Path, store: str, key: int, items, time_key: str, row: Callable
         added.oldest = ts if added.oldest is None else min(added.oldest, ts)
         added.days.add(_day(ts))
         by_month.setdefault(_month(ts), []).append((ts, _pack_id(item["id"]), item))
-    table = TABLE[store]
     for month, rows in by_month.items():
         with _open(_path(base, store, month), store, create=True) as db, transaction(db, immediate=True):
             label = _Labels(db, key)
-            values = [(key, ts, eid, *row(label, item)) for ts, eid, item in rows]
-            marks = ", ".join("?" * len(values[0]))
-            for v in values:
-                added.new += db.execute(f"INSERT OR IGNORE INTO {table} VALUES ({marks})", v).rowcount
+            for ts, eid, item in rows:
+                added.new += put(db, label, (key, ts, eid), item)
     return added
+
+
+def _insert(db: sqlite3.Connection, table: str, values: tuple) -> int:
+    return db.execute(f"INSERT OR IGNORE INTO {table} VALUES ({', '.join('?' * len(values))})", values).rowcount
 
 
 MFA = "multiFactorAuthentication"
@@ -503,6 +510,26 @@ SIGNIN_COLUMNS = (
 )
 
 
+def _ca_label(label: _Labels, s: dict) -> int:
+    """The sign-in's Conditional Access result, then the policies that applied: a letter for how each came out after
+    the number of the label that names it. With no second line, Microsoft didn't say which applied."""
+    status, results = _text(s.get("conditionalAccessStatus")), policy_results.read(s)
+    if results is None:
+        return label(status)
+    applied = (f"{label(f'{policy}{chr(9)}{name}')}{letter}" for policy, name, letter in results)
+    return label(f"{status}\n{' '.join(applied)}")
+
+
+def _ca_results(value: str, names: dict[int, str]) -> tuple[policy_results.Result, ...]:
+    """What ``_ca_label`` wrote on its second line."""
+    out = []
+    for part in value.partition("\n")[2].split():
+        if part[:-1].isdecimal():  # a failure reason can have two lines as well
+            policy, _, name = names.get(int(part[:-1]), "").partition("\t")
+            out.append((policy, name, part[-1]))
+    return tuple(out)
+
+
 def _signin_row(label: _Labels, s: dict) -> tuple:
     status, where, device = _dict(s.get("status")), _dict(s.get("location")), _dict(s.get("deviceDetail"))
     mfa = signins.mfa_used(s)
@@ -522,7 +549,7 @@ def _signin_row(label: _Labels, s: dict) -> tuple:
         signins.code(status.get("errorCode")),
         label(status.get("failureReason")),
         None if mfa is None else int(mfa),
-        label(s.get("conditionalAccessStatus")),
+        _ca_label(label, s),
         label(s.get("riskLevelDuringSignIn")),
         label(s.get("riskState")),
         label(s.get("riskDetail")),
@@ -532,7 +559,28 @@ def _signin_row(label: _Labels, s: dict) -> tuple:
 
 
 def add_signins(base: Path, key: int, items) -> Added:
-    return _write(base, "signins", key, items, "createdDateTime", _signin_row)
+    return _write(base, "signins", key, items, "createdDateTime", _put_signin)
+
+
+def _put_signin(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> int:
+    new = _insert(db, "signin", (*at, *_signin_row(label, s)))
+    if not new:  # stored already, maybe before its policies were asked for
+        _put_policies(db, label, at, s)
+    return new
+
+
+def _put_policies(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> int:
+    """Note which policies applied to a sign-in that's already stored. Returns 1 when that changed it."""
+    if policy_results.read(s) is None:
+        return 0
+    ca = _ca_label(label, s)
+    return db.execute(
+        "UPDATE signin SET ca = ? WHERE tenant = ? AND ts = ? AND id = ? AND ca <> ?", (ca, *at, ca)
+    ).rowcount
+
+
+def add_policies(base: Path, key: int, items) -> Added:
+    return _write(base, "signins", key, items, "createdDateTime", _put_policies)
 
 
 def _initiator(e: dict) -> str:
@@ -569,7 +617,14 @@ def _audit_row(label: _Labels, e: dict) -> tuple:
 
 
 def add_audits(base: Path, key: int, items) -> Added:
-    return _write(base, "audits", key, items, "activityDateTime", _audit_row)
+    return _write(
+        base,
+        "audits",
+        key,
+        items,
+        "activityDateTime",
+        lambda db, label, at, e: _insert(db, "audit", (*at, *_audit_row(label, e))),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -697,7 +752,7 @@ def _signin_dict(row, names: dict[int, str]) -> dict:
         "deviceDetail": {"operatingSystem": n(os_)},
         "status": {"errorCode": code, "failureReason": n(reason)},
         "authenticationRequirement": {1: MFA, 0: SINGLE}.get(mfa),
-        "conditionalAccessStatus": n(ca),
+        "conditionalAccessStatus": (n(ca) or "").partition("\n")[0] or None,
         "riskLevelDuringSignIn": n(risk),
         "riskState": n(risk_state),
         "riskDetail": n(risk_detail),
@@ -728,6 +783,53 @@ def signins_between(conn, tenant_id: int, start: datetime, end: datetime, oldest
                     (key, lo, hi),
                 )
             )
+
+
+def policy_months(conn, tenant_id: int, start: datetime, end: datetime) -> Iterator[policy_results.Month]:
+    """The interactive sign-ins from ``start`` to ``end``, a month at a time and newest first, with which Conditional
+    Access policies applied to each."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return
+    base, key = where
+    lo, hi = int(start.timestamp()), int(end.timestamp())
+    for month in _months(lo, hi):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            known = [i for (i,) in db.execute(_KNOWN, (key,))]
+            yield policy_results.Month(
+                names,
+                {i: _ca_results(names[i], names) for i in known},
+                db.execute(
+                    "SELECT ts, user, user_id, app, os, country, code, ca FROM signin"
+                    " WHERE tenant = ? AND ts BETWEEN ? AND ? AND interactive = 1 ORDER BY ts DESC, id",
+                    (key, lo, hi),
+                ),
+            )
+
+
+# The labels of sign-ins whose policies are known (``_ca_label``).
+_KNOWN = "SELECT l.id FROM label l WHERE l.tenant = ? AND instr(l.value, char(10)) > 0"
+
+
+def _newest_untold(base: Path, key: int, start: int, end: int) -> int | None:
+    """The time of the newest stored sign-in without its policies, once any since ``start`` has them; 0 when they
+    all do, and None when none does (this app may not read policies here, or there's been no sign-in since)."""
+    newest, told = 0, False
+    for month in _months(start, end):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            for known, ts in db.execute(
+                f"SELECT ca IN ({_KNOWN}) AS known, MAX(ts) FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ?"
+                " GROUP BY known",
+                (key, key, start, end),
+            ):
+                told = told or bool(known)
+                newest = newest if known else max(newest, ts)
+    return newest if told else None
 
 
 def audits_between(
@@ -1122,6 +1224,7 @@ class Log:
     write: Callable[[Path, int, list], Added]
     daily: bool = False  # keeps daily summaries
     select: str = ""  # the fields asked for; empty asks for all of them
+    headers: dict[str, str] | None = None
 
 
 # Beta, for authenticationRequirement (whether a sign-in needed MFA or only a password), which v1.0 doesn't
@@ -1143,6 +1246,7 @@ SIGNIN_FIELDS = ",".join(
         "status",
         "authenticationRequirement",
         "conditionalAccessStatus",
+        "appliedConditionalAccessPolicies",
         "riskLevelDuringSignIn",
         "riskState",
         "riskDetail",
@@ -1150,8 +1254,29 @@ SIGNIN_FIELDS = ",".join(
         "isInteractive",
     )
 )
+# Without this Microsoft answers "unknownFutureValue" for how a report-only policy came out.
+ALL_VALUES = {"Prefer": "include-unknown-enum-members"}
 SIGNIN_LOG = Log(
-    "signins", "/auditLogs/signIns", "beta", "createdDateTime", 1000, add_signins, daily=True, select=SIGNIN_FIELDS
+    "signins",
+    "/auditLogs/signIns",
+    "beta",
+    "createdDateTime",
+    1000,
+    add_signins,
+    daily=True,
+    select=SIGNIN_FIELDS,
+    headers=ALL_VALUES,
+)
+# The policies of sign-ins stored before 2.13, which didn't ask for them (``read_policies``).
+POLICY_LOG = Log(
+    "signin_policies",
+    "/auditLogs/signIns",
+    "beta",
+    "createdDateTime",
+    1000,
+    add_policies,
+    select="id,createdDateTime,conditionalAccessStatus,appliedConditionalAccessPolicies",
+    headers=ALL_VALUES,
 )
 AUDIT_LOG = Log("audits", "/auditLogs/directoryAudits", "v1.0", "activityDateTime", 999, add_audits)
 
@@ -1233,7 +1358,9 @@ class _Reader:
         while url:
             if self.result.pages >= self.budget:
                 raise _Budget
-            data = self.ctx.graph.get(url, params, version=self.src.version, transient_retries=self.retries)
+            data = self.ctx.graph.get(
+                url, params, version=self.src.version, headers=self.src.headers, transient_retries=self.retries
+            )
             params = None
             self.result.pages += 1
             added = self.src.write(self.base, self.key, data.get("value") or [])
@@ -1322,6 +1449,44 @@ def ingest(
     if result.failures and not result.pages:
         raise result.failures[0]
     return result
+
+
+def read_policies(
+    ctx,
+    keep_days: int,
+    budget: int,
+    *,
+    retries: int | None = None,
+    deadline: Callable[[], Callable[[], bool]] = _no_deadline,
+    now: datetime | None = None,
+) -> Ingest | None:
+    """Ask once more for the sign-ins stored before 2.13, for which policies applied to each. Newest first, at most
+    ``budget`` pages a run, and each run carries on from the last until Microsoft no longer keeps the rest. None when
+    there's nothing to read. A client added since has them from its first read."""
+    conn, tenant_id = ctx.conn, ctx.tenant["id"]
+    where = _where(conn, tenant_id)
+    if where is None:
+        return None
+    base, key = where
+    now = int((now or clock()).timestamp())
+    floor = now - keep_days * DAY
+    cov = coverage(conn, tenant_id, POLICY_LOG.source)
+    if cov.read_to is None:
+        newest = _newest_untold(base, key, floor, now)
+        if newest is None:
+            return None
+        cov.since, cov.read_to = floor, newest or now
+        cov.gaps = [[floor, newest]] if newest else []
+        save_coverage(conn, tenant_id, cov)
+    cov.gaps = [[max(lo, floor), hi] for lo, hi in cov.gaps if hi > floor]
+    if not cov.gaps:
+        return None
+    reader = _Reader(ctx, POLICY_LOG, base, key, cov, now, budget, retries, deadline)
+    try:
+        reader.run()
+    finally:
+        reader.save()
+    return reader.result
 
 
 # -- Housekeeping: retention, deleting a tenant, counts -------------------------------------------

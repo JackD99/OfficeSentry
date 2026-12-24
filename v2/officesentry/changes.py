@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import adminactivity, store
+from . import adminactivity, outsiders, store
 from .devices import clean as clean_device
 from .devices import parse_ts
 from .formatting import day
@@ -99,6 +99,13 @@ def _unread_role_groups(rows: dict) -> set[str]:
     return unread
 
 
+_KINDS = {
+    outsiders.GUEST: "guest account",
+    outsiders.OUTSIDE_MEMBER: "account for a member from outside",
+    outsiders.MEMBER: "member account",
+}
+
+
 def user_changes(conn, tenant_id: int, before: str, until: str | None = None) -> list[Change]:
     pair = _pair(conn, tenant_id, "users", "user", before, until)
     if pair is None:
@@ -106,9 +113,8 @@ def user_changes(conn, tenant_id: int, before: str, until: str | None = None) ->
     old, new = pair
     out = []
     for uid, u in new.items():
-        kind = "Guest" if u.get("userType") == "Guest" else "Member"
         if uid not in old:
-            out.append(Change("Accounts", "added", _who(u), f"New {kind.lower()} account"))
+            out.append(Change("Accounts", "added", _who(u), f"New {_KINDS[outsiders.kind(u)]}"))
         elif old[uid].get("accountEnabled") and not u.get("accountEnabled"):
             out.append(Change("Accounts", "changed", _who(u), "Disabled"))
         elif not old[uid].get("accountEnabled") and u.get("accountEnabled"):

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import devices
+from ..outsiders import from_outside
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
 from .apps import _authorization_policy
@@ -41,7 +42,11 @@ def sharepoint_sharing(snap: TenantSnapshot, now: datetime):
     level = rows[0].get("sharingCapability")
     label = SHARING_LEVELS.get(level, level or "unknown")
     if level == "externalUserAndGuestSharing":
-        return ("fail", label, [Finding("medium", "SharePoint and OneDrive", "Anyone links are allowed")])
+        return (
+            "fail",
+            "Files can be shared with anyone, by anonymous link",
+            [Finding("medium", "SharePoint and OneDrive", "Anyone links are allowed")],
+        )
     return ("pass", label, [])
 
 
@@ -75,6 +80,7 @@ def guest_invites(snap: TenantSnapshot, now: datetime):
     "No old, unaccepted guest invitations",
     "Guests",
     "Delete guest accounts whose invitation has gone unaccepted for 30 days; re-invite if still needed.",
+    revised="2.13",
 )
 def pending_guests(snap: TenantSnapshot, now: datetime):
     users = snap.objects("users", "user")
@@ -84,11 +90,7 @@ def pending_guests(snap: TenantSnapshot, now: datetime):
     findings = []
     for u in users:
         created = u.get("createdDateTime")
-        if (
-            u.get("userType") != "Guest"
-            or u.get("externalUserState") != "PendingAcceptance"
-            or not devices.parse_ts(created)
-        ):
+        if not from_outside(u) or u.get("externalUserState") != "PendingAcceptance" or not devices.parse_ts(created):
             continue
         if devices.parse_ts(created).timestamp() < cutoff:
             findings.append(Finding("low", _label(u), f"Invited {day(created)}, never accepted", u["_id"]))

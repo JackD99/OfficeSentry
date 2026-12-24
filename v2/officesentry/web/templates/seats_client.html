@@ -1,0 +1,156 @@
+{#- One client's seats to bill for a month (web/seats.client): the figures beside what was agreed, recording them, what's
+    agreed, the rules, then everyone who counts and everyone who doesn't. Staff only: the client never sees this. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, tenant_header, downloads, ts with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_seats.html" import difference, moved, was_known %}
+{% block title %}Seats to bill · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'seats', title='Seats to bill', back=('All clients', url_for('seats.index', month=month if month != this else none)) if can_open('seats.index') else none) }}
+{% set record = shown.record %}
+{% set versions = shown.versions %}
+<div class="toolbar">
+  <form method="get" action="{{ url_for('seats.client', tenant_id=tenant.id) }}" class="group-picker" data-autosubmit>
+    <label for="month-pick">{{ icon('calendar') }}<span>Month</span></label><select id="month-pick" name="month">{% for m in months %}<option value="{{ m }}"{% if m == month %} selected{% endif %}>{{ month_words(m) }}{{ ' so far' if m == this }}</option>{% endfor %}</select>
+    <noscript><button class="btn sm">Show</button></noscript>
+  </form>
+  <div class="toolbar-actions">
+    {% if shown.known %}{{ downloads([
+      ('PDF', url_for('seats.download', tenant_id=tenant.id, ext='pdf', **keep), 'Who and what is counted, without agreed numbers or prices, so you can send it to the client'),
+      ('XLSX', url_for('seats.download', tenant_id=tenant.id, ext='xlsx', **keep), 'Who and what is counted, without agreed numbers or prices, so you can send it to the client'),
+      ('CSV', url_for('seats.download', tenant_id=tenant.id, ext='csv', **keep), 'Who and what is counted, without agreed numbers or prices, so you can send it to the client')]) }}{% endif %}
+  </div>
+</div>
+
+<div class="callout lead-answer {{ lead[1] }}" role="status">{{ icon('check' if lead[1] == 'ok' else 'price') }}
+  <div><strong>{{ lead[0] }}</strong>
+    <div class="small">{% if record %}{{ month_words(month) }} as recorded by {{ record.by }} on {{ record.at|day }}{% if versions|length > 1 %}, version {{ record.version }} of {{ versions|length }}{% endif %}. It doesn't change when the data does.{% if record.reason %} Recorded again because: {{ record.reason|trim('.') }}.{% endif %}
+      {% if manage %}<a href="{{ url_for('seats.client', tenant_id=tenant.id, month=month, count='now') }}">Count it again</a>{% endif %}
+      {%- else %}{{ month_words(month) }}, {{ 'as things are now' if month == this else 'as things stood at the end of it' }}. {% if versions %}This is a fresh count. <a href="{{ url_for('seats.client', tenant_id=tenant.id, month=month) }}">See it as recorded</a>.{% else %}Not recorded yet.{% endif %}{% endif %}</div></div>
+</div>
+
+<section class="card flush" id="figures">
+  <div class="card-head"><h2>{{ month_words(month) }}</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Counted</th><th class="num">How many</th><th class="num">Agreed</th><th>Difference</th><th>Since {{ month_words(shift(month, -1)) }}</th><th class="num">Price a month</th><th class="num">Comes to a month</th></tr></thead>
+    <tbody>
+    {% for line, f in shown.figures.items() %}
+    <tr><td class="strong">{{ titles[line] }}</td>
+      {% if f.count is none %}
+      <td class="num" data-label="How many"><span class="pill warn">Not known</span></td>
+      <td class="num" data-label="Agreed">{{ '{:,}'.format(f.agreed) if f.agreed is not none else '–' }}</td>
+      <td colspan="2" class="wrap" data-label="Why">{{ f.problem }} {{ was_known(f) }}</td>
+      {% else %}
+      <td class="num" data-label="How many"><span class="strong">{{ '{:,}'.format(f.count) }}</span><span class="sub">as of {{ f.as_of|day }}</span></td>
+      <td class="num" data-label="Agreed">{{ '{:,}'.format(f.agreed) if f.agreed is not none else '–' }}</td>
+      <td data-label="Difference">{{ difference(f) if f.difference is not none else 'Nothing agreed' }}</td>
+      <td data-label="Since {{ month_words(shift(month, -1)) }}">{% if f.before is none %}<span class="muted">Not known</span>{% else %}{{ moved(f) }}<span class="sub">from {{ '{:,}'.format(f.before) }}</span>{% endif %}</td>
+      {% endif %}
+      <td class="num" data-label="Price a month">{{ f.price|money(shown.currency, 2) if f.price is not none else '–' }}</td>
+      <td class="num" data-label="Comes to a month">{{ f.total|money(shown.currency, 2) if f.total is not none else '–' }}</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if comes_to is not none and shown.figures|length > 1 %}<tfoot><tr><td colspan="6">Together</td><td class="num" data-label="Together">{{ comes_to|money(shown.currency, 2) }}</td></tr></tfoot>{% endif %}
+  </table>
+  {% if manage and not record and shown.known %}
+  <form method="post" action="{{ url_for('seats.record', tenant_id=tenant.id) }}" class="action-row" data-busy="Recording…">
+    {{ csrf() }}<input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="digest" value="{{ shown.digest }}">
+    {% if versions %}<label>Why it's recorded again <input name="reason" maxlength="300" required placeholder="e.g. Two leavers were billed by mistake"></label>{% endif %}
+    <button class="primary">Record {{ month_words(month) }}{{ ' again' if versions }}</button>
+    <span class="muted small grow">{% if shown.unknown %}<strong>{{ titles[shown.unknown[0].line] }}{% for f in shown.unknown[1:] %} and {{ titles[f.line]|lower }}{% endfor %} would be recorded as not known.</strong> {% endif %}Keeps these figures and names as they are now, whatever changes later.{% if versions %} The earlier version is kept too.{% endif %}{% if month == this %} The month isn't over yet.{% endif %}</span>
+  </form>
+  {% endif %}
+</section>
+
+<div class="grid-main">
+  <section class="card" id="agreed">
+    <h2>What's agreed</h2>
+    <p class="muted small">Your own business: {{ tenant.name }} never sees it, in the portal or in any report.</p>
+    {% if agreements %}
+    <table class="stack-sm">
+      <thead><tr><th>From</th><th>For</th><th class="num">Agreed</th><th class="num">Price a month</th>{% if manage %}<th><span class="sr-only">Remove</span></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for a in agreements %}
+      <tr><td><span class="strong">{{ month_words(a.from_month) }}</span><span class="sub">{{ a.by }}, {{ a.at|day }}</span></td>
+        <td data-label="For">{{ titles[a.line] }}{% if in_force(agreements, a.line, this) == a %} <span class="pill accent">In force</span>{% endif %}</td>
+        <td class="num" data-label="Agreed">{{ '{:,}'.format(a.agreed) if a.agreed is not none else 'None' }}</td>
+        <td class="num" data-label="Price a month">{{ (a.price_minor / 100)|money(currency, 2) if a.price_minor is not none else '–' }}</td>
+        {% if manage %}<td class="row-action"><form method="post" action="{{ url_for('seats.agreed', tenant_id=tenant.id) }}">{{ csrf() }}<button class="link small" name="remove" value="{{ a.id }}">Remove<span class="sr-only"> {{ titles[a.line]|lower }} from {{ month_words(a.from_month) }}</span></button></form></td>{% endif %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p>Nothing yet.{% if manage %} Enter the numbers in your contract, and each month is compared with them.{% endif %}</p>{% endif %}
+    {% if manage %}
+    <details{% if not agreements %} open{% endif %}><summary>{{ 'Change what\'s agreed' if agreements else 'Enter what\'s agreed' }}</summary>
+    <form method="post" action="{{ url_for('seats.agreed', tenant_id=tenant.id) }}">
+      {{ csrf() }}
+      {% for line in rules.lines %}{% set a = in_force(agreements, line, this) %}
+      <div class="form-row">
+        <label>{{ titles[line] }} agreed <input name="agreed-{{ line }}" inputmode="numeric" value="{{ a.agreed if a and a.agreed is not none else '' }}" placeholder="None"></label>
+        <label>Price for each, a month ({{ currency }}) <input name="price-{{ line }}" inputmode="decimal" value="{{ '%.2f'|format(a.price_minor / 100) if a and a.price_minor is not none else '' }}" placeholder="Optional"></label>
+      </div>
+      {% endfor %}
+      <div class="form-row"><label>From <select name="from_month">{% for m in starts|reverse %}<option value="{{ m }}"{% if m == this %} selected{% endif %}>{{ month_words(m) }}</option>{% endfor %}</select>
+        <span class="hint">Earlier months keep the numbers they had.</span></label></div>
+      <div class="form-actions"><button>Save what's agreed</button></div>
+    </form></details>
+    {% endif %}
+  </section>
+  <section class="card" id="rules">
+    <h2>What counts</h2>
+    {% if record %}<p class="muted small">By the rules as they were when this was recorded.</p>{% endif %}
+    <dl class="kv stacked">{% for line, text in (shown.rules if record else rules_now).items() %}<dt>{{ titles[line] }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+    {% if own %}<p class="small"><strong>Set for {{ tenant.name }} only:</strong> {% for label, words in own %}{{ label }}: {{ words }}{{ '; ' if not loop.last }}{% endfor %}.</p>{% else %}<p class="muted small">The same as for all your clients.</p>{% endif %}
+    {% if manage %}<p><a class="btn sm" href="{{ url_for('seats.client_rules', tenant_id=tenant.id) }}">Change the rules for this client</a></p>{% endif %}
+  </section>
+</div>
+
+{% if report.unavailable %}<div class="callout">{{ icon('info') }}<div>{{ report.unavailable }}</div></div>{% endif %}
+{% for tv in tables %}
+{% if not tv.total %}
+<section class="card flush empty-section" id="t-{{ tv.slug }}"><h2>{{ tv.section.title }} <span class="count-badge">0</span></h2><p>{{ tv.section.empty }}</p></section>
+{% elif manage and not record and tv.keys %}
+{% call(key) report_table(tv, action='How it counts') %}
+{%- if key %}{% set line, id = key.split('|', 1) %}<a href="{{ url_for('seats.item', tenant_id=tenant.id, line=line, key=id) }}">Change</a>{% endif %}
+{% endcall %}
+{% else %}{{ report_table(tv) }}{% endif %}
+{% endfor %}
+
+{% if choices %}
+<section class="card flush" id="decided">
+  <div class="card-head"><h2>Decided by hand <span class="count-badge">{{ choices|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Name</th><th>Decided</th><th>Note</th><th>By</th>{% if manage %}<th><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for c, there in choices %}
+    <tr><td class="strong">{{ c.name }}<span class="sub">{{ ones[c.line]|capitalize }}{% if not there %}, no longer listed by Microsoft{% endif %}</span></td>
+      <td data-label="Decided">{{ 'Always counted' if c.counts else 'Never counted' }}</td>
+      <td class="wrap" data-label="Note">{{ c.note or '–' }}</td>
+      <td data-label="By">{{ c.by }}<span class="sub">{{ c.at|day }}</span></td>
+      {% if manage %}<td class="row-action"><a href="{{ url_for('seats.item', tenant_id=tenant.id, line=c.line, key=c.key) }}">Change<span class="sr-only"> {{ c.name }}</span></a></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if history %}
+<section class="card flush" id="recorded">
+  <div class="card-head"><h2>Recorded months <span class="count-badge">{{ history|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Month</th><th>Counted</th><th>Recorded</th><th>Why again</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+    <tr><td><a class="strong" href="{{ url_for('seats.client', tenant_id=tenant.id, month=h.month, version=h.version) }}">{{ month_words(h.month) }}</a>{% if h.version > 1 or (not loop.first and loop.previtem.month == h.month) %}<span class="sub">Version {{ h.version }}</span>{% endif %}</td>
+      <td data-label="Counted">{% for line, f in h.figures.items() %}{{ titles[line] }}: {{ '{:,}'.format(f.count) if f.count is not none else 'not known' }}{{ ', ' if not loop.last }}{% endfor %}</td>
+      <td data-label="Recorded">{{ h.at|day }}<span class="sub">{{ h.by }}</span></td>
+      <td class="wrap" data-label="Why again">{{ h.reason or '–' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

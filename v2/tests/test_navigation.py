@@ -11,12 +11,12 @@ import pytest
 from jinja2 import nodes
 
 from officesentry.reports import data_reports, designs
-from tests import auditdata, azuredata
+from tests import auditdata, azuredata, domaindata
 from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
-TABS = ["Overview", "Findings", "Changes", "Reports", "Users", "Emails", "Settings"]
+TABS = ["Overview", "Findings", "Changes", "Reports", "People", "Emails", "Settings"]
 
 
 def _tab_bar(page: str) -> str:
@@ -72,14 +72,14 @@ def test_every_tenant_page_opens_one_tab(client, db, seeded):
         f"/tenants/{alpha}/data": ("Reports", None),
         f"/tenants/{alpha}/data/mailboxes": ("Reports", None),
         f"/tenants/{alpha}/evidence": ("Reports", None),
-        f"/tenants/{alpha}/users": ("Users", "People"),
-        _user_href(client, alpha): ("Users", "People"),
-        f"/tenants/{alpha}/mailboxes": ("Users", "Mailboxes"),
-        f"/tenants/{alpha}/mailboxes/u1": ("Users", "Mailboxes"),
-        f"/tenants/{alpha}/groups": ("Users", "Groups and teams"),
-        f"/tenants/{alpha}/groups/g1": ("Users", "Groups and teams"),
-        f"/tenants/{alpha}/sites": ("Users", "Sites"),
-        f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("Users", "Sites"),
+        f"/tenants/{alpha}/users": ("People", "People"),
+        _user_href(client, alpha): ("People", "People"),
+        f"/tenants/{alpha}/mailboxes": ("People", "Mailboxes"),
+        f"/tenants/{alpha}/mailboxes/u1": ("People", "Mailboxes"),
+        f"/tenants/{alpha}/groups": ("People", "Groups and teams"),
+        f"/tenants/{alpha}/groups/g1": ("People", "Groups and teams"),
+        f"/tenants/{alpha}/sites": ("People", "Sites"),
+        f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("People", "Sites"),
         f"/tenants/{alpha}/schedules": ("Emails", None),
         f"/tenants/{alpha}/collection": ("Settings", "Data collection"),
         f"/tenants/{alpha}/manage": ("Settings", "Manage"),
@@ -110,6 +110,7 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
+    domaindata.switch_on(db)  # and domain names
     make_user(db, "admin")
     login(client, "admin")
     for url, current, viewed in (
@@ -191,6 +192,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
+    domaindata.switch_on(db)  # and domain names
     make_user(db, "admin")
     login(client, "admin")
     did = designs.create(db, "Board pack", "admin", designs.STARTERS["executive"][2], "For the board")
@@ -211,7 +213,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
-    assert re.search(r"\d+ reports on .*'s data\. Pick one, or search", page)
+    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\. Pick one, or search", page)
     # A client account gets its own areas, and neither custom reports nor anyone's views.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")
@@ -243,7 +245,7 @@ def test_tabs_follow_the_role(client, db, seeded, role):
         assert labels == ["Home", "Findings", "Reports"]
         client_portal.save(db, client_portal.EVERYTHING, "owner", tenant_id=alpha)
         page = client.get(f"/tenants/{alpha}/findings").text
-        assert _labels(_tab_bar(page)) == ["Home", "Findings", "Changes", "Reports", "Users", "Emails"]
+        assert _labels(_tab_bar(page)) == ["Home", "Findings", "Changes", "Reports", "People", "Emails"]
         assert f"/tenants/{alpha}/collection" not in page and f"/tenants/{alpha}/manage" not in page
         reports = client.get(f"/tenants/{alpha}/evidence").get_data(as_text=True)
         assert f"/tenants/{alpha}/designs" not in reports and 'value="designs"' not in reports
@@ -355,8 +357,8 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     login(client, "admin")
     backs = {
         _run_href(client, alpha): f'<a href="/tenants/{alpha}/collection">&larr; Data collection</a>',
-        f"/tenants/{alpha}/schedules/new": f'<a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a>',
-        f"/tenants/{alpha}/report-history": f'<a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a>',
+        f"/tenants/{alpha}/schedules/new": f'<a href="/tenants/{alpha}/schedules">&larr; Emails</a>',
+        f"/tenants/{alpha}/report-history": f'<a href="/tenants/{alpha}/schedules">&larr; Emails</a>',
         f"/tenants/{alpha}/offboard": f'<a href="/tenants/{alpha}/manage">&larr; Manage</a>',
         f"/tenants/{alpha}/projects": f'<a href="/tenants/{alpha}/findings">&larr; Findings</a>',
     }
@@ -373,7 +375,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     db.commit()
     for url in (f"/schedules/{sid}/edit", f"/schedules/{sid}/preview"):
         page = client.get(url).get_data(as_text=True)
-        assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a></div>' in page, url
+        assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emails</a></div>' in page, url
         assert _active(_tab_bar(page)) == ["Emails"] and ">Back</a>" not in page, url
     digest = client.get("/emails/digests/new").get_data(as_text=True)
     assert (

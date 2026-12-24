@@ -16,13 +16,13 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import delivery, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
-from ..reports import branding, designs, monthly_review, summary
+from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..text import plural
-from .access import can, is_staff, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .access import can, is_staff, needs, opens_on, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .current import app_config
 from .designs import PREVIEW_CSP
 from .groups import group_aware, scoped_tenants
@@ -55,8 +55,9 @@ def report_extras(tenant, *, page: bool) -> dict:
 
 def left_out_checks(tenant_id: int) -> frozenset[str]:
     """The checks a client account doesn't see on its Findings and What changed pages, or on the pages and lists of
-    its people, mailboxes, groups and sites: those the reviewer left out of the client's copy of this month, so
-    they agree with the portal home and the review. None for staff."""
+    its people, mailboxes, groups and sites: those left out of the client's copy of this month, by its reviewer or
+    because their report wasn't picked for the client, so they agree with the portal home and the review. None for
+    staff."""
     if is_staff():
         return frozenset()
     month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
@@ -67,6 +68,12 @@ def findings_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's page, and the lists of them, may say about open findings:
     nothing for someone who can't open findings on this client."""
     return {"findings": can("reports.security", tenant_id), "without": left_out_checks(tenant_id)}
+
+
+def page_seen(tenant_id: int) -> dict:
+    """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
+    repeats from the logs and shared files, each only with the report it's from."""
+    return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
 
 
 # -- Plans --------------------------------------------------------------------------------------
@@ -267,7 +274,7 @@ def queue(period: str):
     show = request.args.get("show", "")
     if show not in FILTERS:
         show = ""
-    every = month_end.queue(g.db, scoped_tenants(), period)
+    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT)
     for r in every:
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
@@ -303,6 +310,7 @@ def queue(period: str):
         current=_period_now(),
         admin=can("month_end.approve"),
         bulk=_bulk_progress(period, every),
+        pending=sum(r.pending for r in rows),
         worker_running=worker.is_alive(g.db),
         lead=_lead(rows, period),
     )
@@ -466,6 +474,13 @@ def _review_url(tenant_id: int, period: str, anchor: str = ""):
     return redirect(url_for("reporting.review", period=period, tenant_id=tenant_id) + (f"#{anchor}" if anchor else ""))
 
 
+def _reviewers(tenant_id: int) -> list[str]:
+    """Who a client's month can be given to: staff who can open its review."""
+    from . import finding  # it reads this module through reports
+
+    return [u["username"] for u in finding.holders(tenant_id, "month_end.review")]
+
+
 def _planned_tenant(tenant_id: int):
     t = tenant_or_404(tenant_id)
     plan, _ = month_end.plan_for(g.db, t["id"])
@@ -482,13 +497,9 @@ def review(period: str, tenant_id: int):
     state = month_end.state_of(g.db, t["id"], period, r)
     severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
     taken = {a["rule_key"] for a in month_end.actions(g.db, t["id"]) if a["rule_key"]}
-    staff_users = [
-        u["username"]
-        for u in g.db.execute(
-            "SELECT username FROM users WHERE role IN ('admin', 'analyst') AND disabled = 0"
-            " ORDER BY username COLLATE NOCASE"
-        )
-    ]
+    reviewers = _reviewers(t["id"])
+    if r and r["reviewer"] and r["reviewer"] not in reviewers:
+        reviewers.append(r["reviewer"])  # still theirs until someone changes it
     return render_template(
         "reporting_review.html",
         tenant=t,
@@ -511,7 +522,7 @@ def review(period: str, tenant_id: int):
         notes=month_end.notes(g.db, t["id"], staff=True),
         visibility=month_end.VISIBILITY,
         frozen=month_end.frozen_files(g.db, t["id"], period),
-        staff_users=staff_users,
+        reviewers=reviewers,
         task=month_end.approval_task(g.db, t["id"], period),
         task_text=_task_text,
         pending=tasks.PENDING,
@@ -522,6 +533,7 @@ def review(period: str, tenant_id: int):
         admin=can("month_end.approve"),
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
+        held_back=client_portal.checks_held_back(g.db, t["id"]),
         parts=month_end.PARTS,
         contents=_contents(plan),
     )
@@ -651,13 +663,9 @@ def assign(period: str, tenant_id: int):
     who = request.form.get("reviewer", "").strip()
     if who == "me":
         who = g.user["username"]
-    if (
-        who
-        and not g.db.execute(
-            "SELECT 1 FROM users WHERE username = ? AND role IN ('admin', 'analyst')", (who,)
-        ).fetchone()
-    ):
-        abort(400)
+    if who and who not in _reviewers(t["id"]):
+        flash("Pick someone who can review this client's reports.", "error")
+        return _review_url(t["id"], period)
     with transaction(g.db):
         month_end.update_review(g.db, t["id"], period, g.user["username"], reviewer=who or None)
         audit(g.db, g.user["username"], "report_reviewer_assigned", t["id"], f"{period}: {who or 'nobody'}")

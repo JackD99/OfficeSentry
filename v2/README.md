@@ -137,6 +137,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
+  Domain names that run out are listed as well, once you turn on
+  [domain lookups](docs/domain-names.md).
 - **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
@@ -146,6 +148,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or "who signed in from this IP?" is one search. Each result opens the
   person's or object's page, or the detail report filtered to that row, and it
   only finds what you can open.
+  It finds licences too, by name ("Visio") or Microsoft's product code
+  (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
+  *Licences and subscriptions* on that client.
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
@@ -176,7 +181,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   (when a client has a report plan) and projects to propose. Pick yours on the
   *My account* page or with *Make this my home page*: the menu lists it
   first, marked *Home*, the logo opens it, and signing in lands there. The other
-  one is under *More*. Until the first collection has
+  one is under *More*.
+  Someone whose role opens nothing that Today lists, such as First line, doesn't
+  get Today at all: they start on Clients.
+  Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
 - **New to you**: a line on Today is marked *New* until you open it, press *Mark
@@ -293,9 +301,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The message after saving a view leads to its email, with the view chosen. The
     email follows the view: save it again under the same name and the next email
     sends it as it is then.
+  - Only the emails you can still change follow your view. Any other goes on sending the version it has.
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
+  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them.
   - A cross-client **digest** for your team, worst clients first.
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
@@ -362,12 +372,23 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   a ticket in the MSP's own Autotask for the alerts chosen there (new findings
   at or above their own severity, risky changes, a collection that starts
   failing, problems with Office Sentry itself), with or without the webhook.
-  Each client is matched to an Autotask company (names that match one company
-  are suggested); a client without one files in the MSP's own company, or gets
+  Each client is matched to an Autotask company by a person (a name that
+  fits is only offered); a client without one files in the MSP's own company, or gets
   none. The priority follows the alert's severity, a problem that lasts makes
   one ticket and gets a note when it clears, and a ticket Autotask didn't take
   is tried again for up to 11 hours. An API user's secret and tracking
   identifier are stored encrypted; the only writes are new tickets and notes.
+- **ConnectWise PSA and HaloPSA** ([ConnectWise](docs/connectwise.md),
+  [HaloPSA](docs/halopsa.md)): the same tickets in those, built from the
+  vendors' documentation and not yet tried on a real account. What was found
+  goes where clients can't see it, or not at all (*Only the title and the
+  link*). The keys can only be opened by the worker, which makes every request.
+- **Hudu and IT Glue** (Settings → Hudu and IT Glue, [setting it up](docs/hudu-and-it-glue.md)): one record per client
+  in the MSP's own documentation tool, saying how their Microsoft 365 is set up. Off until an admin connects it, matches
+  a client to a company and switches that client on, after a preview of exactly what's sent. It's written when something
+  changed and once a week, only ever to Office Sentry's own records, and stops for a person to decide when somebody
+  edited one. Correcting a wrong match empties the record in the old company first. New, and not yet tried on a real
+  account of either.
 - **System status and system alerts** (Settings → System status): whether the
   worker runs, data is being collected, backups are recent and there's room on
   the disk, with what to do about anything that isn't. The team is emailed and
@@ -393,7 +414,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   server is lost or someone broke into it, a new one brings everything back from
   its first page, before there's an account: *Restore from a backup instead*
   (DEPLOY.md, "Restoring from the cloud").
-- **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
+- **People, mailboxes, groups and sites** (a client's *People* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and
   delegates, devices, sharing, its sign-ins by month and how the account
@@ -410,6 +431,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   last activity; each page (`/tenants/<id>/sites/<id>`) has storage over the
   kept months with the libraries and largest files, sharing settings and shared
   files, the team or group behind it, activity and a link to *Site access*.
+  What a page repeats from a log or from shared files (sign-ins, admin
+  changes, the audit log add-on's records) is there for whoever can open the
+  report it comes from.
   Every page opens with what needs attention and its open findings, shows
   what changed, and downloads as PDF and XLSX. Names and addresses in reports
   and search results open these pages. A blocked account's page, or any
@@ -547,6 +571,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
+- **Seats to bill** (`/seats`, and on each client's Overview), for people who
+  charge by the person or computer: how many each client has, beside the
+  number agreed with them, who was added and who has gone since last month, and
+  what it comes to. Each client's page names everyone who counts and everyone
+  who doesn't, with the reason: a guest, a shared mailbox, a service account,
+  blocked, no paid licence, a computer not seen lately or listed twice. You
+  choose the rules, for all clients or one, and can decide about one account by
+  hand. A count that rests on a failed, partial or old collection says *Not
+  known* and what it last was, never a lower number. *Record* keeps a month
+  as you billed it; recording it again keeps the first version and asks why.
+  Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
+  names and counts but not what you agreed, so you can send it to them. See
+  [Seats to bill](docs/seats-to-bill.md).
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -675,6 +712,41 @@ Each report is listed under its area in the report menu, in menu order.
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
+- *Routes to admin*: who could end up with admin rights they don't hold all
+  the time, and by which route: owning a group that holds an admin role,
+  owning an app that can hand out admin rights, holding a role that can do
+  more than its name says, or being able to switch a role on. One row for each
+  person or app, the most serious first, with how it works and how to close it.
+  Then the apps that could hand out admin rights with nobody signed in, and
+  who owns each. It ends with everything it looked at: what couldn't be read,
+  isn't licensed or hasn't been collected says so, and a figure of nought then
+  reads *Not known*. It draws on *Admins and roles*, *Apps and consents*,
+  *Empty, nested and dynamic groups* and *Administrative units*, and leaves out
+  what comes from one you can't open. The roles and permissions it goes by were
+  compared with Microsoft's own lists on 24 December 2026. An empty list isn't
+  proof: the page names what it doesn't look at, such as roles inside Exchange,
+  Intune and Azure, who could reset somebody's password, access packages, and
+  accounts synced from a client's own servers. A client's own people see it
+  only when you select it by name for their portal. It needs no new permission.
+  The check *Nobody can give themselves admin rights* watches for a new way in
+  through a group or an app somebody controls, and alerts like any other check.
+  The first complete collection is each client's starting point: those routes
+  are listed as findings, and nobody is alerted. If two weeks go by without a
+  complete one, what could be read by then is the starting point. After that,
+  a collection that misses part of what it needs, such as the owners of one
+  app, still opens new routes but closes none, and the check says what's
+  missing. One that misses a whole source, such as who holds admin roles,
+  opens and closes nothing. When the members of a group that holds an admin
+  role couldn't be read, the finding says that it may be somebody who's already
+  an admin through that group. The finding, the alert
+  and the ticket carry only a reference, such as *Route 7KQ2M9XA*: who it is,
+  and how, is next to the same reference in the report, for people who can
+  open it. A route to full control is rated high; one with less reach, or being
+  able to switch on owning a group, medium. A client's own people see the check
+  only when the report is selected for them. Otherwise it's left out of their
+  pages, their downloads and what you email them, and Reviews says so. An alert
+  that goes to them and to your team is then sent as two emails: theirs without
+  it, and your team's with everything.
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -693,6 +765,20 @@ Each report is listed under its area in the report menu, in menu order.
 - *Conditional Access change history*: policy additions, edits and removals
   between consecutive collections over the last 90 days, with before and after
   values. Same-day reversals stay separate.
+- *Conditional Access in practice*: what each policy did over the last 30 days,
+  counted from the sign-in log (Entra ID P1), and what a report-only policy
+  would do if it were switched on: who got in and wouldn't have, on which apps
+  and devices, and who would be asked for MFA, flagged when they haven't set it
+  up. A report-only policy is judged from when it was last changed. For the
+  others: which stopped somebody, who and why, and which applied to nobody. It
+  lists up to 500 people for a policy and counts everyone. Only sign-ins where
+  somebody typed or tapped something count, not the ones apps make in the
+  background. Sign-ins kept from before 2.13 are read again over the first
+  nights, 50,000 a night at most.
+  For the client, add it to a custom report and leave it at one table: the
+  headline figures and the report-only policies, without anyone's name. Where
+  you show a client this report but not *MFA coverage*, it leaves out who has
+  set up MFA.
 - *Conditional Access session controls*: how often people must sign in, persistent
   browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,
   per policy, with the policy state shown separately.
@@ -724,6 +810,19 @@ Each report is listed under its area in the report menu, in menu order.
   Both draw on other reports, and follow each person's access to them: what
   comes from a report you can't open is left out, and the page says so.
   Emailing one, or opening a copy that was emailed, needs access to all of them.
+- *New starters, fully set up*: everyone whose account was added in the last 90
+  days, and what's still missing: a licence, a second factor, a manager or
+  department, the teams and groups most of their department is in, a device, or
+  a first sign-in. What somebody should have is judged by the people they work
+  with: at least three quarters of a department of three or more, or nine in ten
+  of the whole company. Accounts made ready for somebody who hasn't started are
+  listed apart, with what to finish before their first day. A new account with
+  an admin role is always flagged, since that's also how somebody who broke in
+  stays in. It says who added each account where the directory audit log has it.
+  Shared mailboxes, rooms and guests aren't counted, and somebody who has left
+  again is under *Leavers*. An outside account set up as a member is listed as
+  from outside, with nothing to set up, unless it holds an admin role. Like *Leavers*, it leaves out what comes from a
+  report you can't open.
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing
@@ -753,6 +852,31 @@ Each report is listed under its area in the report menu, in menu order.
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
+
+  Somebody who signs in with another organisation's account can be set up here
+  as a member instead of a guest. Companies with several tenants often do that
+  on purpose, to share their people. They're counted with the guests here, in
+  *All users*, *Inactive accounts*, *Group membership* and the evidence packs,
+  so the totals agree, and lists of accounts call them *Member from outside*.
+  That's only a fact about the account, unless it holds an admin role, which
+  the *No guests or members from outside hold admin roles* check flags.
+  Conditional Access and MFA still go by how Microsoft marks the account, so
+  the policies shown for each person are the ones that really apply.
+- *Outside organisations*: which other companies can still reach something here,
+  and through what, for when the work with a supplier has finished. It puts
+  together guest accounts, shared files and folders, teams and groups, private
+  and shared channels, sites, email lists, mail forwarding, inbox rules and
+  admin roles by the domain after the @. Organisations that get mail
+  automatically or hold a privileged role come first, then those whose guest
+  accounts nobody has used for 90 days (Entra ID P1). Personal addresses, such
+  as Gmail, are listed one by one, since nothing says who they work for. Files
+  shared with anyone who has the link can't be put down to a company, so they're
+  counted apart. An outside account is known by where it signs in, so one set up
+  as a member counts too. Somebody whose only address is one of the client's own
+  is listed by name under *Organisation not known*, and a note says how many
+  there are and how many hold an admin role. Partners with delegated admin access and other
+  companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
+  from a report you can't open.
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it
@@ -1070,6 +1194,10 @@ Each report is listed under its area in the report menu, in menu order.
 - *Azure on a page*, for clients with [Azure](docs/azure.md) switched on: each subscription and what's in it, what it has
   spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
   something there still uses.
+- *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
+  who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
+  extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
+  report says so and never works one out.
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1189,7 +1317,7 @@ Each report is listed under its area in the report menu, in menu order.
 
 ### Checks
 
-77 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
+78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
 Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
 settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
@@ -1350,7 +1478,10 @@ work without it.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
+- [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
+- [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
+- [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
@@ -1532,7 +1663,7 @@ and follows it through consent, Global Reader and its first collection.
   (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
   *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, Audit log
   add-on), *Reports and email*
-  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, Roles, API, AI
+  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA, ConnectWise PSA, HaloPSA), *Team* (Users, Roles, API, AI
   assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
   wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
   offers *Save* and *Undo changes* until you do. These docs name the page, as in *Settings → Email delivery*.

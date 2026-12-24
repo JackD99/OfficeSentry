@@ -181,6 +181,12 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     return ("pass", f"{plural(known, 'site')} checked, each with two or more owners", [], None, unread)
 
 
+def _outsiders_counted(snap: TenantSnapshot) -> bool:
+    """Whether the groups have been read since members from outside were kept with their guests (2.13)."""
+    groups = snap.objects("groups", "group") or []
+    return all("outsideMemberCount" in g for g in groups if isinstance(g, dict) and g.get("examined"))
+
+
 @rule(
     "site_guest_full_control",
     "Guests don't have full control of sites",
@@ -189,6 +195,8 @@ def site_owners(snap: TenantSnapshot, now: datetime):
     "group instead. Owners have Full Control, which lets someone outside the organisation change who can open "
     "the site and delete anything on it. The Site permissions report lists them.",
     needs=("sharepoint",),
+    revised="2.13",
+    settled=_outsiders_counted,
 )
 def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     status = (snap.objects("site_permissions", "permissions_status") or [None])[0]
@@ -223,7 +231,8 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
         for guest, group in sorted(site_groups.guest_owners(s, groups).items())
     ]
     # Nor has a site whose owners group couldn't be read this time been fixed.
-    unread = [s["_id"] for s in sites if site_groups.owners_hidden(s)]
+    nested = {s["_id"] for s in sites if site_groups.owners_unread(s, groups)}
+    unread = [s["_id"] for s in sites if site_groups.owners_hidden(s) or s["_id"] in nested]
     unread += [i for i in status.get("unread") or [] if isinstance(i, str)]
     if findings:
         guests = len({f.object_id.split("|", 1)[1] for f in findings})
@@ -232,9 +241,16 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     hidden = sum(site_groups.owners_hidden(s) for s in sites)
     if hidden and hidden == len(sites):
         return _unavailable("Every site's owners group hides its members, so nobody can say if a guest is in one")
-    summary = f"{plural(len(sites) - hidden, 'site')} checked; no guest is in an owners group"
+    checked = len(sites) - len({s["_id"] for s in sites if site_groups.owners_hidden(s)} | nested)
+    if not checked:
+        return _unavailable("The Microsoft 365 groups that own these sites couldn't be read, so guests may be in them")
+    summary = f"{plural(checked, 'site')} checked; no guest is in an owners group"
     if hidden:
         summary += f". The owners group of {plural(hidden, 'other site')} hides its members"
+    if nested:
+        summary += (
+            f". {plural(len(nested), 'site')} couldn't be checked, since who is in the group behind it wasn't read"
+        )
     return ("pass", summary, [], None, unread)
 
 

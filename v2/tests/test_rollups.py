@@ -16,7 +16,7 @@ from officesentry.reports import data_reports, month_changes, rollups, tables
 from officesentry.reports.data_reports import Section
 from officesentry.reports.identity_reports import Money
 from officesentry.snapshot import TenantSnapshot
-from tests import auditdata, azuredata
+from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
@@ -145,6 +145,7 @@ def test_rollup_pages_and_downloads(client, db, vault, two_tenants):
     seed_tenant(db, alpha)
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
+    domaindata.switch_on(db)  # and domain names
     make_user(db, "admin")
     login(client, "admin")
     # The monthly review across every client is the Clients page itself; its old address goes there.
@@ -183,11 +184,13 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     and its area beside the menu; Every row opens a report's rows; phones get the list as a select."""
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
+    domaindata.switch_on(db)  # and domain names
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
     assert "data-compare" in page and "downloads-menu" in page and "Client tools" in page
-    assert "Review PDF" in page and "Open findings" in page
+    assert "Open findings" in page
+    assert "Review PDF" not in page  # neither client has been read yet, so there's no review to explain
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, Checks, Over time, Our work, reports
     assert hrefs[:5] == ["/", "/across/evidence", "/across/checks", "/across/over-time", "/across/our-work"]

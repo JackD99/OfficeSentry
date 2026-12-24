@@ -8,7 +8,7 @@ and from the engineer's saved answer where it can't, with the form's own wording
 
 from __future__ import annotations
 
-from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
+from . import evidence_topics as topics  # the topics the controls name must be registered first
 from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "Not something Microsoft 365 shows; answer from the client's own records."
@@ -158,7 +158,7 @@ DEVICES = Theme(
             "EDR on every computer and server",
             "Endpoint detection and response is installed and monitored on all computers and servers.",
             topic="edr",
-            scope="Office Sentry doesn't read Microsoft Defender; answer from the EDR console.",
+            scope=f"The whole answer, so use the EDR console too. {topics.EDR}",
         ),
         Control(
             "devices",
@@ -588,7 +588,7 @@ S_DEVICES = Theme(
             "Anti-malware software is installed and kept up to date on all devices.",
             topic="anti_malware",
             support=("device_compliance",),
-            scope="Office Sentry doesn't read Microsoft Defender or anti-malware settings.",
+            scope=f"The whole answer. {topics.ANTIVIRUS}",
         ),
     ),
 )

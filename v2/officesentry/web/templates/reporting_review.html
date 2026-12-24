@@ -77,7 +77,7 @@
   {% if admin %}<a class="btn sm" href="#approve">Issue a new version</a>{% endif %}</div>
 {% endif %}
 <div class="callout" id="left-out" {% if not left_out %}hidden{% endif %}>{{ icon('hide') }}
-  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name }}'s report this month. They stay on this page, greyed out; the client's PDF, email, portal home, Findings and What changed pages don't have them, nor do its pages for people, mailboxes, groups and sites. The facts behind a check can still show in Needs attention lists, detail reports and evidence packs.</div>
+  <div class="grow"><strong data-left-out-count>{{ left_out|length|plural('thing') }}</strong> left out of {{ tenant.name|possessive }} report this month. They stay on this page, greyed out; the client's PDF, email, portal home, Findings and What changed pages don't have them, nor do its pages for people, mailboxes, groups and sites. The facts behind a check can still show in Needs attention lists, detail reports and evidence packs.</div>
   <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" data-leave-out>{{ csrf() }}<button class="sm" name="op" value="all">Put everything back</button></form>
 </div>
 
@@ -178,7 +178,8 @@
     {% set item = 'check:' ~ r.key %}
     <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
       <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity|capitalize }}</span> <span class="strong grow">{{ r.summary|trim('.') }} <span class="pill left-out-tag">Left out</span></span>
-        {{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}</div>
+        {% if r.key not in held_back %}{{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}{% endif %}</div>
+      {% if r.key in held_back %}<div class="note-group"><p class="small muted m0">{{ tenant.name }} doesn't see this check in the portal, or in what you send, because nobody has picked its report for them.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p></div>{% endif %}
       {% if r.findings %}
       <details class="review-evidence"><summary>Evidence <span class="faint">· {{ r.findings|length|plural('item') }}</span></summary>
         <ul>{% for f in r.findings[:EVIDENCE] %}<li><span class="strong">{{ f.subject }}</span>{% if f.detail %} <span class="muted">{{ f.detail }}</span>{% endif %}</li>{% endfor %}</ul>
@@ -209,7 +210,7 @@
     <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=tenant.id) }}">
       {{ csrf() }}
       <label>Reviewer <select name="reviewer"><option value="">Nobody yet</option>
-        {% for u in staff_users %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+        {% for u in reviewers %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
       <button class="sm">Assign</button>
     </form>
     <p class="small">New critical or high since the last report: <strong>{{ severe }}</strong></p>
@@ -281,8 +282,8 @@
       </select>{% endif %}
       <a class="small" id="preview-open" href="{{ first }}" target="_blank" rel="noopener">Open full size {{ icon('external') }}</a>
     </div>
-    <div class="paper" data-paper><iframe id="review-preview" title="Preview of {{ tenant.name }}'s report" src="{{ first }}" data-base="{{ url_for('reporting.preview', period=period, tenant_id=tenant.id) }}" data-report="{{ contents[0].key }}" loading="lazy"></iframe></div>
-    <p class="small muted m0">As it goes out if you approve now: notes marked “Visible to client” only, without what's left out.</p>
+    <div class="paper" data-paper><iframe id="review-preview" title="Preview of {{ tenant.name|possessive }} report" src="{{ first }}" data-base="{{ url_for('reporting.preview', period=period, tenant_id=tenant.id) }}" data-report="{{ contents[0].key }}" loading="lazy"></iframe></div>
+    <p class="small muted m0">{{ 'As it goes out if you approve now' if editable and not approving else 'What the client gets' }}: notes marked “Visible to client” only, without what's left out.</p>
   </section>
 </div>
 </div>

@@ -53,6 +53,8 @@ from officesentry import (
     permissions,
     projects,
     roles,
+    seat_records,
+    seats,
     secret_tokens,
     share_links,
     signin_checks,
@@ -104,6 +106,7 @@ OTHER_ARGS = {
     "user_id",
     "mailbox_id",
     "gid",
+    "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
     "conn_id",
     "plan_id",
@@ -115,6 +118,7 @@ OTHER_ARGS = {
     "design_id",
     "role_id",
     "ticket_id",
+    "work_id",  # what somebody asked a ticketing service, shown to that person alone (test_outside_services.py)
     "prospect_id",
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
     "name",  # a backup of the whole install, for Administrators
@@ -184,6 +188,10 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
+    "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
+    "seats.item": lambda ids: {"line": "people", "key": "seat-of-b", "counts": "never", "note": "Left"},
+    "seats.record": lambda ids: {"month": f"{datetime.now(UTC):%Y-%m}", "digest": "0" * 32},
     "api_pages.set_client": lambda ids: {"choice": "left_out"},
     "client_portal.save_client": lambda ids: {"action": "inherit"},
     "client_overrides.save": lambda ids: {"key": "alerts.min_severity", "action": "save", "value": "critical"},
@@ -240,6 +248,10 @@ BUTTONS = {
     "defender_app.check",
     "azure.check",
     "azure.switch_on",
+    "documentation.decide",
+    "documentation.same_company",
+    "documentation.switch_off",
+    "documentation.switch_on",
     "email.delete_alert",
     "email.delete_contact",
     "email.delete_schedule",
@@ -364,6 +376,8 @@ def world(app, db, vault, connection_id):
     cert = generate_certificate("defender")
     store.create_connection(db, vault, defender_app.NAME, cert, client_id="defender", kind=store.DEFENDER)
     share_links.switch(db, True, "test")
+    decided = seats.Item("seat-of-b", f"{B_MARK} seat", "", False, "", "")
+    seat_records.choose(db, bravo, decided, seats.PEOPLE, True, B_MARK, "test")
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open
     ids["design_id"] = designs.create(db, "Walk design", "test", designs.STARTERS["executive"][2])

@@ -2,13 +2,13 @@
 
 import html
 
-from officesentry import lifecycle, permissions, search_index, store
+from officesentry import lifecycle, permissions, roles, search_index, store
 from officesentry.reports import data_reports, views
-from officesentry.web.search import COLLECTOR_CAPABILITY, looks_like_ip, search, search_tenant
+from officesentry.web.search import COLLECTOR_CAPABILITY, KIND_CAPABILITY, looks_like_ip, search, search_tenant
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
-from tests.test_collectors import USERS
+from tests.test_collectors import SKUS, USERS
 
 ZED = {
     "id": "u9",
@@ -161,7 +161,7 @@ def test_empty_and_short_queries(client, db, two_tenants):
 def test_every_kind_found_needs_a_capability(app, db, two_tenants):
     # A collector added to search without a capability here would break search for everyone.
     assert {k.collector for k in search_index.KINDS} <= set(COLLECTOR_CAPABILITY)
-    assert set(COLLECTOR_CAPABILITY.values()) <= {c.key for c in permissions.CAPABILITIES}
+    assert {*COLLECTOR_CAPABILITY.values(), *KIND_CAPABILITY.values()} <= {c.key for c in permissions.CAPABILITIES}
     alpha, _ = two_tenants
     seed_tenant(db, alpha, users=[*USERS, ZED])
     with app.test_request_context():
@@ -179,8 +179,8 @@ def test_a_hit_links_only_to_a_report_its_capability_opens(app, db, two_tenants)
     seed_tenant(db, alpha, users=[*USERS, gd.INFO_USER, ZED])
     tenant = store.get_tenant(db, alpha)
     with app.test_request_context():
-        for cap in set(COLLECTOR_CAPABILITY.values()):
-            for q in ("x.com", ".com", "ann", "zed", "203.0.113", "app", "laptop", "parked"):
+        for cap in {*COLLECTOR_CAPABILITY.values(), *KIND_CAPABILITY.values()}:
+            for q in ("business premium", "x.com", ".com", "ann", "zed", "203.0.113", "app", "laptop", "parked"):
                 for hit in search_tenant(db, tenant, q, allowed=lambda c, cap=cap: c == cap).hits:
                     path = hit.href.partition("?")[0]
                     if "/data/" in path:
@@ -325,3 +325,89 @@ def test_clients_are_found_by_name_or_domain_first(client, db, two_tenants):
     page = _page(client, "onmicrosoft")
     assert "Alpha Ltd" in page and "Bravo Inc" not in page and f"/tenants/{bravo}" not in page
     assert "Nothing found" in _page(client, "bravo")
+
+
+VISIO = {
+    "skuId": "sku-visio",
+    "skuPartNumber": "VISIOCLIENT",
+    "appliesTo": "User",
+    "capabilityStatus": "Enabled",
+    "prepaidUnits": {"enabled": 5},
+    "consumedUnits": 1,
+    "servicePlans": [],
+}
+
+
+def _with_visio(db, tenant_id):
+    """A client where only Zed has Visio, one of the five bought."""
+    holder = {**ZED, "assignedLicenses": [{"skuId": "sku-visio", "disabledPlans": []}]}
+    seed_tenant(db, tenant_id, users=[*USERS, holder], skus=[*SKUS, VISIO])
+
+
+def test_a_licence_is_found_by_name_or_code_and_opens_on_who_has_it(app, db, two_tenants):
+    alpha, _ = two_tenants
+    _with_visio(db, alpha)
+    for q in ("visio", "Visio Plan 2", "visioclient"):
+        hits = [h for h in _hits(app, db, alpha, q) if h.label == "Licence"]
+        assert [(h.title, h.detail) for h in hits] == [("Visio Plan 2", "1 of 5 assigned, VISIOCLIENT")], q
+        assert _rows_behind(db, hits[0].href.partition("#")[0]) == [["zed.quinn@x.com", "Visio Plan 2"]]
+        assert hits[0].href.endswith("#t-who-has-which-licence")
+    # One nobody has opens on its own row, not an empty list of people.
+    [old] = [h for h in _hits(app, db, alpha, "old") if h.label == "Licence"]
+    assert old.detail == "0 assigned" and old.href.endswith("#t-subscriptions")
+    assert [r[0] for r in _rows_behind(db, old.href.partition("#")[0])] == ["OLD"]
+    # The index answers as the scan did.
+    tenant = store.get_tenant(db, alpha)
+    with app.test_request_context():
+        scanned = _shown(search_tenant(db, tenant, "visio").hits)
+        assert search_index.refresh(db, tenant)
+        groups, _ = search(db, [tenant], "visio")
+        assert [_shown(g.hits) for g in groups] == [scanned]
+
+
+def test_two_product_codes_with_one_name_are_one_licence(app, db, two_tenants):
+    alpha, _ = two_tenants
+    first = {**VISIO, "skuId": "f1-a", "skuPartNumber": "M365_F1", "prepaidUnits": {"enabled": 10}, "consumedUnits": 4}
+    second = {**first, "skuId": "f1-b", "skuPartNumber": "M365_F1_COMM", "consumedUnits": 3}
+    seed_tenant(db, alpha, skus=[*SKUS, first, second])
+    hits = [h for h in _hits(app, db, alpha, "365 f1") if h.label == "Licence"]
+    assert [(h.title, h.detail) for h in hits] == [("Microsoft 365 F1", "7 of 20 assigned, M365_F1, M365_F1_COMM")]
+
+
+def test_licences_are_only_found_by_those_who_can_open_them(app, client, db, two_tenants):
+    alpha, bravo = two_tenants
+    for tenant_id in two_tenants:
+        _with_visio(db, tenant_id)
+    make_user(db, "ana", role="analyst", tenants=[alpha])  # every report, on Alpha only
+    kit = make_user(db, "kit", role="analyst", tenants=[alpha])
+    roles.assign(db, kit, roles.by_key(db, "first_line"))  # no licence reports
+    for indexed in (False, True):
+        for tenant_id in two_tenants if indexed else ():
+            assert search_index.refresh(db, store.get_tenant(db, tenant_id))
+        login(client, "ana")
+        rows = [r for r in client.get("/jump?q=visio").get_json()["rows"] if r["kind"] == "licence"]
+        assert [(r["title"], r["where"]) for r in rows] == [("Visio Plan 2", "Alpha Ltd")]
+        assert f"/tenants/{alpha}/data/subscriptions?" in rows[0]["href"]
+        page = _page(client, "visio")
+        assert "Visio Plan 2" in page and "Bravo Inc" not in page
+        client.post("/logout")
+        login(client, "kit")
+        for q in ("visio", "visioclient"):
+            answer = client.get("/jump", query_string={"q": q, "tenant": alpha}).get_data(as_text=True)
+            assert "Visio Plan 2" not in answer and "VISIOCLIENT" not in answer
+            assert "Visio Plan 2" not in _page(client, q)
+        client.post("/logout")
+
+
+def test_a_licence_at_the_open_client_comes_first(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    for tenant_id in two_tenants:
+        _with_visio(db, tenant_id)
+    make_user(db, "admin")
+    login(client, "admin")
+    for here, name in ((alpha, "Alpha Ltd"), (bravo, "Bravo Inc")):
+        first = client.get("/jump", query_string={"q": "visio", "tenant": here}).get_json()["rows"][0]
+        assert (first["kind"], first["where"]) == ("licence", name)
+        # A licence typed by name leads the reports that only have those words among their keywords.
+        first = client.get("/jump", query_string={"q": "business premium", "tenant": here}).get_json()["rows"][0]
+        assert (first["title"], first["where"]) == ("Microsoft 365 Business Premium", name)

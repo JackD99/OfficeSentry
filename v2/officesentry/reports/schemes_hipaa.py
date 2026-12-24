@@ -13,7 +13,7 @@ Not ``strict``: HIPAA isn't a certification, and an addressable specification ca
 
 from __future__ import annotations
 
-from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
+from . import evidence_topics as topics  # the topics the controls name must be registered first
 from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "All of this. Answer from the organisation's own policies and records."
@@ -94,8 +94,7 @@ ADMINISTRATIVE = Theme(
             support=("malware_file_filter", "intune_enrolled", "intune_compliance_coverage"),
             report="devices",
             figures=figures_devices,
-            scope="Microsoft 365 shows whether mail is filtered and devices are managed, not whether each one runs "
-            "malware protection; describe the anti-malware product.",
+            scope=f"Whether every device runs malware protection. {topics.ANTIVIRUS}",
         ),
         Control(
             "login_monitoring",

@@ -47,6 +47,13 @@ def nested_guests(member: dict, groups: dict[str, dict]) -> list[str]:
     return []
 
 
+def owners_unread(site: dict, groups: dict[str, dict]) -> bool:
+    """Whether a Microsoft 365 group stands in the site's owners group and nobody has read who is in it (it's not in
+    the Groups collection, or its people couldn't be read), so a guest it brings in wouldn't show."""
+    nested = [m for g in of(site, "owners") for m in members(g) if m.get("kind") in ("group_owners", "group_members")]
+    return any(not (groups.get(str(m.get("id") or "").lower()) or {}).get("examined") for m in nested)
+
+
 def guest_owners(site: dict, groups: dict[str, dict]) -> dict[str, str]:
     """Each guest in the site's owners group, by address, with the name of the group they're in."""
     found: dict[str, str] = {}

@@ -14,6 +14,8 @@ Each item has a date when it becomes a problem, and is sorted into a window:
 * **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
   sending them, one item for each of its dates.
 * **Apple certificates and tokens** in Intune: the push certificate, app purchase tokens and enrolment tokens.
+* **Domain names** running out, or that need someone now (``domain_names``), while lookups are switched on. One whose
+  registry gives no date isn't listed: the client's *Domain names* report says so.
 * **Mailboxes near their quota**: at 90% of the send limit now, or forecast to
   reach it from their growth since a collection two to eight weeks earlier.
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
@@ -30,7 +32,17 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import cert_lifecycle, dnscheck, enrolment, mailer, phone_codes, state_history, store
+from . import (
+    cert_lifecycle,
+    dnscheck,
+    domain_lookups,
+    domain_names,
+    enrolment,
+    mailer,
+    phone_codes,
+    state_history,
+    store,
+)
 from .checks import RULES
 from .devices import parse_ts
 from .licences import is_free, sku_name
@@ -47,8 +59,9 @@ KIND = "upcoming"  # the summary_cache kind
 TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
-    "secrets and certificates, Apple certificates and tokens in Intune, people whose text or voice codes end, teams "
-    "and groups about to expire, mailboxes filling up, DMARC still at p=none and accepted risks due for review."
+    "secrets and certificates, domain names, Apple certificates and tokens in Intune, people whose text or voice "
+    "codes end, teams and groups about to expire, mailboxes filling up, DMARC still at p=none and accepted risks due "
+    "for review."
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
@@ -73,8 +86,22 @@ DMARC = "DMARC"
 RISK = "Accepted risk"
 CODES = "Text and voice codes"
 APPLE = "Apple certificate or token"
+DOMAIN = "Domain name"
 APPLE_PART = "Apple certificates and tokens"
-TYPES = (OUR_CERTIFICATE, SUBSCRIPTION, TRIAL, APP_KEY_TYPE, APP_CERTIFICATE, APPLE, CODES, GROUP, QUOTA, DMARC, RISK)
+TYPES = (
+    OUR_CERTIFICATE,
+    DOMAIN,
+    SUBSCRIPTION,
+    TRIAL,
+    APP_KEY_TYPE,
+    APP_CERTIFICATE,
+    APPLE,
+    CODES,
+    GROUP,
+    QUOTA,
+    DMARC,
+    RISK,
+)
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 RULE_TITLES = {r.key: r.title for r in RULES}
@@ -303,6 +330,42 @@ def _apple(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         detail = f"{enrolment.APPLE_ENDS[link['kind']]}. {enrolment.renew(link)}"
         severity = "high" if days <= 30 else "medium"
         out.append(Item(tenant, APPLE, what, detail, end.date(), days, severity, href=href))
+    return out
+
+
+def _domains(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
+    """Names that run out within the horizon, and those that already need someone whatever their date."""
+    if not domain_lookups.shown(snap.conn, tenant):
+        return []
+    href = f"/tenants/{tenant['id']}/data/domain-names"
+    out = []
+    for row in snap.objects(domain_names.COLLECTOR, domain_names.KIND) or []:
+        r = domain_names.renewal(row, today)
+        if r.flag is None:
+            continue
+        title = {
+            domain_names.ENDS: f"{row['_id']} runs out",
+            domain_names.RAN_OUT: f"{row['_id']} ran out",
+            domain_names.EXTENDED: f"{row['_id']} may not be paid for",
+            domain_names.HELD: f"{row['_id']} is on hold",
+            domain_names.NO_RECORD: f"{row['_id']} isn't registered",
+            domain_names.UNKNOWN: f"{row['_id']} may have run out",
+        }[r.state]
+        # Only a date that's the problem is shown: the one the registry added by itself is a year away.
+        dated = r.state == domain_names.ENDS or (r.days is not None and r.days < 0)
+        out.append(
+            Item(
+                tenant,
+                DOMAIN,
+                title,
+                r.detail,
+                r.due if dated else None,
+                r.days if dated else None,
+                r.flag,
+                now=r.state != domain_names.ENDS,
+                href=href,
+            )
+        )
     return out
 
 
@@ -595,6 +658,7 @@ COLLECTED = (
     ("Subscriptions", lambda snap, t, now, today: _subscriptions(snap, t, today)),
     ("App secrets and certificates", lambda snap, t, now, today: _app_credentials(snap, t, today)),
     (APPLE_PART, lambda snap, t, now, today: _apple(snap, t, today)),
+    ("Domain names", lambda snap, t, now, today: _domains(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
     ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, today)),

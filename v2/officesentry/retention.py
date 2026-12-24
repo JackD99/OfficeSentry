@@ -18,6 +18,8 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * activity log: forever, and never less than ``AUDIT_FLOOR_DAYS``;
 * phone call totals about people (``phone_calls.py``): this month and the two before
   it, only in the latest collection and never in the daily history;
+* who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
+  then its names go and its figures stay;
 * issued reports (what clients were sent): forever, never less than
   ``ISSUED_FLOOR_DAYS``, and each tenant's latest file of each report is
   always kept, since month-end reporting compares against it;
@@ -52,7 +54,7 @@ from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, client_settings, events, phone_calls, store
+from . import backup_copies, backup_signing, client_settings, events, phone_calls, seats, store
 from .db import transaction
 from .store import EVERYONE, Whose
 from .text import plural
@@ -83,6 +85,9 @@ SIGNIN_KINDS = (
     "sign_in_failure",
     "sign_in_failure_ip",
     "risky_sign_in",
+    "sign_in_policy_status",
+    "sign_in_policy",
+    "sign_in_policy_person",
     "legacy_signin",
     "legacy_signin_status",
 )
@@ -104,6 +109,7 @@ LIMITS = {
     "history_activity_months": (6, 84),
     "state_months": (1, 1200),
     "call_months": phone_calls.PEOPLE_LIMITS,
+    "seat_months": (2, 120),  # the month before is what "added since last month" compares with
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -117,6 +123,7 @@ OPEN_ENDED = {
     "history_audit_years",
     "history_activity_months",
     "state_months",
+    "seat_months",
 }
 FOREVER_MONTHS = 10**6  # snapshots_to_keep's limit for "every month"
 
@@ -137,6 +144,7 @@ class Policy:
     history_activity_months: int | None = 24  # the audit log add-on's file and mailbox events; None: forever
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
     call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
+    seat_months: int | None = 25  # names in recorded months of Seats to bill; None: kept forever
 
 
 def defaults(cfg) -> Policy:
@@ -268,6 +276,7 @@ LABELS = {
     "history_activity_months": "Files and mailbox events",
     "state_months": "Daily history",
     "call_months": "Phone call totals per person",
+    "seat_months": "Names in recorded months",
 }
 UNITS = {
     "keep_daily": "day",
@@ -277,6 +286,7 @@ UNITS = {
     "history_activity_months": "month",
     "state_months": "month",
     "call_months": "month",
+    "seat_months": "month",
 }
 
 
@@ -596,6 +606,9 @@ def dry_run(
         "call_months": sum(
             prune_calls(conn, g.call_months, now, dry_run=True, whose=w) for g, w in groups("call_months")
         ),
+        "seat_months": sum(
+            seats.prune_names(conn, g.seat_months, now, dry_run=True, whose=w) for g, w in groups("seat_months")
+        ),
         **prune_history(conn, p, now, dry_run=True, tenant_id=tenant_id),
     }
     if tenant_id is None and default.run_log_days is not None:
@@ -636,6 +649,7 @@ NOUNS = {
     "audit_days": "entry",
     "issued_days": "issued report",
     "call_months": "monthly call total",
+    "seat_months": "monthly name list",
 }
 EFFECTS = {
     "snapshots": "What changed can't compare with the days and months that go.",
@@ -651,6 +665,7 @@ EFFECTS = {
     "issued_days": "Report history no longer has the files sent before then, except each report's latest.",
     "call_months": "Phone calls can't say who made calls, or on which number, before then. The client's own monthly "
     "totals stay.",
+    "seat_months": "Seats to bill can't say who was counted in the months before then. What was billed stays.",
 }
 
 
@@ -665,6 +680,8 @@ def begins(key: str, policy: Policy, now: datetime | None = None) -> datetime | 
         return None
     if key in ("state_months", "keep_monthly"):
         return _months_ago(now, value)
+    if key == "seat_months":
+        return datetime.fromisoformat(f"{seats.first_month_named(value, now)}-01").replace(tzinfo=UTC)
     if key == "call_months":
         return datetime.fromisoformat(f"{phone_calls.first_month(value, now)}-01").replace(tzinfo=UTC)
     return now - timedelta(
@@ -771,6 +788,11 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
             "call_months",
             lambda: each(lambda g, w: prune_calls(conn, g.call_months, now=now, whose=w), "call_months"),
             "phone call total",
+        ),
+        (
+            "seat_months",
+            lambda: each(lambda g, w: seats.prune_names(conn, g.seat_months, now=now, whose=w), "seat_months"),
+            "monthly name list",
         ),
         (
             "issued_days",

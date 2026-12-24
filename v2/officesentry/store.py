@@ -336,9 +336,29 @@ def latest_run(conn, tenant_id: int, collector: str, successful: bool = True):
     statuses = ("succeeded", "partial") if successful else ("succeeded", "partial", "failed")
     return conn.execute(
         f"SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ({','.join('?' * len(statuses))})"
-        " ORDER BY finished_at DESC, id DESC LIMIT 1",
+        " ORDER BY id DESC LIMIT 1",  # by number, never by date, as in latest_runs_sql
         (tenant_id, collector, *statuses),
     ).fetchone()
+
+
+def latest_runs_sql(where: str = "") -> str:
+    """SQL for the newest run of each of ``:tenant``'s data sources, among those that meet ``where``.
+
+    It looks up each source's newest run rather than reading the numbers of them all: a client has some 20,000 after a
+    year, and every report and every line of the pages over every client asks. The newest is the one with the highest
+    number, never the latest date: after a server's clock ran ahead and was put right, that would be old data."""
+    meets = f" AND {where}" if where else ""
+    return f"""
+        WITH RECURSIVE source(collector) AS (
+            SELECT MIN(collector) FROM runs WHERE tenant_id = :tenant
+            UNION ALL
+            SELECT (SELECT MIN(collector) FROM runs WHERE tenant_id = :tenant AND collector > source.collector)
+            FROM source WHERE source.collector IS NOT NULL
+        )
+        SELECT runs.* FROM source JOIN runs ON runs.id = (
+            SELECT id FROM runs INDEXED BY idx_runs_number
+            WHERE tenant_id = :tenant AND collector = source.collector AND id > 0{meets} ORDER BY id DESC LIMIT 1
+        )"""
 
 
 # -- Snapshot data -----------------------------------------------------------

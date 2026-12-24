@@ -649,6 +649,9 @@ def _heartbeat_thread(db_path, stop: threading.Event, liveness: Liveness | None 
 # Modules that register ``schedule.periodic`` jobs, and ``tasks.handler`` kinds. Add yours here.
 JOB_MODULES = (
     "officesentry.autotask",
+    "officesentry.connectwise",
+    "officesentry.halopsa",
+    "officesentry.documentation.work",
     "officesentry.delivery",
     "officesentry.cert_lifecycle",
     "officesentry.packing",
@@ -664,6 +667,7 @@ JOB_MODULES = (
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.new_server",
+    "officesentry.outside_services",
 )
 TASK_MODULES = (
     "officesentry.delivery",
@@ -674,6 +678,7 @@ TASK_MODULES = (
     "officesentry.auditlog.addon",
     "officesentry.defender_app",
     "officesentry.azure",
+    "officesentry.documentation.work",
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.prospects",

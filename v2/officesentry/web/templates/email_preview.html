@@ -2,9 +2,13 @@
 {% from "_macros.html" import icon, csrf, tenant_header with context %}
 {% from "_email.html" import people, when_local with context %}
 {% block title %}Preview · Office Sentry{% endblock %}
+{#- What an alert that goes to the client's own contacts doesn't tell them (delivery.alert_copies). -#}
+{% macro not_told() -%}
+{% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join(', ') }}</em>, because nobody has chosen the report behind it for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
+{%- endmacro %}
 {% block content %}
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}
-{% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emailed reports', back)) }}
+{% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', back)) }}
 {% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
@@ -23,11 +27,16 @@
 {% if not email %}
 <div class="card empty">
   <h2>Nothing to show yet</h2>
-  <p>There are no open findings at this level right now, so there's nothing to build an example alert from. That's good news.</p>
+  {% if held_back %}<p>There are no open findings at this level that this alert would send, so there's nothing to build an example from.</p>
+  {{ not_told() }}
+  {% else %}<p>There are no open findings at this level right now, so there's nothing to build an example alert from. That's good news.</p>{% endif %}
 </div>
 {% else %}
 <div class="preview-layout">
   <section class="card preview-meta">
+    {% if copies is defined and copies|length > 1 %}<nav class="seg" aria-label="Which email">
+      {% for to in copies %}<a href="{{ url_for('email.preview_alert', alert_id=alert.id, to=to) }}" {% if to == shown %}aria-current="page"{% endif %}>{{ "Your team's" if to == 'team' else "The client's" }}</a>{% endfor %}
+    </nav>{% endif %}
     <dl class="kv">
       <dt>From</dt><dd>{{ sender or 'Not set up yet' }}</dd>
       <dt>To</dt><dd>{{ email.to|join(', ') or '—' }}</dd>
@@ -35,7 +44,8 @@
       {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endfor %}</dd>{% endif %}
       {% if s and s.next %}<dt>Next send</dt><dd>{% if s.due_now %}Due now{% else %}{{ when_local(s.next) }} ({{ s.tz }}){% endif %}</dd>{% endif %}
     </dl>
-    {% if alert %}<p class="footnote">An example built from findings that are open now. Real alerts only include what a scan finds new.</p>{% endif %}
+    {% if alert %}<p class="footnote">An example built from findings that are open now. Real alerts only include what a scan finds new.</p>
+    {{ not_told() }}{% endif %}
   </section>
   <section class="card flush preview-frame">
     <div class="toolbar">

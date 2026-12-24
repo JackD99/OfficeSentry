@@ -8,7 +8,17 @@ import re
 
 import pytest
 
-from officesentry import backup_signing, key_checklist, own_app, reset_access, secret_tokens, store, tenant_keys, totp
+from officesentry import (
+    backup_signing,
+    key_checklist,
+    outside_services,
+    own_app,
+    reset_access,
+    secret_tokens,
+    store,
+    tenant_keys,
+    totp,
+)
 from officesentry.__main__ import ENCRYPTED_COLUMNS, ENCRYPTED_SETTINGS, main
 from officesentry.config import load_config, new_secrets
 from officesentry.db import audit
@@ -21,6 +31,13 @@ NEW = "CD" * 20
 def _set(db, **settings):
     for key, value in settings.items():
         db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key.replace("__", "."), value))
+
+
+@pytest.fixture(autouse=True)
+def service(monkeypatch):
+    """A connected service, whichever integrations there are."""
+    one = outside_services.Service("docs", "Docs", ("Make a new key there.",), "system.status", "The Docs API key")
+    monkeypatch.setitem(outside_services.SERVICES, "docs", one)
 
 
 def _everything(db, vault):
@@ -41,6 +58,7 @@ def _everything(db, vault):
         health__token_hash="h",
     )
     _cloud(db)
+    outside_services.save_key(db, vault, "docs", "api_key", "https://docs.example", "x")
 
 
 def _cloud(db, recovery="age1old", key="OLD"):
@@ -293,3 +311,11 @@ def test_only_administrators_open_it(app, db, role, two_tenants):
     login(c, "other")
     assert c.get("/admin/trouble/keys").status_code in (403, 404)
     assert c.post("/admin/trouble/keys/start", data={"reason": "leak"}).status_code in (403, 404)
+
+
+def test_a_new_key_for_a_connected_service_is_seen(db, vault, two_tenants):
+    outside_services.save_key(db, vault, "docs", "api_key", "https://docs.example", "x")
+    key_checklist.start(db, key_checklist.SERVER, "admin")
+    assert _state(db, "service_docs").step.seen.blocks
+    outside_services.save_key(db, vault, "docs", "api_key", "https://docs.example", "y")
+    assert not _state(db, "service_docs").step.seen.blocks

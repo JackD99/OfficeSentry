@@ -186,6 +186,7 @@ Auditor links*.
   recovery sheet, certificates and the support package still download);
 - nothing is emailed or posted except security alerts and problems with Office
   Sentry itself. What came due goes out once when you lift it;
+- no domain registry is asked about your clients' domain names;
 - clients are still collected and backups still run, unless you also tick
   *Stop reading clients too*;
 - everyone else sees a page saying it's closed for now.

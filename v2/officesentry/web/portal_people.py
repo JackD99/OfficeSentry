@@ -36,7 +36,7 @@ def items(choice: portal.Choice) -> list[Item]:
     """Everything a choice shows, in the order the portal lists it."""
     return [
         *(("page", k) for k in portal.PAGE_KEYS if k in choice.pages),
-        *(("report", k) for k in data_reports.REPORTS if choice.reports is None or k in choice.reports),
+        *(("report", k) for k in data_reports.REPORTS if choice.shows_report(k)),
         *(("scheme", k) for k in schemes.SCHEMES if choice.schemes is None or k in choice.schemes),
     ]
 

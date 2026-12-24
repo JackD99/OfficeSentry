@@ -19,14 +19,16 @@ bp = Blueprint("roles", __name__, url_prefix="/admin/roles")
 
 EVERY = "every-client"  # in MENU: opens only for someone who sees every client
 # What the menu offers a staff role, by the capabilities each entry needs (base.html), for the preview. A
-# capability in permissions.EVERY_CLIENT brings EVERY with it (_menu).
+# capability in permissions.EVERY_CLIENT brings EVERY with it (_menu). "a|b" is either of them.
 MENU = (
-    ("Today and Renewals and costs", ("clients.compare",)),
+    ("Today", ("clients.compare", "reports.security|reports.tenant|collect")),
+    ("Renewals and costs", ("clients.compare", "reports.tenant")),
     ("All clients, What changed and search", ("clients.compare",)),
     ("Coming up", ("clients.compare", "reports.tenant")),
     ("Email reports", ("emails.view",)),
     ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
+    ("Seats to bill", ("billing.view", "clients.compare")),
     ("Client settings and connection health", ()),
     ("Onboarding", ("clients.manage",)),
     ("Client groups", ("clients.manage", EVERY)),
@@ -41,7 +43,7 @@ TABS = (
     ("Findings, the monthly review and evidence", ("reports.security",)),
     ("Changes", ("reports.changes",)),
     ("Reports", ("reports.identity|reports.email|reports.files|reports.devices|reports.tenant",)),
-    ("Users (people)", ("reports.people",)),
+    ("People", ("reports.people",)),
     ("Emails", ("emails.view",)),
     ("Settings (data collection)", ("collect",)),
 )

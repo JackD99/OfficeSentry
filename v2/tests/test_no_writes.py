@@ -43,6 +43,9 @@ ALLOWED = {
     "alerts.py": "posts alerts to the MSP's own Teams, Slack or webhook URL, never to Microsoft",
     "autotask.py": "creates tickets, and notes on them, in the MSP's own Autotask PSA from Office Sentry's alerts, "
     "never anything at Microsoft",
+    "outbound.py": "the one request, within limits, that outside_services.py makes. Alone it only reads (get)",
+    "outside_services.py": "sends to services the MSP connects, their own PSA or documentation tool: only the "
+    "requests and fields each one's module lists (Call), at the address an admin entered, never to Microsoft",
     "sso.py": "sign-in with Microsoft for staff and clients' people: the OpenID Connect token request, creating "
     "the sign-in app in the MSP's own tenant from the setup wizard, and letting that same app accept other "
     "organisations' accounts for client sign-in (its supported account types, in the MSP's tenant only)",

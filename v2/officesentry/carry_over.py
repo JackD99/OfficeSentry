@@ -2,7 +2,9 @@
 or because the world outside moved on: ``carry`` changes the copy, before it goes in place.
 
 * The activity log is today's, always. So is what's true of Microsoft and other services today: each app's
-  certificate, which app a client uses, where its activity log was read to, tickets already made.
+  certificate, which app a client uses, where its activity log was read to, tickets already made, which company in a
+  PSA is each client's, and which record in Hudu or IT Glue is. (After a break-in those two are the copy's, where
+  today says the same: other matches are dropped, and other records come back switched off.)
 * Someone deleted since the copy comes back disabled, and someone disabled since stays disabled. A client deleted
   since stays deleted unless it's asked for; one paused, archived or cut off since stays that way.
 * After something was lost (``LOST``), how each person signs in, what they may see and which ways in are switched on
@@ -15,6 +17,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * A client left out of AI assistants stays out. A connection for assistants that a team shares is ended: the copy
   may have it reading more than it was later left with (``_team_connections``).
 * Phone numbers are shown in full only if the copy and today both say so.
+* Registries are asked about domain names only if the copy and today both say so, and a client left out today stays out.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
@@ -44,6 +47,7 @@ from . import (
     backup_copies,
     client_settings,
     cloud_log,
+    domain_lookups,
     download_limits,
     own_app,
     phone_numbers,
@@ -55,6 +59,7 @@ from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
 from .delivery import period_done
+from .desks import DESKS
 from .events import LAST_KEY, last_key
 from .store import LAST_TENANT_ID
 from .text import plural
@@ -71,6 +76,7 @@ ACCESS = ("role", "role_id", "all_tenants")
 # Settings that say how this server is doing, not what somebody chose.
 SERVERS_OWN = (
     "tenant_keys.",
+    "outside_services.",  # what administrators were told: a connection that a copy brings back is told again
     "updates.",
     "worker_seen_at",
     "erase.state",
@@ -259,10 +265,15 @@ def _carry(conn, asked: Asked) -> Carried:
     _ways_in(conn, asked)
     _settings(conn, asked)
     _assistants(conn, asked)
+    _domain_lookups(conn)
     _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
-    _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
+    _tickets(conn, asked)
+    if asked.why != BROKE_IN:
+        _documentation(conn)
+    else:  # today's may say where an intruder had them sent
+        _documentation_looked_at(conn)
     _nothing_twice(conn)
     _no_id_twice(conn)
     return done
@@ -559,12 +570,99 @@ def _settings(conn, asked: Asked) -> None:
     _take_settings(conn, SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ()))
     if asked.access_is_todays:  # after a break-in, the storage from before it: today's may be the intruder's
         _replace(conn, "backup_destinations", "1")
+        _replace(conn, "service_keys", "1")
     else:
+        # The keys from before the break-in, but nothing that was disconnected since is connected again.
+        conn.execute("DELETE FROM main.service_keys WHERE service NOT IN (SELECT service FROM today.service_keys)")
         _no_looser(conn, asked.why)
         _log_copy_stays_on(conn)
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+
+
+def _documentation(conn) -> None:
+    """Today's connection to Hudu or IT Glue, and which record there is each client's: made since the copy, one would
+    be made a second time."""
+    _take_settings(conn, ("documentation.",))
+    _replace(conn, "documentation_companies", "1")
+    _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
+    _replace(conn, "documentation_leftovers", "1")
+
+
+def _documentation_looked_at(conn) -> None:
+    """After a break-in it's the copy's connection and matches, but a client stays on only where today says the same:
+    its match may have been corrected since."""
+    was = {r["tenant_id"]: r for r in conn.execute("SELECT * FROM main.documentation_clients WHERE on_at IS NOT NULL")}
+    now = {r["tenant_id"]: r for r in conn.execute("SELECT * FROM today.documentation_clients")}
+    for tenant_id, row in was.items():
+        t = now.get(tenant_id)
+        if t is not None and t["on_at"] and t["company_id"] == row["company_id"]:
+            continue
+        if t is None:
+            since = "It was matched to no company just before the restore."
+        elif t["company_id"] == row["company_id"]:
+            since = "It was switched off just before the restore."
+        else:
+            since = f"It was matched to {t['company_name']} just before the restore."
+        conn.execute(
+            "UPDATE main.documentation_clients SET on_at = NULL, on_by = NULL, stopped = NULL, problem = ?"
+            " WHERE tenant_id = ?",
+            (f"{since} The backup says {row['company_name']}.", tenant_id),
+        )
+    _still_to_empty(conn)
+
+
+def _still_to_empty(conn) -> None:
+    """Today's records in a company they shouldn't be in stay on the list after a break-in, or nobody would know of one
+    matched since the copy. An intruder may have put one there, so each waits for a person. With another connection
+    today they're in another tool, and nothing here can reach them."""
+    connected = "SELECT key, value FROM {}.settings WHERE key IN ('documentation.tool', 'documentation.address')"
+    now, was = (dict(conn.execute(connected.format(db)).fetchall()) for db in ("today", "main"))
+    if now != was:
+        return
+    # The copy's own row for the same record goes. One with no ID is found by its reference.
+    conn.execute(
+        "DELETE FROM main.documentation_leftovers AS m WHERE EXISTS (SELECT 1 FROM today.documentation_leftovers t"
+        " WHERE t.what = 'empty' AND (t.record_id = m.record_id OR ((t.record_id IS NULL OR m.record_id IS NULL)"
+        " AND t.reference = m.reference AND t.company_id = m.company_id)))"
+    )
+    columns = ", ".join(c for c in _columns(conn, "documentation_leftovers") if c not in ("id", "problem", "retry_at"))
+    conn.execute(
+        f"INSERT INTO main.documentation_leftovers ({columns}, problem) SELECT {columns},"
+        " CASE WHEN retry_at IS NULL AND problem IS NOT NULL THEN problem ELSE ? END"
+        " FROM today.documentation_leftovers WHERE what = 'empty' ORDER BY id",
+        ("It was still waiting to be emptied just before the restore. Press Try again to empty it.",),
+    )
+
+
+def _tickets(conn, asked: Asked) -> None:
+    """The tickets made in each PSA, and which company there is each client's. A match that was wrong and put right
+    since must not come back: the wrong company may still have the same name, so nothing would hold the tickets."""
+    here = "tenant_id IN (SELECT id FROM main.tenants)"
+    for desk in DESKS:
+        _replace(conn, f"{desk.key}_tickets", f"tenant_id IS NULL OR {here}")
+        if asked.why != BROKE_IN:
+            _take_settings(conn, (f"{desk.key}.",))
+            _replace(conn, f"{desk.key}_company_list", "1")
+            _replace(conn, f"{desk.key}_companies", here)
+            continue
+        # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
+        # the MSP's own company, or aren't made, until somebody matches them again.
+        accounts = [
+            tuple(r[0] if (r := conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (k,)).fetchone()) else ""
+                  for k in desk.account_settings)
+            for db in ("main", "today")
+        ]  # fmt: skip
+        moved = accounts[0] != accounts[1]
+        if moved:  # today's tickets are from another account than the one that comes back
+            desk.leave_tickets(conn)
+        same = "t.tenant_id = m.tenant_id AND t.company_id = m.company_id"
+        conn.execute(
+            f"DELETE FROM main.{desk.key}_companies AS m WHERE ? OR NOT EXISTS"
+            f" (SELECT 1 FROM today.{desk.key}_companies t WHERE {same})",
+            (moved and any(accounts[1]),),
+        )
 
 
 def _take_settings(conn, keys: tuple[str, ...]) -> None:
@@ -628,6 +726,21 @@ def _assistants(conn, asked: Asked) -> None:
         conn.execute("DELETE FROM main.settings WHERE key = ?", (assistants.SETTING,))
     else:
         _store(conn, assistants.SETTING, new)
+
+
+def _domain_lookups(conn) -> None:
+    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today."""
+    on = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
+    if not all(conn.execute(on.format(db), (domain_lookups.SETTING,)).fetchone() for db in ("main", "today")):
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (domain_lookups.SETTING,))
+    if _columns(conn, "client_settings"):  # not in a copy from before 2.10 that isn't upgraded yet
+        conn.execute(
+            "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+            " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+            " WHERE key = ? AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
+            " ON CONFLICT (tenant_id, key) DO NOTHING",
+            (client_settings.LOOKUP_KEY, domain_lookups.OUT),
+        )
 
 
 def _team_connections(conn, asked: Asked) -> None:

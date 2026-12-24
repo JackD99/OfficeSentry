@@ -120,11 +120,7 @@ class Health:
 
 def latest_runs(conn, tenant_id: int) -> dict:
     """Each source's latest run, as the client's health reads it: one refused everything counts as failed."""
-    rows = conn.execute(
-        "SELECT r.* FROM runs r JOIN (SELECT collector, MAX(id) AS id FROM runs WHERE tenant_id = ?"
-        " GROUP BY collector) latest ON latest.id = r.id",
-        (tenant_id,),
-    ).fetchall()
+    rows = conn.execute(store.latest_runs_sql(), {"tenant": tenant_id}).fetchall()
     return {r["collector"]: dict(r, status="failed") if _refused(conn, r) else r for r in rows}
 
 

@@ -25,6 +25,8 @@ from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
+import demo_domains
+import demo_seats
 import demo_settings
 import responses
 from demo_sectors import SECTORS
@@ -437,7 +439,12 @@ def activity(db, tenant_id: int, client: Client) -> None:
     world = World(client, 0)
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
     days = min(HISTORY_DAYS, client.since + 20)
-    rows = world.sign_ins(days)
+    compliant = {
+        d["userPrincipalName"]
+        for d in world.devices["MANAGED_DEVICES"]
+        if d["complianceState"] == "compliant" and d["operatingSystem"] in ("Windows", "macOS")
+    }
+    rows = dd.judged(world.sign_ins(days), world.policies, compliant)
     events.add_signins(base, key, rows)
     events.rebuild_daily(base, key, {r["createdDateTime"][:10] for r in rows})
     audited = min(client.since + 10, 200)
@@ -731,6 +738,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         ids[c.name] = add_client(db, cid, c)
         say(f"{c.name}: {len(c.staff_at(0))} people")
     defender_approvals(db, vault, ids)
+    demo_domains.fill(db, list(ids.values()))
     look = {
         "brand_name": "Harbour IT",
         "brand_accent": "#2b4a6b",
@@ -753,6 +761,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
             issued_reports(db, cfg, ids)
         dd.prospect(db, datetime.now(UTC))
         demo_settings.fill(db, vault, ids)
+        demo_seats.fill(db, list(ids.values()))
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

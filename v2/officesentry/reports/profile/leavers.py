@@ -18,12 +18,12 @@ from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_need
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
 from ...text import plural as _plural
-from ..data_reports import Section, _type, everything
+from ..data_reports import Opens, Section, _type, everything
 from ..distribution_lists import _Owners
 from ..identity_reports import Money, _roles
 from ..mail_reports import _Directory, _grants, _no_exchange, _size
 from ..mobile_devices import ACTIVE_DAYS, _device
-from .base import Part, Person, _currency, _day, part
+from .base import CLOSED, Part, Person, _currency, _day, part
 from .licences import _held, _skus
 from .onedrive import _size_text
 from .page import find_user
@@ -66,6 +66,7 @@ class Reclaim:
     currency: str = "GBP"
     unpriced: int = 0  # licences with no price yet
     missing: list[str] = field(default_factory=list)  # areas not collected or not readable, so not checked
+    closed: str = ""  # what was left out because the reader can't open the report it's from
 
     @property
     def costs(self) -> list[float | None]:
@@ -126,6 +127,12 @@ class Stored:
     def mailbox(self, p: Person) -> dict | None:
         found = (self.directory.mailbox(k) for k in (p.id, *sorted(p.keys)))
         return next((box for box in found if box), None)
+
+    def shared_box(self, user: dict) -> bool:
+        """Whether an account belongs to a shared mailbox, a room or a piece of equipment rather than to a person."""
+        names = (user.get("_id"), user.get("userPrincipalName"), user.get("mail"))
+        box = next(filter(None, (self.directory.mailbox(n.lower()) for n in names if isinstance(n, str) and n)), None)
+        return (box or {}).get("RecipientTypeDetails") not in (None, "", "UserMailbox")
 
     @cached_property
     def sizes(self) -> dict[str, dict]:
@@ -546,15 +553,26 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
     add(ReclaimItem("Mailbox", ", ".join(found), todo, severity, open=False))
 
 
+def _checklist(p: Person) -> Reclaim:
+    """Everything tied to the account, for whoever opens its page, but for the names of the files it shares: those
+    take the report they're from."""
+    files = p.opens("shared-files")
+    r = reclaim(p, may=lambda report: files or report != "shared-files")
+    r.closed = "" if files else CLOSED
+    return r
+
+
 @part(5, "reclaim", "Before you close this account")
 def reclaim_part(p: Person) -> Part | None:
     if p.enabled and not getattr(p, "leaver", False):
         return None  # only for blocked accounts, or when someone asks for the leaver checklist
-    r = reclaim(p)
+    r = _checklist(p)
     result = Part("reclaim", "Before you close this account")
-    if not r.items:
+    if not r.items and not r.closed:
         result.summary, result.tone = "Nothing left", "ok"
         result.empty = "Nothing is left on this account in the data collected."
+    elif not r.items:
+        result.summary, result.empty = "Not all checked", "Nothing else is left on this account in the data collected."
     else:
         table = Section("Before you close this account", ["Area", "What's left", "What to do"], compare=False)
         for item in r.items:
@@ -580,6 +598,8 @@ def reclaim_part(p: Person) -> Part | None:
         notes.append(
             f"Not checked, because the data hasn't been collected or couldn't be read: {', '.join(r.missing)}."
         )
+    if r.closed:
+        notes.append(r.closed)
     result.note = " ".join(notes)
     return result
 
@@ -598,13 +618,16 @@ class LeaverSheet:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
 
 
-def leaver_sheet(conn, tenant, user_id: str, now: datetime | None = None) -> LeaverSheet | None:
+def leaver_sheet(
+    conn, tenant, user_id: str, now: datetime | None = None, opens: Opens = everything
+) -> LeaverSheet | None:
+    """``opens`` is whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
     if user is None:
         return None
-    p = Person(snap, user, now)
+    p = Person(snap, user, now, opens=opens)
     from ...collectors import REGISTRY
 
     sources = [
@@ -613,5 +636,5 @@ def leaver_sheet(conn, tenant, user_id: str, now: datetime | None = None) -> Lea
         if c in REGISTRY
     ]
     return LeaverSheet(
-        dict(tenant), user_id, user.get("displayName") or p.label, p.upn, p.enabled, now, reclaim(p), sources
+        dict(tenant), user_id, user.get("displayName") or p.label, p.upn, p.enabled, now, _checklist(p), sources
     )

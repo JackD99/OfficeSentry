@@ -1,0 +1,141 @@
+{#- Hudu and IT Glue (web/documentation.settings): the connection, what's sent, and which company each client is. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% from "_scope.html" import scope_here with context %}
+{% from "_signin_check.html" import signin_check %}
+{% from "_progress.html" import progress_script with context %}
+{% block title %}Hudu and IT Glue · Office Sentry{% endblock %}
+{% block content %}
+{% set label = tool.label if tool else 'Hudu or IT Glue' %}
+{% set matched = rows|selectattr('row')|list|length %}
+<div class="page-head"><div><h2 class="page-title">Hudu and IT Glue</h2><div class="sub">Keep one record per client in your documentation tool, saying how their Microsoft 365 is set up. Off until you switch a client on, after seeing exactly what its record will say.</div></div>
+  {% if on %}<span class="pill ok">On for {{ on }}</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+{{ scope_here() }}
+<div class="callout" role="note">{{ icon('info') }}<div><strong>New, and not yet tried on a real account.</strong> This was built from Hudu's and IT Glue's own API documentation. Start with one client and look at its record there before you switch on the rest.</div></div>
+{{ signin_check(check, url_for('documentation.progress', check=check.id) if check else '') }}
+{% if s['documentation.problem'] %}<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>Nothing is being sent.</strong> {{ s['documentation.problem'] }} Put it right, then check the connection.</div></div>{% endif %}
+{% if waiting %}<div class="callout warn" role="status">{{ icon('clock') }}<div><strong>Waiting until {{ ts(s['documentation.wait_until']) }}.</strong> {{ s['documentation.wait_why'] }} Nothing is lost: it goes on by itself.</div></div>{% endif %}
+{% if stopped %}<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>{{ stopped|length|counted('record') }} {{ 'needs' if stopped|length == 1 else 'need' }} you.</strong> {% for r in stopped[:5] %}{% if not loop.first %}, {% endif %}<a href="{{ url_for('documentation.client', tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{% endfor %}{% if stopped|length > 5 %} and {{ stopped|length - 5 }} more{% endif %}</div></div>{% endif %}
+{% if look_at %}<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>Look at {{ look_at|length|counted('match', 'matches') }} from the backup before you switch {{ 'it' if look_at|length == 1 else 'them' }} on.</strong> {% for r in look_at[:5] %}{% if not loop.first %}, {% endif %}<a href="{{ url_for('documentation.client', tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>{% endfor %}{% if look_at|length > 5 %} and {{ look_at|length - 5 }} more{% endif %}</div></div>{% endif %}
+{% if not_emptied %}<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>{{ not_emptied|counted('old record') }} may still hold a client's details in the wrong place.</strong> It hasn't been emptied: see <a href="#leftovers">Old records</a>.</div></div>{% endif %}
+
+<section class="card" id="now">
+  <h2>Now</h2>
+  <dl class="kv">
+    <dt>Connection</dt><dd>{% if connected %}{{ label }}{% if tool.key == 'hudu' %} at <span class="mono">{{ s['documentation.address'] }}</span>{% else %}, {{ regions[s['documentation.address']][0] }}{% endif %}, checked {{ ts(s['documentation.checked_at']) }}{% elif check and check.pending %}{{ label }}, being checked{% elif tool %}{{ label }}, saved but not working yet{% else %}Not set up{% endif %}</dd>
+    <dt>Record type</dt><dd>{% if s['documentation.type_id'] %}“{{ type_name }}” is there{% elif connected %}Not made yet{% else %}Connect first{% endif %}</dd>
+    <dt>Clients</dt><dd>{{ matched }} of {{ rows|length }} matched to {{ 'an' if tool and tool.key == 'itglue' else 'a' }} {{ tool.company if tool else 'company' }}, {{ on }} switched on</dd>
+  </dl>
+</section>
+
+<div class="grid-main">
+<form method="post" action="{{ url_for('documentation.save') }}" class="card" id="connection">
+  {{ csrf() }}
+  <h2>Connection</h2>
+  <fieldset class="choices"><legend>Which one do you use?</legend><div class="check-list">
+    {% for key, t in every_tool.items() %}<label class="check"><input type="radio" name="tool" value="{{ key }}" {% if (tool.key if tool else 'hudu') == key %}checked{% endif %}> {{ t.label }}</label>{% endfor %}
+  </div></fieldset>
+  <div data-for-tool="hudu">
+    <label>Hudu address <input name="address" value="{{ s['documentation.address'] if tool and tool.key == 'hudu' else '' }}" autocomplete="off" maxlength="300" placeholder="https://yourmsp.huducloud.com">
+      <span class="hint">The address you open Hudu at. Office Sentry only ever calls this one.</span></label>
+    <p class="muted small">In Hudu, go to <em>Admin › Basic Information › API Keys</em> and make a key for Office Sentry. Leave password access, destructive actions and exports <strong>off</strong>, and allow only this server's IP address. Use the key for nothing else.</p>
+  </div>
+  <div data-for-tool="itglue">
+    <label>Where your IT Glue account is <select name="region">{% for key, (name, address) in regions.items() %}<option value="{{ key }}" {% if s['documentation.address'] == key %}selected{% endif %}>{{ name }} ({{ address|replace('https://', '') }})</option>{% endfor %}</select></label>
+    <p class="muted small">In IT Glue, go to <em>Admin › Settings › API Keys</em> and make a key for Office Sentry with <strong>Password Access off</strong>. IT Glue can't narrow a key any further, so this one could read and change the rest of your account. Office Sentry only writes its own records, but use the key for nothing else.</p>
+  </div>
+  <label>API key <input type="password" name="key" autocomplete="new-password" maxlength="500" placeholder="{{ 'Saved, leave blank to keep' if s.key else '' }}">
+    <span class="hint">Stored encrypted and never shown again. If you change the address or the tool, you enter it again.</span></label>
+  {% if tool %}<label class="check"><input type="checkbox" name="disconnect" value="1"> Remove the connection</label>
+  <p class="footnote">Removing it, or moving to another address, forgets the key and every match. Records already made stay there and nothing updates them. To have them marked or emptied, switch the clients off first. Then revoke the key in {{ label }} too: removing it here doesn't.</p>{% endif %}
+  <div class="form-actions"><button class="primary">Save and check</button></div>
+</form>
+<div class="stack">
+<section class="card" id="check">
+  <h2>Check the connection</h2>
+  <p class="muted small">Reads your {{ tool.companies_word if tool else 'companies' }} again and looks for the record type. It writes nothing.</p>
+  <form method="post" action="{{ url_for('documentation.check') }}">{{ csrf() }}
+    <div class="form-actions"><button {% if (check and check.pending) or not s.key %}disabled{% endif %}>{{ icon('refresh') }} Check connection</button></div></form>
+</section>
+{% if connected and not s['documentation.type_id'] %}
+<form method="post" action="{{ url_for('documentation.make_type') }}" class="card" id="record-type">
+  {{ csrf() }}
+  <h2>Make the record type</h2>
+  <p class="muted small">Office Sentry keeps its records in {{ tool.type_word }} of its own, called “{{ type_name }}”. This makes it in {{ label }}. It changes none of yours{% if tool.key == 'hudu' %}, and Hudu has no way to delete one through its API, so you'd do that yourself{% endif %}.</p>
+  <div class="form-actions"><button class="primary" {% if check and check.pending %}disabled{% endif %}>Make it</button></div>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('documentation.parts') }}" class="card" id="sends">
+  {{ csrf() }}
+  <h2>What each record says</h2>
+  <div class="check-list">{% for key, part in parts.items() %}<label class="check"><input type="checkbox" name="parts" value="{{ key }}" {% if key in chosen %}checked{% endif %}> <span><strong>{{ part.title }}</strong><span class="hint">{{ part.sends }}{% if part.careful %} {{ part.careful }} Everyone who can open the {{ tool.company if tool else 'company' }} in {{ label }} can read it, and that may include the client.{% endif %}</span></span></label>
+  {% endfor %}</div>
+  <p class="footnote">Never sent: passwords, keys, findings, who has no MFA, which accounts are break-glass, and anyone a Conditional Access policy leaves out. Names are sent as they are.</p>
+  <div class="form-actions"><button>Save parts</button></div>
+</form>
+</div>
+</div>
+
+{% if leftovers %}
+<section class="card flush" id="leftovers">
+  <div class="card-head"><h2>Old records</h2><span class="pill">{{ leftovers|length }}</span></div>
+  <table class="stack-sm">
+    <thead><tr><th>Record</th><th>In</th><th>What's left to do</th><th></th></tr></thead>
+    <tbody>
+    {% for r in leftovers %}
+    <tr><td class="wrap">{% if r.record_url %}<a href="{{ r.record_url }}" target="_blank" rel="noopener noreferrer">{{ r.record_name }}{{ icon('external', 'out') }}</a>{% else %}{{ r.record_name }}{% endif %}</td>
+      <td class="wrap" data-label="In">{{ r.company_name }}</td>
+      <td class="wrap" data-label="What's left to do">{{ 'Empty it' if r.what == 'empty' else 'Mark it as no longer updated' }}{% if r.problem %}<div class="small">{% if r.what == 'empty' %}<strong>A client's details may still be there.</strong> {% endif %}{{ r.problem }}{% if not r.retry_at %} Look there, and do it by hand if it needs it, before you take it off this list.{% endif %}</div>{% endif %}</td>
+      <td class="nowrap"><form method="post" action="{{ url_for('documentation.leftover', leftover_id=r.id) }}" class="inline">{{ csrf() }}{% if r.problem %}<button class="sm" name="do" value="retry">Try again</button> {% endif %}<button class="sm ghost" name="do" value="dismiss">Take off the list</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="footnote pad wide">Records Office Sentry has stopped keeping, waiting for one last write. They leave this list once that's done. {{ label }} keeps older versions of a record, so to remove one completely, delete it there.</p>
+</section>
+{% endif %}
+
+<form method="post" action="{{ url_for('documentation.match') }}" class="card" id="clients">
+  {{ csrf() }}
+  <h2>Clients and their {{ tool.companies_word if tool else 'companies' }}</h2>
+  {% if not companies %}
+  <p class="muted small">Connect {{ label }} to read your {{ tool.companies_word if tool else 'companies' }}, then match each client to one here.</p>
+  {% elif not rows %}
+  <p class="muted small">No clients yet.</p>
+  {% else %}
+  <p class="muted small">Matching sends nothing by itself. Tick a name we found, or pick one from the list. If you correct a client that's on, its record in the old {{ tool.company }} is emptied before one is made in the new {{ tool.company }}. Older versions of it stay in {{ label }} until you delete it there.</p>
+  <datalist id="documentation-companies">{% for c in companies %}<option value="{{ listed_name(c.name, c.company_id) }}">{% endfor %}</datalist>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>{{ tool.company|capitalize }} in {{ label }}</th><th>Record</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set t = r.tenant %}{% set m = r.row %}{% set guess = suggested.get(t.id) %}
+    <tr><td>{{ t.name }}</td>
+      <td data-label="{{ tool.company|capitalize }}"><input name="company-{{ t.id }}" list="documentation-companies" autocomplete="off" maxlength="400" aria-label="{{ tool.company|capitalize }} for {{ t.name }}"
+        value="{{ listed_name(m.company_name, m.company_id) if m else '' }}" placeholder="Not matched">
+        {% if guess %}<label class="check small"><input type="checkbox" name="offered-{{ t.id }}" value="{{ guess.company_id }}"> Use {{ guess.name }}</label>{% endif %}
+        {% if m and m.listed and m.name_now != m.company_name %}<div class="small"><span class="pill warn">Renamed</span> Now called {{ m.name_now }}</div>{% endif %}
+        {% if m and m.problem and not m.on_at and not m.stopped %}<span class="pill warn">Look at this match</span>{% endif %}
+        {% if m and not m.listed %}<span class="pill warn">Not in {{ label }} now</span>{% endif %}
+        {% if m and m.sharing > 1 %}<span class="pill warn">Shared by {{ m.sharing }} clients</span>{% endif %}</td>
+      <td data-label="Record"><span class="pill {{ r.state.tone }}">{{ r.state.label }}</span>{% if m and m.sent_at %} <span class="muted small">{{ ts(m.sent_at) }}</span>{% endif %}</td>
+      <td class="nowrap"><a href="{{ url_for('documentation.client', tenant_id=t.id) }}">{{ 'See record' if m and m.on_at else 'Preview' }}</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="form-actions sticky-actions"><button class="primary">Save {{ tool.companies_word }}</button></div>
+  {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}
+{% if check and check.pending %}{{ progress_script() }}{% endif %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var radios = document.querySelectorAll('#connection input[name=tool]');
+  function show() {
+    var chosen = document.querySelector('#connection input[name=tool]:checked');
+    document.querySelectorAll('[data-for-tool]').forEach(function (el) { el.hidden = el.dataset.forTool !== chosen.value; });
+  }
+  radios.forEach(function (r) { r.addEventListener('change', show); });
+  show();
+})();
+</script>
+{% endblock %}

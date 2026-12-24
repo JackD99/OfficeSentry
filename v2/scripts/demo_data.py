@@ -48,7 +48,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_azure, demo_phones  # noqa: E402
+from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2712,6 +2712,14 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "MEMBERS": {**directory["MEMBERS"], **group_extras["MEMBERS"]},
             },
         }
+        policies = seed.pop("ca", None) or ca_policies(t)
+        seed.setdefault("signins", judged([*graphdata.SIGNINS, *graphdata.LEGACY_SIGNINS], policies))
+        ann, working = everyone[0], [u for u in users if u["accountEnabled"]]
+        if t["base"] == "northwindtraders":
+            demo_admin_routes.role_group(extras, ann, working[2])
+        if t["base"] != "contoso":
+            demo_admin_routes.left_over_app(extras, working[5])
+        demo_admin_routes.apps_with_roles(extras)
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -2720,7 +2728,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 # The mailboxes' accounts are in the directory, not on the staff list.
                 users=[password_aged(u, now) for u in everyone + shared_accounts(t)] + guests(t, now),
                 deleted_users=deleted_people(t, now),
-                ca=seed.pop("ca", None) or ca_policies(t),
+                ca=policies,
                 skus=tenant_skus,
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t["score"][0] - 4, t["score"][0], now)
@@ -2740,6 +2748,62 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 access_reviews=None if t.get("p2") else {"reviews": []},
                 **seed,
             )
+
+
+ENDED = {"met": "success", "asked": "failure", "refused": "failure"}  # a policy that's on, as Microsoft puts it
+TRIED = {"met": "reportOnlySuccess", "asked": "reportOnlyInterrupted", "refused": "reportOnlyFailure"}
+OLD_APPS = {"Authenticated SMTP": "other", "IMAP4": "other", "Exchange ActiveSync": "exchangeActiveSync"}
+
+
+def policies_applied(policies: list[dict], signin: dict, managed: set[str] | None = None) -> list[dict]:
+    """How each of the client's Conditional Access policies came out at a sign-in, as Microsoft lists them.
+    ``managed`` is the sign-in names of people with a compliant computer; without it, most people do."""
+    code, uid = signin["status"]["errorCode"], signin["userId"]
+    mfa = signin.get("authenticationRequirement") == "multiFactorAuthentication"
+    admin = uid == "u1"  # Ann, the fixtures' Global Administrator
+    guest, abroad = "#EXT#" in signin["userPrincipalName"], signin["location"]["countryOrRegion"] != "GB"
+    if managed is None:
+        ready = random.Random(f"{uid} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
+    else:
+        ready = signin["userPrincipalName"] in managed
+    if code not in (0, 50074, 50140, 53003):  # a wrong password: no policy was reached
+        return []
+
+    def came_out(p: dict) -> str | None:
+        """Met, asked for more, refused, or None when the policy wasn't for this sign-in."""
+        when, grant = p["conditions"], p["grantControls"] or {}
+        users, controls = when["users"], set(grant.get("builtInControls") or [])
+        if (
+            uid in users.get("excludeUsers", [])
+            or (users.get("includeRoles") and not admin)
+            or (users.get("excludeRoles") and admin)
+            or (users.get("includeUsers") == ["GuestsOrExternalUsers"] and not guest)
+            or when["applications"].get("includeApplications") != ["All"]
+            or not {"all", OLD_APPS.get(signin["clientAppUsed"], "browser")} & set(when["clientAppTypes"])
+            or when.keys() & {"userRiskLevels", "signInRiskLevels"}  # none of these is as risky as that
+            # Everywhere but the UK, or a list of countries nobody signs in from.
+            or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
+        ):
+            return None
+        if "block" in controls or ("compliantDevice" in controls and not ready):
+            # A policy that's on would have stopped a sign-in that got through, so it can't have been for it.
+            return None if p["state"] == "enabled" and code != 53003 else "refused"
+        if grant.get("customAuthenticationFactors"):
+            return "asked"
+        if controls != {"mfa"}:  # a managed device, or only session settings
+            return "met"
+        return "asked" if code == 50074 else "met" if mfa else None
+
+    listed = []
+    for p in policies:
+        on, how = p["state"] == "enabled", came_out(p)
+        result = (ENDED if on else TRIED).get(how, "notApplied" if on else "reportOnlyNotApplied")
+        listed.append({"id": p["id"], "displayName": p["displayName"], "result": result})
+    return listed
+
+
+def judged(signins: list[dict], policies: list[dict], managed: set[str] | None = None) -> list[dict]:
+    return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
 
 
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
@@ -2793,7 +2857,7 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
     for n, row in enumerate(rows):
         row["id"] = f"demo-{tenant_id}-{n}"
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
-    events.add_signins(base, key, rows)
+    events.add_signins(base, key, judged(rows, ca_policies(t)))
     events.rebuild_daily(base, key, {r["createdDateTime"][:10] for r in rows})
     with Renamed(renamer(t)):
         older = (
@@ -2971,6 +3035,7 @@ def populate(
     audit_log(db, vault, ids, now)
     defender_approvals(db, vault, ids)
     demo_azure.fill(db, {ids[0]: demo_azure.busy, ids[2]: demo_azure.tidy})
+    demo_domains.fill(db, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
     for part, price in PRICES.items():
@@ -2990,6 +3055,7 @@ def populate(
     for rec, status in zip(recommended, ("agreed", "proposed"), strict=False):
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
+    demo_seats.fill(db, ids, now=now)
     return ids
 
 
@@ -3304,16 +3370,16 @@ def main() -> None:
             from officesentry.web import public_demo
 
             # Nobody signs in with a password: visitors are this account without one (public_demo.py). It's Second
-            # line's, and Phone calls too, which that role leaves out.
+            # line's, with Phone calls and Seats to bill too, which that role leaves out.
             visitor = db.execute(
                 "INSERT INTO users (username, password_hash, role, role_id, all_tenants, created_at)"
                 " VALUES (?, ?, 'analyst', (SELECT id FROM roles WHERE key = 'second_line'), 1, ?)",
                 (public_demo.USERNAME, generate_password_hash(secrets.token_urlsafe(32)), utcnow()),
             ).lastrowid
-            db.execute(
+            db.executemany(
                 "INSERT INTO user_access (user_id, capability, allow, created_at, created_by)"
-                " VALUES (?, 'reports.calls', 1, ?, 'demo')",
-                (visitor, utcnow()),
+                " VALUES (?, ?, 1, ?, 'demo')",
+                [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.

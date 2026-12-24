@@ -15,7 +15,7 @@ import pytest
 
 from officesentry import client_portal, delivery, roles, store
 from officesentry.reports import data_reports, designs, month_changes, precomputed, rollups, timeline
-from officesentry.reports.registry import DECLARED
+from officesentry.reports.registry import DECLARED, report
 from tests import emailthreatsdata as etd
 from tests import graphdata as gd
 from tests import laptopdata as lap
@@ -373,6 +373,13 @@ def reader(db, name: str, tenant_id: int, *denied: str, role: str = "second_line
 def test_every_source_is_a_report(key):
     declared = DECLARED[key]
     assert declared.draws_on and set(declared.draws_on) <= DECLARED.keys() and key not in declared.draws_on
+
+
+def test_one_report_opens_without_those_it_draws_on():
+    """Anybody who may open its area gets a report that's ``alone``, so whether another may be is worth a review."""
+    assert {k for k, d in DECLARED.items() if d.alone} == {"ca-in-practice"}
+    with pytest.raises(ValueError, match="draws on no other"):
+        report("on-its-own", "On its own", "", (), alone=True)
 
 
 def test_only_reports_that_say_so_use_anothers(db, alpha):

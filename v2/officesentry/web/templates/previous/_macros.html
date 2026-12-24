@@ -123,8 +123,8 @@
 {# Tab that each tenant page key highlights. Keys not listed are tabs themselves. #}
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
-  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
+  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'seats': 'overview', 'collection': 'settings', 'manage': 'settings',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -177,7 +177,7 @@
     {% endif %}
   </div>
   <div class="actions">{{ caller() if caller }}
-    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn{{ ' primary' if not slim }}" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}" title="Monthly review for {{ tenant.name }}">{{ icon('doc') }} Monthly review<span class="sr-only"> for {{ tenant.name }}</span></a>{% endif %}
+    {% if can('reports.security', tid) and (staff or can_open('reports.tenant_report', tenant_id=tid)) %}<a class="btn{{ ' primary' if not slim and data and data.last }}" href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}" title="Monthly review for {{ tenant.name }}">{{ icon('doc') }} Monthly review<span class="sr-only"> for {{ tenant.name }}</span></a>{% endif %}
   </div>
 </div>
 {# Seven tabs; older page keys map onto the tab that now holds them (TAB_OF). Changes and
@@ -192,7 +192,7 @@
   {% if can('reports.security', tid) %}{% set _ = tabs.append(('findings', 'Findings', url_for('reports.tenant_findings', tenant_id=tenant.id))) %}{% endif %}
   {% if can('reports.changes', tid) or can('reports.activity', tid) %}{% set _ = tabs.append(('changes', 'Changes', url_for('across.tenant_changes' if can('reports.changes', tid) else 'history.activity', tenant_id=tenant.id))) %}{% endif %}
   {% if report_areas_open(tid) %}{% set _ = tabs.append(('reports', 'Reports', url_for('reports.data_index', tenant_id=tenant.id))) %}{% endif %}
-  {% if can('reports.people', tid) %}{% set _ = tabs.append(('users', 'Users', url_for('people.people', tenant_id=tenant.id))) %}{% endif %}
+  {% if can('reports.people', tid) %}{% set _ = tabs.append(('users', 'People', url_for('people.people', tenant_id=tenant.id))) %}{% endif %}
   {% if can('emails.view', tid) %}{% set _ = tabs.append(('emails', 'Emails', url_for('email.tenant_emails', tenant_id=tenant.id))) %}{% endif %}
   {% if staff and (can('collect', tid) or can('clients.manage')) %}{% set _ = tabs.append(('settings', 'Settings', url_for('tenants.collection' if can('collect', tid) else 'tenant_admin.manage', tenant_id=tenant.id))) %}{% endif %}
   {% for key, label, href in tabs if staff or can_open(href) %}
@@ -225,11 +225,13 @@
   {% if defender_app_on() and can('clients.manage', tid) %}{% set _ = pages.append(('defender_app', 'Defender for Endpoint', url_for('defender_app.client', tenant_id=tenant.id), defender_app_state(tenant.id))) %}{% endif %}
   {#- Azure's page too, once it's been switched on; until then it's only a link. -#}
   {% if can('clients.manage', tid) %}{% set azure = azure_state(tenant.id) %}{% set azure_page = ('azure', 'Azure', url_for('azure.client', tenant_id=tenant.id)) %}{% set _ = pages.append(azure_page if tenant.archived_at or azure.key == 'off' else azure_page + (azure,)) %}{% endif %}
+  {#- Its record in Hudu or IT Glue, once one is connected. -#}
+  {% if can('settings.manage', tid) %}{% set doc = documentation_state(tenant.id) %}{% if doc %}{% set _ = pages.append(('documentation', 'Documentation', url_for('documentation.client', tenant_id=tenant.id), doc)) %}{% endif %}{% endif %}
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}
 {% if pages %}
-<nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'Users'}.get(tab, 'Settings') }}">
+<nav class="tab-pages" aria-label="{{ {'changes': 'Changes', 'users': 'People'}.get(tab, 'Settings') }}">
   {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
@@ -333,9 +335,9 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-custom">Custom reports</p>
           <ul aria-labelledby="picker-custom">
-            {% for c in custom %}<li data-name="{{ c.search }}"><a href="{{ c.href }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}"{% if current == c.key %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
+            {% for c in custom %}<li data-name="{{ c.search }}"><a href="{{ c.href }}" title="{{ c.description or 'A custom report, on ' ~ (tenant.name|possessive) ~ " data" }}"{% if current == c.key %} aria-current="page"{% endif %}>{{ c.name }}</a></li>
             {% endfor %}
-            <li data-name="custom reports designs blocks all"><a href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" title="Every custom report, on {{ tenant.name }}'s data"{% if current == 'designs' %} aria-current="page"{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</a></li>
+            <li data-name="custom reports designs blocks all"><a href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" title="Every custom report, on {{ tenant.name|possessive }} data"{% if current == 'designs' %} aria-current="page"{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</a></li>
             {% if can_open('designs.index') %}<li data-name="new custom report design blocks make build"><a class="picker-new" href="{{ url_for('designs.index') }}" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a></li>{% endif %}
           </ul>
         </div>
@@ -381,10 +383,11 @@
 {% set favs = favourite_reports(tenant.id) %}
 {% set recents = recent_reports(tenant.id, tenant.name) %}
 {% set projects = can('projects.view', tenant.id) %}
+{% set seats = can('billing.view', tenant.id) %}
 {% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
 <p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
 <div id="report-directory">
-  {% if featured or projects %}
+  {% if featured or projects or seats %}
   <div class="report-group report-links featured">
     {% for e in featured %}
     <a class="report-link{% if loop.first %} primary{% endif %}" href="{{ _picker_href(tenant, e, none) }}" data-name="{{ e.search }}">
@@ -393,6 +396,10 @@
     {% if projects %}
     <a class="report-link" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}" data-name="recommended projects proposal quote work the findings call for">
       <span class="title">Recommended projects {{ icon('arrow') }}</span><span class="desc">Work the findings call for, to propose to the client.</span></a>
+    {% endif %}
+    {% if seats %}
+    <a class="report-link" href="{{ url_for('seats.client', tenant_id=tenant.id) }}" data-name="seats to bill billing count people computers users agreed contract invoice">
+      <span class="title">Seats to bill {{ icon('arrow') }}</span><span class="desc">People and computers, beside what was agreed. Only your team sees it.</span></a>
     {% endif %}
   </div>
   {% endif %}
@@ -414,8 +421,8 @@
     <div class="report-group">
       <h3>Custom reports</h3>
       <div class="opts">
-        {% for c in custom %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ c.description or 'A custom report, on ' ~ tenant.name ~ "'s data" }}">{{ c.name }}</a>
-        {% endfor %}<a class="opt" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" data-name="custom reports designs blocks all" title="Every custom report, on {{ tenant.name }}'s data{% if not custom %}: none yet{% endif %}">{{ 'All custom reports' if custom else 'Custom reports' }}</a>
+        {% for c in custom %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ c.description or 'A custom report, on ' ~ (tenant.name|possessive) ~ " data" }}">{{ c.name }}</a>
+        {% endfor %}<a class="opt" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" data-name="custom reports designs blocks all" title="Every custom report, on {{ tenant.name|possessive }} data{% if not custom %}: none yet{% endif %}">{{ 'All custom reports' if custom else 'Custom reports' }}</a>
         {% if can_open('designs.index') %}<a class="opt new" href="{{ url_for('designs.index') }}" data-name="new custom report design blocks make build" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a>{% endif %}
       </div>
     </div>
@@ -433,7 +440,7 @@
     {% for area in areas[1:] %}{% set entries = [] %}{% for e in area.entries if e.kind == 'data' and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}
     <div class="report-group">
       <h3>{{ area.title }}</h3>
-      <ul>{% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] %}<li data-name="{{ e.search }}"><a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key) }}" title="{{ e.description }}">{{ e.title }}</a>{% if needs %} <span class="pill" title="{{ tenant.name }}'s licences don't include {{ needs|join(' or ') }}, so this report has nothing to show">Needs {{ needs|join(' and ') }}</span>{% endif %}</li>{% endfor %}</ul>
+      <ul>{% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] %}<li data-name="{{ e.search }}"><a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key) }}" title="{{ e.description }}">{{ e.title }}</a>{% if needs %} <span class="pill" title="{{ tenant.name|possessive }} licences don't include {{ needs|join(' or ') }}, so this report has nothing to show">Needs {{ needs|join(' and ') }}</span>{% endif %}</li>{% endfor %}</ul>
     </div>
     {% endif %}{% endfor %}
   </div>

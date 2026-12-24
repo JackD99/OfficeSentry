@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import logging
 import secrets
 import sqlite3
@@ -52,7 +53,6 @@ from . import (
     appearance,
     assistant_pages,
     auth,
-    autotask,
     azure_client,
     backup_pages,
     bearer,
@@ -63,6 +63,8 @@ from . import (
     client_portal,
     data_retention,
     designs,
+    documentation,
+    domain_lookups,
     download_limits,
     email,
     evidence,
@@ -92,6 +94,7 @@ from . import (
     restore_pages,
     saved_views,
     search,
+    seats,
     settings_pages,
     share,
     site_pages,
@@ -101,6 +104,7 @@ from . import (
     system,
     tenant_admin,
     tenants,
+    ticketing,
     timeline,
     trouble,
     upcoming,
@@ -235,6 +239,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             cant_start(exc)
     started = time.monotonic()
     logs.setup(cfg.data_dir, "web")
+    if portal and not cfg.testing:
+        # A page over every client holds hundreds of thousands of small objects until it's sent, and Python's default
+        # sweeps through them again and again: fewer sweeps save about a quarter of the time, in the same memory.
+        # gunicorn's workers are forked from this process, so they get it too.
+        gc.set_threshold(20_000, 20, 10)
     app = Flask(__name__)
     app.session_interface = _Sessions()
     app.url_map.converters["int"] = _Id  # before any route is added
@@ -446,6 +455,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
         # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
         azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
+        # The same for its record in Hudu or IT Glue: None until one is connected (``web/documentation.py``).
+        documentation_state=documentation.client_page,
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
@@ -453,6 +464,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
+        home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
         # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
@@ -635,10 +647,13 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(finding.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
+    app.register_blueprint(seats.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
-    app.register_blueprint(autotask.bp)
+    for blueprint in ticketing.BLUEPRINTS:
+        app.register_blueprint(blueprint)
+    app.register_blueprint(documentation.bp)
     app.register_blueprint(branding.bp)
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)
@@ -675,4 +690,5 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
     app.register_blueprint(client_overrides.bp)
+    app.register_blueprint(domain_lookups.bp)
     return app

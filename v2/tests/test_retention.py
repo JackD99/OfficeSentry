@@ -91,6 +91,7 @@ FORM = {
     "history_activity_months": "24",
     "state_months": "25",
     "call_months": "3",
+    "seat_months": "25",
 }
 
 

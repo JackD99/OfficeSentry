@@ -19,7 +19,7 @@
 {% block body %}
 <section class="doc-section" id="summary">
 <h2>At a glance</h2>
-<p class="lede">We looked at what anyone can see about {{ result.domain }}: its public DNS records and the pages Microsoft's sign-in screen reads. Nothing was read from {{ result.name }}'s systems and nobody there was asked anything.</p>
+<p class="lede">We looked at what anyone can see about {{ result.domain }}: its public DNS records and the pages Microsoft's sign-in screen reads. Nothing was read from {{ result.name|possessive }} systems and nobody there was asked anything.</p>
 {% set fix = result.to_fix %}
 {% set serious = fix|selectattr('severity', 'equalto', 'high')|list|length %}
 {% call ui.figures(3) %}
@@ -59,6 +59,6 @@
   {% for area, word, seen, record in result.checked %}<tr><td>{{ area }}</td><td><strong>{{ word }}</strong></td><td>{{ seen|breakable }}</td></tr>{% endfor %}
   </tbody>
 </table></div>
-<p class="small muted">A full review with {{ result.name }}'s approval also covers sign-in security, admin accounts, devices, sharing and licences, read from Microsoft 365 itself.</p>
+<p class="small muted">A full review with {{ result.name|possessive }} approval also covers sign-in security, admin accounts, devices, sharing and licences, read from Microsoft 365 itself.</p>
 </section>
 {% endblock %}

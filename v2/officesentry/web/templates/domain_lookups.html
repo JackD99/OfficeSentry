@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf with context %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Domain lookups · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Domain lookups</h2>
+  <p class="sub">Know when each client's domain names run out, before their mail and website stop.</p></div>
+  {% if enabled and can_open('upcoming.index') %}<a class="btn" href="{{ url_for('upcoming.index') }}">Coming up</a>{% endif %}</div>
+{{ scope_here() }}
+<form method="post" action="{{ url_for('domain_lookups.switch') }}">{{ csrf() }}
+<section class="card">
+  <div class="card-head"><h2>Domain lookups are {{ 'on' if enabled else 'off' }}</h2>
+    {% if enabled %}<button name="enabled" value="off">Turn domain lookups off</button>{% endif %}</div>
+  <p>Microsoft doesn't know when a domain name runs out. The registry it was registered with does, and most publish the date. Office Sentry asks about each name once a week, and every night once it has {{ soon }} days left.</p>
+  <h3>What a registry learns</h3>
+  <ul>
+    <li>The domain name, this server's address and the time. Never a client's name, or anything from Microsoft 365.</li>
+    <li>Which domain names one server asks about, so it could work out which ones you look after.</li>
+    <li>Which names belong to the same client, on the first night, because they're asked about together. After that each name has its own day of the week.</li>
+  </ul>
+</section>
+<section class="card">
+  <div class="card-head"><h2>Clients to look up</h2><span class="pill accent" id="member-count">{{ clients|length - left_out|length }} of {{ clients|length }} ticked</span></div>
+  <p class="muted">Untick a client to leave it out. Nothing is asked until you {{ 'save' if enabled else 'turn lookups on' }}, and a name can't be taken back once it's sent. Clients you add later are looked up too.</p>
+  {% if clients %}
+  <div class="member-tools">
+    <input class="search" type="search" id="member-filter" placeholder="Filter clients" aria-label="Filter clients" autocomplete="off">
+    <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
+    <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
+  </div>
+  <div class="member-grid" id="members">
+    {% for t in clients %}
+    <label class="check" data-name="{{ t.name|lower }}"><input type="checkbox" name="clients" value="{{ t.id }}"{% if t.id not in left_out %} checked{% endif %}>
+      <span>{{ t.name }}{% if t.archived_at %} <span class="faint small">(archived)</span>{% endif %}</span></label>
+    {% endfor %}
+  </div>
+  {% else %}<p class="muted">No clients yet.</p>{% endif %}
+  <div class="form-actions"><button class="primary" name="enabled" value="on">{{ 'Save clients' if enabled else 'Turn domain lookups on' }}</button></div>
+</section>
+</form>
+<section class="card{{ ' flush' if registries }}">
+  <div class="card-head"><h2>Registries {{ 'asked' if enabled else 'that would be asked' }}</h2></div>
+  {% if registries %}
+  <table class="registries stack-sm">
+    <thead><tr><th>Address</th><th>For names ending in</th><th class="num">Names</th><th>Their terms</th></tr></thead>
+    <tbody>
+    {% for r in registries %}
+    <tr><td><strong>{{ r.host }}</strong></td><td class="wrap" data-label="For names ending in">{{ r.endings|join(', ') }}</td><td class="num" data-label="Names">{{ r.names }}</td>
+      <td data-label="Their terms">{% if r.terms %}<a href="{{ r.terms }}" target="_blank" rel="noopener noreferrer">Read them</a>{% else %}<span class="muted">On their website</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="footnote pad">The registries' terms apply to you, since your server asks. If a firewall limits what this server can reach, allow HTTPS to these addresses. A proxy is asked for their IP address, not the name, so one that only allows named sites will refuse.{% if without %} {{ without|plural('more name') }} {{ 'has' if without == 1 else 'have' }} no lookup that gives a date, so nobody is asked about {{ 'it' if without == 1 else 'them' }}.{% endif %}</p>
+  {% else %}
+  <p class="muted">{% if g.public_demo %}The demo's clients are made up, so no registry is asked about their domain names.{% elif without %}None of these clients' domain names has a public lookup that gives a date.{% else %}No client's domain names have been collected yet.{% endif %}</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}{% include "_tick_clients.html" %}{% endblock %}

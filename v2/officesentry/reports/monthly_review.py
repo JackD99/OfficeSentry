@@ -7,9 +7,11 @@
 from __future__ import annotations
 
 import json
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import accumulate
 
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
@@ -688,17 +690,20 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
 
     spans = acceptances(conn, ids)
 
-    def open_at(at: str) -> int:
-        return sum(
-            1
-            for f in found
-            if f["first_seen"] <= at
-            and (f["resolved_at"] is None or f["resolved_at"] > at)
-            and not accepted_at(spans.get(f["id"], ()), at)
-        )
-
     shown = [w for w in weeks[:-1] if first and w.strftime(ISO) >= first]
-    counts = [float(open_at(w.strftime(ISO))) for w in shown]
+    days = [w.strftime(ISO) for w in shown]
+    steps = [0] * (len(days) + 1)  # how many more are open on each of these days than on the one before
+    for f in found:
+        opened, fixed = bisect_left(days, f["first_seen"]), bisect_left(days, f["resolved_at"] or "~")
+        if opened >= fixed:
+            continue
+        steps[opened] += 1
+        steps[fixed] -= 1
+        for n in range(opened, fixed) if f["id"] in spans else ():
+            if accepted_at(spans[f["id"]], days[n]):
+                steps[n] -= 1
+                steps[n + 1] += 1
+    counts = [float(n) for n in accumulate(steps[:-1])]
     counts.append(float(sum(r["counts"].get("critical", 0) + r["counts"].get("high", 0) for r in rows)))
     if len(counts) >= 3:
         out["severe_trend"] = Trend(counts, f"{counts[0]:,.0f}", f"{counts[-1]:,.0f}", since(shown[0]))

@@ -18,9 +18,9 @@ that's set up.
 3. **Choose the ticket defaults.** Your default status is picked for you, and a priority for each severity where yours are
    called Critical, High, Medium and Low. A queue, a ticket type (*Alert* suits) and a source (*Monitoring Alert*, if you
    have one) are optional. Without them the ticket category decides. If your category needs a due date, give one in hours.
-4. **Match clients to companies.** Under *Clients and their companies*, clients whose name matches exactly one company's
-   (leaving out "Ltd", "Inc" and punctuation) are filled in and marked *Suggested*. Check them, pick the rest, and press
-   *Save companies*.
+4. **Match clients to companies.** Under *Clients and their companies*, a company whose name fits (leaving out "Ltd", "Inc" and
+   punctuation) is offered beside an empty box. Tick the ones that are right, pick the rest, and press *Save matches*. You're
+   asked again when the names differ, or when the company already belongs to another client.
 5. **Test it.** *Create a test ticket* makes one in your own company, so you see straight away whether Autotask accepts
    your choices.
 6. **Tick *Create tickets* and save.**
@@ -30,11 +30,13 @@ that's set up.
 ## What happens
 
 - **One ticket per alert.** All of a client's new findings from one collection go in one ticket, and so do the risky changes.
-  The title is the alert's ("Contoso: 3 new findings"), and each finding or change is listed with a link back to the client
-  in Office Sentry.
+  The title only says whose it is and how many ("Contoso: 3 new findings"). Each finding or change is listed in the
+  description, with a link back to the client in Office Sentry. Choose *Only the title and the link* to leave the list out.
 - **In the client's company.** A client you haven't matched files its tickets in your own company, or gets none, as you
-  choose. Problems with Office Sentry itself, such as a failed backup, go to your own company. A company made inactive in
-  Autotask keeps its match, marked *Not active in Autotask*, so its tickets don't quietly go elsewhere.
+  choose. Problems with Office Sentry itself, such as a failed backup, go to your own company.
+- **Held when the company isn't the one you matched.** Before each ticket the company is looked up again. If it was made inactive or
+  renamed, the ticket waits, marked *Waiting for you*, until you confirm the match or choose another. It never goes elsewhere
+  instead. If you correct a match, the tickets already made in the old company are listed with links, and left as they are.
 - **The priority follows the severity.** A ticket takes the worst of its findings or changes. A failing collection is medium.
   Problems with Office Sentry are high, and an expired certificate is critical.
 - **One ticket per problem, not one a day.** When a problem clears, Office Sentry adds a note saying so and leaves closing
@@ -43,6 +45,11 @@ that's set up.
 - **Tried again if Autotask doesn't answer**: after 5 minutes, 30 minutes, 2 hours and 8 hours. A ticket Autotask refused,
   because your category needs another field say, isn't. The error shows on the settings page, with *Try again* for once
   you've fixed it.
+- **A lost answer doesn't make two tickets.** Each ticket carries a reference of its own (its external ID), which is looked for
+  before the ticket is sent again. When that can't be checked, it isn't sent again, and the page says so.
+- **Another user name is asked about.** If you change the API user's name, Autotask doesn't say whether it's still the same
+  Autotask. No tickets are created until you answer, because in another one the same numbers are other companies. If the new user
+  is in another Autotask zone, the matches are forgotten without asking.
 
 **Which alerts make a ticket.** *Settings › Alerts* decides which alerts exist at all. The Autotask page picks which of them
 make a ticket, and the least severe new finding that does. With the audit log add-on on, its alerts can too: tick *Files and
@@ -57,6 +64,9 @@ mailbox alerts from the audit log add-on*.
 | *Autotask didn't let the API user do this (HTTP 403)* | Give the API user the API User (system) security level |
 | *Missing Required Field: dueDateTime* (or another field) | Your ticket category needs it: set *Due in*, or the queue, then *Try again* |
 | *Autotask's limit on requests was reached (HTTP 429)* | Another integration is using your database's hourly limit; the ticket is tried again later |
+| *Not the same name* | The client's Autotask company is called something else, and nobody has said that it's right. Tick it and save, or choose another |
+| *Couldn't look for a ticket an earlier try made* | Look in Autotask whether the ticket is there. If it isn't, *Try again* |
+| *Waiting for you* | The client's company was renamed or made inactive in Autotask. Confirm the match or choose another |
 | No ticket for a client | Check *Which alerts make a ticket* and the severity, that the alert is on under *Settings › Alerts*, and whether clients without a company get tickets |
 
 ## What it sends to Autotask
@@ -72,7 +82,8 @@ identifier in the request headers:
 | `GET /atservicesrest/v1.0/zoneInformation?user=…` | Finds which Autotask zone your database is in. Needs no sign-in |
 | `GET /v1.0/Tickets/entityInformation/fields` | The choices for a ticket's status, priority, queue, type and source |
 | `GET /v1.0/TicketNotes/entityInformation/fields` | The choices for a note's type and who sees it |
-| `GET /v1.0/Companies/query` | Your active companies: their IDs, names and types, nothing else |
+| `GET /v1.0/Companies/query` | Your active companies: their IDs, names and types, nothing else. Before a ticket, only the one it's for |
+| `GET /v1.0/Tickets/query` | Looks for a ticket by its reference, before sending it again |
 | `POST /v1.0/Tickets` | Creates a ticket for an alert, or the test ticket |
 | `GET /v1.0/Tickets/{id}` | Reads the new ticket's number (T20261024.0001) to show beside it |
 | `POST /v1.0/TicketNotes` | Adds a note to a ticket when its problem clears |

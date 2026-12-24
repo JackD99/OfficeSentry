@@ -27,6 +27,7 @@ NOT_PAGES = {
     "static": "files",
     "health": "JSON for monitors",
     "health_ready": "JSON for monitors",
+    "documentation.progress": "JSON polled by the Hudu and IT Glue page",
     "branding.brand_css": "a stylesheet",
     "branding.logo": "an image",
     "reporting.progress": "JSON polled by the queue page",
@@ -38,6 +39,8 @@ NOT_PAGES = {
     "restore.restored_progress": "JSON polled by the page after a restore",
     "restore.restoring_now": "only while a backup is being restored",
     "assistant_pages.status": "JSON polled by a connection's page",
+    "connectwise.progress": "JSON polled by the ConnectWise PSA page",
+    "halopsa.progress": "JSON polled by the HaloPSA page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "email.issued_report": "a file download",
@@ -64,8 +67,8 @@ NOT_WHEN_NEW = {
     "backups.recovery_key": "once cloud storage is connected",
     "restore.restored": "once a backup has been restored",
 }
-# Pages about what the address asks for after "?": the first account, on both installs.
-QUERIES = {"trouble.account": "?user=1"}
+# Pages about what the address asks for after "?": the first account of Office Sentry's own, or of a client's.
+QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000"}
 ARG = re.compile(r"<(?:\w+:)?(\w+)>")
 
 # What a client sees: their home page and their own client's pages.

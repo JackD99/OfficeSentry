@@ -11,9 +11,9 @@ from ...checks import RULES
 from ...findings import open_findings
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
-from ..data_reports import Highlight
+from ..data_reports import Highlight, Opens, everything
 from ..identity_reports import P1
-from .base import PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
+from .base import ATTENTION_CLOSED, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
 from .licences import _skus
 
@@ -38,8 +38,8 @@ def _account_facts(p: Person) -> list[tuple[str, object]]:
     facts: list[tuple[str, object]] = [("Name", u.get("displayName") or ""), ("Sign-in name", p.upn)]
     if u.get("mail") and u["mail"].lower() != p.upn.lower():
         facts.append(("Email", u["mail"]))
-    kind = "Guest" if p.guest else "Member"
-    if p.guest and u.get("externalUserState"):
+    kind = p.kind
+    if p.outside and u.get("externalUserState"):
         kind += {"PendingAcceptance": ", invitation not accepted", "Accepted": ", invitation accepted"}.get(
             u["externalUserState"], ""
         )
@@ -73,7 +73,7 @@ def _account_attention(p: Person) -> None:
         )
     elif stale:
         p.flag("low", f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).", "activity")
-    if p.guest and u.get("externalUserState") == "PendingAcceptance":
+    if p.outside and u.get("externalUserState") == "PendingAcceptance":
         created = devices.parse_ts(u.get("createdDateTime"))
         if created and (read - created).days > 30:
             p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
@@ -87,22 +87,25 @@ def build(
     leaver: bool = False,
     without: Collection[str] = (),
     findings: bool = True,
+    opens: Opens = everything,
 ) -> Profile | None:
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
     checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
-    who can't open findings here at all: the profile then has None."""
+    who can't open findings here at all: the profile then has None. ``opens`` is whether the reader can open a
+    report on this client, by its key: what the page repeats from a log or from shared files takes its report."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
     if user is None:
         return None
-    p = Person(snap, user, now)
+    p = Person(snap, user, now, opens=opens)
     user = p.user
     p.leaver = leaver  # show the leaver checklist even though sign-in is allowed
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
     profile.account = _account_facts(p)
+    profile.closed = p.reader.closed
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
     try:
@@ -113,7 +116,7 @@ def build(
 
     parts = {x.key: x for x in profile.parts}
     profile.badges = [
-        ("Guest" if p.guest else "Member", None),
+        (p.kind, None),
         ("Sign-in allowed", "ok") if p.enabled else ("Sign-in blocked", "bad"),
         ("Synced from AD" if user.get("onPremisesSyncEnabled") else "Cloud-only", None),
     ]
@@ -135,8 +138,8 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            "Nothing to do" if not profile.attention else f"Worst: {worst}",
-            "bad" if worst in ("critical", "high") else ("warn" if worst else "ok"),
+            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.reader.closed else "Nothing to do"),
+            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.reader.closed else "ok")),
         ),
         Highlight("Sign-in", "Allowed" if p.enabled else "Blocked", sign_in_foot, "warn" if stale else None),
     ]

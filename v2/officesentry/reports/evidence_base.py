@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage, phishing
+from .. import coverage, outsiders, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
@@ -327,7 +327,7 @@ def _guests(snap: TenantSnapshot, results: dict[str, RuleResult]):
 
 
 def _has_guests(snap: TenantSnapshot) -> bool:
-    return any(u.get("userType") == "Guest" for u in snap.objects("users", "user") or [])
+    return any(outsiders.is_guest(u) for u in snap.objects("users", "user") or [])
 
 
 def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
@@ -336,11 +336,15 @@ def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
     stale = results.get("stale_users")
     if users is None:
         return NOT_KNOWN, "User data hasn't been collected yet."
-    guests = [u for u in users if u.get("userType") == "Guest"]
-    stale_guests = [f.subject for f in (stale.findings if stale else []) if f.detail.startswith("Guest")]
+    guests = [u for u in users if outsiders.from_outside(u)]
+    ids = {u["_id"] for u in guests}
+    stale_guests = [f.subject for f in (stale.findings if stale else []) if f.object_id in ids]
     stale_known = stale is not None and stale.status != "unavailable"
     if not stale_known:
-        return NOT_KNOWN, f"{plural(len(guests), 'guest account')}; sign-in activity isn't available to show review."
+        return (
+            NOT_KNOWN,
+            f"{outsiders.counted(guests, 'guest account')}; sign-in activity isn't available to show review.",
+        )
     problems = []
     if stale_guests:
         problems.append(
@@ -352,9 +356,12 @@ def _guests_kept_up(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if not guests:
         return YES, "There are no guest accounts."
     if not problems:
-        return YES, f"{plural(len(guests), 'guest account')}, none inactive for 90+ days and no stale invitations."
+        return (
+            YES,
+            f"{outsiders.counted(guests, 'guest account')}, none inactive for 90+ days and no stale invitations.",
+        )
     answer = PARTLY if len(stale_guests) < len(guests) else NO
-    return answer, f"{plural(len(guests), 'guest account')}: {'; '.join(problems)}."
+    return answer, f"{outsiders.counted(guests, 'guest account')}: {'; '.join(problems)}."
 
 
 def _outside(text: str):

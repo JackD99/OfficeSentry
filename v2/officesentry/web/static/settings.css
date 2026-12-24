@@ -149,4 +149,5 @@ form > .form-actions + .card, form > .card + .form-actions { margin-block: var(-
 .needs .sub { display: block; }
 .step-action + .kv { margin-top: var(--space-4); }
 .settings-body form + .card { margin-top: var(--space-4); }
+.settings-body .grid-main > form + .card { margin-top: 0; }
 .inside { margin-bottom: var(--space-3); }

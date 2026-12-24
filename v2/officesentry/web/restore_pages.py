@@ -12,7 +12,19 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import backup_copies, carry_over, delivery, gate, restoring, sso, system_health, tasks
+from .. import (
+    backup_copies,
+    carry_over,
+    delivery,
+    domain_lookups,
+    gate,
+    outside_services,
+    restoring,
+    sso,
+    system_health,
+    tasks,
+)
+from ..autotask import DESK as AUTOTASK
 from ..db import audit, latest_version, transaction, utcnow
 from ..text import plural
 from .access import needs
@@ -183,6 +195,12 @@ def _comes_back(outcome: dict):
 # -- Afterwards ----------------------------------------------------------------------------------------------------
 
 
+def _connected() -> list[outside_services.Service]:
+    """The services with a key, which send each client's details to the company it's matched to."""
+    rows = g.db.execute("SELECT DISTINCT service FROM service_keys ORDER BY service").fetchall()
+    return [outside_services.SERVICES[r["service"]] for r in rows if r["service"] in outside_services.SERVICES]
+
+
 @bp.get("/restored")
 @needs("system.manage", kind="admin")
 def restored():
@@ -211,9 +229,12 @@ def restored():
         undone=outcome.get("why") == carry_over.UNDO,
         came_back=came_back,
         holding=holding,
+        lookups=domain_lookups.enabled(g.db),
         sign_ins=_sign_ins(),
         due=delivery.came_due(g.db, cfg),
         safety=safety,
+        services=_connected() if worked else [],
+        autotask=AUTOTASK.connected(AUTOTASK.settings(g.db)),
     )
 
 

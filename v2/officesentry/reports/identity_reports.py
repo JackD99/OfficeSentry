@@ -13,7 +13,7 @@ from collections import Counter
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 
-from .. import clouds, coverage
+from .. import clouds, coverage, outsiders
 from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
@@ -101,6 +101,7 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
     if rows is None:
         return None
     out: dict[str, dict] = {}
+    members = outsiders.outside_members(snap)
     for r in rows:
         if not r.get("principalId"):
             continue
@@ -111,6 +112,7 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
                 "label": _label(r),
                 "type": r.get("principalType") or "unknown",
                 "userType": r.get("userType") or "Member",
+                "outside": outsiders.from_outside(r) or r["principalId"] in members,
                 "enabled": r.get("accountEnabled"),
                 "appId": r.get("appId"),
                 "active": [],
@@ -156,7 +158,7 @@ def _roles(snap: TenantSnapshot) -> dict[str, dict] | None:
 def _kind(p: dict) -> str:
     """What a role holder is, as the Kind column says it."""
     return {
-        "user": "Guest" if p["userType"] == "Guest" else "User",
+        "user": outsiders.GUEST if p["userType"] == "Guest" else outsiders.OUTSIDE_MEMBER if p["outside"] else "User",
         "group": "Group",
         "servicePrincipal": "App",
     }.get(p["type"], p["type"].title())
@@ -648,6 +650,8 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     required_text = "Not checked"
                 if p["userType"] == "Guest":
                     problems.append(("high", "Guest account with an admin role"))
+                elif p["outside"]:
+                    problems.append(("high", "Account from outside with an admin role"))
                 if user and user.get("onPremisesSyncEnabled") and p["privileged_active"]:
                     problems.append(("medium", "Synced from on-premises: admins should be cloud-only"))
                 if user and is_stale(user, snap.read_at("users", now)):
@@ -1168,8 +1172,19 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     members.chart = Chart("Inactive for", title="By time since last sign-in")
     guests = Section(
         "Inactive guests",
-        ["Guest", "Inactive for", "Last sign-in", "Days", "Invitation", "Invited"],
-        intro=rule,
+        [
+            "Guest",
+            "Set up as",
+            "Inactive for",
+            "Last sign-in",
+            "Days",
+            "Licences",
+            "Admin roles",
+            "Invitation",
+            "Invited",
+        ],
+        intro=rule
+        + " Everyone who signs in with another organisation's account, whether set up as a guest or a member.",
         empty="No inactive guests.",
     )
     pending = Section(
@@ -1193,7 +1208,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     for u in users:
         uid, label = u["_id"], _label(u)
         licences = [sku_name(skus[s]) for s in u.get("skuIds") or [] if s in skus]  # paid ones only
-        guest = u.get("userType") == "Guest"
+        guest = outsiders.from_outside(u)
         if guest and u.get("mail"):
             label = u["mail"]  # the guest's own address, as the Guests report shows it, not the #EXT# sign-in name
         if not u.get("accountEnabled"):
@@ -1216,18 +1231,22 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         last = last_sign_in(u)
         if guest:
             counts["guests"] += 1
+            severity = "high" if uid in roles else "medium" if licences and not outsiders.is_guest(u) else "low"
             guest_rows.append(
                 (
-                    -(days or 0),
+                    (["high", "medium", "low"].index(severity), -(days or 0)),
                     [
                         label,
+                        outsiders.GUEST if outsiders.is_guest(u) else outsiders.MEMBER,
                         bucket,
                         _day(last) or never_signed_in(u),
                         days,
+                        licences,
+                        roles.get(uid),
                         "Not accepted" if u.get("externalUserState") == "PendingAcceptance" else "Accepted",
                         _day(created),
                     ],
-                    "low",
+                    severity,
                 )
             )
             continue

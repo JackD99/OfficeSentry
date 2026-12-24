@@ -24,9 +24,21 @@ These settings only decide what's shown. They never give anyone a role or access
 | Emailed reports | Which reports are emailed to them, and when | No |
 
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
+**All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
+those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of
+their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
+it has something from this check, the client's email leaves it out and your team gets an email of its own with everything.
+The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
+from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
+the Monthly review as your team sees it, say when this check has found something.
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.
+
+A person's, mailbox's, group's or site's page shows what it is and has: its details, licences, roles, settings and size. What
+it repeats from a log or from the files people share is there only with the report it comes from: *Sign-in activity*, *Legacy
+sign-ins*, *Risky users*, *Admin activity*, *Files and mailbox access* or *Shared files*. On a person's Timeline, that goes for
+every event. The page says when it left something out.
 
 An install that already had client accounts when it was upgraded keeps every page those accounts could open.
 

@@ -30,7 +30,10 @@ from officesentry import (
     cert_lifecycle,
     cloud_backups,
     cloud_log,
+    connectwise,
+    halopsa,
     logs,
+    outside_services,
     secret_tokens,
     share_links,
     sso,
@@ -59,6 +62,15 @@ AUTOTASK_SECRET = "AutotaskApiSecret*9q2Wv7"
 AUTOTASK_CODE = "AUTOTASKTRACKINGID7Q3MZ5Y2"
 DEVICE_CODE = "DAQABAAEAAADeviceCodeSecretZZ0123456789"
 STORAGE_SECRET = "StorageApplicationKeyK004q7Zt"
+SERVICE_KEY = "DocsToolKey7hJq2mWv"
+CONNECTWISE, HALO = "https://api-na.myconnectwise.net", "https://msp.halopsa.com"
+PSA_KEYS = {
+    (connectwise.DESK, "public_key", CONNECTWISE): "CwPublicKey4nT8xQ2",
+    (connectwise.DESK, "private_key", CONNECTWISE): "CwPrivateKey9sL3vB7",
+    (connectwise.DESK, "client_id", CONNECTWISE): "CwClientId6hR1kD5",
+    (halopsa.DESK, "client_id", HALO): "HaloClientId8pW2mZ4",
+    (halopsa.DESK, "secret", HALO): "HaloClientSecret3jF7cY9",
+}
 OTHER_TOTP = "JBSWY3DPEHPK3PXPVICTIMTOTPAAAAAA"
 OTHER_PENDING_TOTP = "KRSXG5DTNFTW4ZDBMVSXI5DVMVZGKZZA"
 
@@ -155,6 +167,16 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
     )
     secrets |= {"Autotask secret": AUTOTASK_SECRET, "Autotask tracking identifier": AUTOTASK_CODE}
 
+    # ConnectWise PSA and HaloPSA, whose keys the page only ever says are saved.
+    for (desk, name, address), key in PSA_KEYS.items():
+        s = {f"{desk.key}.site": address, f"{desk.key}.enabled": "1", f"{desk.key}.checked_at": utcnow()}
+        desk.save_settings(db, s | ({"connectwise.company": "msp"} if desk.key == "connectwise" else {}))
+        outside_services.save_key(db, vault, desk.key, name, address, key)
+        secrets[f"their {desk.name} {name}"] = key
+    # A connected service's key, before the worker seals it.
+    outside_services.save_key(db, vault, "docs", "api_key", "https://docs.storage.example", SERVICE_KEY)
+    secrets["service key"] = SERVICE_KEY
+
     # Cloud storage for backups, with the key that opens it as the portal keeps it when no worker has published one.
     recovery_private, recovery_public = cloud_backups.new_identity()
     storage = {
@@ -232,6 +254,7 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         ("users", "totp_pending_enc"),
         ("setup_sign_ins", "device_code_enc"),
         ("backup_destinations", "secret_enc"),
+        ("service_keys", "value_enc"),
     ):
         for (value,) in db.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != ''"):
             secrets[f"{table}.{column} as stored ({value[-8:]})"] = value[-40:]
@@ -325,7 +348,8 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
     that the copy leaves it out."""
     _, _, ids, secrets = planted
     typed = {
-        name: f"Typed-{name}-4f7Kq9" for name in ("smtp", "graph", "webhook", "alerts", "user", "autotask", "code")
+        name: f"Typed-{name}-4f7Kq9"
+        for name in ("smtp", "graph", "webhook", "alerts", "user", "autotask", "code", "psa")
     }
     login(client, "admin")
     graph = {"graph_tenant": "msp.onmicrosoft.com", "graph_client_id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
@@ -335,6 +359,7 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
         "smtp_security": "starttls",
         "smtp_from": "a@b.example",
     }
+    psa = {"client_id": typed["psa"], "secret": typed["code"]}
     hook = f"https://hooks.example.com/{typed['webhook']}"
     alert = {"enabled": "1", "format": "teams", "url": hook, "min_severity": "high", "secret": typed["alerts"]}
     storage = {"endpoint": "s3.eu-central-003.backblazeb2.com", "bucket": "others", "key_id": "0031234567890ab"}
@@ -348,6 +373,7 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
         ),
         ("/admin/alerts", alert),
         ("/admin/autotask", {"username": "x@msp.example", "secret": typed["autotask"], "code": typed["code"]}),
+        ("/admin/halopsa", {"min_severity": "high", "unmapped": "own", "site": "psa.example"} | psa),
         ("/admin/users", {"username": "new.person", "password": typed["user"], "role": "analyst"}),
         ("/admin/status/token", {}),
         ("/admin/backups/cloud", storage),
@@ -376,7 +402,16 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
         assert action in logged, action
     # Bare words somebody made up, and codes a phone or Microsoft takes, look like nothing in particular. Keys, tokens
     # and what's stored encrypted do.
-    bare = {"mail secret", "SMTP password", "webhook key", "signing secret", "storage key", "a password", "device code"}
+    bare = {
+        "mail secret",
+        "SMTP password",
+        "webhook key",
+        "signing secret",
+        "storage key",
+        "service key",
+        "a password",
+        "device code",
+    }
     bare |= {
         k for k in everything if k.startswith(("their ", "Autotask", "autotask", "typed for", "the session", "backup"))
     }

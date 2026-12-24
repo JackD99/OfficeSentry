@@ -1,0 +1,93 @@
+{#- Seats to bill for every client this person sees (web/seats.index): what each has beside what was agreed, the
+    clients with more than agreed first, and recording the ticked ones. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, downloads with context %}
+{% from "_groups.html" import group_picker, in_group with context %}
+{% from "_seats.html" import difference, moved, was_known %}
+{% block title %}Seats to bill · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Seats to bill</h1>
+    <div class="sub">People and computers at each client, beside the number agreed with them. Only your team sees this.</div></div>
+  <div class="actions">
+    {{ group_picker() }}
+    <form method="get" action="{{ url_for('seats.index') }}" class="group-picker" data-autosubmit>
+      {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+      <label for="month-pick">{{ icon('calendar') }}<span>Month</span></label><select id="month-pick" name="month">{% for m in months %}<option value="{{ m }}"{% if m == month %} selected{% endif %}>{{ month_words(m) }}{{ ' so far' if m == this }}</option>{% endfor %}</select>
+      <noscript><button class="btn sm">Show</button></noscript>
+    </form>
+    {% if can_open('seats.settings') %}<a class="btn" href="{{ url_for('seats.settings') }}">What counts</a>{% endif %}
+  </div>
+</div>
+
+{% if not every %}
+<div class="card empty"><h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>
+  <p>{% if can('clients.manage') %}Add a client, and its people and computers are counted here after its first collection.{% else %}There's no active client here that you've been given access to.{% endif %}</p></div>
+{% else %}
+<div class="callout lead-answer {{ lead[1] }}" role="status">{{ icon('check' if lead[1] == 'ok' else 'price') }}
+  <div><strong>{{ lead[0] }}</strong>{% if worth is not none %} What's over comes to {{ worth|money(currency, 2) }} a month at the prices you agreed.{% endif %}
+    <div class="small">{{ month_words(month) }}{{ ', as things are now' if month == this else ', as things stood at the end of it' }}{{ in_group() }}. Each client's page lists everyone who's counted and everyone who isn't.</div></div>
+</div>
+{% if late %}<div class="callout">{{ icon('clock') }}<div>{{ late|plural('client') }} still being counted in the background. Open this page again in a few minutes to see {{ 'it' if late == 1 else 'them' }}.</div></div>{% endif %}
+
+<nav class="subtabs" aria-label="Show">
+  <a href="{{ url_for('seats.index', month=month) }}"{% if not show %} class="active" aria-current="page"{% endif %}>All <span class="n">{{ every|length }}</span></a>
+  {% for key, label, n in shows if n or key == show %}<a href="{{ url_for('seats.index', month=month, show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+</nav>
+
+{% set ticks = rows|selectattr('tenant.id', 'in', may_record)|list %}
+<section class="card flush">
+  <div class="card-head toolbar">
+    <h2>{{ month_words(month) }} <span class="count-badge">{{ rows|length }}</span></h2>
+    <div class="toolbar-actions">
+      {% if rows|length > 8 %}<input class="search sm" type="search" data-filter="seats-table" placeholder="Filter…" aria-label="Filter by client">{% endif %}
+      {{ downloads([('XLSX', url_for('seats.index_download', ext='xlsx', month=month), 'Every client, with agreed numbers and prices: for your team, not for a client'),
+                    ('CSV', url_for('seats.index_download', ext='csv', month=month), 'Every client, with agreed numbers and prices: for your team, not for a client')]) }}
+    </div>
+  </div>
+  {% if rows %}
+  {% if ticks %}<form method="post" action="{{ url_for('seats.record_ticked') }}" id="bulk" data-busy="Recording…">
+    {{ csrf() }}<input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="show" value="{{ show }}">
+    {% for r in ticks %}<input type="hidden" name="digest-{{ r.tenant.id }}" value="{{ r.digest }}">{% endfor %}
+  </form>{% endif %}
+  <div class="table-scroll">
+  <table class="stack-sm sortable" id="seats-table">
+    <thead><tr>{% if ticks %}<th class="tick-col"><span class="sr-only">Select</span></th>{% endif %}
+      <th aria-sort="none"><button type="button" class="sort">Client</button></th>
+      {% for line in lines %}<th class="num" aria-sort="none"><button type="button" class="sort">{{ titles[line] }}</button></th>{% endfor %}
+      <th class="num" aria-sort="none"><button type="button" class="sort">Comes to a month</button></th>
+      <th aria-sort="none"><button type="button" class="sort">Recorded</button></th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set t = r.tenant %}{% set money_in = r.recorded.currency if r.recorded else currency %}
+    <tr data-name="{{ t.name|lower }}">
+      {% if ticks %}<td>{% if t.id in may_record %}<input type="checkbox" name="tenants" value="{{ t.id }}" form="bulk" aria-label="Select {{ t.name }}">{% endif %}</td>{% endif %}
+      <td class="name" data-label="Client" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('seats.client', tenant_id=t.id, month=month if month != this else none) }}">{{ t.name }}</a></td>
+      {% for line in lines %}{% set f = r.figures.get(line) %}
+      <td class="num" data-label="{{ titles[line] }}" data-sort="{{ f.count if f and f.count is not none else -1 }}">
+        {%- if r.late %}<span class="muted">Counting…</span>
+        {%- elif not f %}<span class="muted">Not charged for</span>
+        {%- elif f.count is none %}<span class="pill warn" title="{{ f.problem }}">Not known</span><span class="sub">{{ was_known(f) }}</span>
+        {%- else %}{{ difference(f) }} <span class="strong">{{ '{:,}'.format(f.count) }}</span><span class="sub">{{ ['{:,} agreed'.format(f.agreed) if f.agreed is not none else 'None agreed', moved(f)|lower]|select|join(', ') }}</span>{% endif -%}
+      </td>{% endfor %}
+      {% set total = comes_to(r) %}
+      <td class="num" data-label="Comes to a month" data-sort="{{ total if total is not none else -1 }}">{{ total|money(money_in, 2) if total is not none else '–' }}</td>
+      <td data-label="Recorded" data-sort="{{ r.recorded.at if r.recorded else '' }}">{% if r.recorded %}<span class="pill ok">Recorded</span><span class="sub">{{ r.recorded.at|day }}{% if r.recorded.version > 1 %}, version {{ r.recorded.version }}{% endif %}</span>{% elif r.unknown %}<a href="{{ url_for('seats.client', tenant_id=t.id, month=month if month != this else none) }}">See why<span class="sr-only"> {{ t.name }} can't be counted in full</span></a>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if ticks %}
+  <div class="action-row"><button class="primary" form="bulk">Record the ticked clients</button>
+    <span class="muted small">Keeps {{ month_words(month) }} as it is now, so next month's changes can't alter what you billed. It doesn't send anything.{% if month == this %} The month isn't over yet.{% endif %}</span></div>
+  {% endif %}
+  {% else %}
+  <div class="empty compact"><p>No client here. <a href="{{ url_for('seats.index', month=month) }}">Show them all</a>.</p></div>
+  {% endif %}
+</section>
+<p class="footnote">A number that rests on a failed, partial or old collection is shown as not known, never as a lower one. Paused clients are left out. Office Sentry doesn't send bills.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

@@ -1,6 +1,7 @@
 {#- Accounts (home.clients): the account manager's view, the answer first, then a line per client. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, page_link with context %}
+{% from "_across.html" import still_working with context %}
 {% from "_groups.html" import group_picker with context %}
 {% from "_home.html" import home_switch, make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
@@ -15,7 +16,7 @@
   <div class="actions">{{ group_picker() }}{{ home_switch('clients') }}</div>
 </div>
 
-{% if get_started_alone or not data.rows %}
+{% if get_started_alone or not (data.rows or data.pending) %}
 {% if get_started %}{{ get_started_card(get_started) }}{% else %}
 <div class="card empty">
   <h2>No clients yet</h2>
@@ -26,6 +27,7 @@
 {% endif %}
 {% else %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
+{{ still_working(data.pending|length) }}
 <div class="callout lead-answer {{ 'bad' if data.lapsing else ('' if data.waste or data.to_approve or data.renewals else 'ok') }}" role="status">{{ icon('alert' if data.lapsing else 'price') }}
   <div><strong>{{ sentence }}</strong>
     <div class="small">Waste is at your <a href="{{ url_for('reports.prices') if can('settings.manage') else url_for('across.rollup', key='licences') }}">licence prices</a>; renewals and trial ends come from each client's subscriptions.</div></div>
@@ -70,10 +72,10 @@
 <div class="card flush">
   <div class="card-head toolbar">
     <div>
-      <h2>{{ group_scope.group.name if group_scope and group_scope.group else 'By client' }} <span class="count-badge">{{ data.rows|length }}</span></h2>
+      <h2>{{ group_scope.group.name if group_scope and group_scope.group else 'By client' }} <span class="count-badge">{{ data.rows|length + data.pending|length }}</span></h2>
       <p class="muted small m0">{{ 'Lapsed subscriptions first, then the' if data.lapsing else 'The' }} most licence waste.</p>
     </div>
-    {% if data.rows|length > 5 %}<input class="search sm" type="search" data-filter="client-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
+    {% if data.rows|length + data.pending|length > 5 %}<input class="search sm" type="search" data-filter="client-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
   <div class="scroll-x">
   <table class="stack-sm sortable" id="client-table">
     <thead><tr>
@@ -94,6 +96,12 @@
       <td data-label="{{ data.period_label }} report">{% if r.report_state %}{{ page_link(url_for('reporting.review', period=data.period, tenant_id=t.id), states[r.report_state], 'pill ' ~ STATE_TONE.get(r.report_state, '')) }}{% if r.report_ready %} <span class="small muted">ready</span>{% endif %}{% else %}<span class="muted">Not on a plan</span>{% endif %}</td>
       <td class="num" data-label="Projects" data-sort="{{ r.projects }}">{% if r.projects %}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.projects }}{% if r.proposed %} <span class="small muted">({{ r.proposed }} proposed)</span>{% endif %}</a>{% elif r.note %}<span class="muted" title="{{ r.note }}">–</span>{% else %}0{% endif %}</td>
       <td class="num" data-label="Secure Score" data-sort="{{ r.score if r.score is not none else '' }}">{{ '%.0f%%'|format(r.score) if r.score is not none else '–' }}</td>
+    </tr>
+    {% endfor %}
+    {% for t in data.pending %}
+    <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
+      <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td colspan="5" class="muted" data-label="Status">Not ready yet</td>
     </tr>
     {% endfor %}
     </tbody>

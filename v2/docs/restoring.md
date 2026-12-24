@@ -40,6 +40,9 @@ need to be an Administrator.
    browser you asked from is taken to choose a new password.
 4. Go down the list it shows afterwards. It tries signing in to Microsoft 365 for each client. You look over who has
    access and who gets emails they didn't get just before, and choose which of the emails that came due meanwhile still go.
+   After a break-in it also links to *Replace every key*, because the keys in the copy (mail, webhooks, ticketing and the
+   rest) are in use again.
+   After one, or on a new server, check which company each client goes to in Hudu or IT Glue too, if you connected one.
 5. Press **Turn them back on**. Until you do, no email, alert or ticket goes out and nothing is deleted for being old.
    Clients are collected as usual.
 
@@ -66,7 +69,9 @@ outside has moved on:
 - clients you've left out of AI assistants;
 - your apps in Entra, with their certificates;
 - where backups go, except after a break-in, when it's the copy's;
-- a [lockdown](if-someone-gets-in.md#lockdown), which stays on.
+- your ticketing settings, and which company each client's tickets go to. After a break-in they're the copy's, but a match that isn't the same today is taken out, for you to choose again;
+- a [lockdown](if-someone-gets-in.md#lockdown), which stays on;
+- [your connection to Hudu or IT Glue](hudu-and-it-glue.md#after-a-restore), except after a break-in, when it's the copy's.
 
 Two-step sign-in is never required of fewer people than today. Data and backups are kept for the longer of the copy's time
 and today's, client by client where one has its own.
@@ -253,6 +258,7 @@ instead*. Then:
    whose tenant and app it uses.
 5. Work through the page that opens. Emails, alerts and tickets stay paused until
    you've finished it.
+   So do [domain lookups](domain-names.md), if the copy had them on.
 
 Who can do this: only a browser that opened the one-time setup link (or typed the
 code in it), only over https or on the server itself, and only while the server has

@@ -32,6 +32,7 @@ From then on:
   packages on every release ([Updating](updating.md)).
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
+- **Take a leaver's address off the emails too.** Disabling an account doesn't. Its page says which contacts to remove.
 - **Look at the activity log** now and then. *Settings → Activity log*, filtered by action, shows failed sign-ins, refused
   pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry tells you about signs of a
   break-in and its own problems, but not about failed sign-ins ([If someone gets in](if-someone-gets-in.md)).
@@ -70,6 +71,10 @@ for someone without *Security findings and reviews* on that client. The page say
 from the other reports. Administrator, Team leader and Account manager have it to start with; Second line, First line and
 Auditor don't, and neither does a role you made. *Settings → Data retention* sets how long totals per person are kept and
 whether phone numbers show in full; the activity log notes when either changes.
+
+**Keep what you charge to those who bill.** *Seats to bill* shows what each client agreed to pay for, so seeing it and
+changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
+client role can be given either ([Seats to bill](seats-to-bill.md)).
 
 ## Behind a reverse proxy
 

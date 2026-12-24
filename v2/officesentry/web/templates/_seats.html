@@ -1,0 +1,12 @@
+{#- A count beside what was agreed, the same on Seats to bill for every client and for one. f: seat_records.Figure. -#}
+{% macro difference(f) -%}
+{% if f.difference is none %}{% elif f.difference > 0 %}<span class="pill warn">{{ '{:,}'.format(f.difference) }} more</span>
+{%- elif f.difference < 0 %}<span class="pill info">{{ '{:,}'.format(-f.difference) }} fewer</span>
+{%- else %}<span class="pill ok">As agreed</span>{% endif -%}
+{%- endmacro %}
+{% macro moved(f) -%}
+{% if f.added is none %}{% elif f.added or f.gone %}{{ [f.added ~ ' added' if f.added, f.gone ~ ' gone' if f.gone]|select|join(', ') }}{% else %}No change{% endif -%}
+{%- endmacro %}
+{% macro was_known(f) -%}
+{% if f.known is not none %}It was {{ '{:,}'.format(f.known) }} on {{ f.known_on|day }}.{% endif -%}
+{%- endmacro %}

@@ -34,7 +34,7 @@ Office Sentry yourself; it's how the project shows itself.
   the My account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
   so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
 - **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
-  (clients, users and roles, branding, email, alerts, Autotask, the API, AI assistants, backups, system
+  (clients, users and roles, branding, email, alerts, ticketing, the API, AI assistants, backups, system
   status, Something's wrong, updates and the rest) and a client's own defaults and overrides, filled with
   the fictional MSP's settings. The `demo` account still holds none of that: the pages
   are a fixed list (`SETTINGS_PAGES`), each only reads, and the extra access lasts for one request that
@@ -47,6 +47,7 @@ Office Sentry yourself; it's how the project shows itself.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. It works on six pages and two PDFs at a time. The rest wait in Caddy, which forgets a request
   whose sender has left and, after 15 seconds (60 for a PDF), answers with a short "The demo is busy" page.
+  Somebody who stops reading an answer half-way doesn't keep a place.
   Each address may open about 120 pages at once and two more every second (`demo_visitors.py`), so one
   visitor going through everything doesn't keep the others out. It can't collect (its tenants aren't real)
   and sends no email.

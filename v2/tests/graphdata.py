@@ -491,6 +491,7 @@ def _role_id(permission: str) -> str:
 
 
 def _resource_roles():
+    from officesentry.admin_routes import PERMISSION_POWERS
     from officesentry.entra import (
         EXCHANGE_APP_ID,
         GRAPH_APP_ID,
@@ -500,7 +501,8 @@ def _resource_roles():
         SHAREPOINT_APP_ID,
     )
 
-    graph = [{"id": "r-mailread", "value": "Mail.Read"}] + [{"id": _role_id(p), "value": p} for p in GRAPH_PERMISSIONS]
+    graph = [{"id": "r-mailread", "value": "Mail.Read"}]
+    graph += [{"id": _role_id(p), "value": p} for p in (*GRAPH_PERMISSIONS, *PERMISSION_POWERS)]
     return {
         "sp-graph": {"id": "sp-graph", "appId": GRAPH_APP_ID, "appRoles": graph},
         "sp-exchange": {
@@ -704,7 +706,7 @@ EXCHANGE = {
 }
 EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
-EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.TRACE)
+EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.trace)
 EXCHANGE["Get-MailTrafficSummaryReport"] = mailflowdata.traffic_summary(mailflowdata.TOP)
 EXCHANGE.update(purviewdata.ANSWERS)
 EXCHANGE["Get-QuarantineMessage"] = quarantinedata.quarantine(quarantinedata.MESSAGES)
@@ -873,6 +875,39 @@ SIGNINS = (
         ),
     ]
 )
+
+
+def applied(**results) -> list[dict]:
+    """``appliedConditionalAccessPolicies`` on a sign-in: how each of the seeded policies came out."""
+    names = {"ca1": "Require MFA for all users", "ca2": "Block legacy auth", "ca3": "MFA for admins (report only)"}
+    return [
+        {
+            "id": k,
+            "displayName": names.get(k, k),
+            "enforcedGrantControls": ["Mfa"],
+            "enforcedSessionControls": [],
+            "result": result,
+            "conditionsSatisfied": "application,users",
+            "conditionsNotSatisfied": "none",
+        }
+        for k, result in results.items()
+    ]
+
+
+# Microsoft lists every policy on every sign-in, applied or not, and none when the password was wrong.
+for _s in [*SIGNINS, *LEGACY_SIGNINS]:
+    _code, _mfa = _s["status"]["errorCode"], _s.get("authenticationRequirement") == "multiFactorAuthentication"
+    _admin = _s["userId"] == "u1"  # Ann is the Global Administrator
+    if _code in (0, 50140):
+        _results = {
+            "ca1": "success" if _mfa else "notApplied",
+            "ca3": ("reportOnlySuccess" if _mfa else "reportOnlyInterrupted") if _admin else "reportOnlyNotApplied",
+        }
+    elif _code in (50074, 53003):
+        _results = {"ca1": "failure", "ca3": "reportOnlyInterrupted" if _admin else "reportOnlyNotApplied"}
+    else:
+        _results = {}
+    _s["appliedConditionalAccessPolicies"] = applied(**_results)
 
 
 def _days_ago(days: int) -> str:

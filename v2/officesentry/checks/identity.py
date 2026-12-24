@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .. import coverage
+from .. import coverage, outsiders
+from ..admin_routes import COLLECTOR as ROUTES_COLLECTOR
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
+from ..route_finder import UNLICENSED, Finder
 from ..snapshot import TenantSnapshot
-from ..text import day, every, plural, verb
-from .base import Finding, _all_are, _label, _names, _unavailable, rule
+from ..text import day, every, listed, plural, verb
+from .base import Finding, _all_are, _label, _names, _nothing_in_part, _unavailable, rule
 
 
 def _enabled(policy: dict) -> bool:
@@ -376,10 +378,12 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
 
 @rule(
     "guest_admins",
-    "No guests hold admin roles",
+    "No guests or members from outside hold admin roles",
     "Admins",
-    "Remove admin roles from guest accounts. If an external partner needs access, use GDAP or a "
-    "member account in this tenant protected by MFA.",
+    "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
+    "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
+    "the account comes from another tenant of the same company and is meant to have the role, accept the risk.",
+    revised="2.13",
 )
 def guest_admins(snap: TenantSnapshot, now: datetime):
     if reason := admin_members_unavailable(snap):
@@ -387,15 +391,31 @@ def guest_admins(snap: TenantSnapshot, now: datetime):
     admins = _privileged_users(snap, eligible=True)
     if admins is None:
         return _unavailable("Admin role data hasn't been collected yet")
-    guests = _by_principal([a for a in admins if a.get("userType") == "Guest"])
+    known = outsiders.outside_members(snap)
+    people = _by_principal([a for a in admins if outsiders.from_outside(a) or a.get("principalId") in known])
+    guests = {pid for pid, held in people.items() if any(outsiders.is_guest(a) for a in held)}
     findings = [
-        Finding("high", _label(held[0]), f"Guest holding {_roles_text(held)}", pid) for pid, held in guests.items()
+        Finding(
+            "high",
+            _label(held[0]),
+            f"{outsiders.GUEST if pid in guests else outsiders.OUTSIDE_MEMBER} holding {_roles_text(held)}",
+            pid,
+        )
+        for pid, held in people.items()
     ]
-    return (
-        ("fail", f"{plural(len(findings), 'guest')} with admin roles", findings)
-        if findings
-        else ("pass", "No guest holds a privileged role", [])
+    members = len(people) - len(guests)
+    said = " and ".join(
+        x for x in (plural(len(guests), "guest") if guests else "", _outside_members(members) if members else "") if x
     )
+    return (
+        ("fail", f"{said} with admin roles", findings)
+        if findings
+        else ("pass", "Nobody from outside holds a privileged role", [])
+    )
+
+
+def _outside_members(n: int) -> str:
+    return plural(n, outsiders.OUTSIDE_MEMBER.lower(), "members from outside")
 
 
 @rule(
@@ -428,6 +448,69 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
         ("fail", f"{plural(len(findings), 'app')} with privileged roles", findings)
         if findings
         else ("pass", "No apps hold privileged roles", [])
+    )
+
+
+MAYBE_AN_ADMIN = "This may be somebody who's already an admin through a group that couldn't be read"
+
+
+def _routes_read_in_full(snap: TenantSnapshot) -> bool:
+    finder = Finder(snap, lambda report: True)
+    return not finder.missing() and not finder.gaps()
+
+
+@rule(
+    "admin_routes",
+    "Nobody can give themselves admin rights",
+    "Admins",
+    "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
+    "the risk. If nobody knows why it's there, find out who set it up before closing it.",
+    revised="2.13",
+    settled=_routes_read_in_full,
+    starts_quiet=True,
+)
+def admin_routes(snap: TenantSnapshot, now: datetime):
+    """The routes through a group or an app somebody controls. Findings, alerts and tickets reach people who can't
+    open Routes to admin, so nothing here names the account, the group, the app or even which of them it's through."""
+    if not snap.has("admin_roles") or not snap.has(ROUTES_COLLECTOR):
+        return _unavailable("Routes to admin hasn't been collected yet")
+    finder = Finder(snap, lambda report: True)
+    if missing := finder.missing():
+        return _unavailable(f"Couldn't read {missing}, so no route counts as new or closed")
+    finder.by_group()
+    finder.by_app()
+    gaps = finder.gaps()
+    # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
+    unlicensed = UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles"))
+    findings = [
+        Finding(
+            r.severity,
+            f"Route {r.reference}",
+            "An account could give itself admin rights. Routes to admin has the details under this reference"
+            + (f". {MAYBE_AN_ADMIN}" if r.maybe_held else ""),
+            f"{'later' if r.later else 'now'}|{r.reference}",
+            # Read in part, it can seem to reach less than it did.
+            worse=(f"now|{r.further}", f"later|{r.further}") if gaps and r.further else (),
+        )
+        for r in finder.routes
+    ]
+    if gaps:
+        # What's found is real, and one thing that can never be read mustn't hide it. Nothing closes, though: a route
+        # that isn't here may only be out of sight, unless its account turns out to be a Global Administrator.
+        unread = f"Couldn't read {listed(gaps, len(gaps))}, so no route counts as closed. Routes to admin says which"
+        keep = ["now", "later"]
+        known = ["now"] if unlicensed else keep
+        closed = [f"{when}|{reference}" for when in known for reference in sorted(finder.closed)]
+        return (
+            ("fail", f"Routes to admin rights to review. {unread}", findings, None, keep, "", False, closed)
+            if findings
+            else _nothing_in_part(f"No routes to admin rights in what could be read. {unread}", keep, closed)
+        )
+    keep = ["later"] if unlicensed else []
+    return (
+        ("fail", f"{plural(len(findings), 'route')} to admin rights to review", findings, None, keep)
+        if findings
+        else ("pass", "No account can give itself admin rights through something it controls", [], None, keep)
     )
 
 
@@ -511,7 +594,9 @@ def stale_users(snap: TenantSnapshot, now: datetime):
             if last
             else f"never signed in, created {day(u.get('createdDateTime'))}"
         )
-        kind = "Guest" if u.get("userType") == "Guest" else ("Licensed member" if u.get("licensed") else "Member")
+        kind = outsiders.kind(u)
+        if u.get("licensed") and kind != outsiders.GUEST:
+            kind = f"Licensed {kind.lower()}"
         severity = "medium" if u.get("licensed") else "low"
         findings.append(Finding(severity, _label(u), f"{kind}, {when}" + coverage.care(u, "inactive"), u["_id"]))
     return (

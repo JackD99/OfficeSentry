@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
-from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid
+from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid, outsiders
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -283,6 +283,12 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
                         row[i] = links[v] = UserLink(v, user_path(tenant_id, uid))
                 elif isinstance(v, Many):
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
+
+
+def link(snap: TenantSnapshot, sections: list[Section]) -> None:
+    """Make every name in these tables that has a page in Office Sentry open it."""
+    link_people(sections, snap.tenant["id"], people_index(snap))
+    link_pages(sections, page_index(snap))
 
 
 class Many(str):
@@ -1006,7 +1012,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         accounts.add(
             [
                 c.label,
-                c.user_type,
+                c.kind,
                 c.roles,
                 c.mfa_policies or ("Security Defaults" if sd else "Nothing"),
                 c.legacy_blocked or sd,
@@ -1034,7 +1040,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         for account in cov:
             names = required[account.id]
             device_table.add(
-                [account.label, account.user_type, names or "Not required"],
+                [account.label, account.kind, names or "Not required"],
                 None if names or account.id not in staff else "medium",
             )
     report.sections.append(device_table)
@@ -1164,14 +1170,15 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         activity = any(u.get("signInActivityAvailable") for u in users)
         guest = Section(
             "Guest accounts",
-            ["Guest", "Name", "From", "Invited", "Invitation", "Last sign-in", "Sign-in allowed"],
-            intro="Every external account, oldest activity first. From is the organisation the guest comes from"
-            " (their address's domain), so you can see which partners have accounts here."
+            ["Guest", "Name", "From", "Set up as", "Invited", "Invitation", "Last sign-in", "Sign-in allowed"],
+            intro="Everyone who signs in with another organisation's account, oldest activity first. From is the "
+            "organisation they come from (their address's domain), so you can see which partners have accounts here. "
+            "Most are guests. Companies with several tenants often set each other's people up as members instead."
             + ("" if activity else " Sign-in dates need Entra ID P1."),
             empty="No guest accounts.",
             filter_columns=("From",),
         )
-        rows = [u for u in users if u.get("userType") == "Guest"]
+        rows = [u for u in users if outsiders.from_outside(u)]
         rows.sort(key=lambda u: (last_sign_in(u) or datetime.min.replace(tzinfo=UTC), u.get("createdDateTime") or ""))
         cutoff = snap.read_at("users", now).timestamp() - 90 * 86400
         for u in rows:
@@ -1183,6 +1190,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     u.get("mail") or u.get("userPrincipalName"),
                     u.get("displayName") or "",
                     guest_home(u),
+                    outsiders.GUEST if outsiders.is_guest(u) else outsiders.MEMBER,
                     _date(u.get("createdDateTime")),
                     "Not accepted" if pending else "Accepted",
                     last.date().isoformat() if last else (never_signed_in(u) if activity else "Unknown"),
@@ -1191,8 +1199,16 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 "low" if stale or pending else None,
             )
         sections.append(guest)
+        members = sum(outsiders.is_outside_member(u) for u in rows)
         report.tiles += [
-            Tile("Guests", len(rows), rows=Rows(guest.title), trend=metric_trend(snap, "users.guests", now)),
+            Tile(
+                "Guests",
+                len(rows),
+                outsiders.as_members(members),
+                rows=Rows(guest.title),
+                # Members from outside are only counted since 2.13: a longer line would show them all arriving that day.
+                trend=metric_trend(snap, "users.from_outside" if members else "users.guests", now),
+            ),
             Tile(
                 "Guests to review",
                 guest.flags.count("low"),
@@ -1592,8 +1608,12 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "With guests",
             len(with_guests),
             plural(sum(g["guestCount"] for g in with_guests), "guest membership"),
-            rows=Rows(outside.title),
-            trend=metric_trend(snap, "groups.with_guests", now),
+            rows=Rows(outside.title, by="guest and team"),
+            trend=metric_trend(
+                snap,
+                "groups.with_outside" if any(g.get("outsideMemberCount") for g in checked) else "groups.with_guests",
+                now,
+            ),
         ),
     ]
     outside.rows.sort(key=lambda r: (r[0].lower(), r[1].lower()))
@@ -1730,7 +1750,10 @@ def _seen(value: str | None, read: datetime, now: datetime) -> str:
     days = devices.days_since(value, now)
     if days is None:
         return "Never"
-    # Always a date first, so the last-30-days filter and date sorting read "today" too.
+    # Always a date first, so the last-30-days filter and date sorting read "today" too. "Today" is the date, not the
+    # last 24 hours: yesterday evening's sync was yesterday.
+    if days == 0 and (seen := devices.parse_ts(value)) and seen.astimezone(UTC).date() < now.astimezone(UTC).date():
+        days = 1
     text = f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
     return Seen(text, devices.days_since(value, read))
 
@@ -2204,8 +2227,8 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         empty="User data hasn't been collected yet.",
     )
     if users is not None:
-        for label, kind in (("Members", "Member"), ("Guests", "Guest"), ("All accounts", None)):
-            group = [u for u in users if kind is None or (u.get("userType") or "Member") == kind]
+        for label, outside in (("Members", False), ("Guests", True), ("All accounts", None)):
+            group = [u for u in users if outside is None or outsiders.from_outside(u) == outside]
             synced = sum(bool(u.get("onPremisesSyncEnabled")) for u in group)
             source.add([label, synced, len(group) - synced, len(group)])
     sections.append(source)
@@ -2303,9 +2326,11 @@ def build(
     as_of: datetime | None = None,
     snap: TenantSnapshot | None = None,
     opens: Opens | None = None,
+    links: bool = True,
 ) -> DataReport:
     """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
-    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``)."""
+    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``). Without
+    ``links``, names don't open their pages until the caller links the tables it shows (``link``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
@@ -2316,7 +2341,7 @@ def build(
     draws_on = _draws_on(key)
     report.usable = usable(key, opens)
     try:
-        if draws_on and not report.usable:
+        if draws_on and not report.usable and not DECLARED[key].alone:
             report.unavailable = NONE_OPEN
         else:
             builder(snap, now, report)
@@ -2331,8 +2356,8 @@ def build(
         report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
     say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
-        link_people(report.sections, report.tenant["id"], people_index(snap))
-        link_pages(report.sections, page_index(snap))
+        if links:
+            link(snap, report.sections)
     elif snap.as_of:
         _no_longer_held(conn, snap, collectors, report)
     return report

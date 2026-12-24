@@ -8,7 +8,7 @@
 <div class="report-main" id="report" tabindex="-1">
 <section class="card flush">
   <div class="card-head toolbar"><div><h2>Custom reports</h2>
-    <span class="meta">Your own client reports, built from blocks, on {{ tenant.name }}'s data.</span></div>
+    <span class="meta">Your own client reports, built from blocks, on {{ tenant.name|possessive }} data.</span></div>
     {% if can_open('designs.index') %}<div class="toolbar-actions"><a class="btn sm" href="{{ url_for('designs.index') }}">{{ icon('plus') }} New custom report</a></div>{% endif %}</div>
   {% if designs %}
   {#- The reader's columns: what each report is for, when it last changed, and which of this client's emails

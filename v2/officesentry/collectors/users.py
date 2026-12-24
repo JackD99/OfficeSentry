@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ..graph import LicenseRequired, PermissionMissing
+from ..outsiders import from_outside, is_guest
 from .base import Collector, RunContext, register
 
 # Microsoft's largest page when signInActivity is selected (999 without it). That listing is limited to
@@ -127,11 +128,12 @@ class Users(Collector):
         ctx.objects("user", rows)
 
         data = [r for _, r in rows]
-        members = [u for u in data if u["userType"] == "Member"]
-        guests = [u for u in data if u["userType"] == "Guest"]
+        # By Microsoft's guest mark, as before 2.13, so its trend doesn't step; the other has everyone from outside.
+        guests = [u for u in data if is_guest(u)]
         ctx.metric("users.total", len(data))
-        ctx.metric("users.members", len(members))
+        ctx.metric("users.members", len(data) - len(guests))
         ctx.metric("users.guests", len(guests))
+        ctx.metric("users.from_outside", sum(from_outside(u) for u in data))
         ctx.metric("users.enabled", sum(u["accountEnabled"] for u in data))
         ctx.metric("users.licensed", sum(u["licensed"] for u in data))
         ctx.metric("users.licensed_disabled", sum(u["licensed"] and not u["accountEnabled"] for u in data))

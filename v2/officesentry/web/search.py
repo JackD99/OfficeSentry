@@ -1,7 +1,8 @@
 """Search every tenant someone may see, for MSP staff.
 
-One box finds people, mailboxes (each opening its own page), where mail is forwarded to, sign-in IP
-addresses, apps, devices and domains in each tenant's latest snapshot, so a
+One box finds people, licences (each opening on who has it), mailboxes (each opening its
+own page), where mail is forwarded to, sign-in IP addresses, apps, devices and domains in
+each tenant's latest snapshot, so a
 responder can answer "which clients forward to this address?" or "who signed in
 from this IP?" without opening every tenant. Tenants whose index
 (``search_index.py``, kept by the worker) is current are searched through it;
@@ -25,13 +26,14 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, g, render_template, request, url_for
 
-from .. import search_index
+from .. import outsiders, search_index
 from ..checks.apps import app_risks
-from ..reports import sign_in_reports
+from ..licences import is_free, sku_name
+from ..reports import sign_in_reports, subscriptions
 from ..reports.group_page import group_type
 from ..reports.sharepoint import site_type, size
 from ..reports.site_page import site_key
-from ..reports.views import slug
+from ..reports.views import anchor, slug
 from ..search_index import KINDS
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -59,6 +61,8 @@ COLLECTOR_CAPABILITY = {
     "devices": "reports.devices",
     "tenant_profile": "reports.email",  # a domain opens the Domains report, in the Email area
 }
+# A kind that opens a report in another area than the rest its collector holds.
+KIND_CAPABILITY = {"licence": "reports.tenant"}  # Licences and subscriptions
 
 
 def looks_like_ip(q: str) -> bool:
@@ -114,6 +118,14 @@ class Tenant:
         return href
 
     @cached_property
+    def licences(self) -> dict[str, list[dict]]:
+        """Each licence's name -> what the tenant holds under it: Microsoft sells some under two product codes."""
+        out: dict[str, list[dict]] = {}
+        for s in self.snap.objects("tenant_profile", "subscribed_sku") or []:
+            out.setdefault(sku_name(s.get("skuPartNumber")), []).append(s)
+        return out
+
+    @cached_property
     def overview(self) -> str:
         return url_for("tenants.tenant", tenant_id=self.id)
 
@@ -129,8 +141,8 @@ class Tenant:
 
 def _person(t: Tenant, u: dict, _v: str) -> Hit:
     words = [as_text(u.get("userPrincipalName"))]
-    if u.get("userType") == "Guest":
-        words.append("guest")
+    if outsiders.from_outside(u):
+        words.append(outsiders.kind(u).lower())
     if u.get("accountEnabled") is False:
         words.append("sign-in blocked")
     return Hit(
@@ -139,6 +151,27 @@ def _person(t: Tenant, u: dict, _v: str) -> Hit:
         ", ".join(w for w in words if w),
         t.person(u["_id"]) or t.overview,
         account=True,
+    )
+
+
+def _licence(t: Tenant, s: dict, _v: str) -> Hit:
+    """A licence opens on the people who have it, or on its own row when nobody has."""
+    name = sku_name(s.get("skuPartNumber"))
+    held = [x for x in t.licences.get(name) or [s] if x.get("appliesTo") != "Company"]
+    used, bought = sum(map(subscriptions._consumed, held)), sum(subscriptions._units(x, "enabled") for x in held)
+    if not held:
+        words = "for the whole organisation"
+    elif any(is_free(x) for x in held) or not bought:  # a free one's total means nothing, and an ended one has none
+        words = f"{used:,} assigned"
+    else:
+        words = f"{used:,} of {bought:,} assigned"
+    table = subscriptions.WHO if used else subscriptions.SUBSCRIPTIONS
+    codes = dict.fromkeys(as_text(x.get("skuPartNumber")) for x in held or [s])
+    return Hit(
+        "Licence",
+        name,
+        ", ".join([words, *(c for c in codes if c and c != name)]),
+        f"{t.report('subscriptions', table, 'Licence', name)}#{anchor(slug(table))}",
     )
 
 
@@ -281,6 +314,7 @@ def _site(t: Tenant, s: dict, _v: str) -> Hit:
 # How a match of each kind in ``search_index.KINDS`` is shown: (tenant, object, the value that matched).
 SHOW: dict[str, Callable[[Tenant, dict, str], Hit]] = {
     "person": _person,
+    "licence": _licence,
     "group": _group,
     "mailbox": _mailbox,
     "forwarding": _forwarding,
@@ -306,7 +340,7 @@ def _matches(value, q: str, ip: bool) -> bool:
 
 def _shown(kind, allowed) -> bool:
     """Whether ``allowed(capability)`` lets this person see the kind's results (everything when None)."""
-    return allowed is None or allowed(COLLECTOR_CAPABILITY[kind.collector])
+    return allowed is None or allowed(KIND_CAPABILITY.get(kind.key) or COLLECTOR_CAPABILITY[kind.collector])
 
 
 def search_tenant(conn, tenant, q: str, limit: int = PER_TENANT, allowed=None) -> Group:

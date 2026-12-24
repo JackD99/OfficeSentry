@@ -24,7 +24,7 @@ from .. import findings, first_run, formatting, home, month_end, today_seen, upc
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
-from ..reports import views
+from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
@@ -63,7 +63,10 @@ def open_to(user) -> list[str]:
     if user is None or user["role"] == "client":
         return []
     a = access_of(user)
-    return [key for key, caps in NEEDS.items() if a.can_all(caps)]
+    pages = [key for key, caps in NEEDS.items() if a.can_all(caps)]
+    if home.TODAY in pages and not any(a.can(cap) for cap in LINE_NEEDS.values()):
+        pages.remove(home.TODAY)  # none of its lines are open to them on any client: it would always be empty
+    return pages
 
 
 def home_key(user) -> str | None:
@@ -84,6 +87,8 @@ def line_href(entry: home.Entry) -> str:
     """Where a line on Today (and in its emailed ledger, ``delivery.build_ledger_email``) points: the client's page
     that shows or fixes it."""
     tenant_id = entry.tenant["id"]
+    if entry.target == "findings" and len(entry.ids) == 1:  # one finding: its own sheet, not a list to find it in
+        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0])
     if entry.target == "findings":
         return url_for("reports.tenant_findings", tenant_id=tenant_id) + entry.anchor
     if entry.target == "fixed":
@@ -453,7 +458,7 @@ def clients():
     cfg = current_app.extensions["officesentry.config"]
     period = month_end.current_period(cfg.timezone)
     currency = setting(g.db, "currency", "GBP")
-    data = home.clients(g.db, scoped_tenants(), period, period_label(period), currency)
+    data = home.clients(g.db, scoped_tenants(), period, period_label(period), currency, wait=precomputed.ROWS_WAIT)
     for r in data.rows:
         if not can("projects.view", r.tenant["id"]):
             r.projects, r.proposed, r.note = 0, 0, "You can't see this client's projects."

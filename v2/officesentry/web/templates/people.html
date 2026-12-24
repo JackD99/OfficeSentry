@@ -42,7 +42,7 @@
     {% for r in rows %}
     <tr data-name="{{ (r.name ~ ' ' ~ r.upn ~ ' ' ~ r.roles|join(' '))|lower }}">
       <td class="wrap"><a class="strong" href="{{ url_for('people.person', tenant_id=tenant.id, user_id=r.id) }}">{{ r.name }}</a>{% if r.upn and r.upn != r.name %}<span class="sub">{{ r.upn|wrappable }}</span>{% endif %}</td>
-      <td data-label="Type" class="w-s">{{ 'Guest' if r.guest else 'Member' }}{% if not r.enabled %}<span class="sub">Sign-in blocked</span>{% endif %}</td>
+      <td data-label="Type" class="w-s">{{ r.kind }}{% if not r.enabled %}<span class="sub">Sign-in blocked</span>{% endif %}</td>
       <td data-label="MFA" class="w-s">{% if r.mfa_tone %}<span class="pill {{ PILL[r.mfa_tone] }}">{{ r.mfa }}</span>{% else %}<span class="muted">{{ r.mfa }}</span>{% endif %}</td>
       <td data-label="Admin roles" class="wrap w-m">{{ r.roles|join(', ') if r.roles else '' }}</td>
       <td data-label="Licences" class="num">{{ r.licences }}</td>

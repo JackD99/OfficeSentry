@@ -10,11 +10,10 @@
 <section class="client-tenant">
   {% if row.graded %}
   <div class="card toolbar">
-    <span>Your grade</span>
     {% if row.graded.letter %}
-    <span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span>
-    {% if row.trend %}<span>{{ row.trend.text }}</span>{% endif %}
-    {% else %}<span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
+    <span>Your grade&ensp;<span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span></span>
+    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.</span>
+    {% else %}<span>Your grade</span><span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
   </div>
   {% endif %}
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}

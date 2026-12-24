@@ -97,7 +97,8 @@ def test_set_up_from_email_reports_and_sent_to_the_team(client, db, two_tenants)
     assert msg["Subject"].startswith("Today's ledger · ") and msg["Subject"].endswith(": 2 things need attention")
     html = msg.get_body(("html",)).get_content()
     assert "2 things need attention: 1 new critical finding and 1 failed collection." in html
-    assert f"/tenants/{alpha}/findings#check-mfa_registration" in html and "Bravo Inc" in html
+    found = db.execute("SELECT id FROM findings").fetchone()[0]
+    assert f"/tenants/{alpha}/findings/{found}" in html and "Bravo Inc" in html
     assert "Open Today" in html and "/today" in html
     text = msg.get_body(("plain",)).get_content()
     assert "Critical · Alpha Ltd" in text and "Failed · Bravo Inc: 1 collection failed. Users" in text

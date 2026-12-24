@@ -112,9 +112,6 @@ def _tenants_for(key: str) -> list:
     return [t for t in tenants if key not in data_reports.hidden(g.db, t)]
 
 
-ROWS_WAIT = 3  # seconds the Clients page may spend building rows the worker hasn't yet (precomputed.Allowance)
-
-
 def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
@@ -230,7 +227,7 @@ def rollup_page(data: rollups.Rollup, **extra):
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    allowance = precomputed.Allowance(ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
     return rollup_page(data)
@@ -239,7 +236,8 @@ def rollup(key: str):
 # -- Every row of a detail report, across tenants ---------------------------------------
 
 
-def _all_rows(key: str) -> rollups.AllRows:
+def _all_rows(key: str, table: str) -> rollups.AllRows:
+    """Every client's rows of one table ("" for none), and how many the report's other tables have."""
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
@@ -250,6 +248,7 @@ def _all_rows(key: str) -> rollups.AllRows:
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
         opens=opens_on,
+        table=table,
     )
 
 
@@ -265,17 +264,14 @@ def _table_or_404(data: rollups.AllRows, table: str) -> int:
 @group_aware
 def rows_index(key: str):
     """Every row: ``?table=`` (a table slug) or the first table with rows. Keeps the table view."""
-    data = _all_rows(key)
-    slugs = views.table_slugs(data.report)
-    table = request.args.get("table", "")
-    if table not in slugs:
-        table = next(
-            (s for s, sec in zip(slugs, data.report.sections, strict=True) if sec.rows), slugs[0] if slugs else ""
-        )
+    if not exists(key):
+        abort(404)
+    need_also(*by_report(key))
+    table = rollups.opening_table(g.db, _tenants_for(key), key, request.args.get("table", ""), opens_on)
     if not table:
         return render_template(
             "rollup_rows.html",
-            data=data,
+            data=_all_rows(key, table),
             key=key,
             tv=None,
             table="",
@@ -299,7 +295,7 @@ def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
 @needs("clients.compare", also=by_report)
 @group_aware
 def rows(key: str, table: str):
-    data = _all_rows(key)
+    data = _all_rows(key, table)
     index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
@@ -329,7 +325,7 @@ def rows(key: str, table: str):
 
 
 def _rows_report(key: str, table: str):
-    data = _all_rows(key)
+    data = _all_rows(key, table)
     title = data.report.sections[_table_or_404(data, table)].title
     return rollups.one_table(data, title, defaults.across_rows(defaults.chosen(g.db, key, request.args).view))
 
@@ -382,8 +378,8 @@ def save_rows_view(key: str, table: str):
 # -- Every check, for every tenant ---------------------------------------------------------
 
 
-def _check_matrix():
-    return rollups.check_matrix(g.db, scoped_tenants())
+def _check_matrix(wait: float | None = None):
+    return rollups.check_matrix(g.db, scoped_tenants(), wait=wait)
 
 
 def _chosen_category(matrix: rollups.CheckMatrix):
@@ -396,7 +392,7 @@ def _chosen_category(matrix: rollups.CheckMatrix):
 @needs("clients.compare", "reports.security")
 @group_aware
 def checks():
-    matrix = _check_matrix()
+    matrix = _check_matrix(precomputed.ROWS_WAIT)
     categories = matrix.categories
     return render_template(
         "check_matrix.html",

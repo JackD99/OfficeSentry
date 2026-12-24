@@ -216,6 +216,7 @@ ENCRYPTED_COLUMNS = (
     ("users", "id", "totp_secret_enc"),
     ("users", "id", "totp_pending_enc"),
     ("backup_destinations", "id", "secret_enc"),  # the cloud storage key, before the worker seals it
+    ("service_keys", "id", "value_enc"),  # a PSA's or documentation tool's, before the worker seals it
     ("setup_sign_ins", "id", "device_code_enc"),  # the setup wizard's device code, for up to 15 minutes
 )
 # ...and every encrypted key in the settings table. Encrypted names end in "_enc";
