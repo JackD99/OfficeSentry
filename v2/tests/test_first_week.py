@@ -61,9 +61,9 @@ def test_a_client_that_has_not_approved_leads_to_its_setup(client, db, connectio
 
 def test_seen_today_means_the_date_not_the_last_24_hours():
     now = datetime(2026, 12, 24, 8, 0, tzinfo=UTC)
-    assert data_reports._seen("2026-12-24T01:00:00Z", now) == "2026-12-24 (today)"
-    assert data_reports._seen("2026-12-23T22:00:00Z", now) == "2026-12-23 (1d)"
-    assert data_reports._seen("2026-12-21T22:00:00Z", now) == "2026-12-21 (2d)"
+    assert data_reports._seen("2026-12-24T01:00:00Z", now, now) == "2026-12-24 (today)"
+    assert data_reports._seen("2026-12-23T22:00:00Z", now, now) == "2026-12-23 (1d)"
+    assert data_reports._seen("2026-12-21T22:00:00Z", now, now) == "2026-12-21 (2d)"
 
 
 def test_a_month_is_only_given_to_someone_who_can_review_that_client(client, db, two_tenants):
