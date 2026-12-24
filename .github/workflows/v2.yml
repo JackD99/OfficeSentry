@@ -189,7 +189,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.pythons != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30  # usually 10, but 17 to 20 on a slow runner
     strategy:
       fail-fast: false
       matrix:

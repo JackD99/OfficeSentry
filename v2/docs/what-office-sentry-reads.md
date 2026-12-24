@@ -347,7 +347,7 @@ optional: if you don't approve it, nothing else on this page changes.
 
 It's removed the same way as the main app, by deleting "Office Sentry for
 Defender (read-only)" instead.
-<!-- since 2.11.0 -->
+
 ## Your Azure subscriptions, if you give it a role there
 
 If you use Azure, your MSP may ask you to include it. It's optional, and
@@ -367,7 +367,6 @@ Azure's own **Reader** role yourself, for every subscription or just one.
 
 To take it away, open *Access control (IAM)*, then *Role assignments*, where
 you gave the role, select the Office Sentry app and choose *Remove*.
-<!-- /since -->
 
 ## Where the information is kept
 
@@ -505,11 +504,9 @@ enterprise apps and roles).
    they can't sign in with it.
    Delete *Office Sentry audit log add-on* the same way, if you approved it.
    Delete *Office Sentry for Defender (read-only)* the same way, if you approved it.
-<!-- since 2.11.0 -->
 4. **Remove the Azure role**, if you gave it: where you gave it, open *Access
    control (IAM)*, then *Role assignments*, select the Office Sentry app and
    choose *Remove*. Deleting the app in step 2 ends its access to Azure too.
-<!-- /since -->
 
 To see what you approved without removing it, open the same enterprise app
 and choose *Permissions*.

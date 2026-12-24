@@ -158,7 +158,11 @@ def test_a_resources_id_is_taken_apart_and_put_back_escaped():
 
 def test_each_cloud_signs_in_to_its_own_azure_and_nowhere_else():
     hosts = {c.azure for c in clouds.CLOUDS.values() if c.azure}
-    assert "https://management.azure.com" in hosts and all(h.startswith("https://management.") for h in hosts)
+    assert hosts == {
+        "https://management.azure.com",
+        "https://management.usgovcloudapi.net",
+        "https://management.chinacloudapi.cn",
+    }
     for key, c in clouds.CLOUDS.items():
         assert arm.ArmClient(lambda: "t", cloud=key).root == c.azure
         msauth._check_resource(c.azure, key)

@@ -173,6 +173,14 @@ New in 2.13:
   files, teams, sites, mail and admin roles.
 <!-- /since -->
 
+New in 2.11, for the clients you switch [Azure](v2/docs/azure.md) on for. These three are built from Microsoft's
+documentation and haven't been tried on a real Azure account yet:
+
+- **Azure on a page** shows each subscription and what's in it, what's spent against its budget, and the services Microsoft is
+  retiring that the client still uses.
+- **Azure backup and updates** shows which servers have no backup, when each last backed up, and which updates are waiting.
+- **Azure security and access** shows what's open to the internet, and who can change things there.
+
 New in 2.10:
 
 - **People to look at first** shows whose account would worry you most if it were stolen, and why.
