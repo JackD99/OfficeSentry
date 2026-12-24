@@ -10,6 +10,8 @@
 * The audit log add-on switched on for the stress client, with three days of its file and mailbox records
   (``audit_addon()``), so the add-on's pages and report are checked too.
 * Azure switched on for the stress client (``azure()``), so its three reports are checked with long names too.
+* Hudu connected (``documentation()``), with a record of every part for the stress client that somebody edited, and an
+  old one still to empty, so its settings page and the client's page show everything they can.
 
 Empty states come from the demo's client still being onboarded (no data yet) and from ``empty_site()``: a new
 install with an admin and nothing else.
@@ -278,6 +280,40 @@ def azure(db, tenant: int) -> None:
     from scripts import demo_azure
 
     demo_azure.fill(db, {tenant: demo_azure.busy})
+
+
+def documentation(db, vault, tenant: int) -> None:
+    """Hudu connected, with the stress client's record stopped, its company renamed and an old record left behind."""
+    from officesentry import outside_services, store
+    from officesentry.db import transaction, utcnow
+    from officesentry.documentation import content, settings, sync
+
+    address = "https://documentation.harbourit-managedservices.example"
+    outside_services.save_key(db, vault, "hudu", settings.API_KEY, address, secrets.token_urlsafe(24))
+    settings.save(
+        db,
+        {
+            "documentation.tool": "hudu",
+            "documentation.address": address,
+            "documentation.checked_at": utcnow(),
+            "documentation.type_id": "41",
+            "documentation.parts": ",".join(content.PARTS),
+            "documentation.problem": "Hudu refused the API key (HTTP 401). Check it's still active, what it may do, "
+            "and whether it only works from certain IP addresses.",
+        },
+    )
+    old, new = {"company_id": "11", "name": f"{NAME} (old)"}, {"company_id": "12", "name": NAME}
+    settings.keep_companies(db, [("11", old["name"]), ("12", f"{NAME}, formerly Harrington & Co")])
+    record = {"record_url": f"{address}/a/record", "seen": "x", "sent_at": utcnow(), "checked_at": utcnow()}
+    t = store.get_tenant(db, tenant)
+    settings.match(db, tenant, old, STAFF_USER)
+    sync.switch_on(db, t, STAFF_USER)
+    sync.update(db, tenant, record_id="501", **record)
+    sync.set_company(db, t, new, STAFF_USER)
+    why = "Somebody added to its record in Hudu (“Engineer’s notes about the northern offices”, “Next review”)."
+    sync.update(db, tenant, record_id="502", stopped=sync.OTHERS, problem=why, **record)
+    with transaction(db):
+        db.execute("UPDATE documentation_leftovers SET problem = ?, retry_at = NULL", (f"{why} It was left as it is.",))
 
 
 def backups(db, cfg) -> None:

@@ -27,6 +27,7 @@ NOT_PAGES = {
     "static": "files",
     "health": "JSON for monitors",
     "health_ready": "JSON for monitors",
+    "documentation.progress": "JSON polled by the Hudu and IT Glue page",
     "branding.brand_css": "a stylesheet",
     "branding.logo": "an image",
     "reporting.progress": "JSON polled by the queue page",
