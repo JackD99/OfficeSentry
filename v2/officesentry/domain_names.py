@@ -314,6 +314,7 @@ UNKNOWN = "Couldn't check"
 NOT_YET = "Not checked yet"
 PROBLEMS = (RAN_OUT, EXTENDED, HELD, NO_RECORD)  # need someone now, whatever the date
 UNDATED = (NO_DATE, NO_LOOKUP, UNKNOWN, NOT_YET)  # nobody can say when these run out
+NOTHING_TO_DO = "Nothing to do."
 
 
 @dataclass(frozen=True)
@@ -386,4 +387,4 @@ def renewal(row: dict, today: date) -> Renewal:
     if days <= AHEAD:
         text = f"Mail and websites on it stop when it does. Check it's set to renew with {who}."
         return Renewal(ENDS, "high" if days <= SOON else "medium", text + old, ends, days)
-    return Renewal(IN_DATE, None, f"Nothing to do.{old}", ends, days)
+    return Renewal(IN_DATE, None, f"{NOTHING_TO_DO}{old}", ends, days)
