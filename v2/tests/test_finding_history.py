@@ -329,7 +329,7 @@ def test_the_migration_starts_from_what_each_row_knows(tmp_path):
     folder.mkdir()
     for f in db_module.MIGRATIONS_DIR.glob("*.sql"):
         if int(f.name[:4]) < 92:
-            (folder / f.name).write_text(f.read_text())
+            (folder / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.MonkeyPatch.context() as m:
         m.setattr(db_module, "MIGRATIONS_DIR", folder)
         migrate(old)

@@ -29,6 +29,8 @@ import demo_data  # noqa: E402
 import demo_msp  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
 
+from tests.test_answers import assert_numbers_open_their_rows  # noqa: E402
+
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
 # in good shape and somewhere Exchange refuses. All thirty-two take two and a half minutes, which is the container's

@@ -539,6 +539,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The row under the chart names the day picked and its value, steps to the day
   before or after (or press the arrow keys), and opens it; a storage chart shows its history on its own or
   with the forecast.
+<!-- since 2.15.0 -->
+- **What a report says**: *Devices*, *MFA coverage* and *Secure Score trend* open with a sentence or two in place of their
+  description: what matters now, then what changed in the last 30 days. "Of the 23 devices that need attention, 2 belong
+  to Global Administrators. Since 24 November, 2 have been fixed." Every number opens exactly the rows it counts.
+  - It says only what the client's data proves. A device that has gone from the list isn't called fixed, something that
+    couldn't be read is never good news, and there's no "since" when the start of the 30 days can't be compared.
+    *Secure Score trend* gives the reason the score moved when its controls add up to it: controls that gained or lost
+    points, more computers to count, or controls Microsoft started or stopped counting.
+  - Each table's *Filter* also has **Who** (Global Administrators, and people who have left) and **Since** the date 30 days
+    ago (new, fixed or changed, with what each cell said then struck out). *Who* needs *Admins and roles* or
+    *Leavers* on that client, and nothing hints at it without them.
+  - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows keeps the
+    description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
+    emailed. Clients see the description.
+<!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
@@ -1377,7 +1392,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 #### The whole tenant
 
 - *Secure Score trend*: Secure Score over time and month by month, the
-  controls whose points changed in the last 30 days, and where the points
+  controls whose points changed in the last 30 days and what happened to each, and where the points
   are: each control's points now against the most possible, with its user
   impact and effort.
 - *Tenant settings*: what users and guests can do without an admin
