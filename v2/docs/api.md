@@ -58,7 +58,7 @@ Five reports are now part of another one's page. A report's answer is the same a
 | `mailbox-size` | `mailbox-trend` |
 | `service-health` | `message-revisions` |
 
-The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports no longer give them an entry: they're in `parts` there too. For anything new, use the report's own name, because 3.0 doesn't promise the old ones.
+The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
 <!-- /since -->
 
 <!-- since 2.12.0 -->

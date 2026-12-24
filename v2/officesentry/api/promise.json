@@ -190,6 +190,7 @@
       "data[].parts": "list",
       "data[].parts[].key": "string",
       "data[].parts[].title": "string",
+      "data[].part_of": "string|null",
       "total": "integer",
       "next": "string|null"
     },
@@ -204,6 +205,7 @@
       "data[].parts": "list",
       "data[].parts[].key": "string",
       "data[].parts[].title": "string",
+      "data[].part_of": "string|null",
       "data[].url": "string",
       "total": "integer",
       "next": "string|null",
@@ -393,6 +395,7 @@
       "data[].parts": "list",
       "data[].parts[].key": "string",
       "data[].parts[].title": "string",
+      "data[].part_of": "string|null",
       "total": "integer",
       "next": "string|null"
     },

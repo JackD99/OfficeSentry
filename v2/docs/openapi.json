@@ -1249,6 +1249,10 @@
                                 "title"
                               ]
                             }
+                          },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -1256,7 +1260,8 @@
                           "title",
                           "description",
                           "area",
-                          "parts"
+                          "parts",
+                          "part_of"
                         ]
                       }
                     },
@@ -1377,6 +1382,10 @@
                               ]
                             }
                           },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
+                          },
                           "url": {
                             "type": "string"
                           }
@@ -1387,6 +1396,7 @@
                           "description",
                           "area",
                           "parts",
+                          "part_of",
                           "url"
                         ]
                       }
@@ -2809,13 +2819,18 @@
                                 "title"
                               ]
                             }
+                          },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
                           "key",
                           "title",
                           "url",
-                          "parts"
+                          "parts",
+                          "part_of"
                         ]
                       }
                     },

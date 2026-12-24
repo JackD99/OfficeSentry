@@ -429,11 +429,15 @@ def test_the_api_answers_to_both_names(client, db, alpha):
         return resp.get_json()
 
     here = f"/clients/{alpha}"
-    listed = {r["key"]: r["parts"] for r in ask(f"{here}/reports?limit=500")["data"]}
-    assert not set(PARTS) & set(listed)
+    entries = ask(f"{here}/reports?limit=500")["data"]
+    # Each keeps its entry while its name works, or a script that reads every report listed would miss it.
+    assert {r["key"]: r["part_of"] for r in entries if r["part_of"]} == PARTS
+    listed = {r["key"]: r["parts"] for r in entries}
     assert {p["key"]: k for k, parts in listed.items() for p in parts} == PARTS
-    across = {r["key"]: r["parts"] for r in ask("/across?limit=500")["data"]}
-    assert not set(PARTS) & set(across) and [p["key"] for p in across["risky-users"]] == ["risk-detections"]
+    entries = ask("/across?limit=500")["data"]
+    across = {r["key"]: r["parts"] for r in entries}
+    assert [p["key"] for p in across["risky-users"]] == ["risk-detections"]
+    assert {r["key"]: r["part_of"] for r in entries if r["part_of"]} == PARTS
     old = ask(f"{here}/reports/mailbox-trend")["data"]
     # A script that reads the report gets what it always did, until it asks for more.
     plain = ask(f"{here}/reports/mailbox-size")["data"]

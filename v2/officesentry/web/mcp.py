@@ -272,7 +272,7 @@ def _no_such_report(a: dict) -> None:
     for "no such client" and "no such report" sends an assistant looking for a problem with its access. A client
     the asker can't open still gets that one answer, from the call here."""
     opens = _call(api.client_reports, [("limit", api.MAX_LIMIT)], tenant_id=a["client_id"])
-    if a["report"] not in (item["key"] for r in opens["data"] for item in (r, *r["parts"])):
+    if not any(r["key"] == a["report"] for r in opens["data"]):
         raise ToolError(NO_SUCH_REPORT)
 
 

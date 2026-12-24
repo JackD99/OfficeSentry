@@ -756,7 +756,8 @@ def findings(tenant_id: int):
 
 def _catalogue(tenant_id: int | None) -> list[dict]:
     out = []
-    for group in data_reports.grouped(hidden_reports(tenant_id)):
+    hide = hidden_reports(tenant_id)
+    for group in data_reports.grouped(hide, parts=True):
         for key, title, description in group.reports:
             if not can(report_capability(key), tenant_id):
                 continue
@@ -767,6 +768,7 @@ def _catalogue(tenant_id: int | None) -> list[dict]:
                     "description": description,
                     "area": {"key": group.key, "title": group.title},
                     "parts": _parts(key, tenant_id),
+                    "part_of": _part_of(key, hide),
                 }
             )
     return out
@@ -799,8 +801,11 @@ def _parts(key: str, tenant_id: int | None = None) -> list[dict]:
     ]
 
 
-def _keys(items: list[dict]) -> list[str]:
-    return [i["key"] for i in items]
+def _part_of(key: str, hide: frozenset[str]) -> str | None:
+    """The report whose page shows this one. It keeps its own entry in the lists while its key works: a script that
+    reads every report listed would otherwise stop reading it without a word."""
+    main = registry.listed_as(key, hide)
+    return main if main != key else None
 
 
 def _figures(report) -> list[dict]:
@@ -995,7 +1000,7 @@ def changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
     limit = _limit()
     only = _args().get("report")
-    if only is not None and only not in {k for r in _catalogue(t["id"]) for k in (r["key"], *_keys(r["parts"]))}:
+    if only is not None and only not in {r["key"] for r in _catalogue(t["id"])}:
         fail(400, "unknown_report", "There's no report with that key here. This client's reports list them.")
     if only is None and _args().get("cursor"):
         fail(400, "bad_cursor", "A cursor pages through one report's changes: send the report it came with.")
@@ -1172,9 +1177,10 @@ def across_index():
             "title": title,
             "url": url_for("api.across_rollup", key=k),
             "parts": _parts(k),
+            "part_of": _part_of(k, hide),
         }
         for k, title in rollups.available()
-        if k not in hide and can(across._rollup_capability(k)) and registry.listed_as(k, hide) == k
+        if k not in hide and can(across._rollup_capability(k))
     ]
     return _page(items)
 
