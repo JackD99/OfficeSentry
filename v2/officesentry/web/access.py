@@ -49,9 +49,10 @@ from flask import abort, current_app, g, has_request_context, redirect, request,
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import client_portal, permissions, roles, secret_tokens, sso
+from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
 from ..db import audit_counted
+from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
 
@@ -421,6 +422,35 @@ def visible_tenants(conn, user, archived: bool = False):
     if len(reads) < len(rows) or (given is not None and user.clients is not None):
         g.clients_left_out = True  # the answer says so, never which (mcp.py); a connection with a list always does
     return reads
+
+
+def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
+    """Reports that aren't there for this tenant, as ``registry.hidden``; without one, those that aren't there
+    for any client this person sees, so a menu never names a report only somebody else's client has. For a client
+    account also every report and summary its client's portal leaves out (``client_portal.Portal.hidden``; without
+    a tenant, those left out on every client it sees), so menus, the library and favourites match what opens."""
+    tenant = store.get_tenant(g.db, tenant_id) if tenant_id is not None else None
+    hidden = registry.hidden(g.db, tenant)
+    if g.get("user") is None:
+        return hidden
+    if is_staff():
+        everything = tenant_id is not None or tenant_ids(g.db, g.user) is None
+        return hidden if everything else hidden | _on_no_client_of_theirs(hidden)
+    keys = registry.REPORTS.keys()
+    if tenant_id is not None:
+        return hidden | portal_of(tenant_id).hidden(keys)
+    every = [portal_of(t["id"]).hidden(keys) for t in visible_tenants(g.db, g.user)]
+    return hidden | (frozenset.intersection(*every) if every else frozenset())
+
+
+def _on_no_client_of_theirs(hidden: frozenset[str]) -> frozenset[str]:
+    """The reports that are there for some client (not in ``hidden``), but for none this person sees."""
+    left = {k: d.shown for k, d in DECLARED.items() if d.shown is not None and k not in hidden}
+    for tenant in visible_tenants(g.db, g.user) if left else ():
+        left = {k: shown for k, shown in left.items() if not shown(g.db, tenant)}
+        if not left:
+            break
+    return frozenset(left)
 
 
 def manages_groups() -> bool:

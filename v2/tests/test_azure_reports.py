@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from officesentry import azure, deadlines, roles, store
 from officesentry import azure_facts as facts
-from officesentry import deadlines, store
-from officesentry.reports import data_reports, library, registry
+from officesentry.reports import data_reports, designs, library, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests.conftest import login, make_user
@@ -374,3 +374,27 @@ def test_the_reports_page_only_counts_and_offers_reports_that_are_there(client, 
     page = client.get("/reports").get_data(as_text=True)
     assert "New in 2.11" in page
     assert "Azure on a page" in client.get("/reports?use=new").get_data(as_text=True)
+
+
+def test_the_reports_are_named_only_for_staff_who_open_a_client_with_azure(client, db, two_tenants):
+    """Bravo has Azure on. Someone who only opens Alpha finds none of its reports by name anywhere."""
+    alpha, bravo = two_tenants
+    az.switched_on(db, bravo)
+    design = designs.create(db, "Ours", "admin")
+    for name, tenants in (("ann", [alpha]), ("bob", [alpha, bravo])):
+        make_user(db, name, role="analyst", tenants=tenants)
+        person = db.execute("SELECT * FROM users WHERE username = ?", (name,)).fetchone()
+        roles.set_overrides(db, "admin", person, [roles.Override("designs.manage", None, True)])
+    make_user(db, "admin")
+    names = [d.title for d in registry.DECLARED.values() if d.shown is azure.shown]
+    assert len(names) == 3
+    pages = ("/", "/reports", f"/reporting/designs/{design}")
+    named = {}
+    for name in ("ann", "bob", "admin"):
+        login(client, name)
+        named[name] = {p: [n for n in names if n in client.get(p).get_data(as_text=True)] for p in pages}
+        assert client.get("/across/azure-overview").status_code == (404 if name == "ann" else 200)
+        client.post("/logout")
+    assert not any(named["ann"].values())
+    for page in pages[1:]:
+        assert named["bob"][page] == named["admin"][page] == names, page

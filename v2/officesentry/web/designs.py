@@ -12,9 +12,9 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .. import month_end
 from ..db import audit
-from ..reports import branding, data_reports, designs
+from ..reports import branding, designs
 from ..reports.export import pdf_available
-from .access import can, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .access import can, hidden_reports, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .printing import pdf_response
 
 bp = Blueprint("designs", __name__)
@@ -116,7 +116,7 @@ def edit(design_id: int):
         "design_editor.html",
         design=row,
         doc=designs.document(row),
-        palette=designs.palette(data_reports.hidden(g.db)),
+        palette=designs.palette(hidden_reports()),
         tenants=tenants,
         tenant=tenant,
         pdf_available=pdf_available(),

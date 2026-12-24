@@ -38,6 +38,7 @@ from .access import (
     by_report,
     can,
     can_open,
+    hidden_reports,
     is_staff,
     login_required,
     needs,
@@ -77,21 +78,6 @@ SETTINGS_PAGES = (  # what the library's search finds besides reports and tenant
 
 def entry_capability(entry: library.Entry) -> str:
     return SUMMARY_CAPABILITY.get(entry.kind) or report_capability(entry.key)
-
-
-def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
-    """Reports that aren't there for this tenant (without one: anywhere), as ``data_reports.hidden``. For a client
-    account also every report and summary its client's portal leaves out (``client_portal.Portal.hidden``; without
-    a tenant, those left out on every client it sees), so menus, the library and favourites match what opens."""
-    tenant = store.get_tenant(g.db, tenant_id) if tenant_id is not None else None
-    hidden = data_reports.hidden(g.db, tenant)
-    if is_staff() or g.get("user") is None:
-        return hidden
-    keys = data_reports.REPORTS.keys()
-    if tenant_id is not None:
-        return hidden | portal_of(tenant_id).hidden(keys)
-    every = [portal_of(t["id"]).hidden(keys) for t in visible_tenants(g.db, g.user)]
-    return hidden | (frozenset.intersection(*every) if every else frozenset())
 
 
 def exists(key: str, tenant_id: int | None = None) -> bool:
