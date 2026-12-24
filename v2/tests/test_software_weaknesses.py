@@ -5,12 +5,14 @@ never as nought."""
 import copy
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 import responses
 
 from officesentry import clouds, defender_api, endpoints, ratelimit, store, weaknesses
-from officesentry.reports import data_reports, month_changes, rollups
+from officesentry.reports import data_reports, month_changes, rollups, software_weaknesses
+from officesentry.reports.data_reports import Many, Section
 from tests import weaknessdata as wkd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -436,3 +438,14 @@ def test_pages_downloads_and_every_client(client, db, two_tenants):
     assert client.get(f"/across/{KEY}").status_code == 200
     report = _report(db, bravo)
     assert "hasn't been collected" in report.unavailable or "haven't been collected" in report.unavailable
+
+
+def test_only_the_software_that_makes_it_urgent_is_named():
+    updates = Section(software_weaknesses.UPDATES, ["Software", "Known attack", "Critical"])
+    for row in (["Chrome", "In an attack kit", 2], ["Acrobat", "None known", 1], ["Zoom", "None known", 0]):
+        updates.add(row)
+    report = SimpleNamespace(sections=[updates])
+    cells = {"Software to update": Many(["Chrome", "Acrobat", "Zoom"]), "With a known attack": 1}
+    assert software_weaknesses.update_first(report, cells) == "Chrome"
+    assert software_weaknesses.update_first(report, cells | {"With a known attack": 0}) == "Chrome, Acrobat"
+    assert software_weaknesses.update_first(SimpleNamespace(sections=[]), cells) == "Chrome, Acrobat, Zoom"
