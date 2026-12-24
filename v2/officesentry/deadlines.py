@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from . import azure, azure_facts, clouds, devices, hybrid, phone_codes
+from . import azure, azure_facts, clouds, devices, hybrid, onedrive_limits, phone_codes
 from .authmethods import RESET_ONLY, strength
 from .coverage import policy_name
 from .licences import sku_name
@@ -403,6 +403,47 @@ def _standalone_plans(snap: TenantSnapshot, now: datetime) -> Match:
     return Match(CLEAR, "None of these plans here")
 
 
+def _onedrive_limits(snap: TenantSnapshot, now: datetime) -> Match:
+    """People whose OneDrive is over the limit it goes back to, or close to it. Those with room to spare lose nothing
+    they use, so they're only counted."""
+    found = onedrive_limits.shrinking(snap)
+    if isinstance(found, str):
+        return _unknown(found)
+    people, unread = found
+    size = onedrive_limits.amount
+    sure, unsure = [], []
+    for s in people:
+        if not (s.over or s.near):
+            continue
+        room = f"{size(s.used - s.limit)} over" if s.over else "Close to" if s.used < s.limit else "At"
+        why = f"{room} the new limit. Stores {size(s.used)}, and the new limit is {size(s.limit)}"
+        if not s.sure:
+            why += ". Which licence gives them 1 TB now isn't clear, so check it"
+        (sure if s.sure else unsure).append(Affected(s.upn, "Person", why))
+    also = f"{counted(unread, 'person', 'people')} couldn't be checked, because a licence couldn't be read"
+    if sure:
+        over = sum(s.over and s.sure for s in people)
+        split = [
+            f"{n:,} {what}"
+            for n, what in ((over, "over the new limit"), (len(sure) - over, "close to the new limit"))
+            if n
+        ]
+        return Match(
+            AFFECTED,
+            f"{_people(sure)}: {', '.join(split)}"
+            + (f". {len(unsure):,} more to check" if unsure else "")
+            + (f". {also}" if unread else ""),
+            tuple(sure + unsure),
+        )
+    if unsure:
+        return Match(CHECK, f"{len(unsure):,} to check" + (f". {also}" if unread else ""), tuple(unsure))
+    if unread:
+        return _unknown(also)
+    if people:
+        return Match(CLEAR, f"{counted(len(people), 'OneDrive')} may get smaller, with room to spare in each")
+    return Match(CLEAR, "No OneDrive here has more than its plan allows")
+
+
 # -- The list ------------------------------------------------------------------------------------------------
 
 LEARN = "https://learn.microsoft.com/en-us/"
@@ -430,6 +471,20 @@ DEADLINES: tuple[Deadline, ...] = (
         LEARN + "partner-center/announcements/2026-january",
         _standalone_plans,
         said="January 2027",
+    ),
+    Deadline(
+        "onedrive-limits",
+        "OneDrives given 1 TB by mistake",
+        date(2027, 1, 1),
+        "Microsoft puts each one back to what the person's plan allows, between 2 GB and 100 GB, by late January. A "
+        "OneDrive over its new limit becomes read-only: its files can be opened, downloaded and deleted, but not "
+        "changed or added to.",
+        "Help each person move or delete files until they're under the new limit, then empty the recycle bin. Or give "
+        "them a licence with more storage, or a OneDrive storage pack, which adds to the limit shown here. "
+        "The dates are in message centre post MC1567261. Microsoft's page explains what happens over the limit.",
+        "https://learn.microsoft.com/sharepoint/site-storage-overquota-enforcement-faq",
+        _onedrive_limits,
+        said="From early January 2027",
     ),
     Deadline(
         "smtp-auth",

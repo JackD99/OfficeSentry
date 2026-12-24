@@ -32,6 +32,7 @@ COLLECTORS = (
     "directory_sync",
     "devices",
     "tenant_profile",
+    "sharepoint_usage",
 )
 STATES = {d.AFFECTED: "Affected", d.CHECK: "Check it"}
 
@@ -46,7 +47,7 @@ STATES = {d.AFFECTED: "Affected", d.CHECK: "Check it"}
     order=12,
     keywords="retirement retiring deprecated deprecation end of support ending dates smtp auth basic authentication "
     "ews exchange web services sms text voice codes security questions custom controls memberof entra connect "
-    "windows 11 sharepoint plan onedrive plan mfa",
+    "windows 11 sharepoint plan onedrive plan storage limit read-only mfa",
     uses=("quarterly",),
 )
 def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
