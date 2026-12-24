@@ -97,7 +97,6 @@ Office Sentry is built so that it can't change anything in your tenant.
   it, when it arrived and when it's deleted. It never keeps a subject, and it
   can't open, release or delete a quarantined message.
 
-  <!-- since 2.9.0 -->
   Five more are for the report on what email protection stopped.
   `Get-MailTrafficATPReport` returns how many messages Microsoft caught each day,
   as what (phishing, malware or spam) and by which kind of detection. It's counts
@@ -115,7 +114,6 @@ Office Sentry is built so that it can't change anything in your tenant.
   someone has allowed past the filter or blocked. Office Sentry keeps each
   allowed one with its note, dates and who changed it, and only counts the
   blocked ones.
-  <!-- /since -->
 
 The only things Office Sentry ever creates or changes are its own apps, all
 registered in your **MSP's** tenant:
@@ -188,11 +186,9 @@ built from the checks, so they use all of the information below.
 
 From Office Sentry 2.4, `Policy.Read.All` also reads the cross-tenant access settings (what other organisations' people can do in your tenant, and whether their MFA and devices are trusted) and Conditional Access named locations, for *Trusted organisations and locations*, and `DeviceManagementManagedDevices.Read.All` also reads which apps Intune has found on managed devices and how many devices have each, for *Installed apps*. No new permissions.
 
-<!-- since 2.9.0 -->
 From Office Sentry 2.9, `DeviceManagementManagedDevices.Read.All` also reads, for each computer Intune manages: its serial number and storage; whether Microsoft Defender Antivirus is on, up to date and scanning; the threats it found (the threat's name and what happened to it, **not** the file or where it was); and, where the client uses Endpoint analytics, whether it can run Windows 11, how long it takes to start, and how often it restarted or crashed. For *Laptop replacement plan* and *Laptop protection*. No new permission.
 
 From Office Sentry 2.9, four permissions you've already approved read a little more. `RoleManagement.Read.Directory` also reads what each admin role asks for when someone activates it (approval, MFA, a reason, and for how long), for *Admins and roles*. `DeviceManagementServiceConfig.Read.All` also reads when Intune's Apple push certificate, app purchase tokens and enrolment tokens run out, and the Apple account each was made with, for *Coming up* and *Autopilot and enrolment*. **Never** the certificate or the token itself. `Directory.Read.All` also reads whether a dynamic group that takes its members from other groups has moved to Microsoft's replacement for that rule, and `Exchange.ManageAsApp` whether Exchange Web Services is still on and which apps may use it, both for *Microsoft deadlines*. No new permission.
-<!-- /since -->
 
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
@@ -313,10 +309,8 @@ depend on your MSP. Ask them where their server is and who can access it.
 These are Office Sentry's defaults. Your MSP can change each of them under
 *Settings → Data retention*, shorter or longer, and some can be set to keep
 data forever; ask them what they use.
-<!-- since 2.9.0 -->
 Your MSP can also set periods for your organisation alone, for example to match
 your contract.
-<!-- /since -->
 
 - **Activity history** (the sign-in and audit logs described under
   `AuditLog.Read.All` above): every sign-in for **180 days**, the daily

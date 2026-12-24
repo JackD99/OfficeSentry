@@ -95,6 +95,22 @@ def test_today_keeps_what_is_due_apart_from_what_needs_someone_now():
     assert both.needing == [mixed] and both.overdue == 1
 
 
+def test_a_deadline_still_to_come_is_never_called_due_now():
+    """A suspended subscription needs someone now, and ends in 20 days: "Act now", not "Due now"."""
+    now = datetime.now(UTC)
+
+    def words(*items):
+        due = [
+            upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
+            for n, (days, urgent) in enumerate(items)
+        ]
+        return [e.word for e in home._due({"id": 1, "name": "A"}, due, now)]
+
+    assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
+    assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
+    assert words((3, False)) == ["Due in 3 days"] and words((3, False), (5, False)) == ["This week"]
+
+
 def test_a_quiet_today_claims_only_what_the_person_sees():
     since = datetime.now(UTC) - timedelta(days=1)
     no_collect = home.Today([], 2, since, sees=frozenset({"finding", "fixed", "due"}))
@@ -438,6 +454,8 @@ def test_hand_a_finding_line_to_a_colleague(client, db, two_tenants):
     assert [r[0] for r in db.execute("SELECT handed_to FROM findings ORDER BY id")] == [ana, ana, None]
     assert _audits(db, "finding_handed") == ["finding:mfa_registration (2 findings) to ana"]
     assert "Handed to ana" in client.get("/today").get_data(as_text=True)
+    client.post(f"/tenants/{alpha}/today/hand", data=form)  # sent without its list: it isn't handed back to nobody
+    assert [r[0] for r in db.execute("SELECT handed_to FROM findings ORDER BY id")] == [ana, ana, None]
     client.post("/logout")
     login(client, "ana")
     assert "Handed to you" in client.get("/today").get_data(as_text=True)

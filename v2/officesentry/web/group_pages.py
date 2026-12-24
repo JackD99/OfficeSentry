@@ -10,6 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, group_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
+from .reporting import left_out_checks
 
 bp = Blueprint("group_pages", __name__)
 
@@ -20,7 +21,7 @@ def _slug(text: str) -> str:
 
 def _page(tenant_id: int, gid: str):
     t = tenant_or_404(tenant_id)
-    page = group_page.build(g.db, t, gid)
+    page = group_page.build(g.db, t, gid, without=left_out_checks(t["id"]))
     if page is None:
         abort(404)
     return t, page
@@ -30,7 +31,7 @@ def _page(tenant_id: int, gid: str):
 @needs("reports.people")
 def groups(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    found = group_page.directory(g.db, t)
+    found = group_page.directory(g.db, t, without=left_out_checks(t["id"]))
     rows, tiles = found if found else ([], [])
     return render_template("groups_list.html", tenant=t, rows=rows, tiles=tiles, collected=found is not None)
 

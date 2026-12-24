@@ -23,7 +23,7 @@ part in the virtual environment.
 
 - [The address doesn't load, or the browser warns about the certificate](#the-address-doesnt-load-or-the-browser-warns-about-the-certificate)
 - [The first-admin link doesn't work](#the-first-admin-link-doesnt-work)
-- [Office Sentry doesn't start](#office-sentry-doesnt-start) <!-- since 2.9.0 -->
+- [Office Sentry doesn't start](#office-sentry-doesnt-start)
 - [Signing in fails with "The CSRF session token is missing"](#signing-in-fails-with-the-csrf-session-token-is-missing)
 - [Creating the app fails](#creating-the-app-fails)
 - [Adding clients from Partner Center fails](#adding-clients-from-partner-center-fails)
@@ -32,7 +32,7 @@ part in the virtual environment.
 - [Consent was granted but Office Sentry didn't record it](#consent-was-granted-but-office-sentry-didnt-record-it)
 - [Mailboxes fail: Global Reader is missing](#mailboxes-fail-global-reader-is-missing)
 - [The background worker isn't running](#the-background-worker-isnt-running)
-- [An email says Not confirmed](#an-email-says-not-confirmed) <!-- since 2.9.0 -->
+- [An email says Not confirmed](#an-email-says-not-confirmed)
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
@@ -46,45 +46,41 @@ connecting to the server on port 80. Until that works, the address doesn't load 
 the connection isn't private. `docker compose logs caddy` says why; the usual causes are:
 
 - **Caddy isn't running.** `docker compose ps` should list `caddy`. If it doesn't, `.env` has no
-  `COMPOSE_PROFILES=https` line (add it and run `docker compose up -d`).
+  `https` on its `COMPOSE_PROFILES` line (add it and run `docker compose up -d`).
 - **The domain doesn't point at the server yet.** `nslookup sentry.yourmsp.com` should give the
   server's public address. A new DNS record can take a while to reach everyone; Caddy keeps trying.
 - **Ports 80 and 443 are closed.** Open both to the internet in the cloud's firewall (Azure's network
   security group, an AWS security group) or the router in front of the server. Docker opens them on the
   server itself, past `ufw`.
 - **`OFFICESENTRY_DOMAIN` isn't the address people type.** It's the domain alone (`sentry.yourmsp.com`,
-  no `https://`), and `OFFICESENTRY_BASE_URL` is the same with `https://` in front. Change it, then run
-  `docker compose up -d`.
+  no `https://`). If `.env` has an `OFFICESENTRY_BASE_URL` line too, as installs from before 2.9.0 do, that's the same
+  with `https://` in front. Change it, then run `docker compose up -d`.
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.
 
-<!-- since 2.9.0 -->
 Before the first admin exists, `docker compose exec web python -m officesentry setup-link` checks all of this from the
 server and says which one it is.
-<!-- /since -->
 
 ## The first-admin link doesn't work
 
 The link on the **No admin account yet** line in `docker compose logs web` is
-built from `OFFICESENTRY_BASE_URL` in `.env`. If that isn't the address you
-open Office Sentry on, the link points to the wrong place.
+built from `OFFICESENTRY_DOMAIN` in `.env`, or from `OFFICESENTRY_BASE_URL` if that's there. If that isn't the
+address you open Office Sentry on, the link points to the wrong place.
 
-1. Set `OFFICESENTRY_BASE_URL` in `.env` to the exact address, for example
-   `https://sentry.example.com` (https, no trailing slash).
+1. Set `OFFICESENTRY_DOMAIN` in `.env` to the exact name, for example `sentry.yourmsp.com`. If there's an
+   `OFFICESENTRY_BASE_URL` line, set it to match: `https://sentry.yourmsp.com`, with no trailing slash.
 2. Run `docker compose up -d` to restart with it.
 3. Print a fresh link: `docker compose exec web python -m officesentry setup-link`.
 
 The link stops working once the first admin exists. To add more people, sign
 in as that admin and use **Settings → Users**.
 
-<!-- since 2.9.0 -->
 ## Office Sentry doesn't start
 
 `docker compose up -d` says *dependency failed to start: container officesentry-web-1 is unhealthy*. That's nearly
 always a setting in `.env`. `docker compose logs --tail 5 web` names it, on a line starting **Office Sentry can't
 start**. Fix it in `.env` and run `docker compose up -d` again. The usual one is the timezone: it's a name such as
 `Europe/London`, not `London` or `GMT+1`.
-<!-- /since -->
 
 ## Signing in fails with "The CSRF session token is missing"
 
@@ -163,7 +159,7 @@ and Office Sentry asks which app connection to use, choose the one marked **Read
 ## AADSTS50011 on the consent page
 
 Microsoft says the reply address doesn't match. The consent link sends the
-browser back to `<OFFICESENTRY_BASE_URL>/consent/callback`, and that must be
+browser back to Office Sentry's address followed by `/consent/callback`, and that must be
 one of the app registration's redirect URIs, exactly.
 
 1. Open **Settings → App connection** and note the redirect URI it shows.
@@ -173,11 +169,11 @@ one of the app registration's redirect URIs, exactly.
    save.
 3. Open a fresh consent link (reload the client's page first).
 
-It usually means `OFFICESENTRY_BASE_URL` was different when the app was
+It usually means Office Sentry's address in `.env` was different when the app was
 created (*Sign in to Microsoft* and `create-app` use it for the redirect URI;
 the App connection page warns when you open it at a different address), or the app was created
-by hand with a different address. If `OFFICESENTRY_BASE_URL` itself is wrong,
-fix it in `.env`, run `docker compose up -d`, and then update the redirect URI.
+by hand with a different address. If the address in `.env` is wrong,
+fix it there (`OFFICESENTRY_DOMAIN`, and `OFFICESENTRY_BASE_URL` if it's there), run `docker compose up -d`, and then update the redirect URI.
 
 ## Consent was granted but Office Sentry didn't record it
 
@@ -234,7 +230,6 @@ so nothing new arrives until it's back.
 Run one worker only. Without Docker, run `python -m officesentry worker` as a
 service (DEPLOY.md shows how on Windows), so it starts again after a reboot.
 
-<!-- since 2.9.0 -->
 ## An email says Not confirmed
 
 Office Sentry stopped, or the mail server went quiet, just as the email was handed over. It may have arrived, so it
@@ -248,7 +243,6 @@ isn't sent again by itself.
 
 If it keeps happening and Office Sentry isn't restarting, the connection to the mail server is dropping. Send a test
 under *Settings → Email delivery*.
-<!-- /since -->
 
 ## Other sign-in errors (AADSTS codes)
 

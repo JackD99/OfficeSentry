@@ -118,12 +118,17 @@ Properties*. Otherwise Microsoft turns them away first (`AADSTS50105`).
 
 ## Confirming a change without a password
 
-Some changes ask for your password again first, so a stolen session can't make them: setting someone's
-password, signing someone out everywhere and resetting their two-step sign-in. An account that signs in only
-with Microsoft has no password to type, so those forms show **Confirm with Microsoft** instead. It signs you in
-to Microsoft again (Microsoft asks for your password and MFA, whatever your session), and for the next ten
-minutes the change goes through on that browser. Confirming with a different Microsoft account than the one
-connected to yours confirms nothing.
+Changes an intruder would want, such as adding an Administrator, resetting someone's sign-in or changing where alerts go, ask
+you to confirm it's you first. That way a stolen session can't make them.
+
+Accounts with a password type it again, with their two-step code. If you sign in only with Microsoft, the **Confirm it's
+you** page shows **Confirm with Microsoft** instead:
+
+1. Press it and sign in to Microsoft again. Microsoft asks for your password and MFA, even if you're already signed in. Use the
+   Microsoft account that's connected to yours; a different one confirms nothing.
+2. You come back to the page you were on. Make the change again.
+
+You won't be asked again on that browser for ten minutes.
 
 ## Turning passwords off for staff
 

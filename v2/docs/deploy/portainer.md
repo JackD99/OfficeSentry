@@ -34,7 +34,7 @@ Would you rather Portainer fetched the file? Choose **Repository** instead, with
 Under **Environment variables**, switch to **Advanced mode** and paste this with your own values:
 
 ```text
-OFFICESENTRY_VERSION=2.8.0
+OFFICESENTRY_VERSION=2.9.0
 OFFICESENTRY_BASE_URL=https://sentry.yourmsp.com
 OFFICESENTRY_TIMEZONE=Europe/London
 ```
@@ -119,13 +119,13 @@ and how many ([Backups](../backups.md)).
 `/var/lib/docker/volumes/officesentry_officesentry-data/_data/backups`. Add that folder to whatever backs up the host,
 or set `OFFICESENTRY_DATA` to a folder that's already backed up and belongs to user ID 10001.
 
-**To restore one,** an Administrator can use *Settings → Backups*, with nothing to run here. <!-- since 2.9.0 -->
+**To restore one,** an Administrator can use *Settings → Backups*, with nothing to run here.
 
 If the portal won't start, **Stop** both containers and run this on the Docker host:
 
 ```bash
 docker run --rm -v officesentry_officesentry-data:/data -v officesentry_officesentry-keys:/keys \
-  -e OFFICESENTRY_SECRETS_FILE=/keys/secrets.json ghcr.io/jackd99/officesentry:2.8.0 \
+  -e OFFICESENTRY_SECRETS_FILE=/keys/secrets.json ghcr.io/jackd99/officesentry:2.9.0 \
   python -m officesentry restore /data/backups/<file>.db.gz
 ```
 

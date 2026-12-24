@@ -173,8 +173,9 @@ def _run(cfg, restore, ask, ask_hidden, say) -> None:
     if others:
         say(
             f"{plural(others, 'copy there doesn', 'copies there don')}'t match your signature check, so "
-            f"{'it is' if others == 1 else 'they are'} left out. That's expected if the worker's keys were changed "
-            "after you saved the note: run this again and press Enter at that question to see every copy."
+            f"{'it is' if others == 1 else 'they are'} left out: anyone who could write to the bucket may have put "
+            f"{'it' if others == 1 else 'them'} there. If you expected more, try the signature check in your other "
+            "notes: it changes with the worker's keys."
         )
     if not copies:
         raise Stop("There's no copy of Office Sentry's in that bucket." if not others else "None of them can be used.")
@@ -182,7 +183,8 @@ def _run(cfg, restore, ask, ask_hidden, say) -> None:
     if copy.get("unchecked"):
         say(
             "Nothing shows that this copy came from your server: anyone who could write to the bucket may have put "
-            "it there. Compare the time it was stored with when you expect it."
+            "it there. Compare the time it was stored with when you expect it. Afterwards, reset every sign-in under "
+            "Settings > Something's wrong, and look over who has access and where emails and backups go."
         )
         if ask("Type yes to use it anyway: ").strip().lower() != "yes":
             raise Stop("Nothing was changed.")

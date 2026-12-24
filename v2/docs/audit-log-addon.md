@@ -52,10 +52,8 @@ add-on** page to each client's Settings tab.
 
 The client has to be [connected to the main app](onboarding-a-client.md) first.
 
-<!-- since 2.9.0 -->
 A client's page lists what has to be in place first (the add-on's app, the client's approval and nightly collection) and what
 its reports are missing until then. **Your team's add-on setup** opens the settings page, with a button back to that client.
-<!-- /since -->
 
 1. Open the client, then **Settings → Audit log add-on**. If the client can't be asked yet, the page says why.
 2. Send their Global Administrator the link, with the email text and the **Add-on pack PDF** from the same page. The pack
@@ -107,11 +105,9 @@ It's only there for clients you've asked, or switched on.
 redirect, copy or delete mail; anyone links; auditing turned off; mailbox exports; malware; and 100 files or more deleted by
 one person in an hour. A file counts once when it's deleted, not again when a recycle bin is emptied.
 
-<!-- since 2.9.0 -->
 **In *Who did most*, Shared** counts links created and people given access. SharePoint also records changes it makes itself
 while somebody sets up a site or a list; those are under *Rules and permissions*, and anything it records under its own
 account is listed as "SharePoint itself".
-<!-- /since -->
 
 **What sends an alert:** mail forwarding set or a rule that forwards or deletes mail, a mass delete, an admin opening someone
 else's mailbox, auditing turned off, a mailbox export, malware or (if you tick it) an Anyone link. Each is posted once, by
@@ -140,10 +136,8 @@ and day rather than kept one by one.
 They're stored with the rest of the activity history, in monthly files beside the database, and backed up and restored with
 it.
 
-<!-- since 2.9.0 -->
 A client can have its own period, on its **Settings → Defaults and overrides** page. The request email and the pack give the
 client's own, so send the pack again if you change it afterwards.
-<!-- /since -->
 
 ## 5. Switching it off
 

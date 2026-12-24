@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from ...findings import open_findings
 from ...licences import is_stale, last_sign_in, never_signed_in
 from ...snapshot import TenantSnapshot
 from ...text import fold
@@ -30,8 +32,11 @@ class DirectoryRow:
     findings: int
 
 
-def directory(conn, tenant, now: datetime | None = None) -> tuple[list[DirectoryRow], list[Highlight]] | None:
-    """Every account with the few facts that tell you where to look. None before Users is collected."""
+def directory(
+    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+) -> tuple[list[DirectoryRow], list[Highlight]] | None:
+    """Every account with the few facts that tell you where to look. None before Users is collected.
+    ``without``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     users = snap.objects("users", "user")
@@ -46,9 +51,7 @@ def directory(conn, tenant, now: datetime | None = None) -> tuple[list[Directory
             if isinstance(k, str) and k:
                 labels.setdefault(k.lower(), u["_id"])
     ids = {u["_id"] for u in users}
-    for r in conn.execute(
-        "SELECT object_id, subject FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (snap.tenant["id"],)
-    ):
+    for r in open_findings(conn, snap.tenant["id"], without):
         uid = r["object_id"] if r["object_id"] in ids else labels.get((r["subject"] or "").lower())
         if uid:
             counts[uid] = counts.get(uid, 0) + 1

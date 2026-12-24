@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from ... import devices
 from ...checks import RULES
+from ...findings import open_findings
 from ...licences import is_stale, last_sign_in
 from ...snapshot import TenantSnapshot
 from ..data_reports import Highlight
@@ -19,14 +21,11 @@ def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
     return next((u for u in snap.objects("users", "user") or [] if u["_id"] == user_id), None)
 
 
-def _findings(snap: TenantSnapshot, person: Person) -> list[dict]:
+def _findings(snap: TenantSnapshot, person: Person, without: Collection[str]) -> list[dict]:
     titles = {r.key: r.title for r in RULES}
-    rows = snap.conn.execute(
-        "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (snap.tenant["id"],)
-    ).fetchall()
     out = [
         dict(r, title=titles.get(r["rule_key"], r["rule_key"]))
-        for r in rows
+        for r in open_findings(snap.conn, snap.tenant["id"], without)
         if r["object_id"] == person.id or person.named(r["subject"])
     ]
     out.sort(key=lambda f: (SEVERITY_RANK.get(f["severity"], 4), f["title"]))
@@ -79,8 +78,16 @@ def _account_attention(p: Person) -> None:
             p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
 
 
-def build(conn, tenant, user_id: str, now: datetime | None = None, leaver: bool = False) -> Profile | None:
-    """The page for one account, or None when the latest Users snapshot doesn't have it."""
+def build(
+    conn,
+    tenant,
+    user_id: str,
+    now: datetime | None = None,
+    leaver: bool = False,
+    without: Collection[str] = (),
+) -> Profile | None:
+    """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
+    checks whose findings the reader doesn't see (``findings.open_findings``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
@@ -97,7 +104,7 @@ def build(conn, tenant, user_id: str, now: datetime | None = None, leaver: bool 
             profile.parts.append(result)
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
-    profile.findings = _findings(snap, p)
+    profile.findings = _findings(snap, p, without)
     _, skus = _licences(p)
     profile.history, profile.history_since = history(snap, user_id, skus)
 

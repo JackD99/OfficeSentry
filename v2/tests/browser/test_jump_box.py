@@ -154,6 +154,25 @@ def test_a_late_close_event_leaves_the_box_opened_again_alone(signed_in):
     expect(page.locator("#jump .jump-status")).to_have_text("Nothing matches “xyzzy”")
 
 
+def test_slash_opens_the_box_again_straight_after_it_closed(signed_in):
+    """The browser can take a moment to move the focus out of a closed box, so a quick "/" after Escape can still come
+    from the box's own field. It isn't being typed there. Taking the attribute off, unlike close(), always leaves the
+    focus behind."""
+    page = signed_in()
+    page.keyboard.press("/")
+    expect(page.locator("#jump-q")).to_be_focused()
+    came_from = page.evaluate(
+        """() => {
+          document.getElementById('jump').removeAttribute('open');
+          const from = document.activeElement;
+          from.dispatchEvent(new KeyboardEvent('keydown', {key: '/', bubbles: true, cancelable: true}));
+          return from.id;
+        }"""
+    )
+    assert came_from == "jump-q"  # or this no longer tries what it's for
+    expect(page.locator("#jump")).to_be_visible()
+
+
 def test_the_menu_button_opens_it_on_a_laptop_and_a_phone(signed_in):
     laptop = signed_in()
     laptop.locator(".topbar .bar-end .nav-search-btn").click()

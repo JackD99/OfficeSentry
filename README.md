@@ -2,7 +2,7 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 69 detail reports, a page for
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 75 detail reports, a page for
 every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
@@ -38,7 +38,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 69 detail reports and 77 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 75 detail reports and 77 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -146,7 +146,7 @@ Every client, with the add-on or not, is also checked for an audit log that's sw
 
 ### Detail reports you can filter, save and export
 
-There are 69 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+There are 75 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -161,7 +161,6 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-<!-- since 2.9.0 -->
 New in 2.9:
 
 - **People to look at first** shows whose account would worry you most if it were stolen, and why.
@@ -172,7 +171,6 @@ New in 2.9:
   do before the day.
 - **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, and the email settings
   weaker than Microsoft recommends.
-<!-- /since -->
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
@@ -453,48 +451,86 @@ kept and how to remove access. Send it with the consent link.
 
 ## Quick start
 
-Office Sentry runs as two containers (the portal and a worker) from one image, with everything stored in one
-Docker volume.
+You need a Linux server with [Docker](https://docs.docker.com/engine/install/), at least 2 CPUs and 4 GB of memory, and
+a domain name such as `sentry.yourmsp.com`. No server or domain yet?
+[Try it on your own computer](v2/DEPLOY.md#try-it-on-your-own-computer). Using Portainer, a NAS, Kubernetes, Azure, AWS
+or another cloud? Start from [its own guide](v2/docs/deploy/README.md) instead.
 
-Download `docker-compose.yml`, `Caddyfile` and `env.example` from the newest
-[release](https://github.com/JackD99/OfficeSentry/releases) into a folder on a Linux server with Docker, then:
+### 1. Start Office Sentry
+
+Point the domain at the server and open ports 80 and 443, so it can get its HTTPS certificate. Then download
+`docker-compose.yml`, `Caddyfile` and `env.example` from the newest
+[release](https://github.com/JackD99/OfficeSentry/releases) into a folder on the server, and in that folder run:
 
 ```bash
-cp env.example .env           # set OFFICESENTRY_BASE_URL, OFFICESENTRY_DOMAIN and OFFICESENTRY_TIMEZONE
-echo COMPOSE_PROFILES=https >> .env    # Caddy, for HTTPS with a certificate from Let's Encrypt
+cp env.example .env
+nano .env
+```
+
+Change the two settings at the top, `OFFICESENTRY_DOMAIN` (such as `sentry.yourmsp.com`) and `OFFICESENTRY_TIMEZONE`
+(such as `Europe/London`). Then start it:
+
+```bash
 docker compose up -d
 ```
 
-The image is [`ghcr.io/jackd99/officesentry`](https://github.com/JackD99/OfficeSentry/pkgs/container/officesentry),
-public, for amd64 (Intel and AMD) and arm64 servers. It is built and
-scanned by GitHub Actions from a tagged release, with a signed build provenance you can check
-([SECURITY.md, "Checking a release"](SECURITY.md#checking-a-release)). Each release lists what changed,
-and anything to do before updating, in [CHANGELOG.md](CHANGELOG.md). **Settings → Updates** shows those notes for
-every newer release, and an optional **Update** button installs one: it checks the release's signature, restarts
-Office Sentry on it and goes back by itself if it doesn't start ([The Update button](v2/docs/updating.md#the-update-button)).
+**You should see** `web` *Healthy* and `worker` *Started*. If it says `web` is *unhealthy* instead, run
+`docker compose logs --tail 5 web`: it names the setting to fix. Then run `docker compose up -d` again.
 
-Leave out the `COMPOSE_PROFILES` line if you already have a reverse proxy, and point it at
-`http://127.0.0.1:8000`. Then:
+Already have a reverse proxy? Change `COMPOSE_PROFILES=https` to `COMPOSE_PROFILES=` in `.env`, and point your proxy at
+`http://127.0.0.1:8000`.
 
-1. Run `docker compose logs web` and open the link on the line starting **No admin account yet** to create the
-   first admin (with two-step sign-in). Your home page then shows a **Get started** checklist (the app connection,
-   your first client, its consent and its first collection), which ticks itself off as you go.
-2. Open **Settings → App connection** and press **Sign in to Microsoft**. The page shows a code and Microsoft's
-   link: enter the code there and sign in as an admin of **your own** (MSP) tenant who can create app
-   registrations. Office Sentry then creates its multi-tenant, read-only app with a certificate and saves it, with
-   nothing to type on the server. (`docker compose run --rm worker python -m officesentry create-app` does the
-   same from the command line.)
-3. Add your first client on the same page and follow its checklist: a Global Administrator of the client's
-   tenant grants consent, you assign Global Reader, and the first collection runs.
+### 2. Create your admin account
 
-Stuck? [Troubleshooting](v2/docs/troubleshooting.md) covers the common errors, such as `AADSTS50011` on the
-consent page, mailboxes failing without Global Reader and the worker not running. For anything else,
-**Settings → Support** makes a support package to attach to a bug report, with secrets and client names taken
-out ([Getting help](v2/docs/getting-help.md)).
+```bash
+docker compose exec web python -m officesentry setup-link
+```
 
-[v2/DEPLOY.md](v2/DEPLOY.md) covers HTTPS, the collection schedule, retention, backups and updating. Running
-Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](v2/docs/deploy/README.md) start
-from there.
+This prints a link and checks that it will open. If it won't, it says what's missing: fix that and run it again. Open
+the link, choose a password, then scan the QR code with an authenticator app and save the recovery codes.
+
+**You should see** your home page, with **Get started** on it. If you closed the page before scanning the QR code, open
+the portal and sign in with your new password: it carries on from there.
+
+### 3. Connect it to Microsoft 365
+
+Under **Get started**, press **Set up the app connection**, then **Sign in to Microsoft**. Enter the
+code it shows on Microsoft's page, and sign in as an admin of **your own** tenant who can create app registrations.
+Office Sentry creates its read-only app for you. You only do this once, for all your clients.
+
+**You should see** **App created**, with the app marked **Ready**. If the code runs out first, press **Sign in to
+Microsoft** again for a new one: nothing has been created yet, so trying again is safe.
+
+### 4. Add your first client
+
+Start with your own tenant: you can approve it yourself. Type its name and domain on the same page, then follow the
+checklist. A Global Administrator approves the app and gives it one read-only role, and the first collection runs,
+usually in a few minutes. [Adding a client](v2/docs/onboarding-a-client.md) goes through each step.
+
+**You should see** the count on the client's page reach the end, and the checklist go away once every step is done. Then
+press **Monthly review** for your first report. If some data couldn't be collected, the checklist says how much and
+whether it's waiting for that role. The rest of the reports work in the meantime.
+
+### 5. Save your keys
+
+Do this before you rely on it. Two files unlock the passwords and certificates Office Sentry stores, and **a backup is no
+use on a new server without them**. Print each one and save it in your password manager, away from the server and its
+backups:
+
+```bash
+docker compose exec web cat /keys/secrets.json
+docker compose exec worker cat /tenant-keys/tenant-keys.json
+```
+
+**You should see** one block of text from each, which starts with `{` and ends with `}`. Save all of it. If a command says
+the service isn't running, run `docker compose up -d` and try again: printing the keys changes nothing.
+
+Next, set up [a copy of your backups somewhere else](v2/docs/backups.md#keep-a-copy-somewhere-else). The nightly ones stay
+on the same server.
+
+**Stuck?** [Troubleshooting](v2/docs/troubleshooting.md) covers the usual causes, and
+[Getting help](v2/docs/getting-help.md) says where to ask. The [install guide](v2/DEPLOY.md) covers everything else,
+including [updating](v2/docs/updating.md) and [checking a release's signature](SECURITY.md#checking-a-release).
 
 ## Documentation
 
@@ -521,14 +557,14 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Keys](v2/docs/keys.md): where they are, and why to save a copy
 - [Server size](v2/docs/server-size.md): how much disk, memory and time
 - [Securing the portal](v2/docs/securing-the-portal.md): what's already done, what you have to do, reverse proxies
-- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server <!-- since 2.9.0 -->
+- [If someone gets in](v2/docs/if-someone-gets-in.md): security alerts, lockdown, and what to do about a compromised account, client or server
 
 **Set up more**
 
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Defaults and overrides](v2/docs/client-overrides.md): settings for one client <!-- since 2.9.0 -->
+- [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and

@@ -571,11 +571,15 @@ def _unread(state: Entry | None, latest: dict) -> str:
     return ""
 
 
-def _due_word(item) -> str:
-    """The key's word for a Coming up item: Now for what needs attention whatever its date, else when it's due."""
-    if item.window == upcoming.NOW:
-        return "Now"
-    return f"Due {item.when}" if item.when else "Due"
+def _due_word(items: list) -> str:
+    """The key's word for a line of Coming up items: Now for what has expired or is nearly full, Act now when what
+    needs attention has a date still to come (a suspended subscription), else when it's due."""
+    urgent = [i for i in items if i.window == upcoming.NOW]
+    if urgent:
+        return "Act now" if all(i.days and i.days > 0 for i in urgent) else "Now"
+    if len(items) > 1:
+        return "This week"
+    return f"Due {items[0].when}" if items[0].when else "Due"
 
 
 def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
@@ -595,7 +599,7 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
                 Entry(
                     "due",
                     level,
-                    _due_word(item),
+                    _due_word(group),
                     when,
                     tenant,
                     f"{kind}: {item.title}{dated}",
@@ -612,7 +616,7 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
                 Entry(
                     "due",
                     level,
-                    "Now" if level == "now" else "This week",
+                    _due_word(group),
                     when,
                     tenant,
                     f"{kind}: {plural(len(group), _NOUNS.get(kind, 'item'))}",

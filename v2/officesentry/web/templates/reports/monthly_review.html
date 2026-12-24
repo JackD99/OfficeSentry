@@ -374,4 +374,5 @@
   {{ ui.partly_read(report.freshness|selectattr('partial')|list) }}
 </footer>
 {% endblock %}
-{% block page_script %}<script src="{{ url_for('static', filename='client-review.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endblock %}
+{#- The review screen's preview runs no script (designs.PREVIEW_CSP), so every check stays open there. -#}
+{% block page_script %}{% if not preview %}<script src="{{ url_for('static', filename='client-review.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endif %}{% endblock %}

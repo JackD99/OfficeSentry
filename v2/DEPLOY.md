@@ -19,12 +19,18 @@ sends scheduled emails and tidies old data. Everything they store is in Docker v
 
 ## What you need
 
-- A Linux server or VM with [Docker](https://docs.docker.com/engine/install/)
-  installed, with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
+- A Linux server or VM with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
   number of clients and users (see [How much disk](#how-much-disk)); page
   times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
-- A domain name for the portal, such as `sentry.yourmsp.com`, with its DNS
-  pointing at the server, if you want the built-in HTTPS.
+- A domain name for the portal, such as `sentry.yourmsp.com`. Add an A record
+  for it now, pointing at the server's public address: it can take a while to
+  appear.
+- Ports 80 and 443 open to the server, in your cloud's firewall or your router.
+- For step 6, an account in your own Microsoft 365 that can create app
+  registrations: Global Administrator, Application Administrator or Cloud
+  Application Administrator.
+
+No server or domain yet? [Try it on your own computer](#try-it-on-your-own-computer) first.
 
 ### How much disk
 
@@ -42,9 +48,18 @@ of every row for every client. [How fast](docs/server-size.md#how-fast) has ever
 Running Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](docs/deploy/README.md)
 start from there.
 
-1. Make a folder on the server for Office Sentry, and download the newest
+1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
+
+   ```bash
+   sudo apt update && sudo apt install -y docker.io docker-compose-v2
+   sudo usermod -aG docker "$USER"
+   ```
+
+   Then sign out and in again, so you can run `docker` without `sudo`. On anything else, follow
+   [Docker's own steps](https://docs.docker.com/engine/install/).
+2. Make a folder on the server for Office Sentry, and download the newest
    [release](https://github.com/JackD99/OfficeSentry/releases)'s `docker-compose.yml`, `Caddyfile` and
-   `env.example` into it, as a user who can run `docker`:
+   `env.example` into it:
 
    ```bash
    sudo mkdir -p /opt/officesentry && sudo chown "$USER" /opt/officesentry && cd /opt/officesentry
@@ -57,37 +72,38 @@ start from there.
 
    They run that release: the image `ghcr.io/jackd99/officesentry`, built, tested and scanned by GitHub
    Actions, for amd64 (Intel and AMD) and arm64 (such as Ampere and Raspberry Pi 4 or 5) servers.
-2. Create your settings file: `cp env.example .env`
-3. Open `.env` in an editor (`nano .env`) and set at least:
-   - `OFFICESENTRY_BASE_URL` to the address people will use, e.g. `https://sentry.yourmsp.com`
-   - `OFFICESENTRY_DOMAIN` to the domain alone, e.g. `sentry.yourmsp.com`
-   - `OFFICESENTRY_TIMEZONE` to your timezone, e.g. `Europe/London`
+3. Create your settings file with `cp env.example .env`, open it (`nano .env`) and change the two settings at
+   the top:
+   - `OFFICESENTRY_DOMAIN`: your domain alone, such as `sentry.yourmsp.com`
+   - `OFFICESENTRY_TIMEZONE`: your timezone, such as `Europe/London`
 
-   and add this line, so that every `docker compose` command in this folder includes Caddy, which gets and
-   renews the HTTPS certificate:
-
-   ```
-   COMPOSE_PROFILES=https
-   ```
-
-   Already have a reverse proxy (nginx, Traefik)? Leave that line out and point the proxy at
-   `http://127.0.0.1:8000`. `OFFICESENTRY_VERSION` is already set to the release you downloaded.
-4. Point your domain's DNS at the server and open ports 80 and 443 in its firewall (Let's Encrypt checks
-   the domain on port 80), then start it:
+   HTTPS is already switched on: Caddy, which comes with Office Sentry, gets a certificate and renews it.
+   Already have a reverse proxy (nginx, Traefik)? Change `COMPOSE_PROFILES=https` to `COMPOSE_PROFILES=` and
+   point the proxy at `http://127.0.0.1:8000`.
+4. Start it:
 
    ```bash
    docker compose up -d
    ```
 
-5. Create the first admin account. Run `docker compose logs web`, find the line
-   starting **No admin account yet** and open the link on it (`docker compose exec
-   web python -m officesentry setup-link` prints it again). Choose a username and
-   password, scan the QR code with an authenticator app and save the recovery codes.
-6. Your home page now shows a **Get started** checklist: the app connection, your first client, its
-   consent and its first collection, each ticking itself off as it happens. Press **Set up the app
-   connection** (or open **Settings → App connection**) and press **Sign in to Microsoft**. Enter the code it
-   shows on Microsoft's page and sign in as an admin of your own tenant who can create app registrations.
-   Office Sentry creates its read-only app and then offers to add your first client. No command needed.
+5. Create the first admin account. This prints a one-time link:
+
+   ```bash
+   docker compose exec web python -m officesentry setup-link
+   ```
+
+   It also checks that the link will open and, if not, says what's missing: the DNS record, a port or the
+   certificate. Open the link, choose a username and password, scan the QR code with an authenticator app
+   and save the recovery codes.
+6. Your home page now shows **Get started**, four steps that tick themselves off:
+   1. **Connect Office Sentry to Microsoft 365.** Press *Sign in to Microsoft* and enter the code it shows on
+      Microsoft's page. Sign in with your own (the MSP's) admin account. Office Sentry creates its read-only app.
+   2. **Add your first client.** Start with your own tenant: you can approve it yourself, and see real reports
+      in minutes.
+   3. **Approve it.** Press *Grant admin consent* on the client's page. [Adding a client](docs/onboarding-a-client.md)
+      covers this step, and the **Global Reader** role that mailbox reports need.
+   4. **The first collection** runs by itself, usually in a few minutes. Then open **Monthly review** at the top
+      of the client's page: that's your first report.
 7. Save the key that decrypts the stored passwords and secrets somewhere safe, away from the server
    and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
    prints it ([The two key files](docs/keys.md)). Without it, a backup can't be used on a new
@@ -100,6 +116,27 @@ start from there.
 
 When something doesn't work, [Troubleshooting](docs/troubleshooting.md) covers the usual causes, and
 [Getting help](docs/getting-help.md) says where to ask.
+
+### Try it on your own computer
+
+No server, domain or certificate needed, only Docker (Docker Desktop is fine on Windows or a Mac). It's the real
+thing, with your own Microsoft 365, but only you can open it, and only on that computer. The
+[live demo](https://demo.officesentry.co.uk) needs nothing at all.
+
+1. Put the newest [release](https://github.com/JackD99/OfficeSentry/releases)'s `docker-compose.yml`, `Caddyfile`
+   and `env.example` in a folder, and copy `env.example` to `.env`.
+2. In `.env`, change `COMPOSE_PROFILES=https` to `COMPOSE_PROFILES=`, and add this line:
+
+   ```
+   OFFICESENTRY_BASE_URL=http://localhost:8000
+   ```
+
+3. In that folder, run `docker compose up -d`, then carry on from step 5 above, in Chrome, Edge or Firefox.
+   Safari may not keep you signed in without HTTPS.
+
+Approve only tenants you can approve yourself, such as your own: a link you send a client would bring them back to
+their own computer. Collection only runs while the computer is on. When you move to a server, start again there:
+the app made here only knows this computer's address.
 
 ## Is it working?
 
@@ -236,7 +273,6 @@ that comes with Office Sentry or a proxy of your own. At `0`, everyone appears t
 and the portal logs a warning. Don't set it higher than the number you really have, or visitors could choose their own
 address.
 
-<!-- since 2.9.0 -->
 **Locked out by a lockdown?** Whoever has a shell on the server can lift it without signing in:
 `docker compose exec web python -m officesentry lockdown --off`.
 
@@ -244,7 +280,6 @@ address.
 `docker compose exec web python -m officesentry create-admin NAME` (a name no account has), sign in as it and set your own
 account's password. [If someone gets in](docs/if-someone-gets-in.md) has the rest of what to do when someone may have got
 in.
-<!-- /since -->
 
 **Microsoft sign-in broken, and passwords off?** Turn passwords back on from the server:
 `docker compose exec web python -m officesentry staff-sign-in --passwords on`.
@@ -316,12 +351,10 @@ delete. The worker applies it once a day, and every change goes in the activity 
 
 The settings page overrides the environment variables once saved.
 
-<!-- since 2.9.0 -->
 **One client can have its own periods**, on its *Settings → Defaults and overrides* page, for everything kept about it (all
 of the table except run logs, the activity log and API tokens). The rest of its periods follow this page. A change that
 would delete anything not due to go already isn't saved until you've seen what would go and agreed, whether it's for one
 client or for all of them. If a stored period can't be read, nothing is deleted under it and the worker's log says so.
-<!-- /since -->
 
 **Never deleted by these settings:**
 
@@ -366,7 +399,6 @@ Encrypted copies in storage of your own, sent every night by a job on the server
 backups](docs/backups.md#off-site-backups). Every Sunday the job also checks that the newest copy restores: [Restore
 drill](docs/backups.md#restore-drill).
 
-<!-- since 2.9.0 -->
 ### Cloud copies
 
 The same idea, set up in the portal and locked so that nobody can delete them: [Cloud
@@ -376,7 +408,6 @@ copies](docs/backups.md#cloud-copies).
 
 The worker signs each copy, so a file someone else left in the backups folder isn't restored by mistake: [Signed
 backups](docs/backups.md#signed-backups).
-<!-- /since -->
 
 ## Restoring a backup
 
@@ -385,14 +416,12 @@ backups](docs/backups.md#signed-backups).
 - [On the server you have](docs/restoring.md#from-the-server)
 - <a id="moving-to-a-new-server"></a>[Moving to a new server](docs/restoring.md#moving-to-a-new-server)
 - <a id="restoring-from-the-off-site-copy"></a>[Restoring from the off-site copy](docs/restoring.md#restoring-from-the-off-site-copy)
-- <a id="from-the-portal"></a>[From the portal](docs/restoring.md#from-the-portal) <!-- since 2.9.0 -->
-- <a id="restoring-from-the-cloud"></a>[Restoring from the cloud](docs/restoring.md#restoring-from-the-cloud) <!-- since 2.9.0 -->
+- <a id="from-the-portal"></a>[From the portal](docs/restoring.md#from-the-portal)
+- <a id="restoring-from-the-cloud"></a>[Restoring from the cloud](docs/restoring.md#restoring-from-the-cloud)
 
-<!-- since 2.9.0 -->
 Restoring from the off-site copy, and the job says the backups aren't signed by this worker, or that it has no key to check
 them? Put back the `tenant-keys.json` you saved, or see [Signed backups](docs/backups.md#signed-backups) to restore one
 anyway.
-<!-- /since -->
 
 ## Rotating keys
 
@@ -424,7 +453,6 @@ The Update button does this by itself. By hand: [Rolling back an update](docs/up
 
 **Never use `down -v`** unless you mean to delete all data, keys and backups in the volumes.
 
-<!-- since 2.9.0 -->
 ### If it stopped without warning
 
 After a power cut, a crash or a full disk, start it again and leave it. It picks up where it was within about
@@ -437,7 +465,6 @@ five minutes:
   again, since it may have arrived: it shows as *Not confirmed*
   ([what to do](docs/troubleshooting.md#an-email-says-not-confirmed)).
 - A clean-up of old data that was cut off is finished, and the figures worked out from it are made again.
-<!-- /since -->
 
 ## Removing Office Sentry
 

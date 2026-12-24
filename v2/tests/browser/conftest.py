@@ -38,6 +38,10 @@ def site(tmp_path_factory):
     from officesentry.reports import library
     from officesentry.web import recent
 
+    # These work out their dates as they're imported, so the first to import them has to be the demo, once time has
+    # stopped. A browser test that needs one imports it inside the test.
+    early = [m for m in ("tests.exchangedata", "tests.graphdata", "tests.teamsdata") if m in sys.modules]
+    assert not early, f"{early} came in before time stopped, so the demo would have today's real dates"
     traveller = time_machine.travel(FROZEN, tick=False)
     traveller.start()
     try:
