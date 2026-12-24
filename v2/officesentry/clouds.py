@@ -45,6 +45,10 @@ Azure Resource Manager (``arm.py``), read only for the clients Azure is switched
 the token resource): ``management.azure.com``, ``management.usgovcloudapi.net`` (GCC High and DoD) and
 ``management.chinacloudapi.cn``. ``azure_portal`` is where the client gives Office Sentry its Reader role.
 
+Microsoft's admin pages (``admin_centre``, ``azure_portal``, ``intune_portal``, ``exchange_portal``,
+``defender_portal``) are only ever linked to, for staff to open with their own sign-in
+(``microsoft_links.py``, which has Microsoft's documentation for each).
+
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
 ``*.sharepoint-mil.us``, ``*.sharepoint.cn``). Office Sentry never builds SharePoint
 URLs itself: it reads sites through Graph and uses the ``webUrl`` Microsoft returns.
@@ -88,6 +92,11 @@ class Cloud:
     no_permissions: tuple[str, ...] = ()
     azure: str = ""  # Azure Resource Manager root (also the token resource)
     azure_portal: str = ""  # where a client opens its subscriptions, without a trailing slash
+    # Microsoft's other admin pages, "" where it names none. Only ``microsoft_links.py`` uses these: people open them.
+    intune_portal: str = ""
+    exchange_portal: str = ""
+    defender_portal: str = ""
+    sharepoint_admin: bool = False  # whether Microsoft gives <name>-admin.<sharepoint_suffix> as its admin centre
 
     def scope(self, resource: str) -> str:
         """The app-only token scope for one of this cloud's resources (``<resource>/.default``)."""
@@ -142,6 +151,10 @@ CLOUDS: dict[str, Cloud] = {
         exchange="https://outlook.office365.com",
         sharepoint_suffix="sharepoint.com",
         admin_centre="https://entra.microsoft.com",
+        intune_portal="https://intune.microsoft.com",
+        exchange_portal="https://admin.exchange.microsoft.com",
+        defender_portal="https://security.microsoft.com",
+        sharepoint_admin=True,
         management="https://manage.office.com",
         purview="https://ps.compliance.protection.outlook.com",
         purview_regions="admin.protection.outlook.com",
@@ -158,6 +171,9 @@ CLOUDS: dict[str, Cloud] = {
         exchange="https://outlook.office365.us",
         sharepoint_suffix="sharepoint.us",
         admin_centre="https://entra.microsoft.us",
+        intune_portal="https://intune.microsoft.us",
+        exchange_portal="https://admin.exchange.office365.us",
+        defender_portal="https://security.microsoft.us",
         management="https://manage.office365.us",
         purview="https://ps.compliance.protection.office365.us",
         defender="https://api-gov.securitycenter.microsoft.us",
@@ -180,6 +196,9 @@ CLOUDS: dict[str, Cloud] = {
         exchange="https://webmail.apps.mil",
         sharepoint_suffix="sharepoint-mil.us",
         admin_centre="https://entra.microsoft.us",
+        intune_portal="https://intune.microsoft.us",
+        exchange_portal="https://admin.exchange.apps.mil",
+        defender_portal="https://security.apps.mil",
         management="https://manage.protection.apps.mil",
         purview="https://compliance.dod.microsoft.com",
         defender="https://api-gov.securitycenter.microsoft.us",
@@ -203,6 +222,7 @@ CLOUDS: dict[str, Cloud] = {
         exchange="https://partner.outlook.cn",
         sharepoint_suffix="sharepoint.cn",
         admin_centre="https://portal.azure.cn",
+        intune_portal="https://intune.microsoftonline.cn",
         purview="https://ps.compliance.protection.partner.outlook.cn",
         missing={
             "secure_score": f"Microsoft doesn't offer the Secure Score API in {_CHINA}.",

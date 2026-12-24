@@ -72,6 +72,8 @@ class Details:
     notes: list[tuple[str, object]] = field(default_factory=list)  # what it means and what to do, in sentences
     pages: list[Page] = field(default_factory=list)
     related: list[Related] = field(default_factory=list)
+    report: str = ""  # the key of the report its table is in
+    tenant_id: int | None = None  # the client it's from
 
 
 def page_kind(href: str) -> str:
@@ -293,6 +295,14 @@ def _pages(cells: list[tuple[str, object]]) -> list[Page]:
     return list(found.values())
 
 
+def _tenant_id(report: DataReport, section: Section, row: list) -> int | None:
+    """Which client a row is from: the report's, or in a table of every client's the one its first cell opens."""
+    if section.columns[:1] != [CLIENT]:
+        return dict(report.tenant or {}).get("id")
+    parts = str(getattr(row[0], "page_href", "") or "").split("/")
+    return int(parts[2]) if parts[1:2] == ["tenants"] and parts[2:3] and parts[2].isdecimal() else None
+
+
 def find(report: DataReport, tables: list[views.TableView], asked: str) -> Details | None:
     """The row an address asks for, or None when the report has no such row (any more)."""
     slug, _, code = asked.partition(".")
@@ -308,6 +318,7 @@ def find(report: DataReport, tables: list[views.TableView], asked: str) -> Detai
     details = Details(
         section.title, slug, getattr(first, "short", "") or first, (section.flags or [None] * (at + 1))[at]
     )
+    details.report, details.tenant_id = report.key, _tenant_id(report, section, row)
     for name, v in names:
         (details.notes if name in views.NOTE_COLUMNS else details.facts).append((name, v))
         for value in views.values_of(v):

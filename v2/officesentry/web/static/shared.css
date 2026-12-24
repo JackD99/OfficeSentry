@@ -450,3 +450,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
 [data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* "Open in Microsoft" (_open_in_microsoft.html): what to search for goes under its link, never beside another button. */
+.microsoft-hint { overflow-wrap: anywhere; }
+.person-actions .microsoft-hint { display: block; max-width: 40ch; margin-left: auto; text-align: right; }
+.sheet-actions .microsoft-hint { flex-basis: 100%; }
+@media (max-width: 640px) {
+  .person-actions .external-link { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; margin-top: 0; }
+  .person-actions .microsoft-hint { max-width: none; margin-left: 0; text-align: left; }
+}

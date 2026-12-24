@@ -8,6 +8,7 @@
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
     that wrap. -#}
 {% from "_report_table.html" import cell %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% block content %}
 {{ tenant_header(tenant, tab) }}
 
@@ -22,6 +23,7 @@
   <div class="person-actions">
     {% if can('export', tenant.id) %}{{ downloads([('PDF', page.path ~ '.pdf', 'This page as a PDF'), ('XLSX', page.path ~ '.xlsx', 'Every table, one sheet each')]) }}{% endif %}
     {% if page.external %}<a class="small external-link" href="{{ page.external[1] }}" target="_blank" rel="noopener noreferrer">{{ page.external[0] }} {{ icon('external') }}</a>{% endif %}
+    {{ open_in_microsoft(tenant, page) }}
   </div>
 </div>
 

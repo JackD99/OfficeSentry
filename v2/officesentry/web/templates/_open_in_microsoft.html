@@ -1,0 +1,10 @@
+{#- "Open in Microsoft": where Microsoft's admin centres have what this page is about, in the right client
+    (web/microsoft.py, which gives staff alone any links). ``about`` is the page, the finding's sheet or the row.
+    ``button`` draws them as buttons, for a row of actions. -#}
+{% from "_macros.html" import icon %}
+{% macro open_in_microsoft(tenant, about, button=false) -%}
+{% for link in microsoft_links(tenant, about) %}
+<a class="{{ 'btn sm' if button else 'small external-link' }}" href="{{ link.href }}" target="_blank" rel="noopener noreferrer" title="Opens in a new tab, with your own Microsoft sign-in">{% if button %}{{ icon('external') }} {{ link.label }}{% else %}{{ link.label }} {{ icon('external') }}{% endif %}<span class="sr-only"> (new tab)</span></a>
+{% if link.hint %}<span class="microsoft-hint muted small">{{ link.hint }}</span>{% endif %}
+{% endfor %}
+{%- endmacro %}

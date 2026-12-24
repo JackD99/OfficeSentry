@@ -6,6 +6,7 @@
 {% from "_macros.html" import icon, csrf %}
 {% from "_report_table.html" import cell %}
 {% from "_scope.html" import seen_by %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% set s = sheet %}
 {% set back = url_for('reports.resolved_findings' if s.status == 'resolved' else 'reports.tenant_findings', tenant_id=tenant.id) ~ (('?' ~ page_query) if page_query is defined and page_query else '') %}
 <aside class="sheet card flush" id="finding-sheet" aria-labelledby="sheet-title" data-finding="{{ finding.id }}">
@@ -79,6 +80,7 @@
         </div>
       </details>
       {% endif %}
+      {{ open_in_microsoft(tenant, s, button=true) }}
     </div>
     {% if finding.note and manages %}
     <div class="team-note"><strong>Team note</strong> {{ seen_by('staff') }} <span class="muted small">{{ finding.note_by }}, {{ finding.note_at|day }}</span><p class="m0">{{ finding.note }}</p></div>

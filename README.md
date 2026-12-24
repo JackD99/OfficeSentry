@@ -286,6 +286,11 @@ fix as numbered steps. From there you can copy a ready-made ticket, open an emai
 app, accept the risk, or hand it to a colleague with a note. Notes and hand-offs stay inside your team, and nothing is ever
 written to the client's tenant.
 
+<!-- since 2.18.0 -->
+**Open in Microsoft** takes your team from a finding, a person, a device, a group or a Conditional Access policy to the same
+thing in Microsoft's admin centres, in the right client. It's only a link: you sign in to Microsoft with your own access.
+<!-- /since -->
+
 ![A finding's sheet beside the Findings table: evidence, history, where else it fails, the fix and the ticket text](docs/screenshots/finding-sheet.png)
 
 ### Across all clients, and what changed

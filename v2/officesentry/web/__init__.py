@@ -86,6 +86,7 @@ from . import (
     key_checklist,
     mailboxes,
     mcp,
+    microsoft,
     new_server_pages,
     onboarding,
     own_app,
@@ -436,6 +437,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         can_open=access.can_open,
         # The icon for the page a row or a name opens: a person's, a device's, a mailbox's (reports/rows.py).
         page_icon=rows.page_icon,
+        # Where Microsoft's admin centres have what a page is about, for staff (_open_in_microsoft.html).
+        microsoft_links=microsoft.links,
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
