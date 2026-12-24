@@ -351,6 +351,16 @@ def test_zip_opens_with_the_readme_first(cfg, db, two_tenants):
     assert "What's inside" in readme and "What's never inside" in readme and "summary.json" in readme
 
 
+def test_an_address_urllib3_warns_about_isnt_logged(cfg):
+    """Its warning about headers it can't read has the whole address, which can hold a webhook's secret or a token."""
+    logs.setup(cfg.data_dir, "worker")
+    library = logging.getLogger("urllib3.connection")
+    library.warning("Failed to parse headers (url=%s): %s", "https://storage.example/a?sig=made-up", "broken")
+    library.error("something worse")
+    said = logs.log_file(cfg.data_dir, "worker").read_text(encoding="utf-8")
+    assert "sig=" not in said and "something worse" in said
+
+
 def test_a_database_that_wont_open_still_gives_logs_and_environment(cfg, tmp_path):
     logs.setup(cfg.data_dir, "worker")
     logging.getLogger("officesentry.test").error("the worker fell over")

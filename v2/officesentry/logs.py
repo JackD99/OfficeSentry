@@ -36,7 +36,9 @@ PROCESSES = ("web", "worker")
 # 200 lines (27 KB): WeasyPrint's progress and every CSS property it doesn't use for print, and fontTools'
 # font subsetting. A month-end of PDFs filled the rolling files with nothing else, so the errors that matter
 # had rotated out before anyone asked for the support package.
-QUIET = {"weasyprint": logging.ERROR, "fontTools": logging.WARNING}
+# urllib3 warns about an answer whose headers it can't read, with the whole address it asked. That can hold a secret:
+# a webhook's, or the token for cloud storage.
+QUIET = {"weasyprint": logging.ERROR, "fontTools": logging.WARNING, "urllib3": logging.ERROR}
 # The first two fields of a line, as FORMAT writes them: when, and how bad.
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (\w+) ")
 # extra={IN_FILE: "..."}: what the log files say instead of the message, which only standard error shows
