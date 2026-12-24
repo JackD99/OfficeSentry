@@ -1,4 +1,3 @@
-<!-- since 2.11.0 -->
 # Azure
 
 For a client who also has Azure, Office Sentry can report on their subscriptions. It's off for every client until you switch it on for one, and a client without it sees no difference.
@@ -80,4 +79,3 @@ These follow Microsoft's documentation, and tests answer as it says Azure does. 
 - budgets on a subscription bought through a partner
 - the national clouds (US Government and China)
 - how long a large Azure takes to read
-<!-- /since -->
