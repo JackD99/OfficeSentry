@@ -797,6 +797,24 @@ def _consent_again(conn_id: int, old: str, new: str) -> int:
     return len(ids)
 
 
+APP_KINDS = {store.MAIN: "main app", store.AUDIT: "audit log add-on", store.DEFENDER: "Defender app"}
+
+
+def _used_for_another(connection, client_id: str) -> str:
+    """Why this client ID can't be saved here: it's another kind of app's. One app for two would ask each client for the
+    permissions of both, and each would take the other's certificate for somebody else's."""
+    other = g.db.execute(
+        "SELECT * FROM app_connections WHERE client_id = ? AND kind <> ? LIMIT 1", (client_id, connection["kind"])
+    ).fetchone()
+    if other is None:
+        return ""
+    mine, theirs = APP_KINDS[connection["kind"]], APP_KINDS[other["kind"]]
+    return (
+        f"That's the client ID of the {theirs}, “{other['name']}”. The {mine} has to be an app registration of its "
+        "own, with only its own permissions. Copy the client ID from that one."
+    )
+
+
 @bp.post("/connections/<int:conn_id>/client-id")
 @needs("settings.manage")
 @confirm_first("change which app Office Sentry signs in as")
@@ -811,6 +829,8 @@ def set_client_id(conn_id: int):
         flash("The client ID is the app registration's Application (client) ID, a GUID.", "error")
     elif home and not GUID_RE.match(home):
         flash("The tenant ID is the Directory (tenant) ID on the app's overview page, a GUID.", "error")
+    elif taken := _used_for_another(connection, client_id):
+        flash(taken, "error")
     else:
         old = connection["client_id"]
         kind = connection["kind"]

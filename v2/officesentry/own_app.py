@@ -29,7 +29,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, store, token_ids
+from . import clouds, entra, store, token_ids
 from .db import iso
 from .devices import parse_ts
 from .text import plural
@@ -48,6 +48,7 @@ NAMED = 3  # clients or addresses an alert names; the page has every one
 
 CREDENTIALS = ("secret", "certificate", "federated")
 ACCESS = ("permission", "role")
+DEFENDERS = frozenset(entra.label(entra.DEFENDER_APP_ID, name) for name in entra.DEFENDER_PERMISSIONS)
 USES = ("secret_used", "certificate_used", "federated_used", "address")
 ANYWHERE = ("certificate_used", "address", "permission", "role")  # one of these can turn up in every client at once
 STANDING = CREDENTIALS + ACCESS  # there until someone takes it away; ``USES`` happened
@@ -467,7 +468,8 @@ def what(row) -> str:
         "secret": f"A client secret{named} was added to Office Sentry's app{where}",
         "certificate": f"A certificate{named} that isn't Office Sentry's was added to its app{where}",
         "federated": f"Another service{named} is trusted to sign in as Office Sentry's app",
-        "permission": f"Office Sentry's app has a permission it never asked for: {row['subject']}",
+        "permission": f"Office Sentry's app has a permission it never asked for: {row['subject']}"
+        + (", which belongs only on its separate Defender app" if row["subject"] in DEFENDERS else ""),
         "role": f"Office Sentry's app has an admin role it never asked for: {row['subject']}",
         "secret_used": "Someone signed in as Office Sentry's app with a client secret",
         "federated_used": "Another service signed in as Office Sentry's app",

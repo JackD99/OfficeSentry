@@ -62,7 +62,7 @@
       <p>If your Conditional Access blocks device sign-in:</p>
       <ol>
         <li>Generate the app's certificate below, then download its .cer file from App connection.</li>
-        <li>In the Entra admin centre: <em>App registrations → New registration</em>, named “{{ default_name }}”. Supported account types: <em>Accounts in any organizational directory</em>.</li>
+        <li>In the Entra admin centre: <em>App registrations → New registration</em>, named “{{ default_name }}”. Make a new one: these permissions never go on the main app. Supported account types: <em>Accounts in any organizational directory</em>.</li>
         <li>Redirect URI (Web): <code>{{ redirect_uri }}</code>.</li>
         <li>Under <em>Certificates &amp; secrets</em>, upload the .cer file. Under <em>API permissions → Add a permission → APIs my organization uses → WindowsDefenderATP → Application permissions</em>, tick {% for name in permissions %}<code>{{ name }}</code>{% if not loop.last %}{{ ' and ' if loop.revindex == 2 else ', ' }}{% endif %}{% endfor %}, and nothing else.</li>
         <li>Copy the app's <em>Application (client) ID</em> into its card on App connection.</li>

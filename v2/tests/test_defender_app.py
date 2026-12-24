@@ -288,6 +288,25 @@ def test_another_link_cant_stand_in_for_it(app, client, cfg, db, vault, two_tena
     assert defender_app.row_for(db, alpha) is None
 
 
+def test_one_app_is_never_both(admin, db, vault, two_tenants):
+    """It would ask every client for both apps' permissions, and each would take the other's certificate for an
+    intruder's."""
+    alpha, _ = two_tenants
+    conn_id = approved(db, vault, alpha)
+    main = store.get_connection(db, store.get_tenant(db, alpha)["connection_id"])
+
+    def save(connection, client_id):
+        url = f"/admin/connections/{connection}/client-id"
+        page = admin.post(url, data={"client_id": client_id}, follow_redirects=True).get_data(as_text=True)
+        return page, store.get_connection(db, connection)["client_id"]
+
+    page, now = save(conn_id, main["client_id"].upper())
+    assert "client ID of the main app" in page and "The Defender app has to be an app registration of its own" in page
+    assert now == APP_ID and state(db, alpha) == "approved"
+    page, now = save(main["id"], APP_ID)
+    assert "client ID of the Defender app" in page and now == main["client_id"]
+
+
 def test_a_new_client_id_asks_every_client_again(admin, db, vault, two_tenants):
     alpha, _ = two_tenants
     conn_id = approved(db, vault, alpha)
