@@ -473,7 +473,7 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
                 "manager": manager,
                 "createdDateTime": _iso(created),
                 "lastPasswordChangeDateTime": _iso(changed),
-                "signInActivity": {"lastSignInDateTime": _iso(last)},
+                "signInActivity": {"lastSignInDateTime": _iso(last), "lastSuccessfulSignInDateTime": _iso(last)},
             }
         )
         registered = rng.random() < mfa_share and not inactive
@@ -659,7 +659,8 @@ def guests(t: dict, now: datetime) -> list[dict]:
         }
         if last is not None:
             row["externalUserStateChangeDateTime"] = _iso(now - timedelta(days=invited - 1))
-            row["signInActivity"] = {"lastSignInDateTime": _iso(now - timedelta(days=last, hours=3))}
+            seen = _iso(now - timedelta(days=last, hours=3))
+            row["signInActivity"] = {"lastSignInDateTime": seen, "lastSuccessfulSignInDateTime": seen}
         rows.append(row)
     return rows
 
@@ -2541,7 +2542,9 @@ def breakglass(t: dict, now: datetime) -> dict:
         "usageLocation": "GB",
         "createdDateTime": "2024-03-04T09:00:00Z",
         "lastPasswordChangeDateTime": _iso(now - timedelta(days=130)),
-        "signInActivity": {"lastSignInDateTime": _iso(now - timedelta(days=12))},
+        "signInActivity": dict.fromkeys(
+            ("lastSignInDateTime", "lastSuccessfulSignInDateTime"), _iso(now - timedelta(days=12))
+        ),
     }
 
 

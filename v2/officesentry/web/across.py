@@ -17,7 +17,7 @@ from .. import permissions
 from ..checks import RULES
 from ..collectors import REGISTRY
 from ..db import audit
-from ..findings import said
+from ..findings import said, said_fixed
 from ..reports import (
     answers,
     branding,
@@ -738,6 +738,7 @@ def _tenant_changes(t) -> dict:
         "unchanged": unchanged,
         "titles": RULE_TITLES,
         "found": said,
+        "found_fixed": said_fixed,
         "areas": _change_areas(report),
         # A period that ends before today opens each report as it was at the end.
         "report_query": (at_end := {"on": period.end.isoformat()} if period and period.end else {}),

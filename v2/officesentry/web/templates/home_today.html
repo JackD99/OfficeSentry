@@ -55,7 +55,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro key(e) -%}
-{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Due now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
+{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Act now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
 {%- else %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %}
 {%- endmacro %}
 {% macro deadline(item) -%}
@@ -182,7 +182,7 @@
 {% set but = current_user.id %}
 {% set review, due, waiting, fixed = data.part('review', but), data.part('due', but), data.part('waiting', but), data.part('fixed', but) %}
 {% if review %}{{ part('review', 'Needs review', review, 'item', 'Worst first') }}{% endif %}
-{% if due %}{{ part('due', 'Due this week', due, 'item', '', due_href if can_open(due_href), 'Open in Coming up') }}{% endif %}
+{% if due %}{{ part('due', due_title(due), due, 'item', '', due_href if can_open(due_href), 'Open in Coming up') }}{% endif %}
 {% if waiting %}{{ part('waiting', 'Waiting for data', waiting, 'client', "What we can't tell you about yet") }}{% endif %}
 {% if not (mine or review or due or waiting) %}
 <div class="card empty"><h3>{{ 'All clear' if data.sees else 'Nothing to show' }}</h3>

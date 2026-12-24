@@ -317,10 +317,10 @@ INSURANCE = register(
         "Cyber insurance",
         "The controls UK cyber insurance proposal and renewal forms ask about, with the answers to paste.",
         "forms",
-        "What insurers price the premium on, judged from Microsoft 365 where it can see it. A control missing "
-        "for the whole organisation is a Fail and a gap on a few accounts is Partly; insurers don't refuse an "
-        "application for either, they price it or add conditions, so declare both. Match each answer to the "
-        "question on the form, since wording differs between insurers.",
+        "What insurers price the premium on, judged from Microsoft 365 where it can see it. A control that "
+        "isn't in place is a Fail and one with a few gaps is Partly; insurers don't refuse an application for "
+        "either, they price it or add conditions, so declare both. Match each answer to the question on the "
+        "form, since wording differs between insurers.",
         (ACCESS, EMAIL, DEVICES, RECOVERY, MONITORING, NETWORK),
         "UK cyber insurance proposal forms as commonly worded in 2026",
         "Questions drawn from the proposal and renewal forms of UK cyber insurers and brokers, in their "
@@ -747,9 +747,8 @@ SUPPLIER = register(
         "What clients ask in supplier and vendor due-diligence questionnaires, answered for this client.",
         "forms",
         "Due-diligence questionnaires are read by a customer's security team, so the answers should be "
-        "specific and true. A control missing for the whole organisation is a Fail and a gap on a few accounts "
-        "is Partly: say what's in place and what's planned. Use the text for the matching question on the "
-        "client's form.",
+        "specific and true. A control that isn't in place is a Fail and one with a few gaps is Partly: say "
+        "what's in place and what's planned. Use the text for the matching question on the client's form.",
         (GOVERNANCE, S_ACCESS, DATA, S_EMAIL, S_DEVICES, S_MONITORING, S_RECOVERY, THIRD_PARTIES),
         "Supplier and vendor due-diligence questionnaires as commonly worded in 2026",
         "Questions drawn from the supplier security questionnaires UK organisations send their suppliers, in "

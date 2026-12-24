@@ -36,7 +36,7 @@ from ..changes import Change, all_changes
 from ..checks import RULES
 from ..checks.apps import app_risks
 from ..collectors import REGISTRY
-from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
+from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since, said_fixed
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
 from . import data_reports
@@ -767,9 +767,15 @@ def to_tables(tc: TenantChanges) -> list[Table]:
         ),
         Table(
             "Fixed findings",
-            ["Severity", "Check", "Subject", "Fixed on"],
+            ["Severity", "Check", "Subject", "What was found", "Fixed on"],
             [
-                [r["severity"], RULE_TITLES.get(r["rule_key"], r["rule_key"]), r["subject"], r["resolved_at"][:10]]
+                [
+                    r["severity"],
+                    RULE_TITLES.get(r["rule_key"], r["rule_key"]),
+                    r["subject"],
+                    said_fixed(r["rule_key"], r["subject"], r["detail"]),
+                    r["resolved_at"][:10],
+                ]
                 for r in tc.fixed_findings
             ],
         ),

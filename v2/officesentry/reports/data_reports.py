@@ -464,11 +464,18 @@ TREND_DAYS = 90
 
 
 def metric_trend(
-    snap: TenantSnapshot, key: str, now: datetime, fmt: Callable[[float], str] | None = None, days: int = TREND_DAYS
+    snap: TenantSnapshot,
+    key: str,
+    now: datetime,
+    fmt: Callable[[float], str] | None = None,
+    days: int = TREND_DAYS,
+    latest: float | None = None,
 ) -> Trend | None:
     """The last ``days`` of a metric (``ctx.metric`` keys), the day's last value each day, for a sparkline.
 
     None with fewer than three days of history: a line through two points says nothing a delta doesn't.
+    ``latest`` is the figure beside it when that's worked out for this moment (a link can expire after the last
+    collection), so the line ends on it.
     """
     since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     daily: dict[str, float] = {}
@@ -476,6 +483,8 @@ def metric_trend(
         daily[captured[:10]] = value
     if len(daily) < 3:
         return None
+    if latest is not None:
+        daily[now.strftime("%Y-%m-%d")] = latest
     fmt = fmt or (lambda v: f"{v:,.0f}" if float(v).is_integer() else f"{v:,.1f}")
     first = min(daily)
     values = [daily[d] for d in sorted(daily)]

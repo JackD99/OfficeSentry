@@ -91,7 +91,8 @@ def line_href(entry: home.Entry) -> str:
     that shows or fixes it."""
     tenant_id = entry.tenant["id"]
     if entry.target == "findings" and len(entry.ids) == 1:  # one finding: its own sheet, not a list to find it in
-        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0])
+        # On a phone the sheet starts well below the client's tabs and figures, so open the page at it.
+        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0], _anchor="finding-sheet")
     if entry.target == "findings":
         return url_for("reports.tenant_findings", tenant_id=tenant_id) + entry.anchor
     if entry.target == "fixed":
@@ -243,6 +244,7 @@ def today():
         last_visit=stamp(last, now, zone)[1],
         marks_seen=not demo,
         made_at=now.strftime(findings.ISO),
+        due_title=home.due_title,
         due_href=_due_soon(data) if data.due else "",
         homes=_homes(),
         mine=home.home_of(g.user),

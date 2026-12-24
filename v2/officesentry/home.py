@@ -245,6 +245,11 @@ class Today:
         return sum(e.due_now for e in self.entries)
 
     @property
+    def due_title(self) -> str:
+        """What the lines about Coming up items are called together."""
+        return due_title(self.entries)
+
+    @property
     def due_later(self) -> int:
         """New things due this week that aren't needed yet."""
         return sum(e.count - e.due_now for e in self.new if e.kind == "due")
@@ -310,7 +315,7 @@ class Today:
             parts.append((waiting, "client waiting for access", "clients waiting for access"))
         due = sum(e.due_now for e in needing)
         if due:
-            parts.append((due, "expired or nearly full item", "expired or nearly full items"))
+            parts.append((due, "expired, lapsing or nearly full item", "expired, lapsing or nearly full items"))
         replies = sum(e.kind == "reply" for e in needing)
         if replies:
             parts.append((replies, "client reply", "client replies"))
@@ -498,7 +503,7 @@ def _fixed_entries(
         return []
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
-        f"SELECT tenant_id, rule_key, subject, resolved_at FROM findings WHERE tenant_id IN ({marks})"
+        f"SELECT tenant_id, rule_key, subject, detail, resolved_at FROM findings WHERE tenant_id IN ({marks})"
         f" AND resolved_at >= ? AND severity IN ('critical', 'high') AND {findings.IS_FIXED}"
         " ORDER BY resolved_at DESC, rule_key",
         (*tenants, since.strftime(_ISO)),
@@ -509,7 +514,7 @@ def _fixed_entries(
             by_tenant.setdefault(r["tenant_id"], []).append(r)
     out = []
     for tenant_id, fixed in by_tenant.items():
-        names = [f"{_RULE_TITLES.get(r['rule_key'], r['rule_key'])} ({subject_label(r['subject'])})" for r in fixed]
+        names = [findings.said_fixed(r["rule_key"], r["subject"], r["detail"]) for r in fixed]
         out.append(
             Entry(
                 "fixed",
@@ -622,6 +627,16 @@ def _unread(state: Entry | None, latest: dict) -> str:
     if not any(r["status"] in ("succeeded", "partial") for r in latest.values()):
         return "is waiting for its first collection"
     return ""
+
+
+def due_title(entries: list[Entry]) -> str:
+    """What to call these lines' Coming up items. Something that needs attention now can have a date weeks away (a
+    mailbox filling up, a suspended subscription), so it's only "Due this week" when nothing does."""
+    due = [e for e in entries if e.kind == "due"]
+    urgent = sum(e.due_now for e in due)
+    if not urgent:
+        return "Due this week"
+    return "Needs attention now" if urgent == sum(e.count for e in due) else "Due or needs attention"
 
 
 def _due_word(items: list) -> str:

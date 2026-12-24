@@ -1,11 +1,13 @@
 """The File and folder permissions report and the outside-edit check."""
 
 import io
+from datetime import UTC, datetime, timedelta
 
 from openpyxl import load_workbook
 
 from officesentry import store
 from officesentry.collectors.sharepoint import describe_permissions
+from officesentry.item_access import OUTSIDE_PEOPLE, outside_people
 from officesentry.reports import data_reports
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
@@ -66,8 +68,6 @@ def test_describe_permissions_lists_every_way_in():
 
 
 def test_expired_grants_are_listed_but_no_longer_count(db, two_tenants):
-    from datetime import UTC, datetime
-
     now = datetime(2026, 6, 1, tzinfo=UTC)
     perms = [
         {
@@ -86,6 +86,45 @@ def test_expired_grants_are_listed_but_no_longer_count(db, two_tenants):
     assert info["exposure"] is None and info["externalPeople"] == [] and info["anyoneLinks"] == 0
     assert [g["who"] for g in info["grants"]] == ["p@other.com", "Anyone with the link"]
     assert describe_permissions(perms, {"x.com"}, datetime(2026, 4, 1, tzinfo=UTC))["exposure"] == "anyone"
+
+
+def test_people_outside_are_counted_once_and_not_after_their_link_ends():
+    now = datetime(2026, 6, 1, tzinfo=UTC)
+
+    def grant(who, kind="guest", **extra):
+        return {"who": who, "kind": kind, "outside": kind == "guest", "expires": None} | extra
+
+    items = [
+        {"grants": [grant("P@other.com"), grant("bob@x.com", "person"), grant("Anyone with the link", "anyone")]},
+        {"grants": [grant("p@other.com"), grant("gone@other.com", expires="2026-05-31T00:00:00Z")]},
+        {"externalPeople": ["old@other.com"]},  # as an earlier version read it: nothing on the report to link to
+    ]
+    assert outside_people(items, now) == {"p@other.com"}
+    assert outside_people(items, now - timedelta(days=2)) == {"p@other.com", "gone@other.com"}
+
+
+def test_the_daily_count_of_people_outside_ends_on_the_figure_beside_it(db, two_tenants):
+    """A link can end after the last scan, and a file nobody touched isn't read again: neither may leave the line
+    saying more people than the figure, the table under it or the next scan."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    now = datetime.now(UTC)
+    days = [(now - timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%SZ") for n in (4, 3, 2)]
+    for key, value in ((OUTSIDE_PEOPLE, 1), ("sharing.external_people", 9)):  # 9: how it was counted before 2.16
+        db.executemany(
+            "INSERT INTO metrics (tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?)",
+            [(alpha, key, value, d) for d in days],
+        )
+
+    def counted(at):
+        report = data_reports.build(db, store.get_tenant(db, alpha), "file-permissions", now=at)
+        tile = next(t for t in report.tiles if t.label == "People outside with access")
+        table = _column(_section(report, "Access by person"), "Type").count("Guest or outside address")
+        return tile.value, table, tile.trend.values
+
+    assert counted(now) == (1, 1, [1, 1, 1, 1])
+    value, table, line = counted(now + timedelta(days=11))  # the partner's link has ended
+    assert value == table == line[-1] == 0 and 9 not in line
 
 
 def test_report(db, two_tenants):
