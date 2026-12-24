@@ -258,3 +258,31 @@ def test_csv_money_is_a_plain_number():
     # "£1,737.60" would be text to a spreadsheet, and which style it reads in is a setting of the page's.
     body = tables.to_csv(tables.Table("Waste", ["Client", "Cost"], [["Alpha Ltd", Money(1737.6, "GBP")]]))
     assert body.decode("utf-8-sig").splitlines()[1] == "Alpha Ltd,1737.6"
+
+
+def test_a_sheet_never_has_more_links_than_excel_allows(monkeypatch):
+    rows = [["Ann", "Inbox"], ["Ann", "Calendar"], ["Ben", "Inbox"], ["Cat", "Inbox"]]
+    people = {0: "https://office.example/ann", 1: "https://office.example/ann", 2: "https://office.example/ben"}
+    links = {(row, 0): href for row, href in people.items()} | {(3, 0): "https://office.example/cat"}
+
+    def linked(limit):
+        monkeypatch.setattr(workbook, "MAX_LINKS", limit)
+        book = workbook.Book()
+        book.table("Access", ["Name", "Folder"], rows, links=links)
+        ws = load_workbook(io.BytesIO(book.save())).active
+        assert [[c.value for c in row] for row in ws.iter_rows(min_row=2)] == rows  # no text is lost with a link
+        assert all(bool(c.font.u) == bool(c.hyperlink) for row in ws.iter_rows() for c in row)
+        return [c.coordinate for c in ws["A"] if c.hyperlink]
+
+    assert linked(4) == ["A2", "A3", "A4", "A5"]
+    # Too many: each person is linked where they first come.
+    assert linked(3) == ["A2", "A4", "A5"]
+    assert linked(2) == ["A2", "A4"]
+
+
+def test_a_long_sheet_is_written_out_as_it_is_made():
+    """A client with hundreds of thousands of rows took over 1 GB while every cell was held until the end."""
+    book = workbook.Book()
+    book.table("Access", ["Name"], [["Ann"]] * 1000)
+    assert book.wb.write_only and book.wb["Access"].closed
+    assert load_workbook(io.BytesIO(book.save(workbook.Cover("Access"))))["Access"].max_row == 1001

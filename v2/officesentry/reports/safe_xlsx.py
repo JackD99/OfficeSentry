@@ -8,10 +8,12 @@ named ``=HYPERLINK(...)`` would run when the MSP opens the download.
 from __future__ import annotations
 
 
-def no_formulas(wb) -> None:
-    """Store every cell openpyxl would treat as a formula as plain text."""
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for cell in row:
-                if cell.data_type == "f":
-                    cell.data_type = "s"
+def cell(ws, value):
+    """A cell for a row of ``ws`` (a write-only sheet), with text that openpyxl would treat as a formula kept as
+    plain text."""
+    from openpyxl.cell import WriteOnlyCell
+
+    made = WriteOnlyCell(ws, value)
+    if made.data_type == "f":
+        made.data_type = "s"
+    return made

@@ -5,6 +5,9 @@ frozen, with a filter, sensible widths, real dates and numbers (``cells.xlsx_val
 and prints landscape on one page width with the header repeated. The first sheet
 says what the workbook is, who it's for, who prepared it and when, and lists the
 other sheets. Values are never stored as formulas (``safe_xlsx``).
+
+Rows go to a temporary file as they're made, so a sheet of hundreds of thousands takes little memory. That fixes the
+order things are done in: a sheet's column widths, frozen panes and row heights are set before its first row.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from datetime import date, datetime
 from io import BytesIO
 
 from .cells import printable, xlsx_value
-from .safe_xlsx import no_formulas
+from .safe_xlsx import cell as safe_cell
 
 DEFAULT_ACCENT = "1F2937"
 INK = "111827"
@@ -23,6 +26,8 @@ BAND = "F3F4F6"
 DATE_FORMAT = "d mmm yyyy"
 DATETIME_FORMAT = "d mmm yyyy hh:mm"
 MIN_WIDTH, MAX_WIDTH = 8, 60
+MAX_LINKS = 65_530  # the most Excel allows on one sheet
+PAPER_A4 = 9
 # Severity flag cells: (background, text), matching the colours on the page.
 FLAG_FILLS = {
     "critical": ("FDECEA", "B42318"),
@@ -97,34 +102,72 @@ def _width(value) -> int:
     return max((len(line) for line in text.split("\n")), default=0)
 
 
+def _links_that_fit(links: dict[tuple[int, int], str]) -> dict[tuple[int, int], str]:
+    """``links`` as they are when a sheet can hold them all. Otherwise each address is linked where it first comes in
+    its column, as someone with forty rows has the same address on each."""
+    if len(links) <= MAX_LINKS:
+        return links
+    first: dict[tuple[int, str], tuple[int, int]] = {}
+    for where, href in sorted(links.items()):
+        first.setdefault((where[1], href), where)
+    return {where: href for (_column, href), where in list(first.items())[:MAX_LINKS]}
+
+
 class Book:
     """Build a workbook: ``table()`` for each sheet, then ``save(cover)``."""
 
     def __init__(self, accent: str = ""):
         from openpyxl import Workbook
 
-        self.wb = Workbook()
-        self.wb.remove(self.wb.active)
+        self.wb = Workbook(write_only=True)
         self.accent = _hex(accent)
         self.used: set[str] = set()
         self.sheets: list[tuple[str, int, str]] = []  # (name, rows, description)
+        self._styles: dict[tuple, object] = {}  # how each kind of cell looks, worked out once for the workbook
 
     def _name(self, title: str) -> str:
         from .tables import sheet_name
 
         return sheet_name(title, self.used)
 
-    def header(self, ws, row: int, count: int) -> None:
+    def header(self, ws, names: list) -> list:
+        """A row of column names, on the accent colour."""
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-        fill = PatternFill("solid", fgColor=self.accent)
-        font = Font(bold=True, color=_on(self.accent))
-        edge = Border(bottom=Side(style="thin", color=self.accent))
-        for col in range(1, count + 1):
-            cell = ws.cell(row, col)
-            cell.fill, cell.font, cell.border = fill, font, edge
+        out = []
+        for name in names:
+            cell = safe_cell(ws, name)
+            cell.fill = PatternFill("solid", fgColor=self.accent)
+            cell.font = Font(bold=True, color=_on(self.accent))
+            cell.border = Border(bottom=Side(style="thin", color=self.accent))
             cell.alignment = Alignment(vertical="center", wrap_text=True)
-        ws.row_dimensions[row].height = 20
+            out.append(cell)
+        return out
+
+    def _cell(self, ws, value, number_format: str | None = None, wrap: bool = False, flag: str = "", href: str = ""):
+        """One cell of a table: the bare value when nothing about it is special."""
+        from openpyxl.styles import Alignment, Font, PatternFill
+
+        look = (number_format, wrap, flag, bool(href))
+        if not any(look) and not (isinstance(value, str) and value.startswith("=")):
+            return value
+        cell = safe_cell(ws, value)
+        if href:
+            cell.hyperlink = href
+        if look in self._styles:
+            cell._style = self._styles[look]
+            return cell
+        if number_format:
+            cell.number_format = number_format
+        if wrap:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+        if flag:
+            cell.fill = PatternFill("solid", fgColor=FLAG_FILLS[flag][0])
+            cell.font = Font(bold=True, color=FLAG_FILLS[flag][1])
+        if href:
+            cell.font = Font(color="1D4ED8", underline="single")
+        self._styles[look] = cell._style
+        return cell
 
     def table(
         self,
@@ -137,76 +180,68 @@ class Book:
         description: str = "",
         wrap: bool = True,
         flag_name: str = "Flag",
-    ):
+    ) -> None:
         """A sheet of ``rows`` under ``columns``. ``flags`` (a severity per row) add a coloured first column
         (called ``flag_name``) reading as the page does ("High");
         ``links`` maps (row index, column index) to an https address."""
-        from openpyxl.styles import Alignment, Font, PatternFill
         from openpyxl.utils import get_column_letter
 
         ws = self.wb.create_sheet(self._name(title))
         flagged = bool(flags) and any(flags)
-        first = 2 if flagged else 1  # the column the row's own values start in
+        first = 1 if flagged else 0  # how many columns come before the row's own values
         header = ([flag_name] if flagged else []) + [printable(str(c)) for c in columns]
-        ws.append(header)
-        self.header(ws, 1, len(header))
         widths = [len(str(c)) + 3 for c in header]  # room for the filter button
         long_cols: set[int] = set()
-        by_row: dict[int, list[tuple[int, str]]] = {}  # each row's links, so a row looks only at its own
-        for (ri, ci), href in (links or {}).items():
-            by_row.setdefault(ri, []).append((ci, href))
-        for i, row in enumerate(rows):
-            values = [xlsx_value(v) for v in row]
-            flag = (flags[i] if flags and i < len(flags) else None) if flagged else None
-            ws.append(([flag.capitalize() if flag else None] if flagged else []) + values)
-            r = i + 2  # under the header; ws.max_row looks at every cell so far, each time
-            for col, v in enumerate(values, first):
-                cell = ws.cell(r, col)
-                if number_format := _number_format(v, row[col - first]):
-                    cell.number_format = number_format
+        by_row: dict[int, dict[int, str]] = {}  # each row's links, so a row looks only at its own
+        for (ri, ci), href in _links_that_fit(links or {}).items():
+            by_row.setdefault(ri, {})[ci] = href
+        cells = [[xlsx_value(v) for v in row] for row in rows]
+        for values in cells:
+            for col, v in enumerate(values[: len(widths) - first], first):
                 w = _width(v)
-                if col <= len(widths):
-                    widths[col - 1] = max(widths[col - 1], min(w, MAX_WIDTH))
-                    if w > MAX_WIDTH or (isinstance(v, str) and "\n" in v):
-                        long_cols.add(col)
-            if flag in FLAG_FILLS:
-                cell = ws.cell(r, 1)
-                cell.fill = PatternFill("solid", fgColor=FLAG_FILLS[flag][0])
-                cell.font = Font(bold=True, color=FLAG_FILLS[flag][1])
-                widths[0] = max(widths[0], len(flag) + 1)
-            for ci, href in by_row.get(i, ()):
-                cell = ws.cell(r, ci + first)
-                cell.hyperlink = href
-                cell.font = Font(color="1D4ED8", underline="single")
+                widths[col] = max(widths[col], min(w, MAX_WIDTH))
+                if wrap and (w > MAX_WIDTH or (isinstance(v, str) and "\n" in v)):
+                    long_cols.add(col)
+        flag_names = [(flags[i] if i < len(flags) else None) or "" for i in range(len(rows))] if flagged else []
+        for flag in FLAG_FILLS.keys() & set(flag_names):
+            widths[0] = max(widths[0], len(flag) + 1)
+
         for col, w in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(col)].width = max(MIN_WIDTH, w + 2)
-        if wrap and long_cols:
-            wrapped = Alignment(wrap_text=True, vertical="top")
-            for col in long_cols:
-                for (cell,) in ws.iter_rows(min_row=2, min_col=col, max_col=col):
-                    cell.alignment = wrapped
         ws.freeze_panes = "A2"
-        if rows:
-            ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{ws.max_row}"
+        ws.row_dimensions[1].height = 20
         self._print_setup(ws, title)
+        ws.append(self.header(ws, header))
+        for i, (row, values) in enumerate(zip(rows, cells, strict=True)):
+            hrefs = by_row.get(i, {})
+            out = [
+                self._cell(ws, v, _number_format(v, source), col in long_cols, href=hrefs.get(col - first, ""))
+                for col, (v, source) in enumerate(zip(values, row, strict=True), first)
+            ]
+            if flagged:
+                flag = flag_names[i]
+                out.insert(0, self._cell(ws, flag.capitalize() or None, flag=flag if flag in FLAG_FILLS else ""))
+            ws.append(out)
+            cells[i] = ()  # written: let it go
+        if rows:
+            ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{len(rows) + 1}"
+        ws.close()
         self.sheets.append((ws.title, len(rows), description))
-        return ws
 
     def _print_setup(self, ws, title: str) -> None:
         ws.print_title_rows = "1:1"
         ws.page_setup.orientation = "landscape"
-        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.paperSize = PAPER_A4
         ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.oddFooter.left.text = printable(title).replace("&", "&&")
-        ws.oddFooter.right.text = "Page &P of &N"
+        ws.HeaderFooter.oddFooter.left.text = printable(title).replace("&", "&&")
+        ws.HeaderFooter.oddFooter.right.text = "Page &P of &N"
 
     def save(self, cover: Cover | None = None) -> bytes:
         if cover is not None:
             self._cover(cover)
         if not self.wb.worksheets:
             self.table("No data", ["Note"], [["Nothing to export."]])
-        no_formulas(self.wb)
         out = BytesIO()
         self.wb.save(out)
         return out.getvalue()
@@ -224,12 +259,28 @@ class Book:
         ws.column_dimensions["A"].width = 34
         ws.column_dimensions["B"].width = 22
         ws.column_dimensions["C"].width = 70
-        ws.append(_row([cover.title]))
-        ws["A1"].font = Font(bold=True, size=16, color=self.accent if self.accent != DEFAULT_ACCENT else INK)
-        ws.row_dimensions[1].height = 24
+        self._print_setup(ws, cover.title)
+        ws.page_setup.orientation = "portrait"
+        left, wrapped = Alignment(horizontal="left"), Alignment(wrap_text=True, vertical="top")
+        count = 0
+
+        def add(*cells, height: int | None = None) -> None:
+            nonlocal count
+            count += 1
+            if height:
+                ws.row_dimensions[count].height = height
+            ws.append(cells)
+
+        def cell(value, **look):
+            made = safe_cell(ws, printable(value) if isinstance(value, str) else value)
+            for what, how in look.items():
+                setattr(made, what, how)
+            return made
+
+        title = Font(bold=True, size=16, color=self.accent if self.accent != DEFAULT_ACCENT else INK)
+        add(cell(cover.title, font=title), height=24)
         if cover.client:
-            ws.append(_row([cover.client]))
-            ws.cell(ws.max_row, 1).font = Font(bold=True, size=13, color=INK)
+            add(cell(cover.client, font=Font(bold=True, size=13, color=INK)))
         line = []
         if cover.prepared_by:
             line.append(f"Prepared by {cover.prepared_by}")
@@ -238,38 +289,29 @@ class Book:
         if cover.tenant_ref:
             line.append(f"Microsoft 365 tenant {cover.tenant_ref}")
         if line:
-            ws.append(_row([" · ".join(line)]))
-            ws.cell(ws.max_row, 1).font = Font(color=MUTED)
+            add(cell(" · ".join(line), font=Font(color=MUTED)))
         if cover.intro:
-            ws.append(_row([cover.intro]))
-            ws.cell(ws.max_row, 1).font = Font(color=INK)
+            add(cell(cover.intro, font=Font(color=INK)))
         if cover.facts:
-            ws.append([])
-            ws.append(["Measure", "Value", "Note"])
-            self.header(ws, ws.max_row, 3)
+            add()
+            add(*self.header(ws, ["Measure", "Value", "Note"]), height=20)
             for fact in cover.facts:
                 label, value, note = (list(fact) + ["", ""])[:3]
-                ws.append(_row([label, xlsx_value(value), note or None]))
-                cell = ws.cell(ws.max_row, 2)
-                cell.alignment = Alignment(horizontal="left")
-                if number_format := _number_format(cell.value, value):
-                    cell.number_format = number_format
-                ws.cell(ws.max_row, 3).alignment = Alignment(wrap_text=True, vertical="top")
+                shown = cell(xlsx_value(value), alignment=left)
+                if number_format := _number_format(shown.value, value):
+                    shown.number_format = number_format
+                add(cell(label), shown, cell(note or None, alignment=wrapped))
         for label, text in cover.notes:
-            ws.append(_row([label, text]))
-            ws.cell(ws.max_row, 1).font = Font(bold=True)
-            ws.merge_cells(start_row=ws.max_row, start_column=2, end_row=ws.max_row, end_column=3)
-            ws.cell(ws.max_row, 2).alignment = Alignment(wrap_text=True, vertical="top")
+            add(cell(label, font=Font(bold=True)), cell(text, alignment=wrapped))
+            ws.merged_cells.add(f"B{count}:C{count}")
         if self.sheets:
-            ws.append([])
-            ws.append(["Sheet", "Rows", "What it lists"])
-            self.header(ws, ws.max_row, 3)
-            for sheet, count, description in self.sheets:
-                ws.append(_row([sheet, count, description or None]))
-                cell = ws.cell(ws.max_row, 1)
-                cell.hyperlink = "#'" + sheet.replace("'", "''") + "'!A1"  # Excel doubles a quote in a sheet name
-                cell.font = Font(color="1D4ED8", underline="single")
-                ws.cell(ws.max_row, 2).alignment = Alignment(horizontal="left")
-                ws.cell(ws.max_row, 3).alignment = Alignment(wrap_text=True, vertical="top")
-        self._print_setup(ws, cover.title)
-        ws.page_setup.orientation = "portrait"
+            add()
+            add(*self.header(ws, ["Sheet", "Rows", "What it lists"]), height=20)
+            for sheet, rows, description in self.sheets:
+                target = "#'" + sheet.replace("'", "''") + "'!A1"  # Excel doubles a quote in a sheet name
+                add(
+                    cell(sheet, hyperlink=target, font=Font(color="1D4ED8", underline="single")),
+                    cell(rows, alignment=left),
+                    cell(description or None, alignment=wrapped),
+                )
+        ws.close()
