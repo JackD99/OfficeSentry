@@ -3056,11 +3056,17 @@ def evidence_answers(db, tenant_id: int) -> None:
         answers.set_override(db, tenant_id, key, answer, text, "Not known", "demo")
 
 
+def had_reports(db, tenant_id: int) -> None:
+    """The client has been looked after for a while, so its next report isn't its first (first_reports.py)."""
+    db.execute("INSERT INTO first_reports (tenant_id, source) VALUES (?, 'before')", (tenant_id,))
+
+
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
+    had_reports(db, tid)
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)

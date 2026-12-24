@@ -34,6 +34,11 @@
 </div>
 {% endfor %}
 
+{% for s in waiting %}<div class="callout warn">{{ icon('clock') }}<div class="grow"><strong>{{ tenants[s.tenant_id].name }}: the first report is waiting.</strong>
+  <div class="small">{{ s.held.text }} It goes by itself once that's done.</div></div>
+  {% if can_open('email.tenant_emails', tenant_id=s.tenant_id) %}<a class="btn sm" href="{{ url_for('email.tenant_emails', tenant_id=s.tenant_id) }}">Open</a>{% endif %}</div>
+{% endfor %}
+
 {% if left_out %}{{ left_out_card(left_out, keeps) }}{% endif %}
 
 <div class="grid-main">

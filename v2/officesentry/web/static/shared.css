@@ -491,3 +491,10 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
   .person-actions .external-link { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; margin-top: 0; }
   .person-actions .microsoft-hint { max-width: none; margin-left: 0; text-align: left; }
 }
+
+/* What a client's first report says to do first, each with when it's planned for (_first_report.html). */
+.first-steps { margin: 0 0 var(--space-4); padding: 0; list-style: none; counter-reset: first; }
+.first-steps li { counter-increment: first; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.first-steps li > span:first-child { flex: 1 1 260px; }
+.first-steps li > span:first-child::before { content: counter(first) ". "; color: var(--muted); }
+.first-steps select { width: auto; flex: 0 1 200px; margin: 0; }

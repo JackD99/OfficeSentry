@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import (
     delivery,
     findings,
+    first_reports,
     gate,
     laptops,
     licences,
@@ -69,6 +70,7 @@ from .access import (
 )
 from .client_overrides import set_margin
 from .current import app_config
+from .first_report import not_ready
 from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -267,6 +269,8 @@ def tenant_report(tenant_id: int):
         "reports/monthly_review.html",
         report=seen_by(leave_out(report, extras["month_end"]["hidden"]), opens_on(t["id"])),
         held_back=[r.title for r in report.failing if r.key in held_back],
+        waits=first_reports.held(g.db, t),
+        staff=is_staff(),
         pdf=False,
         css_href=url_for("static", filename="report.css"),
         **extras,
@@ -284,6 +288,8 @@ def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF; ``?appendix=0`` is the two summary pages only."""
     t = tenant_or_404(tenant_id)
     appendix = request.args.get("appendix") != "0"
+    if (wait := not_ready(t)) is not None:
+        return wait
     name = _filename(t, "pdf")[:-4] if appendix else _filename(t, "pdf")[:-4].replace("security-review", SUMMARY_STEM)
     extras = report_extras(t, page=False)
     resp = pdf_response(
@@ -297,6 +303,8 @@ def tenant_report_pdf(tenant_id: int):
 @needs("reports.security", "export")
 def tenant_report_xlsx(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    if (wait := not_ready(t)) is not None:
+        return wait
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "xlsx")
     return file_response(
         export.to_xlsx(_client_copy(t, report_extras(t, page=False)), brand=branding.load(g.db)),

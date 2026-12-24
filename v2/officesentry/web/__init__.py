@@ -22,6 +22,7 @@ from .. import (
     address_check,
     azure,
     capabilities,
+    first_reports,
     formatting,
     grades,
     issued,
@@ -490,6 +491,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         licence_gap=_licence_gap,
         # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
         not_confirmed=mailer.not_confirmed,
+        # Whether it's about a client's first report that isn't ready to go.
+        held_back_email=first_reports.held_back,
     )
 
     @app.context_processor

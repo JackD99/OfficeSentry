@@ -1,0 +1,38 @@
+{#- A client's first report, for the team (first_reports.py): why it can't go yet, and what the MSP plans to do about the
+    first things in it. Imported with context. -#}
+{% from "_macros.html" import icon, csrf %}
+
+{#- Why it's held back, with the page that puts it right. -#}
+{% macro held_note(waits, tenant, lead="Not ready to send yet.") -%}
+<div class="callout warn" id="held">{{ icon('clock') }}<div class="grow"><strong>{{ lead }}</strong> {{ waits.text }}{% if waits.so_far %} {{ waits.so_far }}{% endif %}
+  {% if waits.why == 'name' and can_open('branding.settings') %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('branding.settings') }}">Add your company name</a></div>
+  {% elif waits.why != 'name' and can_open('tenants.tenant', tenant_id=tenant.id) %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('tenants.tenant', tenant_id=tenant.id) }}">See how it's going</a></div>{% endif %}</div></div>
+{%- endmacro %}
+
+{#- The same for a client who has had reports: theirs still go out, so it's said and nothing is stopped. -#}
+{% macro unnamed_note(tenant) -%}
+<div class="callout warn" id="unnamed">{{ icon('alert') }}<div class="grow"><strong>Your company name is missing.</strong> {{ tenant.name }} will see this as prepared by Office Sentry.
+  {% if can_open('branding.settings') %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('branding.settings') }}">Add your company name</a></div>{% endif %}</div></div>
+{%- endmacro %}
+
+{#- What the first report says to do first, and by when. steps: month_end.first_plan. -#}
+{% macro first_plan(steps, tenant, months, back) -%}
+{% set todo = steps|rejectattr('planned')|list %}
+{% set asks = todo and can('month_end.review', tenant.id) %}
+{% macro listed() %}
+<ol class="first-steps">
+  {% for s in steps %}<li><span id="first-{{ loop.index }}">{{ s.title }}</span>
+    {% if s.planned %}<span class="pill info">{{ s.planned }}</span>
+    {% elif asks %}<select name="when-{{ s.check }}" aria-labelledby="first-{{ loop.index }}"><option value="">Not planned yet</option>{% for m in months %}<option value="{{ m }}">{{ period_name(m) }}</option>{% endfor %}</select>{% endif %}</li>{% endfor %}
+</ol>
+{% endmacro %}
+{% if asks %}
+<form method="post" action="{{ url_for('reporting.plan_first_steps', tenant_id=tenant.id) }}">
+  {{ csrf() }}<input type="hidden" name="{{ back[0] }}" value="{{ back[1] }}">
+  <p><strong>What to do first, and when you plan to.</strong> The report shows your plan beside each one, not only the problem. Leave any you haven't agreed yet.</p>
+  {{ listed() }}
+  <button class="sm">Add to the report</button>
+</form>
+{% elif steps %}{{ listed() }}
+{% endif %}
+{%- endmacro %}

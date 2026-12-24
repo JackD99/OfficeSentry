@@ -25,7 +25,7 @@ def test_sending_a_schedule_keeps_each_attachment(client, db, two_tenants):
         [delivery.add_contact(db, alpha, "IT", "it@client.com"), delivery.add_contact(db, None, "Me", "me@msp.com")],
         reports=("review", "data:mailboxes"),
     )
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     ((_, _, msg, _),) = sends()
     attached = _attached(msg)
     rows = db.execute("SELECT * FROM issued_reports ORDER BY id").fetchall()
@@ -39,7 +39,7 @@ def test_sending_a_schedule_keeps_each_attachment(client, db, two_tenants):
     assert kinds["mailboxes-alpha-ltd.xlsx"][0] == "data:mailboxes"
     assert kinds["security-review-alpha-ltd.xlsx"] == ("review", delivery.catalog_map()["review"].title)
     # Sent again for the same period: a second version, the first is kept.
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     versions = [
         r["version"]
         for r in db.execute(

@@ -330,11 +330,17 @@ def connection_id(db, vault):
     return cid
 
 
+def had_reports(db) -> None:
+    """Make every client one of some time, that has had reports: tests/test_first_reports.py has those that haven't."""
+    db.execute("INSERT INTO first_reports (tenant_id, source) SELECT id, 'before' FROM tenants")
+
+
 @pytest.fixture
 def two_tenants(db, connection_id):
     a = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
     b = store.create_tenant(db, "Bravo Inc", "bravo.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z'")  # connected and consented
+    had_reports(db)
     return a, b
 
 
