@@ -213,8 +213,7 @@ New in 2.10:
   keeps monthly totals only, and opens only for the roles you choose.
 
 **Lost the server?** Install Office Sentry on a new one, choose *Restore from a backup instead* on its first page, and
-everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**,
-which is new and hasn't been tried on a real Azure account yet.
+everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**.
 
 <!-- since 2.13.0 -->
 **Domain names** shows when each client's domain names run out, before their email and website stop, and which ones only look
