@@ -192,6 +192,7 @@ def disconnect(conn) -> None:
     settings.forget_connection(conn)
     conn.execute("DELETE FROM documentation_clients")
     conn.execute("DELETE FROM documentation_leftovers")
+    conn.execute("DELETE FROM documentation_emptied")
 
 
 # -- Records left behind --------------------------------------------------------------

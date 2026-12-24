@@ -123,7 +123,17 @@ class TenantSnapshot:
         """Groups read before 2.13 with their members from outside counted, so they compare with newer ones."""
         if all("outsideMemberCount" in g for g in groups if g.get("examined")):
             return groups
-        return outsiders.counted_in_groups(groups, self.objects("users", "user") or [])
+        return outsiders.counted_in_groups(groups, self.objects("users", "user") or [], self._first_counted)
+
+    def _first_counted(self, group_id: str) -> dict | None:
+        """A group as it was first read since 2.13, for a day before that. Only asked for one with more members than are
+        kept: who was among them then isn't known."""
+        if not self.as_of:
+            return None
+        from . import state_history
+
+        copies = state_history.object_copies(self.conn, self.tenant["id"], "groups", "group", group_id)
+        return next((g for _, g in copies if g.get("examined") and "outsideMemberCount" in g), None)
 
     def metric(self, key: str) -> float | None:
         """The value written by the same collector run the objects come from. Missing is not zero, and a

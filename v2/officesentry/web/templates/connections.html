@@ -51,7 +51,7 @@
       <li>Generate a certificate here{% if show_generate %} (below){% endif %}, then download its .cer file.</li>
       <li>In the Entra admin centre: <em>App registrations → New registration</em>. Supported account types: <em>Accounts in any organizational directory</em>.</li>
       <li>Redirect URI (Web): <code>{{ redirect_uri }}</code>. Without it, the consent link fails with error AADSTS50011.</li>
-      <li>Under <em>Certificates &amp; secrets</em>, upload the .cer file. Under <em>API permissions</em>, add the application permissions listed at the bottom of this page.</li>
+      <li>Under <em>Certificates &amp; secrets</em>, upload the .cer file. Under <em>API permissions</em>, add the application permissions listed at the bottom of this page, and nothing else. Defender for Endpoint's go on <a href="{{ url_for('defender_app.settings') }}">an app of their own</a>.</li>
       <li>Copy the app's <em>Application (client) ID</em> into the connection on this page.</li>
     </ol>
     {% if show_generate %}

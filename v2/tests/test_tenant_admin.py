@@ -9,7 +9,9 @@ from unittest.mock import patch
 import pytest
 import responses
 
-from officesentry import delivery, issued, lifecycle, mailer, store, system_health, tasks, tenant_health
+from officesentry import defender_app, delivery, issued, lifecycle, mailer, store, system_health, tasks, tenant_health
+from officesentry.certs import generate_certificate
+from officesentry.entra import DEFENDER_APP_ID, DEFENDER_PERMISSIONS
 from officesentry.graph import GraphClient
 from officesentry.worker import execute_run, schedule_tick
 from tests import graphdata as gd
@@ -110,6 +112,49 @@ def test_extra_permissions_and_roles_are_warnings(client, db, two_tenants, monke
     assert "+ 1 other role" in page and "Also holds: Directory Readers" in page
     page = client.get(f"/tenants/{alpha}/manage").get_data(as_text=True)
     assert "Extra permissions" in page and "also holds Directory Readers" in page
+
+
+@pytest.mark.parametrize("defender", ["not set up", "waiting", "its own", "the same app"])
+def test_defenders_permissions_belong_on_its_own_app(db, vault, two_tenants, monkeypatch, defender):
+    """The main app never uses them, and what to do first depends on whether the Defender app is here."""
+    alpha, _ = two_tenants
+    main = store.get_connection(db, store.get_tenant(db, alpha)["connection_id"])
+    if defender != "not set up":
+        client_id = {
+            "waiting": None,
+            "its own": "0" * 8 + "-1111-2222-3333-" + "4" * 12,
+            "the same app": main["client_id"],
+        }
+        cert = generate_certificate()
+        store.create_connection(db, vault, defender_app.NAME, cert, client_id=client_id[defender], kind=store.DEFENDER)
+    granted = gd.our_assignments
+    roles = [
+        {"id": f"r-{name}", "value": name, "displayName": name, "allowedMemberTypes": ["Application"]}
+        for name in (*DEFENDER_PERMISSIONS, "File.Read.All")
+    ]
+    monkeypatch.setitem(
+        gd.RESOURCE_APP_ROLES, "sp-defender", {"id": "sp-defender", "appId": DEFENDER_APP_ID, "appRoles": roles}
+    )
+    extra = [
+        {"id": r["id"], "resourceId": "sp-defender", "appRoleId": r["id"], "principalId": gd.OUR_SP["id"]}
+        for r in roles[: 4 if defender != "waiting" else 5]
+    ]
+    monkeypatch.setattr(gd, "our_assignments", lambda missing=(): granted(missing) + extra)
+    _check(db, alpha)
+    health = tenant_health.assess(db, store.get_tenant(db, alpha))
+    found = health.check("defender_permissions")
+    assert found.state == "warn" and "4 permissions for Defender for Endpoint (Machine.Read.All" in found.summary
+    assert "never uses them" in found.summary and "“Office Sentry for Defender (read-only)”" in found.summary
+    assert "Enterprise applications" in found.fix
+    first = {
+        "its own": "is set up here, so the main app can lose them. Remove them",
+        "the same app": "give Defender an app of its own first",
+    }
+    assert first.get(defender, "isn't set up here yet") in found.fix
+    others = health.check("extra_permissions")  # one of Defender's that Office Sentry asks for nowhere
+    assert (others is not None) == (defender == "waiting")
+    if others:
+        assert "1 permission Office Sentry doesn't ask for: Defender File.Read.All." in others.summary
 
 
 def test_connection_check_app_not_in_tenant(db, two_tenants):

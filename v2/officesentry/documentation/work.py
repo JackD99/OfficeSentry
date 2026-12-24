@@ -296,12 +296,17 @@ class _Client(_Kept):
                 return "nothing"
             found = self.write(row["company_id"], record_id, record.name, record.values)
         else:
+            emptied = self._emptied_before()
             # From here there may be a record whose ID nobody knows, so that's written down first.
             if not self._claim(creating_at=began, sending=wording):
                 return "nothing"
-            record_id = self.tool.create(self.kind, row["company_id"], record.name, record.values)
+            if emptied:
+                record_id = emptied.id
+                self.tool.update(self.kind, row["company_id"], record_id, record.name, record.values)
+            else:
+                record_id = self.tool.create(self.kind, row["company_id"], record.name, record.values)
             self._save(record_id=record_id)
-            where = f"{row['company_name']} (#{row['company_id']})"
+            where = f"{row['company_name']} (#{row['company_id']}){', emptied before' if emptied else ''}"
             audit(self.conn, "", "documentation_record_made", t["id"], f"record {record_id} in {where}")
             found = self.read_back(row["company_id"], record_id, record.name, record.values)
         self._written(found, record, began)
@@ -336,6 +341,25 @@ class _Client(_Kept):
                 return mine[0].id
             self._save(record_id=mine[0].id, record_url=mine[0].url)
             raise _Stop(sync.FOUND, f"{self.tool.label} already has a record that says it's this client's.", mine[0])
+        return None
+
+    def _emptied_before(self) -> tools.Found | None:
+        """This client's own record in this company, if it was emptied and nobody has touched it since. Another
+        client's is never used: the tool keeps what it said before."""
+        sql = "SELECT record_id FROM documentation_emptied WHERE tenant_id = ? AND company_id = ? ORDER BY rowid DESC"
+        rows = self.conn.execute(sql, (self.tenant["id"], self.row["company_id"])).fetchall()
+        values = content.emptied(self.install)
+        emptied = tools.wording(content.CLEARED_NAME, values)
+        for r in rows:
+            if r["record_id"] in self.row["ignored"].split():
+                continue
+            found = self.tool.record(self.kind, self.row["company_id"], r["record_id"])
+            if found is None or found.archived or found.others or found.wording != emptied:
+                continue
+            if any(found.values[k] for k, v in values.items() if not v):
+                continue  # a picture has no words
+            if found.type_id == self.kind.id and found.company_id == self.row["company_id"]:
+                return found
         return None
 
     def _written(self, found: tools.Found, record: content.Record, began: str) -> None:
@@ -422,6 +446,13 @@ class _Leftover(_Kept):
             found = self.write(company, record_id, name, values)
         with transaction(self.conn, immediate=True):
             self._done(how)
+            if row["what"] == sync.EMPTY:
+                sql = (
+                    "INSERT OR REPLACE INTO documentation_emptied (record_id, tenant_id, company_id)"
+                    " SELECT ?, id, ? FROM tenants WHERE ? || id = ?"
+                )
+                ours = content.reference(self.install, {"id": ""})
+                self.conn.execute(sql, (record_id, company, ours, row["reference"]))
             # A client that's off still has it: switching it on goes on from what it says now.
             sql = "UPDATE documentation_clients SET seen = ?, sending = NULL, digest = NULL WHERE record_id = ?"
             self.conn.execute(sql, (found.fingerprint, record_id))

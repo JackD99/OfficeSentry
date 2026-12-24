@@ -28,6 +28,7 @@ from .usage_reports import _load, _product, _share
 NEW_DAYS = 14  # a Copilot licence given this recently isn't called unused yet
 NEXT_PEOPLE = 25  # how many people "Who could use Copilot next" lists
 UNUSED = "Unused Copilot licences"
+UNUSED_COST = "Unused cost / month"
 ACTIONS = f"Copilot actions, last {COPILOT_WEEK} days"
 DAYS_USED = f"Days used, last {COPILOT_WEEK} days"
 NOT_READ = (
@@ -328,14 +329,16 @@ def _licences(
 ) -> Section:
     section = Section(
         "Copilot licences",
-        ["Licence", "Bought", "Assigned", "Not assigned", f"Used in the last {ACTIVE_DAYS} days", "Price / month"],
-        intro="Each licence that includes Copilot. A suite that includes it (E7, a bundle) has no Copilot price of its "
-        "own, so its unused licences aren't costed here.",
+        ["Licence", "Bought", "Assigned", "Not assigned", f"Used in the last {ACTIVE_DAYS} days", "Price / month"]
+        + [UNUSED_COST],
+        intro="Each licence that includes Copilot, and what the ones nobody used or was given cost. A suite that "
+        "includes it (E7, a bundle) has no Copilot price of its own, so its unused licences aren't costed here.",
         empty="No licence here includes Copilot.",
     )
     for line in _lines(skus, holders, unused, trials):
         part = line.sku.get("skuPartNumber") or ""
-        price = prices.get(part)
+        price = prices.get(part) if usage.copilot_addon(line.sku) else None
+        none = "Not priced" if usage.copilot_addon(line.sku) else "In the suite's price"
         section.add(
             [
                 sku_name(part),
@@ -343,9 +346,8 @@ def _licences(
                 line.assigned,
                 line.unassigned,
                 line.used,
-                (Money(price, currency) if price is not None else "Not priced")
-                if usage.copilot_addon(line.sku)
-                else "In the suite's price",
+                Money(price, currency) if price is not None else none,
+                Money(round(line.wasted * price, 2), currency) if price is not None else none,
             ],
             "medium" if line.unassigned else None,
         )
@@ -453,11 +455,14 @@ def _tiles(
         ),
         Tile(
             "Unused licences",
-            len(unused) + unassigned,
-            f"{len(unused)} not used in {ACTIVE_DAYS} days, listed below, and {unassigned} not assigned"
-            if unassigned
-            else f"Not used in {ACTIVE_DAYS} days",
-            "warn" if unused or unassigned else ("ok" if holders else None),
+            len(unused) if known else "Not known",
+            (
+                f"Held by someone, not used in {ACTIVE_DAYS} days"
+                + (f". {unassigned} more not assigned" if unassigned else "")
+            )
+            if known
+            else "Microsoft's Copilot report couldn't be read",
+            ("warn" if unused else "ok" if holders else None) if known else None,
             Rows(UNUSED),
         ),
     ]
@@ -466,13 +471,13 @@ def _tiles(
     total = round(sum(line.wasted * prices[line.sku.get("skuPartNumber")] for line in priced), 2)
     tiles.append(
         Tile(
-            "Unused cost / month",
+            UNUSED_COST,
             Money(total, currency) if priced or not addons else "Not priced",
             "Unused and unassigned add-on licences, at your prices"
             if len(priced) == len(addons)
             else "Some Copilot licences have no price yet: add one on the Licence prices page",
             "warn" if total else None,
-            Rows(UNUSED),
+            Rows("Copilot licences", some=(UNUSED_COST,), by="licence") if lines else Rows(UNUSED),
         )
     )
     return tiles

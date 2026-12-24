@@ -194,9 +194,13 @@ def test_copilot_report(db, two_tenants):
     assert (tiles["Using Copilot"].value, tiles["Using Copilot"].foot) == ("33%", "1 of 3 used it in the last 30 days")
     actions = tiles["Copilot actions, last 7 days"]
     assert actions.value == 10 and actions.foot.startswith("In every app, the 7 days to ")
-    # Bob's and Dan's, and the one nobody has; Carol's is too new to count.
-    assert tiles["Unused licences"].value == 3
+    # Bob's and Dan's, as the list has them; Carol's is too new to count. The one nobody has is said beside it, and
+    # costs money too.
+    tile = tiles["Unused licences"]
+    assert (tile.value, tile.foot) == (2, "Held by someone, not used in 30 days. 1 more not assigned")
+    assert tile.rows.table == "Unused Copilot licences"
     assert float(tiles["Unused cost / month"].value) == 75.0
+    assert tiles["Unused cost / month"].rows.table == "Copilot licences"
     assert report.notes == ["1 Copilot licence given in the last 14 days isn't counted as unused yet."]
 
     apps, _ = _rows(report, "Copilot in each app")
@@ -216,6 +220,7 @@ def test_copilot_report(db, two_tenants):
 
     licences, licence_flags = _rows(report, "Copilot licences")
     assert licences["Microsoft 365 Copilot"][1:5] == [5, 4, 1, 1]
+    assert [float(v) for v in licences["Microsoft 365 Copilot"][5:]] == [25.0, 75.0]
     assert licence_flags["Microsoft 365 Copilot"] == "medium"
 
     # Erin is busiest without Copilot (Teams meetings first); Ann, Bob, Carol and Dan hold it.
@@ -236,7 +241,7 @@ def test_a_suite_that_includes_copilot_isnt_costed(db, two_tenants):
     tiles = {t.label: t for t in report.tiles}
     assert float(tiles["Unused cost / month"].value) == 0
     licences, _ = _rows(report, "Copilot licences")
-    assert next(iter(licences.values()))[5] == "In the suite's price"
+    assert next(iter(licences.values()))[5:] == ["In the suite's price"] * 2
 
 
 def test_without_copilot_the_report_still_says_who_could_use_it(db, two_tenants):
@@ -263,7 +268,7 @@ def test_when_copilots_report_fails_nobody_is_called_unused(db, two_tenants):
         "Microsoft's Copilot usage report"
     )
     tiles = {t.label: t for t in report.tiles}
-    assert tiles["Using Copilot"].value == "Not known"
+    assert tiles["Using Copilot"].value == tiles["Unused licences"].value == "Not known"
     unused, _ = _rows(report, "Unused Copilot licences")
     assert not unused
     people, _ = _rows(report, "People with Copilot")

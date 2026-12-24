@@ -5,7 +5,7 @@ meant (companies share people between their tenants), so it's named as a fact an
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -252,6 +252,41 @@ def test_data_from_before_the_update_reads_as_the_same_people(db, alpha):
     for g in long:
         g.pop("outsideMemberCount", None)
     assert outsiders.counted_in_groups(long, []) == long  # not every member is known, so it isn't counted again
+
+
+def before_the_update(db, tenant_id: int, group: dict, **was) -> dict:
+    """A group as an earlier release stored it: only guests counted, and not every member's ID kept."""
+    run = store.latest_run(db, tenant_id, "groups")["id"]
+    old = {k: v for k, v in group.items() if k not in ("_id", "_kind", "outsideMemberCount")}
+    old |= {"guests": [], "guestCount": 0, "memberIdsComplete": False} | was
+    store.add_objects(db, run, "group", [(group["_id"], old)])
+    db.execute("DELETE FROM state_runs WHERE run_id = ?", (run,))  # the day's history had it as it's read now
+    db.execute("UPDATE runs SET started_at = ?, finished_at = ? WHERE id = ?", (days_ago(3), days_ago(3), run))
+    return old
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_long_group_from_before_the_update_has_who_was_found_there_next(db, alpha, kept):
+    """Not all of its member IDs were kept, so What changed said that everybody from outside had just been added."""
+    tenant = store.get_tenant(db, alpha)
+    get = lambda snap: next(g for g in snap.objects("groups", "group") if g["_id"] == "g1")  # noqa: E731
+    now = get(snapshot(db, alpha))
+    assert now["outsideMemberCount"]
+    old = before_the_update(db, alpha, now, **({} if kept else {"memberIds": []}))
+    assert get(snapshot(db, alpha))["guestCount"] == 0  # not read since: it stays as it was
+    db.execute("UPDATE runs SET started_at = ?, finished_at = ?", (days_ago(3), days_ago(3)))
+    past = datetime.now(UTC) - timedelta(days=2)
+    assert "outsideMemberCount" not in get(TenantSnapshot(db, tenant, past))
+    seed(db, alpha)
+    then = get(TenantSnapshot(db, tenant, past))
+    assert (then["guests"], then["guestCount"]) == (now["guests"], now["guestCount"])
+    assert then["outsideMemberCount"] == now["outsideMemberCount"] and old["guestCount"] == 0
+    # With more of them than addresses kept, the count is what the next read found.
+    many = now | {"guestCount": 80, "outsideMemberCount": 70}
+    counted = outsiders.counted_in_groups(
+        [{**old, "_id": "g1"}], snapshot(db, alpha).objects("users", "user"), lambda _: many
+    )
+    assert (counted[0]["guestCount"], counted[0]["outsideMemberCount"]) == (70, 70)
 
 
 def test_the_trend_does_not_show_members_from_outside_arriving_on_the_day_of_the_update(db, two_tenants, microsoft):

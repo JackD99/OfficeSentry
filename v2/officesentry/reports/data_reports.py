@@ -95,7 +95,11 @@ class Section:
     optional: tuple[str, ...] = ()
     # And columns only Every row leaves out (rollups.all_rows), where its Client column takes their room.
     optional_across: tuple[str, ...] = ()
+    # An id per row, for row actions and for What changed, which matches rows on it rather than on their name.
     keys: list = field(default_factory=list)
+    # Columns whose source couldn't be read this time, so they say "Unknown" or show an id. What changed doesn't compare
+    # them with a time when it could be, nor take a row that comes or goes meanwhile for a change.
+    unread: tuple[str, ...] = ()
     review: bool = True  # False: rows already dealt with (accepted, resolved), so no "<n> to review"
     chart: Chart | None = None  # drawn from the rows the view leaves (views.chart)
     ask: str = ""  # the column most people narrow this table by first: it gets a button of its own beside Filter
