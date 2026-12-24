@@ -336,6 +336,9 @@ def access_for(conn, user) -> Access:
                 caps.add(o.capability)
             else:
                 denied_everywhere.add(o.capability)
+        elif o.capability in p.ALL_OR_NONE:
+            if not o.allow:
+                denied_everywhere.add(o.capability)
         else:
             (allows if o.allow else denies).setdefault(o.tenant_id, set()).add(o.capability)
     caps -= denied_everywhere

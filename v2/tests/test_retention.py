@@ -92,6 +92,7 @@ FORM = {
     "state_months": "25",
     "call_months": "3",
     "seat_months": "25",
+    "bill_months": "25",
 }
 
 

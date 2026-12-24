@@ -166,6 +166,7 @@ def policies() -> list[dict]:
 def add(db, ids: list[int]) -> dict:
     """Add the stress data to the demo site's database. ``ids`` are the demo's tenant ids (showcase first,
     the one being onboarded last). Returns {"tenant": id, "client_password": ...}."""
+    import demo_bills
     import demo_data
     import demo_seats
     import screenshots
@@ -180,6 +181,7 @@ def add(db, ids: list[int]) -> dict:
     with demo_data.Swapped({graphdata: {"ROLE_DEFINITIONS": definitions}}):
         tenant = demo_data.add_tenant(db, connection, TENANT, now, mark=MARK, ca=policies())
     demo_seats.fill(db, [tenant])
+    demo_bills.fill(db, [tenant])
     screenshots.add_email(db, tenant)
     delivery.add_contact(
         db, tenant, "Practice and Finance Director (Audit, Tax & Advisory)", "finance.director.northern@" + _domain()

@@ -232,6 +232,11 @@ PAGES: tuple[Page, ...] = (
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
     Page("seats.index", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Page(
+        "bills.index",
+        "Distributors' bills",
+        "reseller invoice csp pax8 giacom ingram reconcile licences paid for cost upload compare",
+    ),
+    Page(
         "auth.account",
         "My account",
         "personal settings api tokens home page password appearance theme dark light two-step sign-in",

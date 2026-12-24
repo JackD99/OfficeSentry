@@ -413,6 +413,7 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
 | Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever |
+| Distributors' bills: the lines read from each one, never the file | **25 months**, counting this one | 3 months to 10 years, or forever | <!-- since 2.18.0 -->
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Earlier times a finding was open, before it came back | the same period as resolved findings, from the day each closed | with resolved findings | <!-- since 2.15.0 -->
 | Secure Score controls that changed each day | the same period as the daily history | with the daily history | <!-- since 2.15.0 -->

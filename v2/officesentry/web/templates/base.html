@@ -66,6 +66,7 @@
 {% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'upcoming.index', 'Coming up', 'calendar', go='u', under=('/upcoming',), about='Renewals, expiries and other dates ahead') %}{% endif %}
 {% if menu_across and can('projects.view') %}{% set _ = menu_entry(MENU_MORE, 'projects.index', 'Projects', 'projects', go='p', under=('/projects',), about='Work worth proposing, and why') %}{% endif %}
 {% if menu_across and can('billing.view') %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
+{% if can('bills.manage') %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
 {% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
 {% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}

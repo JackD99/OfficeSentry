@@ -1,0 +1,96 @@
+{#- A month's bills beside what each client has (web/bills.month): the differences first. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, downloads with context %}
+{% block title %}Distributors' bills, {{ month_words(found.month) }} · Office Sentry{% endblock %}
+{% set tones = {'over': 'warn', 'under': 'info', 'price': 'warn', 'unknown': '', 'same': 'ok'} %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('bills.index') }}">&larr; Distributors' bills</a></div>
+<div class="page-head">
+  <div><h1>{{ month_words(found.month) }}</h1>
+    <div class="sub">{% for b in found.bills %}<a href="{{ url_for('bills.bill', bill_id=b.id) }}">{{ b.distributor }}</a>, {{ amounts(b.totals) }}{{ '; ' if not loop.last }}{% endfor %}. Before tax. Only your team sees this.</div></div>
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('bills.upload') }}">{{ icon('plus') }} Add a bill</a>
+    {% if can('export') %}{{ downloads([('XLSX', url_for('bills.download', period=found.month, ext='xlsx'), 'Everything compared, with what you pay: for your team, not for a client'),
+                  ('CSV', url_for('bills.download', period=found.month, ext='csv'), 'Everything compared, with what you pay: for your team, not for a client')]) }}{% endif %}
+  </div>
+</div>
+
+<div class="callout lead-answer {{ lead[1] }}" role="status">{{ icon('check' if lead[1] == 'ok' else 'price') }}
+  <div><strong>{{ lead[0] }}</strong>{% if found.asked %} <a href="{{ url_for('bills.names') }}">Match {{ 'it' if found.asked|length == 1 else 'them' }}</a>{% endif %}
+    <div class="small">Compared with what each client has {{ 'now' if not found.over else 'at the end of ' ~ month_words(found.month) }}.</div></div>
+</div>
+{% for distributor, last in found.waiting.items() %}
+<div class="callout">{{ icon('clock') }}<div>There's no bill from <strong>{{ distributor }}</strong> for this month yet. The last one is for {{ month_words(last) }}. What it usually charges for isn't shown as missing.</div></div>
+{% endfor %}
+{% set unread = found.bills|sum(attribute='unread') %}
+{% if unread %}<div class="callout warn">{{ icon('alert') }}<div>{{ unread|plural('row') }} of these bills couldn't be read, so something shown as missing may be on {{ 'it' if unread == 1 else 'them' }}.</div></div>{% endif %}
+
+<nav class="subtabs" aria-label="Show">
+  <a href="{{ url_for('bills.month', period=found.month) }}"{% if not show %} class="active" aria-current="page"{% endif %}>Differences <span class="n">{{ found.differing|length }}</span></a>
+  {% for key, label in results.items() if found.count(key) or key == show %}<a href="{{ url_for('bills.month', period=found.month, show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="n">{{ found.count(key) }}</span></a>{% endfor %}
+  <a href="{{ url_for('bills.month', period=found.month, show='all') }}"{% if show == 'all' %} class="active" aria-current="page"{% endif %}>All <span class="n">{{ found.rows|length }}</span></a>
+</nav>
+
+<section class="card flush">
+  <div class="card-head toolbar"><h2>{{ {'': 'Differences', 'all': 'Everything compared'}.get(show) or results[show] }} <span class="count-badge">{{ rows|length }}</span></h2>
+    {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="bill-rows" placeholder="Filter…" aria-label="Filter by client or licence"></div>{% endif %}</div>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="stack-sm sortable" id="bill-rows">
+    <thead><tr><th aria-sort="none"><button type="button" class="sort">Client</button></th>
+      <th aria-sort="none"><button type="button" class="sort">Result</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">On the bill</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">At the client</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Billed a month each</button></th>
+      <th>Lines on the bill</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set t = r.tenant %}{% set d = r.difference %}
+    <tr>
+      <td class="wrap" data-sort="{{ t.name|lower }}"><span class="strong">{{ t.name }}{{ ' (archived)' if t.archived_at }}</span><span class="sub">{{ r.licence }}</span></td>
+      <td class="wrap" data-label="Result">
+        {%- for x in r.results %}<span class="pill {{ tones[x] }}">{% if x == 'over' %}{{ d|plural('too many', 'too many') }}{% elif x == 'under' %}{{ (-d)|plural('not on the bill', 'not on the bill') }}{% else %}{{ results[x] }}{% endif %}</span> {% endfor %}
+        {%- if r.worth %}<span class="sub">{{ r.worth[0]|money(r.worth[1], 2) }} a month</span>{% endif %}
+        {%- if r.why %}<span class="sub">{{ r.why }}</span>{% endif %}
+        {%- for n in r.notes %}<span class="sub">{{ n }}</span>{% endfor %}
+        {%- if r.elsewhere %}<span class="sub">{{ r.elsewhere.quantity if r.elsewhere.quantity is not none else 'Some' }} bought elsewhere{{ ': ' ~ r.elsewhere.note if r.elsewhere.note }}. <a href="{{ url_for('bills.elsewhere', client=t.id, licence=r.licence, month=found.month) }}">Change</a></span>
+        {%- elif 'under' in r.results %}<span class="sub"><a href="{{ url_for('bills.elsewhere', client=t.id, licence=r.licence, month=found.month) }}">Bought elsewhere?<span class="sr-only"> {{ r.licence }} at {{ t.name }}</span></a></span>{% endif %}</td>
+      <td class="num strong" data-label="On the bill" data-sort="{{ r.billed if r.billed is not none else -1 }}">{{ '{:,}'.format(r.billed) if r.billed is not none else 'Not known' }}</td>
+      <td class="num" data-label="At the client" data-sort="{{ r.has if r.has is not none else -1 }}"><span class="strong">{{ '{:,}'.format(r.has) if r.has is not none else 'Not known' }}</span>{% if r.as_of %}<span class="sub">read {{ r.as_of|day }}</span>{% endif %}</td>
+      <td class="num" data-label="Billed a month each" data-sort="{{ r.units[0][0] if r.units else -1 }}">{% for unit, currency in r.units %}{{ unit|money(currency, 2) }}{{ ', ' if not loop.last }}{% else %}–{% endfor %}<span class="sub">{{ 'you entered ' ~ r.price|money(r.currency, 2) if r.price is not none else 'no price entered' }}</span></td>
+      <td class="wrap small" data-label="Lines on the bill">
+        {%- set lines = r.lines|list + r.earlier|list %}
+        {%- if not lines %}<span class="muted">None</span>{% endif %}
+        {%- for x in lines[:2] %}<div>{{ in_words(x) }}</div>{% endfor %}
+        {%- if lines|length > 2 %}<details><summary>{{ (lines|length - 2)|plural('more line') }}</summary>{% for x in lines[2:] %}<div>{{ in_words(x) }}</div>{% endfor %}</details>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty compact"><p>{% if show %}None. <a href="{{ url_for('bills.month', period=found.month) }}">Show the differences</a>.{% elif found.rows %}Everything compared matches. <a href="{{ url_for('bills.month', period=found.month, show='all') }}">Show all of it</a>.{% else %}Nothing to compare yet.{% endif %}</p></div>
+  {% endif %}
+</section>
+
+{% if found.absent and found.absent_known %}
+<section class="card flush" id="absent">
+  <div class="card-head"><h2>Clients on no bill <span class="count-badge">{{ found.absent|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th class="num">Paid licences</th><th>Which</th><th><span class="sr-only">Change</span></th></tr></thead>
+    <tbody>{% for a in found.absent %}
+    <tr><td class="strong">{{ a.tenant.name }}</td>
+      <td class="num" data-label="Paid licences">{{ '{:,}'.format(a.seats) }}</td>
+      <td class="wrap" data-label="Which">{{ (a.licences|sort)[:3]|join(', ') }}{% if a.licences|length > 3 %} and {{ a.licences|length - 3 }} more{% endif %}</td>
+      <td class="row-action"><a href="{{ url_for('bills.elsewhere', client=a.tenant.id, month=found.month) }}">They buy elsewhere<span class="sr-only">: {{ a.tenant.name }}</span></a></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% elif found.absent %}
+<p class="footnote">{{ found.absent|length|plural('client') }} {{ 'has' if found.absent|length == 1 else 'have' }} nothing on these bills. They're listed here once {{ 'every client name is matched' if not found.waiting else 'every bill is in and every client name is matched' }}, since one of those may be theirs.</p>
+{% endif %}
+{% if found.left_out %}<p class="footnote">{{ found.left_out|length|plural('line') }} {{ 'isn\'t' if found.left_out|length == 1 else 'aren\'t' }} compared: other makers' products, and names you left out. They're in each bill's own list and in the XLSX.</p>{% endif %}
+<p class="footnote">Licences are the paid ones, assigned or not, without trials and free ones. Prices are compared with yours on Licence prices, before your margin. A bill in another currency is never converted.</p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

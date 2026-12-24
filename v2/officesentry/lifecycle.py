@@ -24,7 +24,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, events, mail_access, packing, schedule, share_links, tasks
+from . import backup_copies, backup_signing, bills, events, mail_access, packing, schedule, share_links, tasks
 from .api import assistants
 from .auditlog import addon
 from .backups import database_file
@@ -279,6 +279,7 @@ def _delete(conn, tenant, user: str, delete_users, allowed: dict[int, str], empt
         addon.on_delete(conn, tenant, user)  # stops its audit log feed at Microsoft afterwards, if any of it is on
         documentation.on_delete(conn, tenant, user, empty_record)  # its record there gets its last write afterwards
         assistants.forget(conn, tenant["id"])
+        bills.forget_client(conn, tenant["id"])  # its lines on every distributor's bill
         conn.execute("DELETE FROM tenants WHERE id = ?", (tenant["id"],))
         left = leftovers(conn, tenant["id"], run_ids)
         if left:

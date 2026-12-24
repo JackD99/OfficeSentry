@@ -22,6 +22,7 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   it, only in the latest collection and never in the daily history;
 * who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
   then its names go and its figures stay;
+* distributors' bills (``bills.py``): 25 months, counting this one. A file nobody finished adding goes after a day;
 * issued reports (what clients were sent): forever, never less than
   ``ISSUED_FLOOR_DAYS``, and each tenant's latest file of each report is
   always kept, since month-end reporting compares against it;
@@ -33,10 +34,10 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   file, and rows of a tenant that no longer exists are swept away.
 
 A client can have its own period for anything kept about it (``client_settings.RETENTION_KEYS``: all of these
-except run logs and the activity log), one setting at a time; the rest follow the default. ``Plan`` is every
-client's policy, and every step of the prune, and its dry run, takes each client's period from it. A stored
-period that can't be read deletes nothing (``_parse``). ``losses`` is what a change would delete that
-isn't due to go already, for the page that asks before saving it.
+except run logs, the activity log and distributors' bills), one setting at a time; the rest follow the
+default. ``Plan`` is every client's policy, and every step of the prune, and its dry run, takes each client's
+period from it. A stored period that can't be read deletes nothing (``_parse``). ``losses`` is what a change
+would delete that isn't due to go already, for the page that asks before saving it.
 
 Metrics hold counts only (no names or addresses), so they're kept forever.
 Every prune deletes in small batches, each in its own short transaction, so
@@ -56,7 +57,7 @@ from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, client_settings, events, phone_calls, seats, store
+from . import backup_copies, backup_signing, bills, client_settings, events, phone_calls, seats, store
 from .db import transaction
 from .store import EVERYONE, Whose
 from .text import plural
@@ -112,6 +113,7 @@ LIMITS = {
     "state_months": (1, 1200),
     "call_months": phone_calls.PEOPLE_LIMITS,
     "seat_months": (2, 120),  # the month before is what "added since last month" compares with
+    "bill_months": (3, 120),  # the two before say which distributors' bills are still to come
 }
 # Which settings may be "keep forever" (or, for sign-in detail, "as long as the snapshot").
 OPEN_ENDED = {
@@ -126,6 +128,7 @@ OPEN_ENDED = {
     "history_activity_months",
     "state_months",
     "seat_months",
+    "bill_months",
 }
 FOREVER_MONTHS = 10**6  # snapshots_to_keep's limit for "every month"
 
@@ -147,6 +150,7 @@ class Policy:
     state_months: int | None = 25  # daily history (state_history.py); None: kept forever
     call_months: int = phone_calls.PEOPLE_MONTHS  # calls per person, counting the month it is
     seat_months: int | None = 25  # names in recorded months of Seats to bill; None: kept forever
+    bill_months: int | None = 25  # distributors' bills, counting this month's; None: kept forever
 
 
 def defaults(cfg) -> Policy:
@@ -279,6 +283,7 @@ LABELS = {
     "state_months": "Daily history",
     "call_months": "Phone call totals per person",
     "seat_months": "Names in recorded months",
+    "bill_months": "Distributors' bills",
 }
 UNITS = {
     "keep_daily": "day",
@@ -289,6 +294,7 @@ UNITS = {
     "state_months": "month",
     "call_months": "month",
     "seat_months": "month",
+    "bill_months": "month",
 }
 
 
@@ -627,6 +633,7 @@ def dry_run(
             prune_state(conn, g.state_months, now, dry_run=True, whose=w) for g, w in groups("state_months")
         ),
         "run_log_days": 0,
+        "bill_months": 0,
         "call_months": sum(
             prune_calls(conn, g.call_months, now, dry_run=True, whose=w) for g, w in groups("call_months")
         ),
@@ -635,6 +642,8 @@ def dry_run(
         ),
         **prune_history(conn, p, now, dry_run=True, tenant_id=tenant_id),
     }
+    if tenant_id is None:
+        count["bill_months"] = bills.prune(conn, default.bill_months, now, dry_run=True)
     if tenant_id is None and default.run_log_days is not None:
         count["run_log_days"] = store.run_logs_to_prune(conn, default.run_log_days, now)
     if tenant_id is None and default.audit_days is not None:
@@ -674,6 +683,7 @@ NOUNS = {
     "issued_days": "issued report",
     "call_months": "monthly call total",
     "seat_months": "monthly name list",
+    "bill_months": "distributor's bill",
 }
 EFFECTS = {
     "snapshots": "What changed can't compare with the days and months that go.",
@@ -690,6 +700,7 @@ EFFECTS = {
     "call_months": "Phone calls can't say who made calls, or on which number, before then. The client's own monthly "
     "totals stay.",
     "seat_months": "Seats to bill can't say who was counted in the months before then. What was billed stays.",
+    "bill_months": "Bills from before then can't be opened, and licences paid for ahead on one no longer count.",
 }
 
 
@@ -706,6 +717,8 @@ def begins(key: str, policy: Policy, now: datetime | None = None) -> datetime | 
         return _months_ago(now, value)
     if key == "seat_months":
         return datetime.fromisoformat(f"{seats.first_month_named(value, now)}-01").replace(tzinfo=UTC)
+    if key == "bill_months":
+        return datetime.fromisoformat(f"{bills.first_month_kept(value, now)}-01").replace(tzinfo=UTC)
     if key == "call_months":
         return datetime.fromisoformat(f"{phone_calls.first_month(value, now)}-01").replace(tzinfo=UTC)
     return now - timedelta(
@@ -772,6 +785,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
     tokens.prune(conn, now)
     share_links.prune(conn, now)
     ledger.prune(conn, now)
+    bills.clear_drafts(conn, now)
 
     def each(step, *keys: str) -> int:
         return sum(step(policy, whose) for policy, whose in p.groups(*keys))
@@ -785,7 +799,8 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
     }
     if done["snapshots"]:
         log.info("Retention: removed the stored objects of %s", plural(done["snapshots"], "older run"))
-    run_log_days, audit_days = p.default.run_log_days, p.default.audit_days  # these two are never per client
+    # These two, and bills, are never per client.
+    run_log_days, audit_days = p.default.run_log_days, p.default.audit_days
     steps = (
         (
             "state_months",
@@ -818,6 +833,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
             lambda: each(lambda g, w: seats.prune_names(conn, g.seat_months, now=now, whose=w), "seat_months"),
             "monthly name list",
         ),
+        ("bill_months", lambda: bills.prune(conn, p.default.bill_months, now=now), "distributor's bill"),
         (
             "issued_days",
             lambda: each(lambda g, w: prune_issued(conn, g.issued_days, now=now, whose=w), "issued_days"),

@@ -1,0 +1,47 @@
+{#- Distributors' bills (web/bills.index): the newest month in a sentence, then every bill by month. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Distributors' bills · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Distributors' bills</h1>
+    <div class="sub">What your distributors charge you, beside the licences each client has. Only your team sees this.</div></div>
+  <div class="actions">
+    {% if months %}<a class="btn" href="{{ url_for('bills.names') }}">Matched names</a>{% endif %}
+    <a class="btn primary" href="{{ url_for('bills.upload') }}">{{ icon('plus') }} Add a bill</a>
+  </div>
+</div>
+
+{% for d in drafts %}
+<div class="callout">{{ icon('clock') }}<div>A bill from {{ d.distributor }} is read but not added yet. <a href="{{ url_for('bills.bill', bill_id=d.id) }}">Check it and add it</a>. The file is deleted after a day.</div></div>
+{% endfor %}
+
+{% if not months %}
+<div class="card empty"><h2>No bills yet</h2>
+  <p>Download this month's bill from your distributor as a CSV and add it here. You'll see which licences you pay for that a client doesn't have, which ones are missing from the bill, and prices that aren't what you entered.</p>
+  <p><a class="btn primary" href="{{ url_for('bills.upload') }}">Add a bill</a></p></div>
+{% else %}
+<div class="callout lead-answer {{ lead[1] }}" role="status">{{ icon('check' if lead[1] == 'ok' else 'price') }}
+  <div><strong>{{ lead[0] }}</strong> <a href="{{ url_for('bills.month', period=newest.month) }}">See {{ month_words(newest.month) }}</a>
+    {% if asked %}<div class="small"><a href="{{ url_for('bills.names') }}">Match {{ asked|plural('name') }}</a> so every line can be compared.</div>{% endif %}</div>
+</div>
+<section class="card flush">
+  <div class="card-head"><h2>Bills by month</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Month</th><th>Distributor</th><th class="num">Lines</th><th class="num">Comes to, before tax</th><th>Added</th></tr></thead>
+    <tbody>
+    {% for month, some in months.items() %}{% for b in some %}
+    <tr>
+      <td class="strong">{% if loop.first %}<a href="{{ url_for('bills.month', period=month) }}">{{ month_words(month) }}</a>{% else %}<span class="muted">{{ month_words(month) }}</span>{% endif %}</td>
+      <td data-label="Distributor"><a href="{{ url_for('bills.bill', bill_id=b.id) }}">{{ b.distributor }}</a></td>
+      <td class="num" data-label="Lines">{{ '{:,}'.format(b.lines) }}</td>
+      <td class="num" data-label="Comes to">{{ amounts(b.totals) }}</td>
+      <td data-label="Added">{{ b.at|day }}<span class="sub">{{ b.by }}</span></td>
+    </tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+</section>
+<p class="footnote">{% if can('settings.manage') %}How long bills are kept is under <a href="{{ url_for('retention.settings') }}#distributor-bills">Data retention</a>.{% else %}An admin chooses how long bills are kept.{% endif %} Open a bill to delete it sooner. Office Sentry keeps what it read from a bill, not the file.</p>
+{% endif %}
+{% endblock %}
