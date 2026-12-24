@@ -282,7 +282,8 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
     """Email the team contacts. Returns what happened, for the audit log."""
     from . import delivery
 
-    team = [c["email"] for c in delivery.team_contacts(conn)]
+    contacts, left = delivery.system_contacts(conn)
+    team = [c["email"] for c in contacts]
     if app is None or not team or not mailer.is_configured(mailer.mail_settings(conn)):
         return "email not set up"
     look, inline = delivery.email_brand(conn)
@@ -313,7 +314,15 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
     except mailer.MailError as exc:
         used, error = None, str(exc)
     delivery.record(
-        conn, kind="alert", email=email, subject=subject, error=error, transport=used, trigger="schedule", user=None
+        conn,
+        kind="alert",
+        email=email,
+        subject=subject,
+        error=error,
+        transport=used,
+        trigger="schedule",
+        user=None,
+        left=left,
     )
     return f"email failed: {error}"[:200] if error else "email sent"
 

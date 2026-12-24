@@ -597,6 +597,12 @@ def team_contacts(conn) -> list:
     return conn.execute("SELECT * FROM contacts WHERE tenant_id IS NULL ORDER BY name COLLATE NOCASE, email").fetchall()
 
 
+def system_contacts(conn) -> tuple[list, list[LeftOut]]:
+    """The team contacts who get the alerts about Office Sentry itself, and those whose account is disabled or deleted.
+    The alerts hold no client's data, so nothing else is asked of them."""
+    return mail_access.sort_out(conn, team_contacts(conn), mail_access.Needs(), About())
+
+
 def contacts_of(conn, user) -> list:
     """The contacts with an account's own address, the team's first. A contact isn't tied to an account, so it goes on
     getting emails when the account is disabled or loses a client."""
