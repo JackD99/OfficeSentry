@@ -214,6 +214,26 @@ def note_text(message: alerts.Message, details: bool = True) -> str:
     return f"{what}\n\n{message.button}: {message.link}\n\nAdded by Office Sentry."
 
 
+def is_over(conn, key: str | None) -> bool:
+    """Whether the problem an alert's key names is known to be over, for the alerts something clears
+    (``Message.resolves``). A desk isn't told while its tickets are off or it waits for an answer, and the recovery
+    alert is optional."""
+    from . import system_alerts  # which reaches this module by way of the worker
+
+    what, _, which = (key or "").partition(":")
+    if what == "system":
+        return which in system_alerts.LABELS and which not in system_alerts.states(conn)
+    if what == "collection":
+        tenant_id, _, collector = which.partition(":")
+        last = conn.execute(
+            "SELECT status FROM runs WHERE tenant_id = ? AND collector = ?"
+            " AND status IN ('succeeded', 'partial', 'failed') ORDER BY id DESC LIMIT 1",
+            (tenant_id, collector),
+        ).fetchone()
+        return last is not None and last["status"] != "failed"
+    return False
+
+
 class Desk:
     """One PSA. A subclass fills in the names and the methods under "What each one does its own way"."""
 
@@ -387,6 +407,10 @@ class Desk:
     def create_ticket(self, client, ticket: dict) -> tuple[int, str | None]:
         """Send one ticket. Returns its ID and the number people know it by; raises TicketError."""
         raise NotImplementedError
+
+    def with_reference(self, ticket: dict) -> dict:
+        """A ticket that's about to be sent, with what ``find_ticket`` looks for if it was recorded without."""
+        return ticket
 
     def find_ticket(self, client, ticket: dict) -> tuple[int, str | None] | None:
         """The ticket an earlier try made, when it got there but its answer didn't get back. Asked before each new try.
@@ -636,10 +660,12 @@ class Desk:
                 if there := self._arrived(client, ticket) if again else None:
                     company, (ticket_id, number) = row["company_id"], there
                 else:
-                    # Written down first: should the answer be lost, this is where the ticket is.
+                    # Written down first: should the answer be lost, this is where the ticket is and how it's found.
+                    ticket = self.with_reference(ticket)
                     if not conn.execute(
-                        f"UPDATE {self.key}_tickets SET company_id = ? WHERE id = ? AND resolved_at IS NULL",
-                        (company, row["id"]),
+                        f"UPDATE {self.key}_tickets SET company_id = ?, payload = ?"
+                        " WHERE id = ? AND resolved_at IS NULL",
+                        (company, json.dumps(ticket, separators=(",", ":")), row["id"]),
                     ).rowcount:
                         raise self.error("Its alert cleared before it was sent.")
                     ticket_id, number = self.create_ticket(client, self.in_company(ticket, company))
@@ -795,6 +821,16 @@ class Desk:
 
     # -- Trying again ----------------------------------------------------------------
 
+    def _closed_as_over(self, conn, row) -> bool:
+        """Close a ticket that was never made and whose problem is over (``is_over``). Returns whether it was one."""
+        if row["ticket_id"] or not is_over(conn, row["alert_key"]):
+            return False
+        conn.execute(
+            f"UPDATE {self.key}_tickets SET resolved_at = ?, retry_at = NULL, details = NULL WHERE id = ?",
+            (utcnow(), row["id"]),
+        )
+        return True
+
     def retry_due(self, conn, vault: Vault, now: datetime | None = None) -> int:
         """Send again the tickets whose next try is due. Returns how many were tried."""
         now = now or datetime.now(UTC)
@@ -834,7 +870,7 @@ class Desk:
                 f"UPDATE {self.key}_tickets SET retry_at = ? WHERE id = ? AND retry_at = ? AND resolved_at IS NULL",
                 (iso(max(now, datetime.now(UTC)) + RETRY_AFTER[0]), row["id"], row["retry_at"]),
             ).rowcount
-            if not claimed:
+            if not claimed or self._closed_as_over(conn, row):
                 continue
             tried += 1
             what = f"{row['event']} via {self.key}, tried again"
@@ -862,6 +898,8 @@ class Desk:
         if not claimed:
             raise self.error("That ticket is being sent now, was created already, or its alert has cleared.")
         row = conn.execute(f"SELECT * FROM {self.key}_tickets WHERE id = ?", (ticket_row_id,)).fetchone()
+        if self._closed_as_over(conn, row):
+            raise self.error("Its alert has cleared, so it wasn't sent.")
         return self._attempt(conn, self.client_for(conn, vault, s), s, row, now)
 
     def prune(self, conn, now: datetime | None = None) -> int:

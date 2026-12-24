@@ -365,12 +365,13 @@ def test_companies_a_client_was_matched_to_are_hidden_too(cfg, db, two_tenants, 
     alpha, _ = two_tenants
     audit(db, "admin", "docs_company_matched", alpha, "Contoso Holdings (#4) to Fabrikam (#9)")
     audit(db, "admin", "docs_company_matched", None, "Tailspin (#7) to none")
+    audit(db, "admin", "docs_company_matched", alpha, "Wingtip\nToys (#5) to none")
     audit(db, "admin", "autotask_companies_mapped", None, "Alpha Ltd: Zebrafish: Leeds; Bravo Inc: none")  # until 2.12
     audit(db, "admin", "docs_company_matched", alpha, "none to Wingtip\nToys (#8)")
     activity = support.build(db, cfg, now=NOW).files["activity.json"].decode()
     assert f"[client {alpha}] (#4) to [client {alpha}] (#9)" in activity
     assert "[a client that left] (#7) to none" in activity
-    assert "Leeds" not in activity and "none" in activity
+    assert "Leeds" not in activity and "none" in activity and "Wingtip" not in activity
     assert f"none to [client {alpha}] (#8)" in activity
 
 

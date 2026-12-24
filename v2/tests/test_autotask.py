@@ -387,7 +387,8 @@ def test_a_ticket_whose_answer_was_lost_is_found_and_not_made_twice(db, vault, a
         alerts.after_sync(db, alerting, store.get_tenant(db, two_tenants[0]), {"opened": [fid]})
     references = [json.loads(r["payload"])["externalID"] for r in tickets(db)]
     assert len(set(references)) == 3
-    # The first is there. The second search is refused. The third was recorded before tickets had a reference.
+    # The first is there. The second search is refused. The third was recorded before tickets had a reference, so it's
+    # sent again, but with one now.
     db.execute(
         "UPDATE autotask_tickets SET payload = json_remove(payload, '$.externalID') WHERE id = ?",
         (tickets(db)[2]["id"],),
@@ -401,6 +402,67 @@ def test_a_ticket_whose_answer_was_lost_is_found_and_not_made_twice(db, vault, a
     assert (one["ticket_id"], one["ticket_number"]) == (9003, "T1") and three["ticket_id"] == 9004
     assert two["ticket_id"] is None and "so it wasn't sent again" in two["error"]
     assert sum(1 for c in responses.calls if c.request.method == "POST") == 4  # three lost, and the third again
+    assert json.loads(three["payload"])["externalID"].startswith("officesentry-")
+
+
+@pytest.mark.parametrize("pressed", [False, True])
+@responses.activate
+def test_a_ticket_from_before_references_is_sent_once_more_at_most(db, vault, pressed):
+    """One waiting, or failed, from before 2.13 has no reference. Its next try gets one, saved before it's sent."""
+    connect(db, vault)
+    db.execute(
+        "INSERT INTO autotask_tickets (event, title, company_id, payload, attempts, retry_at, created_at)"
+        " VALUES ('security.x', 'x', 0, '{\"title\":\"x\"}', 1, ?, ?)",
+        (None if pressed else "2000-01-01T00:00:00Z", utcnow()),
+    )
+    responses.post(TICKETS, body=requests.ReadTimeout())
+    if pressed:
+        with pytest.raises(autotask.AutotaskError):
+            autotask.DESK.retry_one(db, vault, tickets(db)[0]["id"])
+    else:
+        assert autotask.retry_due(db, vault) == 1
+    reference = json.loads(tickets(db)[0]["payload"])["externalID"]
+    assert reference.startswith("officesentry-") and created(responses)["externalID"] == reference
+    finds({"id": 9005, "ticketNumber": "T5", "externalID": reference})  # that one arrived: it's found
+    assert autotask.retry_due(db, vault, datetime.now(UTC) + timedelta(hours=1)) == 1
+    assert tickets(db)[0]["ticket_id"] == 9005
+    assert sum(1 for c in responses.calls if c.request.method == "POST") == 1
+
+
+@responses.activate
+def test_a_ticket_whose_problem_ended_while_tickets_were_off_isnt_sent(db, vault, two_tenants):
+    """Nobody tells the desk that a problem cleared while it's off, or while it asks which Autotask this is."""
+    alpha, bravo = two_tenants
+    connect(db, vault, **{"autotask.before": json.dumps({"username": "old", "zone": API, "on": True})})
+    keys = [f"collection:{alpha}:users", f"collection:{bravo}:users", "system:disk", "system:backup", "certificate:x"]
+    for key in keys:
+        db.execute(
+            "INSERT INTO autotask_tickets (event, alert_key, title, company_id, payload, attempts, retry_at,"
+            " created_at) VALUES ('system.x', ?, 'x', 0, '{}', 1, '2000-01-01T00:00:00Z', ?)",
+            (key, utcnow()),
+        )
+    add_run(db, alpha, "failed")
+    add_run(db, alpha, "succeeded")
+    add_run(db, bravo, "succeeded")
+    add_run(db, bravo, "failed")
+    db.execute("INSERT INTO settings (key, value) VALUES ('system_alert.backup', '{}')")  # still going on
+    assert autotask.retry_due(db, vault) == 0  # it waits for the answer
+    autotask.save_settings(db, {"autotask.before": ""})
+    accepts_tickets()
+    finds()
+    assert autotask.retry_due(db, vault) == 3
+    sent = {r["alert_key"]: bool(r["ticket_id"]) for r in tickets(db)}
+    assert sent == dict(zip(keys, [False, True, False, True, True], strict=True))
+    assert all(r["resolved_at"] and not r["retry_at"] for r in tickets(db) if not r["ticket_id"])
+
+    db.execute(  # and one that failed for good, by its button
+        "INSERT INTO autotask_tickets (event, alert_key, title, company_id, payload, created_at)"
+        " VALUES ('system.x', 'system:disk', 'x', 0, '{}', ?)",
+        (utcnow(),),
+    )
+    with pytest.raises(autotask.AutotaskError, match="has cleared"):
+        autotask.DESK.retry_one(db, vault, tickets(db)[-1]["id"])
+    assert tickets(db)[-1]["resolved_at"]
 
 
 @responses.activate
