@@ -68,7 +68,7 @@
       <ul class="list compact">
         {% for f in profile.findings %}
         <li><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span>
-          <div class="grow"><div class="title">{{ f.title }}</div><div class="desc">{{ f.detail }} · since {{ f.first_seen|day }}</div></div></li>
+          <div class="grow"><div class="title">{{ f.detail or f.title }}</div><div class="desc">{% if f.detail %}Check: {{ f.title }} · {% endif %}since {{ f.first_seen|day }}</div></div></li>
         {% endfor %}
       </ul>
       {% elif profile.findings is none %}

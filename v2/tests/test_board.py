@@ -34,6 +34,11 @@ def _read(db, tenant_id, score=None, age=timedelta(hours=3)):
 def _clients(db, connection_id, *names):
     ids = [store.create_tenant(db, n, f"{n.split()[0].lower()}.onmicrosoft.com", connection_id) for n in names]
     db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z'")
+    db.executemany(  # clients for a while: what a new client's first read found isn't news
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+        " VALUES (?, 'users', 'succeeded', 'schedule', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        [(i,) for i in ids],
+    )
     return ids
 
 

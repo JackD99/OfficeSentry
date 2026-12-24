@@ -436,7 +436,7 @@ def _finding_entries(
                 count=len(found),
                 key=f"finding:{rule_key}",
                 ids=[f[1]["id"] for f in found],
-                evidence=[(subject_label(r["subject"]), r["detail"]) for _, r in found[:NAMED]],
+                evidence=[(r["subject"], r["detail"]) for _, r in found[:NAMED]],
                 handed_to=held["handed_to"] if held else None,
                 handed_by=(held["handed_by"] or "") if held else "",
                 snoozed_until=max(f[1]["snoozed_until"] for f in found) if snoozed else "",
@@ -456,6 +456,18 @@ def _first_read(tenant: dict, found: list, now: datetime) -> Entry:
         _at(max(r["first_seen"] for r in found), now),
         tenant,
         f"First read on {day(began)}, {first_read.counted(found)}",
+def lead_with_what_was_found(entry: Entry) -> None:
+    """Swap a finding line's check for what was found, for the page and the email: a check's title is its goal."""
+    if entry.kind != "finding":
+        return
+    rule_key = entry.key.partition(":")[2]
+    observations = [findings.said(rule_key, subject, detail) for subject, detail in entry.evidence]
+    more = entry.count - len(observations)
+    count = f"{plural(entry.count, 'finding')} · " if entry.count > 1 else ""
+    found = " · ".join(observations) + (f" and {more} more" if more else "")
+    entry.text, entry.detail = found, f"{count}Check: {entry.text}"
+
+
         "They were there before you added the client, so they aren't counted as new.",
         target="findings",
         count=len(found),

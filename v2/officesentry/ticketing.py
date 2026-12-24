@@ -40,6 +40,7 @@ from datetime import UTC, datetime, timedelta
 from . import alerts, client_settings, outside_services
 from .crypto import Vault
 from .db import audit, iso, transaction, utcnow
+from .findings import said
 from .severity import PROBLEMS
 from .text import duration, nouns, one_line, plural
 
@@ -192,6 +193,10 @@ def description(message: alerts.Message) -> str:
     if items:
         lines.append("")
     for item in items[:ITEMS_LISTED]:
+        if item.data.get("check"):  # a finding: what was found, never the check's title in its place
+            found = said(item.data["check"], item.subject, item.detail)
+            lines += ["- " + clean(f"{item.severity.capitalize()}: {found}", 400), "  Check: " + clean(item.title, 200)]
+            continue
         head = f"{(item.label or item.severity or '').capitalize()}: {item.title}"
         lines.append("- " + clean(head + (f" ({item.subject})" if item.subject else ""), 400))
         if item.detail:

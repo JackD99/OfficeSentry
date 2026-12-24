@@ -101,9 +101,9 @@ def test_findings_become_dated_lines_grouped_by_day_and_check(db, alpha):
     assert len(first) == 1 and first[0].count == seeded and first[0].title.startswith(f"First look: {seeded} findings")
     assert first[0].day == (NOW - timedelta(days=60)).date() and " high" in first[0].detail
 
-    new = [e for e in entries(tl, "finding") if e.title == timeline.RULE_TITLES["admin_mfa"]]
+    new = [e for e in entries(tl, "finding") if e.detail == f"Check: {timeline.RULE_TITLES['admin_mfa']}"]
     assert len(new) == 1 and new[0].count == 2 and new[0].level == "critical" and new[0].word == "critical"
-    assert new[0].detail == "a@alpha.example and b@alpha.example" and new[0].target == "findings"
+    assert new[0].title == "a@alpha.example and b@alpha.example" and new[0].target == "findings"
 
     (fixed,) = entries(tl, "fixed")
     assert fixed.level == "ok" and fixed.word == "fixed" and fixed.target == "resolved"
@@ -113,9 +113,9 @@ def test_findings_become_dated_lines_grouped_by_day_and_check(db, alpha):
     assert back.level == "low" and back.label == "Came back" and back.day == (NOW - timedelta(days=9)).date()
 
     (accepted,) = entries(tl, "accepted")
-    assert accepted.detail.startswith("e@alpha.example · by jane · until ") and accepted.detail.endswith(
-        "Vendor fix due"
-    )
+    assert accepted.detail.startswith(
+        "Check: No mail is forwarded outside the organisation · by jane · until "
+    ) and accepted.detail.endswith("Vendor fix due")
 
     # Months come newest first, each with its summary from every entry of the month.
     assert [m.start for m in tl.months] == sorted((m.start for m in tl.months), reverse=True)

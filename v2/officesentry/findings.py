@@ -37,7 +37,7 @@ from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
-from .text import day, plural, verb
+from .text import WHOLE_ORGANISATION, day, plural, subject_label, verb
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -58,6 +58,17 @@ SINCE = " since "  # between the release and the day of the first look, in check
 
 def finding_key(f) -> str:
     return f.object_id or f.subject
+
+
+def said(rule_key: str, subject: str, detail: str | None) -> str:
+    """What a finding found, in one line, for wherever it's named: Today, tickets, emails, What changed. Never lead
+    with the check's title: that's how things should be ("No accounts are at risk"), so it says the opposite."""
+    if rule_key == "anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
+        expires = " (link never expires)" if detail.endswith("never expires") else ""
+        return f"Anyone with the link can edit {subject}{expires}"
+    if detail and subject in WHOLE_ORGANISATION:
+        return detail
+    return f"{subject_label(subject)}: {detail}" if detail else subject_label(subject)
 
 
 def by_key(findings) -> dict:

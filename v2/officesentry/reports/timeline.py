@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from .. import adminactivity, issued, store
 from ..checks import RULES
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, acceptances, past_acceptances
+from ..findings import CLOSED, OPENED, acceptances, past_acceptances, said
 from ..formatting import parse
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
@@ -313,7 +313,7 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
     for (kind, _, rule_key), found in groups.items():
         worst = min(found, key=lambda r: SEV_RANK.get(r["severity"], 9))["severity"]
         at = _at(min(r[stamp[kind]] for r in found))
-        detail = _names([r["subject"] for r in found])
+        title, detail = RULE_TITLES.get(rule_key, rule_key), _names([r["subject"] for r in found])
         if kind == "fixed":
             days = sorted((_at(r["resolved_at"]) - _at(r["first_seen"])).days for r in found if _at(r["first_seen"]))
             if days:
@@ -322,12 +322,18 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
             level, word = "ok", "fixed"
         else:
             level, word = worst, worst
+            # What was found first: the check's title is how things should be.
+            one = found[0]
+            title, detail = (
+                said(rule_key, one["subject"], one["detail"]) if len(found) == 1 else detail,
+                f"Check: {title}",
+            )
         out.append(
             Entry(
                 at,
                 "findings",
                 kind,
-                RULE_TITLES.get(rule_key, rule_key),
+                title,
                 detail,
                 level,
                 word,
@@ -339,7 +345,10 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
     accepted = [(r, r) for r in rows if r["accepted_at"]]
     accepted += [(by_id[a["finding_id"]], a) for a in past if a["finding_id"] in by_id]
     for r, a in accepted:
-        parts = [subject_label(r["subject"]), f"by {a['accepted_by']}" if a["accepted_by"] else ""]
+        parts = [
+            f"Check: {RULE_TITLES.get(r['rule_key'], r['rule_key'])}",
+            f"by {a['accepted_by']}" if a["accepted_by"] else "",
+        ]
         if a["accepted_until"]:
             parts.append(f"until {_day_text(a['accepted_until'])}")
         if a is not r and not a["renewed"]:
@@ -351,7 +360,7 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
                 _at(a["accepted_at"]),
                 "findings",
                 "accepted",
-                RULE_TITLES.get(r["rule_key"], r["rule_key"]),
+                said(r["rule_key"], r["subject"], r["detail"]),
                 " · ".join(p for p in parts if p),
                 target="findings",
             )
