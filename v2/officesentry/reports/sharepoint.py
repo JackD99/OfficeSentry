@@ -78,9 +78,9 @@ def _signed_size(n: int | None) -> str:
     return ("+" if n > 0 else "−") + size(abs(n))
 
 
-def _days_since(value: str | None, now: datetime) -> int | None:
+def _days_since(value: str | None, read: datetime) -> int | None:
     day = parse_day(value)
-    return None if day is None else (now.date() - day).days
+    return None if day is None else (read.date() - day).days
 
 
 def site_type(row: dict) -> str:
@@ -309,8 +309,10 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.notes.append(_unnamed_note(snap, unnamed))
     user_sites = [r for r in rows if site_type(r) != "System"]
 
+    read = snap.read_at("sharepoint_usage", now)
+
     def inactive(r):
-        days = _days_since(r.get("lastActivityDate"), now)
+        days = _days_since(r.get("lastActivityDate"), read)
         return days is None or days >= INACTIVE_DAYS
 
     points = storage_points(snap, "sharepoint")

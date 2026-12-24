@@ -68,13 +68,14 @@ def _recent(value, ref: date) -> bool:
     return bool(day and day > ref - timedelta(days=ACTIVE_DAYS))
 
 
-def _given(user: dict | None, sku_id: str | None, now: datetime) -> int | None:
-    """Days since the Copilot licence was given (its assignment last changed), when Microsoft says."""
+def _given(user: dict | None, sku_id: str | None, read: datetime) -> int | None:
+    """Days from the Copilot licence being given (its assignment last changed) to when Users was read, when
+    Microsoft says."""
     for state in (user or {}).get("licenceStates") or []:
         if isinstance(state, dict) and state.get("skuId") == sku_id:
             when = parse_ts(state.get("updated"))
             if when:
-                return max((now - when).days, 0)
+                return max((read - when).days, 0)
     return None
 
 
@@ -140,7 +141,7 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     for h in holders:
         if h.active or not known:
             continue
-        given = _given(h.user, (h.sku or {}).get("skuId"), now)
+        given = _given(h.user, (h.sku or {}).get("skuId"), snap.read_at("users", now))
         if given is not None and given < NEW_DAYS and not h.blocked:
             new += 1
         else:

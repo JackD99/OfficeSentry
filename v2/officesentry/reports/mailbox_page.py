@@ -411,7 +411,7 @@ def devices_part(m: Mailbox) -> Part | None:
     stale = waiting = 0
     for d in sorted(mine, key=lambda d: as_text(d.get("LastSuccessSync")), reverse=True):
         last = parse_ts(d.get("LastSuccessSync"))
-        days = (m.now - last).days if last else None
+        days = (m.snap.read_at("mobile_devices", m.now) - last).days if last else None
         access = as_text(d.get("DeviceAccessState"))
         flag = None
         if access == "Quarantined":

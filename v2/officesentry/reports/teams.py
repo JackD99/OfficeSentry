@@ -45,12 +45,12 @@ def _status(snap: TenantSnapshot) -> dict:
     return rows[0] if rows and isinstance(rows[0], dict) else {}
 
 
-def _inactive(team: dict, now: datetime, activity_read: bool) -> str | None:
-    """Why a team counts as inactive (its last activity, in words), or None."""
+def _inactive(team: dict, read_at: datetime, activity_read: bool) -> str | None:
+    """Why a team counted as inactive when Teams was read (its last activity, in words), or None."""
     if not activity_read:
         return None
     created = parse_day(team.get("createdDateTime"))
-    cutoff = (now - timedelta(days=INACTIVE_DAYS)).date()
+    cutoff = (read_at - timedelta(days=INACTIVE_DAYS)).date()
     if created is None or created > cutoff:
         return None
     last = parse_day(team.get("lastActivity"))
@@ -205,7 +205,7 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 [name, as_text(a.get("name")), as_text(a.get("source")) or "Unknown", as_text(a.get("version"))],
                 "medium" if custom else None,
             )
-        why = _inactive(team, now, activity_read)
+        why = _inactive(team, snap.read_at("teams", now), activity_read)
         stale += why is not None
         if why is not None:
             inactive.add(

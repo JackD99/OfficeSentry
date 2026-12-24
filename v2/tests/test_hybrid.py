@@ -215,6 +215,8 @@ def test_sync_not_read_for_days_isnt_a_change(db, two_tenants, factory):
     _collect(db, alpha, factory, _org(last_sync=30))
     [change] = month_changes.compare_sections(running, table()).changes
     assert change.diffs == [("Value", "Running", "Stopped")]
+    [change] = month_changes.compare_sections(unread, table()).changes
+    assert change.diffs == [("Value", "Not known", "Stopped")]
 
 
 def test_sync_checks_unavailable_for_cloud_only_and_uncollected(db, two_tenants, factory):

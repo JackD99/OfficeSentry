@@ -90,8 +90,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if estate is None:
         return
     vaults = {text(v.get("_id")): v for v in estate.objects("azure_vault")}
-    servers = _servers(estate, vaults, now)
-    kept = _kept(estate, vaults, now)
+    read = snap.read_at(ESTATE, now)  # a backup or a check for updates may well have run since
+    servers = _servers(estate, vaults, read)
+    kept = _kept(estate, vaults, read)
     places = _vaults(estate, vaults)
     _tiles(snap, now, out, estate, servers, places)
     out.sections = [_summary(estate, servers, places), servers, kept, places]
@@ -108,7 +109,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 # -- Backups ----------------------------------------------------------------------------------------
 
 
-def _backup(item: dict, now: datetime) -> str:
+def _backup(item: dict, read: datetime) -> str:
     """How one thing's backup stands."""
     state, last = text(item.get("state")).lower(), text(item.get("last")).lower()
     point = parse_ts(item.get("point")) or parse_ts(item.get("lastAt") if last.startswith("completed") else None)
@@ -116,7 +117,7 @@ def _backup(item: dict, now: datetime) -> str:
         return STOPPED
     if state in ("irpending", "configuringprotection") or (not point and not last and state == "protected"):
         return FIRST_DUE
-    if point and (now - point).days >= OLD_DAYS:
+    if point and (read - point).days >= OLD_DAYS:
         return OLD
     if last == "failed" or state in ("protectionerror", "configuringprotectionfailed"):
         return FAILED
@@ -128,9 +129,9 @@ def _backup(item: dict, now: datetime) -> str:
 ORDER = (BACKED_UP, FAILED, FIRST_DUE, OLD, STOPPED, NOT_KNOWN)
 
 
-def _best(items: list[dict], now: datetime) -> dict:
+def _best(items: list[dict], read: datetime) -> dict:
     """The backup that counts when a server is in more than one vault: the one in the best state."""
-    return min(items, key=lambda i: ORDER.index(_backup(i, now)))
+    return min(items, key=lambda i: ORDER.index(_backup(i, read)))
 
 
 def _last(item: dict | None) -> str:
@@ -142,7 +143,7 @@ def _last(item: dict | None) -> str:
 # -- Updates ----------------------------------------------------------------------------------------
 
 
-def _updates(server: dict, now: datetime) -> str:
+def _updates(server: dict, read: datetime) -> str:
     """What the server's last check for updates says."""
     if not server.get("looked"):
         return NOT_KNOWN
@@ -154,7 +155,7 @@ def _updates(server: dict, now: datetime) -> str:
         return SECURITY  # however old the check: they don't go away by themselves
     if server.get("restart") is True:
         return RESTART
-    if (now - checked).days >= CHECKED_DAYS:
+    if (read - checked).days >= CHECKED_DAYS:
         return LONG_AGO
     return OTHER if other else UP_TO_DATE
 
@@ -162,7 +163,7 @@ def _updates(server: dict, now: datetime) -> str:
 # -- The tables -------------------------------------------------------------------------------------
 
 
-def _servers(estate: Estate, vaults: dict[str, dict], now: datetime) -> Section:
+def _servers(estate: Estate, vaults: dict[str, dict], read: datetime) -> Section:
     table = Section(
         SERVERS,
         [
@@ -199,16 +200,16 @@ def _servers(estate: Estate, vaults: dict[str, dict], now: datetime) -> Section:
     for s in estate.objects("azure_server"):
         found = mine.get(text(s.get("_id")), [])
         whole = [i for i in found if text(i.get("what")).lower() == "vm"]
-        best = _best(whole, now) if whole else None
+        best = _best(whole, read) if whole else None
         if best:
-            backup = _backup(best, now)
+            backup = _backup(best, read)
         elif s.get("scaleSet"):
             backup = POOL
         elif not estate.knows_in(s.get("subscription"), facts.VAULTS, facts.BACKUPS):
             backup = NOT_KNOWN
         else:
             backup = INSIDE_ONLY if found else NONE
-        updates = _updates(s, now)
+        updates = _updates(s, read)
         checked = parse_ts(s.get("checked"))
         told = updates not in (NOT_KNOWN, NEVER)
         power = text(s.get("power"))
@@ -241,7 +242,7 @@ def _servers(estate: Estate, vaults: dict[str, dict], now: datetime) -> Section:
     return table
 
 
-def _kept(estate: Estate, vaults: dict[str, dict], now: datetime) -> Section:
+def _kept(estate: Estate, vaults: dict[str, dict], read: datetime) -> Section:
     table = Section(
         KEPT,
         ["Name", "What it is", "State", "Last backup", "How it went", "Kept in", "Schedule", "Belongs to"],
@@ -258,7 +259,7 @@ def _kept(estate: Estate, vaults: dict[str, dict], now: datetime) -> Section:
     for item in estate.objects("azure_backup"):
         what, last = text(item.get("what")), text(item.get("last"))
         vault = vaults.get(text(item.get("vault")), {})
-        state = "Being deleted" if item.get("deleting") else _backup(item, now)
+        state = "Being deleted" if item.get("deleting") else _backup(item, read)
         flag = BACKUP_FLAGS.get(state)
         # The newer kind of vault says whether something is protected, not when it was last backed up.
         when = _last(item) or ("Never" if state == FIRST_DUE else NOT_KNOWN)

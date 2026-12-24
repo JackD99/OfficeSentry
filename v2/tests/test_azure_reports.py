@@ -1,7 +1,7 @@
 """The Azure reports and what they read (collectors/azure_estate.py, collectors/azure_security.py, reports/azure_*.py):
 the right answer for each server, address and person, and "Not known" wherever Azure didn't say."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -128,6 +128,13 @@ def test_an_empty_subscription_is_a_real_nothing(db, alpha):
 
 
 # -- Backup and updates -------------------------------------------------------------------------------------
+
+
+def test_a_backup_isnt_old_because_nothing_was_collected(db, alpha):
+    fresh = _report(db, alpha, "azure-backup", az.estate())
+    later = _report(db, alpha, "azure-backup", now=datetime.now(UTC) + timedelta(days=60))
+    for table in ("Every server", "Everything backed up"):
+        assert _table(later, table).rows == _table(fresh, table).rows
 
 
 def test_backup_and_updates(db, alpha):
