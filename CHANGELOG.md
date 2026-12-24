@@ -25,7 +25,7 @@ is the version after 2.8.
    save any reports you need, delete the client and add it again: that clears it, and new clients are safe from 2.10.0. If
    you've never used `restore`, there's nothing to do.
 3. **Three new read-only permissions.** Press *Update the app* under *Settings → App connection*, then send each client the
-   approval link on its *What's new* page. Until a client approves, only the reports that need them say they're waiting.
+   approval link on its *What's new* page, which is there the morning after the update. Until a client approves, only the reports that need them say they're waiting.
    Everything else carries on ([v2/docs/updating.md](v2/docs/updating.md#when-a-release-adds-permissions)).
 4. **For *Software weaknesses*, create the Defender app** under *Settings → Defender for Endpoint*, and send its link to the
    clients that have Defender for Business or Defender for Endpoint Plan 2. Skip this if you don't want the report

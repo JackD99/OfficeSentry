@@ -114,6 +114,7 @@ def endpoint_problem(endpoint: str) -> str | None:
 
 class Bucket:
     REFUSED = REFUSED
+    _token = None  # what adds the key to a request about to go, where it isn't in what ``_signed`` returns
 
     def __init__(self, endpoint: str, region: str, bucket: str, key_id: str, secret: str, clock=None):
         if problem := endpoint_problem(endpoint):
@@ -182,6 +183,7 @@ class Bucket:
                     method,
                     url,
                     headers={**send, **extra},
+                    auth=self._token,
                     data=body or None,
                     timeout=TIMEOUT,
                     allow_redirects=False,

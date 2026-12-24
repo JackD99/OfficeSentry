@@ -17,8 +17,8 @@ Only one read of a client goes on at a time (``only_one``): two would each save 
 
 from __future__ import annotations
 
-import fcntl
 import os
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -30,6 +30,13 @@ from ..db import transaction
 from ..devices import parse_ts
 from . import feed, operations, watch
 from .ledger import iso
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    import msvcrt
+
+    fcntl = None
 
 SLICE = 6 * 3600  # the feed is listed six hours at a time, and the cursor saved after each
 OVERLAP = 15 * 60  # each read lists again from 15 minutes before where the last one stopped
@@ -50,14 +57,27 @@ def only_one(conn, tenant_id: int, wait: bool = True) -> Iterator[bool]:
     folder.mkdir(mode=0o700, exist_ok=True)
     fd = os.open(folder / f"{int(tenant_id)}.lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
+        yield _lock(fd, wait)
+    finally:
+        os.close(fd)
+
+
+def _lock(fd: int, wait: bool) -> bool:
+    """Take the lock on ``fd``, until it's closed. False without ``wait`` when somebody else has it."""
+    if fcntl:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            yield False
-            return
-        yield True
-    finally:
-        os.close(fd)
+            return False
+        return True
+    while True:  # Windows can only wait ten seconds by itself
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except PermissionError:
+            if not wait:
+                return False
+            time.sleep(0.1)
 
 
 def _at(ts: int) -> datetime:

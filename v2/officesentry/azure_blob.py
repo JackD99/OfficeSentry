@@ -22,6 +22,9 @@ from email.utils import format_datetime, parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import parse_qsl, quote
 
+import requests
+from requests.utils import requote_uri
+
 from . import plainfile, s3
 from .s3 import StorageError, Version
 from .schedule import iso
@@ -103,9 +106,9 @@ def token_problem(sas: str, now: datetime, reading: bool = False) -> str | None:
 
 def key_id(sas: str) -> str:
     """What's kept in the clear about a token: which one it is, and the day it ends when it says so. Its first letters
-    are of a hash, and open nothing."""
-    end = _end(sas)
-    return hashlib.sha256(sas.encode()).hexdigest()[:8] + (f"-ends-{end.astimezone(UTC):%Y-%m-%d}" if end else "")
+    are of a slow hash, and open nothing."""
+    end, which = _end(sas), hashlib.scrypt(sas.encode(), salt=b"officesentry SAS token", n=2**14, r=8, p=1, dklen=4)
+    return which.hex() + (f"-ends-{end.astimezone(UTC):%Y-%m-%d}" if end else "")
 
 
 def ends(key: str) -> datetime | None:
@@ -129,9 +132,14 @@ class Container(s3.Bucket):
             raise StorageError("That isn't a container in Azure Blob Storage.")
 
     def _signed(self, method: str, path: str, query: dict, headers: dict, sha256: str) -> tuple[str, dict]:
-        """The token goes in the address, which is only ever sent over https, and never logged or shown."""
         search = "&".join(f"{quote(k, safe='-_.~')}={quote(str(v), safe='-_.~')}" for k, v in query.items())
-        return f"{self.endpoint}{path}?{search}{'&' if search else ''}{self._secret}", headers | {"x-ms-version": API}
+        return f"{self.endpoint}{path}" + (f"?{search}" if search else ""), headers | {"x-ms-version": API}
+
+    def _token(self, going: requests.PreparedRequest) -> requests.PreparedRequest:
+        """The token goes in the address, only as the request leaves, so the address everything else sees has none. It's
+        only ever sent over https."""
+        going.url += ("&" if "?" in going.url else "?") + requote_uri(self._secret)
+        return going
 
     @classmethod
     def _refusal(cls, reply) -> StorageError:

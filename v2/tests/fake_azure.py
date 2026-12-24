@@ -53,11 +53,12 @@ class Storage(fake_s3.Storage):
             self.objects[key].pop(0)
         return self.objects[key][0]
 
-    def request(self, method, url, headers, data=None, timeout=None, allow_redirects=False, stream=False):
+    def request(self, method, url, headers, auth=None, data=None, timeout=None, allow_redirects=False, stream=False):
         assert allow_redirects is False and timeout and headers["x-ms-version"] >= "2023-05-03"
         if self.down:
             raise requests.ConnectionError("down")
-        parts = urlsplit(url)
+        assert "sig=" not in url
+        parts = urlsplit(requests.Request(method, url, auth=auth).prepare().url)  # as it goes out
         query = dict(parse_qsl(parts.query, keep_blank_values=True))
         container, _, key = unquote(parts.path)[1:].partition("/")
         self.calls.append((method, key))

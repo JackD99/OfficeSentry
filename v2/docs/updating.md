@@ -158,7 +158,8 @@ they come together so each client approves once. After updating:
 1. **Update your app, once.** *Settings → App connection* shows "Update this app" on each connection that needs it. Press
    *Update the app* and sign in to your own (the MSP's) tenant as a Global Administrator, Application Administrator or Cloud
    Application Administrator. Office Sentry adds the new permissions and keeps everything else.
-2. **Ask each client to approve.** *Settings → Onboarding* lists the ones to ask. Each one's *What's new*
+2. **Ask each client to approve**, from the morning after the update: Office Sentry sees who hasn't approved when it collects
+   that night. *Settings → Onboarding* lists the ones to ask. Each one's *What's new*
    page has the email to send, the approval link and a PDF saying what each new permission reads and adds. Office Sentry
    re-reads a client's permissions when they come back from Microsoft's page.
 

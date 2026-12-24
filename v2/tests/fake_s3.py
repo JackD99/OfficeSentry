@@ -51,8 +51,8 @@ class Storage:
 
     # -- The protocol -------------------------------------------------------------------------------------
 
-    def request(self, method, url, headers, data=None, timeout=None, allow_redirects=False, stream=False):
-        assert allow_redirects is False and timeout
+    def request(self, method, url, headers, auth=None, data=None, timeout=None, allow_redirects=False, stream=False):
+        assert allow_redirects is False and timeout and auth is None
         if self.down:
             raise requests.ConnectionError("down")
         parts = urlsplit(url)
