@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import refreshing, store
+from officesentry import permissions, refreshing, roles, store
 from officesentry.times import ISO
 
 from .conftest import login, make_user
@@ -99,6 +99,18 @@ def test_nobody_refreshes_a_client_or_report_they_cannot_open(client, db, client
     login(client, "customer")
     assert client.post(url(clients[0], "risky-users/refresh")).status_code in (403, 404)
     assert not queued(db, clients[0]) and not queued(db, clients[1])
+
+
+def test_someone_who_only_reads_the_report_is_not_offered_it(client, db, clients):
+    held = permissions.TEMPLATE_BY_KEY["second_line"].capabilities - {"collect"}
+    reads = roles.create(db, "boss", "Reads only", "", permissions.STAFF, permissions.GRANTED, held)
+    roles.assign(db, make_user(db, "reader", "analyst", tenants=[clients[0]]), roles.get(db, reads))
+    login(client, "reader")
+    page = client.get(url(clients[0]))
+    assert page.status_code == 200 and "Refresh now" not in page.get_data(as_text=True)
+    assert client.post(url(clients[0], "risky-users/refresh")).status_code == 403
+    assert client.get(url(clients[0], "risky-users/refresh")).status_code == 403
+    assert not queued(db, clients[0])
 
 
 def test_nothing_is_offered_where_nothing_would_be_collected(client, db, clients):
