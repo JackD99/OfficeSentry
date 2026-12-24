@@ -300,6 +300,10 @@ written to the client's tenant.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
   ([Connecting Autotask](v2/docs/autotask.md)).
 <!-- since 2.13.0 -->
+- **Tickets in ConnectWise PSA and HaloPSA** too, new in 2.13.0 and not yet tried on a real account
+  ([ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md)).
+<!-- /since -->
+<!-- since 2.13.0 -->
 - **Each client's Microsoft 365 documentation in Hudu or IT Glue**, kept up to date: domains, licences, mail routing and, if
   you choose, admins and sign-in protection. New, and not yet tried on a real account
   ([Connecting them](v2/docs/hudu-and-it-glue.md)).
@@ -611,6 +615,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
+- [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those <!-- since 2.13.0 -->
 - [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool <!-- since 2.13.0 -->
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and
   [AI assistants](v2/docs/mcp.md)

@@ -31,6 +31,7 @@ from officesentry import db as db_module
 from officesentry.api import tokens
 from officesentry.crypto import Vault
 from officesentry.db import audit, connect, utcnow
+from officesentry.desks import DESKS
 from tests.conftest import make_user
 from tests.test_backup_copies import worker  # noqa: F401 (a fixture)
 from tests.test_cloud_backups import cloud  # noqa: F401 (a fixture)
@@ -214,6 +215,44 @@ def test_an_address_a_restore_brings_back_is_told(install, db, monkeypatch, why)
     todays = why != carry_over.BROKE_IN  # undoing a copy that isn't the last restore's counts as after a break-in
     assert outside_services.connected(db)[0]["address"] == f"https://{'new' if todays else 'old'}.example"
     assert outside_services.notice(db, install.own) == (0 if todays else 1)
+
+
+@pytest.mark.parametrize("desk", DESKS, ids=lambda d: d.key)
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN, carry_over.UNDO])
+def test_a_match_put_right_since_stays_right(install, db, two_tenants, desk, why):
+    alpha, bravo = two_tenants
+    desk.set_company(db, alpha, {"company_id": 303, "name": "Somebody Else Ltd"}, "boss")
+    desk.set_company(db, bravo, {"company_id": 175, "name": "Bravo Inc"}, "boss")
+    name = install.backup()
+    desk.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "boss")
+    desk.save_settings(db, {f"{desk.key}.unmapped": "skip"})
+    assert install.restore(name, why)["state"] == "done"
+    matched = {t: m["company_id"] for t, m in desk.mappings(db).items()}
+    todays = why != carry_over.BROKE_IN
+    assert matched == ({alpha: 174, bravo: 175} if todays else {bravo: 175})
+    assert desk.settings(db)[f"{desk.key}.unmapped"] == ("skip" if todays else "own")
+
+
+@pytest.mark.parametrize("desk", DESKS, ids=lambda d: d.key)
+@pytest.mark.parametrize("moved", [True, False])
+def test_todays_tickets_arent_mistaken_for_ones_in_the_account_that_comes_back(install, db, two_tenants, desk, moved):
+    def account(value):
+        desk.save_settings(db, dict.fromkeys(desk.account_settings, value))
+
+    account("https://one.example")
+    desk.set_company(db, two_tenants[0], {"company_id": 174, "name": "Alpha Ltd"}, "boss")
+    name = install.backup()
+    if moved:
+        account("https://two.example")
+    db.execute(
+        f"INSERT INTO {desk.key}_tickets (tenant_id, event, alert_key, title, company_id, payload, ticket_id,"
+        " created_at) VALUES (?, 'collection.failed', 'c:1', 'x', 174, '{}', 7001, '2026-12-01T00:00:00Z')",
+        (two_tenants[0],),
+    )
+    assert install.restore(name, carry_over.BROKE_IN)["state"] == "done"
+    ticket = db.execute(f"SELECT old_account, resolved_at FROM {desk.key}_tickets").fetchone()
+    assert (ticket["old_account"], bool(ticket["resolved_at"])) == (int(moved), moved)
+    assert bool(desk.mappings(db)) == (not moved)
 
 
 def test_after_a_break_in_nothing_an_intruder_set_is_kept(install, db, two_tenants):

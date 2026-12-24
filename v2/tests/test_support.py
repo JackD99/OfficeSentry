@@ -364,9 +364,11 @@ def test_companies_a_client_was_matched_to_are_hidden_too(cfg, db, two_tenants, 
     alpha, _ = two_tenants
     audit(db, "admin", "docs_company_matched", alpha, "Contoso Holdings (#4) to Fabrikam (#9)")
     audit(db, "admin", "docs_company_matched", None, "Tailspin (#7) to none")
+    audit(db, "admin", "autotask_companies_mapped", None, "Alpha Ltd: Zebrafish: Leeds; Bravo Inc: none")  # until 2.12
     activity = support.build(db, cfg, now=NOW).files["activity.json"].decode()
     assert f"[client {alpha}] (#4) to [client {alpha}] (#9)" in activity
     assert "[a client that left] (#7) to none" in activity
+    assert "Leeds" not in activity and "none" in activity
 
 
 def test_zip_opens_with_the_readme_first(cfg, db, two_tenants):

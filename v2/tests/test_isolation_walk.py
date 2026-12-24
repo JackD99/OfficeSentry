@@ -118,6 +118,7 @@ OTHER_ARGS = {
     "design_id",
     "role_id",
     "ticket_id",
+    "work_id",  # what somebody asked a ticketing service, shown to that person alone (test_outside_services.py)
     "prospect_id",
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
     "name",  # a backup of the whole install, for Administrators

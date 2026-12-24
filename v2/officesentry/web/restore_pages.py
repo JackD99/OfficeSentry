@@ -24,6 +24,7 @@ from .. import (
     system_health,
     tasks,
 )
+from ..autotask import DESK as AUTOTASK
 from ..db import audit, latest_version, transaction, utcnow
 from ..text import plural
 from .access import needs
@@ -233,6 +234,7 @@ def restored():
         due=delivery.came_due(g.db, cfg),
         safety=safety,
         services=_connected() if worked else [],
+        autotask=AUTOTASK.connected(AUTOTASK.settings(g.db)),
     )
 
 

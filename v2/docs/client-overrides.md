@@ -15,6 +15,7 @@ A setting you haven't changed for a client keeps following the default, so a lat
 | How long its history is kept | Data retention | Every period except run logs and the activity log |
 | Which new findings and changes send an alert | Alerts | Where alerts go is the same for all clients |
 | Which new findings make a ticket | Autotask PSA | Shown once Autotask tickets are on |
+| Which new findings make a ticket in ConnectWise or HaloPSA | ConnectWise PSA, HaloPSA | Shown once its tickets are on | <!-- since 2.13.0 -->
 | What counts as a seat | What counts as a seat | Set on the client's own **Seats to bill** page ([Seats to bill](seats-to-bill.md)) | <!-- since 2.13.0 -->
 | Licence margin | Licence prices | The same margin that page shows |
 | Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](domain-names.md)) | <!-- since 2.13.0 -->

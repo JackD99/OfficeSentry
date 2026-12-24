@@ -224,6 +224,16 @@ SECTIONS = [
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
             ),
             Doc(
+                "v2/docs/connectwise.md",
+                "connectwise",
+                blurb="A ticket in your ConnectWise PSA, in the client's company, for the alerts you choose.",
+            ),
+            Doc(
+                "v2/docs/halopsa.md",
+                "halopsa",
+                blurb="A ticket in your HaloPSA, for the right client, for the alerts you choose.",
+            ),
+            Doc(
                 "v2/docs/hudu-and-it-glue.md",
                 "hudu-and-it-glue",
                 blurb="Keep a record of each client's Microsoft 365 up to date in your documentation tool.",

@@ -383,6 +383,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   is tried again for up to 11 hours. An API user's secret and tracking
   identifier are stored encrypted; the only writes are new tickets and notes.
 <!-- since 2.13.0 -->
+- **ConnectWise PSA and HaloPSA** ([ConnectWise](docs/connectwise.md),
+  [HaloPSA](docs/halopsa.md)): the same tickets in those, built from the
+  vendors' documentation and not yet tried on a real account. What was found
+  goes where clients can't see it, or not at all (*Only the title and the
+  link*). The keys can only be opened by the worker, which makes every request.
+<!-- /since -->
+<!-- since 2.13.0 -->
 - **Hudu and IT Glue** (Settings → Hudu and IT Glue, [setting it up](docs/hudu-and-it-glue.md)): one record per client
   in the MSP's own documentation tool, saying how their Microsoft 365 is set up. Off until an admin connects it, matches
   a client to a company and switches that client on, after a preview of exactly what's sent. It's written when something
@@ -1455,6 +1462,7 @@ work without it.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure. <!-- since 2.11.0 -->
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on. <!-- since 2.13.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
+- [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those. <!-- since 2.13.0 -->
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account. <!-- since 2.13.0 -->
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.

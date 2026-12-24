@@ -64,6 +64,8 @@ SETTINGS = {
     "report_plan_created": ("Report plans", "reporting.plans"),
     "report_plan_saved": ("Report plans", "reporting.plans"),
     "autotask_settings_updated": ("Autotask", "autotask.settings"),
+    "connectwise_settings_updated": ("ConnectWise PSA", "connectwise.settings"),
+    "halopsa_settings_updated": ("HaloPSA", "halopsa.settings"),
     "hudu_settings_saved": ("Hudu", "documentation.settings"),
     "itglue_settings_saved": ("IT Glue", "documentation.settings"),
     "documentation_parts_updated": ("Hudu and IT Glue", "documentation.settings"),

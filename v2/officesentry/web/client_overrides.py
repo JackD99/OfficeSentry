@@ -16,10 +16,11 @@ from dataclasses import dataclass, field, replace
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, autotask, client_portal, client_settings, domain_lookups, licences, retention, seats
+from .. import alerts, client_portal, client_settings, domain_lookups, licences, retention, seats
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
+from ..desks import DESKS
 from ..mailer import valid_email
 from ..reports import branding
 from ..text import one_line
@@ -96,7 +97,7 @@ def _words(key: str) -> Callable[[str], str]:
     """How a stored value of one of the text settings reads."""
     if key == client_settings.LOOKUP_KEY:
         return lambda value: LEFT_OUT if value == domain_lookups.OUT else LOOKED_UP
-    if key in ("alerts.min_severity", "autotask.min_severity"):
+    if key == "alerts.min_severity" or key in client_settings.TICKET_KEYS:
         return severity_words
     return lambda value: ticked_words(
         value, alerts.ACTIVITY_ALERTS if key == "alerts.activity" else alerts.AUDIT_ALERTS
@@ -108,6 +109,8 @@ TEXT_TITLES = {
     "alerts.activity": "Changes that alert",
     "alerts.audit": "Files and mailbox alerts",
     "autotask.min_severity": "New findings that make a ticket",
+    "connectwise.min_severity": "New findings that make a ticket in ConnectWise",
+    "halopsa.min_severity": "New findings that make a ticket in HaloPSA",
 }
 SUPPORT_TITLE = "Who its people contact"
 LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
@@ -135,8 +138,9 @@ def _offered(tenant_id: int) -> frozenset[str]:
     off = set()
     if not addon.enabled(g.db):
         off |= {"alerts.audit", "retention.history_activity_months"}
-    if not autotask.ready(autotask.settings(g.db)):
-        off |= set(client_settings.AUTOTASK_KEYS)
+    for desk in DESKS:
+        if not desk.ready(desk.settings(g.db)):
+            off |= set(desk.client_keys)
     if not domain_lookups.enabled(g.db):
         off.add(client_settings.LOOKUP_KEY)
     return client_settings.KEYS - (off - client_settings.own(g.db, tenant_id, client_settings.KEYS).keys())
@@ -337,12 +341,12 @@ def _areas(tenant) -> list[Area]:
                 *_text_rows(
                     client_settings.ALERT_KEYS, alerts.settings(g.db), alerts.settings(g.db, tid), offered, changed
                 ),
-                *_text_rows(
-                    client_settings.AUTOTASK_KEYS,
-                    autotask.settings(g.db),
-                    autotask.settings(g.db, tid),
-                    offered,
-                    changed,
+                *(
+                    row
+                    for desk in DESKS
+                    for row in _text_rows(
+                        desk.client_keys, desk.settings(g.db), desk.settings(g.db, tid), offered, changed
+                    )
                 ),
             ],
         ),

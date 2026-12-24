@@ -2,9 +2,9 @@
 or because the world outside moved on: ``carry`` changes the copy, before it goes in place.
 
 * The activity log is today's, always. So is what's true of Microsoft and other services today: each app's
-  certificate, which app a client uses, where its activity log was read to, tickets already made, and which record
-  in Hudu or IT Glue is each client's. (After a break-in that one is the copy's, and a client whose match isn't
-  today's comes back switched off.)
+  certificate, which app a client uses, where its activity log was read to, tickets already made, which company in a
+  PSA is each client's, and which record in Hudu or IT Glue is. (After a break-in those two are the copy's, where
+  today says the same: other matches are dropped, and other records come back switched off.)
 * Someone deleted since the copy comes back disabled, and someone disabled since stays disabled. A client deleted
   since stays deleted unless it's asked for; one paused, archived or cut off since stays that way.
 * After something was lost (``LOST``), how each person signs in, what they may see and which ways in are switched on
@@ -59,6 +59,7 @@ from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
 from .delivery import period_done
+from .desks import DESKS
 from .events import LAST_KEY, last_key
 from .store import LAST_TENANT_ID
 from .text import plural
@@ -268,7 +269,7 @@ def _carry(conn, asked: Asked) -> Carried:
     _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
-    _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
+    _tickets(conn, asked)
     if asked.why != BROKE_IN:
         _documentation(conn)
     else:  # today's may say where an intruder had them sent
@@ -608,6 +609,35 @@ def _documentation_looked_at(conn) -> None:
             "UPDATE main.documentation_clients SET on_at = NULL, on_by = NULL, stopped = NULL, problem = ?"
             " WHERE tenant_id = ?",
             (f"{since} The backup says {row['company_name']}.", tenant_id),
+        )
+
+
+def _tickets(conn, asked: Asked) -> None:
+    """The tickets made in each PSA, and which company there is each client's. A match that was wrong and put right
+    since must not come back: the wrong company may still have the same name, so nothing would hold the tickets."""
+    here = "tenant_id IN (SELECT id FROM main.tenants)"
+    for desk in DESKS:
+        _replace(conn, f"{desk.key}_tickets", f"tenant_id IS NULL OR {here}")
+        if asked.why != BROKE_IN:
+            _take_settings(conn, (f"{desk.key}.",))
+            _replace(conn, f"{desk.key}_company_list", "1")
+            _replace(conn, f"{desk.key}_companies", here)
+            continue
+        # Today's may be the intruder's, so it's the copy's, but only where both say the same. The others' tickets go to
+        # the MSP's own company, or aren't made, until somebody matches them again.
+        accounts = [
+            tuple(r[0] if (r := conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (k,)).fetchone()) else ""
+                  for k in desk.account_settings)
+            for db in ("main", "today")
+        ]  # fmt: skip
+        moved = accounts[0] != accounts[1]
+        if moved:  # today's tickets are from another account than the one that comes back
+            desk.leave_tickets(conn)
+        same = "t.tenant_id = m.tenant_id AND t.company_id = m.company_id"
+        conn.execute(
+            f"DELETE FROM main.{desk.key}_companies AS m WHERE ? OR NOT EXISTS"
+            f" (SELECT 1 FROM today.{desk.key}_companies t WHERE {same})",
+            (moved and any(accounts[1]),),
         )
 
 

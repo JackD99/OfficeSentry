@@ -152,9 +152,10 @@ def names_to_hide(conn, cfg: Config | None = None) -> dict[str, str]:
         names[row["tenant_ref"]] = f"[client {row['id']}]"
     for (username,) in conn.execute("SELECT username FROM users").fetchall():
         names[username] = "[user]"
-    # A client's Autotask company is usually named after the client ("Contoso Limited").
-    for row in conn.execute("SELECT tenant_id, company_name FROM autotask_companies").fetchall():
-        names[row["company_name"]] = f"[client {row['tenant_id']}]"
+    # A client's company in the MSP's PSA is usually named after the client ("Contoso Limited").
+    for table in ("autotask_companies", "connectwise_companies", "halopsa_companies"):
+        for row in conn.execute(f"SELECT tenant_id, company_name FROM {table}").fetchall():
+            names[row["company_name"]] = f"[client {row['tenant_id']}]"
     for (address,) in conn.execute("SELECT DISTINCT address FROM service_keys").fetchall():
         names[urlsplit(address).hostname or address] = "[service]"
     for row in conn.execute("SELECT tenant_id, company_name FROM documentation_clients").fetchall():
@@ -181,6 +182,11 @@ USER_NAMED = (
 # Entries that name companies a client was matched to in a connected service, each with its ID: "A (#1) to B (#2)",
 # "B (#2), was A (#1)", "none to A (#1)", "record 5 in A (#1)". A service adds its own here.
 COMPANY_NAMED: tuple[str, ...] = (
+    "autotask_company_matched",
+    "connectwise_company_matched",
+    "halopsa_company_matched",
+)
+COMPANY_NAMED: tuple[str, ...] = (
     "documentation_matched",
     "documentation_on",
     "documentation_record_made",
@@ -204,6 +210,7 @@ def _past_names(conn) -> dict[str, str]:
         conn,
         "SELECT action, tenant_id, detail FROM audit_log"
         " WHERE detail != '' AND (action LIKE 'tenant%' OR action LIKE 'user%'"
+        " OR action = 'autotask_companies_mapped'"
         f" OR action IN ({','.join('?' * len(COMPANY_NAMED))})) ORDER BY id",
         COMPANY_NAMED,
     ):
@@ -223,6 +230,9 @@ def _past_names(conn) -> dict[str, str]:
                 names[m[1]] = names[m[2]] = client
             _, _, accounts = detail.partition("; client accounts deleted: ")
             names.update(dict.fromkeys(filter(None, accounts.split(", ")), "[user]"))
+        elif action == "autotask_companies_mapped":  # until 2.12, for all at once: "Client: Company; Other: none"
+            named = {part.rpartition(": ")[2] for part in detail.split("; ")} - {"none", ""}
+            names.update(dict.fromkeys(named, "[a client's company]"))
         elif action in COMPANY_NAMED:
             names.update(dict.fromkeys(companies_named(detail), client if row["tenant_id"] else "[a client that left]"))
         elif action in USER_NAMED and not detail.startswith("deleted client account #"):

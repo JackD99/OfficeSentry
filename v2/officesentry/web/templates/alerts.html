@@ -14,7 +14,7 @@
     <tbody>
     {% for p in destinations %}
     <tr><td><a class="strong" href="{{ p.href }}">{{ p.name }}</a><span class="sub">{{ p.where }}</span></td>
-      <td data-label="Now">{% if p.on and p.gets %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</td>
+      <td data-label="Now">{% if p.on and p.gets %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}{% if p.waiting %} <a class="pill warn" href="{{ p.href }}">{{ p.waiting|plural('ticket') }} waiting for you</a>{% endif %}</td>
       <td class="wrap" data-label="What it's sent">{% if p.gets %}{{ p.sent }}{% if not p.on %} <span class="muted">(once it's set up)</span>{% endif %}{% else %}<span class="muted">Nothing chosen</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>

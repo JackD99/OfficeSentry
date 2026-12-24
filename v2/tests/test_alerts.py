@@ -654,7 +654,7 @@ def test_the_page_says_where_alerts_go_and_what_a_test_does(client, db, vault):
     make_user(db, "admin")
     login(client, "admin")
     rows = re.findall(r'<tr><td><a class="strong".*?</tr>', client.get("/admin/alerts").get_data(as_text=True), re.S)
-    assert len(rows) == 4 and not any('pill ok">On' in row for row in rows)
+    assert len(rows) == 6 and not any('pill ok">On' in row for row in rows)
     client.post("/admin/alerts", data=_form(min_severity="critical", on_reports="1"))
     page = client.get("/admin/alerts").get_data(as_text=True)
     webhook = re.search(r'<tr><td><a class="strong" href="#webhook">.*?</tr>', page, re.S)[0]
