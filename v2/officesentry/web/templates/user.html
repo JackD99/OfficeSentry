@@ -7,6 +7,7 @@
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
     that wrap. -#}
 {% from "_report_table.html" import cell %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% block content %}
 {{ tenant_header(tenant, 'users') }}
 
@@ -27,6 +28,7 @@
     {% if profile.parts|selectattr('key', 'equalto', 'reclaim')|list|length == 0 %}
     <a class="small leaver-link" href="{{ url_for('people.person', tenant_id=tenant.id, user_id=profile.user_id, leaver=1) }}#part-reclaim">Leaving? Show what to tidy up</a>
     {% endif %}
+    {{ open_in_microsoft(tenant, profile) }}
   </div>
 </div>
 

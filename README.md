@@ -291,6 +291,10 @@ Group the findings by person, device or item, and an account with six findings b
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such
 as SMTP AUTH, the sheet says who used it in the last 30 days, so you know who to ask before you turn it off.
 <!-- /since -->
+<!-- since 2.18.0 -->
+**Open in Microsoft** takes your team from a finding, a person, a device, a group or a Conditional Access policy to the same
+thing in Microsoft's admin centres, in the right client. It's only a link: you sign in to Microsoft with your own access.
+<!-- /since -->
 
 ![A finding's sheet beside the Findings table: evidence, history, where else it fails, the fix and the ticket text](docs/screenshots/finding-sheet.png)
 

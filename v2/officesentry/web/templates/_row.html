@@ -17,6 +17,7 @@
     script it's drawn at the top of the page). ``row`` is a rows.Details, or None when the report has no such row. -#}
 {% macro row_sheet(row, back, day='') -%}
 {% from "_report_table.html" import cell %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
 <aside class="sheet card flush row-sheet" id="row-sheet" aria-labelledby="row-title">
   <div class="sheet-head">
     <div class="sheet-top">
@@ -26,11 +27,15 @@
     </div>
     <h2 id="row-title" tabindex="-1" autofocus>{% if row %}{{ (row.name|string or row.table)|wrappable }}{% else %}This row has gone or changed{% endif %}</h2>
     {% if not row %}<p class="sheet-detail">It isn't in the report as it stands{{ (' on ' ~ day) if day }}. Newer data may have replaced it since the link was made, so look for it in the table.</p>{% endif %}
-    {% if row and row.pages %}
+    {% if row %}
+    {% set microsoft = open_in_microsoft(none, row, button=true)|trim %}
+    {% if row.pages or microsoft %}
     <div class="sheet-actions">
       {% for p in row.pages %}{% if p.outside %}<a class="btn sm" href="{{ p.href }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }} Open {{ p.name|truncate(40) if p.name else 'it' }}</a>
       {% elif can_open(p.href) %}<a class="btn sm" href="{{ p.href }}">{{ icon(page_icon(p.href)) }} {% if p.kind and row.pages|selectattr('kind', 'equalto', p.kind)|list|length == 1 %}Open this {{ p.kind }}<span class="sr-only">: {{ p.name }}</span>{% else %}<span class="sr-only">Open </span>{{ p.name }}{% endif %}</a>{% endif %}{% endfor %}
+      {{ microsoft }}
     </div>
+    {% endif %}
     {% endif %}
   </div>
   {% if row %}

@@ -330,6 +330,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
   couldn't be read, and needs the report it comes from on that client.
 <!-- /since -->
+<!-- since 2.18.0 -->
+- **Open in Microsoft**: a person's, device's, mailbox's, group's and site's
+  page, a finding's sheet and a Conditional Access policy's details link to
+  the same thing in Microsoft's admin centres, in that client. Where Microsoft
+  has no address for one thing, the link opens the nearest page and says what
+  to search for there. It's only a link: it opens in a new tab with your own
+  Microsoft sign-in, so you need access to that client (GDAP, or an account of
+  its own). Office Sentry sends Microsoft nothing and still changes nothing.
+  Only your team sees the links: never clients, auditors, a PDF, an email or a
+  ticket's text. Every address, with where it comes from, is in
+  `officesentry/microsoft_links.py`: Microsoft doesn't document some of them,
+  so if one stops opening the right page, please report it.
+<!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
   accounts, sign-in and accounts, mail, devices, sharing and apps), each part
