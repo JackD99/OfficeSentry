@@ -8,7 +8,7 @@
 
 <ol class="setup-steps card">
   <li>
-    <div class="step-title">Block our app in {{ tenant.name }}'s Microsoft 365</div>
+    <div class="step-title">Block our app in {{ tenant.name|possessive }} Microsoft 365</div>
     <div class="step-body">Office Sentry can't do this itself: it only ever reads. Their Global Administrator, or you if you have that role there, does it in the Microsoft Entra admin centre. It stops new sign-ins; access already given out can last up to about 90 minutes.</div>
       {% if apps %}
       <label class="small step-action">Text to send

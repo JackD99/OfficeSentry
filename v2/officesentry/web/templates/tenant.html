@@ -89,7 +89,7 @@
       </li>
       {% endfor %}
     </ul>
-    {% if attention|length > 6 %}<p class="footnote">…and {{ attention|length - 6 }} more checks in the <a href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">monthly review</a>.</p>{% endif %}
+    {% if attention|length > 6 %}<p class="footnote">…and {{ (attention|length - 6)|plural('more check') }} on <a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">Findings</a>.</p>{% endif %}
     {% elif report.passing and report.checks_note %}
     <div class="empty compact"><h3>Nothing found yet</h3><p>{{ report.checks_note }}, so there may be more to find.</p></div>
     {% elif report.passing %}

@@ -5,7 +5,7 @@
 {% macro message() %}
 {% if approved %}
 <h1>Thank you</h1>
-<p>Your organisation's people can now sign in to {{ brand.display_name }}'s reports with their own work account. It only lets them sign in: {{ brand.display_name }} learns each person's name and sign-in address, and nothing else.</p>
+<p>Your organisation's people can now sign in to {{ brand.display_name|possessive }} reports with their own work account. It only lets them sign in: {{ brand.display_name }} learns each person's name and sign-in address, and nothing else.</p>
 <p><a class="btn primary" href="{{ url_for('auth.login') }}">Go to the sign-in page</a></p>
 <p class="muted small">You can close this page.</p>
 {% elif other_tenant %}

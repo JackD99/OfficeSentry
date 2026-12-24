@@ -235,7 +235,7 @@ SUMMARIES = (
     (
         "review",
         "Monthly review",
-        "Security and licensing summary with recommendations, ready to send to the client.",
+        "Security and licensing summary with recommendations, as the client gets it.",
         "review",
         "summary pdf client report recommendations",
     ),

@@ -68,7 +68,7 @@
     reports themselves say which parts a licence leaves out (their notices and notes). -#}
 {% set needs = licence_gap(tenant, report.key)[0] %}
 {% if needs and not (report.unavailable and needs|first in report.unavailable) %}
-<div class="callout licence-gap">{{ icon('info') }}<div><strong>{{ tenant.name }}'s licences don't include {{ needs|join(' or ') }}</strong>, which this report's data needs, so Office Sentry can't collect it.
+<div class="callout licence-gap">{{ icon('info') }}<div><strong>{{ tenant.name|possessive }} licences don't include {{ needs|join(' or ') }}</strong>, which this report's data needs, so Office Sentry can't collect it.
   {% if can(report_capability('licence-features'), tenant.id) %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='licence-features') }}">What their licences cover</a>{% endif %}</div></div>
 {% endif %}
 {% if report.unavailable %}

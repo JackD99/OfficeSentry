@@ -30,7 +30,7 @@
     <div class="step-title">Send the consent link and pack</div>
     <div class="step-body">
       {% if link %}
-      <p class="m0">Email the client this message with the PDF attached. The link opens Microsoft's own approval page for {{ tenant.name }}'s tenant; it never expires, and it's the same link every time.</p>
+      <p class="m0">Email the client this message with the PDF attached. The link opens Microsoft's own approval page for {{ tenant.name|possessive }} tenant; it never expires, and it's the same link every time.</p>
       <label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>
       <label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="email-body">{{ body }}</textarea></label>
       <div class="form-actions wrap">
@@ -71,7 +71,7 @@
     <div class="step-body">
       {% if reader %}Assigned. Everything is in place.
       {% else %}
-      In {{ tenant.name }}'s Microsoft Entra admin centre: <em>Roles and admins</em> → <em>Global Reader</em> → <em>Add assignments</em>, then select <strong>{{ app }}</strong>. It can view settings but not change them. The client, or a GDAP technician with Privileged Role Administrator, does this.
+      In {{ tenant.name|possessive }} Microsoft Entra admin centre: <em>Roles and admins</em> → <em>Global Reader</em> → <em>Add assignments</em>, then select <strong>{{ app }}</strong>. It can view settings but not change them. The client, or a GDAP technician with Privileged Role Administrator, does this.
       {% if state.key == 'global_reader' %}<p class="small">Missing at the last check. Microsoft can take up to an hour to apply it; Office Sentry checks again with every collection.</p>{% endif %}
       {% endif %}
     </div>

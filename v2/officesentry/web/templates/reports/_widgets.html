@@ -373,7 +373,7 @@
 {% macro draw(item, preview=false) -%}
 {% set anchor %}{% if item.anchor %} id="{{ item.anchor }}"{% endif %}{% endset %}
 {% if item.left_out %}
-  {% if not for_client() %}<section class="block block-empty"{{ anchor }}><div class="block-note"><strong>{{ item.widget.title }}</strong>{% if item.heading and item.heading != item.widget.title %} ({{ item.heading }}){% endif %} is left out of {{ tenant.name }}'s copy this month, in the month-end review.</div></section>{% endif %}
+  {% if not for_client() %}<section class="block block-empty"{{ anchor }}><div class="block-note"><strong>{{ item.widget.title }}</strong>{% if item.heading and item.heading != item.widget.title %} ({{ item.heading }}){% endif %} is left out of {{ tenant.name|possessive }} copy this month, in the month-end review.</div></section>{% endif %}
 {% elif item.error %}
   {% if preview %}<section class="block block-empty"{{ anchor }}><div class="block-note">{{ item.widget.title }}: couldn't be built for this client. The log has the details.</div></section>{% endif %}
 {% elif item.data is none %}

@@ -2,7 +2,7 @@
 Subject: Please approve read-only access for your Microsoft 365 reports
 Hi {{ (row.contact_name.split()[0] if row and row.contact_name else 'there') }},
 
-We use Office Sentry to produce {{ tenant.name }}'s Microsoft 365 security and licensing reports. To start, a Global Administrator of your Microsoft 365 needs to approve its read-only access. It takes about five minutes:
+We use Office Sentry to produce {{ tenant.name|possessive }} Microsoft 365 security and licensing reports. To start, a Global Administrator of your Microsoft 365 needs to approve its read-only access. It takes about five minutes:
 
 1. Open this link and sign in with a Global Administrator account:
 {{ link }}
