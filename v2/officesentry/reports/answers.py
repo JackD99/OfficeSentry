@@ -60,6 +60,7 @@ class Asked:
     matters: Matters | None  # None when the sentence leaves the client's people out: a copy that's sent
     decided: dict[str, str]  # what somebody accepted, put off or handed on, by id: ``ACCEPTED`` or ""
     whole: bool  # everything it's made from was read
+    opens: Opens | None  # which reports the reader can open, for a sentence that joins two; None for a copy that's sent
 
     def section(self, title: str) -> Section | None:
         return next((s for s in self.report.sections if s.title == title), None)
@@ -526,6 +527,7 @@ def add(report: DataReport, conn, tenant, snap: TenantSnapshot, *, opens: Opens 
             if opens and today and opens("findings")
             else {},
             whole,
+            opens,
         )
         report.answer = ANSWERS[report.key](asked, snap) or None
     except Exception:  # a sentence that can't be made mustn't take the report's page with it
