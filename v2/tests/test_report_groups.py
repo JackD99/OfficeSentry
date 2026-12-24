@@ -86,6 +86,18 @@ def test_the_reports_page_lists_groups_questions_and_whats_new(client, db, two_t
     assert hrefs[:3] == [key for key in use.reports if key in hrefs][:3]  # in the question's own order
 
 
+def test_the_reports_page_and_a_clients_tab_count_the_same(client, db, two_tenants):
+    alpha, _ = two_tenants
+    make_user(db, "admin")
+    login(client, "admin")
+    designs.create(db, "Board pack", "admin")
+    counts = [
+        re.search(r"(\d+) reports(?:,| on)", _html(client, f"{url}"))[1]
+        for url in (f"/reports?tenant={alpha}", f"/tenants/{alpha}/data")
+    ]
+    assert counts[0] == counts[1]
+
+
 def test_favourites_open_from_the_reports_page(client, db, two_tenants):
     alpha, bravo = two_tenants
     make_user(db, "admin")

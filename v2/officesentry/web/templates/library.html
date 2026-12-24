@@ -58,7 +58,7 @@
     {% if new %}<a href="{{ tenant_query({'use': 'new'}) }}"{% if use and use.key == 'new' %} class="active" aria-current="page"{% endif %}>{{ new[0].title }}<span class="n">{{ new[1] }}</span></a>{% endif %}
   </nav>
 
-  <div class="card lib-card">
+  <div class="card lib-card report-all">
   {% if use %}
   <div class="use-head">
     {% if use.key != 'new' %}<a class="small" href="{{ tenant_query({'by': 'question'}) }}">All questions</a>{% endif %}

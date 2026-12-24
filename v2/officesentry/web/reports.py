@@ -422,16 +422,10 @@ def _worst(tenant) -> list[tuple]:
 
 
 def report_count(tenant_id: int) -> int:
-    """How many reports the person opens on this client, as the Reports tab lists them: the summaries and
-    detail reports, and the MSP's custom reports."""
+    """How many reports the person opens on this client: the number the Reports page gives for the client too, so
+    not the MSP's custom reports."""
     areas = library.catalogue(hidden_reports(tenant_id))
-    listed = sum(
-        1
-        for a in areas
-        for e in a.entries
-        if e.kind in ("data", "review", "evidence") and can(entry_capability(e), tenant_id)
-    )
-    return listed + len(custom_reports(tenant_id))
+    return sum(can(entry_capability(e), tenant_id) for a in areas for e in a.entries)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>")

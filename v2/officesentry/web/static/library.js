@@ -7,7 +7,12 @@
 
   function fold(group, folded) {
     group.classList.toggle('folded-up', folded);
-    group.querySelector('.lib-fold').setAttribute('aria-expanded', String(!folded));
+    say(group);
+  }
+  /* A search shows what it finds in a folded group too. */
+  function say(group) {
+    var open = library.classList.contains('searching') || !group.classList.contains('folded-up');
+    group.querySelector('.lib-fold').setAttribute('aria-expanded', String(open));
   }
   function setUp() {
     if (!phone.matches || library.querySelector('.lib-fold') || groups.length < 3) return;
@@ -23,5 +28,8 @@
     });
   }
   setUp();
+  document.querySelector('[data-report-search="library"]').addEventListener('input', function () {
+    if (library.querySelector('.lib-fold')) groups.forEach(say);
+  });
   phone.addEventListener('change', setUp);
 })();

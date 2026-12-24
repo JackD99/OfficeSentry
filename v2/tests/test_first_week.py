@@ -43,14 +43,18 @@ def test_the_reports_page_counts_what_the_person_can_open(client, db, two_tenant
 
     def listed(page: str) -> int:
         """The reports in the groups on show (the questions, clients and settings a search finds are hidden)."""
-        groups = re.findall(r'<section class="report-group lib-area[^>]*>\s*<h2>[^<]+<span class="n">(\d+)</span>', page)
+        groups = re.findall(
+            r'<section class="report-group lib-area[^>]*>\s*<h2>[^<]+<span class="n">(\d+)</span>', page
+        )
         hidden = re.findall(r'<section[^>]* hidden>\s*<h2>[^<]+<span class="n">(\d+)</span>', page)
         return sum(map(int, groups)) - sum(map(int, hidden))
 
     page = client.get("/reports").get_data(as_text=True)
     total = int(re.search(r"(\d+) reports", page)[1])
     assert total and total == listed(page)
-    questions = re.findall(r'<a href="([^"]*[?&;]use=[^"]+)"[^>]*><span class="title">.*?(\d+) reports?\.</span>', page, re.S)
+    questions = re.findall(
+        r'<a href="([^"]*[?&;]use=[^"]+)"[^>]*><span class="title">.*?(\d+) reports?\.</span>', page, re.S
+    )
     assert len(questions) > 5
     for href, n in questions:
         assert int(n) == listed(client.get(unescape(href)).get_data(as_text=True)), href

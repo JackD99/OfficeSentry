@@ -1,4 +1,4 @@
-"""The report library: every report in one searchable list, by area and by job to be done.
+"""The report library: every report in one searchable list, by group and by the question it answers.
 
 Detail reports come from ``data_reports.grouped()`` at call time, so a report
 declared anywhere (``registry.report``) shows up here without changes. ``USES``

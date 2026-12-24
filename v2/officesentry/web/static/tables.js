@@ -250,6 +250,12 @@
         function score(el) { return el.officeSentryScore; }
         arrange(all, score);
         arrange(groups, score);
+        // The person's own reports lead, unless the whole list has a better match than they do.
+        var blocks = Array.prototype.slice.call(list.querySelectorAll('.report-own, .report-all'));
+        blocks.forEach(function (block) {
+          block.officeSentryScore = Math.max.apply(null, [0].concat(Array.prototype.map.call(block.querySelectorAll('.report-group'), score)));
+        });
+        arrange(blocks, score);
         best = null;
         if (words.length) list.querySelectorAll('[data-name]').forEach(function (item) {
           if (!item.hidden && (!best || score(item) > score(best))) best = item;
