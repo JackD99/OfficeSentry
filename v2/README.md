@@ -693,6 +693,20 @@ Each report is listed under its area in the report menu, in menu order.
 - *Conditional Access change history*: policy additions, edits and removals
   between consecutive collections over the last 90 days, with before and after
   values. Same-day reversals stay separate.
+<!-- since 2.13.0 -->
+- *Conditional Access in practice*: what each policy did over the last 30 days,
+  counted from the sign-in log (Entra ID P1), and what a report-only policy
+  would do if it were switched on: who got in and wouldn't have, on which apps
+  and devices, and who would be asked for MFA, flagged when they haven't set it
+  up. A report-only policy is judged from when it was last changed. For the
+  others: which stopped somebody, who and why, and which applied to nobody. It
+  lists up to 500 people for a policy and counts everyone. Only sign-ins where
+  somebody typed or tapped something count, not the ones apps make in the
+  background. Sign-ins kept from before 2.13 are read again over the first
+  nights, 50,000 a night at most.
+  For the client, add it to a custom report: the headline figures and the
+  report-only policies, without anyone's name.
+<!-- /since -->
 - *Conditional Access session controls*: how often people must sign in, persistent
   browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,
   per policy, with the policy state shown separately.

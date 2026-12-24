@@ -88,7 +88,7 @@ USES: tuple[Use, ...] = (
         "Who's ready for passkeys?",
         "Moving admins, then everyone, to passkeys: who signs in with what, what the methods policy allows, and "
         "which Conditional Access policies require it.",
-        ("auth-methods", "mfa", "admins", "conditional-access", "legacy-auth"),
+        ("auth-methods", "mfa", "admins", "conditional-access", "ca-in-practice", "legacy-auth"),
         also="Phishing-resistant MFA rollout",
     ),
     Use(

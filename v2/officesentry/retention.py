@@ -83,6 +83,9 @@ SIGNIN_KINDS = (
     "sign_in_failure",
     "sign_in_failure_ip",
     "risky_sign_in",
+    "sign_in_policy_status",
+    "sign_in_policy",
+    "sign_in_policy_person",
     "legacy_signin",
     "legacy_signin_status",
 )

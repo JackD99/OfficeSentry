@@ -875,6 +875,39 @@ SIGNINS = (
 )
 
 
+def applied(**results) -> list[dict]:
+    """``appliedConditionalAccessPolicies`` on a sign-in: how each of the seeded policies came out."""
+    names = {"ca1": "Require MFA for all users", "ca2": "Block legacy auth", "ca3": "MFA for admins (report only)"}
+    return [
+        {
+            "id": k,
+            "displayName": names.get(k, k),
+            "enforcedGrantControls": ["Mfa"],
+            "enforcedSessionControls": [],
+            "result": result,
+            "conditionsSatisfied": "application,users",
+            "conditionsNotSatisfied": "none",
+        }
+        for k, result in results.items()
+    ]
+
+
+# Microsoft lists every policy on every sign-in, applied or not, and none when the password was wrong.
+for _s in [*SIGNINS, *LEGACY_SIGNINS]:
+    _code, _mfa = _s["status"]["errorCode"], _s.get("authenticationRequirement") == "multiFactorAuthentication"
+    _admin = _s["userId"] == "u1"  # Ann is the Global Administrator
+    if _code in (0, 50140):
+        _results = {
+            "ca1": "success" if _mfa else "notApplied",
+            "ca3": ("reportOnlySuccess" if _mfa else "reportOnlyInterrupted") if _admin else "reportOnlyNotApplied",
+        }
+    elif _code in (50074, 53003):
+        _results = {"ca1": "failure", "ca3": "reportOnlyInterrupted" if _admin else "reportOnlyNotApplied"}
+    else:
+        _results = {}
+    _s["appliedConditionalAccessPolicies"] = applied(**_results)
+
+
 def _days_ago(days: int) -> str:
     return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.1234567Z")
 
