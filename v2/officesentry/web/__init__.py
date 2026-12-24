@@ -62,6 +62,7 @@ from . import (
     client_overrides,
     client_portal,
     client_tools,
+    compare_people,
     data_retention,
     designs,
     device_pages,
@@ -665,6 +666,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)
     app.register_blueprint(people.bp)
+    app.register_blueprint(compare_people.bp)
     app.register_blueprint(mailboxes.bp)
     app.register_blueprint(group_pages.bp)
     app.register_blueprint(site_pages.bp)

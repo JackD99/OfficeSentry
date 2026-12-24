@@ -1,0 +1,60 @@
+{#- Who, or which day, to compare a person with (web/compare_people.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tenant_header with context %}
+{% block title %}Compare {{ name }} · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'users') }}
+
+<div class="toolbar report-title">
+  <div>
+    <div class="crumbs"><a href="{{ url_for('people.person', tenant_id=tenant.id, user_id=user_id) }}">&larr; {{ name }}</a></div>
+    <h2 class="section-title">Compare {{ name }}</h2>
+    <p class="muted m0">See only what's different: groups, licences, roles, how they sign in and which mailboxes they can open.</p>
+  </div>
+</div>
+
+{% if problem %}<div class="callout warn">{{ icon('alert') }}<div>{{ problem }}</div></div>{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>With an earlier day</h2></div>
+  {% if day.earliest and day.earliest < day.today %}
+  <p class="muted m0">For "it worked last week". Shows what's different about {{ name }} since then.</p>
+  <form class="date-pick" method="get" action="{{ request.path }}">
+    <label><span>Day</span> <input type="date" name="on" value="{{ start.isoformat() }}" min="{{ day.earliest.isoformat() }}" max="{{ last.isoformat() }}" required></label>
+    <button class="sm">Compare</button>
+  </form>
+  {% else %}
+  <p class="muted m0">There's no earlier day to compare with yet. Come back after tomorrow's collection.</p>
+  {% endif %}
+</section>
+
+<section class="card flush">
+  <div class="card-head toolbar">
+    <h2>With someone else <span class="count-badge">{{ people|length }}</span></h2>
+    {% if people %}<div class="toolbar-actions">
+      <input class="search sm" type="search" data-filter="people" placeholder="Find a person…" aria-label="Find a person">
+    </div>{% endif %}
+  </div>
+  {% if people %}
+  {% if people[0].alike %}<p class="intro">People with the same job title first.</p>{% endif %}
+  <div class="table-scroll{{ ' tall' if people|length > 12 }}" data-key="people">
+  <table id="people">
+    <thead><tr><th scope="col">Name</th></tr></thead>
+    <tbody>
+    {% for p in people %}
+    <tr data-name="{{ (p.name ~ ' ' ~ p.upn ~ ' ' ~ p.job)|lower }}">
+      <td class="wrap"><a class="strong" href="{{ url_for('compare_people.compare', tenant_id=tenant.id, user_id=user_id, with=p.id) }}">{{ p.name }}</a>
+        {%- if p.job %} <span class="muted">{{ p.job }}</span>{% endif %}{% if p.upn and p.upn != p.name %}<span class="sub">{{ p.upn|wrappable }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty compact"><p>There's nobody else at this client.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

@@ -20,6 +20,9 @@
   <div class="person-actions">
     {{ downloads([('PDF', url_for('people.person_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This page as a PDF'),
                   ('XLSX', url_for('people.person_xlsx', tenant_id=tenant.id, user_id=profile.user_id), 'Every table, one sheet each')]) }}
+    {% if can_open('compare_people.compare', tenant_id=tenant.id, user_id=profile.user_id) %}
+    <a class="small leaver-link" href="{{ url_for('compare_people.compare', tenant_id=tenant.id, user_id=profile.user_id) }}">Compare with someone else, or an earlier day</a>
+    {% endif %}
     {% if profile.parts|selectattr('key', 'equalto', 'reclaim')|list|length == 0 %}
     <a class="small leaver-link" href="{{ url_for('people.person', tenant_id=tenant.id, user_id=profile.user_id, leaver=1) }}#part-reclaim">Leaving? Show what to tidy up</a>
     {% endif %}
