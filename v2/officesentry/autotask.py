@@ -15,6 +15,7 @@ notes, in the MSP's own Autotask. Nothing here reads or writes a client's Micros
 from __future__ import annotations
 
 import json
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -24,6 +25,7 @@ import requests
 from . import alerts
 from .crypto import Vault
 from .db import iso
+from .psa_answers import by_reference
 from .schedule import periodic
 from .ticketing import (
     EVENTS,
@@ -225,6 +227,13 @@ class Client:
         item = self._call("GET", self._url(f"Tickets/{int(ticket_id)}")).get("item") or {}
         return item.get("ticketNumber")
 
+    def find_ticket(self, reference: str) -> tuple[int, str | None] | None:
+        """The ticket with this external ID, and its number."""
+        wanted = [{"op": "eq", "field": "externalID", "value": reference}]
+        found = self.query("Tickets", wanted, ("id", "ticketNumber", "externalID"))
+        ticket_id = by_reference(found, "externalID", reference, "Autotask")
+        return next(((ticket_id, r.get("ticketNumber")) for r in found if r.get("id") == ticket_id), None)
+
     def add_note(self, ticket_id: int, title: str, text: str, note_type: int, publish: int) -> int:
         note = {
             "ticketID": int(ticket_id),
@@ -266,7 +275,13 @@ class Autotask(Desk):
     @property
     def defaults(self) -> dict[str, str]:
         # Found from the user name (``find_zone``): the REST API's address and the web interface's.
-        return super().defaults | {"autotask.zone_api": "", "autotask.zone_web": ""}
+        # before: the user name and address the matches and tickets here are from, once another user name is saved
+        # (JSON), until it's known whether that's the same Autotask (``unsure_account``).
+        return super().defaults | {"autotask.zone_api": "", "autotask.zone_web": "", "autotask.before": ""}
+
+    @property
+    def account_settings(self) -> tuple[str, ...]:
+        return ("autotask.username", "autotask.zone_api")
 
     def connected(self, s: dict) -> bool:
         return self.credentials_saved(s) and bool(s.get("autotask.zone_api"))
@@ -274,6 +289,28 @@ class Autotask(Desk):
     def forget_check(self) -> dict[str, str]:
         # Another user can be in another Autotask database.
         return {"autotask.zone_api": "", "autotask.zone_web": ""}
+
+    def remember_account(self, s: dict, on: bool) -> dict[str, str]:
+        was = self.before(s) or {"username": s["autotask.username"], "zone": s["autotask.zone_api"]}
+        return {"autotask.before": json.dumps(was | {"on": on})} if was["zone"] else {}
+
+    def before(self, s: dict) -> dict:
+        return json.loads(s["autotask.before"]) if s["autotask.before"] else {}
+
+    def unsure_account(self, s: dict) -> bool:
+        return bool(s["autotask.before"]) and self.connected(s)
+
+    def _account(self, conn, s: dict, zone: Zone) -> dict[str, str]:
+        """The settings that change because of which Autotask the user name is in. In another zone than before it can't
+        be the same one, so what was kept from there is forgotten. In the same zone Autotask doesn't say, so a person
+        is asked."""
+        was = self.before(s)
+        if was and was["zone"] != zone.api:
+            self.forget_account(conn)
+            return {"autotask.before": ""} | self.blank_choices
+        if was and was["username"].casefold() != s["autotask.username"].casefold():
+            return {}
+        return {"autotask.before": ""}
 
     def address(self, s: dict) -> str:
         return s["autotask.zone_web"]
@@ -294,7 +331,9 @@ class Autotask(Desk):
         client = self.client_for(conn, vault, s | {"autotask.zone_api": zone.api})
         found = client.choices()
         companies = client.companies()
-        values = {"autotask.zone_api": zone.api, "autotask.zone_web": zone.web}
+        values = {"autotask.zone_api": zone.api, "autotask.zone_web": zone.web} | self._account(conn, s, zone)
+        values.pop("autotask.choices", None)  # ``keep`` has the new ones
+        s = s | values
         if not s["autotask.status"]:
             values["autotask.status"] = default_choice(found.get("status", []), "new")
         return self.keep(conn, s, found, companies, values, len(found.get("queueID", [])))
@@ -307,6 +346,7 @@ class Autotask(Desk):
             "description": text,
             "status": int(s["autotask.status"]),
             "priority": int(s[f"autotask.priority_{priority_severity(message)}"]),
+            "externalID": f"officesentry-{secrets.token_hex(12)}",  # what ``find_ticket`` looks for
         }
         for key, field in (("queue", "queueID"), ("ticket_type", "ticketType"), ("source", "source")):
             if s.get(f"autotask.{key}"):
@@ -327,6 +367,10 @@ class Autotask(Desk):
             return ticket_id, client.ticket_number(ticket_id)
         except AutotaskError:
             return ticket_id, None  # created all the same: the page links it by its ID
+
+    def find_ticket(self, client: Client, ticket: dict) -> tuple[int, str | None] | None:
+        # One recorded before tickets had a reference is sent again, as it was then.
+        return client.find_ticket(ticket["externalID"]) if ticket.get("externalID") else None
 
     def add_note(self, client: Client, s: dict, ticket_id: int, title: str, text: str) -> None:
         found = self.choices(s)

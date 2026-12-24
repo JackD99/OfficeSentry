@@ -45,6 +45,7 @@ class Place:
     on: bool
     gets: list[str]
     href: str = ""
+    waiting: int = 0  # tickets that wait for a person
 
     @property
     def sent(self) -> str:
@@ -106,6 +107,7 @@ def _tickets(desk: Desk) -> Place:
         desk.ready(s),
         [words[0].lower() + words[1:] for k, words in EVENTS.items() if k in chosen],
         url_for(desk.endpoint),
+        desk.waiting(g.db),
     )
 
 

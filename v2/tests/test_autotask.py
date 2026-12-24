@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import requests
 import responses
 
 from officesentry import alerts, autotask, store
@@ -65,6 +66,11 @@ def companies(db, *rows):
 
 def created(rsps, i=-1) -> dict:
     return json.loads(rsps.calls[i].request.body)
+
+
+def finds(*items):
+    """What Autotask answers when a ticket is looked for by its external ID: ``items``, or none."""
+    return responses.get(f"{TICKETS}/query", json={"items": list(items), "pageDetails": {}})
 
 
 def tickets(db) -> list:
@@ -210,6 +216,7 @@ def test_new_findings_make_a_ticket_in_the_clients_company(db, vault, alerting, 
     due = datetime.strptime(ticket.pop("dueDateTime"), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     assert before + timedelta(hours=23, minutes=59) < due < before + timedelta(hours=24, minutes=1)
     description = ticket.pop("description")
+    assert ticket.pop("externalID").startswith("officesentry-")
     assert ticket == {
         "companyID": 174,
         "title": "Alpha Ltd: 2 new findings",  # the low one is below Autotask's own severity
@@ -353,6 +360,7 @@ def test_a_ticket_autotask_didnt_take_is_tried_again(db, vault, alerting, two_te
 
     now = datetime.now(UTC)
     assert autotask.retry_due(db, vault, now) == 0  # not due yet
+    looked = finds()
     responses.replace(responses.POST, TICKETS, json={"itemId": 9002})
     responses.get(f"{TICKETS}/9002", json={"item": {"ticketNumber": "T20261024.0002"}})
     assert autotask.retry_due(db, vault, now + timedelta(minutes=6)) == 1
@@ -364,8 +372,35 @@ def test_a_ticket_autotask_didnt_take_is_tried_again(db, vault, alerting, two_te
         2,
     )
     assert audit_rows(db, "alert_sent")[-1]["detail"] == "findings.new via autotask, tried again: T20261024.0002"
+    reference = json.loads(row["payload"])["externalID"]
+    assert looked.call_count == 1 and reference in looked.calls[0].request.params["search"]
     # The payload sent again is the one recorded: no secret in it.
     assert SECRET not in row["payload"] and CODE not in row["payload"]
+
+
+@responses.activate
+def test_a_ticket_whose_answer_was_lost_is_found_and_not_made_twice(db, vault, alerting, two_tenants):
+    connect(db, vault)
+    responses.post(TICKETS, body=requests.ReadTimeout())
+    for n in range(3):
+        fid = add_finding(db, two_tenants[0], severity="high", object_id=f"u{n}")
+        alerts.after_sync(db, alerting, store.get_tenant(db, two_tenants[0]), {"opened": [fid]})
+    references = [json.loads(r["payload"])["externalID"] for r in tickets(db)]
+    assert len(set(references)) == 3
+    # The first is there. The second search is refused. The third was recorded before tickets had a reference.
+    db.execute(
+        "UPDATE autotask_tickets SET payload = json_remove(payload, '$.externalID') WHERE id = ?",
+        (tickets(db)[2]["id"],),
+    )
+    finds({"id": 9003, "ticketNumber": "T1", "externalID": references[0]})
+    responses.get(f"{TICKETS}/query", status=500, json={"errors": ["Not queryable"]})
+    responses.replace(responses.POST, TICKETS, json={"itemId": 9004})
+    responses.get(f"{TICKETS}/9004", json={"item": {"ticketNumber": "T2"}})
+    assert autotask.retry_due(db, vault, datetime.now(UTC) + timedelta(minutes=6)) == 3
+    one, two, three = tickets(db)
+    assert (one["ticket_id"], one["ticket_number"]) == (9003, "T1") and three["ticket_id"] == 9004
+    assert two["ticket_id"] is None and "so it wasn't sent again" in two["error"]
+    assert sum(1 for c in responses.calls if c.request.method == "POST") == 4  # three lost, and the third again
 
 
 @responses.activate
@@ -572,3 +607,57 @@ def test_the_alerts_page_points_to_autotask(client, db, vault):
     assert ">Off<" in row()
     connect(db, vault)
     assert ">On<" in row()
+
+
+# -- Another user name ---------------------------------------------------------------
+
+
+def _another_user(client, db, vault, alpha, zone=API):
+    """Signed in, connected, with Alpha matched and a ticket made; then another user name is saved."""
+    make_user(db, "admin")
+    login(client, "admin")
+    connect(db, vault)
+    autotask.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
+    db.execute(
+        "INSERT INTO autotask_tickets (tenant_id, event, alert_key, title, company_id, payload, ticket_id, created_at)"
+        " VALUES (?, 'collection.failed', 'c:1', 'x', 174, '{}', 9001, ?)",
+        (alpha, utcnow()),
+    )
+    responses.get(autotask.ZONE_LOOKUP, json={"url": zone, "webUrl": WEB})
+    names = [("status", CHOICES["status"]), ("priority", CHOICES["priority"]), ("queueID", CHOICES["queueID"])]
+    responses.get(f"{zone}v1.0/Tickets/entityInformation/fields", json=_fields(*names))
+    responses.get(f"{zone}v1.0/TicketNotes/entityInformation/fields", json=_fields())
+    responses.get(f"{zone}v1.0/Companies/query", json={"items": [{"id": 0, "companyName": "Us"}], "pageDetails": {}})
+    form = {"username": "another@msp.example", "events": list(autotask.EVENTS), "min_severity": "high"}
+    form |= {"unmapped": "own", "enabled": "1", "status": "1", "queue": "29682833"}
+    form |= {f"priority_{p}": "1" for p in autotask.PRIORITY_SEVERITIES}
+    return client.post("/admin/autotask", data=form, follow_redirects=True).get_data(as_text=True)
+
+
+@responses.activate
+def test_another_user_name_in_another_zone_forgets_the_matches(client, db, vault, two_tenants):
+    page = _another_user(client, db, vault, two_tenants[0], "https://webservices6.autotask.net/ATServicesRest/")
+    assert not autotask.mappings(db) and tickets(db)[0]["old_account"] == 1 and tickets(db)[0]["resolved_at"]
+    s = autotask.settings(db)
+    assert "the same Autotask as before" not in page and s["autotask.before"] == ""
+    assert (s["autotask.queue"], s["autotask.status"], s["autotask.enabled"]) == ("", "1", "1")  # read again
+
+
+@pytest.mark.parametrize("same", ["1", "0"])
+@responses.activate
+def test_another_user_name_in_the_same_zone_is_asked_about(client, db, vault, alerting, two_tenants, same):
+    alpha = two_tenants[0]
+    page = _another_user(client, db, vault, alpha)
+    assert "Is it the same Autotask as before?" in page and "Tickets stay off until" in page
+    db.execute("UPDATE autotask_tickets SET retry_at = '2000-01-01T00:00:00Z'")
+    sent = len(responses.calls)
+    assert autotask.retry_due(db, vault) == 0 and tickets(db)[0]["retry_at"]  # it waits for the answer
+    fid = add_finding(db, alpha, severity="high")
+    alerts.after_sync(db, alerting, store.get_tenant(db, alpha), {"opened": [fid]})
+    assert len(responses.calls) == sent
+    client.post("/admin/autotask/account", data={"same": same})
+    s = autotask.settings(db)
+    assert s["autotask.enabled"] == "1" and not autotask.missing(s)
+    assert (alpha in autotask.mappings(db)) == (same == "1")
+    assert tickets(db)[0]["old_account"] == (0 if same == "1" else 1)
+    assert s["autotask.queue"] == ("29682833" if same == "1" else "")

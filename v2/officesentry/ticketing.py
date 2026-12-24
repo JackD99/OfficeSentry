@@ -272,6 +272,11 @@ class Desk:
         """One of its companies in a sentence: "an Autotask company"."""
         return f"{'an' if self.name[0] in 'AEIOU' else 'a'} {self.name} {self.company}"
 
+    @property
+    def account_settings(self) -> tuple[str, ...]:
+        """The settings that say which of the PSA's accounts this is."""
+        return tuple(f"{self.key}.{c.stored}" for c in self.credentials if c.account and not c.secret)
+
     def settings(self, conn, tenant_id: int | None = None) -> dict:
         """The settings for all clients or, for a ticket about one client, with how severe a new finding must be
         for that client over them (``client_settings``)."""
@@ -312,10 +317,28 @@ class Desk:
         """The connection is saved and was checked."""
         return self.credentials_saved(s) and bool(s.get(f"{self.key}.checked_at"))
 
+    def remember_account(self, s: dict, on: bool) -> dict[str, str]:
+        """The settings that keep which account the matches here are from, before the connection changes, for a PSA
+        that's asked about (``unsure_account``). ``on``: whether tickets should be on once that's answered."""
+        return {}
+
+    @property
+    def blank_choices(self) -> dict[str, str]:
+        """The ticket fields, not chosen: another account has its own."""
+        names = ["choices", *(f.setting for f in self.fields), *(f"priority_{p}" for p in PRIORITY_SEVERITIES)]
+        return {f"{self.key}.{n}": "" for n in names}
+
+    def unsure_account(self, s: dict) -> bool:
+        """Whether a person has yet to say if this is the account the matches and tickets here are from. Only asked
+        where the PSA doesn't say (``autotask.py``); elsewhere another account is a setting of its own."""
+        return False
+
     def missing(self, s: dict) -> list[str]:
         """What still has to be chosen before tickets can be created, in words."""
         if not self.connected(s):
             return ["the connection (save it, then check it)"]
+        if self.unsure_account(s):
+            return [f"whether it's the same {self.name} as before"]
         gaps = [f.required for f in self.fields if f.required and not s.get(f"{self.key}.{f.setting}")]
         if not all(s.get(f"{self.key}.priority_{p}") for p in PRIORITY_SEVERITIES):
             gaps.append("a priority for each severity")
@@ -463,11 +486,15 @@ class Desk:
             conn.execute(f"DELETE FROM {self.key}_companies WHERE tenant_id = ?", (tenant_id,))
             return f"none, was {before}"
         if was and (was["company_id"], was["company_name"]) == (company["company_id"], company["name"]):
-            return None
+            if was["checked"]:
+                return None
+            conn.execute(f"UPDATE {self.key}_companies SET checked = 1 WHERE tenant_id = ?", (tenant_id,))
+            return f"{before}: looked at, and right"
         conn.execute(
-            f"INSERT INTO {self.key}_companies (tenant_id, company_id, company_name, mapped_by, mapped_at)"
-            " VALUES (?, ?, ?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET company_id = excluded.company_id,"
-            " company_name = excluded.company_name, mapped_by = excluded.mapped_by, mapped_at = excluded.mapped_at",
+            f"INSERT INTO {self.key}_companies (tenant_id, company_id, company_name, mapped_by, mapped_at, checked)"
+            " VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(tenant_id) DO UPDATE SET company_id = excluded.company_id,"
+            " company_name = excluded.company_name, mapped_by = excluded.mapped_by, mapped_at = excluded.mapped_at,"
+            " checked = 1",
             (tenant_id, company["company_id"], company["name"], by, utcnow()),
         )
         conn.execute(
@@ -476,6 +503,19 @@ class Desk:
             (utcnow(), tenant_id, len(HELD), HELD),
         )
         return f"{company['name']} (#{company['company_id']}), was {before}"
+
+    def unlike(self, tenant, match: dict | None) -> bool:
+        """Whether a client's match has another name and nobody has said that it's right: one saved before a guess had
+        to be ticked, or a client renamed since."""
+        return bool(match) and not match["checked"] and not same_name(tenant["name"], match["company_name"])
+
+    def waiting(self, conn) -> int:
+        """How many tickets wait for a person to look at a client's match."""
+        return conn.execute(
+            f"SELECT COUNT(*) FROM {self.key}_tickets WHERE ticket_id IS NULL AND resolved_at IS NULL"
+            " AND retry_at IS NULL AND substr(error, 1, ?) = ?",
+            (len(HELD), HELD),
+        ).fetchone()[0]
 
     def elsewhere(self, conn, s: dict) -> list:
         """Tickets made for a client in a company that isn't its match now, nor the MSP's own: they hold its details,
@@ -489,11 +529,22 @@ class Desk:
             (self.own_company(s),),
         ).fetchall()
 
+    def is_elsewhere(self, conn, s: dict, row) -> bool:
+        """Whether a made ticket is in a company that isn't its client's now, nor the MSP's own (``elsewhere``):
+        nothing more about the client goes there."""
+        if not row["tenant_id"]:
+            return False
+        return row["company_id"] not in (self.company_for(conn, s, {"id": row["tenant_id"]}), self.own_company(s))
+
     def forget_account(self, conn) -> None:
         """Another account's companies have other IDs, so a match kept from the last one could file a client's
         ticket under somebody else: forget the matches, the list and the tickets still to be sent."""
         conn.execute(f"DELETE FROM {self.key}_companies")
         conn.execute(f"DELETE FROM {self.key}_company_list")
+        self.leave_tickets(conn)
+
+    def leave_tickets(self, conn) -> None:
+        """Every ticket is from another account: its ID says nothing in this one, and none is sent any more."""
         conn.execute(
             f"UPDATE {self.key}_tickets SET old_account = 1, details = NULL, retry_at = NULL,"
             " resolved_at = COALESCE(resolved_at, ?),"
@@ -501,7 +552,7 @@ class Desk:
             " ELSE error END WHERE resolved_at IS NULL",
             (utcnow(),),
         )
-        conn.execute(f"UPDATE {self.key}_tickets SET old_account = 1")  # their IDs are something else's there
+        conn.execute(f"UPDATE {self.key}_tickets SET old_account = 1")
 
     # -- Tickets -------------------------------------------------------------------
 
@@ -578,11 +629,23 @@ class Desk:
                 if there := self._arrived(client, ticket) if again else None:
                     company, (ticket_id, number) = row["company_id"], there
                 else:
+                    # Written down first: should the answer be lost, this is where the ticket is.
+                    if not conn.execute(
+                        f"UPDATE {self.key}_tickets SET company_id = ? WHERE id = ? AND resolved_at IS NULL",
+                        (company, row["id"]),
+                    ).rowcount:
+                        raise self.error("Its alert cleared before it was sent.")
                     ticket_id, number = self.create_ticket(client, self.in_company(ticket, company))
                 conn.execute(  # straight away: whatever happens next, this ticket isn't made twice
                     f"UPDATE {self.key}_tickets SET ticket_id = ?, ticket_number = ?, company_id = ?, sent_at = ?"
                     " WHERE id = ?",
                     (ticket_id, number, company, iso(now), row["id"]),
+                )
+                row = {**row, "company_id": company}
+            if row["details"] and self.is_elsewhere(conn, s, row):
+                conn.execute(f"UPDATE {self.key}_tickets SET details = NULL WHERE id = ?", (row["id"],))
+                raise self.error(
+                    f"They weren't sent, because it's under {self.a_company} that isn't the client's match any more."
                 )
             if row["details"]:
                 self.add_details(client, ticket, ticket_id, row["details"], again)
@@ -656,7 +719,9 @@ class Desk:
         )
         if not row["ticket_id"]:
             return True  # never created: stop trying
-        text = note_text(message, details=s.get(f"{self.key}.text") != "link")
+        # A ticket that's somewhere else gets no more about the client than that it has cleared.
+        details = s.get(f"{self.key}.text") != "link" and not self.is_elsewhere(conn, s, row)
+        text = note_text(message, details=details)
         self.add_note(self.client_for(conn, vault, s), s, row["ticket_id"], note_title(message), text)
         return True
 
@@ -704,6 +769,11 @@ class Desk:
         )
         return self.create(conn, vault, s, message)
 
+    def test_since(self, conn, at: str) -> bool:
+        """Whether a test ticket was made, or begun, since then."""
+        sql = f"SELECT 1 FROM {self.key}_tickets WHERE event = 'test' AND created_at >= ?"
+        return conn.execute(sql, (at,)).fetchone() is not None
+
     # -- Trying again ----------------------------------------------------------------
 
     def retry_due(self, conn, vault: Vault, now: datetime | None = None) -> int:
@@ -716,6 +786,8 @@ class Desk:
         if not rows:
             return 0
         s = self.settings(conn)
+        if self.unsure_account(s):
+            return 0  # they wait for the answer
         if not self.ready(s):
             conn.execute(
                 f"UPDATE {self.key}_tickets SET retry_at = NULL, error = 'Not sent: {self.name} was turned off.'"
@@ -732,7 +804,20 @@ class Desk:
                 f"UPDATE {self.key}_tickets SET retry_at = NULL, error = ? WHERE retry_at IS NOT NULL", (str(exc),)
             )
             return 0
+        tried = 0
         for row in rows:
+            s = self.settings(conn)  # read again for each: matches and choices may have changed since the last one
+            if not self.ready(s):
+                break
+            # Claimed one at a time: a round takes minutes when the PSA is slow, and by now this one's alert may have
+            # cleared, its client been deleted or somebody pressed Try again.
+            claimed = conn.execute(
+                f"UPDATE {self.key}_tickets SET retry_at = ? WHERE id = ? AND retry_at = ? AND resolved_at IS NULL",
+                (iso(max(now, datetime.now(UTC)) + RETRY_AFTER[0]), row["id"], row["retry_at"]),
+            ).rowcount
+            if not claimed:
+                continue
+            tried += 1
             what = f"{row['event']} via {self.key}, tried again"
             try:
                 number = self._attempt(conn, client, s, row, now)
@@ -740,7 +825,7 @@ class Desk:
                 audit(conn, None, "alert_failed", row["tenant_id"], f"{what}: {exc}"[:500])
             else:
                 audit(conn, None, "alert_sent", row["tenant_id"], f"{what}: {number}"[:500])
-        return len(rows)
+        return tried
 
     def retry_one(self, conn, vault: Vault, ticket_row_id: int, now: datetime | None = None) -> str:
         """Send a failed ticket again now, from the settings page. Returns its number; raises AlertError."""
@@ -845,6 +930,9 @@ def register(desk: Desk) -> Desk:
 def _in_the_worker(desk: Desk, press):
     def run(ctx) -> str:
         given = {k: v for k, v in ctx.payload.items() if k == "ticket"}
+        if press is press_test and ctx.task["attempts"] > 1 and desk.test_since(ctx.conn, ctx.task["created_at"]):
+            # The worker stopped while making it. That ticket is looked for and finished by ``retry_due``.
+            raise desk.error("Office Sentry restarted while it was making the test ticket. See Recent tickets below.")
         return press(desk, ctx.conn, ctx.vault, ctx.task["requested_by"], base_url=ctx.cfg.base_url, **given)
 
     return run

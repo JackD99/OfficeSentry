@@ -24,7 +24,7 @@
         <span class="muted small">{{ r.title }}</span>
         {% if not was %}
         {% if r.error and t.state not in ('created', 'cleared') %}<div class="small">{{ t.error }}</div>{% endif %}
-        {% if t.state in ('failed', 'held', 'unfinished') and not r.retry_at %}<form method="post" action="{{ url_for(desk.key ~ '.retry', ticket_id=r.id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Try again</button></form>{% endif %}
+        {% if (t.state in ('failed', 'held') or r.details) and not r.retry_at %}<form method="post" action="{{ url_for(desk.key ~ '.retry', ticket_id=r.id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="sm">Try again</button></form>{% endif %}
         {% endif %}
       </td></tr>
 {%- endmacro %}
@@ -37,6 +37,14 @@
 {{ scope_here() }}
 {% if desk.untried %}<div class="callout">{{ icon('alert') }}<span class="grow"><strong>New, and not yet tried on a real {{ desk.name }} account.</strong> It's built from {{ desk.name }}'s documentation. Create a test ticket first, and check that your clients can't see what's in it.</span></div>{% endif %}
 {{ signin_check(work, url_for(desk.key ~ '.progress', work_id=work.id) if work else '') }}
+{% if unsure %}
+<form method="post" action="{{ url_for(desk.key ~ '.account') }}" class="card" id="account">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h2>Is it the same {{ desk.name }} as before?</h2>
+  <p class="muted small">You entered another user name, and {{ desk.name }} doesn't say whose {{ desk.name }} it's in. Each client's match and the tickets already made belong to the one before. In another {{ desk.name }}, the same numbers are other companies and tickets. No tickets are created until you answer.</p>
+  <div class="form-actions"><button class="primary" name="same" value="1">Yes, keep the matches</button><button name="same" value="0">No, forget them</button></div>
+</form>
+{% endif %}
 {% if asking %}
 <form method="post" action="{{ url_for(desk.key ~ '.companies') }}" class="card" id="asking">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="asked" value="1">
@@ -173,6 +181,7 @@
   <p class="muted small">No clients yet.</p>
   {% else %}
   <p class="muted small">Type or pick the {{ desk.name }} {{ desk.company }} for each client. Where only one has a client's name, it's offered under the box: tick it if it's right. Clear a box to remove the match. {% if unmapped %}{% set one = unmapped == 1 %}{{ unmapped }} client{{ '' if one else 's' }} without one {% if s.unmapped != 'skip' %}{{ 'files its' if one else 'file their' }} tickets in your own company.{% else %}{{ 'gets' if one else 'get' }} no tickets.{% endif %}{% endif %}</p>
+  {% if unlike %}<div class="callout warn">{{ icon('alert') }}<span class="grow"><strong>{{ unlike|length|plural('match', 'matches') }} to look at.</strong> The {{ desk.name }} {{ desk.company }} isn't called the same as the client. If it's right, tick it and save, and you won't be asked again. If it's wrong, choose another.</span></div>{% endif %}
   <table class="stack-sm">
     <thead><tr><th>Client</th><th>{{ desk.name }} {{ desk.company }}</th></tr></thead>
     <tbody>
@@ -182,7 +191,8 @@
         value="{{ listed_name(m.company_name, m.company_id) if m else '' }}" placeholder="{{ 'Your own company' if s.unmapped != 'skip' else 'No tickets' }}">
         {% if guess %}<label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ guess.company_id }}"> Use {{ listed_name(guess.name, guess.company_id) }}</label>{% endif %}
         {% if m and not m.listed %}<span class="pill warn">Not active in {{ desk.name }}</span>
-        {% elif m and m.name_now != m.company_name %}<span class="pill warn">Renamed</span><label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ m.company_id }}"> It's called {{ m.name_now }} now, and it's still {{ t.name }}</label>{% endif %}
+        {% elif m and m.name_now != m.company_name %}<span class="pill warn">Renamed</span><label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ m.company_id }}"> It's called {{ m.name_now }} now, and it's still {{ t.name }}</label>
+        {% elif t.id in unlike %}<span class="pill warn">Not the same name</span><label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ m.company_id }}"> It's the right {{ desk.company }} for {{ t.name }}</label>{% endif %}
         {% if t.id in shared %}<span class="pill warn" title="Also matched to {{ shared[t.id]|join(', ') }}">Shared with {{ shared[t.id][0] }}{{ ' and %d more'|format(shared[t.id]|length - 1) if shared[t.id]|length > 1 }}</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>

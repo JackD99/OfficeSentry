@@ -40,7 +40,7 @@ def _state(row) -> str:
     if row["resolved_at"]:
         return "cleared"
     if row["ticket_id"]:
-        return "unfinished" if row["details"] else "created"
+        return "unfinished" if row["details"] or row["error"] else "created"
     if row["retry_at"]:
         return "retrying"
     return "held" if (row["error"] or "").startswith(HELD) else "failed"
@@ -91,6 +91,8 @@ def _page(desk: Desk, asking: list[dict] | None = None):
         mapped=mapped,
         shared=_shared(tenants, mapped),
         suggested=desk.suggestions(g.db, tenants),
+        unlike={t["id"] for t in tenants if desk.unlike(t, mapped.get(t["id"]))},
+        unsure=desk.unsure_account(s),
         unmapped=sum(1 for t in tenants if t["id"] not in mapped),
         tickets=[_ticket(desk, s, t) for t in desk.recent(g.db)],
         elsewhere=[_ticket(desk, s, t) for t in desk.elsewhere(g.db, s)],
@@ -247,11 +249,12 @@ def _save(desk: Desk):
             values |= desk.forget_check()
         account_changed = any(c.account and c.field in changed for c in desk.credentials)
         if account_changed:
-            values |= {key("choices"): ""} | {key(f.setting): "" for f in desk.fields}
-            values |= {key(f"priority_{p}"): "" for p in PRIORITY_SEVERITIES}
+            values |= desk.blank_choices
             if desk.own_company_id is None:
                 values[key("own_company")] = ""
     wanted = request.form.get("enabled") == "1"
+    if "disconnected" in changed or any(key(c.stored) in values for c in desk.credentials if not c.secret):
+        values |= desk.remember_account(current, wanted)
 
     def finish() -> None:
         """Turn tickets on or off, now that it's known what's still missing. Never a key in the activity log."""
@@ -290,6 +293,30 @@ def _save(desk: Desk):
     with transaction(g.db):
         finish()
     return back()
+
+
+def _same_account(desk: Desk):
+    """The answer to "Is it the same Autotask?" (``Desk.unsure_account``): keep the matches, or forget them."""
+    s, answer = desk.settings(g.db), request.form.get("same")
+    if answer not in ("1", "0"):
+        abort(400)
+    if desk.unsure_account(s):
+        on = desk.before(s)["on"]
+        with transaction(g.db):
+            desk.save_settings(g.db, {f"{desk.key}.before": ""})
+            if answer == "0":
+                desk.forget_account(g.db)
+                desk.save_settings(g.db, desk.blank_choices)
+        if answer == "0":  # its companies and choices were read, but some of what's chosen was the other one's
+            _press_here(desk, "check")
+        on = on and not desk.missing(desk.settings(g.db))
+        with transaction(g.db):
+            desk.save_settings(g.db, {f"{desk.key}.enabled": "1" if on else "0"})
+            said = f"enabled={int(on)} {'same' if answer == '1' else 'another'} account as before"
+            audit(g.db, g.user["username"], f"{desk.key}_settings_updated", detail=said)
+        kept = "The matches and tickets were kept." if answer == "1" else "Match your clients again below."
+        flash(f"{desk.name} settings saved. {kept}", "success")
+    return redirect(url_for(desk.endpoint) + ("" if answer == "1" else "#clients"))
 
 
 def _match_asked(tenant_id: int, current: dict | None, listed) -> tuple[bool, dict | None, str]:
@@ -384,6 +411,14 @@ def pages(desk: Desk) -> Blueprint:
         if g.db.execute(f"SELECT 1 FROM {desk.key}_tickets WHERE id = ?", (ticket_id,)).fetchone() is None:
             abort(404)
         return _press(desk, "retry", "tickets", ticket=ticket_id)
+
+    if not desk.sealed:
+
+        @bp.post(f"/{desk.key}/account")
+        @needs("settings.manage")
+        @confirm_first("say which account this is")
+        def account():
+            return _same_account(desk)
 
     if desk.sealed:
 

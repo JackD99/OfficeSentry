@@ -398,6 +398,117 @@ def test_tickets_made_in_the_wrong_company_are_listed_and_left_alone(client, db,
     assert json.dumps(on.tickets) == before and not on.requests
 
 
+def test_details_never_follow_a_ticket_into_the_wrong_company(client, db, web, on, alerting, two_tenants, desk):
+    """HaloPSA's details are a note of their own. When the match was put right before it was added, it stays here."""
+    if not desk.details_in_note:
+        pytest.skip("its details are in the ticket")
+    on.fail("POST", on.note_path, (429, ""))
+    new_finding(db, alerting, two_tenants[0])
+    assert on.company_of(7001) == 174 and rows(db, desk)[0]["details"]
+    desk.set_company(db, two_tenants[0], {"company_id": 175, "name": "Bravo Inc"}, "admin")
+    desk.retry_due(db, alerting.vault, later(minutes=6))
+    (row,) = rows(db, desk)
+    assert not on.notes and len(on.tickets) == 1
+    assert row["details"] is None and row["retry_at"] is None and "isn't the client's match any more" in row["error"]
+    assert [r["ticket_id"] for r in desk.elsewhere(db, desk.settings(db))] == [7001]
+    make_user(db, "admin")
+    login(client, "admin")
+    recent = client.get(f"/admin/{desk.key}").get_data(as_text=True).split('id="tickets"')[1].split("</section>")[0]
+    assert "Without its details" in recent and "Try again" not in recent
+
+
+def test_a_ticket_in_the_wrong_company_is_only_told_that_it_cleared(db, desk, on, alerting, two_tenants):
+    tenant = store.get_tenant(db, two_tenants[0])
+    failed = alerts.Message("collection.failed", "x", "ann@x.com broke it", "https://os.example", tenant, key="c:1")
+    assert alerts.deliver(db, alerting, failed) is True
+    desk.set_company(db, tenant["id"], {"company_id": 175, "name": "Bravo Inc"}, "admin")
+    on.notes.clear()
+    again = alerts.Message("collection.recovered", "x", "ann@x.com fixed it", "https://os.example", tenant, key="c:1")
+    again.resolves = True
+    assert alerts.deliver(db, alerting, again) is True
+    said = json.dumps(on.notes)
+    assert len(on.notes) == 1 and "has cleared" in said and "ann@x.com" not in said
+
+
+def test_a_ticket_found_after_two_matches_is_listed_where_it_is(db, desk, on, alerting, two_tenants):
+    """The first try never arrives. The second is made in the wrong company, and its answer is lost."""
+    alpha = two_tenants[0]
+    on.fail("POST", on.ticket_path, (429, ""))
+    new_finding(db, alerting, alpha)
+    desk.set_company(db, alpha, {"company_id": 175, "name": "Bravo Inc"}, "admin")
+    on.fail("POST", on.ticket_path, (503, ""), after=True)
+    desk.retry_due(db, alerting.vault, later(minutes=6))
+    desk.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
+    desk.retry_due(db, alerting.vault, later(hours=3))
+    (row,) = rows(db, desk)
+    assert len(on.tickets) == 1 and (row["ticket_id"], row["company_id"]) == (7001, 175)
+    assert [r["ticket_id"] for r in desk.elsewhere(db, desk.settings(db))] == [7001]
+    assert not on.notes  # HaloPSA's details
+
+
+def test_a_match_nobody_looked_at_is_pointed_out_once(client, db, desk, on, two_tenants):
+    alpha, bravo = two_tenants
+    desk.set_company(db, bravo, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
+    db.execute(f"UPDATE {desk.key}_companies SET checked = 0")  # as every match from before is
+    make_user(db, "admin")
+    login(client, "admin")
+
+    def page():
+        return client.get(f"/admin/{desk.key}").get_data(as_text=True)
+
+    assert "1 match to look at." in page() and page().count("Not the same name") == 1  # Alpha's is called Alpha Ltd
+    box = {f"company-{alpha}": "Alpha Ltd (#174)", f"company-{bravo}": "Alpha Ltd (#174)"}
+    client.post(f"/admin/{desk.key}/companies", data=box)  # saving the page isn't looking at it
+    assert "Not the same name" in page()
+    client.post(f"/admin/{desk.key}/companies", data=box | {f"use-{bravo}": "174"})
+    assert "Not the same name" not in page()
+    assert "looked at, and right" in audit_rows(db, f"{desk.key}_company_matched")[-1]["detail"]
+
+
+def test_tickets_that_wait_are_counted_where_alerts_go(client, db, desk, on, alerting, two_tenants):
+    on.companies[174] = ("Contoso Ltd", True)
+    new_finding(db, alerting, two_tenants[0])
+    make_user(db, "admin")
+    login(client, "admin")
+    assert "1 ticket waiting for you" in client.get("/admin/alerts").get_data(as_text=True)
+
+
+def test_a_ticket_that_cleared_during_the_round_is_not_sent(db, desk, on, alerting, two_tenants, monkeypatch):
+    for n in range(2):
+        on.fail("POST", on.ticket_path, (429, ""))
+        new_finding(db, alerting, two_tenants[0], object_id=f"u{n}")
+    first, second = (r["id"] for r in rows(db, desk))
+    create = type(desk).create_ticket
+
+    def slow(self, client, ticket):
+        db.execute(f"UPDATE {desk.key}_tickets SET resolved_at = ?, retry_at = NULL WHERE id = ?", (utcnow(), second))
+        return create(self, client, ticket)
+
+    monkeypatch.setattr(type(desk), "create_ticket", slow)
+    assert desk.retry_due(db, alerting.vault, later(minutes=6)) == 1
+    assert len(on.tickets) == 1 and [r["ticket_id"] for r in rows(db, desk)] == [7001, None]
+
+
+def test_a_worker_that_restarts_makes_one_test_ticket(db, cfg, app, worker, desk, on, monkeypatch):
+    task = outside_services.queue(db, desk.key, "test", "admin")
+
+    class Stopped(BaseException):
+        pass
+
+    def stops(self, client, ticket):
+        raise Stopped
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(desk), "create_ticket", stops)
+        with pytest.raises(Stopped):
+            _drain(app, db, worker, cfg)
+    db.execute("UPDATE tasks SET status = 'queued', lease_until = NULL WHERE id = ?", (task,))
+    _drain(app, db, worker, cfg)
+    assert "restarted" in outside_services.view(db, task, desk.key, "admin")["text"] and len(rows(db, desk)) == 1
+    desk.retry_due(db, worker, later(minutes=6))
+    assert len(on.tickets) == 1 and rows(db, desk)[0]["ticket_id"] == 7001
+
+
 def test_trying_again_and_a_test_ticket_from_the_page(client, app, db, cfg, worker, desk, on, alerting, two_tenants):
     make_user(db, "admin")
     login(client, "admin")

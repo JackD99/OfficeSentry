@@ -7,7 +7,8 @@ CREATE TABLE connectwise_companies (
     company_id INTEGER NOT NULL,
     company_name TEXT NOT NULL,
     mapped_by TEXT,
-    mapped_at TEXT NOT NULL
+    mapped_at TEXT NOT NULL,
+    checked INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE connectwise_company_list (
@@ -44,7 +45,8 @@ CREATE TABLE halopsa_companies (
     company_id INTEGER NOT NULL,
     company_name TEXT NOT NULL,
     mapped_by TEXT,
-    mapped_at TEXT NOT NULL
+    mapped_at TEXT NOT NULL,
+    checked INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE halopsa_company_list (
@@ -80,3 +82,6 @@ CREATE INDEX halopsa_tickets_key ON halopsa_tickets (alert_key) WHERE resolved_a
 -- old_account is 1 for a ticket made before the desk was connected to another account: its ID says nothing there.
 ALTER TABLE autotask_tickets ADD COLUMN details TEXT;
 ALTER TABLE autotask_tickets ADD COLUMN old_account INTEGER NOT NULL DEFAULT 0;
+-- checked is 1 once a person chose the company, or said that it's right though the client is called something else.
+-- Before this, saving the page kept every guess on it, so what's there is asked about once.
+ALTER TABLE autotask_companies ADD COLUMN checked INTEGER NOT NULL DEFAULT 0;
