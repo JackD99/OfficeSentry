@@ -278,6 +278,7 @@ def _signed_money(n: float, currency: str) -> str:
     keywords="license changes history audit assigned removed added billing reconciliation invoice seats "
     "month over month joiners leavers true-up who gave",
     uses=("billing", "renewal"),
+    compared=False,
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if not snap.has("users") and not snap.has("tenant_profile"):
