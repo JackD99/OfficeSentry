@@ -38,7 +38,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, defender_app, logs, secret_text, secret_tokens, system_health, tenant_keys
+from . import __version__, azure, defender_app, logs, secret_text, secret_tokens, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -553,6 +553,12 @@ def _clients(conn, redact: Redactor, include_identifiers: bool) -> list[dict]:
             entry["audit_addon"] = _audit_feed(feed[0], redact)
         if row := _tolerant(conn, "SELECT * FROM defender_approvals WHERE tenant_id = ?", (t["id"],)):
             entry["defender_app"] = _defender_app(row[0], redact)
+        if access := _tolerant(conn, "SELECT * FROM azure_access WHERE tenant_id = ?", (t["id"],)):
+            entry["azure"] = {
+                "state": azure.state(access[0]).key,
+                "detail": redact(azure.state(access[0]).detail),
+                **{f: access[0][f] for f in ("on_at", "confirmed_at", "off_at", "checked_at", "subscriptions")},
+            }
         if include_identifiers:
             entry["name"] = t["name"]
             entry["tenant_ref"] = t["tenant_ref"]

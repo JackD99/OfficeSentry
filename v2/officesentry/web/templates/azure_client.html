@@ -1,0 +1,117 @@
+{#- Azure for one client (web/azure.client): switch it on, the steps that give the Reader role, check, switch off. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_scope.html" import scope with context %}
+{% block title %}Azure · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'azure', title='Azure') }}
+{{ scope(tenant.name ~ ' only.', 'Switching it on or off changes nothing for your other clients.') }}
+{% set confirmed = on and row.confirmed_at %}
+
+{% if on %}
+<div class="tiles">
+  <div class="tile"><div class="label">Azure</div>
+    <div class="value small-value"><span class="pill {{ state.tone }}">{{ state.label }}</span></div>
+    <div class="foot">{% if state.key == 'on' %}Read every night with everything else.{% elif state.key == 'problem' %}The last good reports are kept.{% else %}Nothing is read until the role is there.{% endif %}</div></div>
+  <div class="tile"><div class="label">Subscriptions</div>
+    <div class="value{% if not confirmed %} small-value{% endif %}">{% if confirmed %}{{ row.subscriptions or 0 }}{% else %}Not seen yet{% endif %}</div>
+    <div class="foot">The ones Office Sentry has the role on.</div></div>
+  <div class="tile"><div class="label">Last read</div>
+    <div class="value small-value">{% if last_run %}{{ ts(last_run.finished_at or last_run.created_at) }}{% else %}Not yet{% endif %}</div>
+    <div class="foot">{% if last_run and last_run.status == 'failed' %}Failed: {{ last_run.error }}{% elif last_run and not last_run.finished_at %}Being read now.{% elif can('collect', tenant.id) %}<a href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">See each collection</a>{% else %}From Azure to Office Sentry.{% endif %}</div></div>
+</div>
+{% endif %}
+
+{% if state.key == 'problem' %}
+<div class="callout warn" role="status">{{ icon('alert') }}<div>{{ state.detail }} Last checked {{ ts(row.checked_at) }}.</div></div>
+{% endif %}
+{% if too_much %}
+<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>Office Sentry has more access than it needs.</strong> It holds {% for r in too_much[:3] %}{% if not loop.first %}, {% endif %}{{ r.role }}{% if r.place %} on {{ r.place }}{% endif %}{% endfor %}{% if too_much|length > 3 %} and {{ too_much|length - 3 }} more{% endif %}. It only ever reads, so ask the client to take that away and leave Reader.</div></div>
+{% endif %}
+
+{% if not on %}
+<section class="card" id="on">
+  <h2>What it adds</h2>
+  <ul>
+    <li><strong>Azure on a page</strong>: subscriptions, budgets, ways to spend less and services Microsoft is retiring.</li>
+    <li><strong>Azure backup and updates</strong>: every server, whether it's backed up and whether updates are waiting.</li>
+    <li><strong>Azure security and access</strong>: who can change things, and what anyone on the internet can reach.</li>
+  </ul>
+  <p>It needs one thing from the client: Azure's own <strong>Reader</strong> role for the app they already approved. There's no new permission to approve, and no other client sees any difference.</p>
+  {% if problem %}
+  <p class="muted m0">{{ problem }}</p>
+  {% else %}
+  <form method="post" action="{{ url_for('azure.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="primary">Switch on for {{ tenant.name }}</button></form>
+  {% endif %}
+  {% if deleting %}<p class="small muted">{{ icon('refresh') }} What was collected is being deleted.</p>
+  {% elif row and row.off_at %}<p class="small muted">Switched off {{ ts(row.off_at) }}{% if row.off_by %} by {{ row.off_by }}{% endif %}.{% if stored %} What was collected before that is kept, and shows again if you switch it back on.{% endif %}</p>{% endif %}
+</section>
+{% else %}
+
+{% macro steps() %}
+  <ol>
+    <li>Sign in at <a href="{{ cloud.azure_portal }}" target="_blank" rel="noopener noreferrer">{{ cloud.azure_portal|replace('https://', '') }}</a> as a Global Administrator of {{ tenant.name }}. Open <strong>Microsoft Entra ID</strong>, <strong>Manage</strong>, <strong>Properties</strong>. Under <strong>Access management for Azure resources</strong> choose <strong>Yes</strong> and save, then sign out and in again.</li>
+    <li>Search for <strong>Management groups</strong> and open the one at the top, usually called <em>Tenant Root Group</em>.</li>
+    <li>Open <strong>Access control (IAM)</strong> and choose <strong>Add</strong>, then <strong>Add role assignment</strong>.</li>
+    <li>Choose the role <strong>Reader</strong> and press Next. Keep <strong>User, group, or service principal</strong>, press <strong>Select members</strong>, search for <strong>{{ app.name }}</strong> and select it.</li>
+    <li>Press <strong>Review + assign</strong>.</li>
+    <li>As the same person, go back to the setting in step 1, choose <strong>No</strong> and save. It gave you control of every subscription, which nobody should keep.</li>
+  </ol>
+  <p class="small">For one subscription only, its Owner can skip steps 1, 2 and 6: search for <strong>Subscriptions</strong>, open it, and do steps 3 to 5 there.</p>
+  {% if app.id and directory %}
+  <details class="by-hand"><summary>Or with Azure's command line</summary>
+    <p class="small">After step 1, this does steps 2 to 5:</p>
+    <textarea class="copy-text" rows="4" readonly id="azure-command" aria-label="Command">az role assignment create --role Reader --assignee-object-id {{ app.id }} --assignee-principal-type ServicePrincipal --scope /providers/Microsoft.Management/managementGroups/{{ directory }}</textarea>
+    <button type="button" class="sm" data-copy="#azure-command">Copy command</button>
+  </details>
+  {% endif %}
+{% endmacro %}
+
+<ol class="setup-steps card send-steps">
+  <li class="{{ 'done' if confirmed else 'current' }}">
+    <div class="step-title">The client gives the Reader role</div>
+    <div class="step-body">
+      {% if confirmed %}<details><summary>Show the steps again</summary>{% endif %}
+      {{ steps() }}
+      <details class="by-hand"><summary>Email these steps to the client</summary>
+        <label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>
+        <label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="email-body">{{ body }}</textarea></label>
+        <div class="form-actions wrap">
+          <button type="button" class="primary" data-copy="#email-body">Copy message</button>
+          <a class="btn" href="mailto:{{ contact.contact_email if contact and contact.contact_email else '' }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
+        </div>
+      </details>
+      {% if confirmed %}</details>{% endif %}
+    </div>
+  </li>
+  <li class="{{ 'done' if confirmed else '' }}">
+    <div class="step-title">Office Sentry sees the subscriptions</div>
+    <div class="step-body">
+      {% if confirmed %}<p class="m0">First seen {{ ts(row.confirmed_at) }}.</p>
+      {% else %}<p class="m0">It looks every hour by itself for 30 days. {{ just_given }}</p>
+      {% if checking %}<p class="small">{{ icon('refresh') }} Checking now. Reload in a minute for the answer.</p>
+      {% elif row.checked_at %}<p class="small">Last checked {{ ts(row.checked_at) }}{% if row.check_error %}: {{ row.check_error }}{% else %}.{% endif %}</p>{% endif %}{% endif %}
+      {% if not checking and tenant.enabled and not tenant.archived_at %}
+      <form method="post" action="{{ url_for('azure.check', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="sm">{{ icon('refresh') }} Check now</button></form>
+      {% endif %}
+    </div>
+  </li>
+</ol>
+
+<section class="card" id="off">
+  <h2>Switch off</h2>
+  <p class="m0">Nothing more is read, and the Azure reports go from {{ tenant.name|possessive }} pages. The role stays in the client's Azure until they remove it, in the same place they gave it.</p>
+  <form method="post" action="{{ url_for('azure.switch_off', tenant_id=tenant.id) }}" class="step-action" data-confirm="Switch Azure off for {{ tenant.name }}?">{{ csrf() }}
+    {% if stored %}<label class="check"><input type="checkbox" name="delete" value="1"> Also delete everything collected from their Azure</label>{% endif %}
+    <button class="sm danger">Switch off</button>
+  </form>
+</section>
+{% endif %}
+
+<details class="card part">
+  <summary class="card-head"><h2>What Office Sentry reads there</h2></summary>
+  <p>The names and settings of subscriptions, servers, addresses, network rules and backup vaults, the roles people hold, budgets, and what Azure Advisor and Defender for Cloud suggest.</p>
+  <p>It never reads what's stored: files, databases, disks, backups, keys or passwords. It can't change anything either.</p>
+  <p class="small">Reader keeps nearly all of that shut as well, but not quite: anyone with it can see a password typed into an ordinary setting, and a few kinds of read-only key. Office Sentry asks for neither.</p>
+</details>
+{% endblock %}

@@ -1,10 +1,10 @@
 """Every call Office Sentry makes to Microsoft: path, version, permission, throttle limits and fallback.
 
-One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT``, ``PURVIEW``, ``DEFENDER`` and, for the audit log add-on,
-``MANAGEMENT``) says, for each Graph path, Exchange or Purview cmdlet, SharePoint REST path, Defender path and audit
-feed path the collectors use, which permission it needs, which of Microsoft's throttling limits (``LIMITS``) it counts
-against and how many units it costs, and what the collector does when Microsoft can't answer. The shared limiter
-(``ratelimit.py``) reads it before each request, and run telemetry groups
+One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT``, ``PURVIEW``, ``DEFENDER``, ``AZURE`` and, for the audit log
+add-on, ``MANAGEMENT``) says, for each Graph path, Exchange or Purview cmdlet, SharePoint REST path, Defender or Azure
+path and audit feed path the collectors use, which permission it needs, which of Microsoft's throttling limits
+(``LIMITS``) it counts against and how many units it costs, and what the collector does when Microsoft can't answer.
+The shared limiter (``ratelimit.py``) reads it before each request, and run telemetry groups
 requests by its paths. ``tests/test_ratelimit.py`` fails when a collector
 calls something that isn't listed here.
 
@@ -33,6 +33,7 @@ FEED_DOCS = (
 )
 DEFENDER_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-assessment-software-vulnerabilities"
 DEFENDER_MACHINE_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-machines"
+AZURE_DOCS = "https://learn.microsoft.com/azure/azure-resource-manager/management/request-limits-and-throttling"
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,9 @@ LIMITS: dict[str, Limit] = {
         Limit("defender_export_hour", 1_000, 3_600, "api", "Defender for Endpoint exports, an hour", DEFENDER_DOCS),
         Limit("defender", 100, 60, "tenant", "Defender for Endpoint", DEFENDER_MACHINE_DOCS),
         Limit("defender_hour", 1_500, 3_600, "tenant", "Defender for Endpoint, an hour", DEFENDER_MACHINE_DOCS),
+        # Azure gives an app a burst of 250 reads, refilled at 25 a second, for each subscription and again for the
+        # tenant. The tenant's is used for all of a client's, so one with several subscriptions is well inside it.
+        Limit("azure", 250, 10, "tenant", "Azure Resource Manager", AZURE_DOCS),
     )
 }
 
@@ -143,6 +147,8 @@ class Endpoint:
             return f"Defender {self.path}"
         if self.api == "management":
             return f"Audit feed {self.path}"
+        if self.api == "azure":
+            return f"Azure {self.path}"
         return f"{version or self.versions[0]} {self.path}" + (f" ({self.select})" if self.select else "")
 
 
@@ -912,6 +918,79 @@ DEFENDER: tuple[Endpoint, ...] = tuple(
     )
 )
 
+# Azure Resource Manager (``arm.py``), only for the clients Azure is switched on for (``azure.py``). GET only: the
+# client refuses a path that isn't here, and sends the version named here. Access comes from Azure's own Reader role,
+# which the client gives Office Sentry's app; no permission on the app covers it. Versions are the ones Microsoft
+# documents each call with.
+READER = "Reader (an Azure role)"
+_SUB = "/subscriptions/{subscription}"
+_IN_GROUP = _SUB + "/resourceGroups/{group}/providers"
+AZURE: tuple[Endpoint, ...] = tuple(
+    Endpoint(path, (version,), READER, ("azure",), api="azure", fallback=fallback)
+    for path, version, fallback in (
+        ("/subscriptions", "2022-12-01", "Asked first; no subscription in the answer means the role isn't there yet"),
+        (f"{_SUB}/resources", "2021-04-01", "Without it the reports say what's in the subscription isn't known"),
+        (
+            f"{_SUB}/providers/Microsoft.Consumption/budgets",
+            "2024-08-01",
+            "Without it spending is shown as not known; a resold plan can hide it",
+        ),
+        (
+            f"{_SUB}/providers/Microsoft.Advisor/recommendations",
+            "2025-01-01",
+            "Without it ways to save and services being retired are shown as not known",
+        ),
+        (f"{_SUB}/providers/Microsoft.Compute/virtualMachines", "2025-04-01", "Without it servers aren't known"),
+        (
+            f"{_IN_GROUP}/Microsoft.Compute/virtualMachines/{{vm}}/instanceView",
+            "2025-04-01",
+            "One server at a time; one that couldn't be read is shown as not known",
+        ),
+        (f"{_SUB}/providers/Microsoft.RecoveryServices/vaults", "2025-02-01", "Without it backups aren't known"),
+        (
+            f"{_IN_GROUP}/Microsoft.RecoveryServices/vaults/{{vault}}/backupProtectedItems",
+            "2025-02-01",
+            "Without it a server with no backup found is shown as not known",
+        ),
+        (
+            f"{_SUB}/providers/Microsoft.DataProtection/backupVaults",
+            "2025-07-01",
+            "The newer kind of vault, for disks, storage and databases; without it those aren't known",
+        ),
+        (
+            f"{_IN_GROUP}/Microsoft.DataProtection/backupVaults/{{vault}}/backupInstances",
+            "2025-07-01",
+            "Without it what the newer kind of vault backs up isn't known",
+        ),
+        (f"{_SUB}/providers/Microsoft.Authorization/roleAssignments", "2022-04-01", "Without it access isn't known"),
+        (
+            f"{_SUB}/providers/Microsoft.Authorization/roleDefinitions",
+            "2022-04-01",
+            "Without it roles are named by their ID, and what they allow isn't known",
+        ),
+        (
+            f"{_SUB}/providers/Microsoft.Authorization/roleEligibilityScheduleInstances",
+            "2020-10-01",
+            "Needs Entra ID P2; without it roles people can switch on aren't known",
+        ),
+        (
+            f"{_SUB}/providers/Microsoft.Security/secureScores",
+            "2020-01-01",
+            "Shown as not set up where Defender for Cloud has never been opened",
+        ),
+        (f"{_SUB}/providers/Microsoft.Security/assessments", "2020-01-01", "As above"),
+        (f"{_SUB}/providers/Microsoft.Security/assessmentMetadata", "2020-01-01", "Without it severity isn't known"),
+        (f"{_SUB}/providers/Microsoft.Security/pricings", "2024-01-01", "Without it Defender plans aren't known"),
+        (
+            f"{_SUB}/providers/Microsoft.Network/publicIPAddresses",
+            "2024-05-01",
+            "Without it what's open to the internet isn't known",
+        ),
+        (f"{_SUB}/providers/Microsoft.Network/networkSecurityGroups", "2024-05-01", "As above"),
+        (f"{_SUB}/providers/Microsoft.Network/networkInterfaces", "2024-05-01", "As above"),
+    )
+)
+
 _EXCHANGE = {e.path: e for e in EXCHANGE}
 _PURVIEW = {e.path: e for e in PURVIEW}
 _ID = re.compile(
@@ -1012,3 +1091,15 @@ def management(url: str) -> Endpoint | None:
 def management_key(url: str) -> str:
     endpoint = management(url)
     return endpoint.key() if endpoint is not None else "Audit feed " + management_path(url)
+
+
+def azure(url: str) -> Endpoint | None:
+    """The catalogue entry for an Azure request (full URL or path). Azure ignores case in its paths, and can write
+    the ones it sends back differently."""
+    path = urlsplit(url).path
+    return next((e for e in AZURE if re.fullmatch(e.pattern.pattern, path, re.IGNORECASE)), None)
+
+
+def azure_key(url: str) -> str:
+    endpoint = azure(url)
+    return endpoint.key() if endpoint is not None else "Azure " + _ID.sub("/{id}", urlsplit(url).path)

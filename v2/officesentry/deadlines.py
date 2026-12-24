@@ -9,6 +9,9 @@ is one of four things, and "couldn't be checked" is never shown as "nothing affe
 * ``CLEAR``: looked at, and nothing here is affected.
 * ``UNKNOWN``: the data it needs hasn't been read, or the client's licence doesn't give it.
 
+For a client with Azure switched on, the Azure services being retired that it still uses are here too (``in_azure``).
+Those come from Azure Advisor, which names what uses each one, not from a page read by hand.
+
 The Microsoft deadlines report draws these. Reads stored snapshots only. When Microsoft moves a date, change it here
 with its ``checked`` date; a new release of Windows is dated in ``devices.WINDOWS_RELEASES``.
 """
@@ -20,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from . import clouds, devices, hybrid, phone_codes
+from . import azure, azure_facts, clouds, devices, hybrid, phone_codes
 from .authmethods import RESET_ONLY, strength
 from .coverage import policy_name
 from .licences import sku_name
@@ -544,6 +547,47 @@ class Result:
         return self.match.state
 
 
+def azure_read(snap: TenantSnapshot) -> bool | None:
+    """Whether Azure Advisor's list was read in every subscription, or None for a client without Azure here."""
+    if not azure.shown(snap.conn, snap.tenant):
+        return None
+    status = next(iter(snap.objects("azure_estate", "azure_status") or []), None)
+    return azure_facts.known(status, azure_facts.ADVICE)
+
+
+def in_azure(snap: TenantSnapshot, now: datetime) -> list[Result]:
+    """The Azure services being retired that something at this client uses. One Azure gives no day for isn't dated, so
+    it's only in Azure on a page."""
+    if azure_read(snap) is None:
+        return []
+    names = {s.get("_id"): s.get("name") for s in snap.objects("azure_estate", "azure_subscription") or []}
+    out = []
+    for (retires, service, to_do), on in azure_facts.retiring(
+        snap.objects("azure_estate", "azure_advice") or []
+    ).items():
+        when = devices.parse_day(retires)
+        if when is None:
+            continue
+        rows = []
+        for a in on:
+            where = names.get(a.get("subscription")) or "a subscription"
+            rows.append(Affected(a.get("name") or where, "In Azure", f"Uses it, in {where}"))
+        found = Match(AFFECTED, counted(len(rows), "resource"), tuple(rows))
+        item = Deadline(
+            f"azure:{service.lower()}:{retires}",
+            f"{service} in Azure",
+            when,
+            "Microsoft switches it off, and what uses it stops working or loses support.",
+            to_do or "Move to what Microsoft offers instead.",
+            LEARN + "azure/advisor/advisor-workbook-service-retirement",
+            lambda snap, now, found=found: found,
+            checked=now.date(),
+            every_cloud=True,
+        )
+        out.append(Result(item, found))
+    return out
+
+
 def check(snap: TenantSnapshot, now: datetime) -> list[Result]:
     """Every deadline with what it means for this client, soonest first."""
     today = now.date()
@@ -556,4 +600,4 @@ def check(snap: TenantSnapshot, now: datetime) -> list[Result]:
         else:
             match = d.match(snap, now)
         out.append(Result(d, match))
-    return out
+    return sorted([*out, *in_azure(snap, now)], key=lambda r: (r.deadline.when, r.deadline.title))

@@ -77,6 +77,10 @@ VOLATILE: dict[str, tuple[str, ...]] = {
     "site": ("reportDate", "lastActivityDate", "storageUsed", "files", "activeFiles", "pageViews"),
     "mailbox_size": ("totalBytes", "itemCount", "deletedBytes"),
     "team": ("lastActivity", "activeUsers", "messages", "meetings"),
+    # Azure: what's spent so far, and when each server was last checked and backed up.
+    "azure_budget": ("spent", "forecast"),
+    "azure_server": ("checked",),
+    "azure_backup": ("lastAt", "point"),
 }
 
 # A run still holds its snapshot: it stored nothing, or retention hasn't removed what it stored.

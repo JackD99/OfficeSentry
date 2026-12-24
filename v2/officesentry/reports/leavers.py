@@ -41,6 +41,7 @@ AREAS = {
     "Group owner": "group with no other owner",
     "List owner": "List with no other owner",
     "Admin role": "admin role",
+    "Azure role": "Azure roles",
 }
 PLURALS = {"phone or tablet": "phones or tablets", "group with no other owner": "groups with no other owner"}
 
@@ -109,6 +110,7 @@ def is_leaver(user: dict, box: dict | None, now: datetime) -> bool | None:
         "groups",
         "distribution-lists",
         "admins",
+        "azure-security",
     ),
     compared=False,
 )

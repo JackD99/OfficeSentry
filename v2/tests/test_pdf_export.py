@@ -14,7 +14,7 @@ import pytest
 
 from officesentry.reports import data_reports, export, rollups
 from officesentry.web import printing
-from tests import auditdata
+from tests import auditdata, azuredata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -95,6 +95,7 @@ def test_every_pdf_download_works_without_weasyprint(client, db, vault, two_tena
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     auditdata.everywhere(db, vault)  # the add-on's report too
+    azuredata.everywhere(db)  # and Azure's
     make_user(db, "admin")
     login(client, "admin")
     for url in _pdf_urls(alpha):
@@ -135,6 +136,7 @@ def test_every_detail_report_renders_as_pdf_with_no_data(client, db, vault, two_
     """Before any collection every report is 'not available'; its PDF still renders."""
     alpha, _ = two_tenants
     auditdata.everywhere(db, vault)  # the add-on's report too
+    azuredata.everywhere(db)  # and Azure's
     make_user(db, "admin")
     login(client, "admin")
     for key in data_reports.REPORTS:

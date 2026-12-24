@@ -64,7 +64,17 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
     today = now.date()
     # What changed leaves the report out when a different set could be checked, or a client whose sign-in log came
     # back would show everything it held as new.
-    out.parts = {r.deadline.key: "failed" if r.state == d.UNKNOWN else "read" for r in results}
+    out.parts = {
+        r.deadline.key: "failed" if r.state == d.UNKNOWN else "read"
+        for r in results
+        if not r.deadline.key.startswith("azure:")  # these come and go with what the client uses
+    }
+    if (read := d.azure_read(snap)) is not None:
+        out.parts["azure"] = "read" if read else "failed"
+    if read is False:
+        out.notes.append(
+            "Azure Advisor couldn't be read in every subscription, so an Azure service being retired may be missing."
+        )
 
     affects = Section(
         TABLE,
@@ -159,7 +169,9 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
     ]
     checked = min(r.deadline.checked for r in results)
     out.footnote = (
-        f"Every date is from Microsoft's own page, last checked on {day(checked.isoformat())}. Microsoft does move "
+        f"Every date is from Microsoft's own page, last checked on {day(checked.isoformat())}"
+        + (", or from Azure Advisor" if read is not None else "")
+        + ". Microsoft does move "
         "dates, so open its page before planning work. When it gives only a month, days are counted to the first of "
         "it. Office Sentry can't tell an app that sends with a password over SMTP AUTH from one that uses modern "
         "sign-in, so both are listed."
