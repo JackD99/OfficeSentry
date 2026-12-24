@@ -706,7 +706,7 @@ EXCHANGE = {
 }
 EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
-EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.TRACE)
+EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.trace)
 EXCHANGE["Get-MailTrafficSummaryReport"] = mailflowdata.traffic_summary(mailflowdata.TOP)
 EXCHANGE.update(purviewdata.ANSWERS)
 EXCHANGE["Get-QuarantineMessage"] = quarantinedata.quarantine(quarantinedata.MESSAGES)
