@@ -64,3 +64,10 @@ TAKEOVER = {
     "UserAuthenticationMethod.ReadWrite.All",
 }
 BROAD = HIGH_RISK_PERMISSIONS | SENSITIVE_DELEGATED | TAKEOVER
+_WRITTEN = {name.lower(): name for name in BROAD}
+
+
+def scopes_in(text: str | None) -> list[str]:
+    """The delegated permissions in a grant's text. Whoever makes a grant through Graph types it, so a powerful one is
+    known in any case and given as Microsoft writes it."""
+    return sorted({_WRITTEN.get(s.lower(), s) for s in (text or "").split()})
