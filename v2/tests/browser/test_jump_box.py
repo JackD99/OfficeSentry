@@ -12,15 +12,6 @@ from officesentry.web import recent
 from tests.browser.test_pages import _axe
 
 KEEPS = recent.keeps  # before the site fixture turns it off
-# What the page did with each key, for the message when the box doesn't open: [key, where, focus, prevented, open].
-KEYS = """() => {
-  const box = document.getElementById('jump'), name = e => e ? e.tagName + '#' + e.id : 'none';
-  window.keysSeen = [];
-  const note = when => e => window.keysSeen.push(
-    [when, e.key, name(e.target), name(document.activeElement), e.defaultPrevented, box.open]);
-  window.addEventListener('keydown', note('before'), true);
-  window.addEventListener('keydown', note('after'));
-}"""
 
 
 @pytest.fixture
@@ -128,7 +119,6 @@ def test_the_empty_box_goes_back_to_what_was_opened_last(signed_in, remembering)
     page.wait_for_url(lambda url: "/data/" not in url)
     client = page.url
     page.goto(client.split("/tenants/")[0] + "/today")
-    page.evaluate(KEYS)
     page.keyboard.press("/")
     expect(box.locator(".jump-label")).to_have_text(["Recently viewed", "Recent places"])
     expect(options.last).to_contain_text("Northwind Traders")
@@ -140,10 +130,7 @@ def test_the_empty_box_goes_back_to_what_was_opened_last(signed_in, remembering)
         stale,
     )
     page.keyboard.press("/")
-    try:
-        expect(box).to_be_visible()
-    except AssertionError:
-        pytest.fail(f"/ didn't open the box again: {page.evaluate('() => window.keysSeen')}")
+    expect(box).to_be_visible()
     expect(box.locator(".jump-label")).to_have_count(1)
     expect(box.locator(".jump-label")).to_have_text("Recently viewed")
     expect(box).not_to_contain_text("Someone Else")
@@ -165,6 +152,25 @@ def test_a_late_close_event_leaves_the_box_opened_again_alone(signed_in):
         }"""
     )
     expect(page.locator("#jump .jump-status")).to_have_text("Nothing matches “xyzzy”")
+
+
+def test_slash_opens_the_box_again_straight_after_it_closed(signed_in):
+    """The browser can take a moment to move the focus out of a closed box, so a quick "/" after Escape can still come
+    from the box's own field. It isn't being typed there. Taking the attribute off, unlike close(), always leaves the
+    focus behind."""
+    page = signed_in()
+    page.keyboard.press("/")
+    expect(page.locator("#jump-q")).to_be_focused()
+    came_from = page.evaluate(
+        """() => {
+          document.getElementById('jump').removeAttribute('open');
+          const from = document.activeElement;
+          from.dispatchEvent(new KeyboardEvent('keydown', {key: '/', bubbles: true, cancelable: true}));
+          return from.id;
+        }"""
+    )
+    assert came_from == "jump-q"  # or this no longer tries what it's for
+    expect(page.locator("#jump")).to_be_visible()
 
 
 def test_the_menu_button_opens_it_on_a_laptop_and_a_phone(signed_in):
