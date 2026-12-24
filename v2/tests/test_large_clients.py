@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, events, store
+from officesentry import adminactivity, events, state_history, store
 from officesentry.reports import data_reports, month_changes, precomputed, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
@@ -194,3 +194,18 @@ def test_every_row_that_names_someone_links_to_them():
             "",
         ]
         assert {r[1].page_href for r in table.rows} == {group}
+
+
+def test_objects_read_together_share_their_field_names(db, two_nights):
+    """A client's 6,000 accounts each held their own copy of every field's name, a third of the memory they took."""
+    first = db.execute("SELECT id FROM runs WHERE collector = 'users' ORDER BY id").fetchone()["id"]
+    assert state_history.recorded(db, first)
+    for read in (store.run_objects, state_history.run_objects):
+        users = read(db, first, "user")
+        assert len(users) > 2
+        names = [k for u in users for k in u if k == "userPrincipalName"]
+        assert len(names) == len(users) and len({id(k) for k in names}) == 1
+        assert users == [
+            {**json.loads(line)[1], "_kind": "user", "_id": oid}
+            for oid, line in store.stored_lines(db, first, "user").items()
+        ]
