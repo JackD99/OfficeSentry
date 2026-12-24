@@ -334,10 +334,10 @@ def test_page_and_all_clients(client, db, alpha, two_tenants):
     make_user(db, "boss", role="admin")
     login(client, "boss")
     page = client.get(f"/tenants/{alpha}/data/{KEY}").get_data(as_text=True)
-    assert '<td class="wrap w-m short">supplier.com ' in page and "Personal addresses" in page
+    assert " data-row>supplier.com</a>" in page and "Personal addresses" in page
     assert client.get(f"/tenants/{alpha}/data/{KEY}.xlsx").status_code == 200
     assert client.get(f"/across/{KEY}").status_code == 200
-    assert ">supplier.com</td>" in client.get(f"/across/{KEY}/rows/{KEY}").get_data(as_text=True)
+    assert " data-row>supplier.com</a>" in client.get(f"/across/{KEY}/rows/{KEY}").get_data(as_text=True)
 
 
 @pytest.mark.parametrize(

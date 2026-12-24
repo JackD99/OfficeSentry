@@ -318,7 +318,7 @@ def test_a_table_an_update_brought_starts_quietly(db, alpha, send):
     sid = email_of(db, alpha)
     send(sid, night(db, alpha, 0, [guest(1)]))
     db.execute("DELETE FROM view_check_rows WHERE tbl = 'guest-accounts'")
-    db.execute("UPDATE view_checks SET version = '2.13.0'")
+    db.execute("UPDATE view_checks SET version = '2.12.0'")
     out, went = send(sid, night(db, alpha, 1, [guest(1), guest(2)]))
     assert isinstance(out, new_lists.NothingSent) and not went
 
