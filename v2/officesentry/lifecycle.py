@@ -360,9 +360,11 @@ def erase(conn, progress=lambda _text: None, keep=lambda: ()) -> str:
     notes = [f"{plural(rows, 'activity history row')} removed"] if rows else []
     db_file = database_file(conn)
     if db_file is not None:
-        # Deleted rows are already zeros in the database (secure_delete), so a VACUUM only gives the free
-        # pages back to the disk: skipped, and said, when there's no room for its copy.
+        # The rows deleted with the client are zeros already (secure_delete), but not what the daily clean-up and
+        # replaced rows left in free pages before that. VACUUM leaves those out of the file it makes. Without room
+        # for its copy, they're overwritten where they are.
         needed, free = packing.vacuum_room(conn, db_file)
+        shrunk = False
         if free < needed:
             notes.append(
                 f"the file wasn't shrunk: that needs about {needed // 2**20:,} MB free and there's {free // 2**20:,} MB"
@@ -371,8 +373,15 @@ def erase(conn, progress=lambda _text: None, keep=lambda: ()) -> str:
             progress("Rebuilding the database file")
             try:
                 packing.vacuum(conn, db_file)
+                shrunk = True
             except sqlite3.OperationalError as exc:
                 notes.append(f"the file wasn't shrunk: {exc}")
+        if not shrunk:
+            progress("Overwriting deleted data in the database file")
+            try:
+                packing.clear_free_pages(conn)
+            except sqlite3.OperationalError as exc:
+                raise EraseError(f"deleted data in the database file couldn't be overwritten: {exc}") from exc
     progress("Writing the database's log back")
     for attempt in range(CHECKPOINT_TRIES):
         if not conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]:
