@@ -195,18 +195,19 @@ def test_a_name_that_is_another_apps_id_isnt_that_app(db, two_tenants):
 def test_the_index_and_a_scan_find_the_same_apps(db, two_tenants):
     alpha, bravo = two_tenants
     collect(db, alpha, zoom())
-    collect(db, bravo, zoom(displayName="Zoom for Bravo"))
+    collect(db, bravo, zoom(displayName="Zoöm for Bravo"))
     tenants = [store.get_tenant(db, t) for t in two_tenants]
 
     def found(q):
         return [(m.app_id, m.name, m.made_by, len(m.clients)) for m in one_app.find(db, tenants, q, NOW).matches]
 
-    scanned = {q: found(q) for q in ("zoo", "survey", APP[:8], "nothing like it")}
+    scanned = {q: found(q) for q in ("zoo", "Zoöm for", "survey", APP[:8], "nothing like it")}
     for t in tenants:
         search_index.refresh(db, t)
     assert len(search_index.current(db, tenants)) == 2
     assert {q: found(q) for q in scanned} == scanned
     assert scanned["zoo"] == [(APP, "Zoom", "Zoom Video Communications (verified)", 2)]
+    assert scanned["Zoöm for"] == [(APP, "Zoöm for Bravo", "Zoom Video Communications (verified)", 1)]
     assert scanned[APP[:8]][0][0] == APP and not scanned["nothing like it"]
 
 
