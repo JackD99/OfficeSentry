@@ -6,6 +6,7 @@ be said as such and never shown as clear, and nobody may see a part from a repor
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 
 import pytest
@@ -130,6 +131,13 @@ def flags(report) -> dict[str, str | None]:
     return {row[0]: flag for row, flag in zip(section.rows, section.flags, strict=True)}
 
 
+def _said(how: str) -> str:
+    """What a route says without its reference, which is random for each install."""
+    said, reference = how.rsplit(" Reference ", 1)
+    assert re.fullmatch(r"[A-Z2-7]{8}\.", reference)
+    return said
+
+
 @pytest.fixture
 def alpha(db, two_tenants, world):
     seed_tenant(db, two_tenants[0], **world)
@@ -150,7 +158,7 @@ def test_each_route_says_how_and_what_to_do(db, alpha):
         FULL,
         ["Through a group they control"],
     )
-    assert ollie["How"] == (
+    assert _said(ollie["How"]) == (
         "Owns the group Tenant admins, whose members hold Privileged Role Administrator. "
         "That role can give anyone any admin role."
     )
@@ -158,7 +166,7 @@ def test_each_route_says_how_and_what_to_do(db, alpha):
 
     dina = people["dina@x.com"]
     assert dina["Could reach"] == FULL and list(dina["Route"].parts) == ["Through an app they control"]
-    assert dina["How"] == "Owns the app Mail Sync Pro, which can give anyone any admin role."
+    assert _said(dina["How"]) == "Owns the app Mail Sync Pro, which can give anyone any admin role."
     assert people["Deploy bot"]["Kind"] == "App"
 
     priya = people["priya@x.com"]

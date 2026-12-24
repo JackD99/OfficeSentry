@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .. import coverage
+from ..admin_routes import COLLECTOR as ROUTES_COLLECTOR
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
+from ..route_finder import UNLICENSED, Finder
 from ..snapshot import TenantSnapshot
 from ..text import day, every, plural, verb
 from .base import Finding, _all_are, _label, _names, _unavailable, rule
@@ -428,6 +430,43 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
         ("fail", f"{plural(len(findings), 'app')} with privileged roles", findings)
         if findings
         else ("pass", "No apps hold privileged roles", [])
+    )
+
+
+@rule(
+    "admin_routes",
+    "Nobody can give themselves admin rights",
+    "Admins",
+    "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
+    "the risk. If nobody knows why it's there, find out who set it up before closing it.",
+    revised="2.13",
+    starts_quiet=True,
+)
+def admin_routes(snap: TenantSnapshot, now: datetime):
+    """The routes through a group or an app somebody controls. Findings, alerts and tickets reach people who can't
+    open Routes to admin, so nothing here names the account, the group, the app or even which of them it's through."""
+    if not snap.has("admin_roles") or not snap.has(ROUTES_COLLECTOR):
+        return _unavailable("Routes to admin hasn't been collected yet")
+    finder = Finder(snap, lambda report: True)
+    if not finder.read_in_full():
+        return _unavailable("Not everything Routes to admin needs could be read, so nothing counts as new or closed")
+    finder.by_group()
+    finder.by_app()
+    findings = [
+        Finding(
+            r.severity,
+            f"Route {r.reference}",
+            "An account could give itself admin rights. Routes to admin has the details under this reference",
+            f"{'later' if r.later else 'now'}|{r.reference}",
+        )
+        for r in finder.routes
+    ]
+    # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
+    keep = ["later"] if UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles")) else []
+    return (
+        ("fail", f"{plural(len(findings), 'route')} to admin rights to review", findings, None, keep)
+        if findings
+        else ("pass", "No account can give itself admin rights through something it controls", [], None, keep)
     )
 
 

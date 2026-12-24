@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 60 data sources (collectors) and 81 detail reports.
+78 checks, 60 data sources (collectors) and 81 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -27,6 +27,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 |---|---|---|---|
 | **Every admin has MFA registered**<br>`admin_mfa` | `admin_roles`, `mfa_registration` |  | Have every admin without MFA register a strong method (Authenticator or a FIDO2 key), or remove their role. Break-glass accounts should use FIDO2 keys kept offline. |
 | **Admins use phishing-resistant sign-in methods**<br>`admin_phishing_resistant` | `admin_roles`, `mfa_registration`, `users` |  | Have every admin register a passkey (in Microsoft Authenticator or on a security key) or Windows Hello for Business, then require the Phishing-resistant MFA authentication strength for admin roles in Conditional Access. Codes and push approvals can be relayed by a fake sign-in page; these can't. |
+| **Nobody can give themselves admin rights**<br>`admin_routes` | `admin_roles` |  | Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept the risk. If nobody knows why it's there, find out who set it up before closing it. |
 | **Every admin is covered by an MFA policy**<br>`admins_ca_mfa` | `admin_roles`, `conditional_access`, `users` |  | Make sure each admin is included in an enabled Conditional Access policy that requires MFA for all apps, and isn't excluded from it directly or through a group. Use a separate policy for break-glass accounts. |
 | **Between 2 and 4 Global Administrators**<br>`global_admin_count` | `admin_roles` |  | Keep two to four Global Administrators: enough for a break-glass account, few enough to protect. Move day-to-day work to narrower roles such as User or Exchange Administrator. |
 | **No guests hold admin roles**<br>`guest_admins` | `admin_roles` |  | Remove admin roles from guest accounts. If an external partner needs access, use GDAP or a member account in this tenant protected by MFA. |

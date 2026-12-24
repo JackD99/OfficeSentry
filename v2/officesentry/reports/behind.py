@@ -20,6 +20,7 @@ REPORT = {
     "guest_admins": "admins",
     "service_principal_admins": "admins",
     "cloud_only_admins": "admins",
+    "admin_routes": "routes-to-admin",
     "admin_phishing_resistant": "auth-methods",
     "phone_only_mfa": "auth-methods",
     "users_mfa_registered": "mfa",

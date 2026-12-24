@@ -103,6 +103,9 @@ class Rule:
     # then every judgement counts as the first one, or the later nights would read as news about the client
     # (``findings.SETTLE_DAYS`` at most).
     settled: Callable[[TenantSnapshot], bool] | None = None
+    # A check for what's new: what it finds the first time it can judge a client is where that client starts, also
+    # for a client added later, so it's stored and nobody is alerted. Needs ``revised``.
+    starts_quiet: bool = False
 
 
 RULES: list[Rule] = []
@@ -117,9 +120,10 @@ def rule(
     needs: tuple[str, ...] = (),
     revised: str = "",
     settled: Callable[[TenantSnapshot], bool] | None = None,
+    starts_quiet: bool = False,
 ):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled))
+        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled, starts_quiet))
         return fn
 
     return decorator

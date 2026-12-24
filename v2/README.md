@@ -692,6 +692,15 @@ Each report is listed under its area in the report menu, in menu order.
   Intune and Azure, who could reset somebody's password, access packages, and
   accounts synced from a client's own servers. A client's own people see it
   only when you select it by name for their portal. It needs no new permission.
+  The check *Nobody can give themselves admin rights* watches for a new way in
+  through a group or an app somebody controls, and alerts like any other check.
+  The first complete collection is each client's starting point: those routes
+  are listed as findings, and nobody is alerted. A collection that failed, or
+  only got part of the way, opens and closes nothing. The finding, the alert
+  and the ticket carry only a reference, such as *Route 7KQ2M9XA*: who it is,
+  and how, is next to the same reference in the report, for people who can
+  open it. A route to full control is rated high; one with less reach, or being
+  able to switch on owning a group, medium.
 <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers

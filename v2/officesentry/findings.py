@@ -17,6 +17,8 @@ as ``updated`` and left out of ``opened``: an upgrade alerts nobody and no
 page counts them as new or fixed. A check whose data takes several nights to
 be read again says so (``settled``), and stays in that first look until it has
 been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
+A check for what's new (``starts_quiet``) has such a first look with every client,
+new ones included: it starts from what was there, and alerts on what comes after.
 """
 
 from __future__ import annotations
@@ -79,11 +81,14 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
     stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
+    starts_quiet = {r.key for r in RULES if r.starts_quiet}
     unsettled = {r.key for r in RULES if r.revised and r.settled and not r.settled(snap)}
     with transaction(conn, immediate=True):
-        if not conn.execute("SELECT 1 FROM findings WHERE tenant_id = ? LIMIT 1", (tenant["id"],)).fetchone():
-            # A client's first sync: every check starts as it is today, also one that can't run yet.
-            for key in revised:
+        first = not conn.execute("SELECT 1 FROM findings WHERE tenant_id = ? LIMIT 1", (tenant["id"],)).fetchone()
+        if first:
+            # A client's first sync: every check starts as it is today, also one that can't run yet. One that
+            # starts quiet waits until it has run.
+            for key in revised.keys() - starts_quiet:
                 _judged_with(conn, tenant["id"], key, revised[key])
         rows = conn.execute("SELECT rule_key, revised FROM check_revisions WHERE tenant_id = ?", (tenant["id"],))
         judged = {row["rule_key"]: row["revised"] for row in rows}
@@ -99,6 +104,8 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                     quiet = r.key not in unsettled
                 elif not since:
                     _judged_with(conn, tenant["id"], r.key, f"{revised[r.key]}{SINCE}{ts}")
+            # In a client's first sync everything found was there from the start: no update opened it.
+            by_update = quiet and not first
             current = by_key(r.findings)
             existing = {
                 row["object_id"]: row
@@ -124,13 +131,11 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                             f.detail,
                             ts,
                             ts,
-                            OPENED if quiet else None,
+                            OPENED if by_update else None,
                         ),
                     ).lastrowid
-                    if quiet:
-                        stats["updated"] += 1
-                    else:
-                        stats["new"] += 1
+                    stats["updated" if by_update else "new"] += 1
+                    if not quiet:
                         opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None

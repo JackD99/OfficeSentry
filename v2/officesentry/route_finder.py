@@ -1,12 +1,14 @@
 """The routes to admin rights in what was collected: who could end up with rights they don't hold all the time, by
 which route, and how reading each part went.
 
-For the Routes to admin report, which leaves out what comes from a report the reader can't open (``may_use``). Reads
-stored data only.
+For the Routes to admin report, which leaves out what comes from a report the reader can't open (``may_use``), and for
+the check on new routes (``checks/identity.py``), which reads all of it and names nobody. Reads stored data only.
 """
 
 from __future__ import annotations
 
+import base64
+import hmac
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -26,6 +28,7 @@ SWITCH = "Can switch on a role"
 ROUTES = (BY_GROUP, BY_APP, BY_ROLE, SWITCH)  # in the order a row says them
 CONTROLLED = [BY_GROUP, BY_APP]
 RANK = {"high": 0, "medium": 1, "low": 2, None: 3}
+FOUND = ("high", "medium")  # the routes the check on new ones reports
 
 UNLICENSED = "unlicensed"
 LOOKED_AT = "Looked at"
@@ -96,6 +99,15 @@ class Unit:
     read: bool  # everyone in it is known
 
 
+@dataclass(frozen=True)
+class Route:
+    """One account's way to admin rights through one group or app it controls, for the check on new ones."""
+
+    reference: str
+    severity: str
+    later: bool  # it has to switch on being the group's owner first (PIM for groups)
+
+
 @dataclass
 class Look:
     """One thing that was looked at: what, the report it's from, how it went, and whether something is missing."""
@@ -120,6 +132,8 @@ class Finder:
 
     def __init__(self, snap: TenantSnapshot, may_use: Callable[[str], bool]):
         self.snap, self.may_use = snap, may_use
+        self.routes: list[Route] = []  # through something they control
+        self._key: str | None = None
         self.looked: list[Look] = []
         self.unasked: set[str] = set()  # the roles whose rules for switching them on weren't read
         self.accounts: dict[str, Account] = {}
@@ -337,11 +351,19 @@ class Finder:
         severity: str | None,
         how: str,
         todo: str,
+        over: str = "",  # the group or app it's through, for a route through something they control
+        later: bool = False,
     ) -> None:
         uid, account = self._who(given)
         account = self.accounts.setdefault(uid, account)
         if account.blocked:
             severity = "low"
+        if over and severity in FOUND:
+            # The same account and thing reaching further than before is another route.
+            found = Route(self.reference(uid, over, FULL if full else SOME), severity, later)
+            if found not in self.routes:
+                self.routes.append(found)
+            how += f" Reference {found.reference}."
         account.full |= full
         if RANK[severity] < RANK[account.severity]:
             account.severity = severity
@@ -358,6 +380,13 @@ class Finder:
         if GLOBAL_ADMIN in held:
             return True
         return bool(roles) and roles <= held
+
+    def reference(self, *parts: str) -> str:
+        """The same short code for the same route on every collection, which says nothing without the report."""
+        if self._key is None:
+            self._key = self.snap.conn.execute("SELECT value FROM settings WHERE key = 'routes.key'").fetchone()[0]
+        text = "\n".join(str(p) for p in (self.snap.tenant["id"], *parts))
+        return base64.b32encode(hmac.digest(self._key.encode(), text.encode(), "sha256"))[:8].decode()
 
     # -- Each route ----------------------------------------------------------------------------------
 
@@ -440,14 +469,17 @@ class Finder:
             what = f"the group {name}, whose members {' and '.join(gives)}.{self.explained(rows)}"
             roles = {_role(r) for r in rows}
             severity = "high" if full else "medium" if whole else "low"
+            later = {self._who(o)[0] for o in can_own[gid]}
             for o in self.owners_of(gid) or []:
                 if not self.has(o, roles):
-                    self.add(o, BY_GROUP, full, severity, f"Owns {what}", f"Take them off the owners of {name}.")
+                    # Switched on for now is the same route as being able to, not another that comes and goes.
+                    over = "" if self._who(o)[0] in later else gid
+                    self.add(o, BY_GROUP, full, severity, f"Owns {what}", f"Take them off the owners of {name}.", over)
             for o in can_own[gid]:
                 if not self.has(o, roles):
                     lower = "medium" if full else "low"
                     how = f"Can switch on being an owner of {what}"
-                    self.add(o, BY_GROUP, full, lower, how, f"Take away their eligible ownership of {name}.")
+                    self.add(o, BY_GROUP, full, lower, how, f"Take away their eligible ownership of {name}.", gid, True)
 
     def owners_of(self, gid: str) -> list[dict] | None:
         """Who owns a group that holds a role, or None when that wasn't read."""
@@ -464,15 +496,19 @@ class Finder:
 
     def by_app(self) -> None:
         """Owners of the apps that could hand out admin rights, and whoever holds an admin role for one alone."""
-        for app in self.apps.values():
+        for aid, app in self.apps.items():
             for o in app.row.get("owners") or []:
-                self._controls(o, app, f"Owns the app {app.name}", f"Take them off the owners of {app.name}")
+                self._controls(o, app, f"Owns the app {app.name}", f"Take them off the owners of {app.name}", aid)
+        switched = self._eligible()
         for r in self.roles or []:
             app = self.apps.get(self._one_app(r))
             if app and r.get("principalId") and r.get("principalType") != "group":
-                verb_ = "Can switch on" if r.get("assignment") == "eligible" else "Holds"
-                held = f"{verb_} {r['roleName']} for the app {app.name}"
-                self._controls(r, app, held, f"Take away their {r['roleName']} role for {app.name}")
+                later = r.get("assignment") == "eligible"
+                held = f"{'Can switch on' if later else 'Holds'} {r['roleName']} for the app {app.name}"
+                # Switched on for now is the same route as being able to, not another that comes and goes.
+                same = not later and (r["principalId"], r["roleName"], r.get("directoryScopeId")) in switched
+                over = "" if same else app.row["_id"]
+                self._controls(r, app, held, f"Take away their {r['roleName']} role for {app.name}", over, later)
 
     def _eligible(self) -> set[tuple]:
         """The roles people can switch on: one of them switched on for now isn't one they hold all the time."""
@@ -482,7 +518,7 @@ class Finder:
             if r.get("assignment") == "eligible"
         }
 
-    def _controls(self, given: dict, app: App, how: str, todo: str) -> None:
+    def _controls(self, given: dict, app: App, how: str, todo: str, over: str = "", later: bool = False) -> None:
         only_roles = not (app.row.get("permissions") or app.groups or app.runs)
         if self.has(given, app.roles if only_roles else set()):
             return
@@ -492,7 +528,9 @@ class Finder:
             said += " The app is switched off."
         elif app.idle:
             said += " What it can act as is switched off."
-        self.add(given, BY_APP, app.full, severity, said, f"{todo}, or remove what the app no longer needs.")
+        self.add(
+            given, BY_APP, app.full, severity, said, f"{todo}, or remove what the app no longer needs.", over, later
+        )
 
     # -- How it went ---------------------------------------------------------------------------------
 
@@ -501,6 +539,26 @@ class Finder:
         self._look_at_units()
         self._look_at_groups()
         self._look_at_apps()
+
+    def read_in_full(self) -> bool:
+        """Whether everything the routes through a group or an app depend on was read, and read in full. Only then
+        does a route that's here, or not here, say anything about the client."""
+        for collector in ("admin_roles", ar.COLLECTOR):
+            run = self.snap.runs.get(collector)
+            if run is None or run["status"] != "succeeded":
+                return False
+        if not self.snap.has("users") or self.pim.get("roles") not in (READ, UNLICENSED):
+            return False
+        if self.pim.get("state") not in (READ, UNLICENSED, "none"):
+            return False
+        if any(r.get("membersRead") is False for rows in self.role_groups.values() for r in rows):
+            return False
+        if any(self.owners_of(gid) is None or self._cut(gid) for gid in self.role_groups):
+            return False
+        if self._kinds_unread() or any(not u.read for u in self._units_covered()):
+            return False
+        status = _status(self.snap, ar.COLLECTOR, "admin_apps_status") or {}
+        return status.get("permissions") == READ and not any(a.unread for a in self.apps.values())
 
     def _kinds_unread(self) -> list[dict]:
         """The roles held by something Microsoft gave no details of: it could be a group, whose owners matter."""

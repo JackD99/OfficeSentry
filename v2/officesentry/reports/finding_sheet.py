@@ -315,6 +315,8 @@ def build(
     first_note = " (in the first collection)" if _in_first_collection(conn, tenant["id"], f["first_seen"]) else ""
     if f["check_update"] == OPENED and not f["reopened_at"]:
         first_note = ", when an update to Office Sentry changed this check"
+        if rule and rule.starts_quiet:
+            first_note = ", when this check first ran for the client"
     sheet.history.append(("First seen", day(f["first_seen"]) + first_note))
     if f["reopened_at"]:
         sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
