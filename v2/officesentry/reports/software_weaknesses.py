@@ -143,7 +143,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     table = _device_table(software, seen, parts)
 
     _tiles(snap, now, out, parts, updates, ended, table)
-    summary = _summary(software, updates, ended, table, parts)
+    different = 0 if "attacks" in _names(status.get("cut")) else len(attacks.rows)  # with some left out, not known
+    summary = _summary(software, updates, ended, table, parts, different)
     out.sections = [summary, updates]
     if parts.get(w.SOFTWARE) == w.READ:
         out.sections.append(ended)
@@ -529,8 +530,11 @@ def _best(software: list[dict]) -> tuple[list[str], int]:
     return names, closed
 
 
-def _summary(software: list[dict], updates: Section, ended: Section, table: Section, parts: dict) -> Section:
-    """The report in a few plain answers, for whoever pays for the work."""
+def _summary(
+    software: list[dict], updates: Section, ended: Section, table: Section, parts: dict, attacks: int
+) -> Section:
+    """The report in a few plain answers, for whoever pays for the work. ``attacks`` is how many different weaknesses
+    have a known attack, or 0 when that isn't known: every other count here has one for each device."""
     section = Section(SUMMARY, ["Question", "Answer", "What to do"], compare=False)
     states = _column(table, "State")
     if parts.get(w.WEAKNESSES) == w.READ:
@@ -561,10 +565,13 @@ def _summary(software: list[dict], updates: Section, ended: Section, table: Sect
                 )
             attacked = [row[0] for row in updates.rows if row[2] != NO_ATTACK]
             n = sum(_column(updates, "With a known attack"))
+            different = ""
+            if 0 < attacks < n:
+                different = ", all the same one" if attacks == 1 else f", {attacks:,} different ones"
             section.add(
                 [
                     "Is there a known attack for any?",
-                    f"Yes, for {n:,} of them{f', in {_some(attacked)}' if attacked else ''}."
+                    f"Yes, for {n:,} of them{different}{f', in {_some(attacked)}' if attacked else ''}."
                     if n
                     else "No, none has been published.",
                     "Update these first, whatever their place in the list." if n else "",
