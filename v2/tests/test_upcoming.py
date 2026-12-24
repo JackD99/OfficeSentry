@@ -223,8 +223,16 @@ def test_dmarc_monitor_only_counts_from_when_the_policy_was_set(db, tenant):
         "UPDATE findings SET first_seen = ? WHERE tenant_id = ? AND object_id = 'x.com:DMARC'",
         ((datetime.now(UTC) - timedelta(days=60)).strftime(ISO), tenant["id"]),
     )
+    db.execute("DELETE FROM summary_cache")  # the past was rewritten here, which no collection does
     since = datetime.now(UTC) - timedelta(days=20)
     assert f"Monitor-only since {since:%-d %b %Y} (20 days)" in detail()
+
+
+def test_dmarc_history_is_read_by_the_worker_not_each_visit(db, tenant, monkeypatch):
+    """Today, Coming up and Clients all list these: with a year of history, reading it took most of their time."""
+    before = _items(db, [tenant])["x.com DMARC is p=none"]
+    monkeypatch.setattr(upcoming.state_history, "object_copies", lambda *a: pytest.fail("read the history"))
+    assert _items(db, [tenant])["x.com DMARC is p=none"] == before
 
 
 def test_accepted_risks_due_for_review(db, tenant):

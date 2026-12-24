@@ -477,30 +477,36 @@ def _monitor_only_since(conn, tenant_id: int, domain: str) -> tuple[str | None, 
     return since, False
 
 
-def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
-    rows = snap.objects("domain_health", "domain") or []
+def _monitor_only(snap: TenantSnapshot, tenant) -> list[tuple[str, str | None, bool]]:
+    """Each domain that sends mail with DMARC at none, and since when (``_monitor_only_since``)."""
+    found = [dnscheck.DomainHealth.from_dict(row) for row in snap.objects("domain_health", "domain") or []]
+    return [
+        (h.domain, *_monitor_only_since(snap.conn, tenant["id"], h.domain))
+        for h in found
+        if h.sends_mail and h.dmarc_policy == "none"
+    ]
+
+
+def _dmarc(conn, tenant, now: datetime, domains) -> list[Item]:
+    """What to say of the domains ``_monitor_only`` found, leaving out those someone accepted as they are."""
     href = f"/tenants/{tenant['id']}/data/domains"
     findings = {
         r["object_id"]: r
-        for r in snap.conn.execute(
+        for r in conn.execute(
             "SELECT object_id, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
             " AND rule_key = 'dmarc_policy' AND resolved_at IS NULL",
             (tenant["id"],),
         )
     }
     out = []
-    for row in rows:
-        h = dnscheck.DomainHealth.from_dict(row)
-        if not h.sends_mail or h.dmarc_policy != "none":
-            continue
-        finding = findings.get(f"{h.domain}:DMARC")
+    for domain, seen, changed in domains:
+        finding = findings.get(f"{domain}:DMARC")
         if (
             finding
             and finding["accepted_at"]
             and (finding["accepted_until"] is None or finding["accepted_until"] > now.strftime(_ISO))
         ):
             continue  # accepted as it is; its review date, if any, is listed as an accepted risk
-        seen, changed = _monitor_only_since(snap.conn, tenant["id"], h.domain)
         start = parse_ts(seen)
         detail = "Monitor-only: spoofed mail from the domain is still delivered."
         if start:
@@ -513,7 +519,7 @@ def _dmarc(snap: TenantSnapshot, tenant, now: datetime) -> list[Item]:
             Item(
                 tenant,
                 DMARC,
-                f"{h.domain} DMARC is p=none",
+                f"{domain} DMARC is p=none",
                 detail + " Check the DMARC reports, then move to p=quarantine and later p=reject.",
                 None,
                 None,
@@ -591,10 +597,13 @@ COLLECTED = (
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
     ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, today)),
 )
-# What also reads the findings, which people accept and the worker syncs at any time.
+# Kept with them, not shown as it is: finding when a domain's policy was first seen as none reads its whole history.
+MONITOR_ONLY = ((DMARC, lambda snap, t, now, today: _monitor_only(snap, t)),)
+# What also reads the findings, which people accept and the worker syncs at any time. ``domains`` is what
+# ``MONITOR_ONLY`` found.
 LIVE = (
-    ("DMARC", lambda snap, t, now, today: _dmarc(snap, t, now)),
-    ("Accepted risks", lambda snap, t, now, today: _accepted_risks(snap.conn, t, now, today)),
+    (DMARC, lambda conn, t, now, today, domains: _dmarc(conn, t, now, domains)),
+    ("Accepted risks", lambda conn, t, now, today, domains: _accepted_risks(conn, t, now, today)),
 )
 
 
@@ -639,11 +648,11 @@ def collect(
         tenant = dict(t)
         data = snap or TenantSnapshot(conn, t)
 
-        def build(parts, data=data, tenant=tenant) -> tuple[list[Item], bool]:
+        def build(parts, source, *more, tenant=tenant) -> tuple[list, bool]:
             found, whole = [], True
             for title, part in parts:
                 try:
-                    found += part(data, tenant, now, today)
+                    found += part(source, tenant, now, today, *more)
                 except Exception:
                     log.exception("Coming up: %s for tenant %s failed", title, tenant["id"])
                     without.append((tenant, title))
@@ -654,17 +663,18 @@ def collect(
         kept = stored.get(t, fingerprint) if stored else None
         if kept is not None:
             items += _restored(tenant, kept["items"])
-            apple = kept["apple"]
+            apple, domains = kept["apple"], kept["monitor_only"]
         else:
-            found, whole = build(COLLECTED)
+            found, whole = build(COLLECTED, data)
             items += found
             apple = sorted(set((enrolment.apple_status(data) or {}).values()))
-            if stored and whole:
-                stored.save(t, fingerprint, {"items": _stored(found), "apple": apple})
+            domains, read = build(MONITOR_ONLY, data)
+            if stored and whole and read:
+                stored.save(t, fingerprint, {"items": _stored(found), "apple": apple, "monitor_only": domains})
         waiting += "waiting" in apple
         if "failed" in apple:
             without.append((tenant, APPLE_PART))
-        items += build(LIVE)[0]
+        items += build(LIVE, conn, domains)[0]
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
