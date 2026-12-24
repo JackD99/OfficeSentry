@@ -766,6 +766,44 @@ def test_after_a_break_in_a_match_that_changed_since_is_off(app, install, db, tw
     assert settings.client(db, one)["problem"] is None
 
 
+@pytest.mark.parametrize("record_id", ["601", None])
+def test_after_a_break_in_what_is_still_to_be_emptied_waits_for_a_person(app, install, db, two_tenants, record_id):
+    """Its client was matched to a wrong company and corrected since the copy, which knows nothing of that record."""
+    one, two = two_tenants
+    _kept_since_the_copy(install, db, one, "501")
+    copy = install.backup()
+    settings.match(db, two, {"company_id": "13", "name": "Charlie"}, "admin")
+    sync.switch_on(db, tenant(db, two), "admin")
+    sync.update(db, two, record_id=record_id, creating_at=None if record_id else iso(datetime.now(UTC)))
+    sync.set_company(db, tenant(db, two), {"company_id": "12", "name": "Bravo Limited"}, "admin")
+    sync.switch_off(db, tenant(db, one), "admin")  # only to be marked, so the copy's word is enough
+    assert [r["what"] for r in sync.leftovers(db)] == [sync.EMPTY, sync.MARK]
+    assert install.restore(copy, carry_over.BROKE_IN)["state"] == "done"
+    [left] = sync.leftovers(db)
+    assert (left["record_id"], left["company_name"], left["what"]) == (record_id, "Charlie", sync.EMPTY)
+    assert left["retry_at"] is None and "just before the restore" in left["problem"]
+    make_user(db, "looks")
+    client = app.test_client()
+    login(client, "looks")
+    page = text(client.get("/admin/documentation"))
+    assert "1 old record may still hold a client's details in the wrong place." in page and "Charlie" in page
+    client.post(f"/admin/documentation/leftovers/{left['id']}", data={"do": "retry"})
+    assert sync.leftovers(db)[0]["retry_at"]
+
+
+def test_after_a_break_in_the_same_old_record_is_listed_once(install, db, two_tenants):
+    one, _ = two_tenants
+    _kept_since_the_copy(install, db, one, "501")
+    sync.switch_off(db, tenant(db, one), "admin")
+    copy = install.backup()
+    sync.switch_off(db, tenant(db, one), "admin", empty=True)
+    db.execute("UPDATE documentation_leftovers SET problem = 'Somebody edited it.', retry_at = NULL")
+    assert install.restore(copy, carry_over.BROKE_IN)["state"] == "done"
+    assert [(r["record_id"], r["what"], r["problem"]) for r in sync.leftovers(db)] == [
+        ("501", sync.EMPTY, "Somebody edited it.")
+    ]
+
+
 def test_after_a_break_in_nothing_goes_where_an_intruder_said(install, db, two_tenants):
     _kept_since_the_copy(install, db, two_tenants[0], "501")
     copy = install.backup()
@@ -773,5 +811,10 @@ def test_after_a_break_in_nothing_goes_where_an_intruder_said(install, db, two_t
         sync.disconnect(db)
         settings.save(db, {"documentation.tool": "hudu", "documentation.address": "https://intruder.example"})
         outside_services.save_key(db, install.vault, "hudu", settings.API_KEY, "https://intruder.example", KEY)
+    settings.match(db, two_tenants[0], {"company_id": "13", "name": "Charlie"}, "intruder")
+    sync.switch_on(db, tenant(db, two_tenants[0]), "intruder")
+    sync.update(db, two_tenants[0], record_id="9")
+    sync.switch_off(db, tenant(db, two_tenants[0]), "intruder", empty=True)
     assert install.restore(copy, carry_over.BROKE_IN)["state"] == "done"
     assert settings.address(settings.load(db)) == HUDU
+    assert sync.leftovers(db) == []  # that one is in the other tool

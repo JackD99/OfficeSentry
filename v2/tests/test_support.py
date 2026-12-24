@@ -351,6 +351,7 @@ def test_names_a_client_or_account_had_before_are_hidden_too(cfg, client, db, tw
         ("Alpha (#1)", ["Alpha"]),
         ("Alpha (#1) to Alpha Group (#1): the same one", ["Alpha", "Alpha Group"]),
         ("record 5 in Alpha (#1)", ["Alpha"]),
+        ("Alpha\nHoldings (#1) to Bravo (#2)", ["Alpha\nHoldings", "Bravo"]),
         ("turned off", []),
     ],
 )
@@ -364,9 +365,11 @@ def test_companies_a_client_was_matched_to_are_hidden_too(cfg, db, two_tenants, 
     alpha, _ = two_tenants
     audit(db, "admin", "docs_company_matched", alpha, "Contoso Holdings (#4) to Fabrikam (#9)")
     audit(db, "admin", "docs_company_matched", None, "Tailspin (#7) to none")
+    audit(db, "admin", "docs_company_matched", alpha, "none to Wingtip\nToys (#8)")
     activity = support.build(db, cfg, now=NOW).files["activity.json"].decode()
     assert f"[client {alpha}] (#4) to [client {alpha}] (#9)" in activity
     assert "[a client that left] (#7) to none" in activity
+    assert f"none to [client {alpha}] (#8)" in activity
 
 
 def test_zip_opens_with_the_readme_first(cfg, db, two_tenants):

@@ -606,6 +606,30 @@ def _documentation_looked_at(conn) -> None:
             " WHERE tenant_id = ?",
             (f"{since} The backup says {row['company_name']}.", tenant_id),
         )
+    _still_to_empty(conn)
+
+
+def _still_to_empty(conn) -> None:
+    """Today's records in a company they shouldn't be in stay on the list after a break-in, or nobody would know of one
+    matched since the copy. An intruder may have put one there, so each waits for a person. With another connection
+    today they're in another tool, and nothing here can reach them."""
+    connected = "SELECT key, value FROM {}.settings WHERE key IN ('documentation.tool', 'documentation.address')"
+    now, was = (dict(conn.execute(connected.format(db)).fetchall()) for db in ("today", "main"))
+    if now != was:
+        return
+    # The copy's own row for the same record goes. One with no ID is found by its reference.
+    conn.execute(
+        "DELETE FROM main.documentation_leftovers AS m WHERE EXISTS (SELECT 1 FROM today.documentation_leftovers t"
+        " WHERE t.what = 'empty' AND (t.record_id = m.record_id OR ((t.record_id IS NULL OR m.record_id IS NULL)"
+        " AND t.reference = m.reference AND t.company_id = m.company_id)))"
+    )
+    columns = ", ".join(c for c in _columns(conn, "documentation_leftovers") if c not in ("id", "problem", "retry_at"))
+    conn.execute(
+        f"INSERT INTO main.documentation_leftovers ({columns}, problem) SELECT {columns},"
+        " CASE WHEN retry_at IS NULL AND problem IS NOT NULL THEN problem ELSE ? END"
+        " FROM today.documentation_leftovers WHERE what = 'empty' ORDER BY id",
+        ("It was still waiting to be emptied just before the restore. Press Try again to empty it.",),
+    )
 
 
 def _take_settings(conn, keys: tuple[str, ...]) -> None:
