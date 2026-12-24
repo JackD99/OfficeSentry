@@ -54,7 +54,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         client_ok=True,
     ),
     Capability("reports.identity", "Identity and access reports", "Users, MFA, admins, sign-ins, guests.", "see", True),
-    Capability("reports.email", "Email reports", "Mailboxes, forwarding, inbox rules, domains.", "see", True),
+    Capability("reports.email", "Email and mailboxes", "Mailboxes, forwarding, inbox rules, domains.", "see", True),
     Capability("reports.files", "Files and Teams reports", "SharePoint, OneDrive, sharing, groups.", "see", True),
     Capability("reports.devices", "Devices and apps reports", "Intune devices, apps and consents.", "see", True),
     Capability(
@@ -78,7 +78,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     ),
     Capability(
         "emails.view",
-        "Emailed reports",
+        "See emailed reports",
         "A client's report schedules and report history; previews also need security findings.",
         "see",
         True,
@@ -113,7 +113,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         "work",
     ),
     Capability(
-        "emails.manage", "Emailed reports", "Set up a client's schedules, contacts and alerts; send now.", "work"
+        "emails.manage", "Set up emailed reports", "Set up a client's schedules, contacts and alerts; send now.", "work"
     ),
     Capability("month_end.review", "Review month-end reports", "The queue, commentary, notes and assignments.", "work"),
     Capability("month_end.approve", "Approve and send month-end reports", "Approve, send and re-issue.", "work"),

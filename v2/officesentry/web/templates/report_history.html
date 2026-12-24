@@ -3,7 +3,7 @@
 {% block title %}Report history · {{ tenant.name }}{% endblock %}
 {% block content %}
 {% set show_emails = can_open('email.tenant_emails',tenant_id=tenant.id) %}
-{{ tenant_header(tenant, 'schedules', title='Report history', back=('Emailed reports', url_for('email.tenant_emails', tenant_id=tenant.id)) if show_emails else none) }}
+{{ tenant_header(tenant, 'schedules', title='Report history', back=('Emails', url_for('email.tenant_emails', tenant_id=tenant.id)) if show_emails else none) }}
 
 <section class="card flush">
   <div class="card-head toolbar">

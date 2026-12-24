@@ -211,7 +211,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         assert 'data-report-search="report-directory"' in page and ">Your views</h3>" in directory
     page = client.get(f"/tenants/{alpha}/data").get_data(as_text=True)
     assert _active(_tab_bar(page)) == ["Reports"] and '<nav class="report-menu"' not in page
-    assert re.search(r"\d+ reports on .*'s data\. Pick one, or search", page)
+    assert re.search(r"\d+ reports on .*(?:'|&#39;)s data\. Pick one, or search", page)
     # A client account gets its own areas, and neither custom reports nor anyone's views.
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")
@@ -355,8 +355,8 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     login(client, "admin")
     backs = {
         _run_href(client, alpha): f'<a href="/tenants/{alpha}/collection">&larr; Data collection</a>',
-        f"/tenants/{alpha}/schedules/new": f'<a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a>',
-        f"/tenants/{alpha}/report-history": f'<a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a>',
+        f"/tenants/{alpha}/schedules/new": f'<a href="/tenants/{alpha}/schedules">&larr; Emails</a>',
+        f"/tenants/{alpha}/report-history": f'<a href="/tenants/{alpha}/schedules">&larr; Emails</a>',
         f"/tenants/{alpha}/offboard": f'<a href="/tenants/{alpha}/manage">&larr; Manage</a>',
         f"/tenants/{alpha}/projects": f'<a href="/tenants/{alpha}/findings">&larr; Findings</a>',
     }
@@ -373,7 +373,7 @@ def test_a_page_opened_from_a_list_says_where_it_came_from(client, db, seeded):
     db.commit()
     for url in (f"/schedules/{sid}/edit", f"/schedules/{sid}/preview"):
         page = client.get(url).get_data(as_text=True)
-        assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emailed reports</a></div>' in page, url
+        assert f'<div class="crumbs"><a href="/tenants/{alpha}/schedules">&larr; Emails</a></div>' in page, url
         assert _active(_tab_bar(page)) == ["Emails"] and ">Back</a>" not in page, url
     digest = client.get("/emails/digests/new").get_data(as_text=True)
     assert (

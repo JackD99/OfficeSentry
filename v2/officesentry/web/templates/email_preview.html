@@ -4,7 +4,7 @@
 {% block title %}Preview · Office Sentry{% endblock %}
 {% block content %}
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}
-{% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emailed reports', back)) }}
+{% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', back)) }}
 {% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">

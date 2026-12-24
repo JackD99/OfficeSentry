@@ -49,6 +49,8 @@
 
 <section class="card flush">
   {% if rows %}
+  {#- Nothing to tick, nothing to press: every month here is sent, paused, blocked or on its way. -#}
+  {% set tickable = namespace(any=false) %}
   {% if admin %}<form method="post" action="{{ url_for('reporting.approve_many', period=period) }}" id="bulk" data-busy="Approving…">
     {{ csrf() }}<input type="hidden" name="show" value="{{ show }}">
   </form>{% endif %}
@@ -59,7 +61,7 @@
     {% for r in rows %}
     <tr>
       {#- A month whose email failed can be ticked too: it's sent again, the same files. Not one that may have arrived. -#}
-      {% if admin %}<td>{% if ((r.state in ('draft', 'in_review') and not r.blocked) or (r.state == 'approved' and r.error and not not_confirmed(r.error))) and not r.paused and not r.approving %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}">{% endif %}</td>{% endif %}
+      {% if admin %}<td>{% if ((r.state in ('draft', 'in_review') and not r.blocked) or (r.state == 'approved' and r.error and not not_confirmed(r.error))) and not r.paused and not r.approving %}{% set tickable.any = true %}<input type="checkbox" name="tenants" value="{{ r.tenant.id }}" form="bulk" aria-label="Select {{ r.tenant.name }}">{% endif %}</td>{% endif %}
       <td data-label="Client"><a class="strong" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a>
         <span class="sub">{{ r.plan.name }}{% if r.paused %} · paused{% endif %}</span></td>
       <td data-label="State">{% if r.approving %}<span class="pill accent">{{ 'Approving…' if r.task.status == 'running' else 'Waiting to approve' }}</span>
@@ -71,14 +73,14 @@
       <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">Nothing flagged</span>
         {% elif r.edited %}<div class="flags"><span class="pill warn" title="The client still sees the approved version until a new version is issued">Changed since approval</span></div>{% endif %}</td>
       <td data-label="Goes to" class="small">{% if r.going %}<span{% if r.going.nobody %} class="warn-text"{% endif %}>{{ r.going.to }}</span><span class="sub">{{ next_run(r.going) if r.state != 'sent' or r.going.next else 'Gone for ' ~ label }}</span><span class="sub">{% if r.going.last %}Last sent {{ r.going.last.at|day }}, for {{ period_name(r.going.last.period) }}{% else %}Never sent{% endif %}</span>{% endif %}</td>
-      <td data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% else %}
-        <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=r.tenant.id) }}">{{ csrf() }}<input type="hidden" name="reviewer" value="me"><input type="hidden" name="from" value="queue"><input type="hidden" name="show" value="{{ show }}"><button class="sm ghost">Take it</button></form>{% endif %}</td>
+      <td data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% elif r.state not in ('draft', 'in_review') %}–{% else %}
+        <form method="post" action="{{ url_for('reporting.assign', period=period, tenant_id=r.tenant.id) }}">{{ csrf() }}<input type="hidden" name="reviewer" value="me"><input type="hidden" name="from" value="queue"><input type="hidden" name="show" value="{{ show }}"><button class="sm ghost">Assign to me</button></form>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% if admin %}
+  {% if admin and tickable.any %}
   <div class="action-row"><button class="primary" form="bulk">{{ icon('send') }} Approve and send selected</button>
     <span class="muted small">Each is frozen as it is now and sent, or published to the portal for plans without email. It runs in the background.</span></div>
   {% endif %}

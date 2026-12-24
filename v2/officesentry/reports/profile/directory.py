@@ -115,7 +115,7 @@ def directory(
         Highlight(
             "No MFA at all",
             no_mfa if enf.known and not reg.note else "Not checked",
-            "Enabled members",
+            "Enabled members who aren't asked for it",
             "bad" if no_mfa else None,
         ),
         Highlight("Admins", sum(bool(r.roles) for r in rows), "Hold an admin role"),

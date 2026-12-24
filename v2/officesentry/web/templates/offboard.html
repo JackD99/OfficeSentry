@@ -26,7 +26,7 @@
     </div>
   </li>
   <li>
-    <div class="step-title">Remove Office Sentry from {{ tenant.name }}'s Microsoft 365</div>
+    <div class="step-title">Remove Office Sentry from {{ tenant.name|possessive }} Microsoft 365</div>
     <div class="step-body">Office Sentry can't do this itself: it only ever reads the tenant. A Global Administrator of {{ tenant.name }} (you, or the client) does it in the Microsoft Entra admin centre:
       <ol>
         <li><em>Roles and admins</em> → <em>Global Reader</em> → select {{ app }} → <em>Remove assignments</em>{% if r.roles_checked and not r.global_reader %} (it didn't hold the role at the last check){% endif %}.</li>

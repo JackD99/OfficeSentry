@@ -138,5 +138,6 @@
 
 {% set skipped = report.reports|selectattr('note')|list %}
 {% if unchanged %}<p class="footnote">No changes in: {{ unchanged|map(attribute='title')|join(', ') }}.</p>{% endif %}
-{% for note, reports in skipped|groupby('note') %}<p class="footnote">Not compared: {{ reports|map(attribute='title')|join(', ') }}. {{ note }}</p>{% endfor %}
+{% for note, reports in skipped|groupby('note') %}{% if reports|length > 8 %}<details class="footnote"><summary>{{ reports|length }} reports not compared. {{ note }}</summary><p>{{ reports|map(attribute='title')|join(', ') }}.</p></details>
+{% else %}<p class="footnote">Not compared: {{ reports|map(attribute='title')|join(', ') }}. {{ note }}</p>{% endif %}{% endfor %}
 {% endblock %}

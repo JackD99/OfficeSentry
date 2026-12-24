@@ -2,7 +2,7 @@
 Subject: New read-only reports for {{ tenant.name }}: one approval needed
 Hi {{ (row.contact_name.split()[0] if row and row.contact_name else 'there') }},
 
-Office Sentry, which we use for {{ tenant.name }}'s Microsoft 365 reports, can now report on more of your Microsoft 365: {{ new|length }} new read-only permission{{ 's' if new|length != 1 }}. Nothing changes until you approve them, and everything you have today keeps working.
+Office Sentry, which we use for {{ tenant.name|possessive }} Microsoft 365 reports, can now report on more of your Microsoft 365: {{ new|length }} new read-only permission{{ 's' if new|length != 1 }}. Nothing changes until you approve them, and everything you have today keeps working.
 
 What's new:
 {% for i in new %}- {{ i.adds }}

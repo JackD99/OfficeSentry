@@ -63,7 +63,10 @@ def open_to(user) -> list[str]:
     if user is None or user["role"] == "client":
         return []
     a = access_of(user)
-    return [key for key, caps in NEEDS.items() if a.can_all(caps)]
+    pages = [key for key, caps in NEEDS.items() if a.can_all(caps)]
+    if home.TODAY in pages and not any(a.can(cap) for cap in LINE_NEEDS.values()):
+        pages.remove(home.TODAY)  # none of its lines are open to them on any client: it would always be empty
+    return pages
 
 
 def home_key(user) -> str | None:

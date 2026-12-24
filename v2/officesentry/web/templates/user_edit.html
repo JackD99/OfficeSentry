@@ -49,7 +49,7 @@
 {% endif %}
 <section class="card narrow-lg">
   <h2>What {{ user.username }} can do</h2>
-  <p class="muted small">As {{ role.name }}{% if access.sees_all %}, on every client{% else %}, on the clients granted above{% endif %}.{% if overrides %} {{ overrides|length|plural('capability', 'capabilities') }} added or taken away for this person{% if overrides|selectattr('tenant_id')|list %}, some on one client only{% endif %}.{% endif %}</p>
+  <p class="muted small">As {{ role.name }}{% if access.sees_all %}, on every client{% elif granted or granted_groups %}, on the clients ticked above{% else %}, on the clients you tick above. <strong>None yet, so {{ user.username }} sees nothing</strong>{% endif %}.{% if overrides %} {{ overrides|length|plural('capability', 'capabilities') }} added or taken away for this person{% if overrides|selectattr('tenant_id')|list %}, some on one client only{% endif %}.{% endif %}</p>
   {% for key, title, help in groups_of_capabilities %}
   {% set held = capabilities|selectattr('group', 'equalto', key)|selectattr('key', 'in', access.anywhere())|list %}
   {% set missing = capabilities|selectattr('group', 'equalto', key)|rejectattr('key', 'in', access.anywhere())|list %}

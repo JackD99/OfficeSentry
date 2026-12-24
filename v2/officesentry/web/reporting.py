@@ -466,6 +466,13 @@ def _review_url(tenant_id: int, period: str, anchor: str = ""):
     return redirect(url_for("reporting.review", period=period, tenant_id=tenant_id) + (f"#{anchor}" if anchor else ""))
 
 
+def _reviewers(tenant_id: int) -> list[str]:
+    """Who a client's month can be given to: staff who can open its review."""
+    from . import finding  # it reads this module through reports
+
+    return [u["username"] for u in finding.holders(tenant_id, "month_end.review")]
+
+
 def _planned_tenant(tenant_id: int):
     t = tenant_or_404(tenant_id)
     plan, _ = month_end.plan_for(g.db, t["id"])
@@ -482,13 +489,9 @@ def review(period: str, tenant_id: int):
     state = month_end.state_of(g.db, t["id"], period, r)
     severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
     taken = {a["rule_key"] for a in month_end.actions(g.db, t["id"]) if a["rule_key"]}
-    staff_users = [
-        u["username"]
-        for u in g.db.execute(
-            "SELECT username FROM users WHERE role IN ('admin', 'analyst') AND disabled = 0"
-            " ORDER BY username COLLATE NOCASE"
-        )
-    ]
+    reviewers = _reviewers(t["id"])
+    if r and r["reviewer"] and r["reviewer"] not in reviewers:
+        reviewers.append(r["reviewer"])  # still theirs until someone changes it
     return render_template(
         "reporting_review.html",
         tenant=t,
@@ -511,7 +514,7 @@ def review(period: str, tenant_id: int):
         notes=month_end.notes(g.db, t["id"], staff=True),
         visibility=month_end.VISIBILITY,
         frozen=month_end.frozen_files(g.db, t["id"], period),
-        staff_users=staff_users,
+        reviewers=reviewers,
         task=month_end.approval_task(g.db, t["id"], period),
         task_text=_task_text,
         pending=tasks.PENDING,
@@ -651,13 +654,9 @@ def assign(period: str, tenant_id: int):
     who = request.form.get("reviewer", "").strip()
     if who == "me":
         who = g.user["username"]
-    if (
-        who
-        and not g.db.execute(
-            "SELECT 1 FROM users WHERE username = ? AND role IN ('admin', 'analyst')", (who,)
-        ).fetchone()
-    ):
-        abort(400)
+    if who and who not in _reviewers(t["id"]):
+        flash("Pick someone who can review this client's reports.", "error")
+        return _review_url(t["id"], period)
     with transaction(g.db):
         month_end.update_review(g.db, t["id"], period, g.user["username"], reviewer=who or None)
         audit(g.db, g.user["username"], "report_reviewer_assigned", t["id"], f"{period}: {who or 'nobody'}")

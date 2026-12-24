@@ -17,7 +17,7 @@
 {% endblock %}
 
 {% block body %}
-<p class="lede">What is still attached to {{ sheet.name }}'s account, and what to do about each item before the account is deleted.
+<p class="lede">What is still attached to {{ sheet.name|possessive }} account, and what to do about each item before the account is deleted.
 {% if r.monthly %}The licences on it cost {{ r.monthly|money(r.currency, 2) }} a month ({{ (r.monthly * 12)|money(r.currency, 2) }} a year){% if r.unpriced %}, not counting {{ r.unpriced|plural('licence') }} with no price yet{% endif %}.{% endif %}</p>
 
 <section class="doc-section">

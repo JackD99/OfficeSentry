@@ -187,7 +187,8 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     login(client, "admin")
     page = client.get("/").get_data(as_text=True)
     assert "data-compare" in page and "downloads-menu" in page and "Client tools" in page
-    assert "Review PDF" in page and "Open findings" in page
+    assert "Open findings" in page
+    assert "Review PDF" not in page  # neither client has been read yet, so there's no review to explain
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, Checks, Over time, Our work, reports
     assert hrefs[:5] == ["/", "/across/evidence", "/across/checks", "/across/over-time", "/across/our-work"]

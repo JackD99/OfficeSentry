@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
 {% from "_email.html" import people, schedule_item, deliveries_table, contact_checks, next_tile with context %}
-{% block title %}Emailed reports · {{ tenant.name }}{% endblock %}
+{% block title %}Emails · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'schedules') }}
 
@@ -18,7 +18,7 @@
     <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} failing</span>{% else %}No failures{% endif %}</div></div>
   <div class="tile"><div class="label">New-finding alerts</div>
     <div class="value small-value">{% if alert and alert.enabled %}<span class="ok-text">On</span>{% else %}<span class="faint">Off</span>{% endif %}</div>
-    <div class="foot">{% if alert %}{{ 'Critical only' if alert.min_severity == 'critical' else 'Critical and high' }}{% elif can_open('email.save_tenant_alert', tenant_id=tenant.id) %}Turn on in the panel on the right{% else %}&nbsp;{% endif %}</div></div>
+    <div class="foot">{% if alert %}{{ 'Critical only' if alert.min_severity == 'critical' else 'Critical and high' }}{% elif can_open('email.save_tenant_alert', tenant_id=tenant.id) %}<a href="#alerts">Turn on</a>{% else %}&nbsp;{% endif %}</div></div>
 </div>
 
 {% for s in failing %}{% set d = last.get(s.id) %}
@@ -41,7 +41,7 @@
     {% elif staff %}
     <div class="empty">
       <h3>No scheduled emails yet</h3>
-      <p>Send {{ tenant.name }}'s reports to the client and your team every week, month or quarter.</p>
+      <p>Send {{ tenant.name|possessive }} reports to the client and your team every week, month or quarter.</p>
       {% if can_open('email.new_schedule', tenant_id=tenant.id) %}<a class="btn primary" href="{{ url_for('email.new_schedule', tenant_id=tenant.id) }}">{{ icon('plus') }} Schedule an email</a>{% endif %}
     </div>
     {% else %}
@@ -59,7 +59,7 @@
 
 {% if staff %}
 <div>
-  <section class="card">
+  <section class="card" id="alerts">
     <div class="card-head"><h2>{{ icon('bell') }} New-finding alerts</h2>{% if alert %}<span class="pill ok">On</span>{% endif %}</div>
     {% set findings = can('reports.security', tenant.id) %}
     {% set edits = can_open('email.save_tenant_alert', tenant_id=tenant.id) %}
