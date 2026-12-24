@@ -63,11 +63,19 @@ _OTHER_NAME = (62, 64)  # OpenSSL: the certificate is for another host name, or 
 class ServiceError(Exception):
     """Why a service couldn't be used, in words for people. Never holds a key, or the address of a request.
 
-    ``retry``: it may work later. ``unsure``: it was a write, and it may have happened."""
+    ``retry``: it may work later. ``unsure``: it was a write, and it may have happened. ``brief``: the same without the
+    service's own words and without names, when the message has either: they can repeat what was sent (``for_log``)."""
 
-    def __init__(self, message: str, retry: bool = False, unsure: bool = False):
+    def __init__(self, message: str, retry: bool = False, unsure: bool = False, brief: str = ""):
         super().__init__(message)
-        self.retry, self.unsure = retry, unsure
+        self.retry, self.unsure, self.brief = retry, unsure, brief
+
+
+def for_log(exc: ServiceError, name: str, address: str) -> str:
+    """Why, for the activity log and a task's error. Both are in the support package, so this is ``exc.brief`` where
+    there is one, and never has the service's address, which the package only leaves out while it's today's."""
+    said, host = (exc.brief or str(exc))[:500], urlsplit(address).hostname
+    return f"Couldn't connect to {name}. Its settings page says why." if host and host in said.lower() else said
 
 
 @dataclass(frozen=True)

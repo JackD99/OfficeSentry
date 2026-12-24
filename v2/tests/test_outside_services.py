@@ -132,6 +132,16 @@ def test_new_keys_for_the_worker_and_the_portal_leave_it_open(db, vault, worker,
     assert outside_services.keys(db, only_new, "docs", ADDRESS) == {"api_key": SECRET}
 
 
+def test_the_log_gets_neither_the_services_own_words_nor_its_address():
+    """An activity log entry and a task's error are both in the support package."""
+    theirs = ServiceError('Docs says: "Contoso Holdings is taken"', brief="Docs answered HTTP 422.")
+    assert outside_services.for_log(theirs, "Docs", ADDRESS) == "Docs answered HTTP 422."
+    named = ServiceError(f"The address of Docs ({HOST}) is on an internal network.")
+    assert HOST not in outside_services.for_log(named, "Docs", ADDRESS)
+    plain = ServiceError("Docs refused the key.")
+    assert outside_services.for_log(plain, "Docs", ADDRESS) == "Docs refused the key."
+
+
 def test_the_support_package_does_not_name_the_service_address(db, vault):
     outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
     assert support.names_to_hide(db)[HOST] == "[service]"
