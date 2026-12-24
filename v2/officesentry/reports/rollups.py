@@ -27,11 +27,11 @@ from ..checks import RULES, SEVERITY_RANK
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import data_reports, evidence, views
+from . import data_reports, evidence, precomputed, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
-from .precomputed import Allowance, Rows, stored_rows
+from .precomputed import PENDING, Allowance, Rows, stored_rows
 from .tables import Table
 
 # For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
@@ -175,9 +175,6 @@ def _whole(value):
 
 
 # -- Monthly review ----------------------------------------------------------------
-
-
-PENDING = "Still being worked out"
 
 
 def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dict | None = None) -> Rollup:
@@ -592,7 +589,7 @@ class AllRows:
     """
 
     report: DataReport
-    totals: dict[str, int]  # table title -> rows across tenants before the cap
+    totals: dict[str, int]  # table title -> rows across tenants before the cap, or left out by ``table``
     without: list[tuple[dict, str]]  # tenants with no data for this report, and why
     left_out: str = ""  # said when the person reading can't open every report this one draws on
 
@@ -627,12 +624,14 @@ def all_rows(
     href=None,
     label: str = "All clients",
     opens: OpensOn | None = None,
+    table: str | None = None,
 ) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
     ``href(tenant)``, when given, is the tenant's own report page: the Tenant cell links to its table.
     ``label`` names the tenants on downloads (a tenant group's name when the page shows one). ``opens`` is
-    ``data_rollup``'s.
+    ``data_rollup``'s. With ``table`` (a table's slug), only that table's rows are kept: the others keep their
+    columns, and ``totals`` still counts their rows.
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -646,11 +645,13 @@ def all_rows(
         now,
     )
     sections: dict[str, Section] = {}
+    slugs: dict[str, str] = {}  # table title -> its slug, which later tables don't change
     totals: Counter = Counter()
     latest: dict[str, str | None] = {}
     without = []
     for t in tenants:
-        report = data_reports.build(conn, t, key, now, opens=opens(t["id"]) if opens else None)
+        snap = TenantSnapshot(conn, t)
+        report = data_reports.build(conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False)
         for source, finished in report.sources:
             latest[source] = max(filter(None, (latest.get(source), finished)), default=None)
         if report.unavailable:
@@ -669,8 +670,15 @@ def all_rows(
                     optional=s.optional + s.optional_across,
                     private=s.private,
                 )
-            cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
+                combined.sections = list(sections.values())
+                slugs = dict(zip(sections, views.table_slugs(combined), strict=True))
             totals[s.title] += len(s.rows)
+            if table is not None and slugs[s.title] != table:
+                if s.rows:
+                    out.columns += [name for name in s.columns if name not in out.columns]
+                continue
+            data_reports.link(snap, [s])
+            cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             flags = s.flags or [None] * len(s.rows)
             for row, flag in zip(s.rows, flags, strict=False):
                 out.rows.append(_place(out, s.columns, row, cell))
@@ -686,6 +694,31 @@ def all_rows(
     if not combined.sections:
         combined.unavailable = "No client has data for this report yet." if tenants else "No clients to show."
     return AllRows(combined, dict(totals), without, left_out)
+
+
+def opening_table(conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None) -> str:
+    """The slug of the table ``all_rows`` opens on: ``asked`` when the report has it, or the first with rows, or
+    "" when no tenant has data. Tenants are only read until that's known, which is usually the first."""
+    now = datetime.now(UTC)
+    found = DataReport(key, "", "", {}, now)  # each table met so far, with rows once a tenant has some
+    for t in tenants:
+        report = data_reports.build(conn, t, key, now, opens=opens(t["id"]) if opens else None, links=False)
+        if report.unavailable:
+            continue
+        met = {s.title: s for s in found.sections}
+        for s in report.sections:
+            if s.title not in met:
+                met[s.title] = s
+            elif s.rows and not met[s.title].rows:
+                met[s.title] = s
+        found.sections = list(met.values())
+        slugs = views.table_slugs(found)
+        if asked in slugs:
+            return asked
+        if not asked and slugs and found.sections[0].rows:
+            return slugs[0]
+    slugs = views.table_slugs(found)
+    return next((slug for slug, s in zip(slugs, found.sections, strict=True) if s.rows), slugs[0] if slugs else "")
 
 
 def cap_section(section: Section) -> int:
@@ -765,6 +798,7 @@ class CheckRow:
     tenant: dict
     cells: dict[str, CheckCell] = field(default_factory=dict)
     note: str = ""
+    pending: bool = False  # the worker is still working its checks out; ``note`` says so
 
     def count(self, status: str) -> int:
         return sum(1 for c in self.cells.values() if c.status == status)
@@ -794,6 +828,10 @@ class CheckMatrix:
         for check in self.checks:
             out.setdefault(check[2], []).append(check)
         return list(out.items())
+
+    @property
+    def pending(self) -> int:
+        return sum(1 for r in self.rows if r.pending)
 
     @property
     def with_failures(self) -> int:
@@ -826,19 +864,23 @@ class CheckMatrix:
         return Table("Checks", header, rows)
 
 
-def check_matrix(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> CheckMatrix:
+def check_matrix(
+    conn, tenants, now: datetime | None = None, rebuild: bool = False, wait: float | None = None
+) -> CheckMatrix:
     """Every check for every tenant, from the latest stored data and the findings' accepted risks.
 
     The same evaluation and accepted-risk handling as the monthly review; nothing is written but
     the stored rows. Without ``now`` (the page, which shows the present), each tenant's row comes
     from ``precomputed`` while that's current, and is built and stored when it isn't (always, with
-    ``rebuild``).
+    ``rebuild``). ``wait`` is how many seconds a page may spend building (``precomputed.ready``).
     """
     live = now is None
+    tenants, late = precomputed.ready(conn, tenants, ("checks",), wait) if wait is not None else (tenants, [])
     now = now or datetime.now(UTC)
     stored = Rows(conn, "checks", tenants, now, rebuild) if live else None
     checks = [(r.key, r.title, r.category) for r in RULES]
     rows = [_check_row(conn, t, now, stored) for t in tenants]
+    rows += [CheckRow(dict(t), note=PENDING, pending=True) for t in late]
     rows.sort(key=lambda r: (bool(r.note), -r.attention, -r.count("fail"), r.tenant["name"].lower()))
     return CheckMatrix(checks, rows, now)
 

@@ -184,11 +184,11 @@ def dashboard():
         from . import client_home
 
         return client_home.render(visible_tenants(g.db, g.user))
-    from .across import ROWS_WAIT, narrow, rollup_page
+    from .across import narrow, rollup_page
     from .home import get_started
 
     tenants = scoped_tenants()
-    allowance = precomputed.Allowance(ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     built = {
         t["id"]: stored_row(g.db, t) or allowance.build(t, lambda t=t: rollup_row(g.db, t, cached=True))
         for t in tenants

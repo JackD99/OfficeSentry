@@ -285,6 +285,12 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
 
 
+def link(snap: TenantSnapshot, sections: list[Section]) -> None:
+    """Make every name in these tables that has a page in Office Sentry open it."""
+    link_people(sections, snap.tenant["id"], people_index(snap))
+    link_pages(sections, page_index(snap))
+
+
 class Many(str):
     """A list cell ("A, B, C") that still knows its items, so a value filter can offer each one.
 
@@ -2320,9 +2326,11 @@ def build(
     as_of: datetime | None = None,
     snap: TenantSnapshot | None = None,
     opens: Opens | None = None,
+    links: bool = True,
 ) -> DataReport:
     """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
-    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``)."""
+    reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``). Without
+    ``links``, names don't open their pages until the caller links the tables it shows (``link``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
@@ -2348,8 +2356,8 @@ def build(
         report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
     say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
-        link_people(report.sections, report.tenant["id"], people_index(snap))
-        link_pages(report.sections, page_index(snap))
+        if links:
+            link(snap, report.sections)
     elif snap.as_of:
         _no_longer_held(conn, snap, collectors, report)
     return report

@@ -2,7 +2,7 @@
     grouped by category; picking a category shows its checks by name. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, sev_counts, downloads with context %}
-{% from "_across.html" import across_head with context %}
+{% from "_across.html" import across_head, still_working with context %}
 {% block title %}Checks · Clients · Office Sentry{% endblock %}
 {% macro check_href(t, key, c) -%}
 {% if c.status == 'accepted' %}{{ url_for('reports.tenant_findings', tenant_id=t.id, view='accepted') }}#check-{{ key }}
@@ -22,6 +22,7 @@
 {%- endmacro %}
 {% block content %}
 {{ across_head('checks', main, 'Checks', count=matrix.rows|length, order='Worst failing checks first') }}
+{{ still_working(matrix.pending) }}
 
 {% if not matrix.rows %}
 <div class="card empty">
@@ -29,14 +30,14 @@
   <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
 </div>
 {% else %}
-{% set no_data = matrix.rows|selectattr('note')|list|length %}
+{% set no_data = matrix.rows|selectattr('note')|list|length - matrix.pending %}
 <div class="tiles">
   <div class="tile"><div class="label">Clients</div><div class="value">{{ matrix.rows|length }}</div>
     <div class="foot">that you look after</div></div>
   <div class="tile{% if matrix.with_failures %} tone-warn{% endif %}"><div class="label">With failing checks</div><div class="value">{{ matrix.with_failures }}</div>
     <div class="foot">of {{ matrix.checks|length }} checks</div></div>
   <div class="tile"><div class="label">No data yet</div><div class="value">{{ no_data }}</div>
-    <div class="foot">{% if no_data %}the reason is under each client's name{% else %}every client has data{% endif %}</div></div>
+    <div class="foot">{% if no_data %}the reason is under each client's name{% elif matrix.pending %}of the {{ (matrix.rows|length - matrix.pending)|plural('client') }} ready so far{% else %}every client has data{% endif %}</div></div>
 </div>
 
 <nav class="subtabs" aria-label="Check category">
@@ -81,7 +82,7 @@
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">{{ t.name }}</a>
         {% if row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
       {% if row.note %}
-      <td colspan="{{ 1 + ((chosen[1] if chosen else categories)|length) }}" class="muted" data-label="Status">Not available</td>
+      <td colspan="{{ 1 + ((chosen[1] if chosen else categories)|length) }}" class="muted" data-label="Status">{{ 'Not ready yet' if row.pending else 'Not available' }}</td>
       {% else %}
       <td class="num" data-label="Failing" data-sort="{{ row.attention }}">{{ sev_counts(row.severities) }}</td>
       {% if chosen %}

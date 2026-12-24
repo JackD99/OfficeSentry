@@ -116,8 +116,8 @@
 
 
 {#- Said while the worker still has clients' rows to build (precomputed.Allowance), so no total reads as complete. -#}
-{% macro still_working(rollup) -%}
-{% if rollup.pending %}<div class="callout">{{ icon('clock') }}<div><strong>{{ rollup.pending|plural('client') }} still being worked out.</strong> Their figures aren't counted yet. This happens after an update or a restore. Reload the page in a few minutes.</div></div>{% endif %}
+{% macro still_working(pending) -%}
+{% if pending %}<div class="callout">{{ icon('clock') }}<div><strong>{{ pending|plural('client') }} still being worked out.</strong> Their figures aren't counted yet. This happens after an update or a restore. Reload the page in a few minutes.</div></div>{% endif %}
 {%- endmacro %}
 
 {#- One low line of counts above the comparison, in place of a panel each. -#}

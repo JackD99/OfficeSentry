@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from functools import lru_cache
 
 from .app_access import BROAD, TAKEOVER
 from .devices import parse_ts
@@ -119,6 +120,7 @@ _ACTIVITIES = {
 }
 
 
+@lru_cache(maxsize=4096)  # a few hundred names, on millions of events
 def _norm(name: str | None) -> str:
     return re.sub(r"\s+", " ", (name or "").replace("–", "-").replace("—", "-")).strip().lower()
 

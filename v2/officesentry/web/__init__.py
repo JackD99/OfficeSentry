@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import logging
 import secrets
 import sqlite3
@@ -238,6 +239,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             cant_start(exc)
     started = time.monotonic()
     logs.setup(cfg.data_dir, "web")
+    if portal and not cfg.testing:
+        # A page over every client holds hundreds of thousands of small objects until it's sent, and Python's default
+        # sweeps through them again and again: fewer sweeps save about a quarter of the time, in the same memory.
+        # gunicorn's workers are forked from this process, so they get it too.
+        gc.set_threshold(20_000, 20, 10)
     app = Flask(__name__)
     app.session_interface = _Sessions()
     app.url_map.converters["int"] = _Id  # before any route is added

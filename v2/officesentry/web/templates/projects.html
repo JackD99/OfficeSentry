@@ -1,6 +1,7 @@
 {#- Recommended projects across every tenant (projects.pipeline), for account managers. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, downloads %}
+{% from "_across.html" import still_working with context %}
 {% from "_projects.html" import status_form, why with context %}
 {% block title %}Projects · Office Sentry{% endblock %}
 {% block content %}
@@ -15,10 +16,11 @@
   <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
 </div>
 {% else %}
+{{ still_working(data.pending) }}
 {% set agreed, proposed, suggested = data.count('', 'agreed'), data.count('', 'proposed'), data.count('', 'suggested') %}
 <div class="callout lead-answer" role="status">{{ icon('projects') }}
   <div><strong>{% if agreed or proposed or suggested %}{{ suggested|plural('project') if suggested else 'Nothing new' }} to propose{% if proposed %}, {{ proposed }} waiting on a client{% endif %}{% if agreed %}, {{ agreed }} agreed{% endif %}.{% else %}No projects to recommend.{% endif %}</strong>
-    <div class="small">For {{ data.tenants_with }} of {{ data.rows|length|plural('client') }}. {% if data.quick_fixes %}{{ data.quick_fixes|plural('smaller job') }} {{ 'is a quick fix' if data.quick_fixes == 1 else 'are quick fixes' }} on each client's page.{% endif %}</div></div>
+    <div class="small">For {{ data.tenants_with }} of {{ (data.rows|length - data.pending)|plural('client') }}{{ ' ready so far' if data.pending }}. {% if data.quick_fixes %}{{ data.quick_fixes|plural('smaller job') }} {{ 'is a quick fix' if data.quick_fixes == 1 else 'are quick fixes' }} on each client's page.{% endif %}</div></div>
 </div>
 
 {% macro to(status) %}{{ url_for('projects.index', project=project or None, status=status or None) }}{% endmacro %}
@@ -68,8 +70,8 @@
     {% endfor %}
   </table>
   </div>
-  {% else %}<div class="empty compact"><p>{% if status == 'declined' %}Nothing declined.{% elif status %}Nothing {{ statuses[status]|lower }}{% if project %} of this kind{% endif %}.{% else %}No projects to recommend{% if project %} of this kind{% endif %}. Every client passes the checks behind them, or their findings are accepted risks.{% endif %}</p></div>{% endif %}
-  {% set no_data = data.rows|selectattr('note')|list %}
+  {% else %}<div class="empty compact"><p>{% if status == 'declined' %}Nothing declined.{% elif status %}Nothing {{ statuses[status]|lower }}{% if project %} of this kind{% endif %}.{% else %}No projects to recommend{% if project %} of this kind{% endif %}{% if data.pending %} for the clients ready so far{% else %}. Every client passes the checks behind them, or their findings are accepted risks{% endif %}.{% endif %}</p></div>{% endif %}
+  {% set no_data = data.rows|rejectattr('pending')|selectattr('note')|list %}
   {% if no_data %}<p class="footnote pad">Not included: {% for row in no_data %}{{ row.tenant.name }} ({{ row.note|lower|replace('.', '') }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 </div>
 <p class="footnote">Recommendations come from the same checks as the monthly review, on each client's latest data. An amount is what the work could save, not what has been saved. Findings accepted as a risk don't count towards them.</p>

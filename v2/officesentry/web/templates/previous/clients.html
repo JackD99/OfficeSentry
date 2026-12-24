@@ -48,7 +48,7 @@
 {% if overview %}{% include "_clients_header.html" %}
 {% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
-{{ still_working(rollup) }}
+{{ still_working(rollup.pending) }}
 
 {% if not rollup.rows %}
 {% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
