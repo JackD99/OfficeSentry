@@ -48,6 +48,7 @@ def onedrive_part(p: Person) -> Part:
                 f"Sign-in is blocked and the OneDrive still holds {_size_text(used)}. Move what's needed "
                 "before the account is deleted.",
                 "onedrive",
+                "Move what's needed before the account is deleted.",
             )
 
     names = p.keys | ({p.user["displayName"].lower()} if p.user.get("displayName") else set())
@@ -88,13 +89,19 @@ def onedrive_part(p: Person) -> Part:
         anyone = sum(s.get("exposure") == "anyone" for s in mine)
         outside = sorted({e for s in mine for e in s.get("externalPeople") or []})
         if anyone:
-            p.flag("high", f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.", "onedrive")
+            p.flag(
+                "high",
+                f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.",
+                "onedrive",
+                "Check each still needs an open link. If not, share it with named people instead.",
+            )
         if outside:
             p.flag(
                 "medium",
                 f"Shares OneDrive files with {_plural(len(outside), 'person', 'people')} outside the "
                 f"organisation ({', '.join(outside[:3])}{' and more' if len(outside) > 3 else ''}).",
                 "onedrive",
+                "Check they should still have them.",
             )
         if anyone:
             result.summary, result.tone = "Shared with anyone", "bad"

@@ -47,7 +47,8 @@ def apps_part(p: Person) -> Part:
             ("medium" if risky else "low") if third else None,
         )
         if third and risky:
-            p.flag("medium", f"Gave {name} access to {', '.join(risky)}. Check it's an app the business uses.", "apps")
+            todo = "Check it's an app the business uses."
+            p.flag("medium", f"Gave {name} access to {', '.join(risky)}. {todo}", "apps", todo)
     result.tables = [table]
     result.summary = _plural(len(by_app), "app")
     return result

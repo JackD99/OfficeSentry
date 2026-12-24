@@ -47,7 +47,12 @@ def devices_part(p: Person) -> Part:
         if issues:
             problems += 1
             if flag in ("high", "medium"):
-                p.flag(flag, f"{d.get('deviceName')}: {'; '.join(issues)}.", "devices")
+                p.flag(
+                    flag,
+                    f"{d.get('deviceName')}: {'; '.join(issues)}.",
+                    "devices",
+                    "Fix what's named, or stop the device opening company data.",
+                )
     result.tables = [table]
     result.summary = _plural(len(mine), "device") + (f", {problems} with problems" if problems else "")
     result.tone = "warn" if problems else "ok"

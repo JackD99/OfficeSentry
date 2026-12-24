@@ -379,7 +379,7 @@ def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list
             )
     printed = []
     for module, *_ in kinds.values():
-        monkeypatch.setattr(module, "pdf_response", lambda *a, report, **kw: printed.append(report) or "pdf")
+        monkeypatch.setattr(module, "pdf_response", lambda *a, **kw: printed.append(kw) or "pdf")
 
     def seen(kind: str) -> list[tuple[bool, bool]]:
         """Whether the left-out check and the other one are on the page, the workbook and the PDF."""
@@ -389,7 +389,9 @@ def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list
         book = load_workbook(BytesIO(client.get(f"{url}.xlsx").data))
         cells = [str(c) for sheet in book for row in sheet.iter_rows(values_only=True) for c in row if c is not None]
         assert client.get(f"{url}.pdf").status_code == 200
-        pdf = [str(c) for s in printed.pop().sections for row in s.rows for c in row]
+        given = printed.pop()  # a person's PDF is made from the short form of their page
+        tables = [t for b in given["brief"].blocks for t in b.tables] if "brief" in given else given["report"].sections
+        pdf = [str(c) for s in tables for row in s.rows for c in row]
         texts = (unescape(page.get_data(as_text=True)), "\n".join(cells), "\n".join(pdf))
         return [(RULE_TITLES[out] in t, RULE_TITLES[kept] in t) for t in texts]
 

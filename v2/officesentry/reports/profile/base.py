@@ -48,6 +48,17 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    todo: str = ""  # what to do about it: often the last words of ``text`` already
+
+    @property
+    def found(self) -> str:
+        """What was found, without what to do about it."""
+        return self.text.removesuffix(self.todo).rstrip()
+
+    @property
+    def says_more(self) -> str:
+        """What to do, when ``text`` doesn't say it."""
+        return "" if self.text.endswith(self.todo) else self.todo
 
 
 @dataclass
@@ -221,6 +232,7 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
+        self.password_only: tuple[int, int] | None = None  # sign-ins flagged for it lately, of how many that succeeded
         self._everyones_roles = roles
         self._index: dict[str, str] | None = None
         self._pages: list = []
@@ -242,8 +254,9 @@ class Person:
         """No sign-in for ``INACTIVE_DAYS`` when Users was read, or None when sign-in dates aren't known."""
         return is_stale(self.user, self.snap.read_at("users", self.now), INACTIVE_DAYS)
 
-    def flag(self, severity: str, text: str, part: str = "") -> None:
-        self.attention.append(Attention(severity, text, part))
+    def flag(self, severity: str, text: str, part: str = "", todo: str = "") -> None:
+        """Something for "Needs attention". ``todo`` is what to do about it, whether or not ``text`` ends with it."""
+        self.attention.append(Attention(severity, text, part, todo))
 
     def opens(self, key: str) -> bool:
         """Whether whoever is reading can open a detail report. One they can't is named under ``closed``."""

@@ -34,6 +34,7 @@ from . import (  # noqa: F401
     usage,
 )
 from .base import PARTS, Attention, Part, Person, Profile, part  # noqa: F401
+from .brief import Brief, brief  # noqa: F401
 from .directory import DirectoryRow, directory  # noqa: F401
 from .from_reports import StarterSheet, starter_sheet  # noqa: F401
 from .history import history  # noqa: F401
@@ -44,6 +45,7 @@ from .timeline import TIMELINE_DAYS, TIMELINE_LIMIT  # noqa: F401
 # Every module of the package, for ``user_profile``.
 MODULES = (
     "base",
+    "brief",
     "page",
     "history",
     "directory",

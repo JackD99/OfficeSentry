@@ -57,6 +57,7 @@ def licences_part(p: Person) -> Part:
                 "No usage location is set, so licences can only come from groups (which use the "
                 "organisation's country). Set one before assigning a licence directly.",
                 "licences",
+                "Set one before assigning a licence directly.",
             )
     if not held and not failed:
         result.summary, result.empty = "None", "Holds no licences."
@@ -94,6 +95,7 @@ def licences_part(p: Person) -> Part:
                 "low" if e.active else "medium",
                 f"{name}{source} {'only partly works' if e.active else 'was not assigned'}. {meaning}. {todo}.",
                 "licences",
+                f"{todo}.",
             )
         if sid not in failed and (skus.get(sid) or {}).get("capabilityStatus") in ("Suspended", "LockedOut"):
             p.flag(
@@ -101,6 +103,7 @@ def licences_part(p: Person) -> Part:
                 f"{name} comes from a suspended subscription, so it doesn't work. Reactivate the "
                 "subscription or remove the licence.",
                 "licences",
+                "Reactivate the subscription or remove the licence.",
             )
         if a and a.direct and a.groups:
             p.flag(
@@ -108,6 +111,7 @@ def licences_part(p: Person) -> Part:
                 f"{name} is assigned directly and by {', '.join(groups.get(g) or g for g in a.groups)}, "
                 "so taking them out of the group won't remove it.",
                 "licences",
+                "Remove the direct one if the group should decide who has it.",
             )
     if failed:
         result.tone = "warn"
@@ -126,12 +130,14 @@ def licences_part(p: Person) -> Part:
             f"Sign-in is blocked but the account still holds {_plural(len(paid), 'paid licence')}"
             f"{cost}. Remove them or convert the mailbox to shared.",
             "licences",
+            "Remove them or convert the mailbox to shared.",
         )
     elif paid and p.inactive:
         p.flag(
             "medium",
             f"No sign-in for {INACTIVE_DAYS} days or more but holds {_plural(len(paid), 'paid licence')}{cost}.",
             "licences",
+            "Ask whether they still need them.",
         )
     plans = {
         sid: {sp.get("servicePlanId") for sp in s.get("servicePlans") or [] if sp.get("servicePlanId")}
@@ -143,6 +149,9 @@ def licences_part(p: Person) -> Part:
             if a == b or not plans.get(a) or not plans[a] <= plans.get(b, set()) or (plans[a] == plans[b] and a > b):
                 continue
             p.flag(
-                "low", f"{names[a]} is already included in {names[b]}, so one of them is probably wasted.", "licences"
+                "low",
+                f"{names[a]} is already included in {names[b]}, so one of them is probably wasted.",
+                "licences",
+                f"Remove {names[a]} if nothing else needs it.",
             )
     return result

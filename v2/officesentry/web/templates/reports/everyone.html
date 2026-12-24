@@ -1,0 +1,77 @@
+{#- Everybody at one client (reports/everyone.py): the picture, who needs attention and why, then a line for each person. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+{% set wide = true %}
+{% set collected = report.sources|map(attribute=1)|select|list %}
+
+{% block doc_title %}Everyone{% endblock %}
+{% block client %}{{ report.tenant.name }}{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Prepared by', brand.display_name) }}
+  {{ ui.meta('Date', report.generated_at|day) }}
+  {{ ui.meta('Data collected', (collected|max)|when if collected else 'Not collected yet') }}
+  {{ ui.meta('Microsoft 365 tenant', report.tenant.tenant_ref) }}
+{% endblock %}
+
+{% block body %}
+{% call ui.figures(report.tiles|length, one_row=true) %}{% for h in report.tiles %}{{ ui.figure(h.label, '{:,}'.format(h.value) if h.value is number else h.value, h.foot, h.tone) }}{% endfor %}{% endcall %}
+
+{% if report.mfa or report.seen %}
+<div class="pictures keep">
+  {% if report.mfa %}{{ ui.breakdown('MFA, for members who can sign in', report.mfa) }}{% endif %}
+  {% if report.seen %}{{ ui.breakdown('Last sign-in, for every account that can sign in', report.seen) }}{% endif %}
+</div>
+{% endif %}
+
+{% set first = report.named %}
+<section class="doc-section">
+  <h2>Who needs attention, and why{% if first %} <span class="count">{{ '{:,}'.format(report.first.rows|length) }}</span>{% endif %}</h2>
+  {% if first is none %}<p class="empty-note">{{ report.notes[0] }}</p>
+  {% elif first.rows %}
+  {% if first.cut %}<p class="section-intro">{{ first.cut }} The spreadsheet (XLSX) has them all.</p>{% endif %}
+  <div class="table-wrap"><table class="data todo people">
+    <thead><tr><th class="flag">Flag</th><th>Who</th><th>Why first</th><th>What stands out</th></tr></thead>
+    <tbody>{% for name, upn, why, words in first.rows %}<tr><td class="flag">{{ ui.sev(first.flags[loop.index0]) }}</td><td><strong>{{ name or upn }}</strong>{% if name and upn != name %}<span class="sub">{{ upn|breakable }}</span>{% endif %}</td><td>{{ why }}</td><td>{{ words|breakable }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty-note">{{ first.empty }}</p>{% endif %}
+</section>
+
+{% if report.todo and report.todo.rows %}
+<section class="doc-section">
+  <h2>{{ report.todo.title }}</h2>
+  {{ ui.data_table(report.todo) }}
+</section>
+{% endif %}
+
+{% set lines = report.listed %}
+{% set known = lines|rejectattr('devices', 'none')|list|length > 0 %}
+<section class="doc-section">
+  <h2>{{ 'Everyone' if report.everybody else 'Accounts to look at' }} <span class="count">{{ lines|length }}{% if not report.everybody %} of {{ '{:,}'.format(report.lines|length) }}{% endif %}</span></h2>
+  {% if report.listed_note %}<p class="section-intro">{{ report.listed_note }}</p>{% endif %}
+  {% if lines %}
+  <div class="table-wrap"><table class="data lines">
+    <thead><tr><th>Name</th><th>Last sign-in</th><th>MFA</th><th>Admin roles</th><th>Licences</th><th class="num">A month</th>{% if known %}<th>Devices</th>{% endif %}{% if report.shows_findings %}<th class="num">Findings</th>{% endif %}<th>Look first</th></tr></thead>
+    <tbody>{% for line in lines %}{% set r = line.row %}
+    <tr{% if not r.enabled %} class="off"{% endif %}><td><strong>{{ r.name }}</strong>{% if r.kind != 'Member' %} <span class="pill">{{ r.kind }}</span>{% endif %}{% if line.address and line.address != r.name %}<span class="sub">{{ line.address|breakable }}</span>{% endif %}</td>
+      <td class="nw">{{ r.last_sign_in }}{% if not r.enabled %}<span class="sub">Sign-in blocked</span>{% endif %}</td>
+      <td>{% if r.mfa_tone %}<span class="pill {{ r.mfa_tone }}">{{ r.mfa }}</span>{% else %}{{ r.mfa }}{% endif %}</td>
+      <td>{{ few(r.roles) or '–' }}</td>
+      <td>{{ few(line.licences.parts) or '–' }}</td>
+      <td class="num">{{ line.cost or '–' }}</td>
+      {% if known %}<td class="nw">{% if line.devices is none %}Not known{% elif line.device_problems %}{{ line.devices }} <span class="pill warn">{{ line.device_problems }} to fix</span>{% else %}{{ line.devices or '–' }}{% endif %}</td>{% endif %}
+      {% if report.shows_findings %}<td class="num">{{ r.findings or '–' }}</td>{% endif %}
+      <td class="nw">{% if line.flag %}{{ ui.sev(line.flag) }}{% else %}–{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</section>
+
+<footer class="about keep">
+  {% if report.notes %}<p><strong>Not checked.</strong> {{ report.notes|join(' ') }}</p>{% endif %}
+  <p><strong>More detail.</strong> The spreadsheet (XLSX) has every account and every column. Each person's own page has a report like this one about them alone.</p>
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Read from Microsoft 365 with read-only access; nothing was changed.
+  {{ ui.collected(report.sources) }}</p>
+</footer>
+{% endblock %}

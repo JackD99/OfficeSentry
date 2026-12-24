@@ -362,7 +362,10 @@ EXAMPLES = {
         "/tenants/{t}/data/subscriptions.pdf",
         "Every subscription, what is assigned and what is paid for but unused.",
     ),
-    "account-page.pdf": ("/tenants/{t}/users/u1.pdf", "Everything about one person's account on one page."),
+    "account-page.pdf": (
+        "/tenants/{t}/users/u1.pdf",
+        "One person's account: what needs attention, what to do about it, and the rest in brief.",
+    ),
     "what-changed-all-clients.pdf": ("/changes.pdf", "Month-over-month changes across every client."),
     "all-clients-monthly-review.pdf": (
         "/across/review.pdf",

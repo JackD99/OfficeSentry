@@ -2,12 +2,41 @@
 
 from __future__ import annotations
 
+from ... import laptops
 from ...licences import load_prices, sku_name
 from ...text import plural as _plural
 from ..data_reports import Section
-from ..identity_reports import Money
+from ..identity_reports import Money, _parse
 from .base import Part, Person, _currency, _day, part
 from .licences import _licences
+
+
+def _cheaper(sg) -> str:
+    """What a suggestion is, as a sentence that can't be read as saying what the licence held includes."""
+    name = sku_name(sg.current)
+    if sg.keep_mailbox:
+        return f"Could do without {name} by turning the mailbox into a shared one."
+    if sg.target == "":
+        return f"Could do without {name}."
+    if sg.target is None:
+        return f"Could have a cheaper plan than {name}: one without the desktop Office apps."
+    return f"Could move from {name} to {sg.action}, which costs less."
+
+
+def _suggestions(p: Person, row: dict, held: list[str], box: dict | None, prices) -> list:
+    """The cheaper licences Licence right-sizing gives for them: it leaves the blocked and the inactive to Licence
+    waste, can't judge a new account, and has nobody move for no saving."""
+    from ... import usage
+
+    if not p.enabled or p.guest or p.inactive:
+        return []
+    created = _parse(p.user.get("createdDateTime"))
+    if created and (p.snap.read_at("users", p.now) - created).days < usage.ACTIVE_DAYS:
+        return []
+    # A device Intune manages, or an admin role, needs a plan with Intune and Entra ID P1.
+    secured = p.admin or any(p.named(d.get("userPrincipalName")) for d in laptops.managed(p.snap))
+    found = usage.rightsize(row, held, box, relies_on_security=secured)
+    return [s for s in found if not (s.target and s.saving(prices) == 0)]
 
 
 @part(15, "usage", "Microsoft 365 use")
@@ -76,7 +105,7 @@ def usage_part(p: Person) -> Part | None:
     box = {s.get("mailboxId"): s for s in p.snap.objects("mailbox_usage", "mailbox_size") or []}.get(p.id)
     prices = load_prices(p.snap.conn, p.snap.tenant)
     currency = _currency(p.snap)
-    suggestions = usage.rightsize(row, held, box) if p.enabled else []
+    suggestions = _suggestions(p, row, held, box, prices)
     if suggestions:
         table = Section("Cheaper licence options", ["Licence", "Option", "Why", "Saving / month"])
         for sg in suggestions:
@@ -92,9 +121,9 @@ def usage_part(p: Person) -> Part | None:
             )
             p.flag(
                 "low",
-                f"{sku_name(sg.current)}: {sg.action.lower() if sg.target == '' else sg.action}. {sg.why}."
-                + (f" Saves {Money(saving, currency)} a month." if saving else ""),
+                f"{_cheaper(sg)} {sg.why}." + (f" Saves {Money(saving, currency)} a month." if saving else ""),
                 "usage",
+                f"{sg.caution}." if sg.caution and not sg.caution.endswith(".") else sg.caution,
             )
         result.tables.append(table)
     if used:
