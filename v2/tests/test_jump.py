@@ -67,7 +67,9 @@ def test_two_words_find_a_report_for_a_client(client, db, two_tenants):
     assert (first["title"], first["href"], first["kind"]) == ("Alpha Ltd", f"/tenants/{alpha}", "client")
     assert first["detail"] == "Client · alpha.onmicrosoft.com"
     assert _rows(client, "bravo.onmicrosoft")[0][0] == "Bravo Inc"
-    assert _rows(client, "alpha users")[0] == ("Users", "Alpha Ltd", f"/tenants/{alpha}/users")
+    for words in ("alpha people", "alpha users"):  # the tab was called Users until 2.13: the old word still finds it
+        assert ("People", "Alpha Ltd", f"/tenants/{alpha}/users") in _rows(client, words), words
+    assert _rows(client, "alpha people")[0][0] == "People"
     assert _rows(client, "bravo find")[0] == ("Findings", "Bravo Inc", f"/tenants/{bravo}/findings")
     assert _rows(client, "alpha changed")[0] == ("What changed", "Alpha Ltd", f"/tenants/{alpha}/changes")
     assert _rows(client, "alpha review")[0] == ("Monthly review", "Alpha Ltd", f"/tenants/{alpha}/report")

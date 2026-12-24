@@ -1,4 +1,4 @@
-"""One page per account (``reports/profile/``) and the Users tab that lists them."""
+"""One page per account (``reports/profile/``) and the People tab that lists them."""
 
 from __future__ import annotations
 

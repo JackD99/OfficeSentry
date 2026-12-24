@@ -42,7 +42,7 @@ TABS = (
     ("Findings, the monthly review and evidence", ("reports.security",)),
     ("Changes", ("reports.changes",)),
     ("Reports", ("reports.identity|reports.email|reports.files|reports.devices|reports.tenant",)),
-    ("Users (people)", ("reports.people",)),
+    ("People", ("reports.people",)),
     ("Emails", ("emails.view",)),
     ("Settings (data collection)", ("collect",)),
 )

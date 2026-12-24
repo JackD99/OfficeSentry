@@ -403,7 +403,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   server is lost or someone broke into it, a new one brings everything back from
   its first page, before there's an account: *Restore from a backup instead*
   (DEPLOY.md, "Restoring from the cloud").
-- **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
+- **People, mailboxes, groups and sites** (a client's *People* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and
   delegates, devices, sharing, its sign-ins by month and how the account

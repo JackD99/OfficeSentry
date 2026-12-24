@@ -63,7 +63,7 @@ PAIR_BONUS = 2  # a report at a client, when the words split between them
 CONTEXT_BONUS = 1.5  # a report for the client whose page is open
 HERE_BONUS = 0.25  # something from the search index, in the client whose page is open
 FIRST_WORD_BONUS = 1  # the first word typed starts the name
-WHOLE_NAME_BONUS = 0.5  # the words typed cover the whole name ("users": the Users tab before All users)
+WHOLE_NAME_BONUS = 0.5  # the words typed cover the whole name ("people": the People tab before People to look at first)
 KEYWORD_WEIGHT = 0.75  # a keyword match counts for less than a word of the name
 WEAK_SCORE = 0.5  # a word of the description
 
@@ -246,7 +246,7 @@ class Tab:
 TABS: tuple[Tab, ...] = (
     Tab("tenants.tenant", "Overview", "dashboard summary home open"),
     Tab("reports.data_index", "Reports", "all reports detail data", "report"),
-    Tab("people.people", "Users", "people accounts person directory"),
+    Tab("people.people", "People", "users accounts person directory"),
     Tab("email.tenant_emails", "Emails", "emailed reports schedules contacts report history"),
     Tab("tenants.collection", "Collection", "runs collect now refresh data sources settings"),
     Tab("tenant_admin.manage", "Settings", "manage connection consent pause archive"),

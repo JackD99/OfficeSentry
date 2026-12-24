@@ -11,7 +11,7 @@ with ``@part(order, key, title)`` (``base.py``) that returns a ``Part`` (or None
 the area out) and can raise items for "Needs attention" with
 ``person.flag()``. Orders are spaced by 10 so a new area slots in between
 without touching the others; import its module here. ``page.build()`` puts
-the page together, ``directory()`` is the Users tab and ``leaver_sheet()``
+the page together, ``directory()`` is the People tab and ``leaver_sheet()``
 the leaver checklist.
 """
 
