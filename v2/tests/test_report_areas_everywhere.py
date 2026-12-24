@@ -66,10 +66,11 @@ def _client_account(db, vault, username: str, alpha: int, bravo: int, how: str) 
 
 
 def _schedule(db, tenant_id: int, reports: list[str], email: str = "it@alpha.example") -> int:
+    """A monthly schedule whose send time for this month has passed, also early on the first."""
     contact = delivery.add_contact(db, tenant_id, "IT", email)
     sid = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, include_xlsx, frequency, day_of_month, hour,"
-        " timezone, created_by, created_at) VALUES ('report', ?, ?, 1, 'monthly', 1, 8, 'UTC', 'admin',"
+        " timezone, created_by, created_at) VALUES ('report', ?, ?, 1, 'monthly', 1, 0, 'UTC', 'admin',"
         " '2026-01-01T00:00:00Z')",
         (tenant_id, json.dumps(reports)),
     ).lastrowid

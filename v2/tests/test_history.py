@@ -119,9 +119,10 @@ def test_findings_page_and_accept_flow(client, db, two_tenants):
         "SELECT id FROM findings WHERE tenant_id = ? AND rule_key = 'guest_admins'", (bravo,)
     ).fetchone()[0]
     assert client.post(f"/findings/{other}/accept", data={"note": "x"}).status_code == 404
-    client.post(f"/findings/{mine}/accept", data={"note": "Known partner", "until": "2027-01-01"})
+    until = f"{datetime.now(UTC) + timedelta(days=30):%Y-%m-%d}"
+    client.post(f"/findings/{mine}/accept", data={"note": "Known partner", "until": until})
     row = db.execute("SELECT * FROM findings WHERE id = ?", (mine,)).fetchone()
-    assert row["accepted_by"] == "analyst" and row["accepted_until"] == "2027-01-01T00:00:00Z"
+    assert row["accepted_by"] == "analyst" and row["accepted_until"] == f"{until}T00:00:00Z"
     client.post(f"/findings/{mine}/unaccept")
     assert db.execute("SELECT accepted_at FROM findings WHERE id = ?", (mine,)).fetchone()[0] is None
 
