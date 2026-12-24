@@ -284,15 +284,18 @@ def _send_findings(
     """Send the client's alerts for new findings that nobody has been told about. One that no destination took stays, to
     be tried again, and while nothing may be sent (``gate.quiet``) they all wait."""
     with _alerting_on[tenant["id"]]:
+        told = set()
         for alert_id, opened in findings.unsent_alerts(conn, tenant["id"], now):
             if gate.quiet(conn):
                 return
+            opened = [i for i in opened if i not in told]  # it closed and came back while both waited
             took = alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
             if took is None and gate.quiet(conn):  # it closed meanwhile
                 return
             if took is False:
                 findings.alerts_failed(conn, tenant["id"], alert_id, now)
             else:
+                told.update(opened)
                 findings.alerts_sent(conn, alert_id)
 
 

@@ -362,6 +362,18 @@ def test_a_change_that_alerted_since_the_backup_isnt_told_again(install, db, two
     assert [tuple(r) for r in rows] == [("before", "waiting"), ("since", "sent")]
 
 
+def test_a_findings_alert_that_still_waits_today_is_kept(install, db, two_tenants):
+    for ids in ("[1]", "[2]"):
+        db.execute(
+            "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
+            (two_tenants[0], ids, utcnow()),
+        )
+    name = install.backup()
+    db.execute("DELETE FROM finding_alerts WHERE finding_ids = '[1]'")  # it went out since
+    install.restore(name)
+    assert install.names("SELECT finding_ids FROM finding_alerts") == ["[2]"]
+
+
 def _address(db, address, proven=None, confirmed=None):
     db.execute(
         "INSERT OR REPLACE INTO own_app_addresses VALUES (?, '2026-12-01', '2026-12-23', ?, ?, ?)",

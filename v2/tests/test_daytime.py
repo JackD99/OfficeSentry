@@ -655,6 +655,87 @@ def test_a_lockdown_doesnt_count_towards_giving_up(portal, db):
     assert texts(portal.day(5 * 24 * HOUR)) == ["bob@x.com"]
 
 
+def shut(portal, how):
+    if how == "lockdown":
+        gate.close(portal.cfg.data_dir, gate.LOCKDOWN, "admin", collect=True)
+    else:
+        gate.hold(portal.cfg.data_dir, "admin", "r1")
+
+
+def reopen(portal, how):
+    assert gate.lift(portal.cfg.data_dir, gate.LOCKDOWN) if how == "lockdown" else gate.let_go(portal.cfg.data_dir)
+
+
+@pytest.mark.parametrize("how", ["lockdown", "after a restore"])
+@pytest.mark.parametrize("setting", [daytime.STANDARD, daytime.NIGHT])
+def test_what_the_night_found_while_nothing_could_be_sent_goes_once_afterwards(portal, how, setting):
+    daytime.save_setting(portal.db, setting)
+    portal.night()
+    shut(portal, how)
+    portal.ms.risky = [risky("bob", portal.at(HOUR)), risky("eve", portal.at(HOUR))]
+    assert portal.night(24 * HOUR) == [] and portal.day(25 * HOUR) == []
+    portal.ms.risky = [risky("bob", portal.at(HOUR))]  # eve's is over before anybody could be told
+    assert portal.night(48 * HOUR) == []
+    portal.ms.risky = [risky("bob", portal.at(HOUR)), risky("amy", portal.at(50 * HOUR))]
+    assert portal.night(72 * HOUR) == []
+    reopen(portal, how)
+    said = json.dumps(portal.day(73 * HOUR))
+    assert (said.count("bob@x.com"), said.count("amy@x.com"), said.count("eve@x.com")) == (1, 1, 0)
+    assert portal.day(74 * HOUR) == [] and portal.night(96 * HOUR) == []
+
+
+def test_a_finding_that_came_back_while_alerts_waited_is_told_once(portal, monkeypatch):
+    monkeypatch.setattr(findings, "BACK_WITHIN", timedelta())
+    portal.night()
+    shut(portal, "lockdown")
+    for night, there in ((1, True), (2, False), (3, True)):
+        portal.ms.risky = [risky("bob", portal.at(HOUR))] if there else []
+        portal.night(night * 24 * HOUR)
+    assert portal.db.execute("SELECT COUNT(*) FROM finding_alerts").fetchone()[0] == 2
+    reopen(portal, "lockdown")
+    assert json.dumps(portal.day(73 * HOUR)).count("bob@x.com") == 1
+
+
+def run_of(portal, status, retry_at=None):
+    run_id = portal.db.execute(
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at, retry_at, error)"
+        " VALUES (?, 'mailboxes', ?, 'schedule', '2026-12-01', '2026-12-01T02:00:00Z', ?, 'refused')",
+        (portal.a, status, retry_at),
+    ).lastrowid
+    return portal._with_microsoft(lambda: alerts.after_run(portal.db, portal.alerting, run_id, status))
+
+
+@pytest.mark.parametrize(
+    "before, during, told",
+    [
+        ("succeeded", ["failed"], ["collection.failed"]),
+        ("succeeded", ["failed", "failed"], ["collection.failed"]),
+        ("succeeded", ["failed", "succeeded"], []),
+        ("failed", ["succeeded"], ["collection.recovered"]),
+        ("failed", ["succeeded", "failed"], []),
+        ("failed", ["failed"], []),
+    ],
+)
+def test_a_source_that_stopped_working_while_nothing_could_be_sent(portal, before, during, told):
+    alerts.save_settings(portal.db, {"alerts.on_failures": "1", "alerts.on_recovery": "1"})
+    run_of(portal, before)
+    shut(portal, "lockdown")
+    assert [run_of(portal, status) for status in during] == [[] for _ in during]
+    portal.day(HOUR)
+    reopen(portal, "lockdown")
+    assert [m["event"] for m in portal.day(2 * HOUR)] == told
+    assert portal.day(3 * HOUR) == [] and run_of(portal, during[-1]) == []
+
+
+def test_a_run_that_ends_before_what_was_held_went_doesnt_tell_it_twice(portal):
+    alerts.save_settings(portal.db, {"alerts.on_failures": "1", "alerts.on_recovery": "1"})
+    run_of(portal, "succeeded")
+    shut(portal, "lockdown")
+    run_of(portal, "failed")
+    reopen(portal, "lockdown")
+    assert run_of(portal, "succeeded") == [] and portal.day(HOUR) == []
+
+
 @pytest.mark.parametrize("why", ["paused", "archived", "deleted", "own setting", "lockdown"])
 def test_a_client_that_stops_half_way_isnt_asked_for_the_rest(portal, monkeypatch, why):
     db = portal.db

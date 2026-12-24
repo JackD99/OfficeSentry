@@ -380,6 +380,7 @@ def _clients(conn, asked: Asked) -> None:
         "event_cursors",
         "audit_alerts",
         "change_alerts",
+        "held_run_alerts",
     ):
         _replace(conn, table, here)
     columns = ", ".join(_columns(conn, "event_tenants"))
@@ -901,9 +902,13 @@ def _nothing_twice(conn) -> None:
             (said, utcnow()),
         )
     conn.execute("UPDATE main.runs SET retry_at = NULL")
-    # What followed the copy's last collections was done, and its alerts sent, after the copy was made.
+    # What followed the copy's last collections was done, and its alerts sent, after the copy was made. Only alerts
+    # still waiting today, because nothing could be sent since, are kept.
     conn.execute("UPDATE main.runs SET follow_up = 0, lease_until = NULL WHERE follow_up > 0")
-    conn.execute("DELETE FROM main.finding_alerts")
+    conn.execute(
+        "DELETE FROM main.finding_alerts AS m WHERE NOT EXISTS (SELECT 1 FROM today.finding_alerts t WHERE t.id = m.id"
+        " AND t.tenant_id = m.tenant_id AND t.created_at = m.created_at AND t.try_at IS NULL)"
+    )
     conn.execute("DELETE FROM main.once")
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")

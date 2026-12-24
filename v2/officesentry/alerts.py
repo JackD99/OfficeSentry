@@ -42,6 +42,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -581,29 +582,83 @@ def run_once(run_id: int) -> str:
     return f"run:{run_id}"
 
 
+# Runs that count for the alerts on failures: one that failed and was tried again by itself never alerted.
+_COUNTS = "status IN ('succeeded', 'partial', 'failed') AND NOT (status = 'failed' AND retry_at IS NOT NULL)"
+_telling = threading.Lock()  # a run's own alert, and the pass that sends what was held, never tell the same thing
+
+
 def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool | None:
-    """Alert when a collector starts failing (or, if chosen, recovers). Returns whether a message was sent."""
+    """Alert when a collector starts failing (or, if chosen, recovers). Returns whether a message was sent. While
+    nothing may be sent (``gate.quiet``) it waits, for ``send_held``."""
     try:
         if alerting is None:
             return None
         run = conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         if run is None:
             return None
-        s = settings(conn, run["tenant_id"])
-        if s["alerts.on_failures"] != "1" or not wanted(conn, s):
-            return None
         if status == "failed" and run["retry_at"]:
             return None  # it's tried again by itself (store.plan_retry): the alert waits for the last try
-        # Failures that were tried again never alerted, so a run is compared with the one before them.
         previous = conn.execute(
-            "SELECT status FROM runs WHERE tenant_id = ? AND collector = ? AND id < ?"
-            " AND status IN ('succeeded', 'partial', 'failed') AND NOT (status = 'failed' AND retry_at IS NOT NULL)"
+            f"SELECT status FROM runs WHERE tenant_id = ? AND collector = ? AND id < ? AND {_COUNTS}"
             " ORDER BY id DESC LIMIT 1",
             (run["tenant_id"], run["collector"], run_id),
         ).fetchone()
         if previous is None:
             return None
         failed, was_failed = status == "failed", previous["status"] == "failed"
+        with _telling:
+            if gate.quiet(conn):
+                return _hold_run(conn, run, failed, was_failed)
+            if conn.execute(
+                "SELECT 1 FROM held_run_alerts WHERE tenant_id = ? AND collector = ?",
+                (run["tenant_id"], run["collector"]),
+            ).fetchone():
+                return None  # send_held is about to say how it stands
+        told = _tell_of_run(conn, alerting, run, failed, was_failed)
+        if told is None and gate.quiet(conn):  # it closed meanwhile
+            _hold_run(conn, run, failed, was_failed)
+        return told
+    except Exception:
+        log.exception("Preparing a collection alert failed")
+        return False
+
+
+def _hold_run(conn, run, failed: bool, was_failed: bool) -> None:
+    if failed != was_failed:  # the first to be held says what people last heard
+        conn.execute(
+            "INSERT OR IGNORE INTO held_run_alerts (tenant_id, collector, was_failed) VALUES (?, ?, ?)",
+            (run["tenant_id"], run["collector"], int(was_failed)),
+        )
+
+
+def send_held(conn, alerting: Alerting) -> bool:
+    """Tell of one data source that started or stopped failing while nothing could be sent, unless it's back to what
+    people last heard. Returns whether there was one. Call it when alerts go out (not ``gate.quiet``)."""
+    with _telling:
+        held = conn.execute("SELECT * FROM held_run_alerts ORDER BY tenant_id, collector LIMIT 1").fetchone()
+        if held is None or gate.quiet(conn):
+            return False
+        run = conn.execute(
+            f"SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND {_COUNTS} ORDER BY id DESC LIMIT 1",
+            (held["tenant_id"], held["collector"]),
+        ).fetchone()
+        if run is not None:
+            _tell_of_run(conn, alerting, run, run["status"] == "failed", bool(held["was_failed"]))
+            if gate.quiet(conn):
+                return False  # it closed meanwhile
+        conn.execute(
+            "DELETE FROM held_run_alerts WHERE tenant_id = ? AND collector = ?", (held["tenant_id"], held["collector"])
+        )
+        return True
+
+
+def _tell_of_run(conn, alerting: Alerting, run, failed: bool, was_failed: bool) -> bool | None:
+    """Send that a data source started failing, or works again, when that's wanted. Never raises."""
+    try:
+        run_id = run["id"]
+        s = settings(conn, run["tenant_id"])
+        if s["alerts.on_failures"] != "1" or not wanted(conn, s):
+            return None
         if failed == was_failed or (not failed and s["alerts.on_recovery"] != "1"):
             return None
         tenant = alerted_tenant(conn, run["tenant_id"])

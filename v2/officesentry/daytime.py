@@ -335,6 +335,8 @@ class Reader:
             for tenant_id in findings.alerts_to_retry(conn, now):
                 self.tell(conn, store.get_tenant(conn, tenant_id), now=now)
                 return True
+            if alerts.send_held(conn, self.alerting):
+                return True
         if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)):
             return False
         for tenant_id in _due(conn, now):
