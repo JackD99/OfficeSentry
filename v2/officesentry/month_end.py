@@ -308,7 +308,7 @@ def coverage(conn, tenants) -> Coverage:
         plan, _ = plan_for(conn, t["id"])
         schedules = conn.execute(
             "SELECT * FROM email_schedules WHERE tenant_id = ? AND kind = 'report'"
-            " AND enabled = 1 AND frequency = 'monthly'",
+            " AND enabled = 1 AND frequency = 'monthly' AND only_new = 0",
             (t["id"],),
         ).fetchall()
         contacts = len(delivery.tenant_contacts(conn, t["id"]))

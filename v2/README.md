@@ -312,6 +312,24 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
   - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them. <!-- since 2.13.0 -->
+<!-- since 2.14.0 -->
+  - **Only when there's something new**, for saved views: the email goes when a row is on the list that wasn't at the
+    last check, such as a new guest or a file shared outside, and names it. Check weekly, monthly, quarterly or every
+    weekday. What's compared is who or what each row is about, so a changed date, size or name isn't news, and neither
+    is a column you hide. One that came and went between two checks isn't seen.
+    - The first email only says how many rows there are now. The file has the whole list, with what's new first.
+    - When something couldn't be read, nothing is called new and nothing is lost: the next check that works compares
+      with the last one that did. Your team is told once if that goes on for over 3 days, and *Email reports* always
+      shows when each list was last checked. Something missing for 14 days becomes the new starting point, and the
+      email says so.
+    - It isn't offered for tables of settings, totals or events, views of the first few rows, or lists of over 10,000
+      rows for one client. A list of findings goes to the client's contacts or to your team, not both.
+  - **Who may get an email is checked each time it goes.** An address that belongs to a disabled or deleted account, or
+    to one that can't open everything the email sends, is left out, and the delivery history says who and why. An email
+    across clients needs them all. An address with no account, such as a shared mailbox, still gets it. *Email reports*
+    and *Today* list who is left out: give them access, remove the address, or keep sending.
+  - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
+<!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.

@@ -463,6 +463,7 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
         filter_columns=("Kind",),
         optional=("Last changed", "Microsoft's name"),
         drifts=("Applies to",),  # Microsoft's count moves whenever somebody joins or leaves
+        about=("Setting", "Policy"),
     )
     rows, overridden = [], 0
     for gap in _objects(snap, "policy_gap"):

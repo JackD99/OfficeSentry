@@ -27,6 +27,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   and today both have.) What was found out about our own Microsoft app is kept from both, and explained only where both
   say so. A download limit is the lower of the two.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
+* What was on the lists of an email that goes only when there's something new is today's, for the emails both have
+  (``_last_looks``), so what was already sent isn't sent again as new. After a break-in it's the copy's.
 * The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
   worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
@@ -50,6 +52,7 @@ from . import (
     cloud_log,
     domain_lookups,
     download_limits,
+    new_rows,
     own_app,
     phone_numbers,
     retention,
@@ -276,6 +279,8 @@ def _carry(conn, asked: Asked) -> Carried:
     else:  # today's may say where an intruder had them sent
         _documentation_looked_at(conn)
     _nothing_twice(conn)
+    if asked.why != BROKE_IN:  # what was on a list may have been changed to hide what an intruder added
+        _last_looks(conn)
     _no_id_twice(conn)
     return done
 
@@ -896,6 +901,27 @@ def _nothing_twice(conn) -> None:
                 "UPDATE main.email_schedules SET last_period = ?, last_sent_at = ?, last_status = ? WHERE id = ?",
                 (s["last_period"], s["last_sent_at"], s["last_status"], s["id"]),
             )
+
+
+def _last_looks(conn) -> None:
+    """Today's starting points (``new_rows``) for the lists both have the same, and none for one only the copy has: its
+    next check starts from what's there. They're no use without today's key, which made their codes."""
+    conn.execute("DELETE FROM main.view_checks")  # and view_check_rows with it
+    same = (
+        "SELECT t.id FROM today.view_checks t"
+        " JOIN today.email_schedule_views tv ON tv.id = t.view_id"
+        " JOIN today.email_schedules ts ON ts.id = tv.schedule_id"
+        " JOIN main.email_schedule_views mv ON mv.id = tv.id AND mv.schedule_id = tv.schedule_id"
+        " AND mv.report_key = tv.report_key AND mv.query = tv.query"
+        " JOIN main.email_schedules ms ON ms.id = ts.id AND ms.created_at = ts.created_at AND ms.only_new = 1"
+        " JOIN main.tenants mt ON mt.id = t.tenant_id"
+    )
+    for table, column in (("view_checks", "id"), ("view_check_rows", "check_id")):
+        columns = ", ".join(_columns(conn, table))
+        conn.execute(
+            f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM today.{table} WHERE {column} IN ({same})"
+        )
+    _take_settings(conn, (new_rows.KEY_SETTING,))
 
 
 @dataclass(frozen=True)

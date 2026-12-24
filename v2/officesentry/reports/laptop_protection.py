@@ -57,6 +57,7 @@ def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
         optional_across=("Kind",),
         drifts=("Times found",),
         filter_columns=("What happened",),
+        about=("Computer", "Threat"),
     )
 
     def key(r: dict):

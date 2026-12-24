@@ -569,6 +569,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="Nobody stands out in what was looked at.",
         compare=False,
         filter_columns=("Why first", "Department"),
+        about=("Account",),
     )
     order = [NOW, DAMAGE, EASY]
     listed = [(f.first, f, r.users[uid]) for uid, f in r.found.items() if f.first]

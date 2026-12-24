@@ -38,6 +38,7 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     org = Section(
         "Organisation",
         ["Setting", "State"],
+        about=(),
         intro="The organisation check only tests whether Exchange turns auditing on by default.",
     )
     org.add(["Mailbox auditing by default", default], "medium" if default == "Off" else None)
@@ -55,6 +56,7 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         empty="No mailboxes returned.",
         optional_across=("Type",),
+        about=("Address",),
     )
     for box in sorted(boxes, key=lambda b: (b.get("AuditEnabled") is not False, str(b.get("DisplayName")).casefold())):
         address = box.get("PrimarySmtpAddress") or box.get("UserPrincipalName")

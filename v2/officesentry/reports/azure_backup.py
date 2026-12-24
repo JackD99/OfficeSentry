@@ -253,6 +253,7 @@ def _kept(estate: Estate, vaults: dict[str, dict], read: datetime) -> Section:
         optional=("Schedule", "Belongs to"),
         filter_columns=("What it is", "State", "Kept in"),
         drifts=("Last backup", "How it went"),
+        about=("Name", "What it is"),
     )
     ranks = {"high": 0, "medium": 1, "low": 2}
     rows = []

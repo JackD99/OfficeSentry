@@ -55,7 +55,7 @@
 
 {# The "Next email" tile on the tenant and overview pages. #}
 {% macro next_tile(s, foot) -%}
-<div class="tile"><div class="label">Next email</div>
+<div class="tile"><div class="label">{{ 'Next check' if s and s.only_new else 'Next email' }}</div>
   {% if not s %}<div class="value small-value faint">Nothing scheduled</div><div class="foot">&nbsp;</div>
   {% elif s.due_now %}<div class="value small-value">Due now</div><div class="foot">{{ foot }} · goes out once the latest data is collected</div>
   {% else %}<div class="value small-value">{{ when_local(s.next) }}</div><div class="foot">{{ foot }}</div>{% endif %}
@@ -86,6 +86,8 @@
       {{ schedule_status(s) }}
     </div>
     <div class="desc">{{ s.describe }} <span class="faint">({{ s.tz }})</span></div>
+    {% if staff and s.standing %}{% set st = s.standing %}<div class="small {{ 'warn-text' if st.tone == 'warn' else 'muted' }}">{{ st.text }}</div>
+    {% if st.details %}<details class="small"><summary>Which, and why</summary><ul class="small plain-list">{% for line in st.details[:20] %}<li>{{ line }}</li>{% endfor %}{% if st.details|length > 20 %}<li class="muted">And {{ st.details|length - 20 }} more</li>{% endif %}</ul></details>{% endif %}{% endif %}
     <div class="people-line">{{ people(s.recipients, staff) }}</div>
     {% if staff %}{{ not_to(s.left_out) }}{% endif %}
     {% if staff %}

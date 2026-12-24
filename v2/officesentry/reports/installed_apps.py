@@ -75,6 +75,7 @@ def installed_apps_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         f"of an app counts twice. Apps on {SPREAD} or more versions are worth updating everywhere.",
         empty="Intune hasn't found any apps.",
         optional=("Publisher",),
+        about=("App", "Publisher", "Platform"),
     )
     ordered = sorted(by_app.items(), key=lambda kv: (-installs(kv[1]), kv[0]))
     for (_, shown_platform), group in ordered:

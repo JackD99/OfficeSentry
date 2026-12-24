@@ -33,7 +33,7 @@
   </div>
   {% endfor %}
 </fieldset>
-<p class="footnote m0">The email follows the view: save it again under the same name and the next email sends it as it is then. If a view is deleted, the email keeps sending the last version.{% if digest %} <a href="{{ rows_page }}">Make another view</a>.{% endif %}</p>
+<p class="footnote m0">The email follows the view: save it again under the same name and the next email sends it as it is then. If a view is deleted, the email keeps sending the last version.{% if not digest %} With only saved views ticked, it can also wait until there's something new.{% endif %}{% if digest %} <a href="{{ rows_page }}">Make another view</a>.{% endif %}</p>
 {% if not pdf_available %}<p class="footnote m0">This server can't make PDFs, so a view chosen as PDF goes as a spreadsheet (XLSX).</p>{% endif %}
 {% else %}
 <div class="empty compact"><p>{% if digest %}<strong>Save a view first.</strong> Every row opens on All users, and its list of reports opens any other. Filter, sort or hide columns, then save it under <strong>Views</strong>. The message that says it's saved brings you back here with it chosen.{% else %}You haven't saved any views yet. Open a report, filter, sort or hide columns, then choose <strong>Views</strong> and save it. It can then be sent here.{% endif %}</p>
@@ -122,14 +122,27 @@
   {% if not no_views %}
   <section class="card">
     <h2><span class="step-no">2</span> When</h2>
+    {% if not digest or views_email %}
+    {#- Saved views on their own can wait for something new (new_lists.py). The script shows it once only views are
+        ticked. -#}
+    <fieldset class="choices only-new" id="only-new">
+      <legend class="sr-only">Every time, or only when there's something new</legend>
+      <label class="choice"><input type="radio" name="when" value="every" {% if not s.only_new %}checked{% endif %}>
+        <span class="grow"><span class="choice-title">Every time</span></span></label>
+      <label class="choice"><input type="radio" name="when" value="new" {% if s.only_new %}checked{% endif %}>
+        <span class="grow"><span class="choice-title">Only when there's something new</span>
+          <span class="hint">A row is new when it's on the list and wasn't at the last check. One that came and went in between isn't seen, and one that only changed isn't new. The first email says how many rows there are; after that you only hear when one is added.</span></span></label>
+    </fieldset>
+    {% endif %}
     {% if ledger %}
     {#- Every weekday whatever the stored frequency (delivery.cadence). -#}
     <input type="radio" name="frequency" value="weekly" checked hidden>
     <p>Every weekday, Monday to Friday.</p>
     {% else %}
     <div class="seg" role="radiogroup" aria-label="How often">
+      {% if not digest or views_email %}<label data-only-new><input type="radio" name="frequency" value="weekdays" {% if s.only_new and s.every_weekday %}checked{% endif %}><span>Every weekday</span></label>{% endif %}
       {% for key, label in frequencies.items() %}
-      <label><input type="radio" name="frequency" value="{{ key }}" {% if s.frequency == key %}checked{% endif %}><span>{{ label }}</span></label>
+      <label><input type="radio" name="frequency" value="{{ key }}" {% if s.frequency == key and not (s.only_new and s.every_weekday) %}checked{% endif %}><span>{{ label }}</span></label>
       {% endfor %}
     </div>
     {% endif %}
@@ -204,16 +217,30 @@
   var form = document.getElementById('schedule-form');
   var days = {{ days|list|tojson }};
   function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  var onlyNew = document.getElementById('only-new');
   function update() {
+    var waits = false;
+    if (onlyNew) {
+      // Whole reports go every time, so the choice is only there for saved views on their own.
+      var whole = form.querySelectorAll('input[name=reports]:checked').length;
+      var views = form.querySelectorAll('input[name=views]:checked').length;
+      var offered = !whole && views > 0;
+      onlyNew.hidden = !offered;
+      if (!offered) { form.querySelector('input[name=when][value=every]').checked = true; }
+      waits = offered && form.querySelector('input[name=when][value=new]').checked;
+      form.querySelectorAll('[data-only-new]').forEach(function (el) { el.hidden = !waits; });
+      var weekdays = form.querySelector('input[name=frequency][value=weekdays]');
+      if (!waits && weekdays.checked) { form.querySelector('input[name=frequency][value=weekly]').checked = true; }
+    }
     var f = form.querySelector('input[name=frequency]:checked').value;
     form.querySelectorAll('[data-show]').forEach(function (el) {
       el.hidden = el.dataset.show.split(' ').indexOf(f) < 0;
     });
     var hour = ('0' + form.hour.value).slice(-2) + ':00';
-    var text = form.dataset.cadence || (f === 'weekly' ? 'Every ' + days[form.day_of_week.value] :
+    var text = form.dataset.cadence || (f === 'weekdays' ? 'Every weekday' : f === 'weekly' ? 'Every ' + days[form.day_of_week.value] :
       (f === 'monthly' ? 'Monthly on the ' : 'Quarterly on the ') + ordinal(+form.day_of_month.value));
     var people = form.querySelectorAll('input[name=contacts]:checked').length + (form.new_email && form.new_email.value ? 1 : 0);
-    document.getElementById('summary').textContent = text + ' at ' + hour + ' to ' + people + (people === 1 ? ' person' : ' people') + '.';
+    document.getElementById('summary').textContent = text + ' at ' + hour + ' to ' + people + (people === 1 ? ' person' : ' people') + (waits ? ', only when there\'s something new.' : '.');
     form.querySelectorAll('details.report-choices').forEach(function (d) {
       var all = d.querySelectorAll('input[name=reports]').length, on = d.querySelectorAll('input[name=reports]:checked').length;
       d.querySelector('[data-chosen]').textContent = all + ' reports' + (on ? ' · ' + on + ' chosen' : '');

@@ -45,6 +45,7 @@ from . import (
     issued,
     mail_access,
     mailer,
+    new_rows,
     numerals,
     once,
     schedule,
@@ -58,6 +59,7 @@ from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
 from .mail_access import About, LeftOut, Needs
+from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
 from .report_access import sent_report_capabilities, whole_report_capabilities
 from .reports import (
@@ -305,12 +307,36 @@ def tenant_views(conn, schedule_id: int | None, tenant) -> list[ScheduledView]:
 
 
 def set_schedule_views(conn, schedule_id: int, chosen: list[ScheduledView]) -> None:
-    conn.execute("DELETE FROM email_schedule_views WHERE schedule_id = ?", (schedule_id,))
-    conn.executemany(
-        "INSERT INTO email_schedule_views (schedule_id, saved_view_id, report_key, name, query, format, position)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(schedule_id, v.saved_view_id, v.report_key, v.name, v.query, v.format, i) for i, v in enumerate(chosen)],
-    )
+    """The views a schedule sends, in order. One it sends already keeps its row, which what was on its list hangs on
+    (``new_rows``): saving the form without changing that view mustn't take a new starting point."""
+    there = {v.id: v for v in schedule_views(conn, schedule_id)}
+    kept: dict[int, int] = {}  # place in ``chosen``: the row
+    for i, v in enumerate(chosen):
+        same = [
+            row_id
+            for row_id, old in there.items()
+            if row_id not in kept.values()
+            and old.report_key == v.report_key
+            and (row_id == v.id or (v.id is None and v.saved_view_id and old.saved_view_id == v.saved_view_id))
+        ]
+        if same:
+            kept[i] = same[0]
+    gone = [(row_id,) for row_id in there if row_id not in kept.values()]
+    conn.executemany("DELETE FROM email_schedule_views WHERE id = ?", gone)
+    for i, v in enumerate(chosen):
+        values = (v.saved_view_id, v.name, v.query, v.format, i)
+        if i in kept:
+            conn.execute(
+                "UPDATE email_schedule_views SET saved_view_id = ?, name = ?, query = ?, format = ?, position = ?"
+                " WHERE id = ?",
+                (*values, kept[i]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO email_schedule_views (saved_view_id, name, query, format, position, schedule_id,"
+                " report_key) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (*values, schedule_id, v.report_key),
+            )
 
 
 def view_format(fmt: str) -> str:
@@ -321,9 +347,7 @@ def view_format(fmt: str) -> str:
 def view_tables(v: ScheduledView) -> list[str]:
     """The slugs of the tables a view filters, sorts or hides columns of, in the order it names them, less the
     tables it leaves out."""
-    view = v.view()
-    named = dict.fromkeys(value.partition("/")[0].partition(":")[0] for _, value in view.params())
-    return [t for t in named if t not in view.omitted]
+    return new_rows.shaped(v.view())
 
 
 def view_plan(v: ScheduledView, stem: str) -> list[tuple[str, str]]:
@@ -452,8 +476,9 @@ def period_done(last: str | None, period: str) -> bool:
 
 
 def cadence(s) -> str:
-    """How often a schedule sends: its frequency, or every weekday for Today's ledger (``LEDGER_KEY``)."""
-    return WEEKDAYS if is_ledger(s) else s["frequency"]
+    """How often a schedule sends: its frequency, or every weekday for Today's ledger (``LEDGER_KEY``) and for saved
+    views that go only when there's something new, where someone chose that."""
+    return WEEKDAYS if is_ledger(s) or (_field(s, "only_new") and _field(s, "every_weekday")) else s["frequency"]
 
 
 def schedule_slot(s, default_tz: str, now: datetime) -> tuple[str, datetime]:
@@ -1211,7 +1236,9 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
         lines += ["", f"{w}:"]
         for i in items[:EMAIL_ROWS]:
             when = f"{day(i.due.isoformat())} ({i.when})" if i.due else ""
-            lines.append(f"  {when + ' ' if when else ''}{i.tenant_name}: {i.title}. {i.detail}")
+            lines.append(
+                f"  {when + ' ' if when else ''}{i.tenant_name}: {mail_detail(i.title)}. {mail_detail(i.detail)}"
+            )
         if len(items) > EMAIL_ROWS:
             lines.append(f"  And {len(items) - EMAIL_ROWS} more in Office Sentry.")
     to, bcc = split_recipients(contacts)
@@ -1316,7 +1343,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         for e in items[:limit]:
             held = f" Handed to {e.holder}." if e.holder else ""
             lines.append(
-                f"  {e.stamp} {e.word} · {e.tenant['name']}: {e.text}.{' ' + e.detail if e.detail else ''}{held}"
+                f"  {e.stamp} {e.word} · {e.tenant['name']}: {mail_detail(e.text)}."
+                f"{' ' + mail_detail(e.detail) if e.detail else ''}{held}"
             )
         if len(items) > limit:
             lines.append(f"  And {len(items) - limit} more on Today.")
@@ -1498,7 +1526,10 @@ def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: boo
     )
     lines = [subject, ""]
     for i in items:
-        lines.append(f"[{i.severity.upper()}] {i.title}: {i.subject}" + (f" ({i.detail})" if i.detail else ""))
+        lines.append(
+            f"[{i.severity.upper()}] {i.title}: {mail_name(i.subject)}"
+            + (f" ({mail_detail(i.detail)})" if i.detail else "")
+        )
     lines += ["", note] if note else []
     to, bcc = split_recipients(part.contacts)
     return Built(Email(to=to, bcc=bcc, subject=subject, text="\n".join(lines), html=html, inline=inline), [])
@@ -1671,7 +1702,8 @@ def send_schedule(
     on_sent=None,
     once_key: str = "",
 ) -> str | None:
-    """Send a report or digest schedule now. Returns an error message or None.
+    """Send a report or digest schedule now. Returns an error message or None, or why there was nothing to send
+    (``new_lists.NothingSent``) for one that goes only when there's something new.
 
     ``on_sent()`` writes the caller's own record of the send in the same transaction as the email's, and
     ``once_key`` names the post that the report is ready (``report_ready``)."""
@@ -1680,6 +1712,12 @@ def send_schedule(
     period, _due = schedule_slot(schedule, default_tz, now)
     if schedule["group_deleted"]:
         return GROUP_DELETED.format(group=schedule["group_deleted"])
+    if schedule["only_new"]:
+        if schedule["tenant_id"] and (refused := not_sending_to(store.get_tenant(conn, schedule["tenant_id"]))):
+            return refused
+        from . import new_lists  # imports this module
+
+        return new_lists.send(app, conn, vault, schedule, trigger=trigger, user=user, now=now, on_sent=on_sent)
     contacts, left = who_gets(conn, schedule)
     built: list[Built] = []
     tenant = None
@@ -2320,7 +2358,7 @@ def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
     s = ctx.conn.execute("SELECT * FROM email_schedules WHERE id = ?", (ctx.payload["schedule_id"],)).fetchone()
     now = datetime.fromisoformat(ctx.payload["now"].replace("Z", "+00:00"))
     if ctx.done == EMAILED:  # and then the worker stopped: all that's left is saying so
-        if s is not None and s["kind"] == "report":
+        if s is not None and s["kind"] == "report" and not s["only_new"]:
             period, _ = schedule_slot(s, ctx.cfg.timezone, now)
             titles = schedule_titles(s, ctx.conn)
             report_ready(ctx.app, ctx.conn, ctx.vault, ctx.tenant, period, titles, once_key=ready_key(ctx))
@@ -2341,6 +2379,10 @@ def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
             on_sent=lambda: ctx.checkpoint(EMAILED),
             once_key=ready_key(ctx),
         )
+    from .new_lists import NothingSent  # imports this module
+
+    if isinstance(error, NothingSent):
+        return {"sent": False, "why": str(error)}
     if error:
         raise tasks.TaskFailed(error)  # the schedule itself retries with backoff (send_schedule)
     return {"sent": True}

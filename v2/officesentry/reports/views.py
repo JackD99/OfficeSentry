@@ -487,6 +487,17 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
     return rows
 
 
+def on_it(section: Section, table: str, view: View, today: date) -> list[int]:
+    """The rows a view's filters keep, whatever it does to their order or number."""
+    kept = View(filters=view.filters, excluded=view.excluded, ages=view.ages)
+    return _matching_rows(section, table, kept, today)
+
+
+def rows_shown(section: Section, table: str, view: View, today: date) -> list[int]:
+    """The rows a view shows, by their place in the table, in its order: the ones ``apply`` keeps."""
+    return _matching_rows(section, table, view, today)
+
+
 def left_out(report: DataReport, view: View) -> set[str]:
     """The tables (by slug) the view leaves out of ``report``: never every one of them."""
     slugs = table_slugs(report)
@@ -675,6 +686,7 @@ def apply(report: DataReport, view: View) -> DataReport:
                 review=section.review,
                 chart=section.chart,
                 figure=chart(section, table, rows),
+                about=section.about,
             )
         )
     out.filtered = describe(report, view)

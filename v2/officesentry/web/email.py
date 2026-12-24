@@ -18,6 +18,8 @@ from .. import (
     mail_access,
     mailer,
     month_end,
+    new_lists,
+    new_rows,
     portal_alerts,
     report_access,
     share_links,
@@ -176,6 +178,10 @@ def _decorate(s) -> dict:
     d["upcoming"] = delivery.is_upcoming(s)
     d["views"] = delivery.is_views(s)
     d["ledger"] = delivery.is_ledger(s)
+    d["standing"] = None
+    if s["only_new"]:
+        d["describe"] += ", only when there's something new"
+        d["standing"] = new_rows.standing(g.db, s)
     if d["kind"] == "digest" and not d["upcoming"]:
         group = tenant_groups.get(g.db, s["group_id"])
         what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else "Client digest"
@@ -329,6 +335,8 @@ def _blank(kind: str, reports=None) -> dict:
         "message": "",
         "enabled": 1,
         "group_id": None,
+        "only_new": 0,
+        "every_weekday": 0,
     }
 
 
@@ -355,6 +363,11 @@ def _form_values(kind: str, tenant_id: int | None) -> dict:
         # A digest can cover one tenant group (tenant_groups.py); report emails are one tenant's already.
         "group_id": f.get("group_id", type=int) if kind == "digest" else None,
     }
+    # Saved views can go only when there's something new, and then every weekday too (new_lists.py).
+    values["only_new"] = 1 if f.get("when") == "new" else 0
+    values["every_weekday"] = 1 if values["frequency"] == delivery.WEEKDAYS else 0
+    if values["every_weekday"]:
+        values["frequency"] = "weekly"  # what's stored beside it (delivery.cadence)
     if values["group_id"] is not None and tenant_groups.get(g.db, values["group_id"]) is None:
         abort(400)
     if (
@@ -462,6 +475,24 @@ def _chosen_views(schedule_id: int | None, across: bool, tenant_id: int | None) 
     return out
 
 
+def _why_not_only_new(tenant, values: dict, contact_ids: list[int]) -> str:
+    """Why an email can't go only when there's something new, or ""."""
+    if values["kind"] == "report" and values["reports"]:
+        return (
+            "Only when there's something new is for saved views on their own. Untick the reports, or make another "
+            "email for them."
+        )
+    if not values["views"]:
+        return ""  # said already
+    if any(new_rows.of_findings(v.report_key) for v in values["views"]):
+        contacts = [c for i in contact_ids for c in g.db.execute("SELECT * FROM contacts WHERE id = ?", (i,))]
+        if not new_lists.one_side(contacts):
+            return new_lists.BOTH_SIDES
+    # One client is enough to see what kind of tables they are; how long each client's list is shows at the first check.
+    tenants = [tenant] if tenant else delivery.covered(g.db, values["group_id"])[:3]
+    return new_lists.problem_with(g.db, tenants, values["views"], datetime.now(UTC))
+
+
 def _what_it_sends(s) -> tuple:
     """Everything that decides who may get an email. Somebody kept on it without the access was kept on this."""
     views = sorted({v.report_key for v in delivery.schedule_views(g.db, s["id"])})
@@ -519,10 +550,13 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
     if ledger or (existing is not None and delivery.is_ledger(existing)):
         values["reports"] = [delivery.LEDGER_KEY]  # Today's ledger, every weekday (delivery.cadence)
         values["frequency"], values["include_xlsx"] = "weekly", 0
+        values["only_new"] = 0
     sends_views = kind == "report" or views_email
     values["views"] = (
         _chosen_views(existing["id"] if existing else None, kind == "digest", tenant_id) if sends_views else []
     )
+    if not sends_views:
+        values["only_new"] = 0
     with transaction(g.db):
         ids, errors = _chosen_contacts(tenant_id)
         if kind == "digest":
@@ -536,15 +570,20 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             errors.append("Choose at least one person to send it to.")
         if len(ids) > mailer.MAX_RECIPIENTS:
             errors.append(f"An email can go to at most {mailer.MAX_RECIPIENTS} people.")
+        if values["only_new"] and (why := _why_not_only_new(tenant, values, ids)):
+            errors.append(why)
+        elif values["every_weekday"] and not values["only_new"]:
+            errors.append("Every weekday is for an email that goes only when there's something new.")
         if errors:
             # Keep a contact typed in this attempt, so it is ticked when the form comes back.
             values["id"] = existing["id"] if existing else None
             return _render_form(tenant, values, set(ids), errors)
 
         tz = values["timezone"] or app_config().timezone
-        timing = ("frequency", "day_of_week", "day_of_month", "hour", "timezone")
+        timing = ("frequency", "day_of_week", "day_of_month", "hour", "timezone", "only_new", "every_weekday")
         now = datetime.now(UTC)
-        frequency = delivery.WEEKDAYS if delivery.LEDGER_KEY in values["reports"] else values["frequency"]
+        weekdays = delivery.LEDGER_KEY in values["reports"] or values["every_weekday"]
+        frequency = delivery.WEEKDAYS if weekdays else values["frequency"]
         fresh_period = delivery.initial_period(
             frequency, values["day_of_week"], values["day_of_month"], values["hour"], tz, now
         )
@@ -579,6 +618,8 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
         delivery.set_recipients(g.db, "schedule", schedule_id, ids)
         if sends_views:
             delivery.set_schedule_views(g.db, schedule_id, values["views"])
+        if not values["only_new"]:
+            new_rows.forget(g.db, schedule_id)  # chosen again later, it starts from what's there then
         if existing is not None:
             g.db.execute("UPDATE email_schedules SET group_deleted = NULL WHERE id = ?", (schedule_id,))
             now_sends = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
@@ -601,7 +642,8 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             g.user["username"],
             action,
             tenant_id,
-            f"{what} {values['frequency']}{views_note} to {plural(len(ids), 'recipient')}",
+            f"{what} {'every weekday' if values['every_weekday'] else values['frequency']}{views_note}"
+            f"{', only what is new,' if values['only_new'] else ''} to {plural(len(ids), 'recipient')}",
         )
     s = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
     if left := [x for x in delivery.who_gets(g.db, s)[1] if not x.noted]:
@@ -610,7 +652,8 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
     flash(
         "Saved. "
         + (
-            f"Next email: {datefmt(nxt, '%a %-d %b, %H:%M')} ({nxt.tzname()})."
+            f"{'Next check' if values['only_new'] else 'Next email'}: {datefmt(nxt, '%a %-d %b, %H:%M')}"
+            f" ({nxt.tzname()})."
             if nxt
             else "It's paused, so nothing will be sent."
         ),
@@ -802,11 +845,18 @@ def send_now(schedule_id: int):
     if delivery.being_sent(g.db, s, app_config().timezone):
         flash(delivery.BEING_SENT, "error")
         return _back(s["tenant_id"])
+    from_preview = request.form.get("from") == "preview"
     error = delivery.send_schedule(current_app, g.db, app_vault(), s, trigger="manual", user=g.user["username"])
+    if isinstance(error, new_lists.NothingSent):
+        audit(g.db, g.user["username"], "email_nothing_new", s["tenant_id"], s["kind"])
+        flash(error, "info")
+        return (
+            redirect(url_for("email.preview_schedule", schedule_id=s["id"])) if from_preview else _back(s["tenant_id"])
+        )
     # The delivery history has the error; the activity log only says it failed.
     audit(g.db, g.user["username"], "email_send_failed" if error else "email_sent", s["tenant_id"], s["kind"])
     flash(_failed("Sending failed", error) if error else "Sent.", "error" if error else "success")
-    if request.form.get("from") == "preview":
+    if from_preview:
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     return _back(s["tenant_id"])
 
@@ -814,8 +864,22 @@ def send_now(schedule_id: int):
 # -- Preview ----------------------------------------------------------------------------
 
 
+def _may_preview(s) -> bool:
+    """An email of what's new shows its rows, so the preview is for people who can open those reports everywhere it
+    covers. The others show figures the page's own capabilities allow."""
+    needs = delivery.schedule_needs(g.db, s).clients
+    return not s["only_new"] or all(can(cap, tenant_id) for tenant_id, caps in needs.items() for cap in caps)
+
+
 def _build_preview(s):
+    """The email as it would go now, or why nothing would (``new_lists.NothingSent``)."""
     contacts, _ = delivery.who_gets(g.db, s)
+    if s["only_new"]:
+        try:
+            look = new_lists.take(g.db, app_vault(), s, contacts, datetime.now(UTC), app_config().timezone)
+        except mailer.MailError as exc:
+            return new_lists.NothingSent(exc)
+        return new_lists.build(current_app, g.db, s, contacts, look, attach=False) if look.sends else look.nothing
     if s["kind"] == "report":
         tenant = tenant_or_404(s["tenant_id"])
         return delivery.build_report_email(current_app, g.db, s, tenant, contacts, attach=False)
@@ -826,8 +890,13 @@ def _build_preview(s):
 @needs("emails.view", "reports.security", kind="staff")  # a report email opens with the security summary
 def preview_schedule(schedule_id: int):
     s = _schedule_or_404(schedule_id)
+    if not _may_preview(s):
+        flash("Only someone who can open every report this email sends can preview it.", "error")
+        return _back(s["tenant_id"])
     built = _build_preview(s)
     tenant = tenant_or_404(s["tenant_id"]) if s["tenant_id"] else None
+    if isinstance(built, new_lists.NothingSent):
+        return render_template("email_preview.html", tenant=tenant, s=_decorate(s), email=None, nothing=str(built))
     return render_template(
         "email_preview.html",
         tenant=tenant,
@@ -847,7 +916,11 @@ def _email_body(html: str):
 @bp.get("/schedules/<int:schedule_id>/preview/body")
 @needs("emails.view", "reports.security", kind="staff")
 def preview_schedule_body(schedule_id: int):
-    return _email_body(_build_preview(_schedule_or_404(schedule_id)).email.html_for_browser())
+    s = _schedule_or_404(schedule_id)
+    if not _may_preview(s):
+        abort(403)
+    built = _build_preview(s)
+    return _email_body("" if isinstance(built, new_lists.NothingSent) else built.email.html_for_browser())
 
 
 def _alert_example(a) -> dict[str, delivery.Built]:
@@ -879,8 +952,11 @@ def _alert_example(a) -> dict[str, delivery.Built]:
     items = alerts.opened_items(g.db, tenant_id, ids, a["min_severity"])
     tenant = store.get_tenant(g.db, tenant_id)
     contacts, _ = delivery.who_gets_alert(g.db, a, tenant)
+    copies = delivery.alert_copies(g.db, tenant, contacts, items)
+    if items and not contacts:  # it goes to nobody as things are, and still shows what it would say
+        copies = [delivery.AlertCopy([], items)]
     built = {}
-    for copy in delivery.alert_copies(g.db, tenant, contacts, items):
+    for copy in copies:
         few = copy.items[:5]
         # The team's own email is there for what the client isn't told, so one of those is always among the few.
         if copy.held_back and not any(i.title in copy.held_back for i in few):
@@ -1063,7 +1139,10 @@ def retry(delivery_id: int):
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
     error = delivery.retry_delivery(current_app, g.db, app_vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
-    flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
+    if isinstance(error, new_lists.NothingSent):
+        flash(error, "info")
+    else:
+        flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
     return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
 
 

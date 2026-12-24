@@ -99,6 +99,7 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         intro="Everyone and everything behind the changes above. Filter by what's ending to work through one change.",
         empty="Nothing here is affected by the changes Office Sentry could check.",
         filter_columns=("What's ending", "Kind"),
+        about=("Name", "What's ending"),
     )
     unread = Section(
         NOT_CHECKED,

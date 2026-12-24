@@ -149,6 +149,7 @@ def _files(items: list[dict], read: bool) -> Section:
         empty="No file or folder is shared with everyone." if read else "Couldn't be read; see the notes above.",
         filter_columns=("Copilot finds it",),
         chart=Chart("How it's shared", title="How files are shared with everyone", ranked=False),
+        about=("File or folder", "Location"),
     )
     rows = []
     for i in items:

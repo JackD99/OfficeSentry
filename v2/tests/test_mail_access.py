@@ -320,7 +320,7 @@ def test_the_update_finds_addresses_whose_account_was_deleted_before_it(tmp_path
                         (address,),
                     )
             make_user(conn, "back@msp.com")
-        conn.executescript(path.read_text())
+        conn.executescript(path.read_text(encoding="utf-8"))
     gone = [r[0] for r in conn.execute("SELECT email FROM contacts WHERE account_gone_at IS NOT NULL")]
     conn.close()
     assert gone == ["GONE@MSP.COM"]  # not one added since, nor one whose account is back

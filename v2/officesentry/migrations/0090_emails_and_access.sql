@@ -37,21 +37,22 @@ ALTER TABLE email_schedules ADD COLUMN group_deleted TEXT;
 -- (its CHECK can't be widened without rebuilding a table others point at).
 ALTER TABLE email_schedules ADD COLUMN only_new INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE email_schedules ADD COLUMN every_weekday INTEGER NOT NULL DEFAULT 0;
--- When the team was told a list couldn't be checked. Cleared by the next check that works.
-ALTER TABLE email_schedules ADD COLUMN unchecked_told_at TEXT;
 
 -- One saved view of one email, for one client: its last good check, and how the latest one went.
 CREATE TABLE view_checks (
-    id         INTEGER PRIMARY KEY,
-    view_id    INTEGER NOT NULL REFERENCES email_schedule_views(id) ON DELETE CASCADE,
-    tenant_id  INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    filter     TEXT NOT NULL DEFAULT '',    -- the view's filter the starting point is for
-    checked_at TEXT,                        -- the last good check; NULL: no starting point yet
-    data_at    TEXT,                        -- how recent the oldest data in it was
-    gaps       TEXT NOT NULL DEFAULT '{}',  -- JSON: what was missing then, by source
-    gap_since  TEXT,                        -- since when more has been missing than that
-    tried_at   TEXT NOT NULL,               -- the latest check, good or not
-    problem    TEXT NOT NULL DEFAULT ''     -- why the latest one couldn't be done; '' when it was
+    id            INTEGER PRIMARY KEY,
+    view_id       INTEGER NOT NULL REFERENCES email_schedule_views(id) ON DELETE CASCADE,
+    tenant_id     INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    filter        TEXT NOT NULL DEFAULT '',    -- the report and the view's filter the starting point is for
+    key_mark      TEXT NOT NULL DEFAULT '',    -- says which key made the codes, so losing it starts again
+    version       TEXT NOT NULL DEFAULT '',    -- Office Sentry's own, then: an update can add a table
+    checked_at    TEXT,                        -- the last good check; NULL: no starting point yet
+    sources       TEXT NOT NULL DEFAULT '{}',  -- JSON: what was read for it, when, and what was missing
+    to_say        TEXT NOT NULL DEFAULT '',    -- a new starting point the next email mentions
+    tried_at      TEXT NOT NULL,               -- the latest check, good or not
+    problem       TEXT NOT NULL DEFAULT '',    -- why the latest one couldn't be done; '' when it was
+    problem_since TEXT,                        -- when the first of the checks in a row that couldn't be done was
+    told_at       TEXT                         -- when the team was told about it
 );
 CREATE UNIQUE INDEX idx_view_checks ON view_checks(view_id, tenant_id);
 CREATE INDEX idx_view_checks_tenant ON view_checks(tenant_id);

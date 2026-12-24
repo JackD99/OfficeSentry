@@ -193,6 +193,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         empty="No site has anyone in its SharePoint groups.",
         group="Site",
         filter_columns=("Type", "Role on the site", "Outside the organisation"),
+        about=("Site", "Who", "SharePoint group", "Role on the site"),
     )
     groups = Section(
         "SharePoint groups",
@@ -202,6 +203,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "that does says so here, which doesn't mean it's empty.",
         empty="No SharePoint groups.",
         filter_columns=("Role on the site", INSIDE),
+        about=("Site", "Group"),
     )
     people: dict[str, dict] = {}
     everyone_sites: set[str] = set()
@@ -257,12 +259,14 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "can open one, open it in SharePoint, then its settings, then Permissions for this list or library.",
         empty=_none_found("Every list and library follows its site's permissions", no_lists, len(rows)),
         drifts=("Items",),
+        about=("Site", "List or library"),
     )
     subsites = Section(
         "Subsites with their own permissions",
         ["Site", "Subsite"],
         intro="Subsites that don't follow their parent site's permissions.",
         empty=_none_found("Every subsite follows its parent site's permissions", no_subsites, len(rows)),
+        about=("Site", "Subsite"),
     )
     for r in rows:
         for x in r.get("lists") or []:

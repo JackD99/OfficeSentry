@@ -225,6 +225,7 @@ def _roles(estate: Estate, given: list[tuple[dict, Who]], ours: str) -> Section:
         empty="No roles are given out." if estate.known(facts.ROLES) else "Who has access couldn't be read.",
         optional=("Ends", "Given", "Limits"),
         filter_columns=("What they are", "Allowed to", "When", "To look at"),
+        about=("Who", "Role", "Where"),
     )
 
     def order(pair):

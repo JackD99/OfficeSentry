@@ -103,6 +103,17 @@ class Section:
     # Columns left out because this client has nothing for them. The page and downloads do without; the API sends
     # them empty, so a tool finds the same columns for every client.
     absent: tuple[str, ...] = ()
+    # The columns that say who or what a row is about, for emails sent only when a list has something new
+    # (``new_rows``): never a date, a size, a state or a count, which change while the row stays the same thing. None:
+    # the first column, in a table What changed compares. (): settings, totals or a log, which have no new rows to tell.
+    about: tuple[str, ...] | None = None
+
+    @property
+    def named_by(self) -> tuple[str, ...]:
+        """The columns that name its rows, or () when it isn't a list something can be new on."""
+        if self.about is not None:
+            return self.about
+        return tuple(self.columns[:1]) if self.compare else ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -513,6 +524,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "A forward outside that the outbound spam policy blocks bounces, but someone set it up: check why.",
         empty="No mailbox forwards mail.",
         needs=("mailboxes", "inbox_rules"),
+        about=("Mailbox", "Forwards to"),
     )
 
     def add(mailbox, target, set_by, on: bool, keeps) -> None:
@@ -574,6 +586,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         controls = Section(
             "What stops forwarding",
             ["Setting", "Applies to", "Automatic forwarding outside"],
+            about=(),
             intro="Organisation settings that allow or block automatic forwarding to outside "
             "addresses. The strictest one wins.",
             empty="No settings found.",
@@ -1133,7 +1146,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if users is None and policy is None:
         report.unavailable = "User and sharing data hasn't been collected yet."
         return
-    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",))
+    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",), about=())
     if policy:
         settings.add(
             ["Who can invite guests", INVITES.get(policy.get("allowInvitesFrom"), policy.get("allowInvitesFrom"))],
@@ -1275,6 +1288,7 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     settings = Section(
         "Settings",
         ["Setting", "Value", "Recommended"],
+        about=(),
         intro="What users and guests can do without an admin. Most of these are allowed by default.",
     )
 
@@ -1306,6 +1320,7 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     consent = Section(
         "Admin consent requests",
         ["Setting", "Value", "Recommended"],
+        about=(),
         intro="Whether users who can't consent to an app themselves can ask an admin to approve it.",
         empty=admin_consent_missing(policy) + ".",
     )
@@ -1478,7 +1493,7 @@ def _owner_names(g: dict) -> str:
 def _group_settings_section(snap: TenantSnapshot) -> Section:
     settings = (snap.objects("groups", "group_settings") or [{}])[0]
     policy = (snap.objects("groups", "expiration_policy") or [{}])[0]
-    section = Section("Settings", ["Setting", "Value"])
+    section = Section("Settings", ["Setting", "Value"], about=())
     if settings.get("available"):
         if settings.get("source") == "default":
             section.intro = "No group settings have been saved in this tenant, so Microsoft's defaults apply."
@@ -1535,6 +1550,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Teams and groups without an enabled owner, or with only one. Owners approve members "
         "and guests and renew the group.",
         empty="Every team and group has at least two enabled owners.",
+        about=("Team or group", "Type", "Problem"),
     )
     every = Section(
         "Teams and groups",
@@ -1549,6 +1565,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="People from outside the organisation who are members of a team or group, and can read "
         "its files and conversations.",
         empty="No team or group has guest members.",
+        about=("Guest", "Team or group"),
     )
     needs = []
     for g in groups:
@@ -1625,6 +1642,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Groups that aren't teams or Microsoft 365 groups. They grant access and deliver mail, "
         "but have no shared files or conversations.",
         empty="No other groups.",
+        about=(),
     )
     for kind, label in OTHER_GROUPS:
         of_kind = [g for g in rows if g.get("kind") == kind]
@@ -1800,6 +1818,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
         empty="No devices.",
+        about=(),
     )
     flags = {"ended": "high", "pro_ended": "medium", "ending": "low"}
     for (name, state), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0])):
@@ -2146,7 +2165,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     users = snap.objects("users", "user")
     enabled = bool(status.get("enabled"))
 
-    sync = Section("Sync status", ["Setting", "Value", "Last run (UTC)"])
+    sync = Section("Sync status", ["Setting", "Value", "Last run (UTC)"], about=())
     if not enabled and status.get("onPremisesSyncEnabled") is False:
         sync.intro = (
             "Cloud-only tenant: directory sync was turned off, so accounts that came from on-premises "
@@ -2225,6 +2244,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         intro="Synced accounts are managed in Active Directory: changes made to them in Microsoft 365 "
         "are overwritten at the next sync.",
         empty="User data hasn't been collected yet.",
+        about=(),
     )
     if users is not None:
         for label, outside in (("Members", False), ("Guests", True), ("All accounts", None)):

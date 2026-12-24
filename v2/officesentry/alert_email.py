@@ -12,6 +12,7 @@ never a client's, and the delivery is recorded as an ``alert``, which a client's
 from __future__ import annotations
 
 from . import alerts, delivery, mail_access, mailer, once, store
+from .mail_text import mail_detail, mail_name
 from .report_access import report_capability
 from .reports.file_activity import KEY as FILE_ACTIVITY
 
@@ -81,7 +82,7 @@ def send(conn, alerting: alerts.Alerting, message: alerts.Message, s: dict) -> b
         tenant=message.tenant,
         **look,
     )
-    lines = [f"- {i.label}: {i.subject} ({i.detail})" for i in message.items]
+    lines = [f"- {i.label}: {mail_name(i.subject)} ({mail_detail(i.detail)})" for i in message.items]
     if message.left_out:
         lines.append(f"- and {message.left_out:,} more")
     email = mailer.Email(

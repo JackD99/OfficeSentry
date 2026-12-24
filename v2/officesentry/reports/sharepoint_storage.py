@@ -214,6 +214,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Everything stored in SharePoint sites, by what it is."
         + (f" The tenant has about {size(quota.total)} ({quota.explained})." if quota else ""),
         empty="No SharePoint storage in use.",
+        about=(),
     )
     parts.chart = Chart("Part", ("Size",), ranked=False, title="By part")
     other = max(used - current - versions - unsplit - recycle - hold, 0)

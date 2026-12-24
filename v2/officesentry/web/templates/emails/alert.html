@@ -10,8 +10,8 @@
   {% for i in items %}
   <tr><td valign="top" width="78" style="padding:9px 0;border-top:1px solid #e0e1df;">{{ sev(i.severity) }}</td>
     <td valign="top" style="padding:9px 0 9px 8px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ i.subject }}</div>
-      <div style="font-size:13px;color:#5a5f64;">{% if i.detail %}{{ i.detail }} · {% endif %}Check: {{ i.title }}</div>
+      <div style="font-weight:600;color:#1c1e20;">{{ i.subject|mail_name }}</div>
+      <div style="font-size:13px;color:#5a5f64;">{% if i.detail %}{{ i.detail|mail_detail }} · {% endif %}Check: {{ i.title }}</div>
       {% if i.data.reopened %}<div style="font-size:12px;color:#b45309;">This had been fixed and has come back.</div>{% endif %}
     </td></tr>
   {% endfor %}

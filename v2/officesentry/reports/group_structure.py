@@ -175,6 +175,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Groups with other groups as members. Everyone in the inner groups gets what the outer "
         f"group gives, which is easy to miss; {DEEP} or more levels are flagged.",
         empty="No group has another group as a member.",
+        about=("Group", "Inside of"),
     )
     dynamic = Section(
         DYNAMIC,

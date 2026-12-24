@@ -12,7 +12,7 @@
 {% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
-  <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else 'Alert preview' }}</{{ tag }}>
+  <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else (s.titles|join(' + ') if s else 'Alert preview') }}</{{ tag }}>
     <div class="sub">Preview{% if s %} · {{ s.describe }} ({{ s.tz }}){% endif %}</div></div>
   <div class="actions">
     {% if s %}
@@ -24,7 +24,13 @@
   </div>
 </div>
 
-{% if not email %}
+{% if nothing is defined %}
+<div class="card empty">
+  <h2>Nothing would go now</h2>
+  <p>{{ nothing|replace(', so nothing was sent', '') }}</p>
+  <p class="small muted">{{ s.standing.text }}</p>
+</div>
+{% elif not email %}
 <div class="card empty">
   <h2>Nothing to show yet</h2>
   {% if held_back %}<p>There are no open findings at this level that this alert would send, so there's nothing to build an example from.</p>

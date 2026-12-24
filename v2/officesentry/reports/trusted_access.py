@@ -134,6 +134,7 @@ def trusted_access_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
     settings = Section(
         DEFAULTS,
         ["Setting", "Their people here (inbound)", "Your people there (outbound)"],
+        about=(),
         intro="What applies to every organisation without settings of its own. B2B collaboration is guest "
         "accounts; B2B direct connect is Teams shared channels without a guest account. Trusting another "
         "organisation's MFA or devices lets its people pass your Conditional Access with checks made at home.",

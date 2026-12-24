@@ -136,6 +136,7 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         CHANNELS,
         ["Team", "Channel", "Type", "Members", "Owners", "Guests", "From other organisations", "Created"],
         empty="No team has a private or shared channel." if have_channels else missing("channels", "Channels"),
+        about=("Team", "Channel"),
     )
     people = Section(
         PEOPLE,
@@ -143,11 +144,13 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="No guests or people from other organisations are in a private or shared channel."
         if have_members
         else missing("members" if have_channels else "channels", "Who is in each private and shared channel"),
+        about=("Team", "Channel", "Person", "Email"),
     )
     apps = Section(
         APPS,
         ["Team", "App", "Source", "Version"],
         empty="No apps are added to any team." if have_apps else missing("apps", "The apps in each team"),
+        about=("Team", "App"),
     )
     n_private = n_shared = n_guests = n_external = n_custom = 0
     stale = 0

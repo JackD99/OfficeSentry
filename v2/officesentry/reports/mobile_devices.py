@@ -103,6 +103,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
         ],
         empty="No phone or tablet syncs mail with this tenant.",
         optional=("Platform", "First synced"),
+        about=("Mailbox", "Device"),
     )
     attention = Section(
         ATTENTION,
@@ -110,6 +111,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
         empty="Nothing needs attention: no leaver's device still connected, none waiting for "
         "approval and none left unused for 90 days.",
         needs=("users",),
+        about=("Mailbox", "Device"),
     )
     by_platform: dict[str, list[int]] = {}
     needs: list[tuple[int, list, str]] = []
@@ -178,6 +180,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
         PLATFORMS,
         ["Platform", "Devices", "Outlook app", "Mail app (ActiveSync)", f"Synced in the last {ACTIVE_DAYS} days"],
         empty="No devices.",
+        about=(),
     )
     for plat, counts in sorted(by_platform.items(), key=lambda kv: -kv[1][0]):
         platforms.add([plat, *counts])

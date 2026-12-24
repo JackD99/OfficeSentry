@@ -166,6 +166,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "blocked has usually left: remove the role. A guest or an app with a scoped role deserves a look.",
         empty=("No admin role is scoped to a unit." if units else NO_UNITS) if scoped is not None else NO_ROLES,
         filter_columns=("Role", "Unit", "Sign-in"),
+        about=("Account", "Role", "Unit"),
     )
     rows = []
     for uid, assignments in (scoped or {}).items():
@@ -211,6 +212,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="The users and groups in each unit. Devices are counted above but not listed.",
         empty="No unit has any users or groups in it." if units else NO_UNITS,
         filter_columns=("Unit", "Type"),
+        about=("Unit", "Member"),
     )
     rows = []
     for unit in sorted(units, key=lambda u: str(u.get("displayName") or "").lower()):

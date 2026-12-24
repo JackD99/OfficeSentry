@@ -294,6 +294,7 @@ def test_audit_alerts_reach_the_team_by_email_without_a_webhook(db, vault, alert
     assert sent[3] == ["ops@msp.example"]
     assert msg["Subject"] == "Alert: Alpha Ltd: 3 things to check in mail and files"
     body = unescape(msg.get_body(("html",)).get_content())
+    body = body.replace("\u200a", "")  # a name can't turn into a link (mail_text.py)
     assert "Mail forwarding changed on sam@contoso.com" in body and "Open Files and mailbox access" in body
     row = db.execute("SELECT * FROM email_deliveries ORDER BY id DESC LIMIT 1").fetchone()
     assert (row["kind"], row["tenant_id"], row["status"]) == ("alert", alpha, "sent")

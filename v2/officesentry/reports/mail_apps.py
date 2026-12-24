@@ -126,6 +126,7 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Microsoft no longer fixes security problems in an Outlook past its end of support. A version Microsoft "
         "couldn't tell shows as not known.",
         empty=f"Nobody connected with Outlook for Windows or Mac in the last {ACTIVE_DAYS} days.",
+        about=("Outlook", "On"),
     )
     ordered = sorted(
         versions.items(),
@@ -143,6 +144,7 @@ def mail_apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "or can use Outlook on the web.",
         empty="Nobody is on an unsupported Outlook.",
         drifts=(LAST_EMAIL,),
+        about=("Person", "Outlook"),
     )
     protocols = Section(
         PROTOCOL_USERS,

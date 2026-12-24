@@ -233,6 +233,7 @@ def _rules(snap: TenantSnapshot, found: dict, names: dict[str, str]) -> Section:
         empty=_empty(found, "dlp_rules", "No data loss rules."),
         optional=("Severity",),
         optional_across=("When",),
+        about=("Rule", "Policy"),
     )
     policies = dp.rows(snap, "dlp_policy")
     for r in sorted(dp.rows(snap, "dlp_rule"), key=lambda r: (str(r.get("policy") or "").lower(), r["name"].lower())):
