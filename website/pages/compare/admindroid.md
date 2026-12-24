@@ -6,7 +6,7 @@ management tool for one organisation's Microsoft 365, with MSP support added on.
 read-only reporting tool built for MSPs from the start: every client side by side, history kept every night,
 and reports written for clients.
 
-Checked on 23 December 2026 from AdminDroid's own site, linked under the table. If something here is out of
+Checked on 24 December 2026 from AdminDroid's own site, linked under the table. If something here is out of
 date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and we'll correct it.
 
 ## Side by side
@@ -17,9 +17,9 @@ date, [tell us](https://github.com/JackD99/OfficeSentry/issues/new/choose) and w
 | **Licence** | Commercial | Open source (AGPL-3.0) |
 | **Runs on** | A Windows server, with PostgreSQL | Two Docker containers on a Linux server, with SQLite, or Windows without Docker |
 | **Reports** | Over 3,600 in all, some of them in paid add-ons, plus dashboards | 84 detail reports with filters, saved views, team defaults and exports, 78 checks, and client reports and evidence for 12 schemes |
-| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for as long as you choose, with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity through the optional audit log add-on, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
+| **Audit trail** | The unified audit log: file, sharing, mailbox and Teams activity, kept for as long as you choose (its release notes give a limit of 10 years), with alerts on events | Entra sign-ins and admin changes kept beyond Microsoft's 30 days; file, sharing and mailbox activity through the optional audit log add-on, kept 2 years by default, with alerts on forwarding, mass deletes and mailbox exports |
 | **Changes tenants** | Yes: management actions, bulk changes and workflows | Never: it only reads |
-| **Several clients** | Switch between tenants, run one report across a group of them, connect through GDAP. A central portal for MSPs is listed as upcoming | Every report across every client, worst first, and what changed this month across all of them |
+| **Several clients** | Switch between tenants, run one report across a group of them, see where their policies have drifted apart, connect through GDAP. A central portal for MSPs is listed as upcoming | Every report across every client, worst first, and what changed this month across all of them |
 | **Month-over-month** | Not stated on the pages we checked, beyond audit records over time | Every report compared with last month, and findings with when they were first seen and fixed |
 | **Reports for clients** | Reports with your branding, exported (PDF, Excel, CSV, HTML) or emailed on a schedule | A branded monthly review you approve before it goes, Cyber Essentials, CE Plus, ISO 27001 and insurance evidence, quarterly reviews and project proposals, emailed on a schedule |
 
