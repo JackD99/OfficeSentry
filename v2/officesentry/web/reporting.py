@@ -18,6 +18,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .. import client_portal, delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
+from ..findings import finding_key
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
@@ -268,7 +269,7 @@ def delete_plan(plan_id: int):
 # -- Queue ----------------------------------------------------------------------------------------
 
 
-FILTERS = {"": "All", "mine": "Mine", "review": "Needs review", "ready": "Ready"}
+FILTERS = {"": "All", "mine": "Mine", "review": "Needs review", "ready": "Ready", "same": "Nothing new"}
 
 
 @bp.get("/reporting")
@@ -282,28 +283,14 @@ def index():
 @group_aware
 def queue(period: str):
     period = _period_or_404(period)
-    show = request.args.get("show", "")
-    if show not in FILTERS:
-        show = ""
-    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT)
+    show = _show(request.args)
+    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT, whats_new=True)
     for r in every:
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
-    counts = {
-        "": len(rows),
-        "mine": sum(r.reviewer == g.user["username"] for r in rows),
-        "review": sum(_needs_review(r) for r in rows),
-        "ready": sum(r.ready for r in rows),
-    }
-    shown = [
-        r
-        for r in rows
-        if show == ""
-        or (show == "mine" and r.reviewer == g.user["username"])
-        or (show == "review" and _needs_review(r))
-        or (show == "ready" and r.ready)
-    ]
+    counts = {key: sum(_in_list(r, key) for r in rows) for key in FILTERS}
+    shown = [r for r in rows if _in_list(r, show)]
     return render_template(
         "reporting_queue.html",
         period=period,
@@ -325,6 +312,38 @@ def queue(period: str):
         worker_running=worker.is_alive(g.db),
         lead=_lead(rows, period),
     )
+
+
+def _show(args) -> str:
+    """Which of the list's filters is on (``FILTERS``), from a page's address or a form."""
+    show = args.get("show", "")
+    return show if show in FILTERS else ""
+
+
+def _in_list(row: month_end.QueueRow, show: str) -> bool:
+    """Whether the Reviews list has the client's month under a filter."""
+    return {
+        "": True,
+        "mine": row.reviewer == g.user["username"],
+        "review": _needs_review(row),
+        "ready": row.ready,
+        "same": row.quiet,
+    }[show]
+
+
+def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
+    """The review to open after this one, in the order of the list the person came from, and how many are left to do
+    besides this one. Those already on their way out are done."""
+    rows = [
+        r
+        for r in month_end.queue(g.db, scoped_tenants(), period, wait=0, whats_new=True)
+        if r.tenant["id"] == tenant_id
+        or (_needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show))
+    ]
+    after = month_end.next_to_review(rows, tenant_id)
+    if after is None:
+        return None
+    return {"tenant": after.tenant, "left": sum(r.tenant["id"] != tenant_id for r in rows)}
 
 
 def _lead(rows, period: str) -> str:
@@ -403,7 +422,7 @@ def approve_many(period: str):
         flash("Tick the clients to approve first.", "error")
         return redirect(url_for("reporting.queue", period=period, show=request.form.get("show", "")))
     batch = month_end.new_batch(period)
-    queued, skipped, busy, empty = 0, 0, 0, 0
+    queued, skipped, busy, empty, changed = 0, 0, 0, 0, []
     with transaction(g.db, immediate=True):
         for tenant_id in ids:
             t = visible[tenant_id]
@@ -419,9 +438,25 @@ def approve_many(period: str):
                 busy += 1
             elif not send_again and month_end.nothing_to_send(g.db, t, plan):
                 empty += 1
+            elif not send_again and month_end.changed_since_seen(g.db, t, period, seen := _seen(tenant_id)):
+                changed.append(t["name"])
             else:
-                month_end.queue_approval(g.db, t, period, g.user["username"], send_only=send_again, batch=batch)
+                month_end.queue_approval(
+                    g.db,
+                    t,
+                    period,
+                    g.user["username"],
+                    send_only=send_again,
+                    batch=batch,
+                    seen=None if send_again else seen,
+                )
                 queued += 1
+    if changed:
+        flash(
+            f"Not sent, because something changed after you opened the list: {', '.join(changed)}."
+            " See what's new for each, then approve again.",
+            "warning",
+        )
     if busy:
         flash(f"{plural(busy, 'client')} {'was' if busy == 1 else 'were'} already being approved.", "warning")
     if skipped:
@@ -433,6 +468,11 @@ def approve_many(period: str):
             "reporting.queue", period=period, show=request.form.get("show", "") or None, batch=batch if queued else None
         )
     )
+
+
+def _seen(tenant_id: int | None = None) -> str | None:
+    """What the page the approval came from was showing (``month_end.looked_at``)."""
+    return request.form.get("seen" if tenant_id is None else f"seen-{tenant_id}", "")[:100] or None
 
 
 def _approve(tenant, period: str, reason: str | None = None) -> str | None:
@@ -449,7 +489,9 @@ def _approve(tenant, period: str, reason: str | None = None) -> str | None:
         plan, _ = month_end.plan_for(g.db, tenant["id"])
         if plan is not None and (why := month_end.nothing_to_send(g.db, tenant, plan)):
             return why
-        month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason)
+        if month_end.changed_since_seen(g.db, tenant, period, _seen()):
+            return "Nothing was sent: something changed after you opened this page. This is how it is now."
+        month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason, seen=_seen())
     return None
 
 
@@ -482,7 +524,9 @@ def _task_text(task) -> str:
 
 
 def _review_url(tenant_id: int, period: str, anchor: str = ""):
-    return redirect(url_for("reporting.review", period=period, tenant_id=tenant_id) + (f"#{anchor}" if anchor else ""))
+    """Back to a client's review, still going through the list the person came from (``show``)."""
+    url = url_for("reporting.review", period=period, tenant_id=tenant_id, show=_show(request.form) or None)
+    return redirect(url + (f"#{anchor}" if anchor else ""))
 
 
 def _reviewers(tenant_id: int) -> list[str]:
@@ -500,13 +544,18 @@ def _planned_tenant(tenant_id: int):
 
 @bp.get("/reporting/<period>/<int:tenant_id>")
 @needs("month_end.review")
+@group_aware
 def review(period: str, tenant_id: int):
     period = _period_or_404(period)
     t, plan = _planned_tenant(tenant_id)
+    seen = month_end.looked_at(g.db, t, period)  # before anything the page shows is read
     report = monthly_review.build(g.db, t)
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
-    severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
+    facts, now = month_end.facts_of(report), datetime.now(UTC)
+    _, flags = month_end.flags_for(g.db, t, facts, period, now)
+    news = month_end.news_for(g.db, t, facts, period, now)
+    show = _show(request.args)
     taken = {a["rule_key"] for a in month_end.actions(g.db, t["id"]) if a["rule_key"]}
     reviewers = _reviewers(t["id"])
     if r and r["reviewer"] and r["reviewer"] not in reviewers:
@@ -525,7 +574,13 @@ def review(period: str, tenant_id: int):
         state=state,
         edited=month_end.changed_since_approval(g.db, t["id"], period, r, state),
         states=month_end.STATES,
-        severe=severe,
+        news=news,
+        evidence=_evidence,
+        changed_checks=_checks_with_news(report, news),
+        seen=seen,
+        show=show,
+        filters=FILTERS,
+        next_client=_next_client(period, t["id"], show) if plan else None,
         flags=flags,
         actions=month_end.actions(g.db, t["id"]),
         statuses=month_end.ACTION_STATUSES,
@@ -548,6 +603,20 @@ def review(period: str, tenant_id: int):
         parts=month_end.PARTS,
         contents=_contents(plan),
     )
+
+
+def _checks_with_news(report, news) -> list:
+    """The results of the checks with something new, in that order: also one that couldn't run on the latest data,
+    whose findings are still open."""
+    by_key = {r.key: r for r in report.results}
+    return [by_key[i.key] for i in news.items if i.key in by_key]
+
+
+def _evidence(result, item=None) -> list[tuple]:
+    """A check's findings with why each is news, if it is (``month_end_news.REASONS``): those first."""
+    marks = item.marks if item else {}
+    found = [(f, marks.get(finding_key(f))) for f in result.findings]
+    return [x for x in found if x[1]] + [x for x in found if not x[1]]
 
 
 def _contents(plan) -> list[dict]:
@@ -593,6 +662,7 @@ def leave_out(period: str, tenant_id: int):
         abort(400)
     shown = set(request.form.getlist("shown"))
     with transaction(g.db):
+        seen = month_end.copy_seen(g.db, t, period)
         before = month_end.hidden(g.db, t["id"], period)
         if op == "all":
             month_end.put_back(g.db, t["id"], period)
@@ -610,7 +680,8 @@ def leave_out(period: str, tenant_id: int):
             for item in sorted(before - after):
                 audit(g.db, g.user["username"], "report_item_put_back", t["id"], f"{period}: {item}")
     if request.accept_mimetypes.best == "application/json":
-        return jsonify(left_out=sorted(after))
+        # The page may still approve what it shows, with this change in it and nobody else's.
+        return jsonify(left_out=sorted(after), was=seen, now=month_end.copy_seen(g.db, t, period))
     anchor = request.form.get("anchor", "")
     return _review_url(t["id"], period, anchor if re.fullmatch(r"[a-z0-9_-]{1,100}", anchor) else "")
 

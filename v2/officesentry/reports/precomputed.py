@@ -184,10 +184,11 @@ class Allowance:
             self.left -= monotonic() - started
 
 
-def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, list]:
+def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) -> tuple[list, list]:
     """``tenants`` in two lists: those whose rows of every one of ``kinds`` are current, and those left for the
     worker, which is asked for them. It builds what's missing for ``wait`` seconds, a whole client at a time, so a
-    page that needs several kinds has some clients to show and not half of each."""
+    page that needs several kinds has some clients to show and not half of each. Without ``ask`` the worker isn't
+    asked: for a page that can do without them."""
     behind: dict[int, list[str]] = {}
     now, facts = datetime.now(UTC), {}
     for kind in kinds:
@@ -200,7 +201,8 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, lis
         if t["id"] in behind:
             allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
     late = set(allowance.late)
-    queue_missing(conn, allowance.late)
+    if ask:
+        queue_missing(conn, allowance.late)
     return [t for t in tenants if t["id"] not in late], [t for t in tenants if t["id"] in late]
 
 

@@ -388,6 +388,17 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 @media (min-width: 641px) { .tick-col { width: 1%; } }
 @media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 8.4em; } }
 
+/* The Reviews list says what's new for each client; one client's review has that first, and what's the same folded. */
+.queue-table .new-lines { margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.queue-table .new-lines li + li { margin-top: var(--space-1); }
+@media (min-width: 641px) { .queue-table .whats-new { min-width: 16em; } }
+.news-lines { margin: 0; padding: var(--space-3) var(--space-5); list-style: none; border-top: 1px solid var(--border); }
+.news-lines li + li { margin-top: var(--space-1-5); }
+.review-check .why-new { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+.same-checks { border-top: 1px solid var(--border); }
+.same-checks > summary { padding: var(--space-3) var(--space-5); color: var(--accent); cursor: pointer; }
+.same-checks[open] > summary { border-bottom: 1px solid var(--border); }
+
 /* -- What a client's record in Hudu or IT Glue says, part by part -------------------------------------------- */
 .record-parts h3 { margin: var(--space-6) 0 var(--space-1); }
 .footnote.pad.wide { max-width: none; }

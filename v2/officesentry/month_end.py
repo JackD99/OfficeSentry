@@ -23,6 +23,7 @@ approve, send or re-issue.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -31,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import client_portal, delivery, first_read, issued, mail_access, mailer, projects, store, tasks
+from . import client_portal, delivery, first_read, issued, mail_access, mailer, month_end_news, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
@@ -393,6 +394,8 @@ class QueueRow:
     edited: bool = False  # changed since it was approved (``changed_since_approval``)
     going: Going | None = None  # who it goes to and when, and the last one that went (``going``)
     pending: bool = False  # the worker is still working out its verdict and flags
+    news: month_end_news.News | None = None  # what's new since the last report (``queue(..., whats_new=True)``)
+    seen: str = ""  # what the page showed, for its Approve button to send back (``looked_at``)
 
     @property
     def state_label(self) -> str:
@@ -416,17 +419,36 @@ class QueueRow:
         waiting = self.pending or self.paused or self.approving
         return self.state in ("draft", "in_review") and not self.flags and not waiting
 
+    @property
+    def quiet(self) -> bool:
+        """Ready, and nothing is new or worse since the client's last report."""
+        return self.ready and self.news is not None and self.news.nothing
+
+    @property
+    def place(self) -> tuple:
+        """Where it comes among the reviews still to do: the most to look at first. It doesn't depend on how far the
+        review has got, so somebody going through them in order doesn't lose their place by starting one."""
+        return (-len(self.flags), self.quiet, self.tenant["name"].lower(), self.tenant["id"])
+
+
+def last_report(conn, tenant_id: int, period: str) -> str | None:
+    """When the client was last sent a report of its findings before ``period``, or None: the monthly review or one of
+    the reports on its plan, issued before the month began (a weekly or quarterly one too), or an earlier month's
+    approved late. Another report, say a weekly list of licences, didn't show it any findings. Periods of different
+    frequencies don't compare as text: "2026-W40" sorts after "2026-10"."""
+    plan, _ = plan_for(conn, tenant_id)
+    kinds = {"review", monthly_review.SUMMARY_KEY, *(json.loads(plan["reports"] or "[]") if plan is not None else ())}
+    return conn.execute(
+        "SELECT MAX(issued_at) FROM issued_reports WHERE tenant_id = ? AND period <> ?"
+        f" AND kind IN ({','.join('?' * len(kinds))})"
+        " AND (issued_at < ? OR (period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND period < ?))",
+        (tenant_id, period, *kinds, period_start(period), period),
+    ).fetchone()[0]
+
 
 def _last_report_at(conn, tenant_id: int, period: str) -> str:
-    """When the client was last sent a report before ``period``: any report issued before the month began (a
-    weekly or quarterly one too), or an earlier month's approved late. Periods of different frequencies don't
-    compare as text: "2026-W40" sorts after "2026-10"."""
-    row = conn.execute(
-        "SELECT MAX(issued_at) FROM issued_reports WHERE tenant_id = ? AND period <> ?"
-        " AND (issued_at < ? OR (period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND period < ?))",
-        (tenant_id, period, period_start(period), period),
-    ).fetchone()
-    return row[0] or period_start(shift_period(period, -1))
+    """``last_report``, or the start of the month before when there wasn't one."""
+    return last_report(conn, tenant_id, period) or period_start(shift_period(period, -1))
 
 
 @dataclass
@@ -438,6 +460,8 @@ class ReviewFacts:
     not_run: int  # checks that couldn't run
     missing: tuple[str, ...] = ()  # data sources never collected, while others have been (titles)
     incomplete: tuple[str, ...] = ()  # partial admin-role/MFA runs, or MFA checks that couldn't judge
+    found: dict[str, str] = field(default_factory=dict)  # what each check with something open found, by its key
+    figures: list = field(default_factory=list)  # the key figures with a history (``month_end_news.figure_facts``)
 
 
 def review_facts(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> dict[int, ReviewFacts]:
@@ -457,6 +481,8 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
             data["not_run"],
             tuple(data.get("missing", ())),
             tuple(data.get("incomplete", ())),
+            data.get("found", {}),
+            data.get("figures", []),
         )
     build = monthly_review.build_and_keep if stored else monthly_review.build
     return facts_of(build(conn, tenant, now))
@@ -480,6 +506,8 @@ def facts_keeper(conn, tenant, now: datetime) -> Callable[[monthly_review.Report
                 "not_run": facts.not_run,
                 "missing": list(facts.missing),
                 "incomplete": list(facts.incomplete),
+                "found": facts.found,
+                "figures": facts.figures,
             },
         )
 
@@ -497,6 +525,34 @@ def facts_of(report) -> ReviewFacts:
         # to be old by, so it's named on its own: the report says "not collected yet" for it.
         tuple(f.title for f in report.freshness if not f.finished_at) if finished else (),
         _incomplete(report),
+        {r.key: r.summary for r in report.results if r.findings},
+        month_end_news.figure_facts(report.kpis),
+    )
+
+
+def news_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> month_end_news.News:
+    """What's new or worse in the client's review since its last report (``month_end_news``)."""
+    before = conn.execute(
+        "SELECT MAX(period) FROM issued_reports WHERE tenant_id = ? AND period < ?"
+        " AND period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'",
+        (tenant["id"], period),
+    ).fetchone()[0]
+    left_out_before = set()
+    if before:  # as it was approved, not as somebody changed it afterwards
+        copy = approved_copy(review(conn, tenant["id"], before))
+        left_out_before = copy["hidden"] if copy else hidden(conn, tenant["id"], before)
+    names = {f"part:{k}": v for k, v in PARTS.items()} | {f"kpi:{k}": v for k, v in designs.KPI_OPTIONS}
+    return month_end_news.since_last_report(
+        conn,
+        tenant["id"],
+        last_report(conn, tenant["id"], period),
+        now,
+        found=facts.found,
+        figures=facts.figures,
+        left_out=hidden(conn, tenant["id"], period),
+        # A recommendation isn't left out for good, and one that's done or removed isn't in this month's.
+        left_out_before={i for i in left_out_before if not i.startswith("action:")},
+        parts=names,
     )
 
 
@@ -564,25 +620,30 @@ def queue(
     *,
     cached: bool | None = None,
     wait: float | None = None,
+    whats_new: bool = False,
 ) -> list[QueueRow]:
-    """One row per visible tenant on a plan, for ``period``.
+    """One row per visible tenant on a plan, for ``period``. ``whats_new`` adds what's new for each since its last
+    report, and what an approval from the page has to match (``looked_at``).
 
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
     review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
-    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them.
+    building those (``precomputed.ready``), 0 to use only what's there: the rest are listed, ``pending``, with
+    what's known without them.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    built = precomputed.ready(conn, planned, ("review",), wait)[0] if wait is not None else planned
+    built = precomputed.ready(conn, planned, ("review",), wait, ask=wait > 0)[0] if wait is not None else planned
     facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
         r = review(conn, t["id"], period)
         state = state_of(conn, t["id"], period, r)
         known = facts.get(t["id"])
+        # What the page shows is read after this, so anything that comes in meanwhile isn't taken as seen.
+        seen = looked_at(conn, t, period) if whats_new else ""
         severe, flags = flags_for(conn, t, known, period, now) if known else (0, [])
         rows.append(
             QueueRow(
@@ -600,10 +661,20 @@ def queue(
                 blocked=nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
                 pending=known is None,
+                news=news_for(conn, t, known, period, now) if whats_new and known else None,
+                seen=seen,
             )
         )
-    rows.sort(key=lambda q: (list(STATES).index(q.state), -len(q.flags), q.tenant["name"].lower()))
+    rows.sort(key=lambda q: ({"approved": 1, "sent": 2}.get(q.state, 0), q.place))
     return rows
+
+
+def next_to_review(rows: list[QueueRow], tenant_id: int) -> QueueRow | None:
+    """The review to open after this client's: the next of ``rows`` in the list's order, then from the top again for
+    those that were passed over. None when ``tenant_id`` is the only one, or there's none."""
+    here = next((r.place for r in rows if r.tenant["id"] == tenant_id), None)
+    others = sorted((r for r in rows if r.tenant["id"] != tenant_id), key=lambda r: r.place)
+    return next((r for r in others if here is not None and r.place > here), others[0] if others else None)
 
 
 # -- Where a review has got to ------------------------------------------------------------------------
@@ -970,6 +1041,46 @@ class ApprovalError(Exception):
     pass
 
 
+# Why an approval stopped (``changed_since_seen``).
+LOOK_AGAIN = "Something changed after it was approved, so nothing was sent. Look at the review again, then approve it."
+
+
+def _stamp(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def copy_seen(conn, tenant, period: str) -> str:
+    """The half of ``looked_at`` the team decides: the client's copy of the month (commentary, recommendations, notes
+    and what's left out)."""
+    parts = _month_parts(conn, tenant["id"], period, review(conn, tenant["id"], period), staff=False)
+    return _stamp(_copy_json(parts), sorted(client_portal.checks_held_back(conn, tenant["id"])))
+
+
+def looked_at(conn, tenant, period: str, now: datetime | None = None) -> str:
+    """What someone about to approve the client's month is looking at: its open findings, what would be sent and to
+    whom, and the team's part of it (``copy_seen``). A page puts it in its Approve form, and nothing is sent when it's
+    no longer the same: findings are read through the day, and a colleague may be writing in the same review."""
+    now = (now or datetime.now(UTC)).strftime(ISO)
+    found = conn.execute(
+        "SELECT id, severity FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?)) ORDER BY id",
+        (tenant["id"], now),
+    ).fetchall()
+    plan, link = plan_for(conn, tenant["id"])
+    schedule = None
+    if link is not None and link["schedule_id"]:
+        schedule = conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
+    going_to = sorted(c["id"] for c in delivery.who_gets(conn, schedule)[0]) if schedule is not None else []
+    sends = [plan[k] for k in PLAN_COLUMNS] if plan is not None else []
+    return f"{_stamp([list(f) for f in found], sends, going_to)}.{copy_seen(conn, tenant, period)}"
+
+
+def changed_since_seen(conn, tenant, period: str, seen: str | None) -> bool:
+    """Whether the month isn't what the person approving it saw. Nothing to go by (a page from before the update, or
+    an approval that was already queued) isn't a change."""
+    return bool(seen) and seen != looked_at(conn, tenant, period)
+
+
 def frozen_files(conn, tenant_id: int, period: str) -> list:
     """The files of the period's latest approval: what a re-issue sends. A file an earlier approval had and
     this one doesn't (a report dropped from the plan, or named after the tenant's old name) isn't sent.
@@ -1261,15 +1372,17 @@ def queue_approval(
     reason: str | None = None,
     send_only: bool = False,
     batch: str | None = None,
+    seen: str | None = None,
 ) -> int:
     """Queue approving (freeze, then send or publish) a client's month, or with ``send_only`` sending the
-    approved files again. Asking while one is queued or running returns that one, so it happens once."""
+    approved files again. Asking while one is queued or running returns that one, so it happens once. ``seen`` is what
+    the person approving saw (``looked_at``): the worker stops if it has changed by the time it gets there."""
     return tasks.enqueue(
         conn,
         "approve",
         key=approval_key(tenant["id"], period),
         tenant_id=tenant["id"],
-        payload={"period": period, "user": user, "reason": reason, "send_only": send_only},
+        payload={"period": period, "user": user, "reason": reason, "send_only": send_only, "seen": seen},
         batch=batch,
         priority=tasks.PRIORITY_WAITING,
         user=user,
@@ -1328,7 +1441,10 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
         if _timer_sending(conn, ctx.cfg, tenant["id"]):
             raise tasks.TaskFailed(delivery.BEING_SENT)
+        if changed_since_seen(conn, tenant, period, p.get("seen")):
+            raise tasks.TaskFailed(LOOK_AGAIN)
         ctx.progress("Building the reports")
+        began = datetime.now(UTC)  # what comes in while the files are built is news for the next report
         # Read once: the files and the approved copy the client's live report shows are the same month, even
         # if someone edits the commentary while the files are built.
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
@@ -1343,7 +1459,9 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             # Checked again inside the write lock: someone may have approved it while the files were built.
             if state_of(conn, tenant["id"], period) in ("approved", "sent") and not reason:
                 return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
-            freeze(ctx.app, conn, tenant, period, user, reason=reason, files=files, month=month)
+            if changed_since_seen(conn, tenant, period, p.get("seen")):
+                raise tasks.TaskFailed(LOOK_AGAIN)
+            freeze(ctx.app, conn, tenant, period, user, reason=reason, files=files, month=month, now=began)
             audit(
                 conn,
                 user,
