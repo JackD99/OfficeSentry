@@ -19,6 +19,7 @@ from officesentry import (
     month_end,
     projects,
     retention,
+    roles,
     search_index,
     store,
     tasks,
@@ -679,6 +680,26 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
         precomputed.refresh(db, tenant)
     for page in pages:
         assert "still being worked out" not in client.get(page).text, page
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_the_findings_total_says_how_many_clients_it_counts(client, db, history, monkeypatch, layout):
+    """Someone kept out of Alpha's findings has a total of Bravo's alone, and the line under it says so."""
+    from officesentry.web import across
+
+    alpha, bravo = history
+    make_user(db, "sam", role="analyst", all_tenants=True)
+    login(client, "sam")
+    client.set_cookie("officesentry_design", layout)
+    assert "across all clients</div>" in client.get("/").text
+    sam = db.execute("SELECT * FROM users WHERE username = 'sam'").fetchone()
+    roles.set_overrides(db, "admin", sam, [roles.Override("reports.security", alpha, False)])
+    login(client, "sam")  # a change to what someone may open signs them out
+    assert "across the 1 client whose findings you can open</div>" in client.get("/").text
+    # Alpha is ready and Bravo isn't: none of the ready clients is in the total.
+    db.execute("DELETE FROM rollup_cache WHERE tenant_id = ?", (bravo,))
+    monkeypatch.setattr(across, "ROWS_WAIT", 0)
+    assert "across the 0 clients ready so far</div>" in client.get("/").text
 
 
 def test_the_dashboards_totals_leave_out_the_clients_not_ready(db, history):

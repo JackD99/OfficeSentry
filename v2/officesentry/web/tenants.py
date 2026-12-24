@@ -198,6 +198,7 @@ def dashboard():
     # The tiles add up only the clients whose rows are ready, and whose cells the person may see: findings, and Secure
     # Score (tenant).
     rows = [row for row in built.values() if row]
+    secure_tenants = [t for t in tenants if can("reports.security", t["id"])]
     secure = [r for r in rows if can("reports.security", r["tenant"]["id"])]
     scored = [r for r in rows if can("reports.tenant", r["tenant"]["id"])]
     scores = [r["kpis"]["secure_score.pct"].value for r in scored if r["kpis"]["secure_score.pct"].value is not None]
@@ -209,13 +210,14 @@ def dashboard():
         "up_to_date": sum(h[0] == "ok" for h in health.values()),
         "urgent": sum(bool(r["counts"]["critical"] or r["counts"]["high"]) for r in secure),
         "severe": sum(r["counts"]["critical"] + r["counts"]["high"] for r in secure),
+        "severe_clients": len(secure),  # the clients that figure adds up, for the line under it
+        "findings_closed": len(secure_tenants) < len(tenants),
         "avg_score": sum(scores) / len(scores) if scores else None,
         "scored": len(scores),
         "data_issues": sum(h[0] in ("bad", "warn") for h in health.values()),
         **trends,
     }
     review = narrow(rollups.review_rollup(g.db, tenants, datetime.now(UTC), cached=True, built=built))
-    secure_tenants = [t for t in tenants if can("reports.security", t["id"])]
     # Clients whose findings are closed to this person come last, by name: their place says nothing about them.
     sees = {t["id"] for t in secure_tenants}
     review.rows.sort(key=lambda r: (bool(r.note), r.tenant["id"] not in sees, -r.attention, r.tenant["name"].lower()))
