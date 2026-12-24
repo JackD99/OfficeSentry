@@ -8,8 +8,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from officesentry import delivery, store
-from officesentry.reports import answers, data_reports, views
+from officesentry.reports import answers, data_reports, matters, views
 from officesentry.reports.identity_reports import in_place
+from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests.conftest import login, make_user
@@ -381,3 +382,10 @@ def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
         assert 'id="t-needs-attention"' in page and 'class="answer"' not in page and "belongs to Ann" not in page
     sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
     assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows
+
+
+def test_names_come_from_the_list_of_accounts(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    snap, now = TenantSnapshot(db, store.get_tenant(db, two_tenants[0])), datetime.now(UTC)
+    assert "Ann" in matters.of(snap, now, data_reports.everything).names.values()
+    assert matters.of(snap, now, lambda key: key != "all-users").names == {}

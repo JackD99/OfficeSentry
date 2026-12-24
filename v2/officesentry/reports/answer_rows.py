@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from ..snapshot import TenantSnapshot
 from .answers import ACCEPTED, DAYS, NEW, NEW_HERE, Asked, _follow, _joined, _n, _s, _sentence, day
 from .data_reports import Answer, Part, Rows, Section, people_index
-from .matters import GLOBAL_ADMIN, HAS_LEFT, mark
+from .matters import ACCOUNTS, GLOBAL_ADMIN, HAS_LEFT, mark
 from .views import values_of
 
 NAMED = 2  # how many are named before they're counted instead
@@ -121,11 +121,12 @@ class Names:
 
     def __post_init__(self):
         self.ids = ids(self.snap)
-        self.guests = {
-            u["_id"]: u.get("mail") or ""
-            for u in self.snap.objects("users", "user") or []
-            if u.get("userType") == "Guest"
-        }
+        if self.asked.opens and self.asked.opens(ACCOUNTS):  # their own address is in the list of accounts too
+            self.guests = {
+                u["_id"]: u.get("mail") or ""
+                for u in self.snap.objects("users", "user") or []
+                if u.get("userType") == "Guest"
+            }
 
     def of(self, address: str) -> str:
         """Their name, or the whole address of someone from outside. Nothing for a copy that's sent, or for an id or

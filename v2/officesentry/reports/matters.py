@@ -19,7 +19,7 @@ from .profile.leavers import Stored
 
 GLOBAL_ADMIN = "Global Administrator"
 HAS_LEFT = "Has left"
-ADMINS, LEAVERS = "admins", "leavers"  # the reports they're from
+ADMINS, LEAVERS, ACCOUNTS = "admins", "leavers", "all-users"  # the reports they're from
 
 
 @dataclass
@@ -34,7 +34,8 @@ def of(snap: TenantSnapshot, now, opens: Callable[[str], bool]) -> Matters:
     """Who matters at a client, as far as whoever is reading may know. Someone who has left and is still an admin is
     marked as having left: that's what to act on."""
     users = snap.objects("users", "user") or []
-    found = Matters(names={u["_id"]: _named(u) for u in users})
+    # A report has sign-in names of its own. What people are called is in the list of accounts.
+    found = Matters(names={u["_id"]: _named(u) for u in users} if opens(ACCOUNTS) else {})
     if opens(ADMINS):
         found.marks |= {
             pid: GLOBAL_ADMIN for pid, p in (_roles(snap) or {}).items() if p["global_admin"] and p["type"] == "user"

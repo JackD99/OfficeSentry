@@ -3,11 +3,13 @@ only what their rows prove, every number opening its rows, and nothing from a re
 
 import re
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from officesentry import store
-from officesentry.reports import answer_rows, answers, data_reports, views
+from officesentry.reports import answer_rows, answers, data_reports, matters, views
+from officesentry.snapshot import TenantSnapshot
 from tests.seed import seed_tenant
 from tests.test_answers import count_in, rows_of
 from tests.test_collectors import USERS
@@ -122,8 +124,10 @@ def test_mail_forwarding(month):
     )
     assert said.endswith(f"It was set up {SINCE[0].lower()}{SINCE[1:]}.")
     # The report that says who is an admin has to be open too, and a sent copy names nobody.
+    # What Ann is called is in the list of accounts, and without that it's the address the row has.
+    assert month.says("mailboxes", opens=lambda key: key != "admins").startswith("Ann forwards mail to ann@gmail.com")
     assert month.says("mailboxes", opens=lambda key: key == "mailboxes").startswith(
-        "Ann forwards mail to ann@gmail.com"
+        "ann@x.com forwards mail to ann@gmail.com"
     )
     assert month.says("mailboxes", opens=None).startswith("One mailbox forwards mail outside, but it's blocked")
     # The other way round: what stopped is said by name, and nothing forwards.
@@ -494,3 +498,18 @@ def test_a_failed_link_leaves_the_description():
     assert answer_rows.only(section, [0], "A", "B").where == {"A": ["x"], "B": ["1"]}
     with pytest.raises(answer_rows.CantOpen):
         answer_rows.only(section, [0, 3], "A", "B")
+
+
+def test_a_guest_s_own_address_needs_the_list_of_accounts(month):
+    guest = {"_id": "g9", "userPrincipalName": "kim_other.com#EXT#@x.com", "displayName": "Kim", "userType": "Guest",
+             "mail": "kim@other.com"}  # fmt: skip
+    month.put("now", "users", "user", lambda users: [*users, guest])
+    snap = TenantSnapshot(month.db, month.tenant)
+
+    def called(opens) -> str:
+        whose = matters.of(snap, datetime.now(UTC), opens)
+        asked = SimpleNamespace(matters=whose, opens=opens)
+        return answer_rows.Names(asked, snap).of(guest["userPrincipalName"])
+
+    assert called(data_reports.everything) == "kim@other.com"
+    assert called(lambda key: key != "all-users") == ""
