@@ -26,7 +26,7 @@ from officesentry import (
     upcoming,
     worker,
 )
-from officesentry.reports import data_reports, month_changes, precomputed, rollups
+from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, rollups
 from officesentry.reports.identity_reports import Money
 from officesentry.snapshot import TenantSnapshot
 from tests import deadlinesdata as dld
@@ -631,6 +631,83 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
     page = client.get("/changes").get_data(as_text=True)
     assert "still being worked out" not in page and "Not ready yet" not in page
     assert _summaries(month_changes.across(db, _tenants(db), 30, wait=0)) == _summaries(live)
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(client, db, history, monkeypatch, layout):
+    """The same for the Dashboard and for the reports picked on it: a client not ready is never counted as nothing."""
+    from officesentry.web import across
+
+    alpha, bravo = history
+    make_user(db, "admin")
+    login(client, "admin")
+    client.set_cookie("officesentry_design", layout)
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    pages = ["/", "/across/evidence", "/across/mfa"]
+    ready = {page: client.get(page).text for page in pages}
+    csv = client.get("/across/mfa.csv").text
+
+    def outdate(*tenants) -> None:
+        for tenant_id in tenants:
+            db.execute("DELETE FROM summary_cache WHERE tenant_id = ?", (tenant_id,))
+            db.execute("DELETE FROM rollup_cache WHERE tenant_id = ?", (tenant_id,))
+
+    outdate(bravo)
+    db.execute("DELETE FROM tasks")
+    monkeypatch.setattr(across, "ROWS_WAIT", 0)
+    for page in pages:
+        text = client.get(page).text
+        assert "1 client still being worked out." in text and "Not ready yet" in text, page
+        assert "still being worked out" not in ready[page] and "Not ready yet" not in ready[page], page
+        assert "without data" not in text  # it has data: only the page's own row of it is missing
+    assert "across all clients" in ready["/"] and "across the 1 client ready so far" in client.get("/").text
+    queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute'").fetchall()
+    assert [r["tenant_id"] for r in queued] == [bravo]  # once, however many pages asked
+
+    # Nothing ready at all: every page still opens, and the figures left out were not stored as if they were known.
+    outdate(alpha, bravo)
+    for page in pages:
+        assert "2 clients still being worked out." in client.get(page).text, page
+    assert not db.execute("SELECT 1 FROM rollup_cache").fetchone()
+    assert not db.execute("SELECT 1 FROM summary_cache WHERE kind IN ('evidence', 'rollup:mfa')").fetchone()
+
+    # A download is a record to keep, so it waits for every client.
+    assert client.get("/across/mfa.csv").text == csv
+
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    for page in pages:
+        assert "still being worked out" not in client.get(page).text, page
+
+
+def test_the_dashboards_totals_leave_out_the_clients_not_ready(db, history):
+    now = datetime.now(UTC)
+    third = store.create_tenant(db, "Charlie Ltd", "charlie.onmicrosoft.com", _tenants(db)[0]["connection_id"])
+    db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z' WHERE id = ?", (third,))
+    seed_tenant(db, third)
+    tenants = _tenants(db)
+    built = {t["id"]: monthly_review.rollup_row(db, t, cached=True) for t in tenants}
+    part = rollups.review_rollup(db, tenants, now, built=built | {third: None})
+    assert (part.pending, part.without_data) == (1, 1)
+    waiting = next(r for r in part.rows if r.tenant["id"] == third)
+    assert waiting.pending and waiting.note == rollups.PENDING and not waiting.values
+    ready = rollups.review_rollup(db, [t for t in tenants if t["id"] != third], now, built=built)
+    assert part.total_row().values == ready.total_row().values
+    assert part.total_row().values != rollups.review_rollup(db, tenants, now, built=built).total_row().values
+
+
+def test_an_allowance_stops_building_once_its_time_has_gone(monkeypatch):
+    clock = iter([0, 2, 10, 12])
+    monkeypatch.setattr(precomputed, "monotonic", lambda: next(clock))
+    allowance = precomputed.Allowance(3)
+    assert [allowance.build({"id": i}, lambda i=i: {"row": i}) for i in range(4)] == [
+        {"row": 0},
+        {"row": 1},
+        None,
+        None,
+    ]
+    assert allowance.late == [2, 3]  # the time between them (2 to 10) wasn't spent building
 
 
 def _shown(tc) -> tuple:

@@ -516,13 +516,16 @@ def rollup_row(conn, tenant, now: datetime | None = None, cached: bool = False) 
     """
     if not cached:
         return _row_of(build(conn, tenant, now))
+    return stored_row(conn, tenant) or _row_of(build_and_keep(conn, tenant, datetime.now(UTC)))
+
+
+def stored_row(conn, tenant) -> dict | None:
+    """The tenant's stored ``rollup_row``, or None when what it was built from has changed."""
     now = datetime.now(UTC)
-    fingerprint = _fingerprint(conn, tenant, now)
     hit = conn.execute("SELECT fingerprint, data FROM rollup_cache WHERE tenant_id = ?", (tenant["id"],)).fetchone()
-    if hit and hit["fingerprint"] == fingerprint:
-        data = json.loads(hit["data"])
-    else:
-        return _row_of(build_and_keep(conn, tenant, now))
+    if hit is None or hit["fingerprint"] != _fingerprint(conn, tenant, now):
+        return None
+    data = json.loads(hit["data"])
     kpis = [Kpi(**k) for k in data.pop("kpis")]
     return {
         **data,

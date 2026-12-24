@@ -31,7 +31,7 @@ from . import data_reports, evidence, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
-from .precomputed import Rows, stored_rows
+from .precomputed import Allowance, Rows, stored_rows
 from .tables import Table
 
 # For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
@@ -58,6 +58,7 @@ class RollupRow:
     deltas: dict = field(default_factory=dict)
     tones: dict = field(default_factory=dict)  # status column -> ok | warn | bad | info
     note: str = ""  # why the tenant has no data for this report
+    pending: bool = False  # the worker is still working its figures out (``precomputed.Allowance``); ``note`` says so
     # column key -> (target, suffix): the tenant's page behind a figure. target is a detail report key,
     # "findings" or "changes"; suffix is the view query and anchor that pick out the rows.
     links: dict = field(default_factory=dict)
@@ -102,6 +103,11 @@ class Rollup:
     @property
     def without_data(self) -> int:
         return sum(1 for r in self.rows if r.note)
+
+    @property
+    def pending(self) -> int:
+        """How many tenants the worker is still working out, among those ``without_data``."""
+        return sum(1 for r in self.rows if r.pending)
 
     def total_row(self) -> RollupRow | None:
         """Every tenant added up, in the columns where a sum means something: counts, money, severity
@@ -171,9 +177,13 @@ def _whole(value):
 # -- Monthly review ----------------------------------------------------------------
 
 
+PENDING = "Still being worked out"
+
+
 def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dict | None = None) -> Rollup:
     """Every tenant's monthly review figures. ``built`` (tenant id -> ``rollup_row``) reuses rows the page
-    has already built for its headline figures, so each tenant is read once."""
+    has already built for its headline figures, so each tenant is read once. None there is a tenant the page had no
+    time for."""
     columns = [
         Column("open", "Open findings", "sev", hint="Critical, high, medium and low"),
         Column("new", "New in 4 weeks"),
@@ -187,6 +197,9 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
     ]
     rows = []
     for t in tenants:
+        if built and t["id"] in built and built[t["id"]] is None:
+            rows.append(RollupRow(dict(t), note=PENDING, pending=True))
+            continue
         try:
             data = built[t["id"]] if built and t["id"] in built else rollup_row(conn, t, now, cached=cached)
         except Exception as exc:  # one broken tenant mustn't blank the rollup
@@ -267,9 +280,12 @@ STATUS_TONES = {
 }
 
 
-def evidence_rollup(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> Rollup:
+def evidence_rollup(
+    conn, tenants, now: datetime | None = None, rebuild: bool = False, allowance: Allowance | None = None
+) -> Rollup:
     """Every tenant's controls. Without ``now`` (the page), each tenant's row comes from ``precomputed``
-    while that's current, and is built and stored when it isn't (always, with ``rebuild``)."""
+    while that's current, and is built and stored when it isn't (always, with ``rebuild``) and the page has time
+    (``allowance``)."""
     stored = stored_rows(conn, "evidence", tenants, now, rebuild)
     now = now or datetime.now(UTC)
     controls = [c for c in evidence.CONTROLS if not c.outside_scope]
@@ -283,7 +299,10 @@ def evidence_rollup(conn, tenants, now: datetime | None = None, rebuild: bool = 
     ]
     rows = []
     for t in tenants:
-        data = _evidence_row(conn, t, now, stored)
+        data = _evidence_row(conn, t, now, stored, allowance)
+        if data is None:
+            rows.append(RollupRow(dict(t), note=PENDING, pending=True))
+            continue
         row = RollupRow(dict(t), note=data["note"], attention=data["attention"])
         if not row.note or data["controls"]:
             row.values["in_place"], row.values["gaps"] = data["in_place"], data["gaps"]
@@ -304,11 +323,18 @@ def evidence_rollup(conn, tenants, now: datetime | None = None, rebuild: bool = 
     )
 
 
-def _evidence_row(conn, tenant, now: datetime, stored: Rows | None) -> dict:
-    """{note, in_place, gaps, attention, controls: {key: status}}, from the store or built (and stored)."""
+def _evidence_row(conn, tenant, now: datetime, stored: Rows | None, allowance: Allowance | None) -> dict | None:
+    """{note, in_place, gaps, attention, controls: {key: status}}, from the store or built (and stored), or None
+    when the page has no time left to build it."""
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:
         return data
+    if stored and allowance:
+        return allowance.build(tenant, lambda: _build_evidence_row(conn, tenant, now, stored, fingerprint))
+    return _build_evidence_row(conn, tenant, now, stored, fingerprint)
+
+
+def _build_evidence_row(conn, tenant, now: datetime, stored: Rows | None, fingerprint: str) -> dict:
     try:
         pack = evidence.build(conn, tenant, now)
     except Exception as exc:
@@ -420,8 +446,10 @@ def _data_row(
     snap: TenantSnapshot | None = None,
     built=None,
     opens: data_reports.Opens | None = None,
-) -> dict:
-    """One tenant's line on a detail report's rollup, from the store or built (and stored):
+    allowance: Allowance | None = None,
+) -> dict | None:
+    """One tenant's line on a detail report's rollup, from the store or built (and stored), or None when the page has
+    no time left to build it (``allowance``, which is only for what the store will hold):
     {note, partly, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
     tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
@@ -433,6 +461,8 @@ def _data_row(
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:
         return data
+    if stored and allowance:
+        return allowance.build(tenant, lambda: _data_row(conn, tenant, key, now, stored, snap, built, opens))
     report = built.get(key) if built is not None else None
     if report is None:
         report = data_reports.build(conn, tenant, key, now, snap=snap, opens=opens)
@@ -465,6 +495,7 @@ def data_rollup(
     snap: TenantSnapshot | None = None,
     reports: dict | None = None,
     opens: OpensOn | None = None,
+    allowance: Allowance | None = None,
 ) -> Rollup:
     """Columns are the report's headline figures when it has them, else a row count per table.
 
@@ -472,7 +503,7 @@ def data_rollup(
     built and stored when it isn't (always, with ``rebuild``). ``snap`` is one tenant's snapshot, when the
     caller has it (the worker building every report's rollup for a tenant), and ``reports`` the reports
     already built from it. ``opens`` gives, for a tenant's id, which reports the person reading can open there
-    (``data_reports.build``).
+    (``data_reports.build``). ``allowance`` is how long a page may spend building.
     """
     stored = stored_rows(conn, f"rollup:{key}", tenants, now, rebuild)
     now = now or datetime.now(UTC)
@@ -490,7 +521,9 @@ def data_rollup(
                 snap if one else None,
                 reports if one else None,
                 opens(t["id"]) if opens else None,
-            ),
+                allowance,
+            )
+            or {"note": PENDING, "headlines": [], "tables": []},
         )
         for t in tenants
     ]
@@ -507,7 +540,7 @@ def data_rollup(
     for t, data in built:
         row = RollupRow(dict(t))
         if data["note"]:
-            row.note = data["note"]
+            row.note, row.pending = data["note"], data["note"] == PENDING
             rows.append(row)
             continue
         row.partly = data["partly"]
@@ -853,16 +886,23 @@ def available() -> list[tuple[str, str]]:
     ]
 
 
-def build(conn, tenants, key: str, now: datetime | None = None, opens: OpensOn | None = None) -> Rollup:
+def build(
+    conn,
+    tenants,
+    key: str,
+    now: datetime | None = None,
+    opens: OpensOn | None = None,
+    allowance: Allowance | None = None,
+) -> Rollup:
     """Without ``now`` (the pages, which show the present) each tenant's row comes from the stored rows
     (``rollup_cache`` for the monthly review, ``precomputed`` for the rest) while those are current. ``opens`` is
-    ``data_rollup``'s."""
+    ``data_rollup``'s, and so is ``allowance``, for the insurance evidence too."""
     if key == "review":
         rollup = review_rollup(conn, tenants, now or datetime.now(UTC), cached=now is None)
     elif key == "evidence":
-        rollup = evidence_rollup(conn, tenants, now)
+        rollup = evidence_rollup(conn, tenants, now, allowance=allowance)
     elif key in data_reports.REPORTS:
-        rollup = data_rollup(conn, tenants, key, now, opens=opens)
+        rollup = data_rollup(conn, tenants, key, now, opens=opens, allowance=allowance)
     else:
         raise KeyError(key)
     rollup.rows.sort(key=lambda r: (bool(r.note), -r.attention, r.tenant["name"].lower()))
