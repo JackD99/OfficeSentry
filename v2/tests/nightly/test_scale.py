@@ -4,8 +4,8 @@
 history, as default retention leaves it. The build itself is timed, then each page below is opened twice as
 an admin who sees every tenant: the first visit ("cold") works out what the worker would normally have
 precomputed, the second ("warm") is what people get on a normal day. Either going over its budget fails.
-What changed stops working things out after a few seconds and leaves the rest to the worker, so the worker's
-part runs between its two visits, with a budget of its own.
+What changed, the Dashboard and Insurance evidence stop working things out after a few seconds and leave the rest to
+the worker, so the worker's part runs between their two visits, with a budget of its own.
 
 The budgets are several times what a development machine takes today (Oct 2026: building 40 s; What
 changed 27 s cold and 0.1 s warm; Clients 5 s cold and 0.3 s warm; Projects 2 s cold and 0.1 s warm), so a
@@ -31,10 +31,10 @@ DAYS = int(os.environ.get("NIGHTLY_SCALE_DAYS", "90"))
 BUILD_BUDGET = 240  # seconds, for 200 tenants and 90 nights
 # Page: (cold, warm) budgets in seconds. {t} is the first tenant, {period} this month's month-end period.
 PAGES = {
-    "/": (20, 2),
+    "/": (10, 2),
     "/clients": (30, 2),
     "/across/checks": (20, 2),
-    "/across/evidence": (20, 2),
+    "/across/evidence": (10, 2),
     "/across/mfa": (10, 2),
     "/changes": (15, 2),
     "/projects": (10, 2),
@@ -47,7 +47,8 @@ PAGES = {
     "/tenants/{t}/changes": (5, 2),
     "/tenants/{t}/data/mfa": (5, 2),
 }
-WORKER_BUDGET = 120  # seconds, for What changed at every tenant
+WORKER_BUDGET = 120  # seconds, for what one of LEFT_TO_WORKER needs at every tenant
+LEFT_TO_WORKER = ("/", "/across/evidence", "/changes")
 USERNAME, PASSWORD = "timer", "nightly scale check"  # noqa: S105 (a throwaway database)
 # The build runs in the first test's setup, so the suite's usual two minutes a test would stop it before its own
 # budget does: give every test here room for the build and its slowest page.
@@ -101,15 +102,25 @@ def scale(tmp_path_factory, summary):
     return client, {"t": tenant, "period": current_period(cfg.timezone)}, took, cfg.db_path
 
 
-def _worker_catches_up(db_path) -> float:
-    """What the worker works out for What changed when a page leaves it. Returns the seconds it took."""
+def _worker_catches_up(db_path, page) -> float:
+    """What the worker works out for ``page`` when a visit leaves it (its part of ``precomputed.refresh``). Returns the
+    seconds it took."""
+    from officesentry import grades
     from officesentry.db import connect
-    from officesentry.reports import month_changes
+    from officesentry.reports import month_changes, monthly_review, rollups
 
     db = connect(db_path)
     try:
         start = time.monotonic()
-        month_changes.across(db, db.execute("SELECT * FROM tenants").fetchall(), month_changes.DEFAULT_DAYS)
+        tenants = db.execute("SELECT * FROM tenants").fetchall()
+        if page == "/changes":
+            month_changes.across(db, tenants, month_changes.DEFAULT_DAYS)
+        elif page == "/across/evidence":
+            rollups.evidence_rollup(db, tenants)
+        else:
+            for tenant in tenants:
+                monthly_review.rollup_row(db, tenant, cached=True)
+            grades.rows(db, tenants)
         return time.monotonic() - start
     finally:
         db.close()
@@ -127,12 +138,12 @@ def test_page_stays_fast_at_200_tenants(page, scale, summary):
     url = page.format(**fill)
     times = []
     for visit in range(2):
-        while visit and page == "/changes":  # again when midnight UTC passes: what's stored is for the day
+        while visit and page in LEFT_TO_WORKER:  # again when midnight UTC passes: what's stored is for the day
             day = datetime.now(UTC).date()
-            worker = _worker_catches_up(db_path)
+            worker = _worker_catches_up(db_path, page)
             if datetime.now(UTC).date() != day:
                 continue
-            assert worker <= WORKER_BUDGET, f"What changed took the worker {worker:.0f} s (budget {WORKER_BUDGET} s)"
+            assert worker <= WORKER_BUDGET, f"{page} took the worker {worker:.0f} s (budget {WORKER_BUDGET} s)"
             break
         start = time.monotonic()
         resp = client.get(url)

@@ -320,7 +320,6 @@ If the scan fails, there is no release and no version tag on the image (it
 stays in the registry under its digest only). Fix the cause, usually by
 merging Dependabot's newer base image or dependency, and run it again.
 
-<!-- since 2.12.0 -->
 ### Fixes to the long-term version
 
 3.0 is kept going with fixes while `main` moves on to 3.1 and later. The first release of a long-term version, 3.0.0,
@@ -357,7 +356,6 @@ the first of a major one, because that's what the Updates page offers someone on
    moves to a version published before its own, so the other way round leaves servers on 3.0.5 waiting for 3.1.3.
 
 The clean-up of old images keeps the newest three releases of each long-term version, and the newest of each major version.
-<!-- /since -->
 
 ## Reporting security issues
 

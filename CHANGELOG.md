@@ -13,9 +13,170 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 In progress. What changed is listed here when 2.13.0 is released.
 
-## [2.12.0] - Unreleased
+## [2.12.0] - 2026-12-24
 
-In progress. What changed is listed here when 2.12.0 is released.
+A release to make Office Sentry dependable before 3.0. The Update button can take you to 3.0 when it's out, pages are quicker
+with many clients, figures agree in more places, and the read-only API is settled so you can build on it. There are no new
+reports.
+
+### Action required
+
+1. **If you built something on the read-only API**, check it against
+   [the names that changed](v2/docs/api.md#names-that-changed-in-212) before you update. The API is off unless you turned it on.
+2. **If you've deleted a client while the server was short of disk space**, some of that client's data may still be in the
+   database file. After updating, make room and follow
+   [Getting space back](v2/docs/server-size.md#getting-space-back-after-an-old-version) once. Backups made before then keep it
+   until they're replaced. If you've never deleted a client, there's nothing to do.
+
+Coming from 2.8? Do the steps under [2.10.0](#2100---2026-12-24) too.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.11.0 refuses the upgraded database, so going back
+means restoring that copy. Migration 79 adds a table of past accepted risks and fills it from the activity log. Nothing you've
+collected changes.
+
+### Added
+
+**Updating to 3.0**
+
+- **The Update button can install 3.0.** *Settings → Updates* shows what changes and what's removed first, and you tick that
+  you've read it. If 3.0 doesn't start, the server goes back to the version it had, data included, like any other update.
+- **Choose which releases to follow.** *Settings → Updates → Which releases to follow*: the long-term version (every release
+  up to 3.0, then only 3.0's fixes), which is how it starts, or every release. Nothing installs by itself either way.
+
+**The read-only API**
+
+- **Every change in What changed can be read over the API.** A report with more than fits has a `next` link, and `report=`
+  keeps to one report. The list of evidence schemes comes in pages too.
+- **Each table in a report has a `key`**, for reading one table and for filters, and the same columns for every client.
+- **The OpenAPI document describes every field of every answer**, so tools can write code from it. A test now fails when a
+  field of the API, the assistants' tools or the alert webhook disappears or changes type.
+- **What a Generic JSON alert holds** is written down in [DEPLOY.md](v2/DEPLOY.md#what-a-generic-json-alert-holds), with an
+  example.
+
+### Changed
+
+**Speed and size**
+
+- **Quicker with many clients.** With 100 clients, *Today*, *Coming up*, *Renewals and costs* and the office board open in
+  under half a second on a normal day, down from about one and a half. Insurance evidence, very long tables and a client's
+  activity page are quicker too.
+- **The Dashboard opens in seconds after an update.** With hundreds of clients, its first visit could take over a minute. The
+  Dashboard, *Insurance evidence* and the reports you pick on the Clients page now open with the clients that are ready, say
+  how many are still being worked out and leave those out of the totals. Downloads still wait for every client.
+- Working out a very large client's figures takes the worker a third less memory. The spreadsheet of a very long report, such
+  as *Files and mailbox access* for a client with thousands of accounts, takes less than half the memory to make.
+- **[What size server?](v2/docs/server-size.md)** has new measurements: 4 GB of memory was enough for 250 clients. It plans
+  more disk for the audit log add-on.
+
+**The read-only API**
+
+- **Some names in its answers changed.** One client now looks the same on its own as in the list, a figure has one name
+  everywhere, and tables, blank cells and whole numbers follow one rule.
+- **It refuses what it can't do.** A day it can't read, a parameter it doesn't know, or a filter on a column that isn't there
+  gets an error that names the problem. Before, it was ignored and you got an ordinary answer.
+
+**Reports**
+
+- **All clients says when a figure may be short.** When data a report reads was never collected for a client, the list, its
+  downloads and the API say so beside that client. Before, only the client's own report did.
+- A headline figure that isn't a count of the rows it opens now says how they're listed, such as *Listed by domain* or
+  *Listed by Windows version*.
+- The text for a ticket, and a finding's evidence, give the date of the oldest data the check read, not the newest.
+- *Software weaknesses* says what to do in plain words when Microsoft's text isn't an instruction. Software such as OpenSSL
+  comes inside other programs, so it tells you to update or remove those. A product has the same advice in *Updates that close
+  the most* and *No longer supported*, which says when only old versions of it are out of support.
+- Software has its maker's name and spelling in every table: *Oracle JDK*, *OpenSSL*, *Node.js*, *VideoLAN VLC Media Player*.
+
+**Everything else**
+
+- Azure's three reports are named in menus, the report library and the custom report editor only for staff who can open a
+  client that has Azure on.
+- *Settings → Updates* names releases it isn't offering, and says why, when there's a later version you aren't following or one
+  that came out before yours.
+- Old images stay on the registry for longer: the newest three releases of a long-term version, and the newest release of each
+  major version, so there's always one to go back to.
+
+### Fixed
+
+**Figures and dates**
+
+- **An earlier day keeps the risks accepted then.** Renewing or withdrawing an accepted risk no longer changes what evidence
+  comparisons, grade history, open findings over time, the timeline and *Our work* show for the days before. Acceptances
+  replaced before this update are filled in from the activity log where it has them, and pages that look further back say one
+  may be missing. Evidence packs and links you've already sent don't change.
+- **Nothing turns unused, inactive or old only because nothing was collected for a few days.** For phones, apps, sites, teams,
+  mailing lists and Azure backups, how long ago something last happened is counted to when it was read, as it already was for
+  devices and accounts. The same goes for a person's and a mailing list's own page, old passwords, new starters in *Leavers*,
+  forgotten automatic replies and new Copilot licences.
+- *What changed* no longer lists Secure Score's own table of recent changes as changes, which could be more than half of them,
+  or every SharePoint site as removed and added when their names were first collected during the period. It no longer says more
+  clients changed than it compared, or lists *Access reviews* as something the licences have left out since. Its CSV has the
+  page's notes, as the XLSX does.
+- *Microsoft deadlines* says beside its figures how many changes couldn't be checked.
+- *Rules that skip spam filtering* opens only the rules that are turned on, and *Failed or being removed* on Cloud PCs opens
+  only those Cloud PCs.
+- The line under *Critical and high findings* on the Dashboard says how many clients the figure counts when you can't open every
+  client's findings.
+
+**What reports say**
+
+- **A Windows Server 2025 that Microsoft lists only as "Windows", as it often does with domain controllers, is no longer taken
+  for a Windows 11 PC.** It opened a finding that its updates had ended, and failed Cyber Essentials and other schemes on it.
+- **Three email checks** (allowed sender domains, spoof protection and risky attachment types) no longer fail because of a policy
+  that applies to nobody while Microsoft's Standard or Strict preset covers everyone. *Mail rules and protection* and *Email
+  threats* follow the same rule, and a preset that leaves some people out isn't called "for everyone" any more.
+- *What email protection stopped* names settings in words, and says which ones a preset doesn't set: DKIM and Outlook's external
+  tag. DKIM for an onmicrosoft.com address isn't listed, because Microsoft signs that mail itself.
+- *Conditional Access* names the policies that ask for a managed device on some platforms only, instead of saying that none does.
+  *Conditional Access session controls* no longer counts a policy as On when the licence for it is missing, and the change
+  history uses names and words where it had IDs and Microsoft's codes.
+- *Site permissions* says when a site's lists or subsites couldn't be read, instead of showing none with their own permissions.
+- *Ready for Copilot* shows the same site type and last activity as *Site access*, and no longer says every site has an owner
+  when some aren't known.
+- *Teams phone calls* and *Phone numbers* no longer say a phone company bills the calls, or that every number is in use, for a
+  client with no numbers and no calls.
+- *Passwords and sign-in methods* no longer says a password alone gets in for someone who will be asked to set up MFA.
+- *Unused apps* and the app checks leave out the app your own staff sign in to Office Sentry with.
+- *SharePoint storage* only flags older versions once they take 10 GB. *Leavers* says nobody has left when that's so. *Laptop
+  health* is no longer marked as partly read every night with Endpoint analytics off. Versions in *No longer supported* are in
+  order: 8 before 10.
+
+**Reviews, pages and downloads**
+
+- A check you leave out of a client's month is now also left out of the quarterly blocks of a report design: what was fixed,
+  quick fixes, and accepted risks coming up for review.
+- When a report was approved before its send time and its email failed, *Retry* said the schedule had moved on to the month
+  before. It now says to send it again from Reviews, with the approved files.
+- **A person's page still opens when one part of it can't be read.** That part, or the history, says it couldn't be built, and
+  *Needs attention* says it wasn't counted.
+- A very large spreadsheet no longer fills the server's temporary space, which made that export and every later one fail until
+  the portal was restarted. A sheet no longer has more links than Excel allows (65,530): when it would, each person is linked the
+  first time they come.
+- *Renewals and costs* no longer builds the same client's review twice while that client is being collected.
+- An evidence pack's text and Word copies for a client with nothing collected read "No Microsoft 365 data has been collected yet"
+  instead of a broken sentence.
+- A client's *Client portal* settings called Azure an add-on when one of its reports was ticked while Azure was off. They now say
+  that Azure is off for that client.
+
+### Security
+
+- **Deleting a client now overwrites everything it removes, also when the server is short of disk space.** Nothing in the app
+  showed what was left before. See *Action required* above.
+- **The pages of people, mailboxes, groups and sites follow the findings permission.** Someone who can't open findings for a
+  client no longer sees them there, in the lists of those or in their downloads. The page says they aren't shown, whether there
+  are any or not. It never showed anyone a client they hadn't been given.
+- The check of a domain's MTA-STS policy now has one time limit for the whole request, so the server it asks can't hold up a
+  collection or a prospect check. No data was exposed.
+- **The updater never moves to a version published before the one you run.** Once 3.0 gets its own fixes, 3.1.0 can be older
+  than 3.0.5 and lack what it fixed.
+- **A release's signature must name `main`, that version's own tag or, for a fix to 3.0, the protected `maintenance-3.0`
+  branch.** Before, any version's tag would do.
 
 ## [2.11.0] - 2026-12-24
 

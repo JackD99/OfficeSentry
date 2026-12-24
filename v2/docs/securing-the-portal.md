@@ -64,10 +64,8 @@ changed* leaves out its changes (and findings, without *Security findings and re
 client's security summary, so setting up, changing or previewing one needs *Security findings and reviews* on that client.
 Pages don't link to what someone can't open: it shows as its name, and a button they can't use isn't shown.
 
-<!-- since 2.12.0 -->
 Open findings also stay off the page of each person, mailbox, group and site, the lists of them and their downloads,
 for someone without *Security findings and reviews* on that client. The page says so, whether there are any or not.
-<!-- /since -->
 
 **Keep phone calls to those who need them.** *Phone calls* shows what each person's calls cost, so it's a capability apart
 from the other reports. Administrator, Team leader and Account manager have it to start with; Second line, First line and

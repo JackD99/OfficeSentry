@@ -441,7 +441,8 @@ def test_demo_container_has_no_way_out():
     # webhook even if a request got past refuse_changes(). Checked as text: the tests don't depend on a YAML parser.
     compose = (V2 / "deploy" / "public" / "compose.yml").read_text(encoding="utf-8")
     demo = compose.split("\n  demo:\n", 1)[1].split("\n\n", 1)[0]
-    assert re.search(r"^    networks: \[public\]$", demo, re.M)
+    joined = re.search(r"^    networks:\n((?:      .*\n)+)", demo, re.M).group(1)
+    assert re.findall(r"^      (\S+):", joined, re.M) == ["public"]  # that one alone, under a second name too
     assert "env_file" not in demo and "volumes" not in demo
     networks = compose.split("\nnetworks:\n", 1)[1]
     assert re.search(r"^  public:\n(?:    .*\n)*    internal: true$", networks, re.M)
