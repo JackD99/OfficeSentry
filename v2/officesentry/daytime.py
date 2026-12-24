@@ -60,6 +60,7 @@ from .collectors import REGISTRY
 from .collectors.base import RunContext
 from .db import connect, transaction
 from .graph import GraphError
+from .snapshot import TenantSnapshot
 from .times import ISO, parse_iso
 
 log = logging.getLogger(__name__)
@@ -177,11 +178,25 @@ def plan(conn, run, now: datetime | None = None) -> None:
         return
     conn.execute(
         "INSERT INTO day_reads (tenant_id, collector, base_run_id, next_read_at) VALUES (?, ?, ?, ?)"
-        " ON CONFLICT (tenant_id, collector) DO UPDATE SET base_run_id = excluded.base_run_id, read_at = NULL,"
-        " previous_at = NULL, next_read_at = excluded.next_read_at, failures = 0, error = NULL"
+        " ON CONFLICT (tenant_id, collector) DO UPDATE SET base_run_id = excluded.base_run_id,"
+        " previous_at = read_at, read_at = NULL, next_read_at = excluded.next_read_at, failures = 0, error = NULL"
         " WHERE base_run_id <> excluded.base_run_id",
         (run["tenant_id"], run["collector"], run["id"], (now + EVERY).strftime(ISO)),
     )
+
+
+def read_before(conn, tenant) -> dict[str, str]:
+    """When each source was last read in full before the read its data is from now (``findings.sync``), where a read by
+    day knows better than the runs do."""
+    runs, out = TenantSnapshot(conn, tenant).runs, {}
+    for row in conn.execute("SELECT * FROM day_reads WHERE tenant_id = ?", (tenant["id"],)):
+        run = runs.get(row["collector"])
+        if run is None:
+            continue
+        # A run that has just finished may not have been planned for yet.
+        if at := row["previous_at"] if row["base_run_id"] == run["id"] else row["read_at"]:
+            out[row["collector"]] = at
+    return out
 
 
 def plan_all(conn) -> None:

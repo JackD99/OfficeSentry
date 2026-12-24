@@ -25,6 +25,7 @@ from officesentry import (
     client_settings,
     daytime,
     events,
+    finding_history,
     findings,
     gate,
     lifecycle,
@@ -295,6 +296,41 @@ def test_someone_back_at_risk_within_the_day_keeps_their_finding_and_alerts_nobo
     assert portal.day(32 * MINUTE) == []
     row = portal.db.execute("SELECT * FROM findings WHERE rule_key = 'risky_users'").fetchone()
     assert row["id"] == first and row["resolved_at"] is None and row["reopened_at"] is None
+
+
+def test_when_it_happened_is_between_the_last_two_reads(portal):
+    """``opened_after`` and ``resolved_after`` are the read before, by day or by night."""
+
+    def when(user):
+        return portal.db.execute(
+            "SELECT opened_after, resolved_after FROM findings WHERE object_id = ?", (user,)
+        ).fetchone()
+
+    portal.night()
+    for quarter in (1, 2):
+        portal.day(quarter * 16 * MINUTE)
+    portal.ms.risky = [risky("bob", portal.at(40 * MINUTE))]
+    portal.day(48 * MINUTE)
+    assert when("bob")["opened_after"] == stamp(portal.at(32 * MINUTE))
+    portal.day(64 * MINUTE)
+    portal.ms.risky = [risky("bob", portal.at(70 * MINUTE), "remediated"), risky("eve", portal.at(75 * MINUTE))]
+    portal.day(80 * MINUTE)
+    assert when("bob")["resolved_after"] == stamp(portal.at(64 * MINUTE))
+    portal.day(96 * MINUTE)
+    portal.ms.risky.append(risky("sam", portal.at(100 * MINUTE)))
+    portal.night(2 * HOUR)
+    assert when("sam")["opened_after"] == stamp(portal.at(96 * MINUTE))
+    assert when("eve")["opened_after"] == stamp(portal.at(64 * MINUTE))
+
+
+def test_each_time_one_was_open_is_kept(portal, db):
+    portal.ms.risky = [risky("bob", portal.at(-HOUR))]
+    portal.night()
+    for after, state in ((10, "dismissed"), (30, "atRisk")):
+        portal.ms.risky = [risky("bob", portal.at(after * MINUTE), state)]
+        portal.day((after + 7) * MINUTE)
+    ((_, (first, now)),) = finding_history.spells(db, [portal.a]).items()
+    assert first.resolved_at and now.resolved_at is None and len(finding_history.problems([first, now])) == 1
 
 
 def test_someone_back_and_worse_does_alert(portal):

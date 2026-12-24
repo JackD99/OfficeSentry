@@ -312,7 +312,13 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
     ).fetchone():
         return  # nothing collected yet
     try:
-        stats = findings.sync(conn, tenant, alert=alerting is not None, by_day=by_day)
+        stats = findings.sync(
+            conn,
+            tenant,
+            alert=alerting is not None,
+            by_day=by_day,
+            read_before=daytime.read_before(conn, tenant),
+        )
         if any(stats.values()):
             said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
             if stats.get("updated"):
