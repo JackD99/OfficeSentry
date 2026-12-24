@@ -86,9 +86,11 @@ def build(
     now: datetime | None = None,
     leaver: bool = False,
     without: Collection[str] = (),
+    findings: bool = True,
 ) -> Profile | None:
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
-    checks whose findings the reader doesn't see (``findings.open_findings``)."""
+    checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
+    who can't open findings here at all: the profile then has None."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
@@ -102,7 +104,7 @@ def build(
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
-    profile.findings = _findings(snap, p, without)
+    profile.findings = _findings(snap, p, without) if findings else None
     try:
         profile.history, profile.history_since = history(snap, user_id, _skus(snap))
     except Exception as exc:

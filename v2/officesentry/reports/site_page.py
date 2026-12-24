@@ -579,9 +579,12 @@ def _reports(s: Site) -> list[tuple[str, str]]:
     return links
 
 
-def build(conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = ()) -> ObjectPage | None:
+def build(
+    conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+) -> ObjectPage | None:
     """The page for one site, or None when the latest usage report doesn't have it.
-    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
+    ``findings`` is False for one who can't open findings here at all: the page then has None."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     site = find_site(snap, key)
@@ -609,7 +612,7 @@ def build(conn, tenant, key: str, now: datetime | None = None, without: Collecti
     page.attention = sort_attention(s.attention)
     ids = {s.id, s.key, url_key(s.url), as_text((s.storage or {}).get("_id"))}
     ids |= {i["_id"] for i in _shared_items(s) or []}
-    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()}, without)
+    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()}, without) if findings else None
     page.history, page.history_since = _history(s)
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
@@ -655,15 +658,15 @@ class SiteRow:
     guest: int
     last_activity: str
     inactive: bool
-    findings: int
+    findings: int | None  # None for someone who can't open findings
 
 
 def directory(
-    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> tuple[list[SiteRow], list[Highlight], str] | None:
     """Every site with the few facts that tell you where to look, the headline figures and a notice (names
     concealed by Microsoft). None before SharePoint usage is collected.
-    ``without``: as in ``build``."""
+    ``without`` and ``findings``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     rows = sites(snap)
@@ -681,7 +684,7 @@ def directory(
         if not i.get("personal") and (key := keys.get(url_key(i.get("siteUrl")))) and as_text(i.get("_id")):
             keys[url_key(i["_id"])] = key
     counts: dict[str, int] = {}
-    for f in open_findings(conn, tenant["id"], without):
+    for f in open_findings(conn, tenant["id"], without) if findings else ():
         key = keys.get(url_key(f["object_id"])) or keys.get(url_key(f["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1
@@ -707,10 +710,10 @@ def directory(
                 as_count(r.get("guestLinks")),
                 as_text(r.get("lastActivityDate")),
                 inactive,
-                counts.get(site_key(r), 0),
+                counts.get(site_key(r), 0) if findings else None,
             )
         )
-    out.sort(key=lambda r: (r.type == "System", -r.findings, -r.anyone, -r.storage_sort, fold(r.name)))
+    out.sort(key=lambda r: (r.type == "System", -(r.findings or 0), -r.anyone, -r.storage_sort, fold(r.name)))
     user = [r for r in out if r.type != "System"]
     system = len(out) - len(user)
     shared = [r for r in user if r.anyone]

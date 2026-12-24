@@ -600,10 +600,11 @@ def _reports(m: Mailbox) -> list[tuple[str, str]]:
 
 
 def build(
-    conn, tenant, mailbox_id: str, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, mailbox_id: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> ObjectPage | None:
     """The page for one mailbox, or None when the latest Mailboxes snapshot doesn't have it.
-    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
+    ``findings`` is False for one who can't open findings here at all: the page then has None."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     box = find_mailbox(snap, mailbox_id)
@@ -629,7 +630,7 @@ def build(
     page.parts = build_parts(m)
     page.about = _about(m)
     page.attention = sort_attention(m.attention)
-    page.findings = findings_for(snap, {m.id}, m.keys, without)
+    page.findings = findings_for(snap, {m.id}, m.keys, without) if findings else None
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
@@ -690,14 +691,14 @@ class MailboxRow:
     access: int  # people who can open or send from it
     rules: int
     flagged_rules: int
-    findings: int
+    findings: int | None  # None for someone who can't open findings
 
 
 def directory(
-    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> tuple[list[MailboxRow], list[Highlight]] | None:
     """Every mailbox with the few facts that tell you where to look. None before Mailboxes is collected.
-    ``without``: as in ``build``."""
+    ``without`` and ``findings``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     boxes = mailboxes(snap)
@@ -717,7 +718,7 @@ def directory(
         rules.setdefault(key, []).append(r)
     addresses = {as_text(m.get("PrimarySmtpAddress")).lower(): m["_id"] for m in boxes}
     counts: dict[str, int] = {}
-    for r in open_findings(conn, tenant["id"], without):
+    for r in open_findings(conn, tenant["id"], without) if findings else ():
         key = r["object_id"] if r["object_id"] in addresses.values() else addresses.get((r["subject"] or "").lower())
         if key:
             counts[key] = counts.get(key, 0) + 1
@@ -753,10 +754,10 @@ def directory(
                 len(access.get(m["_id"], ())),
                 len(mine),
                 flagged,
-                counts.get(m["_id"], 0),
+                counts.get(m["_id"], 0) if findings else None,
             )
         )
-    rows.sort(key=lambda r: (-r.findings, -r.flagged_rules, r.forwarding != "Outside", fold(r.name)))
+    rows.sort(key=lambda r: (-(r.findings or 0), -r.flagged_rules, r.forwarding != "Outside", fold(r.name)))
     by_type = {}
     for r in rows:
         by_type[r.type] = by_type.get(r.type, 0) + 1

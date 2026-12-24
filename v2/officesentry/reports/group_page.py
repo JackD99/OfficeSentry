@@ -938,9 +938,12 @@ def _reports(m: Group) -> list[tuple[str, str]]:
     return links
 
 
-def build(conn, tenant, gid: str, now: datetime | None = None, without: Collection[str] = ()) -> ObjectPage | None:
+def build(
+    conn, tenant, gid: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+) -> ObjectPage | None:
     """The page for one group, or None when the latest Groups and Teams snapshot doesn't have it.
-    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
+    ``findings`` is False for one who can't open findings here at all: the page then has None."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     g = find_group(snap, gid)
@@ -965,7 +968,7 @@ def build(conn, tenant, gid: str, now: datetime | None = None, without: Collecti
     page.parts = build_parts(m)
     page.about = _about(m)
     page.attention = sort_attention(m.attention)
-    page.findings = findings_for(snap, {m.id}, {m.name.lower()}, without)
+    page.findings = findings_for(snap, {m.id}, {m.name.lower()}, without) if findings else None
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
@@ -1015,14 +1018,14 @@ class GroupRow:
     guests: int
     membership: str
     created: str
-    findings: int
+    findings: int | None  # None for someone who can't open findings
 
 
 def directory(
-    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> tuple[list[GroupRow], list[Highlight]] | None:
     """Every group with the few facts that tell you where to look. None before Groups and Teams is collected.
-    ``without``: as in ``build``."""
+    ``without`` and ``findings``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     rows = groups(snap)
@@ -1036,7 +1039,7 @@ def directory(
     }
     names = {_lower(g.get("displayName")): g["_id"] for g in rows if as_text(g.get("displayName"))}
     counts: dict[str, int] = {}
-    for r in open_findings(conn, tenant["id"], without):
+    for r in open_findings(conn, tenant["id"], without) if findings else ():
         key = r["object_id"] if r["object_id"] in names.values() else names.get(_lower(r["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1
@@ -1083,10 +1086,10 @@ def directory(
                 guests or 0,
                 "Dynamic" if is_dynamic else ("Synced" if synced else "Assigned"),
                 (as_text(g.get("createdDateTime")) or as_text((dl or {}).get("WhenCreatedUTC")))[:10],
-                counts.get(g["_id"], 0),
+                counts.get(g["_id"], 0) if findings else None,
             )
         )
-    out.sort(key=lambda r: (-r.findings, r.owners_ok, r.type != "Team", fold(r.name)))
+    out.sort(key=lambda r: (-(r.findings or 0), r.owners_ok, r.type != "Team", fold(r.name)))
     other = len(rows) - m365
     tiles = [
         Highlight(

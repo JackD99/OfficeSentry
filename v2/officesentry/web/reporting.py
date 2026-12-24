@@ -63,6 +63,12 @@ def left_out_checks(tenant_id: int) -> frozenset[str]:
     return month_end.checks_left_out(month["hidden"])
 
 
+def findings_seen(tenant_id: int) -> dict:
+    """What a person's, mailbox's, group's or site's page, and the lists of them, may say about open findings:
+    nothing for someone who can't open findings on this client."""
+    return {"findings": can("reports.security", tenant_id), "without": left_out_checks(tenant_id)}
+
+
 # -- Plans --------------------------------------------------------------------------------------
 
 

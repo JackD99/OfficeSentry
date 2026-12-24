@@ -17,6 +17,8 @@ from ..data_reports import DataReport, Highlight, Section, link_pages, link_peop
 from ..identity_reports import _roles
 from ..monthly_review import setting
 
+# In a page's downloads, for someone who can't open findings on this client: true whether there are any or not.
+FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, so they aren't included."
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
@@ -67,7 +69,7 @@ class Profile:
     history: list[Event] = field(default_factory=list)
     history_since: str | None = None
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
-    findings: list[dict] = field(default_factory=list)
+    findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     sources: list[tuple[str, str | None]] = field(default_factory=list)
 
     def as_report(self) -> DataReport:
@@ -104,7 +106,9 @@ class Profile:
                 )
             if not p.facts and not p.tables:
                 sections.append(Section(p.title, ["Note"], rows=[[p.empty or p.summary]], flags=[None]))
-        if self.findings:
+        if self.findings is None:
+            sections.append(Section("Open findings", ["Note"], rows=[[FINDINGS_CLOSED]], flags=[None]))
+        elif self.findings:
             found = Section("Open findings", ["Check", "Detail", "First seen"])
             for f in self.findings:
                 found.add([f["title"], f["detail"], (f["first_seen"] or "")[:10]], f["severity"])

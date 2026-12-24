@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, site_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import left_out_checks
+from .reporting import findings_seen
 
 bp = Blueprint("site_pages", __name__)
 
@@ -21,7 +21,7 @@ def _slug(text: str) -> str:
 
 def _page(tenant_id: int, site_id: str):
     t = tenant_or_404(tenant_id)
-    page = site_page.build(g.db, t, site_id, without=left_out_checks(t["id"]))
+    page = site_page.build(g.db, t, site_id, **findings_seen(t["id"]))
     if page is None:
         abort(404)
     return t, page
@@ -31,7 +31,7 @@ def _page(tenant_id: int, site_id: str):
 @needs("reports.files")
 def sites(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    found = site_page.directory(g.db, t, without=left_out_checks(t["id"]))
+    found = site_page.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles, notice = found if found else ([], [], "")
     return render_template(
         "sites_list.html", tenant=t, rows=rows, tiles=tiles, notice=notice, collected=found is not None

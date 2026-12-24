@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, tenant_header with context %}
 {% block title %}Users · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
+{% set sees_findings = can('reports.security', tenant.id) %}
 {% block content %}
 {{ tenant_header(tenant, 'users') }}
 
@@ -25,7 +26,7 @@
       <input class="search sm" type="search" data-filter="people" placeholder="Find a person…" aria-label="Find a person">
     </div>
   </div>
-  <p class="intro">Accounts with open findings first.</p>
+  <p class="intro">{% if sees_findings %}Accounts with open findings first.{% else %}Admins first.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="people">
   <table class="stack-sm sortable" id="people">
     <thead><tr>
@@ -35,7 +36,7 @@
       <th aria-sort="none"><button type="button" class="sort">Admin roles</button></th>
       <th aria-sort="none" class="num"><button type="button" class="sort">Licences</button></th>
       <th aria-sort="none"><button type="button" class="sort">Last sign-in</button></th>
-      <th aria-sort="none" class="num"><button type="button" class="sort">Open findings</button></th>
+      {% if sees_findings %}<th aria-sort="none" class="num"><button type="button" class="sort">Open findings</button></th>{% endif %}
     </tr></thead>
     <tbody>
     {% for r in rows %}
@@ -46,7 +47,7 @@
       <td data-label="Admin roles" class="wrap w-m">{{ r.roles|join(', ') if r.roles else '' }}</td>
       <td data-label="Licences" class="num">{{ r.licences }}</td>
       <td data-label="Last sign-in" class="w-s" data-sort="{{ r.last_sign_in_sort }}">{{ r.last_sign_in }}</td>
-      <td data-label="Open findings" class="num">{% if r.findings %}<span class="pill warn">{{ r.findings }}</span>{% else %}<span class="faint">0</span>{% endif %}</td>
+      {% if sees_findings %}<td data-label="Open findings" class="num">{% if r.findings %}<span class="pill warn">{{ r.findings }}</span>{% else %}<span class="faint">0</span>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     </tbody>

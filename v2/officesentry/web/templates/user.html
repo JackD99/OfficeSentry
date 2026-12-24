@@ -70,6 +70,8 @@
           <div class="grow"><div class="title">{{ f.title }}</div><div class="desc">{{ f.detail }} · since {{ f.first_seen|day }}</div></div></li>
         {% endfor %}
       </ul>
+      {% elif profile.findings is none %}
+      <p class="muted small m0">You can't open findings for this client, so they aren't shown here.</p>
       {% else %}
       <p class="muted small m0">No open findings name this account.</p>
       {% endif %}
