@@ -354,6 +354,7 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
             rows.append(_client_row(t, score))
 
     across = can("clients.compare")
+    nowhere = hidden_reports()
     for report in reports():
         for t, thing in named:  # the report at a client named beside it
             score = thing.split(report.thing, tokens)
@@ -364,7 +365,7 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
             continue
         if here is not None and report.opens(here["id"], hidden_on(here["id"])):  # at the client whose page is open
             rows.append(report.row(here, score + CONTEXT_BONUS, ORDER["pair"]))
-        if across and report.opens(None, frozenset()):
+        if across and report.opens(None, nowhere):
             rows.append(report.row(None, score, ORDER["across"]))
         elif not across and here is None:  # someone limited to a few clients: the report on each of them
             rows.extend(

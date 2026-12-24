@@ -374,3 +374,10 @@ def test_the_reports_page_only_counts_and_offers_reports_that_are_there(client, 
     page = client.get("/reports").get_data(as_text=True)
     assert "New in 2.11" in page
     assert "Azure on a page" in client.get("/reports?use=new").get_data(as_text=True)
+
+
+def test_the_jump_box_offers_no_report_that_no_client_has(client, db, two_tenants):
+    make_user(db, "admin")
+    login(client, "admin")
+    found = client.get("/jump?q=azure").get_json()["rows"]
+    assert not [r["href"] for r in found if r["href"].startswith("/across/azure")]
