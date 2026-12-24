@@ -1430,8 +1430,8 @@ def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: boo
     look, inline = email_brand(conn)
     note = ""
     if part.held_back:
-        note = f"Not sent to {tenant['name']}'s own contacts: {', '.join(part.held_back)}. Nobody has chosen the "
-        note += "report behind it for them."
+        note = f"Not sent to {tenant['name']}'s own contacts: {'; '.join(part.held_back)}. Nobody has chosen the "
+        note += f"{'report behind it' if len(part.held_back) == 1 else 'reports behind them'} for them."
     html = render(
         app,
         "emails/alert.html",

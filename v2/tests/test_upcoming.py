@@ -8,9 +8,11 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import delivery, dnscheck, lifecycle, store, upcoming
+from officesentry import deadlines, delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
 from officesentry.reports import precomputed
+from officesentry.snapshot import TenantSnapshot
+from tests import azuredata as az
 from tests import graphdata as gd
 from tests import groupdata as grp
 from tests import licencedata as ld
@@ -233,6 +235,49 @@ def test_dmarc_history_is_read_by_the_worker_not_each_visit(db, tenant, monkeypa
     before = _items(db, [tenant])["x.com DMARC is p=none"]
     monkeypatch.setattr(upcoming.state_history, "object_copies", lambda *a: pytest.fail("read the history"))
     assert _items(db, [tenant])["x.com DMARC is p=none"] == before
+
+
+def test_what_microsoft_switches_off(db, two_tenants):
+    """The same changes as the Microsoft deadlines report, on the same dates, but for the codes, which have a line of
+    their own, and those too far off or long past."""
+    seed_tenant(db, two_tenants[0])
+    tenant = store.get_tenant(db, two_tenants[0])
+    seen = set()
+    for day in (datetime(2027, 1, 10, tzinfo=UTC), datetime(2027, 4, 20, tzinfo=UTC)):
+        found = deadlines.check(TenantSnapshot(db, tenant), day)
+        ends = {r.deadline.title: r for r in found if -30 <= (r.deadline.when - day.date()).days <= 90}
+        listed = {i.title: i for i in upcoming.collect(db, [tenant], day).items if i.type == upcoming.MICROSOFT}
+        here = {k for k, r in ends.items() if r.state in ("affected", "check") and not k.startswith("Text and voice")}
+        assert listed.keys() == here
+        seen |= here
+        for title, item in listed.items():
+            assert item.due == ends[title].deadline.when and ends[title].match.summary in item.detail
+            assert ("Check this one" in item.detail) == (ends[title].state == "check")
+            assert item.href == f"/tenants/{tenant['id']}/data/microsoft-deadlines"
+    assert seen
+
+
+def test_a_change_that_could_not_be_checked_is_not_listed_and_is_said_to_be(client, db, two_tenants):
+    now = datetime(2027, 1, 10, tzinfo=UTC)
+    t = store.get_tenant(db, two_tenants[0])
+    assert {r.state for r in deadlines.check(TenantSnapshot(db, t), now)} == {"unknown"}
+    assert not upcoming.collect(db, [t], now).items
+    make_user(db, "admin")
+    login(client, "admin")
+    assert "Microsoft deadlines report says which couldn't be checked" in client.get("/upcoming").text
+
+
+def test_what_azure_retires_goes_when_azure_is_switched_off(db, two_tenants):
+    tenant_id = two_tenants[0]
+    az.switched_on(db, tenant_id)
+    soon = (datetime.now(UTC) + timedelta(days=20)).strftime("%Y-%m-%d")
+    lb = az.rid("Microsoft.Network/loadBalancers", "lb")
+    az.collect(db, tenant_id, az.estate().put(advice=[az.retiring("a5", lb, "Basic Load Balancer", soon)]))
+    tenants = [store.get_tenant(db, tenant_id)]
+    (item,) = [i for i in upcoming.collect(db, tenants).items if i.type == upcoming.MICROSOFT]
+    assert (item.title, item.severity) == ("Basic Load Balancer in Azure", "high")
+    db.execute("UPDATE azure_access SET off_at = ? WHERE tenant_id = ?", (az.ago(0), tenant_id))
+    assert not [i for i in upcoming.collect(db, tenants).items if i.type == upcoming.MICROSOFT]  # the same day
 
 
 def test_accepted_risks_due_for_review(db, tenant):

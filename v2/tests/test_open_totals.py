@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import dnscheck, findings, grades, store
+from officesentry import client_portal, dnscheck, findings, grades, store
 from officesentry.checks import RuleResult
 from officesentry.reports import findings_report, monthly_review, rollups
 from officesentry.snapshot import TenantSnapshot
@@ -88,6 +88,7 @@ def test_a_check_that_passes_the_rest_still_fails_on_what_it_couldnt_check(db, t
 def test_the_pages_say_the_same_number(client, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
+    client_portal.save(db, client_portal.EVERYTHING, "admin", alpha)  # no check is kept from the client's copy
     make_user(db, "admin")
     login(client, "admin")
     tenant = store.get_tenant(db, alpha)

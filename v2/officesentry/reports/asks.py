@@ -196,6 +196,32 @@ ASKS = {
         "They no longer get security fixes, so known weaknesses stay open.",
         "Tell us when we can update them. A few may need replacing.",
     ),
+    "antivirus_on": Ask(
+        "Get antivirus working on every Windows computer",
+        "A computer without working antivirus can let in software that locks or steals your files.",
+        "Tell us if you use another antivirus product, and which of these computers are still in use.",
+    ),
+    "software_attacks": Ask(
+        "Install updates that close known ways in",
+        "Attackers already have a way to use these weaknesses, and an update that stops it is waiting.",
+        "Agree a time when we can update these computers and restart them.",
+    ),
+    "software_supported": Ask(
+        "Replace software its maker no longer supports",
+        "It gets no more security fixes, so any new weakness in it stays open.",
+        "Tell us who still uses each of these, and what for.",
+    ),
+    # Azure
+    "azure_server_backup": Ask(
+        "Back up every server in Azure",
+        "If one of these is lost, broken or locked by an attacker, there may be nothing recent to restore.",
+        "Tell us if any of these servers is backed up another way, or is no longer needed.",
+    ),
+    "azure_open_to_internet": Ask(
+        "Close servers that anyone on the internet can try to sign in to",
+        "Attackers look for these all day, and one guessed password or unpatched weakness lets them in.",
+        "Tell us who connects to these servers from outside, so we can give them a safer way in first.",
+    ),
     # Alerts and licences
     "defender_alerts": Ask(
         "Deal with open security alerts",

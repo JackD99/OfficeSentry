@@ -19,6 +19,9 @@ be read again says so (``settled``), and stays in that first look until it has
 been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
 A check for what's new (``starts_quiet``) has such a first look with every client,
 new ones included: it starts from what was there, and alerts on what comes after.
+With what it looks at switched off for the client (``absent`` is "none") it hasn't
+looked: its findings close without counting as fixed, and it starts over from
+whatever is there when it's switched on again.
 One that found nothing in the part it could read (``looked``) has had its look too.
 """
 
@@ -112,7 +115,10 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
             if r.status == "unavailable" and r.absent != "none" and not r.looked:
                 continue
             quiet = r.key in revised and judged.get(r.key) != revised[r.key]  # the first look with a changed check
-            if quiet:
+            if r.key in starts_quiet and r.status == "unavailable" and not r.looked:  # switched off: no look at all
+                conn.execute("DELETE FROM check_revisions WHERE tenant_id = ? AND rule_key = ?", (tenant["id"], r.key))
+                quiet = True
+            elif quiet:
                 version, _, since = judged.get(r.key, "").partition(SINCE)
                 since = since if version == revised[r.key] else ""
                 if r.key not in unsettled or (since and since <= (now - timedelta(days=SETTLE_DAYS)).strftime(ISO)):

@@ -116,7 +116,7 @@
   {% if review_href is defined and review_href %}<a href="{{ review_href }}#left-out">Change what's left out</a>{% endif %}</div>
 {% endif %}
 {% if held_back is defined and held_back %}
-<div class="callout warn staff-note">{{ held_back|join(', ') }}: this check has findings that {{ report.tenant.name }} doesn't see, since nobody picked its report for them, so this page leaves it out too. It's on Findings.
+<div class="callout warn staff-note">{% set n = held_back|length %}{{ report.tenant.name }} doesn't see the findings of {{ n }} check{{ '' if n == 1 else 's' }}, since nobody picked {{ 'its report' if n == 1 else 'their reports' }} for them, so this page leaves {{ 'it' if n == 1 else 'them' }} out too. {{ "It's" if n == 1 else "They're" }} on Findings: {{ held_back|join('; ') }}.
   {% if can('reports.security', report.tenant.id) %}<a href="{{ url_for('client_portal.client', tenant_id=report.tenant.id) }}">Choose what they see</a>{% endif %}</div>
 {% endif %}
 {% if not compact_cover %}{{ commentary() }}{% endif %}

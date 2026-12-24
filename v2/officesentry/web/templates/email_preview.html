@@ -4,7 +4,7 @@
 {% block title %}Preview · Office Sentry{% endblock %}
 {#- What an alert that goes to the client's own contacts doesn't tell them (delivery.alert_copies). -#}
 {% macro not_told() -%}
-{% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join(', ') }}</em>, because nobody has chosen the report behind it for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
+{% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join('; ') }}</em>, because nobody has chosen the {{ 'report behind it' if held_back|length == 1 else 'reports behind them' }} for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
 {%- endmacro %}
 {% block content %}
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}

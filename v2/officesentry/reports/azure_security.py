@@ -12,6 +12,18 @@ from datetime import datetime
 
 from .. import azure
 from .. import azure_facts as facts
+from ..azure_view import (
+    ANYTHING,
+    BEHIND,
+    CONTROL,
+    DATABASE,
+    OTHER_PORTS,
+    RISKY,
+    SHUT,
+    UNUSED,
+    WEB_ONLY,
+    reached,
+)
 from ..devices import parse_ts
 from ..outsiders import OUTSIDE_MEMBER
 from ..snapshot import TenantSnapshot
@@ -54,17 +66,6 @@ REACH = "What the internet can reach"
 DEFENDER = "Defender for Cloud"
 ADVICE = "What Defender for Cloud recommends"
 
-ANYTHING, CONTROL, DATABASE, OTHER_PORTS, WEB_ONLY, SHUT, BEHIND = (
-    "Every port",
-    "Remote control",
-    "Databases",
-    "Other ports",
-    "Web only",
-    "Nothing",
-    "Depends what's behind it",
-)
-UNUSED = "Not in use"
-RISKY = (ANYTHING, CONTROL, DATABASE)
 REACH_FLAGS = {ANYTHING: "high", CONTROL: "high", DATABASE: "high", OTHER_PORTS: "medium"}
 REACH_ORDER = (ANYTHING, CONTROL, DATABASE, OTHER_PORTS, NOT_KNOWN, WEB_ONLY, BEHIND, SHUT, UNUSED)
 ACCESS_ADMIN = "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"  # User Access Administrator, what "elevate access" gives
@@ -259,52 +260,6 @@ def _roles(estate: Estate, given: list[tuple[dict, Who]], ours: str) -> Section:
 # -- The internet -----------------------------------------------------------------------------------
 
 
-def _open(address: dict) -> dict[str, list[tuple[int, int]]]:
-    """The ports anyone can reach, by protocol, as pairs."""
-    found = address.get("open") if isinstance(address.get("open"), dict) else {}
-    return {
-        protocol: [(int(p[0]), int(p[1])) for p in ports if isinstance(p, list | tuple) and len(p) == 2]
-        for protocol, ports in found.items()
-        if isinstance(ports, list | tuple) and ports
-    }
-
-
-def _exposure(address: dict, opened: dict) -> str:
-    guard = text(address.get("guard"))
-    if guard == "unknown":
-        return NOT_KNOWN
-    if not guard:
-        return BEHIND if text(address.get("on")) else UNUSED
-    if not opened:
-        return SHUT
-    if any(low <= 1 and high == facts.LAST_PORT for ports in opened.values() for low, high in ports):
-        return ANYTHING
-    tcp = opened.get("TCP", [])
-    names = {port for low, high in tcp for port in facts.named_ports(low, high)}
-    if names & set(facts.MANAGEMENT):
-        return CONTROL
-    if names & set(facts.DATABASES):
-        return DATABASE
-    web = all(low == high and low in facts.WEB for ports in opened.values() for low, high in ports)
-    return WEB_ONLY if web else OTHER_PORTS
-
-
-def _ports(opened: dict) -> str:
-    """``Remote Desktop (3389), web (80, 443)``: ports people know by name, then the rest."""
-    said: dict[str, list[str]] = {}
-    for protocol, ports in opened.items():
-        if any(low <= 1 and high == facts.LAST_PORT for low, high in ports):
-            said.setdefault("Every port", []).append(protocol)
-            continue
-        for low, high in ports:
-            known = facts.named_ports(low, high) if protocol == "TCP" or low == high == 443 else {}
-            for port, name in known.items():
-                said.setdefault(name[0].upper() + name[1:], []).append(str(port))
-            if low != high or not known:
-                said.setdefault("Ports" if protocol == "TCP" else protocol, []).append(facts.ports_text([(low, high)]))
-    return ", ".join(f"{name} ({', '.join(dict.fromkeys(of))})" for name, of in said.items())
-
-
 def _reach(estate: Estate) -> Section:
     table = Section(
         REACH,
@@ -320,8 +275,8 @@ def _reach(estate: Estate) -> Section:
     )
     rows = []
     for a in estate.objects("azure_address"):
-        opened, guard, on = _open(a), text(a.get("guard")), text(a.get("on"))
-        state = _exposure(a, opened)
+        found, guard, on = reached(a), text(a.get("guard")), text(a.get("on"))
+        state = found.state
         rows.append(
             (
                 (REACH_ORDER.index(state), text(a.get("onName")).lower(), text(a.get("address"))),
@@ -330,8 +285,8 @@ def _reach(estate: Estate) -> Section:
                     text(a.get("onName")),
                     on[:1].upper() + on[1:],
                     state,
-                    _ports(opened),
-                    "No rules at all" if guard == "none" else Many(texts(a.get("by"))) if opened else "",
+                    found.ports,
+                    "No rules at all" if guard == "none" else Many(texts(a.get("by"))) if found.opened else "",
                     text(a.get("name")),
                     estate.sub(a.get("subscription")),
                 ],

@@ -33,6 +33,12 @@ The alert's preview shows both. If only the client's contacts are on the alert, 
 from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
 <!-- /since -->
+<!-- since 2.14.0 -->
+Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
+software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
+backups and open ports with *Azure backup and updates* and *Azure security and access*. **All** includes these reports; on
+the list a new install starts with, they're off until you tick them.
+<!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.

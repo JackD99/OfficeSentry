@@ -13,6 +13,8 @@ Each item has a date when it becomes a problem, and is sorted into a window:
   and the mail app's. Only for admins and the MSP team's email.
 * **Text and voice codes ending** (``phone_codes``): people with no other second factor when Microsoft stops
   sending them, one item for each of its dates.
+* **Microsoft deadlines** (``deadlines``): what Microsoft switches off, where something at the client depends on it or
+  somebody has to look. The text and voice codes are the line above.
 * **Apple certificates and tokens** in Intune: the push certificate, app purchase tokens and enrolment tokens.
 * **Domain names** running out, or that need someone now (``domain_names``), while lookups are switched on. One whose
   registry gives no date isn't listed: the client's *Domain names* report says so.
@@ -34,6 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from . import (
     cert_lifecycle,
+    deadlines,
     dnscheck,
     domain_lookups,
     domain_names,
@@ -60,8 +63,8 @@ TITLE = "Coming up"
 DESCRIPTION = (
     "What will need doing in the next 90 days across your clients: renewals and trials, expiring app "
     "secrets and certificates, domain names, Apple certificates and tokens in Intune, people whose text or voice "
-    "codes end, teams and groups about to expire, mailboxes filling up, DMARC still at p=none and accepted risks due "
-    "for review."
+    "codes end, what Microsoft is switching off, teams and groups about to expire, mailboxes filling up, DMARC still "
+    "at p=none and accepted risks due for review."
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
@@ -85,6 +88,7 @@ GROUP = "Team or group expiry"
 DMARC = "DMARC"
 RISK = "Accepted risk"
 CODES = "Text and voice codes"
+MICROSOFT = "Microsoft deadline"
 APPLE = "Apple certificate or token"
 DOMAIN = "Domain name"
 APPLE_PART = "Apple certificates and tokens"
@@ -97,6 +101,7 @@ TYPES = (
     APP_CERTIFICATE,
     APPLE,
     CODES,
+    MICROSOFT,
     GROUP,
     QUOTA,
     DMARC,
@@ -428,6 +433,23 @@ def _phone_codes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
     return out
 
 
+def _deadlines(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list[Item]:
+    """What Microsoft switches off that something here depends on, or that somebody has to check. One that couldn't be
+    checked isn't listed: the Microsoft deadlines report says which and why. Text and voice codes have their own."""
+    href = f"/tenants/{tenant['id']}/data/microsoft-deadlines"
+    out = []
+    for r in deadlines.check(snap, now, without=("text-codes", "text-codes-later")):
+        ends, days = r.deadline, _days(r.deadline.when, today)
+        if r.state not in (deadlines.AFFECTED, deadlines.CHECK) or days > HORIZON or days < -EXPIRED_DAYS:
+            continue
+        here = r.match.summary if r.state == deadlines.AFFECTED else f"Check this one: {r.match.summary}"
+        said = f" Microsoft's date: {ends.said}." if ends.said else ""
+        detail = f"{here}. {ends.stops}{said}"
+        severity = deadlines.severity(r.state, days)
+        out.append(Item(tenant, MICROSOFT, ends.title, detail, ends.when, days, severity, href=href))
+    return out
+
+
 def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
@@ -661,6 +683,7 @@ COLLECTED = (
     ("Domain names", lambda snap, t, now, today: _domains(snap, t, today)),
     ("Teams and groups expiring", lambda snap, t, now, today: _group_expiry(snap, t, today)),
     ("Text and voice codes", lambda snap, t, now, today: _phone_codes(snap, t, today)),
+    ("Microsoft deadlines", lambda snap, t, now, today: _deadlines(snap, t, now, today)),
     ("Mailbox quotas", lambda snap, t, now, today: _mailboxes(snap, t, today)),
 )
 # Kept with them, not shown as it is: finding when a domain's policy was first seen as none reads its whole history.

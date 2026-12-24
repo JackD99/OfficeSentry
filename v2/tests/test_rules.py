@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import store
+from officesentry.checks import RULES
 from officesentry.licences import licence_summary
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
@@ -39,7 +40,10 @@ def test_time_passing_without_a_collection_finds_nothing_new(db, two_tenants):
         for at in (now, now + timedelta(days=100))
     )
     assert then["stale_users"][0] == then["device_checkin"][0] == then["stale_devices"][0] == "fail"
-    assert later == then
+    # The newest checks say when what they rest on is too old, rather than go on saying how things were.
+    lapsed = {r.key for r in RULES if r.lapses}
+    assert "antivirus_on" in lapsed and all(later[k][0] == "unavailable" and not later[k][2] for k in lapsed)
+    assert {k: v for k, v in later.items() if k not in lapsed} == {k: v for k, v in then.items() if k not in lapsed}
 
 
 def test_mfa_enforced_with_exclusion(seeded):

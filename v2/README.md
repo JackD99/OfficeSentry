@@ -137,6 +137,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
+<!-- since 2.14.0 -->
+  So is everything else Microsoft is switching off that something at the
+  client still uses, such as printers that send email with a password or a
+  version of Windows about to lose its updates. One that somebody has to look
+  at says so. The client's *Microsoft deadlines* report has who and what each
+  one affects, and which couldn't be checked.
+<!-- /since -->
 <!-- since 2.13.0 -->
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
@@ -1345,6 +1352,30 @@ without an Intune licence, risky users without Entra ID P2), shows as not
 checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
+
+<!-- since 2.14.0 -->
+Six checks look at what the newer reports read: antivirus on Windows computers
+(*Laptop protection*), software with a known attack and an update waiting,
+software past its support date (*Software weaknesses*), data loss policies left
+in test mode (*Data protection*), Azure servers without a good backup (*Azure
+backup and updates*), and Azure servers with remote control or a database open
+to the internet (*Azure security and access*).
+
+- They go out of date. When what they need wasn't read in the last two days,
+  they show as not checked, not as passed, and findings already open stay open.
+  The same goes for a subscription or a list that couldn't be read in full.
+- They don't count towards a client's grade, since they need licences, an
+  approval or a role that not every client has.
+- Updating Office Sentry sends no alerts or tickets about problems that were
+  there before. Nor does approving Defender for Endpoint or switching on Azure
+  for a client: what's found the first time is listed, and only what comes after
+  is news.
+- When Microsoft Defender is off on at least half of the computers that
+  reported, and on more than one, that's one finding rather than one for each:
+  another antivirus product is probably protecting them, and Intune doesn't say.
+- A client's own people see each check only when they were given its report
+  (see [what clients see](docs/client-portal.md)).
+<!-- /since -->
 
 ### Reviews: checking monthly reports before they go
 
