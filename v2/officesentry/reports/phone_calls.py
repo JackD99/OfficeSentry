@@ -134,6 +134,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     recent = recent or sorted(months)[-1:]
     covered = [months[m] for m in recent]
     since = day(f"{recent[0]}-01") if recent else ""
+    rang = any(_sum(months.values(), field) for field in ("made", "received"))
     priced = _cost(months.values())  # empty when carriers bill every call: no cost is known then, which isn't zero
     usual = next((c for c, v in priced.items() if v), next(iter(priced), ""))
     direct = calls.DIRECT in _grouped(covered, "carriers")
@@ -148,7 +149,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         MONTHS,
         ["Month", "Calls made", "Calls received", "Minutes", "Calls abroad", "Cost"],
         intro="Microsoft takes a day or two to list a call, so the last two days can be missing."
-        + ("" if priced or not months else " Your phone company bills these calls, so Microsoft has no cost for them."),
+        + ("" if priced or not rang else " Your phone company bills these calls, so Microsoft has no cost for them."),
         empty="No calls yet.",
         compare=False,
         chart=Chart("Month", (charted,), title=f"{charted} by month", ranked=False, top=13),
@@ -166,7 +167,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 row.get("received") or 0,
                 _minutes([row]),
                 "Not known" if _direct_only([row]) else row.get("abroad") or 0,
-                _money(_cost([row]), usual) if priced else ELSEWHERE,
+                _money(_cost([row]), usual) if priced else ELSEWHERE if _sum([row], "made") else "",
             ]
         )
     out.sections = [history]
@@ -324,7 +325,9 @@ def _numbers(snap: TenantSnapshot, used: list[dict], since: str) -> tuple[Sectio
         ["Number", "Used for", "Used by", "Provided by"],
         intro=f"Assigned, but nobody rang it or rang out on it since {since}. Someone may still need it: ask before "
         "you take it back.",
-        empty="Every assigned number has had a call.",
+        empty="Every assigned number has had a call."
+        if any(n.row.get("use") != phones.NOBODY for n in phones.numbers(snap))
+        else "No numbers are assigned.",
         compare=False,
         private=True,
     )

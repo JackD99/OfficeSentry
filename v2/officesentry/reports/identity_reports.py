@@ -650,7 +650,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     problems.append(("high", "Guest account with an admin role"))
                 if user and user.get("onPremisesSyncEnabled") and p["privileged_active"]:
                     problems.append(("medium", "Synced from on-premises: admins should be cloud-only"))
-                if user and is_stale(user, now):
+                if user and is_stale(user, snap.read_at("users", now)):
                     problems.append(("medium", f"No sign-in for {STALE_DAYS}+ days"))
         elif p["type"] == "servicePrincipal":
             problems.append(("medium", "App with an admin role: a leaked secret bypasses MFA"))
@@ -930,11 +930,12 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     currency = setting(snap.conn, "currency", "GBP")
     subscriptions = snap.objects("tenant_profile", "company_subscription")
     keep = shared_needing_licence(snap)
+    read = snap.read_at("users", now)
     summary = licence_summary(
         skus,
         users,
         load_prices(snap.conn, snap.tenant),
-        now,
+        read,
         subscriptions,
         keep,
         trials_known=trials_readable(snap),
@@ -1031,7 +1032,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             pass  # a shared mailbox that needs its licence
         elif not u.get("accountEnabled"):
             status = "Disabled"
-        elif is_stale(u, now):
+        elif is_stale(u, read):
             status = "Never signed in" if last_sign_in(u) is None else "Inactive"
         if status:
             account_rows.append(
@@ -1130,7 +1131,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if users is None:
         report.unavailable = "User data hasn't been collected yet. Refresh Users on the client page."
         return
-    activity = any(u.get("signInActivityAvailable") for u in users)
+    activity, read = any(u.get("signInActivityAvailable") for u in users), snap.read_at("users", now)
     roles = _admin_role_names(_roles(snap))
     skus = {
         s["skuId"]: s.get("skuPartNumber")
@@ -1206,10 +1207,10 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             guest
             and u.get("externalUserState") == "PendingAcceptance"
             and created
-            and created < now - timedelta(days=30)
+            and created < read - timedelta(days=30)
         ):
             pending.add([label, _day(created), (now - created).days], "low")
-        if not activity or not is_stale(u, now):
+        if not activity or not is_stale(u, read):
             continue
         bucket, days = _inactive_for(u, now)
         last = last_sign_in(u)
@@ -1360,6 +1361,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         if past
         else "Microsoft has only one day of Secure Score history for this tenant, so there's nothing to "
         "compare with yet.",
+        compare=False,  # already a list of changes: What changed would list each one's coming and going
     )
     past = [p for p in past if p.get("controlName")]
     controls = [c for c in controls if c.get("controlName")]
@@ -1381,7 +1383,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                         "medium" if delta < 0 else None,
                     )
                 )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
+    for _, row, flag in sorted(rows, key=lambda r: (r[0], r[1][0].lower())):
         changes.add(row, flag)
 
     available = Section(

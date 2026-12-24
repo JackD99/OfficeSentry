@@ -18,6 +18,7 @@ from .. import usage
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
 from ..text import counted, plural, verb
+from ..usage_sites import finder
 from .copilot import _holders
 from .data_protection import labels_in_use
 from .data_reports import Chart, DataReport, Rows, Section, Tile, _date, metric_trend
@@ -101,11 +102,14 @@ def _shared(item: dict) -> list[str]:
 
 
 def _sites(snap: TenantSnapshot) -> list[dict]:
-    return [
-        r
-        for r in snap.objects("site_access", "site") or []
-        if isinstance(r, dict) and not is_system_site(r.get("url"), r.get("template"))
-    ]
+    """The client's sites, each with Microsoft's usage figures for it as ``used`` ({} when it has none yet)."""
+    usage = finder(snap)
+    out = []
+    for r in snap.objects("site_access", "site") or []:
+        if isinstance(r, dict) and not is_system_site(r.get("url"), r.get("template")):
+            used = usage(r.get("_id"), r.get("url")) or {}
+            out.append({**r, "used": used, "template": r.get("template") or used.get("template")})
+    return out
 
 
 def _kind(row: dict) -> str:
@@ -120,14 +124,8 @@ def _open_sites(snap: TenantSnapshot, rows: list[dict], public: set[str], read: 
         "the site's name alone.",
         empty="No site is open to everyone." if read else "Couldn't be read; see the notes above.",
     )
-    active = {
-        s["url"].lower(): s.get("lastActivityDate")
-        for s in snap.objects("sharepoint_usage", "site") or []
-        if isinstance(s, dict) and isinstance(s.get("url"), str)
-    }
     found = [(r, why, check_first(r.get("name"))) for r in rows if (why := _why(r, public))]
     for r, why, check in sorted(found, key=lambda f: (not f[2], str(f[0].get("name") or "").lower())):
-        url = r.get("url") if isinstance(r.get("url"), str) else ""
         table.add(
             [
                 _site_cell(r),
@@ -135,7 +133,7 @@ def _open_sites(snap: TenantSnapshot, rows: list[dict], public: set[str], read: 
                 why,
                 check,
                 _owners(r) or ("None" if r.get("ownerCount") == 0 else NOT_KNOWN),
-                _date(active.get(url.lower())) or "None recorded",
+                (_date(r["used"].get("lastActivityDate")) or "None recorded") if r["used"] else NOT_KNOWN,
             ],
             "high" if check else "medium",
         )
@@ -180,7 +178,11 @@ def _nobody(rows: list[dict], public: set[str], read: bool) -> Section:
         ["Site", "Type", "Open to everyone", "Admins", "Check first"],
         intro="With no owner, nobody can say whether what's in a site should be found. Give each one an owner, then "
         "ask them to look through it.",
-        empty="Every site has an owner." if read else "Couldn't be read; see the notes above.",
+        empty="Couldn't be read; see the notes above."
+        if not read
+        else "Every site whose owners are known has one."
+        if any(r.get("ownerCount") is None for r in rows)
+        else "Every site has an owner.",
     )
     for r in sorted(rows, key=lambda r: (not _why(r, public), str(r.get("name") or "").lower())):
         if r.get("ownerCount") == 0:

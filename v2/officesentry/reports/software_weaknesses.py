@@ -148,7 +148,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         as_text(d.get("onboarding")).lower() == "canbeonboarded" and d.get("_id") not in seen
         for d in _objects(snap, "weakness_device")
     )
-    _notes(out, parts, status, seen, ready, now)
+    _notes(out, parts, status, seen, ready, snap.read_at(w.COLLECTOR, now))
     out.footnote = (
         "From Microsoft Defender for Endpoint, once a night. One weakness is one CVE in one piece of software on one "
         "device, so the same CVE on five devices counts five times; Microsoft's portal counts it once. A known attack "
@@ -580,7 +580,7 @@ def _some(names: list[str]) -> str:
     return _listed(names) if len(names) <= 3 else f"{', '.join(names[:3])} and {len(names) - 3:,} more"
 
 
-def _notes(out: DataReport, parts: dict, status: dict, seen: dict[str, dict], ready: int, now: datetime) -> None:
+def _notes(out: DataReport, parts: dict, status: dict, seen: dict[str, dict], ready: int, read: datetime) -> None:
     why = {
         w.WAITING: "the client hasn't approved the permission for it yet",
         w.UNLICENSED: "this client's licences don't include it",
@@ -606,7 +606,7 @@ def _notes(out: DataReport, parts: dict, status: dict, seen: dict[str, dict], re
             f"Defender has noticed {counted(ready, 'more device')} on the network that could be set up with it. "
             f"Nothing is known about the software on {verb(ready, 'it', 'them')}."
         )
-    if quiet := sum(w.silent(as_text(d.get("lastSeen")), now) for d in seen.values()):
+    if quiet := sum(w.silent(as_text(d.get("lastSeen")), read) for d in seen.values()):
         out.notes.append(
             f"{counted(quiet, 'device')} {verb(quiet, 'has', 'have')} not reported for over {w.SILENT_DAYS} days, so "
             f"what's listed for {verb(quiet, 'it', 'them')} may be out of date."

@@ -272,3 +272,14 @@ def test_what_changed_names_the_masked_number(db, two_tenants):
     changes = month_changes.compare_sections(old.sections[-1], _report(db, alpha).sections[-1])
     assert "+44 ••• 555" in json.dumps([str(c) for c in changes.changes], ensure_ascii=False)
     assert "960555" not in str(changes)
+
+
+def test_no_numbers_and_no_calls_say_so(db, two_tenants):
+    """With Teams Phone but no number and no call, nothing is billed by a carrier and nothing is in use."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, phones_kw={"numbers": []}, calls_kw={"calls": [], "direct": []})
+    report = _report(db, alpha)
+    assert {s.empty for s in report.sections[:1]} == {"No Teams phone numbers."}
+    calls = data_reports.build(db, store.get_tenant(db, alpha), "phone-calls")
+    said = " ".join(str(v) for s in calls.sections for v in (s.intro, s.empty, *(c for row in s.rows for c in row)))
+    assert "carrier" not in said and "phone company" not in said and "Every assigned number" not in said

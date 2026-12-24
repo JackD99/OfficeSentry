@@ -140,10 +140,11 @@ def cloud_pcs_unused(snap: TenantSnapshot, now: datetime):
     pcs = cloud_pcs.cloud_pcs(snap)
     if not pcs:
         return _unavailable("No Windows 365 Cloud PCs")
+    read = snap.read_at(cloud_pcs.COLLECTOR, now)
     findings = [
         Finding("low", f"{pc.name} ({pc.user})" if pc.user else pc.name, why, pc.id)
         for pc in pcs
-        if (why := pc.unused(now))
+        if (why := pc.unused(read))
     ]
     if findings:
         return ("fail", f"{len(findings)} of {plural(len(pcs), 'Cloud PC')} not being used", findings)

@@ -25,7 +25,7 @@ TIER_MEANING = {
     PHISHING_RESISTANT: "Bound to the real Microsoft sign-in page, so a fake page can't relay it.",
     APP: "Strong, but a convincing fake sign-in page can relay a code or push approval.",
     PHONE: "Weakest second factor: texts and calls can be intercepted or moved to another SIM.",
-    NO_SECOND_FACTOR: "No second factor: the password alone gets in.",
+    NO_SECOND_FACTOR: "No second factor set up: whoever has the password may get in, or set one up in their place.",
 }
 
 # methodsRegistered values (registration report) and method types (read per user), lower-cased.

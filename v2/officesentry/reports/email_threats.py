@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from .. import mailprotection as mp
 from ..collectors.email_threats import (
     BLOCKED,
+    DKIM,
     DURING_SCAN,
     FAILED,
     KEEP_DAYS,
@@ -26,6 +27,7 @@ from ..collectors.email_threats import (
     SPAM,
     UNLICENSED,
     WENT_PAST,
+    signed_by_microsoft,
 )
 from ..devices import iso_day, parse_ts
 from ..mailflow import tenant_domains
@@ -105,7 +107,9 @@ LINK_ACTIONS = {
     "Scanning": "Still being checked",
     "ClickedDuringScan": "Went on before the check finished",
 }
-GROUPS = {"ATP Safe Links": "Safe Links", "ATP Safe Attachments": "Safe Attachments"}
+OUTLOOK = "Outlook"  # with DKIM, what the analyzer compares that no preset sets
+GROUPS = {"ATP Safe Links": "Safe Links", "ATP Safe Attachments": "Safe Attachments", DKIM: "DKIM"}
+APPLIES_TO = {"user": "Everyone", "domain": "This domain"}  # for those two; a policy's is a count
 LIST_KINDS = {"sender": "Sender", "url": "Link", "file": "File", "ip": "Server address"}
 NO_FIGURES = "No figures"
 NOT_READ = "Not read"
@@ -163,7 +167,15 @@ def _value(value) -> str:
 def _applies_to(value: str) -> str:
     if not value:
         return "Nobody"
-    return counted(int(value), "person or domain", "people or domains") if value.isdigit() else value
+    if value.isdigit():
+        return counted(int(value), "person or domain", "people or domains")
+    return APPLIES_TO.get(value.lower(), value)
+
+
+def _setting(gap: dict) -> str:
+    """A setting in words: Microsoft's own description, when the name is only its code ("PhishThresholdLevel")."""
+    name, about = as_text(gap.get("setting")), as_text(gap.get("about"))
+    return about if about and " " not in name else name
 
 
 @report(
@@ -435,25 +447,28 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
     everyone = [level for level, whom in mp.presets_on(snap).items() if whom == "everyone"]
     section = Section(
         SETTINGS,
-        ["Setting", "Policy", "Kind", "Now", "Standard", "Strict", "Applies to", "Last changed", "Why it matters"],
+        ["Setting", "Policy", "Kind", "Now", "Standard", "Strict", "Applies to", "Last changed", "Microsoft's name"],
         intro="Settings weaker than Microsoft's Standard preset, which it recommends for most people, come first, then "
-        "those only weaker than Strict. Turning on the Standard preset for everyone fixes them in one go.",
+        "those only weaker than Strict. Turning on the Standard preset for everyone fixes them in one go, except DKIM "
+        "and Outlook's external tag.",
         empty="Every setting is at least as strong as Microsoft's Standard and Strict presets."
         if standard and strict
         else "Every setting is at least as strong as Microsoft's Standard preset. Strict couldn't be compared."
         if standard
         else "The settings couldn't be compared with Microsoft's presets.",
         filter_columns=("Kind",),
-        optional=("Last changed",),
+        optional=("Last changed", "Microsoft's name"),
         drifts=("Applies to",),  # Microsoft's count moves whenever somebody joins or leaves
     )
-    rows = []
+    rows, overridden = [], 0
     for gap in _objects(snap, "policy_gap"):
+        if signed_by_microsoft(as_text(gap.get("group")), as_text(gap.get("policy"))):
+            continue
         applied = as_text(gap.get("appliedTo"))
         below = "standard" in gap
         group = as_text(gap.get("group"))
         row = [
-            as_text(gap.get("setting")),
+            _setting(gap),
             as_text(gap.get("policy")),
             GROUPS.get(group, group),
             _value(gap.get("now")) or "Not set",
@@ -461,9 +476,13 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
             (_value(gap["strict"]) or "Not given") if "strict" in gap else "Met" if strict else NOT_READ,
             _applies_to(applied),
             iso_day(gap.get("changed")),
-            as_text(gap.get("about")),
+            as_text(gap.get("setting")),
         ]
-        flag = "medium" if below and applied and not everyone else "low" if below and applied else None
+        flag = None
+        if below and applied:
+            by_preset = group not in (DKIM, OUTLOOK)
+            overridden += bool(by_preset and everyone)
+            flag = "medium" if by_preset and not everyone else "low"
         rows.append((not below, not applied, row[2], row[1], row[0], row, flag))
     for *_, row, flag in sorted(rows, key=lambda r: r[:5]):
         section.add(row, flag)
@@ -471,9 +490,10 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
     # Exactly the settings counted, whether or not a preset for everyone makes them matter less.
     counted_rows = [row for row, flag in zip(section.rows, section.flags, strict=True) if flag]
     where = {c: sorted({row[section.columns.index(c)] for row in counted_rows}) for c in ("Standard", "Applies to")}
-    if everyone and weaker:
+    if everyone:
         section.intro = (
-            f"The {everyone[0]} preset covers everyone, so these weaker policies only matter if it's turned off."
+            f"The {everyone[0]} preset covers everyone, so a weaker policy here only matters if it's turned off. It "
+            "doesn't set DKIM or Outlook's external tag, so turn those on yourself."
         )
     if not standard or not strict:
         level = "either preset" if not standard and not strict else "Standard" if not standard else "Strict"
@@ -482,10 +502,16 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
         Tile(
             "Settings below Standard",
             weaker if standard else NOT_READ,
-            ("The preset covers everyone" if everyone and weaker else "Microsoft's recommended level")
+            (
+                "The preset covers everyone"
+                if overridden == weaker > 0
+                else "Not part of a preset"
+                if everyone and weaker and not overridden
+                else "Microsoft's recommended level"
+            )
             if standard
             else "Couldn't be compared",
-            ("ok" if not weaker else None if everyone else "warn") if standard else None,
+            ("ok" if not weaker else None if overridden == weaker else "warn") if standard else None,
             Rows(SETTINGS, where) if weaker else Rows(SETTINGS),
         )
     )

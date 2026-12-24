@@ -1,15 +1,15 @@
 """Hybrid identity: directory sync collector, sync and admin checks, and the Hybrid identity report."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import pytest
 import responses
 from openpyxl import load_workbook
 
-from officesentry import store
+from officesentry import findings, grades, store
 from officesentry.graph import GRAPH_ROOT, GraphClient
-from officesentry.reports import data_reports, evidence
+from officesentry.reports import data_reports, evidence, month_changes, monthly_review, rollups
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -33,8 +33,9 @@ def hybrid(monkeypatch):
     monkeypatch.setattr(hd, "DOMAINS", hd.HYBRID_DOMAINS)
 
 
-def _results(db, tenant_id):
-    return {r.key: r for r in evaluate(TenantSnapshot(db, store.get_tenant(db, tenant_id)))}
+def _results(db, tenant_id, later=timedelta()):
+    now = datetime.now(UTC) + later
+    return {r.key: r for r in evaluate(TenantSnapshot(db, store.get_tenant(db, tenant_id)), now)}
 
 
 def _org(last_sync=0.3, password_sync=0.3):
@@ -116,6 +117,104 @@ def test_directory_sync_running(db, two_tenants, factory, hours, status, severit
     result = _results(db, alpha)["directory_sync_running"]
     assert (result.status, result.severity, result.summary) == (status, severity, summary)
     assert result.category == "Hybrid identity"
+
+
+def _said_later(db, tenant_id, later):
+    """The sync check, and the Hybrid identity report's figure and rows, ``later`` after the collection."""
+    check = _results(db, tenant_id, later)["directory_sync_running"]
+    now = datetime.now(UTC) + later
+    report = data_reports.build(db, store.get_tenant(db, tenant_id), "hybrid", now)
+    rows = {r[0]: r[1:] for r in report.sections[0].rows}
+    return check, report.tiles[0], rows
+
+
+@pytest.mark.parametrize("later", [timedelta(hours=11), timedelta(hours=26), timedelta(hours=47)])
+def test_sync_that_ran_when_it_was_read_isnt_late_hours_afterwards(db, two_tenants, factory, later):
+    """Checks run again on stored data after an update, and reports are opened all day: the last sync is hours
+    old by then, but it had just run when it was read."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, hd.ORGANIZATION)
+    check, tile, rows = _said_later(db, alpha, later)
+    said = "Last sync less than an hour before the last collection"
+    assert (check.status, check.summary, check.findings) == ("pass", said, [])
+    assert (tile.value, tile.foot, tile.tone) == ("Running", said, "ok")
+    assert rows["Directory sync runs"][0] == rows["Password hash sync"][0] == "Running"
+    assert "(less than an hour before the last collection)" in rows["Directory sync runs"][1]
+    password = _results(db, alpha, later)["password_hash_sync"]
+    assert password.summary == "Last password sync less than an hour before the last collection"
+
+
+@pytest.mark.parametrize("later", [timedelta(hours=11), timedelta(days=5)])
+@pytest.mark.parametrize("hours, severity, word", [(5, "high", "Late"), (30, "critical", "Stopped")])
+def test_stopped_sync_is_still_found_hours_and_days_afterwards(db, two_tenants, factory, hours, severity, word, later):
+    """Including when nothing has been collected since."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org(last_sync=hours, password_sync=hours))
+    check, tile, rows = _said_later(db, alpha, later)
+    said = f"last sync {hours} hours before the last collection"
+    assert (check.status, check.severity, check.summary) == ("fail", severity, f"Not syncing: {said}")
+    assert check.findings[0].detail.startswith(f"L{said[1:]}")
+    assert (tile.value, tile.tone) == (word, "bad") and rows["Directory sync runs"][0] == word
+
+
+def test_stopped_password_sync_is_still_found_days_afterwards(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org(password_sync=72))
+    result = _results(db, alpha, timedelta(days=5))["password_hash_sync"]
+    assert (result.status, result.summary) == ("fail", "Password hash sync has stopped")
+    assert result.findings[0].detail.startswith("Last password sync 3 days before the last collection")
+
+
+def test_sync_not_read_for_days_isnt_called_running(db, two_tenants, factory):
+    """It ran when it was last read. Whether it still does isn't known, so it's neither fine nor stopped."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, hd.ORGANIZATION)
+    check, tile, rows = _said_later(db, alpha, timedelta(days=5))
+    assert (check.status, check.summary) == (
+        "unavailable",
+        "Directory sync was running when it was last read, 5 days ago",
+    )
+    assert (tile.value, tile.foot, tile.tone) == ("Not known", "Running when it was last read, 5 days ago", "warn")
+    assert rows["Directory sync runs"][0] == rows["Password hash sync"][0] == "Not known"
+    password = _results(db, alpha, timedelta(days=5))["password_hash_sync"]
+    assert password.summary == "Password hash sync had no problem when it was last read, 5 days ago"
+
+
+@pytest.mark.parametrize(("hours", "after"), [(0.3, "unavailable"), (30, "fail")])
+def test_pages_dont_go_on_calling_sync_fine_once_nothing_is_collected(db, two_tenants, factory, hours, after):
+    """Pages judge checks as of the last collection. When nothing at all has been collected since, that's days ago,
+    and a sync that ran then would have been a pass for ever."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org(last_sync=hours, password_sync=hours))
+    tenant = store.get_tenant(db, alpha)
+    findings.sync(db, tenant)
+    first = "fail" if after == "fail" else "pass"
+    for later, status in ((timedelta(hours=47), first), (timedelta(hours=49), after), (timedelta(days=5), after)):
+        now = datetime.now(UTC) + later
+        review = monthly_review.build(db, tenant, now)
+        found = {r.key: r for r in review.results}["directory_sync_running"]
+        assert found.status == rollups.check_matrix(db, [tenant], now).rows[0].cells[found.key].status == status
+        assert [f.severity for f in found.findings] == (["critical"] if status == "fail" else [])
+        assert grades.assess(db, tenant, now).letter == grades.grade(review.results).letter
+    assert ("when it was last read, 5 days ago" in found.summary) == (after == "unavailable")
+
+
+def test_sync_not_read_for_days_isnt_a_change(db, two_tenants, factory):
+    """Neither when collection stops nor when it starts again. A sync that stopped is one."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org())
+
+    def table(days=0):
+        report = data_reports.build(db, store.get_tenant(db, alpha), "hybrid", datetime.now(UTC) + timedelta(days=days))
+        return report.sections[0]
+
+    running, unread = table(), table(days=5)
+    assert unread.rows[1][1] == "Not known"
+    assert not month_changes.compare_sections(running, unread).changes
+    assert not month_changes.compare_sections(unread, running).changes
+    _collect(db, alpha, factory, _org(last_sync=30))
+    [change] = month_changes.compare_sections(running, table()).changes
+    assert change.diffs == [("Value", "Running", "Stopped")]
 
 
 def test_sync_checks_unavailable_for_cloud_only_and_uncollected(db, two_tenants, factory):

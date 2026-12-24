@@ -128,7 +128,8 @@ def _count(row: dict, key: str) -> int:
 
 
 def reviews(snap: TenantSnapshot, now: datetime) -> list[Review]:
-    """Every access review with its rounds, newest first."""
+    """Every access review with its rounds, newest first, as they stood when they were read."""
+    now = snap.read_at("access_reviews", now)
     by_review: dict[str, dict[str, Round]] = {}
     for i in snap.objects("access_reviews", "access_review_round") or []:
         start, end = parse_ts(i.get("start")), parse_ts(i.get("end"))
@@ -214,6 +215,7 @@ def _one(review: Review, now: datetime) -> tuple[str, str]:
 def standing(snap: TenantSnapshot, what: str, now: datetime) -> tuple[str, str]:
     """How the review of ``what`` stands (``DONE`` and so on) and a sentence saying so, from the best of the
     reviews that cover it. Only for a client whose reviews were read."""
+    now = snap.read_at("access_reviews", now)
     found = [_one(r, now) for r in covering(snap, reviews(snap, now), what)]
     if not found:
         return NEVER, f"No access review covers {'admin roles' if what == ADMINS else 'guests'}"

@@ -338,7 +338,7 @@ def test_sync_keeps_holder_and_snooze_on_resolve_and_clears_both_on_reopen(db, w
     findings.snooze(db, row["id"], "2099-01-01T00:00:00Z", "admin")
     findings.note(db, row["id"], "Chased twice", "admin")
     passing = RuleResult("admin_mfa", "Every admin has MFA registered", "Admins", "pass", "All admins have MFA")
-    monkeypatch.setattr(findings, "evaluate", lambda snap, now: [passing])
+    monkeypatch.setattr(findings, "evaluate", lambda snap, now, only=None: [passing])
     findings.sync(db, tenant)
     saved = db.execute("SELECT * FROM findings WHERE id = ?", (row["id"],)).fetchone()
     assert saved["resolved_at"] and saved["handed_to"] == who and saved["snoozed_until"] == "2099-01-01T00:00:00Z"
@@ -351,7 +351,7 @@ def test_sync_keeps_holder_and_snooze_on_resolve_and_clears_both_on_reopen(db, w
         "1 admin without MFA",
         findings=[Finding(row["severity"], row["subject"], row["detail"], row["object_id"])],
     )
-    monkeypatch.setattr(findings, "evaluate", lambda snap, now: [back])
+    monkeypatch.setattr(findings, "evaluate", lambda snap, now, only=None: [back])
     findings.sync(db, tenant)
     saved = db.execute("SELECT * FROM findings WHERE id = ?", (row["id"],)).fetchone()
     assert saved["resolved_at"] is None and saved["reopened_at"]
