@@ -61,6 +61,7 @@ from officesentry import (
     sso,
     store,
     tenant_groups,
+    upcoming,
 )
 from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
@@ -227,6 +228,9 @@ FORMS = {
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
+    "my_work.hand": lambda ids: {"key": "collection", "to": ""},
+    "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
+    "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
@@ -290,6 +294,7 @@ def _objects(db, tenant: int, word: str) -> dict:
     connection = store.get_connection(db, store.get_tenant(db, tenant)["connection_id"])
     ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    ids["coming_up"] = upcoming.collect(db, [store.get_tenant(db, tenant)]).items[0]
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"
         " VALUES ('report', ?, '[\"review\"]', 'monthly', 8, 'UTC', ?)",

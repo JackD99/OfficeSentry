@@ -403,8 +403,8 @@ def test_covering_someone_hands_on_only_what_the_colleague_can_open(client, db, 
     assert "Tick the jobs to hand on first." in page
 
 
-def test_someone_cannot_move_what_they_only_see(client, db, two_tenants):
-    """Handing on is taken away at one client: its jobs are read, not moved, there or from a made-up form."""
+def test_team_lists_leave_out_clients_where_the_reader_cannot_hand_on(client, db, two_tenants):
+    """Handing on is taken away at one client: its jobs aren't in the lists by person, or moved from a made-up form."""
     alpha, bravo = two_tenants
     ana = role_user(db, "ana", "second_line", tenants=[alpha, bravo])
     lead = role_user(db, "lead", "second_line", tenants=[alpha, bravo])
@@ -417,7 +417,7 @@ def test_someone_cannot_move_what_they_only_see(client, db, two_tenants):
     second = _finding(db, bravo, ana, n=2)
     login(client, "lead")
     page = client.get(f"/my-work/team?person={ana}").get_data(as_text=True)
-    assert "2 jobs at 2 clients" in page and page.count('name="job"') == 1
+    assert "1 job at 1 client." in page and page.count('name="job"') == 1 and "Bravo" not in page
     ids = [j.id for j in _work(db, ana).jobs]
     client.post("/my-work/hand", data={"person": ana, "job": ids, "to": lead})
     held = dict(db.execute("SELECT id, handed_to FROM findings").fetchall())
