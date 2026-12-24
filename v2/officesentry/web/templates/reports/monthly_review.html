@@ -110,9 +110,14 @@
 {% endblock %}
 
 {% block body %}
-{% if me and me.staff and off %}
-<div class="callout warn staff-note">{{ off|length|plural('thing') }} {{ 'is' if off|length == 1 else 'are' }} left out of {{ report.tenant.name }}'s copy this month, so this page doesn't show {{ 'it' if off|length == 1 else 'them' }} either.
+{% set out = off|reject('in', me.held_back)|list if me and me.staff else [] %}
+{% if out %}
+<div class="callout warn staff-note">{{ out|length|plural('thing') }} {{ 'is' if out|length == 1 else 'are' }} left out of {{ report.tenant.name }}'s copy this month, so this page doesn't show {{ 'it' if out|length == 1 else 'them' }} either.
   {% if review_href is defined and review_href %}<a href="{{ review_href }}#left-out">Change what's left out</a>{% endif %}</div>
+{% endif %}
+{% if held_back is defined and held_back %}
+<div class="callout warn staff-note">{{ held_back|join(', ') }}: this check has findings that {{ report.tenant.name }} doesn't see, since nobody picked its report for them, so this page leaves it out too. It's on Findings.
+  {% if can('reports.security', report.tenant.id) %}<a href="{{ url_for('client_portal.client', tenant_id=report.tenant.id) }}">Choose what they see</a>{% endif %}</div>
 {% endif %}
 {% if not compact_cover %}{{ commentary() }}{% endif %}
 {#- Data that has stopped coming in is said before the figures it affects; what never came in is at the end. -#}

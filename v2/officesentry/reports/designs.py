@@ -169,7 +169,8 @@ class Context:
     @property
     def quarter(self) -> quarterly.Quarter:
         if self._quarter is None:
-            self._quarter = quarterly.build(self.conn, self.tenant, self.review, self.now)
+            without = {item.removeprefix("check:") for item in self.hidden if item.startswith("check:")}
+            self._quarter = quarterly.build(self.conn, self.tenant, self.review, self.now, without)
         return self._quarter
 
     @property

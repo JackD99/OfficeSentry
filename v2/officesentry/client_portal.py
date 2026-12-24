@@ -155,6 +155,8 @@ SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history
 OPT_IN = frozenset({"compare"})
 # Reports that "every report" leaves out: a list of ways in isn't for a client's people unless somebody ticked it.
 BY_NAME = frozenset({"routes-to-admin"})
+# The checks that point to one of them, by key: a client's people see those with the report, or not at all.
+CHECKS_BY_NAME = {"admin_routes": "routes-to-admin"}
 # What migration 0059 stored on installs that already had client accounts.
 EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
 # What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
@@ -312,6 +314,13 @@ def for_tenant(conn, tenant_id: int) -> Portal:
     """What this client's people see, and where it was chosen."""
     own = stored(conn, tenant_id=tenant_id)
     return Portal(own, OWN) if own is not None else inherited(conn, tenant_id)
+
+
+def checks_held_back(conn, tenant_id: int) -> frozenset[str]:
+    """The checks this client's people see nowhere, neither on these pages nor in what's sent to them, since nobody
+    picked the report behind them for this client (``CHECKS_BY_NAME``)."""
+    portal = for_tenant(conn, tenant_id)
+    return frozenset(check for check, report in CHECKS_BY_NAME.items() if not portal.shows_report(report))
 
 
 def inherited(conn, tenant_id: int) -> Portal:

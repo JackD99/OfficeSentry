@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import responses
@@ -16,6 +17,7 @@ from officesentry import alerts, autotask, findings, roles, store
 from officesentry.admin_routes import UNIT_ROLE
 from officesentry.graph import GraphClient
 from officesentry.reports import behind
+from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
 from tests import graphdata as gd
 from tests import groupdata as grp
@@ -72,9 +74,17 @@ def news(db, stats) -> list:
     return [f for f in rows if f["rule_key"] == KEY]
 
 
-def judged(db, tenant_id):
-    sql = "SELECT 1 FROM check_revisions WHERE tenant_id = ? AND rule_key = ?"
-    return db.execute(sql, (tenant_id, KEY)).fetchone() is not None
+def judged(db, tenant_id) -> str:
+    """The version the client's starting point was set with, with the day it began while it waits. "" before that."""
+    sql = "SELECT revised FROM check_revisions WHERE tenant_id = ? AND rule_key = ?"
+    return (db.execute(sql, (tenant_id, KEY)).fetchone() or [""])[0]
+
+
+def said(db, tenant_id) -> tuple[str, str]:
+    """What the check says of the client now, as the Findings page has it."""
+    snap = TenantSnapshot(db, store.get_tenant(db, tenant_id))
+    (result,) = [r for r in findings.standing(snap) if r.key == KEY]
+    return result.status, result.summary
 
 
 def give(monkeypatch, *people, gid="rg1"):
@@ -117,11 +127,43 @@ def test_a_client_from_before_the_upgrade_starts_the_same_way(client, db, alpha,
 
 
 def test_the_starting_point_waits_for_a_complete_read(db, two_tenants, monkeypatch, synced, world):  # noqa: F811
+    """What can be read is there to see, and nothing is news until everything was, once."""
     alpha, _ = two_tenants
+    seed_tenant(db, alpha, **apps(world, status={"appRoleAssignedTo": REFUSED}))
+    assert not routes(db, alpha) and not judged(db, alpha)  # a whole source is missing
     seed_tenant(db, alpha, **apps(world, status={"owners": REFUSED}))
-    assert not routes(db, alpha) and not judged(db, alpha)
+    assert len(routes(db, alpha)) == 2 and " since " in judged(db, alpha)
     seed_tenant(db, alpha, **world)
     assert len(routes(db, alpha)) == 4 and not any(news(db, s) for s in synced)
+    assert judged(db, alpha) == "2.13"
+    give(monkeypatch, MO)
+    seed_tenant(db, alpha, **world)
+    assert len(news(db, synced[-1])) == 1
+
+
+@pytest.mark.parametrize("bare", [False, True])
+def test_a_client_that_can_never_be_read_in_full_starts_with_what_can(
+    db,
+    two_tenants,
+    monkeypatch,
+    synced,
+    world,  # noqa: F811
+    bare,
+):
+    """After two weeks, also for one with no route in what can be read."""
+    alpha, _ = two_tenants
+    if bare:
+        monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, "rg1": [], "rg2": []})
+    never = apps(world, status={"owners": REFUSED})
+    seed_tenant(db, alpha, **never)
+    assert len(routes(db, alpha)) == (0 if bare else 2)
+    long_ago = (datetime.now(UTC) - timedelta(days=findings.SETTLE_DAYS + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE check_revisions SET revised = ? WHERE rule_key = ?", (f"2.13 since {long_ago}", KEY))
+    seed_tenant(db, alpha, **never)
+    assert judged(db, alpha) == "2.13" and not any(news(db, s) for s in synced)
+    give(monkeypatch, MO)
+    seed_tenant(db, alpha, **never)
+    assert len(news(db, synced[-1])) == 1
 
 
 def test_a_client_with_no_routes_hears_of_its_first(db, two_tenants, monkeypatch, synced, world):  # noqa: F811
@@ -194,15 +236,43 @@ def test_switching_on_what_you_could_already_is_not_news(db, alpha, monkeypatch,
 # -- A read that failed, or only got part of the way --------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["appRoleAssignedTo", "owners"])
-def test_apps_read_in_part_open_and_close_nothing(db, alpha, monkeypatch, synced, world, path):  # noqa: F811
+def test_without_the_list_of_permissions_nothing_opens_or_closes(db, alpha, monkeypatch, synced, world):  # noqa: F811
     had = set(routes(db, alpha))
     give(monkeypatch, MO)
     monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, "rg2": []})
-    seed_tenant(db, alpha, **apps(world, status={path: REFUSED}))
+    seed_tenant(db, alpha, **apps(world, status={"appRoleAssignedTo": REFUSED}))
     assert set(routes(db, alpha)) == had and not news(db, synced[-1])
+    assert said(db, alpha) == (
+        "unavailable",
+        "Couldn't read what apps are allowed to do, so no route counts as new or closed",
+    )
     seed_tenant(db, alpha, **world)  # read again: now both are said
     assert len(news(db, synced[-1])) == 1 and len(set(routes(db, alpha)) & had) == 3
+
+
+def test_an_app_whose_owners_cannot_be_read_closes_nothing(db, alpha, monkeypatch, synced, world):  # noqa: F811
+    """Every night, if need be: a new route is still news, once."""
+    had = set(routes(db, alpha))
+    give(monkeypatch, MO)
+    monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, "rg2": []})
+    never = apps(world, status={"owners": REFUSED})
+    seed_tenant(db, alpha, **never)
+    (new,) = news(db, synced[-1])
+    assert set(routes(db, alpha)) == had | {new["subject"].removeprefix("Route ")}
+    status, summary = said(db, alpha)
+    assert status == "fail" and re.search(r"Couldn't read who owns \d apps?, so no route counts as closed", summary)
+    assert not [s for s in SECRET if s in summary.replace("who owns", "")]
+    seed_tenant(db, alpha, **never)
+    assert not news(db, synced[-1]) and len(routes(db, alpha)) == 5
+    seed_tenant(db, alpha, **world)  # read again: the one that was closed is said to be
+    assert not news(db, synced[-1]) and len(set(routes(db, alpha)) & had) == 3
+
+
+def test_nothing_found_in_part_is_not_a_pass(db, two_tenants, monkeypatch, world):  # noqa: F811
+    monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, "rg1": [], "rg2": []})
+    seed_tenant(db, two_tenants[0], **apps(world, status={"owners": REFUSED}))
+    status, summary = said(db, two_tenants[0])
+    assert status == "unavailable" and summary.startswith("No routes to admin rights in what could be read. Couldn't")
 
 
 @pytest.mark.parametrize("collector", ["admin_roles", "admin_apps", "groups"])
@@ -212,8 +282,8 @@ def test_a_failed_collection_opens_and_closes_nothing(db, alpha, synced, collect
     assert len(synced) > 1 and set(routes(db, alpha)) == had and not news(db, synced[-1])
 
 
-def test_a_unit_that_was_not_read_opens_and_closes_nothing(db, alpha, monkeypatch, synced, world):  # noqa: F811
-    """How far a role for one unit reaches depends on who is in it, so a route could seem to change."""
+def test_a_unit_that_was_not_read_closes_nothing(db, alpha, monkeypatch, synced, world):  # noqa: F811
+    """How far a role for one unit reaches depends on who is in it, so a route could seem to be another, lesser one."""
     unit_role = {"id": "role-paa", "displayName": UNIT_ROLE, "isBuiltIn": True, "templateId": "role-paa"}
     monkeypatch.setattr(gd, "ROLE_DEFINITIONS", [*gd.ROLE_DEFINITIONS, unit_role])
     team = {"@odata.type": "#microsoft.graph.group", "id": "rg2", "displayName": "Mail team"}
@@ -225,9 +295,13 @@ def test_a_unit_that_was_not_read_opens_and_closes_nothing(db, alpha, monkeypatc
     db.execute("DELETE FROM runs WHERE collector = 'admin_units'")
     findings.sync(db, store.get_tenant(db, alpha))
     assert set(routes(db, alpha)) == had and not news(db, synced[-1])
+    # Nor is the lesser one on the pages, which show what's stored.
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    (result,) = [r for r in findings.standing(snap) if r.key == KEY]
+    assert {f.subject.removeprefix("Route ") for f in result.findings} == had
 
 
-def test_a_holder_with_no_details_opens_and_closes_nothing(db, alpha, monkeypatch, synced, world):  # noqa: F811
+def test_a_holder_with_no_details_closes_nothing(db, alpha, monkeypatch, synced, world):  # noqa: F811
     """Microsoft left out what holds the role this time: it was a group, whose owner still has a route."""
     had = set(routes(db, alpha))
     bare = [{k: v for k, v in a.items() if a["id"] != "r1" or k != "principal"} for a in gd.ROLE_ASSIGNMENTS]
@@ -236,13 +310,49 @@ def test_a_holder_with_no_details_opens_and_closes_nothing(db, alpha, monkeypatc
     assert set(routes(db, alpha)) == had and not news(db, synced[-1])
 
 
+def test_a_new_route_beside_a_holder_with_no_details_is_news(db, alpha, monkeypatch, synced, world):  # noqa: F811
+    given = {**role("r8", gd.EXCH, MO), "principalId": "partner"}
+    del given["principal"]
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [*gd.ROLE_ASSIGNMENTS, given])
+    seed_tenant(db, alpha, **world)
+    assert not news(db, synced[-1]) and "who holds 1 admin role" in said(db, alpha)[1]
+    give(monkeypatch, MO)
+    seed_tenant(db, alpha, **world)
+    assert len(news(db, synced[-1])) == 1
+
+
+def test_a_route_that_reaches_further_is_news_on_a_night_with_gaps_too(
+    db,
+    alpha,
+    monkeypatch,
+    synced,
+    world,  # noqa: F811
+):
+    """Only the other way round can a gap make one route look like another."""
+    team = {"@odata.type": "#microsoft.graph.group", "id": "rg2", "displayName": "Mail team"}
+    given = {**role("r7", "role-pra", OLLIE), "principalId": "rg2", "principal": team}
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [*gd.ROLE_ASSIGNMENTS, given])
+    seed_tenant(db, alpha, **apps(world, status={"owners": REFUSED}))
+    assert [f["severity"] for f in news(db, synced[-1])] == ["high"]
+
+
+def test_a_check_that_cannot_say_whether_it_settled_stops_nothing(db, alpha, monkeypatch):
+    def broken(self):
+        raise ValueError("a damaged row")
+
+    monkeypatch.setattr("officesentry.route_finder.Finder.missing", broken)
+    had = set(routes(db, alpha))
+    findings.sync(db, store.get_tenant(db, alpha))
+    assert set(routes(db, alpha)) == had
+
+
 def test_the_owner_of_an_app_that_owns_a_strong_one_is_news(db, alpha, monkeypatch, synced, world):  # noqa: F811
     owners = {**world["admin_apps_kw"]["owners"], "sp-bot": [owns(MO)]}
     seed_tenant(db, alpha, **apps(world, owners=owners))
     assert [f["severity"] for f in news(db, synced[-1])] == ["high"]
 
 
-def test_a_role_group_whose_owners_are_missing_opens_and_closes_nothing(db, alpha, synced):
+def test_a_role_group_whose_owners_are_missing_closes_nothing(db, alpha, synced):
     had = set(routes(db, alpha))
     db.execute("DELETE FROM objects WHERE kind = 'group' AND object_id = 'rg1'")
     findings.sync(db, store.get_tenant(db, alpha))

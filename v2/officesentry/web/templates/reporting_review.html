@@ -178,7 +178,8 @@
     {% set item = 'check:' ~ r.key %}
     <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
       <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity|capitalize }}</span> <span class="strong grow">{{ r.summary|trim('.') }} <span class="pill left-out-tag">Left out</span></span>
-        {{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}</div>
+        {% if r.key not in held_back %}{{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}{% endif %}</div>
+      {% if r.key in held_back %}<div class="note-group"><p class="small muted m0">{{ tenant.name }} doesn't see this check in the portal, or in what you send, because nobody has picked its report for them.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p></div>{% endif %}
       {% if r.findings %}
       <details class="review-evidence"><summary>Evidence <span class="faint">· {{ r.findings|length|plural('item') }}</span></summary>
         <ul>{% for f in r.findings[:EVIDENCE] %}<li><span class="strong">{{ f.subject }}</span>{% if f.detail %} <span class="muted">{{ f.detail }}</span>{% endif %}</li>{% endfor %}</ul>

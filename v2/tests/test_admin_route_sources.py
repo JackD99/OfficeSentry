@@ -182,8 +182,16 @@ def test_a_unit_role_through_a_group_or_an_app(give, read, monkeypatch):
         ("Policy.ReadWrite.PermissionGrant", SOME, "change who may approve what apps ask for"),
         ("Organization.ReadWrite.All", SOME, "change which certificates people can sign in with"),
         ("PublicKeyInfrastructure.ReadWrite.All", SOME, "change which certificates people can sign in with"),
-        ("User-PasswordProfile.ReadWrite.All", SOME, "reset people's passwords"),
-        ("RoleManagement-Authorization.ReadWrite.All", SOME, "change what admin roles allow"),
+        (
+            "User-PasswordProfile.ReadWrite.All",
+            SOME,
+            "reset people's passwords together with a role such as User Administrator",
+        ),
+        (
+            "RoleManagement-Authorization.ReadWrite.All",
+            SOME,
+            "change what admin roles allow and give them out over several scopes",
+        ),
     ],
 )
 def test_permissions_that_lead_to_admin_rights(read, permission, reach, can):

@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import delivery, issued, mailer, projects, store, tasks
+from . import client_portal, delivery, issued, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
@@ -869,25 +869,30 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
     (``approved_copy``): a change made since waits until the month is approved again. For a client whose months
     wait for approval it says so (``waiting``), and nothing asks them for a decision yet. What the reviewer left
     out (``hidden``) is left out either way, and callers drop the checks and figures with
-    ``monthly_review.leave_out``.
+    ``monthly_review.leave_out``. So are the checks whose report nobody picked for this client (``held_back``, from
+    ``client_portal.checks_held_back``): as that is now, also in a month approved before, so it's never stored.
     """
+    month = _month(conn, tenant_id, period, staff=staff, approved_only=approved_only)
+    held_back = {f"check:{key}" for key in client_portal.checks_held_back(conn, tenant_id)} - month["hidden"]
+    month |= {"hidden": month["hidden"] | held_back, "held_back": held_back, "staff": staff, "period": period}
+    return {"month_end": month}
+
+
+def _month(conn, tenant_id: int, period: str, *, staff: bool, approved_only: bool) -> dict:
+    """The month as ``report_context`` picks it, with what the reviewer left out and nothing more."""
     r = review(conn, tenant_id, period)
     if approved_only:
         if state_of(conn, tenant_id, period, r) not in ("approved", "sent"):
             return {
-                "month_end": {
-                    "commentary": "",
-                    "actions": [],
-                    "notes": {},
-                    "staff": False,
-                    "period": period,
-                    "hidden": hidden(conn, tenant_id, period),
-                    "waiting": needs_approval(conn, tenant_id),
-                }
+                "commentary": "",
+                "actions": [],
+                "notes": {},
+                "hidden": hidden(conn, tenant_id, period),
+                "waiting": needs_approval(conn, tenant_id),
             }
         if (copy := approved_copy(r)) is not None:
-            return {"month_end": {**copy, "staff": False, "period": period}}
-    return {"month_end": {**_month_parts(conn, tenant_id, period, r, staff), "staff": staff, "period": period}}
+            return copy
+    return _month_parts(conn, tenant_id, period, r, staff)
 
 
 def _month_parts(conn, tenant_id: int, period: str, r, staff: bool) -> dict:
@@ -916,7 +921,7 @@ def _copy_json(month: dict) -> str:
             "commentary": month["commentary"],
             "actions": month["actions"],
             "notes": month["notes"],
-            "hidden": sorted(month["hidden"]),
+            "hidden": sorted(month["hidden"] - month.get("held_back", set())),
         },
         sort_keys=True,
     )

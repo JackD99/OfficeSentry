@@ -37,7 +37,21 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from . import alerts, grades, home, issued, mailer, numerals, once, schedule, store, tasks, tenant_groups, upcoming
+from . import (
+    alerts,
+    client_portal,
+    grades,
+    home,
+    issued,
+    mailer,
+    numerals,
+    once,
+    schedule,
+    store,
+    tasks,
+    tenant_groups,
+    upcoming,
+)
 from .checks import RULES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
@@ -329,7 +343,7 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
 
 def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
     """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed.
-    ``left_out`` is what the month's reviewer left out of the client's copy: those checks aren't in a view of the
+    ``left_out`` is what's left out of the client's copy of the month: those checks aren't in a view of the
     findings."""
     from .month_end import checks_left_out  # imports this module
 
@@ -1370,6 +1384,15 @@ def alert_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[al
     return [i for i in items if i.data["reopened"] or i.data["first_seen"] != first]
 
 
+def for_recipients(conn, tenant_id: int, items: list[alerts.Item], contacts) -> list[alerts.Item]:
+    """The findings an alert may tell these contacts about. One that goes to any of the client's own people leaves out
+    the checks they don't see in the portal (``client_portal.checks_held_back``)."""
+    if all(c["tenant_id"] is None for c in contacts):
+        return items
+    held_back = client_portal.checks_held_back(conn, tenant_id)
+    return [i for i in items if i.data["check"] not in held_back]
+
+
 def build_alert_email(app, conn, alert, tenant, items: list[alerts.Item], contacts, *, preview: bool = False) -> Built:
     n = len(items)
     level = "critical" if alert["min_severity"] == "critical" else "critical or high"
@@ -1907,8 +1930,10 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
         try:
             if once.state(conn, key) == once.DONE:
                 continue
+            contacts = recipients(conn, "alert", a["id"])
             items = alert_items(conn, tenant["id"], finding_ids, a["min_severity"])
-            if not items or not recipients(conn, "alert", a["id"]):
+            items = for_recipients(conn, tenant["id"], items, contacts)
+            if not items or not contacts:
                 continue
             error = send_alert(app, conn, vault, a, tenant, items, once_key=key)
             attempted += 1
@@ -1931,7 +1956,8 @@ def _alert_resend(conn, delivery) -> tuple:
     if alert is None or tenant is None:
         return alert, tenant, []
     ids = json.loads(delivery["payload"] or "[]")
-    return alert, tenant, alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
+    items = alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
+    return alert, tenant, for_recipients(conn, tenant["id"], items, recipients(conn, "alert", alert["id"]))
 
 
 def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | None = None) -> str | None:

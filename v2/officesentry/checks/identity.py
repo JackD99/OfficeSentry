@@ -11,8 +11,8 @@ from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
 from ..route_finder import UNLICENSED, Finder
 from ..snapshot import TenantSnapshot
-from ..text import day, every, plural, verb
-from .base import Finding, _all_are, _label, _names, _unavailable, rule
+from ..text import day, every, listed, plural, verb
+from .base import Finding, _all_are, _label, _names, _nothing_in_part, _unavailable, rule
 
 
 def _enabled(policy: dict) -> bool:
@@ -433,6 +433,11 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
     )
 
 
+def _routes_read_in_full(snap: TenantSnapshot) -> bool:
+    finder = Finder(snap, lambda report: True)
+    return not finder.missing() and not finder.gaps()
+
+
 @rule(
     "admin_routes",
     "Nobody can give themselves admin rights",
@@ -440,6 +445,7 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
     "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
     "the risk. If nobody knows why it's there, find out who set it up before closing it.",
     revised="2.13",
+    settled=_routes_read_in_full,
     starts_quiet=True,
 )
 def admin_routes(snap: TenantSnapshot, now: datetime):
@@ -448,19 +454,31 @@ def admin_routes(snap: TenantSnapshot, now: datetime):
     if not snap.has("admin_roles") or not snap.has(ROUTES_COLLECTOR):
         return _unavailable("Routes to admin hasn't been collected yet")
     finder = Finder(snap, lambda report: True)
-    if not finder.read_in_full():
-        return _unavailable("Not everything Routes to admin needs could be read, so nothing counts as new or closed")
+    if missing := finder.missing():
+        return _unavailable(f"Couldn't read {missing}, so no route counts as new or closed")
     finder.by_group()
     finder.by_app()
+    gaps = finder.gaps()
     findings = [
         Finding(
             r.severity,
             f"Route {r.reference}",
             "An account could give itself admin rights. Routes to admin has the details under this reference",
             f"{'later' if r.later else 'now'}|{r.reference}",
+            # Read in part, it can seem to reach less than it did.
+            worse=(f"now|{r.further}", f"later|{r.further}") if gaps and r.further else (),
         )
         for r in finder.routes
     ]
+    if gaps:
+        # What's found is real, and one thing that can never be read mustn't hide it. Nothing closes, though: a route
+        # that isn't here may only be out of sight.
+        unread = f"Couldn't read {listed(gaps, len(gaps))}, so no route counts as closed. Routes to admin says which"
+        return (
+            ("fail", f"Routes to admin rights to review. {unread}", findings, None, ["now", "later"])
+            if findings
+            else _nothing_in_part(f"No routes to admin rights in what could be read. {unread}", ["now", "later"])
+        )
     # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
     keep = ["later"] if UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles")) else []
     return (

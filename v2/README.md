@@ -695,12 +695,19 @@ Each report is listed under its area in the report menu, in menu order.
   The check *Nobody can give themselves admin rights* watches for a new way in
   through a group or an app somebody controls, and alerts like any other check.
   The first complete collection is each client's starting point: those routes
-  are listed as findings, and nobody is alerted. A collection that failed, or
-  only got part of the way, opens and closes nothing. The finding, the alert
+  are listed as findings, and nobody is alerted. If two weeks go by without a
+  complete one, what could be read by then is the starting point. After that,
+  a collection that misses part of what it needs, such as the owners of one
+  app, still opens new routes but closes none, and the check says what's
+  missing. One that misses a whole source, such as who holds admin roles,
+  opens and closes nothing. The finding, the alert
   and the ticket carry only a reference, such as *Route 7KQ2M9XA*: who it is,
   and how, is next to the same reference in the report, for people who can
   open it. A route to full control is rated high; one with less reach, or being
-  able to switch on owning a group, medium.
+  able to switch on owning a group, medium. A client's own people see the check
+  only when the report is selected for them. Otherwise it's left out of their
+  pages, their downloads and what you email them, also of an alert that goes to
+  any of them, and Reviews says so.
 <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers

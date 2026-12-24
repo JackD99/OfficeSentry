@@ -17,7 +17,7 @@ from . import admin_routes as ar
 from . import outsiders
 from .admin_routes import APP, APP_ROLES, CUT, GLOBAL_ADMIN, GROUP, PERMISSION_POWERS, READ, ROLE_POWERS, Power
 from .snapshot import TenantSnapshot
-from .text import listed
+from .text import listed, plural, verb
 from .values import as_text
 
 FULL, SOME = "Full control", "Some admin rights"
@@ -106,6 +106,7 @@ class Route:
     reference: str
     severity: str
     later: bool  # it has to switch on being the group's owner first (PIM for groups)
+    further: str = ""  # what its reference would be if it reached everything, for one that doesn't
 
 
 @dataclass
@@ -360,7 +361,10 @@ class Finder:
             severity = "low"
         if over and severity in FOUND:
             # The same account and thing reaching further than before is another route.
-            found = Route(self.reference(uid, over, FULL if full else SOME), severity, later)
+            furthest = self.reference(uid, over, FULL)
+            found = Route(furthest, severity, later)
+            if not full:
+                found = Route(self.reference(uid, over, SOME), severity, later, furthest)
             if found not in self.routes:
                 self.routes.append(found)
             how += f" Reference {found.reference}."
@@ -540,25 +544,42 @@ class Finder:
         self._look_at_groups()
         self._look_at_apps()
 
-    def read_in_full(self) -> bool:
-        """Whether everything the routes through a group or an app depend on was read, and read in full. Only then
-        does a route that's here, or not here, say anything about the client."""
-        for collector in ("admin_roles", ar.COLLECTOR):
-            run = self.snap.runs.get(collector)
-            if run is None or run["status"] != "succeeded":
-                return False
-        if not self.snap.has("users") or self.pim.get("roles") not in (READ, UNLICENSED):
-            return False
+    def missing(self) -> str:
+        """The source the routes can't do without that wasn't read, or "": without it a route that was there all along
+        could look new."""
+        if self.roles is None:
+            return "who holds admin roles"
+        if not self.snap.has("users"):
+            return "the client's accounts"
+        if self.pim.get("roles") not in (READ, UNLICENSED):
+            return "who can switch on an admin role"
         if self.pim.get("state") not in (READ, UNLICENSED, "none"):
-            return False
-        if any(r.get("membersRead") is False for rows in self.role_groups.values() for r in rows):
-            return False
-        if any(self.owners_of(gid) is None or self._cut(gid) for gid in self.role_groups):
-            return False
-        if self._kinds_unread() or any(not u.read for u in self._units_covered()):
-            return False
+            return "who can join or run a group that holds an admin role for a while"
+        if (_status(self.snap, ar.COLLECTOR, "admin_apps_status") or {}).get("permissions") not in (READ, CUT):
+            return "what apps are allowed to do"
+        return ""
+
+    def gaps(self) -> list[str]:
+        """What was read in part, by kind and number: the report says which (``look``). A route that's here is real,
+        but one that isn't may only be out of sight."""
+        out = []
+        if n := sum(any(r.get("membersRead") is False for r in rows) for rows in self.role_groups.values()):
+            out.append(f"the members of {plural(n, 'group')} that {verb(n, 'holds', 'hold')} an admin role")
+        if n := len(self._kinds_unread()):
+            out.append(f"who holds {plural(n, 'admin role')}")
+        if n := len({u.name for u in self._units_covered() if not u.read}):
+            out.append(f"who is in {plural(n, 'administrative unit')}")
+        if not out and self.snap.runs["admin_roles"]["status"] != "succeeded":
+            out.append("part of Admin roles")
+        if n := sum(self.owners_of(gid) is None or self._cut(gid) for gid in self.role_groups):
+            out.append(f"every owner of {plural(n, 'group')} that {verb(n, 'holds', 'hold')} an admin role")
         status = _status(self.snap, ar.COLLECTOR, "admin_apps_status") or {}
-        return status.get("permissions") == READ and not any(a.unread for a in self.apps.values())
+        apps = ["all of a very long list of what apps are allowed to do"] if status.get("permissions") == CUT else []
+        if n := sum(a.unread for a in self.apps.values()):
+            apps.append(f"who owns {plural(n, 'app')}")
+        if not apps and self.snap.runs[ar.COLLECTOR]["status"] != "succeeded":
+            apps.append("part of Apps with admin power")
+        return out + apps
 
     def _kinds_unread(self) -> list[dict]:
         """The roles held by something Microsoft gave no details of: it could be a group, whose owners matter."""

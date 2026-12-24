@@ -845,7 +845,9 @@ def _alert_example(a):
             (tenant_id, *levels),
         )
     ]
-    items = alerts.opened_items(g.db, tenant_id, ids, a["min_severity"])[:5]
+    contacts = delivery.recipients(g.db, "alert", a["id"])
+    items = alerts.opened_items(g.db, tenant_id, ids, a["min_severity"])
+    items = delivery.for_recipients(g.db, tenant_id, items, contacts)[:5]
     if not items:
         return None
     return delivery.build_alert_email(
@@ -854,7 +856,7 @@ def _alert_example(a):
         a,
         store.get_tenant(g.db, tenant_id),
         items,
-        delivery.recipients(g.db, "alert", a["id"]),
+        contacts,
         preview=True,
     )
 

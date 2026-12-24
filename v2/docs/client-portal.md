@@ -26,7 +26,10 @@ These settings only decide what's shown. They never give anyone a role or access
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
 <!-- since 2.13.0 -->
 **All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
-those selected** and tick it.
+those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of
+their pages, their downloads and what you email them. An alert email that goes to any of the client's own contacts leaves
+it out too, so send your team's alerts separately. Reviews, and the Monthly review as your team sees it, say when this
+check has found something.
 <!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score

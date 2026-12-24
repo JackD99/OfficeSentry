@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, laptops, licences, list_prices, price_list, store, usage
+from .. import delivery, findings, laptops, licences, list_prices, month_end, price_list, store, usage
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
@@ -222,9 +222,12 @@ def overview():
 def tenant_report(tenant_id: int):
     t = tenant_or_404(tenant_id)
     extras = report_extras(t, page=True)
+    report = build(g.db, t)
+    held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=_client_copy(t, extras),
+        report=leave_out(report, extras["month_end"]["hidden"]),
+        held_back=[r.title for r in report.failing if r.key in held_back],
         pdf=False,
         css_href=url_for("static", filename="report.css"),
         **extras,

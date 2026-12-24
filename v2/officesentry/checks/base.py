@@ -9,8 +9,9 @@ Each check returns ``(status, summary, findings)``, where status is
 and may add advice that replaces the default recommendation (None keeps it),
 then the object ids it couldn't check this time (``RuleResult.keep``), whose
 stored findings stay as they are, then why there's nothing to check
-(``RuleResult.absent``). ``_unavailable``, ``_absent`` and ``_nothing``
-build the unavailable ones. Checks never call Graph; they only read stored
+(``RuleResult.absent``), then whether part of the data was looked at
+(``RuleResult.looked``). ``_unavailable``, ``_absent``, ``_nothing`` and
+``_nothing_in_part`` build the unavailable ones. Checks never call Graph; they only read stored
 snapshots.
 """
 
@@ -37,6 +38,9 @@ class Finding:
     # The id the same thing was found under before (a computer's Entra ID record, once it's in Intune), so its
     # finding carries on rather than closing and a new one opening.
     former: str = ""
+    # Ids the same thing may be open under as something worse. This isn't opened while one of them is: with only
+    # part of the data read, it can look less than it is.
+    worse: tuple[str, ...] = ()
 
     def __post_init__(self):
         # A name read from a damaged stored object may not be text; fall back to the ID so the
@@ -65,6 +69,9 @@ class RuleResult:
     # read, so evidence doesn't count it as something left unchecked. What was found before stays as it is for
     # "kept", and is gone for "none".
     absent: str = ""
+    # Unavailable because only part of the data could be read, and that part showed nothing: for a check that starts
+    # quiet, a look at the client all the same.
+    looked: bool = False
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
     # checks of the same severity that were.
     unconfirmed: bool = False
@@ -144,6 +151,11 @@ def _nothing(reason: str) -> tuple:
     return ("unavailable", reason, [], None, [], "none")
 
 
+def _nothing_in_part(reason: str, keep: list[str]) -> tuple:
+    """Unavailable because only part of the data could be read, and that part showed nothing. Earlier findings stay."""
+    return ("unavailable", reason, [], None, keep, "", True)
+
+
 def _subjects(findings: list[Finding]) -> int:
     """How many different things (domains, say) the findings are about."""
     return len({f.subject for f in findings})
@@ -201,6 +213,7 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 findings,
                 list(extra[1]) if len(extra) > 1 else [],
                 extra[2] if len(extra) > 2 and status == "unavailable" else "",
+                bool(len(extra) > 3 and extra[3] and status == "unavailable"),
             )
         )
     return results

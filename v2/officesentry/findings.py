@@ -19,11 +19,13 @@ be read again says so (``settled``), and stays in that first look until it has
 been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
 A check for what's new (``starts_quiet``) has such a first look with every client,
 new ones included: it starts from what was there, and alerts on what comes after.
+One that found nothing in the part it could read (``looked``) has had its look too.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -70,6 +72,20 @@ def by_key(findings) -> dict:
     return out
 
 
+def _settled(rule, snap: TenantSnapshot) -> bool:
+    """Whether a changed check's data has been read again. One broken check mustn't stop the others being stored."""
+    try:
+        return rule.settled is None or rule.settled(snap)
+    except Exception:
+        logging.getLogger(__name__).exception("Whether check %s has settled isn't known", rule.key)
+        return False
+
+
+def _not_open_as_worse(found: dict, open_ids: Collection[str]) -> dict:
+    """``by_key`` without the findings that are open as something worse (``Finding.worse``)."""
+    return {k: f for k, f in found.items() if k in open_ids or not any(w in open_ids for w in f.worse)}
+
+
 def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
     """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
     in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
@@ -82,7 +98,7 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
     starts_quiet = {r.key for r in RULES if r.starts_quiet}
-    unsettled = {r.key for r in RULES if r.revised and r.settled and not r.settled(snap)}
+    unsettled = {r.key for r in RULES if r.revised and not _settled(r, snap)}
     with transaction(conn, immediate=True):
         first = not conn.execute("SELECT 1 FROM findings WHERE tenant_id = ? LIMIT 1", (tenant["id"],)).fetchone()
         if first:
@@ -93,7 +109,7 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
         rows = conn.execute("SELECT rule_key, revised FROM check_revisions WHERE tenant_id = ?", (tenant["id"],))
         judged = {row["rule_key"]: row["revised"] for row in rows}
         for r in results:
-            if r.status == "unavailable" and r.absent != "none":
+            if r.status == "unavailable" and r.absent != "none" and not r.looked:
                 continue
             quiet = r.key in revised and judged.get(r.key) != revised[r.key]  # the first look with a changed check
             if quiet:
@@ -106,13 +122,15 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                     _judged_with(conn, tenant["id"], r.key, f"{revised[r.key]}{SINCE}{ts}")
             # In a client's first sync everything found was there from the start: no update opened it.
             by_update = quiet and not first
-            current = by_key(r.findings)
             existing = {
                 row["object_id"]: row
                 for row in conn.execute(
                     "SELECT * FROM findings WHERE tenant_id = ? AND rule_key = ?", (tenant["id"], r.key)
                 )
             }
+            current = _not_open_as_worse(
+                by_key(r.findings), {key for key, row in existing.items() if row["resolved_at"] is None}
+            )
             for key, f in current.items():
                 if f.former in existing and f.former not in current and key not in existing:
                     conn.execute("UPDATE findings SET object_id = ? WHERE id = ?", (key, existing[f.former]["id"]))
@@ -233,7 +251,7 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)
     for r in results:
-        found = by_key(r.findings)
+        found = _not_open_as_worse(by_key(r.findings), {row["object_id"] for row in stored.get(r.key, ())})
         waiting = [
             Finding(
                 row["severity"],

@@ -124,8 +124,10 @@ PERMISSION_POWERS: dict[str, Power] = {
     "UserAuthMethod-QR.ReadWrite.All": _SECOND_FACTOR,
     "UserAuthMethod-SoftwareOATH.ReadWrite.All": _SECOND_FACTOR,
     "UserAuthMethod-WindowsHello.ReadWrite.All": _SECOND_FACTOR,
-    # Microsoft says "all users", and not whether that leaves admins out when an app does it by itself.
-    "User-PasswordProfile.ReadWrite.All": Power("reset people's passwords", full=False),
+    # Not enough alone: Microsoft says an app also needs at least the User Administrator role (Update user).
+    "User-PasswordProfile.ReadWrite.All": Power(
+        "reset people's passwords together with a role such as User Administrator", full=False
+    ),
     "Domain.ReadWrite.All": _DOMAINS,
     "Domain-InternalFederation.ReadWrite.All": _DOMAINS,
     "PrivilegedAccess.ReadWrite.AzureADGroup": _ROLE_GROUPS,
@@ -133,7 +135,10 @@ PERMISSION_POWERS: dict[str, Power] = {
     "PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup": _ROLE_GROUPS,
     "Application.ReadWrite.All": _ANY_APP,
     "EntitlementManagement.ReadWrite.All": Power("change who gets any access package", full=False),
-    "RoleManagement-Authorization.ReadWrite.All": Power("change what admin roles allow", full=False),
+    # Role definitions, and multi-scope role assignments with their scopes. Microsoft doesn't yet say on which calls.
+    "RoleManagement-Authorization.ReadWrite.All": Power(
+        "change what admin roles allow and give them out over several scopes", full=False
+    ),
     "Policy.ReadWrite.PermissionGrant": Power("change who may approve what apps ask for", full=False),
     # Both decide whose certificates are trusted, which matters where people sign in with one.
     "Organization.ReadWrite.All": Power("change which certificates people can sign in with", full=False),

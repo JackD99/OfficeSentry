@@ -195,7 +195,7 @@ UNGRADED = frozenset(
         "phishing_training",  # only clients who test their staff can fail it: it would grade them below the rest
         "admin_access_reviews",
         "guest_access_reviews",
-        "admin_routes",  # watches for what's new, and can't judge a client until everything it needs was read
+        "admin_routes",  # watches for what's new, and says nothing of a client until what it needs was read
     }
 )
 PART_OF: dict[str, str] = {check: part.key for part in PARTS for check in part.checks}
