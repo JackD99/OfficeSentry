@@ -726,7 +726,7 @@ def _tenant_changes(t) -> dict:
 
 
 def _change_areas(report) -> list[tuple[str, list]]:
-    """The reports with changes, under their menu group (Identity and access, Email, ...), in menu order."""
+    """The reports with changes, under their menu group (Users, Sign-in and MFA, ...), in menu order."""
     groups = enumerate(data_reports.grouped(parts=True))
     order = {key: (i, group.title) for i, group in groups for key, _, _ in group.reports}
     areas: dict[str, list] = {}

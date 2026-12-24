@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split, report_directory with context %}
+{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split with context %}
+{% from "_report_list.html" import report_directory with context %}
 {% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}

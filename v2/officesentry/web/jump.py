@@ -92,13 +92,18 @@ def words_of(text: str) -> list[str]:
     return out
 
 
-LINKING = frozenset(("a", "an", "and", "at", "for", "in", "of", "on", "the", "to"))
+# Words that say nothing about what's looked for, so a question typed whole ("who hasn't used their licence") finds
+# what its other words do. The report lists' search has the same ones (LINKING in static/tables.js).
+LINKING = frozenset(
+    "a an and are at do does find for has hasn't have haven't in is isn't"
+    " of on our show the their they to what which who".split()
+)
 
 
 def tokens_of(q: str) -> list[str]:
     """The words typed, without those that only join the others ("mfa for contoso"). The last one stays, since it
     may be the start of a longer word ("contoso on", on the way to OneDrive)."""
-    tokens = q.lower().split()
+    tokens = q.lower().replace("\u2019", "'").rstrip("? ").split()
     return [t for i, t in enumerate(tokens, 1) if i == len(tokens) or t not in LINKING]
 
 
@@ -181,7 +186,7 @@ class Row:
     title: str
     href: str
     where: str = ""  # the client, after the title: "MFA coverage · Northwind Traders"
-    detail: str = ""  # "Report · Identity and access"
+    detail: str = ""  # "Report · Sign-in and MFA"
     score: float = 0
     order: int = 0
 

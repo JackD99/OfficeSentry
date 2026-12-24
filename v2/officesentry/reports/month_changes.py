@@ -606,7 +606,7 @@ def _left_out(opens: Callable[[str], bool]) -> list[str]:
     out = [] if opens(FINDINGS) else ["Findings"]
     return out + [
         g.title
-        for g in data_reports.grouped(parts=True)
+        for g in data_reports.by_area()
         if not all(opens(key) for key, *_ in g.reports if not DECLARED[key].capability)
     ]
 

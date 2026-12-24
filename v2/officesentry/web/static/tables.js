@@ -163,11 +163,12 @@
    * type for a report ("ca sessions") before its description. One or two letters inside a word only count in a
    * title, or "ca" would find every report about locations. The jump box ranks the same way (web/jump.py). */
   var FIELDS = [1, 0.75, 0.25];
-  var LINKING = ['a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to'];
-  /* The words typed, without those that only join the others ("malware on laptops"). The last stays: it may be the
+  var LINKING = ("a an and are at do does find for has hasn't have haven't in is isn't " +
+    "of on our show the their they to what which who").split(' ');  // web/jump.py has the same
+  /* The words typed, without those that only join the others ("malware on laptops") or ask the question ("who has"). The last stays: it may be the
    * start of a longer one. */
   function typedWords(text) {
-    return text.trim().toLowerCase().split(/\s+/).filter(function (word, i, all) {
+    return text.trim().toLowerCase().replace(/\u2019/g, "'").replace(/\?+$/, '').split(/\s+/).filter(function (word, i, all) {
       return word && (i === all.length - 1 || LINKING.indexOf(word) === -1);
     });
   }
@@ -210,10 +211,11 @@
       var best = null;  // what Enter opens
       function run() {
         var words = typedWords(input.value), shown = 0;
+        list.classList.toggle('searching', words.length > 0);  // a row each, with what it shows (shared.css)
         var groups = Array.prototype.slice.call(list.querySelectorAll('.report-group')), all = [];
         groups.forEach(function (group) {
           var searchOnly = group.hasAttribute('data-search-only'), visible = 0;
-          var count = group.querySelector('h2 > .n');  // a section's count: how many of it match
+          var count = group.querySelector('h2 .n');  // a section's count: how many of it match
           group.officeSentryScore = 0;
           group.querySelectorAll('[data-name]').forEach(function (item) {
             var score = words.length ? relevance(item.getAttribute('data-name'), words) : 0;
@@ -247,6 +249,22 @@
         if (a) { e.preventDefault(); a.click(); }
       });
       if (input.value) run();
+    });
+  }
+  /* The line under a list of report names: what the one under the pointer, or the keyboard, shows. */
+  function about(root) {
+    root.querySelectorAll('[data-about]').forEach(function (line) {
+      var list = document.getElementById(line.getAttribute('data-about'));
+      if (!list) return;
+      function tell(e) {
+        var item = e.target.closest('li[data-name]'), text = item && item.querySelector('.desc');
+        if (!text) return;
+        var name = document.createElement('strong');
+        name.textContent = item.querySelector('.title').textContent;
+        line.replaceChildren(name, ' ' + text.textContent.trim());
+      }
+      list.addEventListener('mouseover', tell);
+      list.addEventListener('focusin', tell);
     });
   }
   function autosubmit(root) {
@@ -294,7 +312,7 @@
   // differently, so a table that fitted then may not now: measure again once the fonts are in.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { wide(document); });
 
-  function init(root) { sortable(root); rowSearch(root); reportSearch(root); autosubmit(root); foldOnPhones(root); wide(root); }
+  function init(root) { sortable(root); rowSearch(root); reportSearch(root); about(root); autosubmit(root); foldOnPhones(root); wide(root); }
   init(document);
 
   /* Row groups fold to their heading. Delegated, so groups loaded in place by a view work too. */

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from . import data_reports
-from .registry import DECLARED, KEYWORDS, declared_uses, listed_as, parts_of
+from .registry import DECLARED, GROUP_TITLES, KEYWORDS, declared_uses, listed_as, parts_of
 
 
 @dataclass(frozen=True)
@@ -402,6 +402,13 @@ def _words(key: str, hide: frozenset[str]) -> str:
     return " ".join(filter(None, (KEYWORDS.get(key, ""), *parts)))
 
 
+def _about(key: str, description: str, group: str) -> str:
+    """The words in a report's search that count for least: what it shows, its group in the menus, and its area, which
+    was its group until 2.14 and is what roles still go by."""
+    area = dict(GROUP_TITLES).get((DECLARED[key].group if key in DECLARED else "") or "", "")
+    return " ".join(filter(None, (description, group, area)))
+
+
 def catalogue(hide: frozenset[str] = frozenset(), parts: bool = False) -> list[Area]:
     """Every report once, under its area, with the summaries first, but the reports and summaries in ``hide``
     (``data_reports.hidden()``: an add-on's report where it isn't on; for a client account, what its client's
@@ -434,7 +441,7 @@ def catalogue(hide: frozenset[str] = frozenset(), parts: bool = False) -> list[A
                         group.title,
                         "data",
                         tuple(uses.get(key, ())),
-                        search_text(title, _words(key, hide), f"{desc} {group.title}"),
+                        search_text(title, _words(key, hide), _about(key, desc, group.title)),
                         part=DECLARED[listed_as(key, hide)].title if parts and listed_as(key, hide) != key else "",
                     )
                     for key, title, desc in group.reports

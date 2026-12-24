@@ -38,6 +38,7 @@ from .registry import (  # noqa: F401  (read from here)
     GROUPS,
     REPORTS,
     ReportGroup,
+    by_area,
     grouped,
     hidden,
     parts_of,
