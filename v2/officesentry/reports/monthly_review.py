@@ -515,35 +515,48 @@ def rollup_row(conn, tenant, now: datetime | None = None, cached: bool = False) 
     always worked out now.
     """
     if not cached:
-        return _rollup_row(conn, tenant, now)
-    fingerprint = _fingerprint(conn, tenant, datetime.now(UTC))
+        return _row_of(build(conn, tenant, now))
+    now = datetime.now(UTC)
+    fingerprint = _fingerprint(conn, tenant, now)
     hit = conn.execute("SELECT fingerprint, data FROM rollup_cache WHERE tenant_id = ?", (tenant["id"],)).fetchone()
     if hit and hit["fingerprint"] == fingerprint:
         data = json.loads(hit["data"])
     else:
-        row = _rollup_row(conn, tenant)
-        data = {k: v for k, v in row.items() if k not in ("tenant", "stale_data")}
-        data["kpis"] = [asdict(k) for k in row["kpis"].values()]
-        # The row is what the page needs; storing it can wait for the next view if the database is busy.
-        try_write(
-            conn,
-            "INSERT INTO rollup_cache (tenant_id, fingerprint, data, built_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT(tenant_id) DO UPDATE SET fingerprint = excluded.fingerprint,"
-            " data = excluded.data, built_at = excluded.built_at",
-            (tenant["id"], fingerprint, json.dumps(data), utcnow()),
-        )
-        return row
+        return _row_of(build_and_keep(conn, tenant, now))
     kpis = [Kpi(**k) for k in data.pop("kpis")]
     return {
         **data,
         "tenant": dict(tenant),
         "kpis": {k.key: k for k in kpis},
-        "stale_data": _stale(conn, tenant["id"], datetime.now(UTC)),
+        "stale_data": _stale(conn, tenant["id"], now),
     }
 
 
-def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
+def build_and_keep(conn, tenant, now: datetime) -> Report:
+    """The review as it stands ``now``, with what the pages over every client keep of it stored: its rollup row,
+    and the month-end queue's facts. A page that needs one usually needs the other next, and the review is the
+    slow part of both."""
+    from .. import month_end  # it imports this module
+
+    fingerprint = _fingerprint(conn, tenant, now)  # both before the build, so a run that finishes meanwhile counts
+    keep_facts = month_end.facts_keeper(conn, tenant, now)
     report = build(conn, tenant, now)
+    row = _row_of(report)
+    data = {k: v for k, v in row.items() if k not in ("tenant", "stale_data")}
+    data["kpis"] = [asdict(k) for k in row["kpis"].values()]
+    # The row is what the page needs; storing it can wait for the next view if the database is busy.
+    try_write(
+        conn,
+        "INSERT INTO rollup_cache (tenant_id, fingerprint, data, built_at) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT(tenant_id) DO UPDATE SET fingerprint = excluded.fingerprint,"
+        " data = excluded.data, built_at = excluded.built_at",
+        (tenant["id"], fingerprint, json.dumps(data), utcnow()),
+    )
+    keep_facts(report)
+    return report
+
+
+def _row_of(report: Report) -> dict:
     return {
         "tenant": report.tenant,
         "kpis": {k.key: k for k in report.kpis},

@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, coverage, devices, events, state_history, store
-from officesentry.reports import data_reports, month_changes, precomputed, views
+from officesentry import adminactivity, coverage, devices, events, month_end, state_history, store
+from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import access
@@ -251,3 +251,27 @@ def test_a_person_s_page_is_checked_once_however_often_a_table_names_them(client
     people = [p for p in asked if "/users/" in p]
     assert people and len(people) == len(set(people))
     assert all(page.count(f'href="{p}"') > 1 for p in people)  # in the table and beside it
+
+
+def test_a_page_that_needs_two_parts_of_a_review_builds_it_once(client, db, two_nights, monkeypatch):
+    """Clients shows each client's figures and whether its month is ready: while a client is being collected both
+    are out of date on every visit, and the review is most of the work."""
+    built, build = [], monthly_review.build
+    monkeypatch.setattr(
+        monthly_review, "build", lambda conn, t, *a, **k: built.append(t["id"]) or build(conn, t, *a, **k)
+    )
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    for first in ("/clients", "/"):
+        db.execute("DELETE FROM rollup_cache")
+        db.execute("DELETE FROM summary_cache")
+        assert client.get(first).status_code == client.get("/clients").status_code == client.get("/").status_code == 200
+        assert built.count(two_nights["id"]) == 1, first
+        built.clear()
+    # What's kept is what each would be built as.
+    kept = month_end.review_facts(db, [two_nights])[two_nights["id"]]
+    row = monthly_review.rollup_row(db, two_nights, cached=True)
+    assert not built
+    now = datetime.now(UTC)
+    assert kept == month_end.review_facts(db, [two_nights], now)[two_nights["id"]]
+    assert row == monthly_review.rollup_row(db, two_nights)

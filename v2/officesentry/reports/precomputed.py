@@ -57,7 +57,7 @@ from datetime import UTC, datetime
 
 from .. import laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
-from ..db import utcnow
+from ..db import is_locked, try_write, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +131,7 @@ class Rows:
 
     def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False):
         self.conn, self.kind, self.now = conn, kind, now
+        self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
         # What reports read from the settings: the currency, Office Sentry's own test app, the laptop price and age, and
@@ -168,15 +169,21 @@ class Rows:
         return json.loads(hit[1]) if hit and hit[0] == fingerprint else None
 
     def save(self, tenant, fingerprint: str, data) -> None:
-        """Store a row just built. A busy database only costs the next page view a rebuild."""
+        """Store a row just built. A busy database only costs the next page view a rebuild, and while it's
+        ``busy`` a row hardly waits for it: a page may have hundreds to store."""
+        sql = (
+            "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(tenant_id, kind) DO UPDATE SET fingerprint = excluded.fingerprint,"
+            " data = excluded.data, built_at = excluded.built_at"
+        )
+        args = (tenant["id"], self.kind, fingerprint, json.dumps(data), utcnow())
         try:
-            self.conn.execute(
-                "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)"
-                " ON CONFLICT(tenant_id, kind) DO UPDATE SET fingerprint = excluded.fingerprint,"
-                " data = excluded.data, built_at = excluded.built_at",
-                (tenant["id"], self.kind, fingerprint, json.dumps(data), utcnow()),
-            )
-        except sqlite3.OperationalError:
+            if self.busy:
+                try_write(self.conn, sql, args)
+            else:
+                self.conn.execute(sql, args)
+        except sqlite3.OperationalError as exc:
+            self.busy = is_locked(exc)
             log.warning("Couldn't store the %s row for tenant %s", self.kind, tenant["id"], exc_info=True)
 
 
