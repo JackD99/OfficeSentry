@@ -32,7 +32,8 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
@@ -688,11 +689,6 @@ def peer_of(letter: str | None, kpis: dict, counts: dict) -> Peer:
     )
 
 
-def peers(conn, tenant_ids: list[int]) -> list[Peer]:
-    """The stored figures of other clients (``peers_by_tenant``), without saying whose each is."""
-    return list(peers_by_tenant(conn, tenant_ids).values())
-
-
 def peers_by_tenant(conn, tenant_ids: list[int]) -> dict[int, Peer]:
     """Clients' stored figures, as last built (the grade rows and the dashboard's rollup rows), in two queries.
     Clients without a stored grade yet are left out, and nothing is rebuilt here."""
@@ -725,12 +721,33 @@ def _peer_row(letter: str | None, data: dict) -> Peer:
     return peer_of(letter, kpis, (data.get("counts") or {}) if _enough(data) else {})
 
 
-def comparison(conn, tenant_id: int, letter: str | None, others: list[int]) -> Comparison | None:
+def comparison(
+    conn, tenant_id: int, letter: str | None, others: list[int], opens: Callable[[str, int], bool] = lambda *_: True
+) -> Comparison | None:
     """This client, with the grade just worked out and its figures as last stored, beside ``others`` (the
-    tenant ids the viewer sees, this one left out). Nothing is rebuilt here."""
+    tenant ids the viewer sees, this one left out). ``opens`` says whether the viewer opens a report area on a
+    client: with only a few others, a median says what each of them has. Nothing is rebuilt here."""
     row = conn.execute("SELECT data FROM rollup_cache WHERE tenant_id = ?", (tenant_id,)).fetchone()
     mine = _peer_row(letter, json.loads(row["data"])) if row else Peer(letter)
-    return compare(mine, peers(conn, [t for t in others if t != tenant_id]))
+    stored = peers_by_tenant(conn, [t for t in others if t != tenant_id])
+    return compare(mine, [_opened(peer, lambda area, tid=tid: opens(area, tid)) for tid, peer in stored.items()])
+
+
+# The report area each of a peer's figures belongs to.
+PEER_AREAS = {
+    "letter": "reports.security",
+    "severe": "reports.security",
+    "licensed": "reports.tenant",
+    "score": "reports.tenant",
+    "waste_per_user": "reports.tenant",
+    "mfa": "reports.identity",
+    "admins": "reports.identity",
+}
+
+
+def _opened(peer: Peer, opens: Callable[[str], bool]) -> Peer:
+    """A peer without the figures of the areas the viewer can't open on it."""
+    return replace(peer, **{name: None for name, area in PEER_AREAS.items() if not opens(area)})
 
 
 @dataclass

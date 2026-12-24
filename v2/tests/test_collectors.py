@@ -42,6 +42,9 @@ SKUS = [
     },
 ]
 
+# Recent enough that Ann never counts as inactive, however long after this was written the tests run.
+SIGNED_IN = f"{datetime.now(UTC) - timedelta(days=40):%Y-%m-%d}T10:00:00Z"
+
 # Ann has Business Premium directly and from the All Staff group; Bob only from the group, with no usage location.
 # Ann's manager is Bob, whose sign-in is blocked.
 USERS = [
@@ -54,7 +57,7 @@ USERS = [
         "assignedLicenses": [{"skuId": "sku-bp"}],
         "licenseAssignmentStates": [state("sku-bp"), state("sku-bp", "s1")],
         "usageLocation": "GB",
-        "signInActivity": {"lastSignInDateTime": "2026-09-30T10:00:00Z"},
+        "signInActivity": {"lastSignInDateTime": SIGNED_IN},
         "department": "Sales",
         "jobTitle": "Sales lead",
         "manager": {
@@ -236,7 +239,7 @@ def test_users_with_sign_in_activity(db, two_tenants, factory):
     assert status == "succeeded"
     assert "signInActivity" in responses.calls[0].request.url
     users = {u["_id"]: u for u in store.run_objects(db, run_id, "user")}
-    assert users["u1"]["lastSignInDateTime"] == "2026-09-30T10:00:00Z"
+    assert users["u1"]["lastSignInDateTime"] == SIGNED_IN
     assert (
         "licenseAssignmentStates" in responses.calls[0].request.url
         and "usageLocation" in responses.calls[0].request.url

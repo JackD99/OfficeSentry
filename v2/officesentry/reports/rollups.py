@@ -92,6 +92,8 @@ class Rollup:
     scrolls: str = ""
     uncut: Rollup | None = None  # every client, when a PDF keeps only the first rows (printing.cap_rollup)
     cut: str = ""  # and what the PDF says about it
+    # Columns with a figure left out because the person can't open it there: a total would give it away
+    closed: frozenset[str] = frozenset()
 
     @property
     def with_attention(self) -> int:
@@ -110,6 +112,8 @@ class Rollup:
             return None
         total = RollupRow({"name": "Total", "tenant_ref": ""})
         for c in self.columns:
+            if c.key in self.closed:
+                continue
             values = [v for v in (r.values.get(c.key) for r in rows) if v not in (None, "")]
             if not values:
                 continue

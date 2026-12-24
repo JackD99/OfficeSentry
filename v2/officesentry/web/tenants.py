@@ -184,7 +184,7 @@ def dashboard():
         from . import client_home
 
         return client_home.render(visible_tenants(g.db, g.user))
-    from .across import rollup_page
+    from .across import narrow, rollup_page
     from .home import get_started
 
     tenants = scoped_tenants()
@@ -208,14 +208,15 @@ def dashboard():
         "data_issues": sum(r["health"][0] in ("bad", "warn") for r in rows),
         **trends,
     }
-    review = rollups.review_rollup(
-        g.db, tenants, datetime.now(UTC), cached=True, built={r["tenant"]["id"]: r for r in rows}
+    review = narrow(
+        rollups.review_rollup(g.db, tenants, datetime.now(UTC), cached=True, built={r["tenant"]["id"]: r for r in rows})
     )
-    review.rows.sort(key=lambda r: (bool(r.note), -r.attention, r.tenant["name"].lower()))
     secure_tenants = [t for t in tenants if can("reports.security", t["id"])]
+    # Clients whose findings are closed to this person come last, by name: their place says nothing about them.
+    sees = {t["id"] for t in secure_tenants}
+    review.rows.sort(key=lambda r: (bool(r.note), r.tenant["id"] not in sees, -r.attention, r.tenant["name"].lower()))
     return rollup_page(
         review,
-        tenants,
         summary=summary,
         health={r["tenant"]["id"]: r["health"] for r in rows},
         sparks={r["tenant"]["id"]: r["kpis"] for r in rows},

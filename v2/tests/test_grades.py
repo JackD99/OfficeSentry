@@ -324,17 +324,17 @@ def test_peers_read_only_what_is_stored_and_never_a_name(db, two_tenants):
     seed_tenant(db, alpha, precompute=True)
     seed_tenant(db, bravo, precompute=True)
     db.execute("DELETE FROM rollup_cache")
-    assert grades.peers(db, [alpha, bravo]) == []  # nothing stored yet
+    assert grades.peers_by_tenant(db, [alpha, bravo]) == {}  # nothing stored yet
     tenants = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
     grades.rows(db, tenants)
-    assert grades.peers(db, [alpha, bravo]) == []  # a grade, but no rollup row yet
+    assert grades.peers_by_tenant(db, [alpha, bravo]) == {}  # a grade, but no rollup row yet
     for t in tenants:
         monthly_review.rollup_row(db, t, cached=True)
-    peers = grades.peers(db, [alpha, bravo])
+    peers = list(grades.peers_by_tenant(db, [alpha, bravo]).values())
     assert len(peers) == 2 and {p.letter for p in peers} == {"E"} and all(p.licensed for p in peers)
     assert all(p.score is not None and p.severe is not None for p in peers)
     assert "Alpha" not in repr(peers) and "Bravo" not in repr(peers)
-    assert grades.peers(db, [alpha]) and len(grades.peers(db, [alpha])) == 1 and grades.peers(db, []) == []
+    assert list(grades.peers_by_tenant(db, [alpha])) == [alpha] and grades.peers_by_tenant(db, []) == {}
 
 
 # -- Stored rows --------------------------------------------------------------------------------

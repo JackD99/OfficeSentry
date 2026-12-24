@@ -177,7 +177,10 @@ PAGE_INDEXES: list[PageIndex] = []  # one per kind of page (mailbox_page, group_
 
 
 def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str, str], bool] | None]]:
-    """Every kind of page's names and where they may be linked, for ``link_pages``."""
+    """Every kind of page's names and where they may be linked, for ``link_pages``. Read once for a snapshot: the
+    worker builds every report from one."""
+    if (known := snap.memo.get(("page_index", snap.as_of))) is not None:
+        return known
     out = []
     for index in PAGE_INDEXES:
         try:
@@ -187,6 +190,7 @@ def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str
             continue
         if found:
             out.append((found, index.where))
+    snap.memo["page_index", snap.as_of] = out
     return out
 
 
@@ -196,11 +200,14 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
     name is only linked where its index says it may be."""
     if not indexes:
         return
+    merged: dict[tuple[int, ...], dict[str, str]] = {}  # the names of the kinds of page a column may link to
     for section in sections:
         lookups: list[dict[str, str]] = []
-        for column in section.columns:
-            allowed = [names for names, where in indexes if where is None or where(section.title, column)]
-            lookups.append({k: v for names in reversed(allowed) for k, v in names.items()})
+        for column in section.columns if section.rows else ():
+            allowed = tuple(n for n, (_, where) in enumerate(indexes) if where is None or where(section.title, column))
+            if allowed not in merged:
+                merged[allowed] = {k: v for n in reversed(allowed) for k, v in indexes[n][0].items()}
+            lookups.append(merged[allowed])
         for row in section.rows:
             for i, v in enumerate(row):
                 if i >= len(lookups):
@@ -214,12 +221,15 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
 
 
 def people_index(snap: TenantSnapshot) -> dict[str, str]:
-    """Account object IDs by lower-cased sign-in name and email address."""
+    """Account object IDs by lower-cased sign-in name and email address. Read once for a snapshot."""
+    if (known := snap.memo.get(("people_index", snap.as_of))) is not None:
+        return known
     out: dict[str, str] = {}
     for u in snap.objects("users", "user") or []:
         for key in ("userPrincipalName", "mail"):
             if isinstance(u.get(key), str) and u[key]:
                 out.setdefault(u[key].lower(), u["_id"])
+    snap.memo["people_index", snap.as_of] = out
     return out
 
 
@@ -227,11 +237,15 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
     """Turn every cell that is exactly an account's sign-in name or address into a link to its page."""
     if not index:
         return
+    links: dict[str, UserLink] = {}  # one for each spelling, however many rows name the account
     for section in sections:
         for row in section.rows:
             for i, v in enumerate(row):
-                if type(v) is str and (uid := index.get(v.lower())):
-                    row[i] = UserLink(v, user_path(tenant_id, uid))
+                if type(v) is str:
+                    if link := links.get(v):
+                        row[i] = link
+                    elif uid := index.get(v.lower()):
+                        row[i] = links[v] = UserLink(v, user_path(tenant_id, uid))
                 elif isinstance(v, Many):
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
 
@@ -398,6 +412,8 @@ class DataReport:
 
 
 def _cell(value):
+    if type(value) is str:  # most cells, and a large client's report has a million
+        return value
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -746,6 +762,7 @@ def _targets(e: dict) -> str:
     group="tenant",
     order=70,
     keywords="audit log directory changes who changed",
+    compared=False,
 )
 def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     events = snap.objects("admin_activity", "admin_event")

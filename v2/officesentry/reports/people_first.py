@@ -528,6 +528,7 @@ def _needs(licence: str) -> tuple[str, bool]:
     "review call account takeover human risk",
     uses=("quarterly", "compromise"),
     draws_on=("all-users", *dict.fromkeys(k.report for k in KINDS.values())),
+    compared=False,
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     every = snap.objects("users", "user")

@@ -40,6 +40,9 @@ while kill -0 "$portal" 2>/dev/null; do
         made=$(demo_day)
         fresh=$(today)
         if [ "$folder" = "$data/a" ]; then next=$data/b; else next=$data/a; fi
+        # A day of visitors' PDFs leaves the portal holding memory the new data needs, more than the container has
+        # for both. So its processes hand over to new ones first; pages being read are finished.
+        kill -HUP "$portal" 2>/dev/null || true
         if make_data "$next"; then
             kill "$portal" 2>/dev/null || true
             wait "$portal" 2>/dev/null || true

@@ -29,7 +29,7 @@ def page(tenant_id: int):
     grades.rows(g.db, [t], graded={t["id"]: graded})  # keeps the stored row (the header's badge) current
     rollup_row(g.db, t, cached=True)  # this client's figures for the comparison, as the lists show them
     others = [o["id"] for o in visible_tenants(g.db, g.user) if o["id"] != t["id"] and o["enabled"]]
-    comparison = grades.comparison(g.db, t["id"], graded.letter, others)
+    comparison = grades.comparison(g.db, t["id"], graded.letter, others, can)
     if comparison:
         comparison.figures = [f for f in comparison.figures if can(FIGURE_AREAS[f.key], t["id"])]
     return render_template(

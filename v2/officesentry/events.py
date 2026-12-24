@@ -253,7 +253,10 @@ def _pack_id(value: str):
 
 
 def _unpack_id(value) -> str:
-    return str(uuid.UUID(bytes=value)) if isinstance(value, bytes) else str(value)
+    if isinstance(value, bytes) and len(value) == 16:  # as uuid.UUID spells it, which takes three times as long
+        h = value.hex()
+        return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
+    return str(value)
 
 
 def _text(value) -> str:
@@ -569,7 +572,7 @@ def add_audits(base: Path, key: int, items) -> Added:
     return _write(base, "audits", key, items, "activityDateTime", _audit_row)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Activity:
     """One audit record the audit log add-on keeps (``auditlog/operations.py``), as stored and read back."""
 
@@ -772,6 +775,7 @@ def activity_between(
     base, key = where
     lo, hi = int(start.timestamp()), int(end.timestamp())
     wanted = None if people is None else {p.lower() for p in people if p}
+    full = "detail" if records else "NULL"  # the record is most of what's stored, so read it only when it's wanted
     for month in _months(lo, hi):
         with _open(_path(base, "activity", month), "activity") as db:
             if db is None:
@@ -785,7 +789,7 @@ def activity_between(
                 marks = ", ".join("?" * len(ids))
                 sql, args = f" AND (actor IN ({marks}) OR owner IN ({marks}))", ids + ids
             for ts, aid, operation, actor, owner, obj, ip, summary, attention, detail in db.execute(
-                "SELECT ts, id, operation, actor, owner, object, ip, summary, attention, detail FROM activity"
+                f"SELECT ts, id, operation, actor, owner, object, ip, summary, attention, {full} FROM activity"
                 f" WHERE tenant = ? AND ts BETWEEN ? AND ?{sql} ORDER BY ts DESC, id",
                 (key, lo, hi, *args),
             ):

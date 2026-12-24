@@ -42,17 +42,21 @@ KEEP = timedelta(days=30)  # finished tasks are pruned after this (``prune``)
 PENDING = ("queued", "running")
 
 HANDLERS: dict[str, Callable[[TaskContext], dict | None]] = {}
+ONE_AT_A_TIME: set[str] = set()  # kinds that only one thread works on at once (``handler``)
 
 
 class TaskFailed(Exception):
     """A failure to show people as it is ("The client is paused"), rather than as a crash."""
 
 
-def handler(kind: str):
-    """Register the function that runs tasks of ``kind``. It returns a small dict (the result) or None."""
+def handler(kind: str, one_at_a_time: bool = False):
+    """Register the function that runs tasks of ``kind``. It returns a small dict (the result) or None. With
+    ``one_at_a_time``, the next of the kind waits for the one running, whichever thread has it."""
 
     def decorator(fn):
         HANDLERS[kind] = fn
+        if one_at_a_time:
+            ONE_AT_A_TIME.add(kind)
         return fn
 
     return decorator
@@ -135,13 +139,19 @@ def latest(conn, key: str):
 
 def claim_next(conn, kinds: tuple[str, ...] | None = None):
     """Atomically move the next queued task (of ``kinds``, or of any) to 'running' with a fresh lease, and return
-    it."""
+    it. A kind that runs one at a time is passed over while one of it runs (and its worker is alive)."""
     of_kind = f" AND kind IN ({','.join('?' * len(kinds))})" if kinds is not None else ""
     with transaction(conn, immediate=True):
+        running = conn.execute(
+            "SELECT DISTINCT kind FROM tasks INDEXED BY idx_tasks_status WHERE status = 'running' AND lease_until >= ?",
+            (utcnow(),),
+        ).fetchall()
+        busy = [r["kind"] for r in running if r["kind"] in ONE_AT_A_TIME]
+        but = f" AND kind NOT IN ({','.join('?' * len(busy))})" if busy else ""
         row = conn.execute(
-            f"SELECT id FROM tasks INDEXED BY idx_tasks_status WHERE status = 'queued'{of_kind}"
+            f"SELECT id FROM tasks INDEXED BY idx_tasks_status WHERE status = 'queued'{of_kind}{but}"
             " ORDER BY priority DESC, created_at, id LIMIT 1",
-            kinds or (),
+            (*(kinds or ()), *busy),
         ).fetchone()
         if row is None:
             return None
