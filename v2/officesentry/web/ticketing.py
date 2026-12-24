@@ -387,11 +387,11 @@ def pages(desk: Desk) -> Blueprint:
 
     if desk.sealed:
 
-        @bp.get(f"/{desk.key}/work/<int:task_id>")
+        @bp.get(f"/{desk.key}/work/<int:work_id>")
         @needs("settings.manage")
-        def progress(task_id: int):
+        def progress(work_id: int):
             """How the worker is getting on with what this person asked it."""
-            work = outside_services.view(g.db, task_id, desk.key, g.user["username"])
+            work = outside_services.view(g.db, work_id, desk.key, g.user["username"])
             if work is None:
                 abort(404)
             return jsonify(pending=int(work["pending"]), finished=not work["pending"], text=work["text"])

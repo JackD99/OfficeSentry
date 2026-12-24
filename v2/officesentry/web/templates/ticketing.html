@@ -36,7 +36,7 @@
   {% if s.enabled == '1' %}<span class="pill ok">On</span>{% else %}<span class="pill warn">Off</span>{% endif %}</div>
 {{ scope_here() }}
 {% if desk.untried %}<div class="callout">{{ icon('alert') }}<span class="grow"><strong>New, and not yet tried on a real {{ desk.name }} account.</strong> It's built from {{ desk.name }}'s documentation. Create a test ticket first, and check that your clients can't see what's in it.</span></div>{% endif %}
-{{ signin_check(work, url_for(desk.key ~ '.progress', task_id=work.id) if work else '') }}
+{{ signin_check(work, url_for(desk.key ~ '.progress', work_id=work.id) if work else '') }}
 {% if asking %}
 <form method="post" action="{{ url_for(desk.key ~ '.companies') }}" class="card" id="asking">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="asked" value="1">
