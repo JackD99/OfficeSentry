@@ -280,7 +280,10 @@ def queue_all(conn, rebuild: bool = False) -> int:
     return len(ids)
 
 
-@tasks.handler(KIND)
+# One client at a time: two at once take as long as one after the other, since both are work for the same Python
+# process, and hold twice the memory. A client of 6,000 accounts takes over 1 GB, and its collection and the daily pass
+# can each ask for it.
+@tasks.handler(KIND, one_at_a_time=True)
 def _refresh_task(ctx: tasks.TaskContext) -> None:
     tenant = ctx.tenant
     if tenant is not None and tenant["archived_at"] is None:
