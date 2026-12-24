@@ -26,6 +26,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
 import demo_domains
+import demo_score
 import demo_seats
 import demo_settings
 import responses
@@ -431,6 +432,7 @@ def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
                 value += (newer[1] - older[1]) * rng.uniform(-0.12, 0.12)
             rows.append((run, tenant_id, key, round(value) if whole else round(value, 1), iso(day + 0.1)))
     db.executemany("INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)", rows)
+    demo_score.same_as_the_days(db, tenant_id)
 
 
 def activity(db, tenant_id: int, client: Client) -> None:

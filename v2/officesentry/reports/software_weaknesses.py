@@ -467,6 +467,24 @@ def _column(table: Section, name: str) -> list:
     return [row[i] for row in table.rows]
 
 
+def update_first(report: DataReport, cells: dict[str, object]) -> str:
+    """Which of a device's software (a row of ``DEVICES``) makes it "Fix first": it has a weakness with a known attack,
+    or else a critical one. All that needs an update when the other table doesn't say."""
+    mine = cells["Software to update"]
+    updates = next((s for s in report.sections if s.title == UPDATES), None)
+    if updates is None:
+        return str(mine)
+    attacked = cells["With a known attack"]
+    worst = {
+        name
+        for name, attack, critical in zip(
+            *(_column(updates, c) for c in ("Software", "Known attack", "Critical")), strict=True
+        )
+        if (attack != NO_ATTACK if attacked else critical)
+    }
+    return str(Many([name for name in getattr(mine, "parts", ()) if name in worst]) or mine)
+
+
 def _tiles(
     snap: TenantSnapshot, now: datetime, out: DataReport, parts: dict, updates: Section, ended: Section, table: Section
 ) -> None:

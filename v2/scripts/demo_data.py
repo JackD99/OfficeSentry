@@ -48,7 +48,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_seats  # noqa: E402
+from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -688,20 +688,25 @@ def deleted_people(t: dict, now: datetime) -> list[dict]:
     return rows
 
 
-def secure_scores(start: float, end: float, now: datetime, days: int = 70) -> list[dict]:
-    rows = []
-    for d in range(days, -1, -1):
-        progress = (days - d) / days
-        score = round(start + (end - start) * progress**1.6, 1)
-        rows.append(
-            {
-                "createdDateTime": (now - timedelta(days=d)).strftime("%Y-%m-%dT00:00:00Z"),
-                "currentScore": score,
-                "maxScore": 100.0,
-                "controlScores": graphdata.SECURE_SCORES_HISTORY[0]["controlScores"],
-            }
-        )
-    return list(reversed(rows))
+def secure_scores(t: dict, managed: list[dict], now: datetime, first: bool) -> list[dict]:
+    """The scores the first collection found, five weeks ago, or those since. The first client's went down when
+    Microsoft started counting more controls; the others moved with what was done there and the computers that
+    joined."""
+    was, stands = t["score"]
+    ago = 35 if first else 0
+
+    def level(back: int) -> float:
+        done = min(max((105 - back - ago) / 105, 0), 1) ** 1.6
+        return (was - 4 + (stands - was + 4) * done - 12) / 0.72
+
+    return demo_score.daily(
+        t["base"],
+        now - timedelta(days=ago),
+        70 if first else 105,
+        level,
+        [datetime.fromisoformat(d["enrolledDateTime"].replace("Z", "+00:00")) for d in managed],
+        added=0 if first or t["base"] != "northwindtraders" else 6,
+    )
 
 
 # -- Mailboxes, devices and SharePoint at a realistic size ------------------------------------
@@ -2477,6 +2482,14 @@ def ca_policies(t: dict) -> list[dict]:
             {"includeUsers": ["All"]},
             apps={"includeUserActions": ["urn:user:registerdevice"]},
         ),
+        policy(
+            13,
+            "Block device code sign-in",
+            {"includeUsers": ["All"]},
+            grant=("block",),
+            state=rollout,
+            authenticationFlows={"transferMethods": "deviceCodeFlow"},
+        ),
         policy(10, "Insider risk: Step-up MFA", {"includeUsers": ["All"]}, userRiskLevels=["high"]),
         policy(11, "High sign-in risk: Block", {"includeUsers": ["All"]}, grant=("block",), signInRiskLevels=["high"]),
     ]
@@ -2689,6 +2702,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                     **purview(t),
                 },
                 "ROLE_DEFINITIONS": role_definitions(),
+                "SECURE_SCORE_PROFILES": demo_score.PROFILES,
             },
             devicedata: {
                 "ENTRA_DEVICES": entra,
@@ -2731,9 +2745,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 ca=policies,
                 skus=tenant_skus,
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
-                secure_scores=secure_scores(t["score"][0] - 4, t["score"][0], now)
-                if first
-                else secure_scores(t["score"][0] - 4, t["score"][1], now, 105),
+                secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
                     "active": usagedata.ACTIVE_USERS + active,
                     "apps": usagedata.APP_USERS + apps,
@@ -3005,6 +3017,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     click_history(db, tid, now)
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
+    demo_score.same_as_the_days(db, tid)
     list_history(db, tid, now)
     return tid
 

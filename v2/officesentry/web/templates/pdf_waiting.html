@@ -1,0 +1,27 @@
+{#- Opened at a PDF's own address while other long ones are being made (export.Busy). app.js asks again, saves the file
+    and then shows the second part. Without JavaScript the browser asks again itself, and stays here once it has the file,
+    so those words are true before and after. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Your PDF · Office Sentry{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="{{ again }}"></noscript>{% endblock %}
+{% block content %}
+<div class="card">
+<div class="empty error-page" data-pdf-waiting>
+  <div role="status">
+    <div data-waiting>
+      <h3>Your PDF is waiting its turn</h3>
+      <p>Other long PDFs are being made. Leave this page open: the download starts by itself, and then you can close it.</p>
+    </div>
+    <div data-ready hidden>
+      <h3>Your PDF is ready</h3>
+      <p>It's with your other downloads, and you can close this page.</p>
+    </div>
+  </div>
+  <div class="form-actions center-actions">
+    <a class="btn primary" href="{{ url_for('tenants.dashboard') }}">{{ icon('tenants') }} {{ 'Your reports' if current_user and current_user.role == 'client' else 'Clients' }}</a>
+    <a class="btn" href="{{ url_for('reports.overview') }}">{{ icon('library') }} {{ 'All reports' if current_user and current_user.role == 'client' else 'Reports' }}</a>
+  </div>
+</div>
+</div>
+{% endblock %}

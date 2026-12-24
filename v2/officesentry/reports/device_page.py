@@ -259,7 +259,11 @@ def weaknesses_part(s: Device) -> Part | None:
         count = cells["With a known attack"] or cells["Critical"]
         kind = "with a published attack" if cells["With a known attack"] else "that are critical"
         said = plural(count, "known weakness", "known weaknesses") if isinstance(count, int) else "Known weaknesses"
-        s.flag("high", f"{said} {kind}. Update {cells['Software to update'] or 'its software'}.", "weaknesses")
+        s.flag(
+            "high",
+            f"{said} {kind}. Update {software_weaknesses.update_first(report, cells) or 'its software'}.",
+            "weaknesses",
+        )
     return result
 
 

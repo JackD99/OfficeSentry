@@ -110,6 +110,7 @@ APP_NAMES = {
     "00000002-0000-0ff1-ce00-000000000000": "Exchange Online",
     "00000003-0000-0ff1-ce00-000000000000": "SharePoint Online",
     "MicrosoftAdminPortals": "Microsoft admin portals",
+    "01cb2876-7ebd-4aa4-9cc9-d28bd4d359a9": "Device Registration Service",
 }
 
 
@@ -405,6 +406,33 @@ def blocks_legacy(policy: dict) -> bool:
     )
 
 
+DEVICE_REGISTRATION = "01cb2876-7ebd-4aa4-9cc9-d28bd4d359a9"  # Device Registration Service
+FLOWS = {"deviceCodeFlow": "device code", "authenticationTransfer": "authentication transfer"}
+
+
+def sign_in_flows(policy: dict) -> list[str]:
+    """The ways of signing in a policy is limited to ("deviceCodeFlow"), as Microsoft names them; empty for any."""
+    flows = (policy.get("conditions") or {}).get("authenticationFlows")
+    methods = flows.get("transferMethods") if isinstance(flows, dict) else None
+    methods = methods.split(",") if isinstance(methods, str) else methods or []
+    return [m.strip() for m in methods if isinstance(m, str) and m.strip() not in ("", "none")]
+
+
+def blocks_device_code(policy: dict) -> bool:
+    """Whether a policy blocks signing in with a device code wherever it applies. Leaving out the app that registers
+    devices is Microsoft's own advice for Teams devices."""
+    clients = set((policy.get("conditions") or {}).get("clientAppTypes") or ["all"])
+    left_out = set(excluded_apps(policy)) - {DEVICE_REGISTRATION}
+    return (
+        all_apps(policy)
+        and not left_out
+        and "block" in grants(policy)
+        and "deviceCodeFlow" in sign_in_flows(policy)
+        and not set(narrowing_conditions(policy)) - {"authentication flow", "excluded apps"}
+        and ("all" in clients or {"browser", "mobileAppsAndDesktopClients"} <= clients)
+    )
+
+
 def _labels(ids, d: Directory, kind: str = "") -> list[str]:
     out = []
     for i in ids or []:
@@ -490,6 +518,8 @@ def describe(policy: dict, d: Directory, capabilities: dict | None = None) -> Po
     client = [CLIENT_APPS.get(c, c) for c in cond.get("clientAppTypes") or [] if c != "all"]
     if client:
         parts.append("Clients: " + ", ".join(client))
+    if flows := sign_in_flows(policy):
+        parts.append("Signing in with: " + ", ".join(FLOWS.get(f, f) for f in flows))
     if cond.get("signInRiskLevels"):
         parts.append("Sign-in risk: " + ", ".join(cond["signInRiskLevels"]))
     if cond.get("userRiskLevels"):

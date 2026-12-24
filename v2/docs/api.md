@@ -44,9 +44,8 @@ Report data needs the **Download files** capability, as downloading the same dat
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
-When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 78 checks could run"), and a severity nothing was found at is `null` in its open findings.
+When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 85 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
-<!-- since 2.14.0 -->
 ### Reports that joined another one
 
 Five reports are now part of another one's page. A report's answer is the same as before, and `parts` lists the reports its page shows with it and where to ask for each. Ask for each by its own name, or add `parts=all` to have them in the same answer: then each of `parts` has its own figures and notes, and their tables come after the report's own, each naming its part in `part`.
@@ -59,7 +58,6 @@ Five reports are now part of another one's page. A report's answer is the same a
 | `service-health` | `message-revisions` |
 
 The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
-<!-- /since -->
 
 ### Asking for a day, a filter or a table
 
@@ -70,12 +68,20 @@ A request the API can't do gets a 400 that names the problem, so a typing mistak
 | `unknown_parameter` | The address doesn't take that parameter. The message lists the ones it does. |
 | `bad_date` | A day isn't written `YYYY-MM-DD`, is in the future, or `to` came without `from`. Days are UTC days. |
 | `bad_days` | `days` isn't 7, 30 or 90, or came together with `from`. |
-| `bad_parts` | `parts` isn't `all`. <!-- since 2.14.0 --> |
+| `bad_parts` | `parts` isn't `all`. |
 | `bad_view` | A filter or sort can't be read, or names a table or column the report doesn't have. |
 
 A report from `on` a day before Office Sentry's data starts is the first day there is: `on` in the answer says which, and `notes` says why.
 
 Each table in a report has a `key`. Use it in `table=` to read one table, and in filters and sorts. The table's `number` works too, but moves when a table is left out. A table has the same columns for every client: a column with nothing in it is `null` in each row, and so is a blank cell.
+
+<!-- since 2.15.0 -->
+Three reports say what they show in a sentence or two, as their pages do: `devices`, `mfa` and `secure-score`. That's `answer`: its `text`, and in `counts` each number in it, with the `tables` it counts in and the `query` that keeps them to those rows. Add that query to the report's own address; when it's empty, the number is every row. The words change with the client's data, so read them to people rather than matching on them. `answer` is null for any other report, and when the data can't support a sentence.
+<!-- /since -->
+
+<!-- since 2.15.0 -->
+Fields named `_4_weeks` now cover the last 30 days, as What changed and the portal's pages do. The names stay the same through 2.x.
+<!-- /since -->
 
 In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
 

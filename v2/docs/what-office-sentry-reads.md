@@ -33,6 +33,12 @@ reports: a monthly security and licensing review, lists of things to fix, and
 detail reports on mailboxes, apps, sign-in policies, email domains, guests and
 devices.
 
+<!-- since 2.15.0 -->
+Through the day, about every 15 minutes, it also reads what your MSP should hear about soon: changes your admins make,
+risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
+read at night only.
+<!-- /since -->
+
 It connects as a program (an "app"), not as a person. It signs in with a
 certificate that your MSP holds, not with anybody's password.
 
@@ -211,11 +217,12 @@ From Office Sentry 2.10, four permissions you've already approved read a little 
 From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also read which Conditional Access policies applied to each sign-in and how each came out (met, asked for more, or stopped), including policies you're only trying out. It's kept with the sign-in, for as long as the sign-in is, and counted into *Conditional Access in practice*: what each policy did, and who it stopped or would stop. No new permission.
 
 <!-- since 2.15.0 -->
-From Office Sentry 2.15, three permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
+From Office Sentry 2.15, four permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
 
 - `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. With each admin change, it also keeps Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
 - `SecurityEvents.Read.All`: which Secure Score recommendations changed on each day, and what Microsoft said about each. It names no one.
 - `Directory.Read.All`: with each device, the ID and sign-in name of the person who set it up (who registered or joined it). That's **not** always who uses it now.
+- `DeviceManagementManagedDevices.Read.All`: Microsoft's ID for the person who uses each device, beside the name it already keeps, so a device still belongs to the same person when their name changes.
 
 Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
 <!-- /since -->
@@ -397,12 +404,10 @@ depend on your MSP. Ask them where their server is and who can access it.
 - **Email delivery.** If your MSP schedules monthly reports by email, the
   report is sent as PDF and spreadsheet attachments, through your MSP's own
   mail server or Microsoft 365 mailbox, to the addresses they enter.
-<!-- since 2.14.0 -->
 - **Emails sent only when a list has something new.** To tell what's new, Office Sentry keeps a code for each row the list
   had at its last check, made with a secret key of its own. It isn't the name, but someone who had both the database and
   its keys could test whether a name they already know was on the list. The codes go when the email, the client or the
   saved view does. The email itself names what's new, to people who already get the whole list.
-<!-- /since -->
 
 ### How long it is kept
 
@@ -423,6 +428,11 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
+<!-- since 2.15.0 -->
+- **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
+  itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
+  **45 days**, so nobody is told twice.
+<!-- /since -->
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
   they cost, and how many calls each of your numbers had. Never the number at

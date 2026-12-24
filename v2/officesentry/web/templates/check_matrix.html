@@ -91,7 +91,7 @@
       {% endfor %}
       {% else %}
       {% for name, items in categories %}
-      <td data-label="{{ name }}"><span class="chk-row">{% for key, title, category in items %}{% set c = row.cells.get(key) %}{% if c %}{{ square(t, key, title, c) }}{% endif %}{% endfor %}</span></td>
+      <td data-label="{{ name }}"><span class="chk-row{{ ' many' if items|length > 12 }}">{% for key, title, category in items %}{% set c = row.cells.get(key) %}{% if c %}{{ square(t, key, title, c) }}{% endif %}{% endfor %}</span></td>
       {% endfor %}
       {% endif %}
       {% endif %}

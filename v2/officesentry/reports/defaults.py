@@ -55,8 +55,8 @@ def _together(conn, report_key: str, parts) -> str:
 def store(conn, report_key: str, raw: str, actor: str, parts=()) -> str:
     """Make the view in ``raw`` (a query string) the team default for ``report_key``, and for ``parts``: the keys of
     those on the page it was set from. Returns the cleaned query, or "" when ``raw`` names no view (nothing is stored
-    then)."""
-    view = views.View.parse(raw[:MAX_QUERY])
+    then). A default is for every client on every day, so a filter on who matters or what changed isn't in it."""
+    view = views.View.parse(raw[:MAX_QUERY]).lasting()
     whose = view.split(lambda table: registry.owner_of(report_key, table))
     if not whose.keys() & {report_key, *parts}:
         return ""
@@ -112,8 +112,9 @@ def view(conn, report_key: str) -> views.View:
 
 
 def across_rows(v: views.View) -> views.View:
-    """``v`` for Every row: the first-rows limit means nothing across clients, so it's left off."""
-    out = views.View.parse(v.query())
+    """``v`` for Every row: the first-rows limit means nothing across clients, so it's left off, and so is a filter on
+    who matters or what changed, which only one client's own report can answer."""
+    out = v.lasting()
     out.tops = {}
     return out
 

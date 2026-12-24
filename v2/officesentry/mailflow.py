@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .text import listed
+
 # Folders attackers move mail into so the victim doesn't see replies.
 HIDING_FOLDERS = {
     "rss feeds",
@@ -162,6 +164,7 @@ class RuleRisk:
     reasons: list[str] = field(default_factory=list)
     forwards_to: list[str] = field(default_factory=list)
     external: list[str] = field(default_factory=list)
+    hides: str = ""  # what it puts out of sight, when that's what somebody who got in would hide
 
 
 def _addresses(recipients) -> list[str]:
@@ -193,6 +196,7 @@ def inbox_rule_risk(rule: dict, domains: set[str]) -> RuleRisk:
     if risk.external:
         risk.reasons.append("Forwards to " + ", ".join(risk.external))
         severity = "high"
+    where = ""
     if hides:
         where = (
             "deletes"
@@ -202,6 +206,8 @@ def inbox_rule_risk(rule: dict, domains: set[str]) -> RuleRisk:
         if keywords:
             risk.reasons.append(f"{where[0].upper()}{where[1:]} mail mentioning {', '.join(keywords)}")
             severity = "high"
+            mail = f"mail mentioning {listed(keywords)}"
+            risk.hides = f"deletes {mail}" if where == "deletes" else f"moves {mail} to {rule['moveToFolderName']}"
         elif actions.get("markAsRead"):
             risk.reasons.append(f"{where[0].upper()}{where[1:]} and marks as read")
             severity = severity or "medium"
@@ -212,8 +218,13 @@ def inbox_rule_risk(rule: dict, domains: set[str]) -> RuleRisk:
         read = " and marks it as read" if actions.get("markAsRead") else ""
         risk.reasons.append(f"Moves {what} to a folder Office Sentry couldn't name{read}")
         severity = severity or "medium"
+        if keywords:
+            risk.hides = f"moves mail mentioning {listed(keywords)} to a folder whose name isn't known"
     if odd_name and (risk.forwards_to or hides):
         risk.reasons.append(f"Rule name {rule.get('displayName')!r} looks deliberately blank")
+        if hides:
+            said = risk.hides or ("deletes mail" if where == "deletes" else f"moves mail to {rule['moveToFolderName']}")
+            risk.hides = f"{said}, and has a name made to look blank"
         severity = severity or "medium"
     risk.severity = severity if rule.get("isEnabled", True) else (severity and "low")
     return risk

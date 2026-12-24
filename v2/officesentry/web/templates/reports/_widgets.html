@@ -352,7 +352,7 @@
 {% macro w_about(item) -%}
 <footer class="about keep">
   <h2>About this report</h2>
-  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. {% if item.data.quarter_since %}Changes are compared with the data from the start of the quarter ({{ item.data.quarter_since }}).{% else %}Changes are compared with the closest data from at least 4 weeks earlier.{% endif %}
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. {% if item.data.quarter_since %}Changes are compared with the data from the start of the quarter ({{ item.data.quarter_since }}).{% else %}Changes are compared with the closest data from at least 30 days earlier.{% endif %}
   {{ ui.collected(item.data.fresh) }}</p>
   {{ ui.out_of_date(item.data.stale) }}
   {{ ui.partly_read(item.data.partial) }}

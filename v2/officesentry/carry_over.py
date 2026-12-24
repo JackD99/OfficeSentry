@@ -300,6 +300,7 @@ def onto_new_server(conn, by: str, why: str) -> None:
         _take_settings(conn, tuple(k for k in SERVERS_OWN if k != "portal_alerts."))
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
         _watch(conn, asked)
+        conn.execute("DELETE FROM main.held_run_alerts")  # the old server may have told of them since
         _store(conn, own_app.RESTORED, utcnow())  # so each client's sign-ins are read as far back as there are any
         _nothing_twice(conn)
         _no_id_twice(conn)
@@ -372,8 +373,16 @@ def _clients(conn, asked: Asked) -> None:
     )
     here = "tenant_id IN (SELECT id FROM main.tenants)"
     # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
-    # What was read and not yet alerted on goes with it, since it won't be read again.
-    for table in ("audit_feeds", "azure_access", "defender_approvals", "event_cursors", "audit_alerts"):
+    # What was read and not yet alerted on goes with it, since it won't be read again, and what was isn't said twice.
+    for table in (
+        "audit_feeds",
+        "azure_access",
+        "defender_approvals",
+        "event_cursors",
+        "audit_alerts",
+        "change_alerts",
+        "held_run_alerts",
+    ):
         _replace(conn, table, here)
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(
@@ -894,10 +903,27 @@ def _nothing_twice(conn) -> None:
             (said, utcnow()),
         )
     conn.execute("UPDATE main.runs SET retry_at = NULL")
-    # What followed the copy's last collections was done, and its alerts sent, after the copy was made.
+    # What followed the copy's last collections was done, and its alerts sent, after the copy was made. Only alerts
+    # still waiting today, because nothing could be sent since, are kept, for what isn't over by now. One that had gone
+    # to some of its destinations only goes to the rest.
     conn.execute("UPDATE main.runs SET follow_up = 0, lease_until = NULL WHERE follow_up > 0")
-    conn.execute("DELETE FROM main.finding_alerts")
+    conn.execute(
+        "DELETE FROM main.finding_alerts AS m WHERE NOT EXISTS (SELECT 1 FROM today.finding_alerts t WHERE t.id = m.id"
+        " AND t.tenant_id = m.tenant_id AND t.created_at = m.created_at AND t.finding_ids = m.finding_ids"
+        " AND t.try_at IS NULL)"
+    )
+    conn.execute(
+        "UPDATE main.finding_alerts SET finding_ids = (SELECT json_group_array(j.value) FROM json_each(finding_ids) j"
+        " WHERE NOT EXISTS (SELECT 1 FROM today.findings t WHERE t.id = j.value"
+        " AND t.tenant_id = main.finding_alerts.tenant_id AND t.resolved_at IS NOT NULL))"
+    )
     conn.execute("DELETE FROM main.once")
+    for alert in conn.execute("SELECT id FROM main.finding_alerts").fetchall():
+        conn.execute(
+            "INSERT INTO main.once (key, tenant_id, state, at) SELECT key, tenant_id, state, at FROM today.once"
+            " WHERE key GLOB ?",
+            (f"findings:{alert['id']}:*",),
+        )
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
     # A report that went out since the copy was made isn't due again.

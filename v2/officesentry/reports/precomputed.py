@@ -28,7 +28,8 @@ changed to be worked out for every client.
 A stored row is used only while its fingerprint matches what the row would be built from now:
 
 * every kind: the code, the day (checks and ages move with time), the tenant's latest finished
-  run, licence flags and cloud, licence prices, currency, the laptop price and age, and Office Sentry's own app IDs;
+  run and what reads by day found since (``day_pictures.py``), licence flags and cloud, licence prices,
+  currency, the laptop price and age, and Office Sentry's own app IDs;
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
   start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
@@ -60,7 +61,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
 
-from .. import azure, formatting, laptops, licences, phone_numbers, tasks
+from .. import azure, day_pictures, formatting, laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -248,6 +249,7 @@ class Rows:
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
         parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
         parts.append(licences.own_margin(tenant))
+        parts.append(self._fact(tenant, day_pictures.stamp))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind in DAY_KINDS:

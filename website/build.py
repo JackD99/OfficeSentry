@@ -219,6 +219,11 @@ SECTIONS = [
                 blurb="Know when each client's domain names run out, before their email and website stop.",
             ),
             Doc(
+                "v2/docs/how-often-clients-are-read.md",
+                "how-often-clients-are-read",
+                blurb="What's read through the day and what waits for the night, and how to change it.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
@@ -458,66 +463,65 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.13.0",
-        "title": "Who can get in, and what to bill",  # the band's heading
+        "version": "2.14.0",
+        "title": "Easier to find, and quieter",  # the band's heading
         # a sentence under it
-        "summary": "Five new reports, a page that counts the seats you bill, and tickets and client records in more of "
-        "the tools you already use. No new permissions for your clients to approve.",
-        "chip": "Who can get in, and what to bill",  # a few words for the link at the top of the page
+        "summary": "Ask for a report in your own words, open whatever you select, and hear only when something is new. "
+        "No new permissions for your clients to approve.",
+        "chip": "Easier to find, and quieter",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "project",
-                "title": "Which companies can still get in",
-                "text": "Every outside organisation that can reach something at a client: guests, shared files, "
-                "teams, sites, mail and admin roles.",
+                "icon": "search",
+                "title": "Find a report by asking",
+                "text": "Type a whole question, such as who hasn't used their licence, or pick one. Reports "
+                "are in 14 short groups with plain names.",
                 "href": "/docs/checks/#detail-reports",
                 "link": "All the reports",
             },
             {
-                "icon": "sign-in",
-                "title": "Routes to admin",
-                "text": "Who could give themselves admin rights, by which route, and how to close it. You hear "
-                "when a new one appears.",
-                "href": "/docs/checks/#detail-reports",
-                "link": "All the reports",
+                "icon": "mail",
+                "title": "Only when something is new",
+                "text": "Save a list, such as guests or files shared outside, and get an email only when "
+                "something is added to it.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports by email",
             },
             {
-                "icon": "shield",
-                "title": "What Conditional Access really does",
-                "text": "What each policy did over 30 days, and who a report-only policy would stop if you "
-                "switched it on.",
-                "href": "/docs/checks/#detail-reports",
-                "link": "All the reports",
+                "icon": "device",
+                "title": "A page for each device",
+                "text": "Who uses it, whether it is encrypted, updated and protected, its known weaknesses, "
+                "and what changed.",
+                "href": "/docs/reference/#computers-and-phones",
+                "link": "Computers and phones",
             },
             {
                 "icon": "table",
-                "title": "Seats to bill",
-                "text": "Count the people and computers at each client beside the number you agreed, with "
-                "everyone named and the reason they count.",
-                "href": "/docs/seats-to-bill/",
-                "link": "Seats to bill",
+                "title": "Select a row, see what it is about",
+                "text": "A person, device, mailbox, group or site opens its page. Anything else opens its own details.",
+                "href": "/docs/reference/#reports",
+                "link": "All the features",
             },
             {
-                "icon": "update",
-                "title": "Tickets and records where you work",
-                "text": "Alerts as tickets in ConnectWise PSA and HaloPSA, and a record of each client in Hudu or "
-                "IT Glue. New, and off until you connect them.",
-                "href": "/docs/connectwise/",
-                "link": "ConnectWise PSA",
+                "icon": "shield",
+                "title": "Six new checks",
+                "text": "Antivirus, software under attack or out of support, data loss policies left in test "
+                "mode, and Azure servers.",
+                "href": "/docs/checks/",
+                "link": "All the checks",
             },
             {
-                "icon": "alert",
-                "title": "Domain names about to run out",
-                "text": "Hear before a client's email and website stop, and see which names only look renewed. "
-                "Off until you turn it on.",
-                "href": "/docs/domain-names/",
-                "link": "Domain names",
+                "icon": "review",
+                "title": "Evidence packs that answer more",
+                "text": "Antivirus, supported software and updates now come from the data, with a gap named "
+                "where there is one.",
+                "href": "/docs/client-portal/",
+                "link": "What clients see",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "new starters, with what's still missing",
-            "find a licence by name",
-            "quicker pages after an update",
+            "a check of who may still get each email",
+            "a checklist for each new client",
+            "a button to test your cloud backup",
         ],
     },
 ]

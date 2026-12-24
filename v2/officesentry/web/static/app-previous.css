@@ -340,7 +340,7 @@ h2.changes-heading { margin-top: 28px; }
 
 /* -- PDF links: "Preparing your PDF…" while it builds (app.js) ------------------------------------ */
 a.preparing { cursor: progress; opacity: .7; }
-.pdf-status { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--space-2-5); max-width: calc(100vw - 32px); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); background: var(--text); color: var(--surface); font-weight: 500; box-shadow: var(--shadow-lg); }
+.pdf-status { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: var(--space-2-5); width: max-content; max-width: calc(100vw - 32px); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius-pill); background: var(--text); color: var(--surface); font-weight: 500; box-shadow: var(--shadow-lg); }
 .pdf-status::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
 .pdf-status.done::before { content: "\2713"; border: 0; animation: none; width: auto; height: auto; line-height: 1; }
 .pdf-status[hidden] { display: none; }
@@ -1337,6 +1337,7 @@ tfoot .total-row th { text-align: left; }
 .chk.unavailable { background: transparent; border-style: dashed; }
 a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chk-row { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 170px; }
+.chk-row.many { min-width: 48px; }  /* three abreast at least, so the biggest area doesn't make every row tall */
 .chk-legend .chk { width: 14px; height: 14px; }
 .check-matrix th.chk-col { min-width: 110px; white-space: normal; }
 .check-matrix th a { color: inherit; }

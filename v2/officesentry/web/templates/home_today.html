@@ -8,7 +8,7 @@
 {% from "_get_started.html" import get_started as get_started_card %}
 {% block title %}Today · Office Sentry{% endblock %}
 {% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
-{% set ACTION = {'finding': 'Review', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
+{% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
 <input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
 {%- endmacro %}

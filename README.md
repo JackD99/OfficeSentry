@@ -2,8 +2,8 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 84 detail reports, a page for
-every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a page for
+every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -38,13 +38,14 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 84 detail reports and 78 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 79 detail reports and 85 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA (other PSAs through the webhook).
+  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes. <!-- since 2.15.0 -->
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
@@ -149,7 +150,7 @@ usually hear within about two hours in Teams, Slack, email or your PSA.
 
 ### Detail reports you can filter, save and export
 
-There are 84 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+There are 79 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -164,7 +165,6 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-<!-- since 2.14.0 -->
 New in 2.14:
 
 - **A person's page** now has what the newer reports say about them: why they need a look, what a new starter still needs, a
@@ -175,7 +175,8 @@ New in 2.14:
   person, instead of taking you to the person.
 - **A new client's checklist** carries on after Microsoft's approval, with what's left in your own tools: its ticket company,
   documentation record and agreed seats. One page shows which clients were missed.
-<!-- /since -->
+- **Six new checks**: antivirus on Windows computers, software with a known attack or past its support date, data loss
+  policies left in test mode, and Azure servers without a backup or open to the internet.
 
 New in 2.13:
 
@@ -317,10 +318,10 @@ written to the client's tenant.
   turned off, a sign-in method removed from an admin. With the audit log add-on you also hear about forwarding rules, mass
   deletions and admins opening other people's mailboxes.
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
-- **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it. <!-- since 2.14.0 -->
+- **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
   ([Connecting Autotask](v2/docs/autotask.md)).
-- **Tickets in ConnectWise PSA and HaloPSA** too, new in 2.13.0 and not yet tried on a real account
+- **Tickets in ConnectWise PSA and HaloPSA** too, not yet tried on a real account
   ([ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md)).
 - **Each client's Microsoft 365 documentation in Hudu or IT Glue**, kept up to date: domains, licences, mail routing and, if
   you choose, admins and sign-in protection. New, and not yet tried on a real account
@@ -628,6 +629,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
+- [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those

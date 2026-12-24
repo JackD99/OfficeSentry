@@ -276,7 +276,9 @@ def test_check_a_prospect_end_to_end(app, client, db, vault, cfg, typed):
         "finished": False,
         "text": "Checking contoso.com…",
     }
+    downloads = "SELECT username, tenant_id, detail FROM audit_log WHERE action = 'report_downloaded'"
     assert client.get(f"/prospects/{prospect_id}.pdf").status_code == 404
+    assert db.execute(downloads).fetchall() == []
 
     assert tasks.drain(app, db, vault, cfg) == 1
     assert client.get(f"/prospects/{prospect_id}/progress").get_json()["finished"] is True
@@ -295,6 +297,7 @@ def test_check_a_prospect_end_to_end(app, client, db, vault, cfg, typed):
         assert "prospect-check" in resp.headers["Content-Disposition"]
     else:
         assert "What to raise" in resp.get_data(as_text=True)
+    assert [tuple(r) for r in db.execute(downloads)] == [("admin", None, "prospect-check.pdf, contoso.com")]
 
     again = client.post(f"/prospects/{prospect_id}/again")
     assert again.status_code == 302 and again.headers["Location"] != page_url

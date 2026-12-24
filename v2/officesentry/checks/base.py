@@ -122,6 +122,9 @@ class Rule:
     # A check for what's new: what it finds the first time it can judge a client is where that client starts, also
     # for a client added later, so it's stored and nobody is alerted. Needs ``revised``.
     starts_quiet: bool = False
+    # The data it judges is read through the day as well (``daytime.SOURCES``), so it's judged again after such a
+    # read. One that also needs data only the night reads must not say so.
+    by_day: bool = False
 
 
 RULES: list[Rule] = []
@@ -138,6 +141,7 @@ def rule(
     settled: Callable[[TenantSnapshot], bool] | None = None,
     lapses: bool = False,
     starts_quiet: bool = False,
+    by_day: bool = False,
 ):
     def decorator(fn):
         RULES.append(
@@ -152,6 +156,7 @@ def rule(
                 settled,
                 lapses=lapses,
                 starts_quiet=starts_quiet,
+                by_day=by_day,
             )
         )
         return fn

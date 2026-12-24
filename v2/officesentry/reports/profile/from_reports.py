@@ -284,7 +284,9 @@ def protection_part(p: Person) -> Part | None:
                 else:
                     said = plural(cells["Critical"], "critical weakness", "critical weaknesses")
                 p.flag(
-                    "high", f"{cells['Device']} has {said}. Update {cells['Software to update'] or 'it'}.", "protection"
+                    "high",
+                    f"{cells['Device']} has {said}. Update {weak.update_first(report, cells) or 'it'}.",
+                    "protection",
                 )
 
     fine = "Has weaknesses to update" if some else NOT_KNOWN if unknown else "No problem found"

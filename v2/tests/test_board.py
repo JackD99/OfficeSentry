@@ -15,8 +15,18 @@ from tests.test_roles import role_user
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 
+def _first_read(db, tenant_id, age):
+    at = (datetime.now(UTC) - age).strftime(ISO)
+    db.execute(
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, started_at, finished_at)"
+        " VALUES (?, 'users', 'succeeded', 'schedule', ?, ?, ?)",
+        (tenant_id, at, at, at),
+    )
+
+
 def _read(db, tenant_id, score=None, age=timedelta(hours=3)):
-    """Every source collected a little while ago, with a Secure Score when given."""
+    """Every source collected a little while ago, with a Secure Score when given, at a client that isn't new."""
+    _first_read(db, tenant_id, timedelta(days=30))
     at = (datetime.now(UTC) - age).strftime(ISO)
     for key in core():
         db.execute(
@@ -64,6 +74,15 @@ def test_the_stamps_that_need_someone_come_first(db, connection_id):
     assert [s.tenant["name"] for s in b.stamps[-3:]] == ["Calm Co", "Quiet Co", "Good Co"]
     assert all(s.quiet for s in b.stamps[-3:]) and b.quiet == 3
     assert (by_name["Calm Co"].score, by_name["Good Co"].score) == (40, 85)
+
+
+def test_a_new_client_says_so_and_what_was_there_already_isnt_new(db, connection_id):
+    (new,) = _clients(db, connection_id, "New Co")
+    _first_read(db, new, timedelta(hours=3))
+    _finding(db, new, "mfa_registration", "critical")
+    b = board.build(db, _tenants(db))
+    assert (b.stamps[0].word, b.stamps[0].tone, b.stamps[0].rank) == ("New client", "warn", board.OTHER)
+    assert {t.label: t.value for t in b.tiles}["New critical and high"] == "0"
 
 
 def test_the_tiles_count_the_day(db, connection_id):

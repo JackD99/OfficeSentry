@@ -379,6 +379,24 @@ def test_a_ticket_autotask_didnt_take_is_tried_again(db, vault, alerting, two_te
 
 
 @responses.activate
+def test_an_alert_tried_again_leaves_the_ticket_to_its_own_tries(db, vault, alerting, two_tenants):
+    """Both destinations failed, so the alert is sent again, and by then one of its findings is fixed."""
+    alpha, _ = two_tenants
+    connect(db, vault)
+    companies(db, (174, "Alpha Ltd"))
+    autotask.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
+    names_company()
+    responses.post(TICKETS, status=503)
+    stats = {"opened": [add_finding(db, alpha, object_id=o) for o in ("u1", "u2")]}
+    tenant = store.get_tenant(db, alpha)
+    assert alerts.after_sync(db, alerting, tenant, stats, None, "findings:1") is False
+    db.execute("UPDATE findings SET resolved_at = ? WHERE object_id = 'u2'", (utcnow(),))
+    assert alerts.after_sync(db, alerting, tenant, stats, None, "findings:1") is None
+    (row,) = tickets(db)
+    assert row["title"] == "Alpha Ltd: 2 new findings" and row["retry_at"]
+
+
+@responses.activate
 def test_a_ticket_whose_answer_was_lost_is_found_and_not_made_twice(db, vault, alerting, two_tenants):
     connect(db, vault)
     responses.post(TICKETS, body=requests.ReadTimeout())

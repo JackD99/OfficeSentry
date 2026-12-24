@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from markupsafe import Markup
 
+from .. import delivery
 from ..db import transaction, utcnow
 from ..reports import data_reports, defaults, findings_report, registry, views
 from ..text import plural
@@ -129,10 +130,11 @@ def store(conn, user_id: int, key: str, name: str, query: str) -> int:
         view_id = conn.execute(
             "SELECT id FROM saved_views WHERE user_id = ? AND report_key = ? AND name = ?", (user_id, key, name)
         ).fetchone()[0]
-        conn.executemany(
-            "UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ? AND schedule_id = ?",
-            [(query, view_id, s) for s in _emails(conn, view_id)[0]],
-        )
+        if delivery.can_email_view(query):
+            conn.executemany(
+                "UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ? AND schedule_id = ?",
+                [(query, view_id, s) for s in _emails(conn, view_id)[0]],
+            )
     return view_id
 
 
@@ -140,12 +142,15 @@ def full(conn, user_id: int) -> bool:
     return conn.execute("SELECT COUNT(*) FROM saved_views WHERE user_id = ?", (user_id,)).fetchone()[0] >= MAX_VIEWS
 
 
-def saved_text(name: str, existing, where: str, view_id: int) -> str:
+def saved_text(name: str, existing, where: str, view_id: int, query: str) -> str:
     """The message after saving a view: a new one says where it is, one saved again which emails follow it."""
     if existing is None:
         return f"Saved “{name}”. {where}"
     follow, others = _emails(g.db, view_id)
     sent = len(follow)
+    if (sent or others) and not delivery.can_email_view(query):
+        whose = "The email that sends it keeps" if sent + others == 1 else "The emails that send it keep"
+        return f"Updated “{name}”. {whose} the version from before: {delivery.NOT_EMAILED}."
     note = (
         f" The {'email that sends' if sent == 1 else 'emails that send'} it will use the new version." if sent else ""
     )
@@ -197,7 +202,10 @@ def save(key: str):
         return redirect(f"{page}?{query}")
     view_id = store(g.db, g.user["id"], key, name, query)
     where = "page" if key in findings_report.TITLES else "report"
-    text = saved_text(name, existing, f"It's under Views on this {where} for every client.", view_id)
+    text = saved_text(name, existing, f"It's under Views on this {where} for every client.", view_id, query)
+    if not delivery.can_email_view(query):
+        flash(text, "success")
+        return redirect(f"{page}?{query}&{OPENED}={view_id}")
     schedule = {"tenant_id": tenant["id"], "view": view_id}
     flash(saved_note(text, "email.new_schedule", "Email it on a schedule", **schedule), "success")
     return redirect(f"{page}?{query}&{OPENED}={view_id}")

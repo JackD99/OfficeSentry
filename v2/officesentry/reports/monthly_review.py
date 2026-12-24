@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
+from .. import day_pictures, first_read
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -51,10 +52,8 @@ SUMMARY_KEY = "review-summary"
 SUMMARY_TITLE = "Monthly review: summary only"
 SUMMARY_STEM = "security-review-summary"
 STALE_AFTER = timedelta(hours=36)  # data older than this is flagged in the report
-PERIOD = timedelta(days=28)
+PERIOD = timedelta(days=30)  # the same as What changed and what a report says (``month_changes.DEFAULT_DAYS``)
 SPARK_DAYS = 90  # how far back a figure's sparkline goes
-# Findings first seen this soon after a tenant's first collection are its baseline, not "new".
-BASELINE = timedelta(days=1)
 TREND_MONTHS = 12  # months in the summary's "found and fixed" chart
 MIN_CHART_MONTHS = 6  # columns it keeps for a client with less history
 ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -292,12 +291,8 @@ def setting(conn, key: str, default: str) -> str:
 
 def _baseline_end(conn, tenant_id: int, now: datetime) -> str:
     """End of the tenant's first collection window; findings seen before it aren't new."""
-    row = conn.execute(
-        "SELECT MIN(finished_at) AS first FROM runs WHERE tenant_id = ? AND status IN ('succeeded', 'partial')",
-        (tenant_id,),
-    ).fetchone()
-    first = datetime.fromisoformat(row["first"].replace("Z", "+00:00")) if row and row["first"] else now
-    return (first + BASELINE).strftime(ISO)
+    ended = first_read.ends(conn, [tenant_id]).get(tenant_id)
+    return ended or (now + first_read.LASTS).strftime(ISO)
 
 
 def _month_starts(now: datetime, count: int) -> list[date]:
@@ -329,7 +324,7 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
             found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
         if r["resolved_at"] and r["check_update"] != CLOSED:
             fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
-    began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - BASELINE).strftime("%Y-%m")
+    began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - first_read.LASTS).strftime("%Y-%m")
     out = []
     for start in starts:
         key = f"{start:%Y-%m}"
@@ -354,7 +349,7 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
 
 
 def build(conn, tenant, now: datetime | None = None, since: datetime | None = None) -> Report:
-    """The month's review. ``since`` starts the period somewhere else than four weeks ago (a quarterly review
+    """The month's review. ``since`` starts the period somewhere else than 30 days ago (a quarterly review
     compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
@@ -427,7 +422,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
     freshness = []
     for key, cls in ((k, REGISTRY[k]) for k in core()):
         run = snap.runs.get(key)
-        finished = run["finished_at"] if run else None
+        finished = snap.last_read(key)
         is_stale = finished is None or datetime.fromisoformat(finished.replace("Z", "+00:00")) < now - STALE_AFTER
         freshness.append(Freshness(cls.title, finished, run["status"] if run else None, is_stale))
 
@@ -468,8 +463,7 @@ def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
     checks a review leads with are asked about, so the rest cost nothing."""
     watched = Watching(snap)
     evaluate(watched, now, only={key})
-    ends = [snap.runs[c]["finished_at"] for c in watched.read if c in snap.runs]
-    return min((at for at in ends if at), default=None)
+    return min((at for c in watched.read if (at := snap.last_read(c))), default=None)
 
 
 def leave_out(report: Report, hidden) -> Report:
@@ -626,6 +620,7 @@ def _fingerprint(conn, tenant, now: datetime) -> str:
             _code_version(),
             now.date().isoformat(),
             list(run or ()),
+            day_pictures.stamp(conn, tenant["id"]),
             tenant["capabilities"],
             list(findings),
             prices,

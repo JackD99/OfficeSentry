@@ -252,6 +252,7 @@ CATALOG: list[Project] = [
                 "legacy_auth_blocked",
                 "admins_ca_mfa",
             ),
+            _cover("Device code sign-in blocked, once anything that needs it is known", "device_code_blocked"),
             _cover(
                 "MFA registration drive, moving people off text and call codes to the Authenticator app",
                 "users_mfa_registered",
@@ -281,6 +282,7 @@ CATALOG: list[Project] = [
         checks={
             "mfa_enforced": Effort(whole=4, each=0.25),  # no policy: design and roll out; else an exclusion
             "legacy_auth_blocked": Effort(whole=2),  # find what still uses it, then block it
+            "device_code_blocked": Effort(whole=1),  # find what still uses it, then block it
             "users_mfa_registered": Effort(each=0.2, most=16),
             "phone_only_mfa": Effort(each=0.2, most=8),
             "risky_sign_ins": Effort(each=0.5, most=8),

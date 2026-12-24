@@ -51,7 +51,7 @@ def test_the_reports_name_is_the_page_title(client, alpha, design):
     assert f'data-design="{design}"' in page
     assert re.findall(r"<h1[^>]*>(.*?)</h1>", page) == ["MFA coverage"]
     assert f'<a class="client-name" href="/tenants/{alpha}">Alpha Ltd</a>' in page  # whose report it is
-    assert re.search(r'<p class="report-scope"><span>Data from \d+ \w+ \d{4}</span>', page)
+    assert re.search(r'<div class="report-scope"><span>Last read <time ', page)
     assert page.count('class="date-pick"') == 1
     assert page.count('class="downloads-menu') + page.count('class="menu downloads-menu') == 1
 

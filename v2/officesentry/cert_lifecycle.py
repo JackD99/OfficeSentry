@@ -26,7 +26,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, mailer, sso, store, tenant_keys
+from . import alerts, gate, mailer, sso, store, tenant_keys
 from .certs import GeneratedCert, generate_certificate
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
@@ -421,7 +421,10 @@ def _retry_key(e: Expiry) -> str:
 
 
 def warn(app, conn, vault, base_url: str, now: datetime | None = None) -> int:
-    """Send each certificate's warning once per threshold it reaches. Returns how many were sent."""
+    """Send each certificate's warning once per threshold it reaches. Returns how many were sent. While nothing may be
+    sent (``gate.quiet``), they wait."""
+    if gate.quiet(conn):
+        return 0
     now = now or datetime.now(UTC)
     sent = 0
     s = alerts.settings(conn)

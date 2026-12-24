@@ -12,7 +12,7 @@ from ..licences import is_stale, last_sign_in, licence_summary, load_prices, sha
 from ..route_finder import UNLICENSED, Finder
 from ..snapshot import TenantSnapshot
 from ..text import day, every, listed, plural, verb
-from .base import Finding, _all_are, _label, _names, _nothing_in_part, _unavailable, rule
+from .base import Finding, _absent, _all_are, _label, _names, _nothing_in_part, _unavailable, rule
 
 
 def _enabled(policy: dict) -> bool:
@@ -213,6 +213,64 @@ def legacy_auth_blocked(snap: TenantSnapshot, now: datetime):
     if left_out := coverage.apps_left_out(policies, "block", _names(snap)):
         detail += f". {left_out}"
     return ("fail", "Legacy authentication is allowed", [Finding("high", "Tenant", detail)])
+
+
+@rule(
+    "device_code_blocked",
+    "Signing in with a device code is blocked",
+    "Identity",
+    "Create a Conditional Access policy for all users and all resources that blocks the Device code flow (Conditions > "
+    "Authentication flows). Run it in report-only mode first. Leave out break-glass accounts, and the accounts of any "
+    "meeting room devices or tools that still need a code. Office Sentry's set-up and Partner Center sign-ins use a "
+    "device code too, in your own (the MSP's) tenant only: leave out the account you do them with there while you do "
+    "them. Its nightly reading never uses one.",
+    revised="2.15",
+)
+def device_code_blocked(snap: TenantSnapshot, now: datetime):
+    defaults, policies = _ca_data(snap)
+    if defaults is None:
+        return _unavailable("Conditional Access data hasn't been collected yet")
+    if _no_p1(snap):
+        return _absent("Only Conditional Access can block it, and this tenant has no Entra ID P1")
+    if defaults:
+        return _absent("Security Defaults are on. They don't block it, and Conditional Access can't be used with them")
+    blocking = [p for p in policies if coverage.blocks_device_code(p)]
+    for p in blocking:
+        if _enabled(p) and _all_users_all_apps(p):
+            return ("pass", f'Blocked by "{coverage.policy_name(p)}"{_left_out(p)}', [])
+    detail = (
+        "Someone tricked into typing a code on Microsoft's real sign-in page signs the attacker in, MFA and all. "
+        "No enabled policy blocks this for all users and apps"
+    )
+    if some := [p for p in blocking if _enabled(p)]:
+        detail += f"; {_quoted(some)} {verb(len(some), 'covers', 'cover')} only some people"
+    if trial := [p for p in blocking if p.get("state") == "enabledForReportingButNotEnforced"]:
+        detail += f"; {_quoted(trial)} {verb(len(trial), 'is', 'are')} in report-only mode"
+    return ("fail", "Signing in with a device code is allowed", [Finding("medium", "Tenant", detail)])
+
+
+def _quoted(policies: list[dict]) -> str:
+    return ", ".join(f'"{coverage.policy_name(p)}"' for p in policies)
+
+
+def _left_out(policy: dict) -> str:
+    """Who a policy for all users leaves out, counted: ", which leaves out 2 accounts and 1 group"."""
+    spec = (policy.get("conditions") or {}).get("users") or {}
+    accounts = [u for u in spec.get("excludeUsers") or [] if u != "GuestsOrExternalUsers"]
+    parts = [
+        plural(len(ids), word)
+        for ids, word in (
+            (accounts, "account"),
+            (spec.get("excludeGroups") or [], "group"),
+            (spec.get("excludeRoles") or [], "admin role"),
+        )
+        if ids
+    ]
+    if spec.get("excludeGuestsOrExternalUsers") or "GuestsOrExternalUsers" in (spec.get("excludeUsers") or []):
+        parts.append("guests")
+    if not parts:
+        return ""
+    return ", which leaves out " + (", ".join(parts[:-1]) + " and " if len(parts) > 1 else "") + parts[-1]
 
 
 def unread_admin_role_groups(snap: TenantSnapshot) -> list[dict]:

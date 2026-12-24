@@ -10,12 +10,14 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, laptops, licences, list_prices, month_end, price_list, store, usage
+from .. import delivery, findings, gate, laptops, licences, list_prices, month_end, price_list, refreshing, store, usage
+from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
 from ..permissions import SUMMARY_CAPABILITY
 from ..reports import (
+    answers,
     behind,
     branding,
     data_reports,
@@ -53,10 +55,12 @@ from .access import (
     visible_tenants,
 )
 from .client_overrides import set_margin
+from .current import app_config
 from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
+from .tenants import not_connected
 
 bp = Blueprint("reports", __name__)
 
@@ -267,12 +271,13 @@ def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF; ``?appendix=0`` is the two summary pages only."""
     t = tenant_or_404(tenant_id)
     appendix = request.args.get("appendix") != "0"
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf" if appendix else "pdf summary")
     name = _filename(t, "pdf")[:-4] if appendix else _filename(t, "pdf")[:-4].replace("security-review", SUMMARY_STEM)
     extras = report_extras(t, page=False)
-    return pdf_response(
+    resp = pdf_response(
         "reports/monthly_review.html", name, report=_client_copy(t, extras), appendix=appendix, **extras
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf" if appendix else "pdf summary")
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/report.xlsx")
@@ -446,7 +451,7 @@ def data_report(tenant_id: int, key: str):
     groups = report_groups(t["id"])
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = data_reports.build_joined(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    report = _built(t, key, day, parts=True)
     parts = [part.key for part in report.joined]
     chosen = defaults.chosen(g.db, key, request.args, parts)
     view = chosen.view
@@ -477,6 +482,7 @@ def data_report(tenant_id: int, key: str):
         download_query=view.query() or off,
         team_default=chosen,
         links=views.headline_links(report, path),
+        answer=views.answer_links(report, path),
         saved=saved,
         on_view=on_view,
         carried=carried,
@@ -484,7 +490,60 @@ def data_report(tenant_id: int, key: str):
         base=base,
         day_query=f"on={day.on.isoformat()}" if day.on else "",
         price_note=_price_note(t, key),
+        refresh=None if day.on else _refresh(t, key),
     )
+
+
+def _collectors(key: str, tenant_id: int) -> list[str]:
+    """The data sources a report's page reads: its own, and those of the parts on it this person opens."""
+    shown = opens_on(tenant_id)
+    return [c for k in (key, *(p for p in registry.parts_of(key) if shown(p))) for c in data_reports.REPORTS[k][2]]
+
+
+def _refresh(t, key: str) -> refreshing.Offer | None:
+    """What Refresh now can do on this report; None where this person, or this client, can't collect data."""
+    if not can("collect", t["id"]) or not_connected(t) or not gate.collecting(app_config().data_dir):
+        return None
+    return refreshing.offer(g.db, t, _collectors(key, t["id"]), datetime.now(UTC))
+
+
+@bp.post("/tenants/<int:tenant_id>/data/<key>/refresh")
+@needs("collect", also=by_report)
+def refresh_report(tenant_id: int, key: str):
+    """Refresh now: read the report's own data sources again, those that weren't just read."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    query = f"?{request.query_string.decode()}" if request.query_string else ""
+    back = redirect(url_for("reports.data_report", tenant_id=t["id"], key=key) + query)
+    if reason := not_connected(t):
+        flash(reason, "error")
+        return back
+    if not gate.collecting(app_config().data_dir):
+        flash("Collection is stopped on this server, so nothing was read again.", "error")
+        return back
+    asked = refreshing.ask(g.db, t, _collectors(key, t["id"]), g.user["username"], datetime.now(UTC))
+    if asked.due:
+        audit(g.db, g.user["username"], "collect_requested", t["id"], ",".join(asked.due))
+    if asked.due and asked.waiting:
+        titles = ", ".join(REGISTRY[c].title for c, _ in asked.waiting)
+        flash(f"Reading what can be read again now. Read too recently to be read again yet: {titles}.", "success")
+    elif not asked.due and not asked.reading:
+        flash("This report was read a moment ago, so it wasn't read again.", "info")
+    return back
+
+
+@bp.get("/tenants/<int:tenant_id>/data/<key>/refresh")
+@needs("collect", also=by_report)
+def refresh_progress(tenant_id: int, key: str):
+    """Whether what Refresh now asked for has been read, for the page that waits for it (``data-until-done``)."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    found = _refresh(t, key)
+    return {"done": found is None or not found.reading}
 
 
 @dataclass(frozen=True)
@@ -528,6 +587,15 @@ def _price_note(t, key: str) -> str:
     return licences.price_book(g.db, t).note(parts)
 
 
+def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
+    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one."""
+    opens = opens_on(t["id"])
+    if is_staff():
+        return answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+    build = data_reports.build_joined if parts else data_reports.build
+    return build(g.db, t, key, as_of=day.as_of, opens=opens)
+
+
 def _viewed(report):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
@@ -537,16 +605,12 @@ def _viewed(report):
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
 
 
-def _to_download(t, key: str, day, ext: str) -> data_reports.DataReport:
-    """The report as a file has it. An address that doesn't ask for its parts gives the file it always gave, and the
-    activity log names those that are in it."""
-    build = data_reports.build_joined if request.args.get(PARTS) == "all" else data_reports.build
-    report = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, str]:
+    """The report as a file has it, and what the activity log says of it once the file is made. An address that doesn't
+    ask for its parts gives the file it always gave, and the activity log names those that are in it."""
+    report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
     inside = ", ".join(p.key for p in report.joined)
-    audit(
-        g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.{ext}" + (f" with {inside}" if inside else "")
-    )
-    return _viewed(report)
+    return _viewed(report), f"{key}.{ext}" + (f" with {inside}" if inside else "")
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -558,12 +622,10 @@ def data_report_pdf(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
-    return pdf_response(
-        "reports/detail.html",
-        name,
-        report=_to_download(t, key, day, "pdf"),
-        day=day,
-    )
+    report, detail = _to_download(t, key, day, "pdf")
+    resp = pdf_response("reports/detail.html", name, report=report, day=day)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.xlsx")
@@ -575,14 +637,10 @@ def data_report_xlsx(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
-    return file_response(
-        data_reports.to_xlsx(
-            _to_download(t, key, day, "xlsx"),
-            brand=branding.load(g.db),
-        ),
-        name,
-        "xlsx",
-    )
+    report, detail = _to_download(t, key, day, "xlsx")
+    resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, "xlsx")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
+    return resp
 
 
 def _known_skus() -> list[tuple[str, str]]:
@@ -880,12 +938,14 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
         section = report.sections[index - 1]
         # The table is named only when the page has several (Resolved findings has one).
         name = tables.filename(report.key, section.title if len(report.sections) > 1 else "", t["name"])
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
     if ext == "pdf":
-        return pdf_response("reports/detail.html", name, report=report)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
-    return file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+        resp = pdf_response("reports/detail.html", name, report=report)
+    elif ext == "xlsx":
+        resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    else:
+        resp = file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
+    return resp
 
 
 def _real_date(text: str) -> bool:

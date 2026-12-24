@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import ClassVar
 
 from .. import arm, defender_api, purview, store
@@ -67,6 +68,9 @@ class RunContext:
     _defender: DefenderClient | None = None
     _purview: PurviewClient | None = None
     _arm: arm.ArmClient | None = None
+    # A read through the day (``daytime.DayContext``), of what changed since ``since``.
+    by_day: ClassVar[bool] = False
+    since: datetime | None = None
 
     @property
     def exchange(self) -> ExchangeClient:

@@ -3,9 +3,9 @@ need someone first, refreshing itself.
 
 Each client is a stamp: its grade, its open critical and high findings, and its Secure Score, or one word or two
 when something needs someone (critical or high findings new in the last day, a collection that failed or is out
-of date, access not granted yet, something due this week). Above the stamps, the day in five tiles: new critical
-and high findings, clients read in the last 36 hours, what's due this week, lines nobody holds yet, and what was
-fixed this week.
+of date, access not granted yet, a new client to look through, something due this week). Above the stamps, the
+day in five tiles: new critical and high findings, clients read in the last 36 hours, what's due this week, lines
+nobody holds yet, and what was fixed this week.
 
 It's Today's ledger (``home.today``, over the last day) and the Clients page's rows
 (``monthly_review.rollup_row``) drawn for a wall, so it reads stored state only, never Microsoft, and shows of
@@ -123,6 +123,8 @@ def _word(stamp: Stamp, entries: list[home.Entry], stale: bool) -> None:
     elif reading:
         stamp.word = "No access yet" if reading.kind == "access" else reading.word  # Out of date, Retrying
         stamp.tone, stamp.rank = "warn", OTHER
+    elif any(e.kind == "first" and e.new for e in entries):  # what its first read found isn't counted as new
+        stamp.word, stamp.tone, stamp.rank = "New client", "warn", OTHER
     elif due:
         first = due[0]
         stamp.word = {"Now": "Due now", "This week": "Due this week"}.get(first.word, first.word)  # Due today, ...

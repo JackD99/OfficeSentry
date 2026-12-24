@@ -13,6 +13,7 @@ from .findings_report import is_accepted
 REPORT = {
     "mfa_enforced": "conditional-access",
     "legacy_auth_blocked": "conditional-access",
+    "device_code_blocked": "conditional-access",
     "ca_device_required": "conditional-access",
     "admin_mfa": "admins",
     "admins_ca_mfa": "admins",

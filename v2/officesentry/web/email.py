@@ -423,6 +423,7 @@ def _my_views(across: bool, tenant_id: int | None = None) -> dict[int, dict]:
         r["id"]: dict(r)
         for r in rows
         if delivery.can_schedule_view(r["report_key"], across)
+        and delivery.can_email_view(r["query"])
         and (tenant_id is None or _opens(f"view:{r['report_key']}", tenant_id))
     }
 

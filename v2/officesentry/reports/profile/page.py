@@ -184,11 +184,7 @@ def build(
     )
     from ...collectors import REGISTRY
 
-    profile.sources = [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in sources
-        if c in REGISTRY
-    ]
+    profile.sources = [(REGISTRY[c].title, snap.last_read(c)) for c in sources if c in REGISTRY]
     known = {title for title, _ in profile.sources}
     profile.sources += [(title, at) for title, at in p.sources.items() if title not in known]
     return profile

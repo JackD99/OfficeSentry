@@ -39,7 +39,7 @@ OWNERS = "registeredOwners"
 OWNER_FIELDS = ("id", "userPrincipalName")
 MANAGED_FIELDS = (
     "id,deviceName,operatingSystem,osVersion,complianceState,lastSyncDateTime,enrolledDateTime,isEncrypted,"
-    "userPrincipalName,userDisplayName,managedDeviceOwnerType,model,manufacturer,jailBroken,azureADDeviceId,"
+    "userId,userPrincipalName,userDisplayName,managedDeviceOwnerType,model,manufacturer,jailBroken,azureADDeviceId,"
     "managementAgent,serialNumber,totalStorageSpaceInBytes,freeStorageSpaceInBytes"
 )
 # The list never carries the key itself: Microsoft returns a key only from one key's own GET with
