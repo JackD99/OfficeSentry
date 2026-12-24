@@ -156,12 +156,6 @@ The page follows along, through the portal's restart, and the activity log recor
 5. **Checks it's working.** The portal and the worker must report healthy on exactly that image.
 6. **Restarts the updater** on the new version too.
 
-<!-- since 2.12.0 -->
-From 2.12.0, step 1 also takes the next major version, refuses a version that came out before yours, and takes a fix to
-3.0 from the `maintenance-3.0` branch as well as from `main`. It does that only while GitHub says the branch is protected
-the way `main` is: no direct pushes, no rewritten history, and every change through a pull request that passed the tests.
-<!-- /since -->
-
 From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade the database while
 nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the portal can't write, and going back only
 restores a copy that still matches it. The copy's name also has 16 random letters and digits after the time. The portal is
@@ -174,6 +168,12 @@ exactly the one your version came with (line endings and the version it names as
 recreates or restarts Caddy if you run it. If the new version or Caddy doesn't start, the old files go back along with
 `.env`. A file the release doesn't change is left as it is, edited or not. The updater starts the portal, the worker, Caddy
 and itself; a release that adds another service says so under **Action required**.
+
+<!-- since 2.12.0 -->
+From 2.12.0, step 1 also takes the next major version, refuses a version that came out before yours, and takes a fix to
+3.0 from the `maintenance-3.0` branch as well as from `main`. It does that only while GitHub says the branch is protected
+the way `main` is: no direct pushes, no rewritten history, and every change through a pull request that passed the tests.
+<!-- /since -->
 
 ### What it needs to reach
 
