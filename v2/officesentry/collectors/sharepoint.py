@@ -27,7 +27,7 @@ from ..times import ISO
 from ..values import to_int
 from .base import Collector, RunContext, register
 from .sharepoint_logins import classify_login
-from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, refused
+from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, plain, refused, unanswered
 
 # Microsoft's usage reports. v1.0 only returns CSV; beta returns JSON.
 REPORT_PERIOD = "D30"
@@ -503,6 +503,7 @@ class _DriveScan:
         self.complete = True
         self.cursor: dict | None = None
         self.full = False
+        self.unread = 0  # items whose sharing Microsoft didn't answer for, which keep what was read last
 
 
 @register
@@ -522,6 +523,7 @@ class SharedFiles(Collector):
             ctx.objects("scan_status", [("status", {"available": False, "reason": "no_sharepoint"})])
             return
         catalog = Lookups(ctx, self.key, SITE_FIELDS, DRIVE_FIELDS)
+        self.unread_sites: set[str] = set()  # addresses of sites Microsoft didn't answer for
         try:
             drives = self._drives(ctx, catalog)
         except PermissionMissing as exc:
@@ -547,7 +549,8 @@ class SharedFiles(Collector):
         full_scans = 0
         stored: list[tuple[str, dict]] = []
         new_cursors: list[tuple[str, dict]] = []
-        skipped_drives = 0
+        skipped_drives = unread_items = 0
+        unread_drives: set[str] = set()
         scanned_drives = 0
         stopped = None
         for n, drive in enumerate(drives):
@@ -565,6 +568,8 @@ class SharedFiles(Collector):
                 scan = self._scan_drive(ctx, drive, budget, domains, last_items, cursor, incremental)
             except GraphError as exc:
                 skipped_drives += 1
+                if unanswered(exc):
+                    unread_drives.add(drive["id"])
                 ctx.log(f"Skipped {drive['webUrl'] or drive['id']}: {exc.message}", "warning")
                 continue
             if not scan.complete and (scanned_drives or not scan.items):
@@ -580,6 +585,7 @@ class SharedFiles(Collector):
             kept += scan.kept
             changed += len(scan.found) - scan.kept
             full_scans += scan.full
+            unread_items += scan.unread
             scanned_drives += 1
         left = drives[scanned_drives + skipped_drives :]
         next_drive = left[0]["id"] if left else None
@@ -594,14 +600,38 @@ class SharedFiles(Collector):
             for d in left:
                 outdated += bool(d["id"] in cursors and cursors[d["id"]].get("scan") != SCAN_VERSION)
                 if d["id"] in cursors:
-                    new_cursors.append((d["id"], {k: v for k, v in cursors[d["id"]].items() if k[0] != "_"}))
+                    new_cursors.append((d["id"], plain(cursors[d["id"]])))
             ctx.warn(
                 f"Scanned {plural(scanned_drives, 'library')} of {len(drives)} before reaching {stopped}; "
                 f"the other {len(left)} keep their last results and are scanned first next time"
             )
             ctx.truncated = True
-        if skipped_drives:
-            ctx.warn(f"{plural(skipped_drives, 'library')} couldn't be read")
+        listed = {d["id"] for d in drives}
+
+        def unread(drive_id: str, item: dict) -> bool:
+            """Whether Microsoft didn't answer for an item's library, or for the site or person it's in."""
+            if drive_id in listed:
+                return drive_id in unread_drives
+            return item.get("siteUrl") in self.unread_sites or (item.get("owner") or "").lower() in catalog.unread
+
+        # No answer isn't "nothing is shared": what was read last stays until Microsoft answers again.
+        for item_id, item in last_items.items():
+            if unread(item_id.split(":", 1)[0], item):
+                stored.append((item_id, item))
+                carried += 1
+        for drive_id, cursor in cursors.items():
+            if drive_id in unread_drives or (drive_id not in listed and (self.unread_sites or catalog.unread)):
+                new_cursors.append((drive_id, plain(cursor)))
+        if no_entry := skipped_drives - len(unread_drives):
+            ctx.warn(f"{plural(no_entry, 'library')} couldn't be read")
+        for n, what in (
+            (len(self.unread_sites), "site"),
+            (len(catalog.unread), "OneDrive"),
+            (len(unread_drives), "library"),
+            (unread_items, "shared item"),
+        ):
+            if n:
+                ctx.warn(f"{plural(n, what)} couldn't be read, so what was read last is kept")
         if len(stored) > MAX_STORED_ITEMS:
             ctx.warn(
                 f"Found {len(stored):,} shared files and folders; keeping the {MAX_STORED_ITEMS:,} shared furthest"
@@ -739,6 +769,10 @@ class SharedFiles(Collector):
                 ).items
             except GraphError as exc:
                 ctx.log(f"Couldn't read sharing for {item.get('webUrl')}: {exc.message}", "warning")
+                if unanswered(exc):
+                    scan.unread += 1
+                    if (key := prefix + item["id"]) in mine:
+                        scan.found.append((key, mine[key]))
                 continue
             granted[item["id"]] = _grant_keys(perms)
             inherited = next((granted[p] for p in above if p in granted), library)
@@ -775,7 +809,9 @@ class SharedFiles(Collector):
                     },
                 )
             )
-        if scan.complete and result.delta_link:
+        if scan.unread:
+            scan.cursor = plain(cursor) if cursor else None  # the next read lists those items again
+        elif scan.complete and result.delta_link:
             scan.cursor = {
                 "deltaLink": result.delta_link,
                 "fullScanAt": self.now if scan.full else (cursor or {}).get("fullScanAt") or self.now,
@@ -810,6 +846,8 @@ class SharedFiles(Collector):
                 ).items
             except GraphError as exc:  # a locked or broken site shouldn't stop the scan
                 ctx.log(f"Couldn't list libraries of {site.get('webUrl')}: {exc.message}", "warning")
+                if unanswered(exc):
+                    self.unread_sites.add(site.get("webUrl"))
                 continue
             for d in found:
                 owner = (d.get("owner") or {}).get("user") or {}

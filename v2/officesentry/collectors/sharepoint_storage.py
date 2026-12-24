@@ -30,7 +30,7 @@ from ..text import plural
 from ..times import ISO
 from ..usage_sites import finder
 from .base import Collector, RunContext, register
-from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, refused
+from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, plain, refused, unanswered
 
 ITEM_FIELDS = "FileLeafRef,FileRef,FSObjType,SMTotalSize,SMTotalFileStreamSize,SMTotalFileCount,_UIVersionString"
 ITEM_PARAMS = {
@@ -126,6 +126,10 @@ class _Top:
         elif value > self.heap[0][0]:
             heapq.heapreplace(self.heap, entry)
 
+    def without(self, sites: set[str]) -> None:
+        self.heap = [e for e in self.heap if e[2]["siteUrl"] not in sites]
+        heapq.heapify(self.heap)
+
     def rows(self) -> list[dict]:
         return [row for _, _, row in sorted(self.heap, key=lambda e: (-e[0], e[1]))]
 
@@ -139,10 +143,24 @@ class _Scan:
         self.folders = _Top(TOP_FOLDERS)
         self.onedrive = _Top(TOP_FILES)  # OneDrive files are kept apart: they don't use the tenant's storage
         self.pages = 0
+        self.unanswered = False  # Microsoft didn't answer for a library of the site being read
 
     @property
     def out_of_pages(self) -> bool:
         return self.pages >= MAX_PAGES
+
+    def keep(self, last: TenantSnapshot, collector: str, sites: set[str]) -> None:
+        """The files and folders last listed for some sites, in place of what was read of them now."""
+        for kind, top, size in (
+            ("large_file", self.largest, "total"),
+            ("version_file", self.versions, "versions"),
+            ("stale_file", self.stale, "total"),
+            ("large_folder", self.folders, "total"),
+        ):
+            top.without(sites)
+            for row in last.objects(collector, kind) or []:
+                if row.get("siteUrl") in sites:
+                    top.add(row.get(size) or 0, plain(row))
 
     def library(self, ctx: RunContext, path: str, lst: dict, where: dict) -> dict | None:
         """Walk one library's items. Returns its totals, or None if it couldn't be read."""
@@ -152,6 +170,8 @@ class _Scan:
             )
         except GraphError as exc:
             ctx.log(f"Couldn't read {lst.get('webUrl') or lst.get('id')}: {exc.message}", "warning")
+            if unanswered(exc):
+                self.unanswered = True
             return None
         self.pages += result.pages
         root = unquote(urlparse(lst.get("webUrl") or "").path).rstrip("/")
@@ -253,29 +273,42 @@ class SharePointStorage(Collector):
         team_sites = [
             s for s in sites if not s.get("isPersonalSite") and "-my.sharepoint." not in (s.get("webUrl") or "")
         ]
-        usage = finder(TenantSnapshot(ctx.conn, ctx.tenant))
+        last = TenantSnapshot(ctx.conn, ctx.tenant)
+        usage = finder(last)
+        rows_before = {r["_id"]: r for r in last.objects(self.key, "site_storage") or []}
+        unread: set[str] = set()  # addresses of sites Microsoft didn't answer for, which keep what was read last
         site_rows, libraries, recycle_candidates, skipped = [], [], [], 0
         for site in team_sites[:MAX_SITES]:
             name = site.get("displayName") or site.get("webUrl")
             where = {"site": name, "siteUrl": site.get("webUrl"), "personal": False}
             try:
                 drive = ctx.graph.get(f"/sites/{site['id']}/drive", {"$select": "id,quota"})
-            except GraphError:
+            except GraphError as exc:
                 drive = None  # some system sites have no default library
+                if unanswered(exc) and site["id"] in rows_before:
+                    ctx.log(f"Couldn't read the storage of {site.get('webUrl')}: {exc.message}", "warning")
+                    unread.add(site.get("webUrl"))
+                    continue
             system = is_system_site(site.get("webUrl"), usage(site["id"], site.get("webUrl")).get("template"))
             try:
                 lists = [] if system else ctx.graph.get_all(f"/sites/{site['id']}/lists", LIST_PARAMS).items
             except GraphError as exc:
-                skipped += 1
+                if unanswered(exc) and site["id"] in rows_before:
+                    unread.add(site.get("webUrl"))
+                else:
+                    skipped += 1
                 ctx.log(f"Couldn't list libraries of {site.get('webUrl')}: {exc.message}", "warning")
                 continue
-            libs = []
+            libs, scan.unanswered = [], False
             for lst in (x for x in lists if is_library(x)):
                 if scan.out_of_pages:
                     break
                 lib = scan.library(ctx, f"/sites/{site['id']}/lists/{lst['id']}", lst, where)
                 if lib is not None:
                     libs.append(lib)
+            if scan.unanswered and site["id"] in rows_before:
+                unread.add(site.get("webUrl"))
+                continue
             libraries += libs
             q = quota_row(drive)
             row = {
@@ -305,9 +338,21 @@ class SharePointStorage(Collector):
             ctx.truncated = True
         if skipped:
             ctx.warn(f"{plural(skipped, 'site')} couldn't be read")
+        if unread:
+            ctx.warn(f"{plural(len(unread), 'site')} couldn't be read, so what was read last is kept")
+            libraries += [plain(r) for r in last.objects(self.key, "library_storage") or [] if r["siteUrl"] in unread]
+            site_rows += [(i, plain(r)) for i, r in rows_before.items() if r.get("url") in unread]
+            scan.keep(last, self.key, unread)
 
-        recycled = self._recycle_bins(ctx, recycle_candidates)
+        recycled = self._recycle_bins(ctx, recycle_candidates, unread)
+        recycled += [
+            (r["_id"], plain(r)) for r in last.objects(self.key, "recycle_item") or [] if r["siteUrl"] in unread
+        ]
         onedrives = self._onedrives(ctx, scan, catalog)
+        if catalog.unread:
+            ctx.warn(f"{plural(len(catalog.unread), 'OneDrive')} couldn't be read, so what was read last is kept")
+            before = last.objects(self.key, "onedrive_storage") or []
+            onedrives += [(r["_id"], plain(r)) for r in before if (r.get("owner") or "").lower() in catalog.unread]
         catalog.save()
 
         ctx.objects("site_storage", site_rows)
@@ -348,8 +393,11 @@ class SharePointStorage(Collector):
         ctx.metric("sharepoint.storage.stale_bytes", sum(r["staleBytes"] for r in rows))
         ctx.metric("sharepoint.storage.preservation_hold_bytes", sum(r["preservationHold"] for r in rows))
 
-    def _recycle_bins(self, ctx: RunContext, candidates: list[tuple[int, dict]]) -> list[tuple[str, dict]]:
-        """The largest items in the fullest recycle bins (Microsoft lists them in beta only)."""
+    def _recycle_bins(
+        self, ctx: RunContext, candidates: list[tuple[int, dict]], unread: set[str]
+    ) -> list[tuple[str, dict]]:
+        """The largest items in the fullest recycle bins (Microsoft lists them in beta only). A bin Microsoft doesn't
+        answer for is added to ``unread``."""
         stored = []
         for _, site in sorted(candidates, key=lambda c: -c[0])[:RECYCLE_SITES]:
             try:
@@ -358,6 +406,8 @@ class SharePointStorage(Collector):
                 ).items
             except GraphError as exc:
                 ctx.log(f"Couldn't list the recycle bin of {site.get('webUrl')}: {exc.message}", "warning")
+                if unanswered(exc):
+                    unread.add(site.get("webUrl"))
                 continue
             top = _Top(RECYCLE_TOP)
             for i in items:
