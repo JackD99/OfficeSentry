@@ -104,7 +104,7 @@ def _ask(what: str):
 
 @bp.post("/admin/documentation")
 @needs("settings.manage")
-@confirm_first("change where client documentation is sent")
+@confirm_first("change where client documentation is sent", secrets={"key": "API key, again"})
 def save():
     s = saved.load(g.db)
     if request.form.get("disconnect") == "1":

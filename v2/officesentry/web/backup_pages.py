@@ -22,6 +22,7 @@ from .. import (
     nightly_backup,
     restoring,
     schedule,
+    sso,
     system_health,
     tasks,
 )
@@ -29,7 +30,7 @@ from ..db import audit, transaction
 from ..text import plural
 from . import public_demo
 from .access import needs
-from .confirm import confirm_first, confirmed_lately
+from .confirm import confirm_first, confirmed_lately, microsoft_first
 from .current import app_config
 
 bp = Blueprint("backups", __name__, url_prefix="/admin")
@@ -288,7 +289,7 @@ def _sheet(stored=None, key: bool = True) -> str:
     return "\n".join(lines)
 
 
-def _connect_page(form: dict, stored) -> str:
+def _connect_page(form: dict, stored, ask_first: bool = False) -> str:
     if cloud_backups.recipient_problem(form["recovery_public"]):
         form = {**form, "recovery_public": ""}  # a private key pasted there by mistake isn't sent back
     form = {**form, "endpoint": form["endpoint"].partition("?")[0]}  # nor a SAS token pasted with its address
@@ -299,7 +300,8 @@ def _connect_page(form: dict, stored) -> str:
         stored=stored,
         guides=guides,
         sheet=_sheet(),
-        confirmed=confirmed_lately(),
+        ask_first=ask_first,
+        ask_password=sso.has_password(g.user) and not confirmed_lately(),
         locked_days=cloud_backups.LOCKED.days,
         nightly_days=cloud_backups.NIGHTLY.days,
     )
@@ -314,7 +316,7 @@ def cloud():
     stored = cloud_backups.destination(g.db)
     form = {k: stored[k] if stored else "" for k in FIELDS}
     form["endpoint"] = form["endpoint"].removeprefix("https://")
-    return _connect_page(form, stored)
+    return _connect_page(form, stored, ask_first=microsoft_first())
 
 
 def _sent(stored) -> tuple[dict, dict, str | None, str | None]:
@@ -484,12 +486,16 @@ def stop_from_alert(code: str):
 def recovery_key():
     if (stored := cloud_backups.destination(g.db)) is None:
         abort(404)
-    return _recovery_page(stored)
+    return _recovery_page(stored, ask_first=microsoft_first())
 
 
-def _recovery_page(stored) -> str:
-    why = request.form.get("why")
-    return render_template("backup_recovery_key.html", sheet=_sheet(stored), why=why)
+def _recovery_page(stored, ask_first: bool = False) -> str:
+    why, public = (request.form.get(f, "").strip() for f in ("why", "recovery_public"))
+    if cloud_backups.recipient_problem(public):  # a private key pasted there by mistake isn't sent back
+        public = ""
+    return render_template(
+        "backup_recovery_key.html", sheet=_sheet(stored), why=why, public=public, ask_first=ask_first
+    )
 
 
 @bp.post("/backups/recovery-key")

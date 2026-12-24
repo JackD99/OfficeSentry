@@ -181,7 +181,7 @@ def _microsoft_problem(username: str, role: roles.Role) -> str | None:
 
 @bp.post("/users")
 @needs("users.manage")
-@confirm_first("make an account")
+@confirm_first("make an account", secrets={"password": "Their password, again"})
 def create_user():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
@@ -304,7 +304,7 @@ def _tokens_ended(count: int) -> str:
 
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @needs("users.manage")
-@confirm_first("change what someone can do")
+@confirm_first("change what someone can do", secrets={"password": "Their new password, again"})
 def edit_user(user_id: int):
     user = _user_or_404(user_id)
     tenants = _manageable_tenants()

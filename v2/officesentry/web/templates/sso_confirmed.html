@@ -1,0 +1,19 @@
+{#- The tab somebody confirmed with Microsoft in, opened by confirm.html, which has the change they were making. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, microsoft_logo with context %}
+{% block title %}Confirm it's you · Office Sentry{% endblock %}
+{% block content %}
+{% if confirmed %}
+<div class="card narrow" data-confirmed>
+  <h1>Confirmed</h1>
+  <p class="m0">Close this tab and go back to the one before it. Your change is waiting there: press Continue.</p>
+</div>
+<script src="{{ url_for('static', filename='confirm.js') }}" nonce="{{ csp_nonce }}"></script>
+{% else %}
+<form method="post" action="{{ url_for('sso.confirm', next=url_for('sso.confirmed_page')) }}" class="card narrow">{{ csrf() }}
+  <h1>Not confirmed yet</h1>
+  <p>Try again with the Microsoft account you sign in with here. Your change is still waiting in the tab before this one.</p>
+  <div class="form-actions"><button class="primary">{{ microsoft_logo() }} Confirm with Microsoft</button></div>
+</form>
+{% endif %}
+{% endblock %}
