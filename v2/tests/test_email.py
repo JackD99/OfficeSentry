@@ -4,9 +4,11 @@ import smtplib
 import socket
 import threading
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 
 import pytest
 import responses
+from openpyxl import load_workbook
 
 from officesentry import alerts, delivery, lifecycle, mailer, outbound, store
 from officesentry import db as db_module
@@ -1266,3 +1268,74 @@ def test_send_now_and_retry_wait_while_the_timer_is_sending(app, client, db, two
     db.execute("UPDATE tasks SET status = 'succeeded'")
     client.post(f"/schedules/{sid}/send")
     assert len(sends()) == 1
+
+
+# -- A client's first read ---------------------------------------------------------------------------------------
+
+
+def _read(db, tenant_id: int, at: str) -> None:
+    run = store.enqueue_run(db, tenant_id, "users")
+    db.execute("UPDATE runs SET status = 'succeeded', finished_at = ? WHERE id = ?", (at, run))
+
+
+def test_what_a_first_read_found_isnt_new_anywhere(app, db, two_tenants):
+    """The digest (page, plain text and spreadsheet), Today, the month-end list and the monthly review agree."""
+    from officesentry import home, month_end
+    from officesentry.reports import monthly_review
+
+    alpha, bravo = two_tenants
+    now = datetime(2026, 10, 10, 9, 0, tzinfo=UTC)
+    tenants = [store.get_tenant(db, t) for t in two_tenants]
+    _read(db, alpha, "2026-10-08T02:00:00Z")  # added this week
+    _read(db, bravo, "2026-08-01T02:00:00Z")
+    for i, severity in enumerate(("critical", "high", "high")):
+        _finding(db, alpha, "admin_mfa", severity, f"2026-10-08T0{i + 2}:00:00Z", f"there {i}")
+    _finding(
+        db, alpha, "directory_sync_running", "critical", "2026-10-09T23:00:00Z", "Directory sync"
+    )  # it stopped since
+    back = _finding(db, bravo, "admin_mfa", "high", "2026-08-01T02:00:00Z", "back again")
+    db.execute("UPDATE findings SET reopened_at = '2026-10-09T02:00:00Z' WHERE id = ?", (back,))
+
+    data = delivery.digest_data(db, "weekly", now)
+    assert [f["subject"] for f in data["new_findings"]] == ["subject Directory sync", "subject back again"]
+    assert data["new_severe"] == 2 and [r["new_severe"] for r in data["rows"]] == [1, 1]
+    (first,) = data["first_reads"]
+    assert first.text == "First read on 8 Oct 2026, 1 critical and 2 high findings"
+
+    contact = delivery.add_contact(db, None, "", "me@msp.com")
+    sid = _schedule(db, None, [contact], kind="digest", frequency="weekly", reports=())
+    email = delivery.build_digest_email(app, db, _row(db, "email_schedules", sid), [], now=now, attach=False).email
+    for text in (email.text, email.html):
+        assert first.text in text and "there 0" not in text
+        assert text.index("subject Directory sync") < text.index("Directory sync is running")
+    assert "New critical or high findings: 2" in email.text
+    book = load_workbook(BytesIO(delivery.digest_xlsx(data, now=now)))["Clients"]
+    cells = [[c for c in row] for row in book.iter_rows(values_only=True)]
+    header = next(i for i, row in enumerate(cells) if "First read" in row)
+    at = cells[header].index("First read")
+    assert {row[0]: row[at] for row in cells[header + 1 :] if row[0]} == {"Alpha Ltd": datetime(2026, 10, 8), "Bravo Inc": None}
+
+    today = home.today(db, tenants, now, since=now - timedelta(days=5))
+    assert today.new_severe == 2
+    (line,) = [e for e in today.entries if e.kind == "first"]
+    assert line.text == first.text and line.count == 3 and not line.acts
+    assert "1 new client to look through" in today.sentence()
+
+    facts = month_end.facts_of(monthly_review.build(db, tenants[0], now))
+    assert month_end.flags_for(db, tenants[0], facts, "2026-10", now)[0] == 1
+
+
+def test_a_first_read_finding_somebody_holds_stays_theirs(db, two_tenants):
+    from officesentry import home
+
+    alpha, _ = two_tenants
+    now = datetime(2026, 10, 10, 9, 0, tzinfo=UTC)
+    _read(db, alpha, "2026-10-10T02:00:00Z")
+    held = _finding(db, alpha, "admin_mfa", "high", "2026-10-10T02:00:00Z", "held")
+    _finding(db, alpha, "admin_mfa", "high", "2026-10-10T02:00:00Z", "not held")
+    user = make_user(db, "sam")
+    db.execute("UPDATE findings SET handed_to = ?, handed_by = 'ann' WHERE id = ?", (user, held))
+    today = home.today(db, [store.get_tenant(db, alpha)], now)
+    lines = {e.kind: e for e in today.entries}
+    assert lines["finding"].handed_to == user and lines["finding"].count == lines["first"].count == 1
+    assert today.new_severe == 0 and today.handed_to(user) == [lines["finding"]]

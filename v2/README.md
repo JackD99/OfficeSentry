@@ -344,6 +344,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
 <!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
+<!-- since 2.15.0 -->
+    It opens with what's new, critical first, and names each one. What a client's first read finds isn't new: a client
+    you've just added has one line, such as *First read on 18 Dec 2026, 9 high findings*, there and on Today.
+<!-- /since -->
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
   - **Today's ledger** for your team every weekday morning, at a time in its own timezone: what happened across every client (or one group) since the last email, worst first, with who each line is handed to, then what was seen before and is still open. Monday's covers the weekend, and snoozed lines are left out as on Today.
