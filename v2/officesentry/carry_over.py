@@ -29,6 +29,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
 * What was on the lists of an email that goes only when there's something new is today's, for the emails both have
   (``_last_looks``), so what was already sent isn't sent again as new. After a break-in it's the copy's.
+* A client that has had its first report since the copy was made doesn't get another (``_first_reports``).
 * The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
   worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
@@ -937,6 +938,17 @@ def _nothing_twice(conn) -> None:
                 "UPDATE main.email_schedules SET last_period = ?, last_sent_at = ?, last_status = ? WHERE id = ?",
                 (s["last_period"], s["last_sent_at"], s["last_status"], s["id"]),
             )
+    _first_reports(conn)
+
+
+def _first_reports(conn) -> None:
+    """A client that has had its first report since the copy was made (``first_reports.py``) mustn't get another."""
+    columns = ", ".join(_columns(conn, "first_reports"))
+    conn.execute(
+        f"INSERT OR REPLACE INTO main.first_reports ({columns}) SELECT {columns} FROM today.first_reports"
+        " WHERE tenant_id IN (SELECT m.id FROM main.tenants m JOIN today.tenants t"
+        " ON t.id = m.id AND t.created_at = m.created_at)"
+    )
 
 
 def _last_looks(conn) -> None:

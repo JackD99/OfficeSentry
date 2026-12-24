@@ -72,7 +72,7 @@ from officesentry.web import saved_views
 from tests import auditdata
 from tests import sharepoint_data as sd
 from tests import test_client_sign_in as csi
-from tests.conftest import login, make_user
+from tests.conftest import had_reports, login, make_user
 from tests.devicedata import MANAGED_DEVICES
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
@@ -104,6 +104,7 @@ OTHER_ARGS = {
     "ext",
     "filename",
     "period",
+    "n",
     "user_id",
     "mailbox_id",
     "gid",
@@ -205,6 +206,8 @@ FORMS = {
     "client_access.add": lambda ids: {"email": "jo@bravo.example"},
     "email.add_tenant_contact": lambda ids: {"name": "Bravo Ops", "email": "ops@bravo.example"},
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
+    "email.mark_first_report": lambda ids: {"what": "before"},
+    "email.send_now": lambda ids: {"from": "preview"},
     "email.new_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
@@ -220,6 +223,7 @@ FORMS = {
     "reporting.assign": lambda ids: {"reviewer": "me"},
     "reporting.emergency_account": lambda ids: {"op": "confirm", "account": "u4"},
     "reporting.leave_out": lambda ids: {"op": "out", "item": "part:licences"},
+    "reporting.plan_first_steps": lambda ids: {"period": "2026-08", "when-admin_mfa": ""},
     "reporting.save_commentary": lambda ids: {"commentary": "A quiet month."},
     "reporting.set_state": lambda ids: {"state": "in_review"},
     "reporting.update_action": lambda ids: {"op": "save", "status": "in_progress", "target_month": ""},
@@ -260,7 +264,6 @@ BUTTONS = {
     "email.delete_contact",
     "email.delete_schedule",
     "email.retry",
-    "email.send_now",
     "email.toggle_schedule",
     "onboarding.check",
     "reporting.arrived",
@@ -370,6 +373,7 @@ def world(app, db, vault, connection_id):
     alpha = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
     bravo = store.create_tenant(db, "Bravo Inc", "bravo.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ?", (utcnow(),))
+    had_reports(db)
     # Ann's account is new enough for a new starter's checklist, which is walked with the rest.
     joined = (datetime.now(UTC) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
     people = [{**USERS[0], "createdDateTime": joined}, *USERS[1:]]
@@ -478,6 +482,7 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         "key": key,
         "period": datetime.now(UTC).strftime("%Y-%m"),
         "ext": ext,
+        "n": 0,
         "table": "x",
         "user_id": USERS[0]["id"],
         "scheme": "cyber-essentials",
