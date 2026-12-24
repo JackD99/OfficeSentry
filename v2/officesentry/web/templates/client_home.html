@@ -100,6 +100,7 @@
     {% endfor %}
   </ol>
   {% elif loop.last %}<p>No open recommendations to show.</p>{% endif %}
+  {% if loop.first %}{% for note in row.asked.notes %}<p class="small muted">{{ note }}</p>{% endfor %}{% endif %}
   {% if loop.last and row.more_recommendations %}
     {% if row.from_msp and row.review %}<a href="{{ url_for('reports.tenant_report',tenant_id=t.id) }}#all-recommendations">All recommendations</a>
     {% elif can_open('reports.tenant_findings',tenant_id=t.id) %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">All findings</a>{% endif %}

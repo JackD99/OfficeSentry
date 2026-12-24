@@ -81,7 +81,8 @@
 
 {% macro w_actions(item) -%}
 {{ head(item) }}
-{{ ui.decisions(item.data.decisions, lead=false) }}
+{% if item.data.decisions %}{{ ui.decisions(item.data.decisions, lead=false) }}{% endif %}
+{{ ui.no_need(item.data.notes) }}
 {%- endmacro %}
 
 {% macro w_findings(item) -%}

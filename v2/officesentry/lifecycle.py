@@ -243,6 +243,8 @@ PERSONAL_DETAIL = (
     "alert_failed",
     "seats_choice_changed",
     "seats_rules_changed",
+    "emergency_account_confirmed",
+    "emergency_account_unconfirmed",
 )
 REDACTED = "(removed when the client was deleted)"
 

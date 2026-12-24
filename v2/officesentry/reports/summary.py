@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, replace
 from ..severity import PROBLEMS
 from .asks import ASKS, GO_AHEAD
 from .branding import money
+from .known import Answer
 
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
@@ -128,8 +129,9 @@ def monthly(report) -> ExecSummary:
     else:
         verdict = Verdict("ok", "In good shape", f"{whose} Microsoft 365 passed every security check we could run.")
 
-    # The verdict names the most urgent item, so the summary under it doesn't repeat it.
-    top = failing[0] if failing else None
+    # The verdict names the most urgent item, so the summary under it doesn't repeat it. What's that way on purpose
+    # isn't one.
+    top = next((r for r in failing if not on_purpose(r, report)), None)
     if ran and top is not None and top.severity in ("critical", "high"):
         verdict.detail = f"Most urgent: {_sentence(top.summary)}"
 
@@ -223,6 +225,7 @@ class Decision:
     anchor: str = ""  # id of the section of the review with the evidence
     checked: str | None = None  # when that evidence was collected
     added: str | None = None  # when the MSP added it, for one with no check behind it
+    marked: tuple[str, tuple[str, ...]] | None = None  # which of the check's findings it's about, and why
 
 
 @dataclass
@@ -234,11 +237,17 @@ class Decisions:
     lead: list[Decision] = field(default_factory=list)
     rest: list[Decision] = field(default_factory=list)  # the MSP's other recommendations, not in ``lead``
     from_msp: bool = False  # the MSP's own list, not what the checks found
+    notes: list[str] = field(default_factory=list)  # what would have been asked, and why it needn't be
 
     @property
     def keys(self) -> dict[str, int]:
         """The section of the review each decision's evidence is in, and the decision's number."""
         return {d.anchor: n for n, d in enumerate(self.lead, 1) if d.anchor}
+
+    @property
+    def marked(self) -> dict[str, tuple[str, tuple[str, ...]]]:
+        """For each of those sections, which of the findings in it the decision is about, and why."""
+        return {d.anchor: d.marked for d in self.lead if d.anchor and d.marked}
 
 
 ASKED = "What needs a decision"
@@ -271,37 +280,76 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiti
             from_msp=True,
         )
     if report.failing:
-        urgent = [r for r in report.failing if r.severity in ("critical", "high")]
-        point = _found if waiting else _asked
-        return Decisions(heading, lead=[point(r, report, anchors) for r in (urgent or report.failing)[:limit]])
+        return _from_checks(heading, report, limit, anchors, waiting)
+    return Decisions(heading, _nothing(report))
+
+
+def _nothing(report) -> str:
+    """What's said in place of a list when there's nothing to decide."""
     if not report.ran:
-        return Decisions(heading)
+        return ""
     if report.unavailable:
-        return Decisions(
-            heading,
-            f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture.",
+        return (
+            f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture."
         )
-    return Decisions(heading, "Nothing this month.")
+    return "Nothing this month."
+
+
+def _answer(r, report):
+    """What the client's other reports already say about what a failing check asks (``known.Answer``), or None."""
+    ask = ASKS.get(r.key)
+    return report.known.about(r, ask.known) if ask and report.known else None
+
+
+def on_purpose(r, report) -> bool:
+    """Whether what a check found is meant to be that way, so no copy for the client calls it a problem to fix."""
+    ask = ASKS.get(r.key)
+    answer = _answer(r, report) if ask and ask.by_design else None
+    return bool(answer and answer.on_purpose)
+
+
+def _from_checks(heading: str, report, limit: int, anchors: bool, waiting: bool) -> Decisions:
+    """The worst of what the checks found. One with nothing left to ask gives its place to the next, and a line
+    under the list says why (``Decisions.notes``)."""
+    wanted, notes = [], []
+    for r in report.failing:
+        if on_purpose(r, report):
+            notes.append(_answer(r, report).nothing)
+        else:
+            wanted.append(r)
+    lead: list[Decision] = []
+    for urgent in (True, False):  # the smaller ones only when there's nothing to say about a critical or high one
+        for r in wanted if not lead else ():
+            if (r.severity in ("critical", "high")) != urgent or len(lead) == limit:
+                continue
+            answer = None if waiting else _answer(r, report)
+            if answer and answer.nothing:
+                notes.append(answer.nothing)
+            else:
+                lead.append((_found if waiting else _asked)(r, report, anchors))
+    return Decisions(heading, "" if lead else _nothing(report), lead, notes=notes)
 
 
 def _asked(r, report, anchors: bool) -> Decision:
     ask = ASKS.get(r.key)
+    answer = _answer(r, report) or Answer()
     return Decision(
         f"check:{r.key}",
-        ask.title if ask else r.action,
-        _sentence(r.summary),
-        ask.matters if ask else "",
-        ask.request if ask else GO_AHEAD,
+        answer.title or (ask.title if ask else r.action),
+        answer.found or _sentence(r.summary),
+        answer.matters or (ask.matters if ask else ""),
+        answer.request or (ask.request if ask else GO_AHEAD),
         severity=r.severity or "info",
         anchor=f"check-{r.key}" if anchors else "",
         checked=report.checked_on(r),
+        marked=answer.marked,
     )
 
 
 def _found(r, report, anchors: bool) -> Decision:
     """A failing check as what was found, before the MSP has approved asking the client for anything."""
     asked = _asked(r, report, anchors)
-    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="")
+    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="", marked=None)
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:

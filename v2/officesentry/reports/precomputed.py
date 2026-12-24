@@ -61,7 +61,17 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
 
-from .. import azure, day_pictures, formatting, laptops, licences, phone_numbers, tasks
+from .. import (
+    azure,
+    client_portal,
+    day_pictures,
+    emergency,
+    formatting,
+    laptops,
+    licences,
+    phone_numbers,
+    tasks,
+)
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -117,6 +127,12 @@ def _project_statuses(conn, tenant_id: int) -> list:
         (tenant_id,),
     ).fetchone()
     return list(row)
+
+
+def _emergency_accounts(conn, tenant_id: int) -> list:
+    """What decides whether an admin without MFA is named as the client's most urgent item (``known.py``)."""
+    said = sorted(emergency.confirmed(conn, tenant_id))
+    return [said, client_portal.for_tenant(conn, tenant_id).shows_report("admins")] if said else []
 
 
 SEATS = "seats:"  # and the month
@@ -260,6 +276,8 @@ class Rows:
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
+        if self.kind == "review":
+            parts.append(_emergency_accounts(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)

@@ -16,12 +16,13 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import client_portal, delivery, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, emergency, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.views import slug
+from ..snapshot import TenantSnapshot
 from ..text import plural
 from .access import can, is_staff, needs, opens_on, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .current import app_config
@@ -503,7 +504,7 @@ def _planned_tenant(tenant_id: int):
 def review(period: str, tenant_id: int):
     period = _period_or_404(period)
     t, plan = _planned_tenant(tenant_id)
-    report = monthly_review.build(g.db, t)
+    report = monthly_review.seen_by(monthly_review.build(g.db, t), opens_on(t["id"]))
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
     severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
@@ -545,9 +546,51 @@ def review(period: str, tenant_id: int):
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
         held_back=client_portal.checks_held_back(g.db, t["id"]),
+        emergency=_look_alikes(t, report) if _may_confirm(t["id"]) else [],
         parts=month_end.PARTS,
         contents=_contents(plan),
     )
+
+
+def _may_confirm(tenant_id: int) -> bool:
+    """Whether the signed-in person says which of a client's accounts are its emergency accounts: like accepting a
+    risk, and only for whoever opens the report that lists them."""
+    return is_staff() and can("findings.manage", tenant_id) and opens_on(tenant_id)("admins")
+
+
+def _look_alikes(tenant, report) -> list[emergency.Candidate]:
+    uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")
+@needs("month_end.review", "findings.manage", "reports.identity", kind="staff")
+def emergency_account(period: str, tenant_id: int):
+    """Say that an account is the client's emergency account, or take that back. Only one that looks like it now can
+    be confirmed. Nothing changes at Microsoft, and the finding stays open."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    if not _may_confirm(t["id"]):
+        abort(403)
+    account, op = request.form.get("account", ""), request.form.get("op", "")
+    who = g.user["username"]
+    if op == "undo":
+        with transaction(g.db):
+            if not emergency.undo(g.db, t["id"], account):
+                abort(404)
+            audit(g.db, who, "emergency_account_unconfirmed", t["id"], account)
+        flash("Taken back. The client is asked about this account again.", "success")
+    elif op == "confirm":
+        found = {c.object_id: c for c in _look_alikes(t, monthly_review.build(g.db, t))}
+        if account not in found:
+            abort(404)
+        with transaction(g.db):
+            if emergency.confirm(g.db, t["id"], account, who):
+                audit(g.db, who, "emergency_account_confirmed", t["id"], f"{found[account].name} ({account})")
+        flash("Confirmed. The client isn't asked about this account any more.", "success")
+    else:
+        abort(400)
+    return _review_url(t["id"], period, "check-admins_ca_mfa")
 
 
 def _contents(plan) -> list[dict]:
@@ -629,6 +672,7 @@ def preview(period: str, tenant_id: int):
     g.csp_override = PREVIEW_CSP
     if key in ("review", monthly_review.SUMMARY_KEY):
         report = monthly_review.leave_out(monthly_review.build(g.db, t), me["hidden"])
+        report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
             "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page
         )

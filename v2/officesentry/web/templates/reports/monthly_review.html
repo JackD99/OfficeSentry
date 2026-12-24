@@ -45,6 +45,11 @@
 {%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
 {%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading == summary.ATTENTION else 'the recommendation') }}</a></p>{% endif %}
 {%- endmacro -%}
+{#- Which of a check's findings the client is asked about, when it isn't all of them. -#}
+{%- macro asked_about(key) -%}
+{%- set about = asked.marked.get('check-' ~ key) if asked_on else none -%}
+{%- if about %}<p class="tidy-found"><strong>{{ about[0] }}:</strong> {% for name in about[1][:30] %}{{ name|breakable }}{{ ', ' if not loop.last }}{% endfor %}{% if about[1]|length > 30 %} and {{ about[1]|length - 30 }} more{% endif %}.</p>{% endif %}
+{%- endmacro -%}
 {%- macro tl_notes(key) -%}
 {%- set ns = me.notes.get(key, []) if me else [] -%}
 {%- if ns %}<ul class="tl-notes">{% for n in ns %}<li class="{{ n.visibility }}">{% if n.visibility == 'staff' %}<span class="who">Staff only:</span> {% endif %}{% if n.subject %}<span class="who">{{ n.subject|subject_label }}:</span> {% endif %}{{ n.body }}</li>{% endfor %}</ul>{% endif %}
@@ -127,6 +132,7 @@
   <h2>{{ asked.heading }}</h2>
   {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
   {% if asked.lead %}{{ ui.decisions(asked.lead) }}{% endif %}
+  {{ ui.no_need(asked.notes) }}
   {% if asked.rest and not next_on and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
 </section>
 {% endif %}
@@ -255,6 +261,7 @@
   <{{ 'details open' if fold else 'div' }} class="check s-{{ r.severity }}" id="check-{{ r.key }}">
     <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
     <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
+    {{ asked_about(r.key) }}
     {{ tl_notes(r.key) }}
     {% if r.findings %}
     <div class="table-wrap"><table class="findings">
@@ -282,6 +289,7 @@
     {% set named = r.findings|rejectattr('subject', 'in', whole_org)|list %}
     {% if named %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:4] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > 4 %} and {{ named|length - 4 }} more{% endif %}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
+    {{ asked_about(r.key) }}
     <p class="tidy-rec">{{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
     {{ back_to(r.key) }}

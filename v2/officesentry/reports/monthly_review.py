@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import day_pictures, first_read
+from .. import client_portal, day_pictures, first_read
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -45,6 +45,7 @@ from ..licences import (
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
+from .known import Known
 
 TITLE = "Monthly Security & Licensing Review"
 # The review without its appendix: the two summary pages, as its own report a plan or schedule can send.
@@ -161,6 +162,7 @@ class Report:
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
+    known: Known | None = None  # what the client's reports already say about what it would be asked (``asks``)
 
     @property
     def months_chart(self) -> str:
@@ -455,6 +457,8 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
+        # Only the reports picked for the client, so that every copy asks the same.
+        known=Known(snap, now, client_portal.for_tenant(conn, tenant["id"]).shows_report),
     )
 
 
@@ -464,6 +468,12 @@ def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
     watched = Watching(snap)
     evaluate(watched, now, only={key})
     return min((at for c in watched.read if (at := snap.last_read(c))), default=None)
+
+
+def seen_by(report: Report, opens: Callable[[str], bool]) -> Report:
+    """The report for a reader who may not open every report picked for the client: what it asks then rests only on
+    those they may."""
+    return replace(report, known=report.known and report.known.only(opens))
 
 
 def leave_out(report: Report, hidden) -> Report:

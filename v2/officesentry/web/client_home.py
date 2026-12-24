@@ -18,9 +18,9 @@ from flask import g, render_template
 
 from .. import client_portal, grades, issued
 from ..reports import benchmark, branding, summary
-from ..reports.monthly_review import build, leave_out
+from ..reports.monthly_review import build, leave_out, seen_by
 from ..severity import PROBLEMS
-from .access import can, can_open, portal_of, sees_behind
+from .access import can, can_open, opens_on, portal_of, sees_behind
 from .email import opens_file
 from .reporting import report_extras
 
@@ -62,6 +62,7 @@ def _from_checks(report) -> list[Recommendation]:
             "bad" if r.severity in ("critical", "high") else "warn",
         )
         for r in report.failing
+        if not summary.on_purpose(r, report)
     ]
     accepted: dict[str, Recommendation] = {}
     for r, _f, _life in report.accepted:
@@ -94,7 +95,7 @@ def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]
     rest. With the decisions themselves and the client's copy of the review and month. A reviewer who left out
     the recommendations left them out here too."""
     me = report_extras(tenant, page=True)["month_end"]
-    report = leave_out(build(g.db, tenant), me["hidden"])
+    report = seen_by(leave_out(build(g.db, tenant), me["hidden"]), opens_on(tenant["id"]))
     if "part:next" in me["hidden"]:
         return _from_checks(report), summary.Decisions(""), report, me
     asked = summary.decisions(report, me["actions"], waiting=me.get("waiting", False))

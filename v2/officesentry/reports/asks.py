@@ -5,12 +5,16 @@ fixes it. Neither helps the person who has to say yes. An ``Ask`` is the same fi
 be done, why it matters to the business, and the one thing the client is asked for. The monthly review, its PDF
 and email, and the client's home page lead with these (``summary.decisions``).
 
-Every check that can find something critical or high has one, and a few that often lead a quiet month.
+Every check that can find something critical or high has one, and a few that often lead a quiet month. Where the
+client's other reports hold some of the answer, ``known`` finds it (``known.py``), and the request asks only the rest.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from . import known as facts
 
 
 @dataclass(frozen=True)
@@ -18,6 +22,8 @@ class Ask:
     title: str  # what would be done
     matters: str  # what could happen if it isn't
     request: str  # the one thing the client is asked for
+    known: Callable[[facts.Known, object], facts.Answer | None] | None = None  # what we can answer ourselves
+    by_design: bool = False  # ``known`` may say that what was found is meant to be that way
 
 
 ASKS = {
@@ -31,6 +37,8 @@ ASKS = {
         "Require a second sign-in step from every administrator (MFA)",
         "An administrator who isn't covered can sign in with a password alone, even if they've set up a second step.",
         "Let us know you're happy for us to cover them, and of any account that has to stay out.",
+        facts.uncovered_admins,
+        by_design=True,
     ),
     "mfa_enforced": Ask(
         "Require a second sign-in step from everyone (MFA)",
@@ -87,6 +95,7 @@ ASKS = {
         "Agree who should have full control of Microsoft 365",
         "Too many people with full control gives an attacker more ways in. Only one risks locking everybody out.",
         "Tell us the two to four people who should keep it.",
+        facts.full_control,
     ),
     "cloud_only_admins": Ask(
         "Give administrators a separate account for administration",
@@ -102,6 +111,7 @@ ASKS = {
         "Decide which outside apps should keep access to your data",
         "These apps can read or change a lot of it, and they stay connected until someone removes them.",
         "Tell us which of them you use. We'll remove the rest.",
+        facts.risky_apps,
     ),
     "user_consent": Ask(
         "Have new apps approved before they can read your data",
@@ -195,6 +205,7 @@ ASKS = {
         "Fix devices that don't meet your security rules",
         "These devices can reach your mail and files without the protection you've asked for.",
         "Tell us which of them are still in use.",
+        facts.failing_devices,
     ),
     "supported_windows": Ask(
         "Update or replace computers on an old version of Windows",
