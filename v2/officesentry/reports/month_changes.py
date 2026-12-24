@@ -285,6 +285,7 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
             for i in keep
             if _same(cell(was, i)) != _same(cell(row, i))
             and (i not in dated or str(cell(was, dated[i])) != str(cell(row, dated[i])))
+            and not any(isinstance(cell(r, i), data_reports.Lapsed) for r in (was, row))
         ]
         if diffs:
             out.changes.append(RowChange("changed", row, diffs))

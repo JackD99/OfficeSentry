@@ -7,9 +7,9 @@ import pytest
 import responses
 from openpyxl import load_workbook
 
-from officesentry import store
+from officesentry import findings, grades, store
 from officesentry.graph import GRAPH_ROOT, GraphClient
-from officesentry.reports import data_reports, evidence
+from officesentry.reports import data_reports, evidence, month_changes, monthly_review, rollups
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -178,6 +178,43 @@ def test_sync_not_read_for_days_isnt_called_running(db, two_tenants, factory):
     assert rows["Directory sync runs"][0] == rows["Password hash sync"][0] == "Not known"
     password = _results(db, alpha, timedelta(days=5))["password_hash_sync"]
     assert password.summary == "Password hash sync had no problem when it was last read, 5 days ago"
+
+
+@pytest.mark.parametrize(("hours", "after"), [(0.3, "unavailable"), (30, "fail")])
+def test_pages_dont_go_on_calling_sync_fine_once_nothing_is_collected(db, two_tenants, factory, hours, after):
+    """Pages judge checks as of the last collection. When nothing at all has been collected since, that's days ago,
+    and a sync that ran then would have been a pass for ever."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org(last_sync=hours, password_sync=hours))
+    tenant = store.get_tenant(db, alpha)
+    findings.sync(db, tenant)
+    first = "fail" if after == "fail" else "pass"
+    for later, status in ((timedelta(hours=47), first), (timedelta(hours=49), after), (timedelta(days=5), after)):
+        now = datetime.now(UTC) + later
+        review = monthly_review.build(db, tenant, now)
+        found = {r.key: r for r in review.results}["directory_sync_running"]
+        assert found.status == rollups.check_matrix(db, [tenant], now).rows[0].cells[found.key].status == status
+        assert [f.severity for f in found.findings] == (["critical"] if status == "fail" else [])
+        assert grades.assess(db, tenant, now).letter == grades.grade(review.results).letter
+    assert ("when it was last read, 5 days ago" in found.summary) == (after == "unavailable")
+
+
+def test_sync_not_read_for_days_isnt_a_change(db, two_tenants, factory):
+    """Neither when collection stops nor when it starts again. A sync that stopped is one."""
+    alpha, _ = two_tenants
+    _collect(db, alpha, factory, _org())
+
+    def table(days=0):
+        report = data_reports.build(db, store.get_tenant(db, alpha), "hybrid", datetime.now(UTC) + timedelta(days=days))
+        return report.sections[0]
+
+    running, unread = table(), table(days=5)
+    assert unread.rows[1][1] == "Not known"
+    assert not month_changes.compare_sections(running, unread).changes
+    assert not month_changes.compare_sections(unread, running).changes
+    _collect(db, alpha, factory, _org(last_sync=30))
+    [change] = month_changes.compare_sections(running, table()).changes
+    assert change.diffs == [("Value", "Running", "Stopped")]
 
 
 def test_sync_checks_unavailable_for_cloud_only_and_uncollected(db, two_tenants, factory):

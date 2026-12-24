@@ -159,6 +159,24 @@ class UserLink(PageLink):
     """An account's name that opens its page."""
 
 
+class Seen(str):
+    """When a device was last seen, with how many days ago that was when it was read (``days``). Filters by age go by
+    those, as the figures do, so "Not checking in: 2" still opens those 2 when the data is days old."""
+
+    def __new__(cls, text: str, days: int):
+        obj = super().__new__(cls, text)
+        obj.days = days
+        return obj
+
+    def __getnewargs__(self):
+        return (str(self), self.days)
+
+
+class Lapsed(str):
+    """What a cell says when it was read too long ago to go by ("Not known"). That's about when data was collected, not
+    about the client, so What changed passes over it."""
+
+
 def user_path(tenant_id: int, user_id: str) -> str:
     return f"/tenants/{tenant_id}/users/{quote(str(user_id), safe='')}"
 
@@ -1141,7 +1159,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
         rows = [u for u in users if u.get("userType") == "Guest"]
         rows.sort(key=lambda u: (last_sign_in(u) or datetime.min.replace(tzinfo=UTC), u.get("createdDateTime") or ""))
-        cutoff = now.timestamp() - 90 * 86400
+        cutoff = snap.read_at("users", now).timestamp() - 90 * 86400
         for u in rows:
             last = last_sign_in(u)
             pending = u.get("externalUserState") == "PendingAcceptance"
@@ -1694,12 +1712,13 @@ def _support_advice(support: devices.OsSupport) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _seen(value: str | None, now: datetime) -> str:
+def _seen(value: str | None, read: datetime, now: datetime) -> str:
     days = devices.days_since(value, now)
     if days is None:
         return "Never"
     # Always a date first, so the last-30-days filter and date sorting read "today" too.
-    return f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
+    text = f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
+    return Seen(text, devices.days_since(value, read))
 
 
 @report(
@@ -1792,7 +1811,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                     devices.os_label(d),
                     COMPLIANCE.get(d.get("complianceState"), d.get("complianceState")),
                     d.get("isEncrypted") if devices.is_computer(d) else "",
-                    _seen(d.get("lastSyncDateTime"), now),
+                    _seen(d.get("lastSyncDateTime"), read, now),
                     _date(d.get("enrolledDateTime")),
                     " ".join(p for p in (d.get("manufacturer"), d.get("model")) if p),
                 ],
@@ -1839,7 +1858,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 devices.os_label(d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 d.get("isManaged"),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
                 _date(d.get("registrationDateTime")),
                 d.get("accountEnabled"),
             ],
@@ -1984,7 +2003,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, n
                 bool(found),
                 _date(last if isinstance(last, str) else None),
                 _date(refresh if isinstance(refresh, str) else None),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
             ],
             "low" if not found and d.get("trustType") == "AzureAd" else None,
         )
@@ -2024,7 +2043,7 @@ def _recovery_key_section(
                 has_key,
                 saved.get("keys") if isinstance(saved.get("keys"), int) else 0,
                 _date(saved.get("latest") if isinstance(saved.get("latest"), str) else None),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
             ],
             # Hybrid joined computers often save theirs in on-premises Active Directory instead.
             ("low" if d.get("trustType") == devices.HYBRID else "medium") if is_encrypted and not has_key else None,
@@ -2069,7 +2088,7 @@ def _sync_word(problem: tuple[str, str] | None, last: str | None, lately: bool) 
     if not last:
         return "No record"
     if not problem and not lately:
-        return "Not known"
+        return Lapsed("Not known")
     return {None: "Running", "critical": "Stopped", "high": "Late", "medium": "Stopped"}[problem and problem[0]]
 
 

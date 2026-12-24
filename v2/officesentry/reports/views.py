@@ -411,7 +411,7 @@ def _is_age(d: date | None, preset: str, today: date) -> bool:
         return d is None
     if d is None:
         return False
-    days = (today - d).days
+    days = getattr(cell, "days", (today - d).days)  # a device's last sign-in or check-in counts from when it was read
     if preset == "future":
         return days < 0
     if preset == "lt30":

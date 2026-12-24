@@ -377,6 +377,21 @@ def test_inactive_guests_are_listed_by_their_address(db, two_tenants):
     assert sorted(r[0] for r in rows) == ["g#EXT#@x.com", "sam@consultants.example"]
 
 
+def test_guests_are_as_inactive_as_when_they_were_read_in_both_reports(db, two_tenants):
+    """The Guests report said another guest was to review once time had passed, and Inactive accounts didn't."""
+    alpha, _ = two_tenants
+    guest = next(u for u in USERS if u.get("userType") == "Guest")
+    quiet = dict(guest, id="u7", userPrincipalName="q#EXT#@x.com", mail="quiet@partner.example")
+    quiet["signInActivity"] = {"lastSuccessfulSignInDateTime": "2026-07-04T00:00:00Z"}  # 87 days before it was read
+    seed_tenant(db, alpha, users=USERS + [quiet])
+    db.execute("UPDATE runs SET finished_at = '2026-09-29T01:00:00Z'")
+    tenant, later = store.get_tenant(db, alpha), datetime(2026, 10, 12, tzinfo=UTC)
+    inactive = {r[0] for r in sections(build(db, tenant, "inactive", later))["Inactive guests"].rows}
+    guests = sections(build(db, tenant, "guests", later))["Guest accounts"]
+    said = {r[0] for r, flag in zip(guests.rows, guests.flags, strict=True) if flag}
+    assert said == inactive == {"g#EXT#@x.com"}
+
+
 def test_inactive_never_signed_in_wording(db, two_tenants):
     alpha, _ = two_tenants
     new = dict(CARL, id="u7", userPrincipalName="new@x.com", createdDateTime="2026-08-01T00:00:00Z", signInActivity={})
