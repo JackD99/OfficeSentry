@@ -71,6 +71,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         "see",
         True,
     ),
+    Capability(
+        "billing.view",
+        "Seats to bill",
+        "How many people and computers each client has beside the number and price agreed with them, with the name of "
+        "everyone counted or left out. Client users can never hold it.",
+        "see",
+    ),
     Capability("reports.people", "People", "The People tab and each person's page.", "see", True),
     Capability("reports.changes", "What changed", "Month-over-month changes for a client.", "see", True),
     Capability(
@@ -121,6 +128,12 @@ CAPABILITIES: tuple[Capability, ...] = (
         "projects.manage",
         "Update projects",
         "Mark projects proposed, won or declined, and check prospects that aren't clients yet.",
+        "work",
+    ),
+    Capability(
+        "billing.manage",
+        "Agree seats and record months",
+        "Set the number and price agreed with a client, choose who counts, and record a month as billed.",
         "work",
     ),
     Capability("designs.manage", "Design custom reports", "Create and edit report designs.", "work"),
@@ -201,9 +214,10 @@ def _caps(*keys: str) -> frozenset[str]:
     return frozenset(keys)
 
 
-# Who rang how much is personal, so no built-in role gets it for holding everything else in its group: the ones that
-# explain a bill are given it by name below, and an admin can tick it for anyone else.
-BY_NAME = ("reports.calls",)
+# Who rang how much is personal, and what was agreed with a client is the MSP's own business, so no built-in role gets
+# either for holding everything else in its group: the ones that explain a bill are given them by name below, and an
+# admin can tick them for anyone else.
+BY_NAME = ("reports.calls", "billing.view")
 SEE = tuple(c.key for c in CAPABILITIES if c.group == "see" and c.key not in BY_NAME)
 WORK = tuple(c.key for c in CAPABILITIES if c.group == "work")
 RUN = tuple(c.key for c in CAPABILITIES if c.group == "run")
@@ -226,7 +240,7 @@ TEMPLATES: tuple[Template, ...] = (
         "Every client and every report; manages clients, approves month-end reports. Not users or settings.",
         STAFF,
         ALL_CLIENTS,
-        _caps(*SEE, "reports.calls", *WORK, "clients.manage", "activity_log.read"),
+        _caps(*SEE, *BY_NAME, *WORK, "clients.manage", "activity_log.read"),
     ),
     Template(
         "second_line",
@@ -272,6 +286,7 @@ TEMPLATES: tuple[Template, ...] = (
             "reports.security",
             "reports.tenant",
             "reports.calls",
+            "billing.view",
             "reports.changes",
             "emails.view",
             "projects.view",
@@ -281,6 +296,7 @@ TEMPLATES: tuple[Template, ...] = (
             "month_end.review",
             "month_end.approve",
             "projects.manage",
+            "billing.manage",
         ),
     ),
     Template(

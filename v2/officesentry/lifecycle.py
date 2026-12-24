@@ -230,7 +230,7 @@ def delete_tenant(conn, tenant, user: str, delete_users: list[int] = ()) -> dict
         conn.execute(f"PRAGMA secure_delete = {('OFF', 'ON', 'FAST')[int(previous)]}")
 
 
-# Audit actions whose detail can name the client's people (UPNs, email addresses, delivery errors).
+# Audit actions whose detail can name the client's people (names, UPNs, email addresses, delivery errors).
 PERSONAL_DETAIL = (
     "finding_accepted",
     "finding_unaccepted",
@@ -239,6 +239,8 @@ PERSONAL_DETAIL = (
     "email_retried",
     "alert_sent",
     "alert_failed",
+    "seats_choice_changed",
+    "seats_rules_changed",
 )
 REDACTED = "(removed when the client was deleted)"
 

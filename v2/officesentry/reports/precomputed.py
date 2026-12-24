@@ -15,6 +15,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
+* ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -32,7 +33,9 @@ A stored row is used only while its fingerprint matches what the row would be bu
   start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project;
-* ``rollup:files-and-mailboxes``: the last read by day that found something new.
+* ``rollup:files-and-mailboxes``: the last read by day that found something new;
+* ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
+  time zone and style its dates are in. Never what was agreed: that's read as it is.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
 sees a figure built from older data than the live page would use. What changed and the Clients page stop building
@@ -57,7 +60,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
 
-from .. import laptops, licences, phone_numbers, tasks
+from .. import formatting, laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -112,6 +115,27 @@ def _project_statuses(conn, tenant_id: int) -> list:
         (tenant_id,),
     ).fetchone()
     return list(row)
+
+
+SEATS = "seats:"  # and the month
+
+
+def _seat_inputs(conn, tenant_id: int, month: str) -> list:
+    """What a client's seats are counted by, besides its data (``seats.py``, ``seat_records.py``)."""
+    rules = conn.execute(
+        "SELECT key, value FROM settings WHERE key LIKE 'seats.%' UNION ALL"
+        " SELECT 'own:' || key, value FROM client_settings WHERE tenant_id = ? AND key LIKE 'seats.%' ORDER BY 1",
+        (tenant_id,),
+    ).fetchall()
+    chosen = conn.execute(
+        "SELECT line, object_id, counts, set_at FROM seat_choices WHERE tenant_id = ? ORDER BY id", (tenant_id,)
+    ).fetchall()
+    before = conn.execute(
+        "SELECT MAX(id), TOTAL(items IS NOT NULL) FROM seat_months WHERE tenant_id = ? AND month < ?",
+        (tenant_id, month),
+    ).fetchone()
+    shown = formatting.current()
+    return [[list(r) for r in rules], [list(r) for r in chosen], list(before), shown.zone, shown.style]
 
 
 def stored_rows(conn, kind: str, tenants, now: datetime | None, rebuild: bool = False):
@@ -185,6 +209,8 @@ class Rows:
             parts.append(_open_findings(self.conn, tenant["id"], self.now))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
+        if self.kind.startswith(SEATS):
+            parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)
 
     def get(self, tenant, fingerprint: str):
@@ -217,7 +243,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, upcoming
+    from .. import grades, month_end, projects, search_index, seat_records, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, monthly_review, rollups  # they import this module
     from .registry import DECLARED
@@ -257,6 +283,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    seat_records.refresh(conn, tenant, rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
             rollup(key)

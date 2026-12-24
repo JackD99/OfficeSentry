@@ -1,0 +1,47 @@
+{#- What counts as a seat (web/seats.settings and client_rules): for all clients, or for one, where each rule can be the
+    same as for all clients. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tenant_header with context %}
+{% from "_scope.html" import scope, scope_here with context %}
+{% from "_overrides.html" import differing as clients_that_differ with context %}
+{% block title %}What counts as a seat{{ ' · ' ~ tenant.name if tenant }} · Office Sentry{% endblock %}
+{% block content %}
+{% if tenant %}
+{{ tenant_header(tenant, 'seats', title='What counts as a seat', back=('Seats to bill', url_for('seats.client', tenant_id=tenant.id))) }}
+{{ scope('Applies to ' ~ tenant.name ~ ' only.', 'Anything you leave the same as all clients follows that when it changes.') }}
+{% else %}
+<div class="page-head"><div><h2 class="page-title">What counts as a seat</h2>
+  <div class="sub">Who and what <a href="{{ url_for('seats.index') }}">Seats to bill</a> counts, by the way you charge. Every client's page shows who that leaves out, and why.</div></div></div>
+{{ scope_here() }}
+{% endif %}
+<div class="grid-main">
+<form method="post" data-changes>
+  {{ csrf() }}
+  {% for title, names in groups %}
+  <section class="card">
+    <h2>{{ title }}</h2>
+    {% for name in names %}
+    {% if name == 'names' %}
+    {% if tenant %}<label>{{ labels[name] }} <select name="names_from"><option value="same"{% if values[name] == 'same' %} selected{% endif %}>Same as all clients ({{ defaults[name] }})</option><option value="own"{% if values[name] != 'same' %} selected{% endif %}>Only the ones below</option></select></label>{% endif %}
+    <label>{{ labels[name] if not tenant else 'This client\'s own' }} <input name="names" maxlength="{{ names_max }}" value="{{ values[name] if values[name] != 'same' else '' }}" placeholder="None">
+      <span class="hint">{{ hints[name] }}</span></label>
+    {% else %}
+    <label>{{ labels[name] }} <select name="{{ name }}">
+      {% if tenant %}<option value="same"{% if values[name] == 'same' %} selected{% endif %}>Same as all clients ({{ defaults[name] }})</option>{% endif %}
+      {% for value, label in options[name] %}<option value="{{ value }}"{% if value == values[name] %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>{% if hints[name] %}<span class="hint">{{ hints[name] }}</span>{% endif %}</label>
+    {% endif %}
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <div class="form-actions"><button class="primary">Save</button></div>
+</form>
+<aside class="card">
+  <h2>As saved now</h2>
+  <dl class="kv stacked">{% for line, text in in_words.items() %}<dt>{{ titles[line] }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+  <p class="muted small">Months already recorded keep the rules they were counted by. For one account or computer, use "Change" beside it on the client's page.</p>
+</aside>
+</div>
+{% if not tenant %}{{ clients_that_differ(differing, 'rules for seats') }}{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

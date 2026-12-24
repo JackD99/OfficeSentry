@@ -321,4 +321,5 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 }
 
 /* Reviews: the client and who it goes to are the words to read, so they aren't the columns that give way. */
+@media (min-width: 641px) { .tick-col { width: 1%; } }
 @media (min-width: 641px) { .queue-table td[data-label="Client"], .queue-table td[data-label="Goes to"] { min-width: 8.4em; } }

@@ -343,6 +343,12 @@ An answer you write once fills every pack that asks for it. Download a pack as P
 Access* project; unencrypted laptops become a *Device management* one. Each has what was found, how big the job is, a rough
 estimate and where it stands, agreed work first, and a branded proposal PDF to send. It drops off the list once its findings are fixed.
 
+<!-- since 2.13.0 -->
+**Seats to bill** counts the people and computers at each client for MSPs that charge for them, beside the number agreed. It
+names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
+known instead of showing a lower one. Only your team sees it.
+<!-- /since -->
+
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the
 meeting, what's already good, and a PDF to leave behind.

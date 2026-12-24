@@ -561,6 +561,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
+<!-- since 2.13.0 -->
+- **Seats to bill** (`/seats`, and on each client's Overview), for people who
+  charge by the person or computer: how many each client has, beside the
+  number agreed with them, who was added and who has gone since last month, and
+  what it comes to. Each client's page names everyone who counts and everyone
+  who doesn't, with the reason: a guest, a shared mailbox, a service account,
+  blocked, no paid licence, a computer not seen lately or listed twice. You
+  choose the rules, for all clients or one, and can decide about one account by
+  hand. A count that rests on a failed, partial or old collection says *Not
+  known* and what it last was, never a lower number. *Record* keeps a month
+  as you billed it; recording it again keeps the first version and asks why.
+  Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
+  names and counts but not what you agreed, so you can send it to them. See
+  [Seats to bill](docs/seats-to-bill.md).
+<!-- /since -->
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether

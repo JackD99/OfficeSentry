@@ -64,8 +64,8 @@ NOT_WHEN_NEW = {
     "backups.recovery_key": "once cloud storage is connected",
     "restore.restored": "once a backup has been restored",
 }
-# Pages about what the address asks for after "?": the first account, on both installs.
-QUERIES = {"trouble.account": "?user=1"}
+# Pages about what the address asks for after "?": the first account of Office Sentry's own, or of a client's.
+QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000"}
 ARG = re.compile(r"<(?:\w+:)?(\w+)>")
 
 # What a client sees: their home page and their own client's pages.

@@ -111,6 +111,11 @@ def fill(db, tenant, who) -> dict:
         [],
         "batch",
     )
+    db.executemany(
+        "INSERT INTO seat_months (tenant_id, month, version, currency, figures, rules, items, recorded_by, recorded_at)"
+        " VALUES (?, ?, 1, 'GBP', '{}', '{}', X'00', 'x', ?)",
+        [(tenant, f"{w:%Y-%m}", f"{w:%Y-%m-%dT%H:%M:%SZ}") for w in when],
+    )
     for days in reversed(AGES):
         history._collect(db, tenant, {"user": [("u", history.person(f"{who} {days}"))]}, days_ago=days)
     return {
@@ -135,6 +140,7 @@ def held(db, tenant, rows) -> dict:
             "SELECT COUNT(*) FROM state_runs r JOIN runs x ON x.id = r.run_id"
             f" WHERE x.tenant_id = {tenant} AND x.collector = 'users'"
         ),
+        "seat_months": count(f"SELECT COUNT(*) FROM seat_months WHERE tenant_id = {tenant} AND items IS NOT NULL"),
         "signin_days": sum("sign_in_account" in kinds_of(db, r) for r in rows["signins"]),
         "findings_days": count(f"SELECT COUNT(*) FROM findings WHERE id IN ({marks(rows['findings'])})"),
         "issued_days": count(f"SELECT COUNT(*) FROM issued_reports WHERE id IN ({marks(rows['issued'])})"),
@@ -147,6 +153,7 @@ SHORT = {
     "history_audit_years": 1,
     "history_activity_months": 6,
     "state_months": 6,
+    "seat_months": 2,
     "signin_days": 60,
     "findings_days": 30,
     "issued_days": 365,
@@ -158,6 +165,7 @@ LONG = {
     "history_audit_years": None,
     "history_activity_months": None,
     "state_months": None,
+    "seat_months": None,
     "signin_days": None,
     "findings_days": None,
     "issued_days": None,
@@ -169,6 +177,7 @@ LEFT = {
     "history_audit_years": 2,
     "history_activity_months": 2,
     "state_months": 2,
+    "seat_months": 1,
     "signin_days": 1,
     "findings_days": 1,
     "issued_days": 1,

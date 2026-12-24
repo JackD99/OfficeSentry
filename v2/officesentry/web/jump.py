@@ -223,6 +223,7 @@ PAGES: tuple[Page, ...] = (
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
+    Page("seats.index", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Page(
         "auth.account",
         "My account",
@@ -256,6 +257,7 @@ TABS: tuple[Tab, ...] = (
         "settings for this client only exceptions retention alerts margin contact",
     ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
+    Tab("seats.client", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )
 

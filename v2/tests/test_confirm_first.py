@@ -124,6 +124,13 @@ NOT_CONFIRMED = {
     "onboarding.partner_check": NOTHING_SAVED,
     "onboarding.partner_start": NOTHING_SAVED,
     "projects.set_status": STAFF_WORK,
+    # What counts and what was agreed. A month already recorded keeps every version of itself.
+    "seats.agreed": STAFF_WORK,
+    "seats.client_rules": STAFF_WORK,
+    "seats.item": STAFF_WORK,
+    "seats.record": STAFF_WORK,
+    "seats.record_ticked": STAFF_WORK,
+    "seats.settings": STAFF_WORK,
     "prospects.again": STAFF_WORK,
     "prospects.delete": STAFF_WORK,
     "prospects.start": STAFF_WORK,

@@ -93,6 +93,7 @@ from . import (
     restore_pages,
     saved_views,
     search,
+    seats,
     settings_pages,
     share,
     site_pages,
@@ -637,6 +638,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(finding.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
+    app.register_blueprint(seats.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
