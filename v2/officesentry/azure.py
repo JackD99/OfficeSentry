@@ -28,6 +28,7 @@ from .devices import parse_ts
 from .text import plural
 
 COLLECTORS = ("azure_estate", "azure_security")
+CHECKS = ("azure_server_backup", "azure_open_to_internet")
 ACTOR = "Azure"
 READER = "acdd72a7-3385-48ef-bd42-f606fba81ae7"  # the Reader role's ID, the same in every Azure
 CHECK_EVERY = timedelta(hours=1)  # a client whose role hasn't been seen yet...
@@ -262,10 +263,10 @@ def _delete_task(ctx: tasks.TaskContext) -> dict:
 
 
 def forget(conn, tenant_id: int) -> int:
-    """Take out everything read from a client's Azure, its history included. Returns how many runs that was. The
-    client's stored rows (``precomputed``) go too, whatever they're of, since several name what's in Azure: they're
-    built again from what's left. Its peer comparison stays: that's about the other clients, with nothing of Azure in
-    it, and is only worked out once a month."""
+    """Take out everything read from a client's Azure, with its history and the findings about it. Returns how many
+    runs that was. The client's stored rows (``precomputed``) go too, whatever they're of, since several name what's in
+    Azure: they're built again from what's left. Its peer comparison stays: that's about the other clients, with nothing
+    of Azure in it, and is only worked out once a month."""
     from .reports import benchmark
 
     marks = ", ".join("?" * len(COLLECTORS))
@@ -282,6 +283,9 @@ def forget(conn, tenant_id: int) -> int:
             (tenant_id, tenant_id),
         )
         conn.execute("DELETE FROM metrics WHERE tenant_id = ? AND key LIKE 'azure.%'", (tenant_id,))
+        # They name servers and addresses, those fixed long ago too.
+        for table in ("findings", "finding_notes", "check_revisions"):
+            conn.execute(f"DELETE FROM {table} WHERE tenant_id = ? AND rule_key IN (?, ?)", (tenant_id, *CHECKS))
         conn.execute("DELETE FROM summary_cache WHERE tenant_id = ? AND kind != ?", (tenant_id, benchmark.KIND))
     return runs
 

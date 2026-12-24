@@ -792,7 +792,8 @@ def _attachments(
         elif key == monthly_review.SUMMARY_KEY:
             data = _pdf(app, "reports/monthly_review.html", report=monthly(), appendix=False, **(review_context or {}))
         elif key == "evidence":
-            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now))
+            held_back = client_portal.checks_held_back(conn, tenant["id"])
+            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now, held_back=held_back))
             data = (
                 _pdf(app, "reports/scheme_pack.html", r=result, V=schemes)
                 if filename.endswith(".pdf")
@@ -1511,8 +1512,8 @@ def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: boo
     look, inline = email_brand(conn)
     note = ""
     if part.held_back:
-        note = f"Not sent to {tenant['name']}'s own contacts: {', '.join(part.held_back)}. Nobody has chosen the "
-        note += "report behind it for them."
+        note = f"Not sent to {tenant['name']}'s own contacts: {'; '.join(part.held_back)}. Nobody has chosen the "
+        note += f"{'report behind it' if len(part.held_back) == 1 else 'reports behind them'} for them."
     html = render(
         app,
         "emails/alert.html",

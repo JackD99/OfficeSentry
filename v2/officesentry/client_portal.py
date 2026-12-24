@@ -155,8 +155,16 @@ SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history
 OPT_IN = frozenset({"compare"})
 # Reports that "every report" leaves out: a list of ways in isn't for a client's people unless somebody ticked it.
 BY_NAME = frozenset({"routes-to-admin"})
-# The checks that point to one of them, by key: a client's people see those with the report, or not at all.
-CHECKS_BY_NAME = {"admin_routes": "routes-to-admin"}
+# The checks that say what one report says, by key: a client's people see those with the report, or not at all.
+CHECKS_BY_NAME = {
+    "admin_routes": "routes-to-admin",
+    "antivirus_on": "laptop-protection",
+    "software_attacks": "software-weaknesses",
+    "software_supported": "software-weaknesses",
+    "dlp_test_mode": "data-protection",
+    "azure_server_backup": "azure-backup",
+    "azure_open_to_internet": "azure-security",
+}
 # What migration 0059 stored on installs that already had client accounts.
 EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
 # What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show

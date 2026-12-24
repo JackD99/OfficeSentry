@@ -2976,12 +2976,6 @@ EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the 
         "storage separate from Microsoft 365, kept for 12 months, with credentials separate from the Microsoft 365 "
         "administrator accounts. The last restore test was on 2 September 2026.",
     ),
-    "anti_malware": (
-        "Yes",
-        "All laptops and desktops run Microsoft Defender Antivirus with Defender for Endpoint, which updates "
-        "automatically, scans files on access and blocks malicious websites through SmartScreen. Phones and tablets "
-        "only install apps from the Apple App Store and Google Play, enforced by Intune.",
-    ),
     "patching_14_days": (
         "Yes",
         "Windows updates install through Intune update rings with a 3-day deferral, and Harbour IT checks every "

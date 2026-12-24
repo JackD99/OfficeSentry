@@ -8,82 +8,22 @@ from dataclasses import dataclass, field
 
 from .. import arm, azure, outsiders
 from .. import azure_facts as facts
+from ..azure_view import (  # noqa: F401  (the Azure reports import these from here)
+    ESTATE,
+    NOT_KNOWN,
+    SECURITY,
+    Estate,
+    count,
+    number,
+    objects,
+    text,
+    texts,
+)
 from ..snapshot import TenantSnapshot
 from ..text import counted, listed, verb
 from .data_reports import DataReport
 
-NOT_KNOWN = "Not known"
 OFF = "Azure isn't switched on for this client."  # clients read it too
-ESTATE, SECURITY = azure.COLLECTORS
-
-
-def text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def number(value) -> float | None:
-    return value if isinstance(value, int | float) and not isinstance(value, bool) else None
-
-
-def count(value) -> int:
-    found = number(value)
-    return int(found) if found and found > 0 else 0
-
-
-def texts(value) -> list[str]:
-    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
-
-
-def objects(snap: TenantSnapshot, collector: str, kind: str) -> list[dict]:
-    return [o for o in snap.objects(collector, kind) or [] if isinstance(o, dict)]
-
-
-class Estate:
-    """One collection of a client's Azure, as a report reads it."""
-
-    def __init__(self, snap: TenantSnapshot, collector: str):
-        self.snap, self.collector = snap, collector
-        self.status = next(iter(objects(snap, collector, "azure_status")), None)
-        self.subs = {text(s.get("_id")): s for s in objects(snap, collector, "azure_subscription")}
-
-    def objects(self, kind: str) -> list[dict]:
-        return objects(self.snap, self.collector, kind)
-
-    def sub(self, sid) -> str:
-        """A subscription's name, or its ID when that's all there is."""
-        return text(self.subs.get(text(sid), {}).get("name")) or text(sid)
-
-    def state(self, part: str) -> str:
-        return facts.part_state(self.status, part)
-
-    def known(self, *parts: str) -> bool:
-        return all(facts.known(self.status, part) for part in parts)
-
-    def some(self, part: str) -> bool:
-        """Whether anything was read of ``part``, even if not in every subscription."""
-        return self.state(part) in (facts.READ, facts.UNUSED, facts.PARTLY)
-
-    def knows_in(self, sid, *parts: str) -> bool:
-        """Whether ``parts`` were read in one subscription."""
-        name = self.sub(sid)
-        return all(self.some(part) and name not in facts.missing_from(self.status, part) for part in parts)
-
-    def unread(self, *parts: str) -> list[str]:
-        """A sentence for each part that couldn't be read everywhere."""
-        out = []
-        for part in parts:
-            state = self.state(part)
-            if state in (facts.READ, facts.UNUSED):
-                continue
-            where = listed(facts.missing_from(self.status, part))
-            why = (
-                "Office Sentry's role doesn't allow it"
-                if state == facts.REFUSED
-                else "Azure didn't let Office Sentry read it"
-            )
-            named = part[0].upper() + part[1:]
-            out.append(f"{named}: not known{f' in {where}' if where else ''}. {why}.")
-        return out
 
 
 def ready(snap: TenantSnapshot, out: DataReport, collector: str, title: str) -> Estate | None:

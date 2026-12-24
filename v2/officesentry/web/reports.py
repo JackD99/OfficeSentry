@@ -34,6 +34,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import as_of, saved_views
+from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
     by_report,
@@ -302,7 +303,7 @@ def evidence_pack(tenant_id: int):
         return redirect(
             url_for("evidence.scheme_page", tenant_id=t["id"], scheme=_scheme_for(request.args["set"]), show=_show())
         )
-    results = schemes.assess_all(g.db, t)
+    results = schemes.assess_all(g.db, t, held_back=evidence_pages.held_back(t))
     if not is_staff():  # a client account sees the schemes its client's portal shows
         results = [r for r in results if portal_of(t["id"]).shows_scheme(r.scheme.key)]
     by_key = {r.scheme.key: r for r in results}

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from markupsafe import escape
 
-from officesentry import delivery, month_end, store
+from officesentry import client_portal, delivery, month_end, store
 from officesentry.reports import monthly_review, summary
 from officesentry.severity import PROBLEMS
 from tests.conftest import login, make_user
@@ -29,6 +29,7 @@ def _urgent(report) -> int:
 def test_the_client_home_is_the_clients_copy_of_the_month(client, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
+    client_portal.save(db, client_portal.EVERYTHING, "admin", alpha)  # no check is kept from the client's copy
     period = this_month()
     report = monthly_review.build(db, store.get_tenant(db, alpha))
     left, kept = report.failing[0], report.failing[1]
@@ -94,6 +95,7 @@ def test_the_verdict_names_the_most_urgent_item(db, two_tenants):
 def test_the_report_email_carries_the_month_as_the_pdf_does(app, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
+    client_portal.save(db, client_portal.EVERYTHING, "admin", alpha)  # no check is kept from the client's copy
     period = this_month()
     t = store.get_tenant(db, alpha)
     s = _row(db, "email_schedules", _schedule(db, alpha, [], reports=()))

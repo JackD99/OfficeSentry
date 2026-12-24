@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
 from .schemes import (
+    ANTI_MALWARE,
     TRAINING,
     Audit,
     Control,
@@ -331,9 +332,8 @@ TECHNOLOGICAL = Theme(
             "8.7",
             "Protection against malware",
             "Malware protection runs on every device, and mail is filtered for malicious content.",
-            topic="anti_malware",
             support=("device_compliance",),
-            scope=OUTSIDE,
+            **ANTI_MALWARE,
         ),
         Control(
             "8_8",

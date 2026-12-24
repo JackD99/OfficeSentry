@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .. import grades
+from .. import client_portal, grades
 from ..db import utcnow
 from ..severity import PROBLEMS
 from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
@@ -163,7 +163,8 @@ class Context:
     @property
     def evidence(self) -> evidence.EvidencePack:
         if self._evidence is None:
-            self._evidence = evidence.build(self.conn, self.tenant, self.now)
+            held_back = client_portal.checks_held_back(self.conn, self.tenant["id"])
+            self._evidence = evidence.build(self.conn, self.tenant, self.now, held_back)
         return self._evidence
 
     @property
@@ -547,7 +548,7 @@ def b_licence_spend(ctx: Context, s: dict) -> dict:
 def b_upcoming(ctx: Context, s: dict) -> dict:
     items = ctx.quarter.upcoming
     if not items:
-        return {"empty": "Nothing falls due in the next 90 days."}
+        return {"empty": "Nothing is known to fall due in the next 90 days."}
     limit = int(s.get("max") or 10)
     return {"rows": items[:limit], "more": max(0, len(items) - limit)}
 

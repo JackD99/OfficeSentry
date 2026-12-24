@@ -8,6 +8,7 @@ import re
 from datetime import date
 
 from . import devices
+from .values import as_text, positive
 
 COLLECTOR = "software_weaknesses"
 # The parts the collection reads, each on its own and with a permission of its own.
@@ -67,3 +68,27 @@ def support_ended(status: str, day: date | None, today: date) -> bool:
 def silent(last_seen: str, now) -> bool:
     days = devices.days_since(last_seen, now)
     return days is not None and days > SILENT_DAYS
+
+
+def fixes(software: dict) -> int:
+    """How many weaknesses updating a piece of software would close: not those Microsoft says have no update, nor any
+    the client has decided in Defender to live with."""
+    if software.get("excepted") is True:
+        return 0
+    return max(positive(software.get("weaknesses")) - positive(software.get("unfixed")), 0)
+
+
+_SYSTEM = re.compile(
+    r"windows_(server(_\w+)?|\d\w*|xp|vista|rt)|mac_?os(_x)?(_\w+)?|(\w+_)?linux(_\w+)?|ubuntu|debian", re.I
+)
+
+
+def operating_system(software: dict) -> bool:
+    """Whether it's Windows, macOS or Linux itself, which Defender lists beside the applications on it."""
+    return bool(_SYSTEM.fullmatch(as_text(software.get("name")).strip().replace(" ", "_")))
+
+
+def component(software: dict) -> bool:
+    """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
+    nothing to install for the part itself."""
+    return as_text(software.get("advice")).lower().startswith("attention required")

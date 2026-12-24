@@ -271,6 +271,13 @@ def test_every_check_runs_on_real_data(db, live):
         "risky_users",
         # Access reviews need the 2.8 permission, and Entra ID P2 or Governance. It has no guests to review.
         "admin_access_reviews",
+        # It was recorded before Laptop health, Defender for Endpoint, data loss policies and Azure were read.
+        "antivirus_on",
+        "software_attacks",
+        "software_supported",
+        "dlp_test_mode",
+        "azure_server_backup",
+        "azure_open_to_internet",
     }
     assert {k for k, r in results.items() if r.status == "unavailable"} == nothing_to_check
     assert results["legacy_auth_blocked"].status == "pass"

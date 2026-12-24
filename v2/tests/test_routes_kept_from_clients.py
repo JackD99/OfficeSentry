@@ -29,7 +29,7 @@ from tests.test_routes_to_admin import world  # noqa: F401
 
 TITLE = next(r.title for r in RULES if r.key == KEY)
 PERIOD = month_end.current_period("UTC")
-PICKED = portal.Choice(portal.EVERYTHING.pages, frozenset({"mfa", "routes-to-admin"}))
+PICKED = portal.Choice(portal.EVERYTHING.pages, frozenset({"mfa", *portal.CHECKS_BY_NAME.values()}))
 CHOICES = {"suggested": None, "everything": portal.EVERYTHING}
 
 
@@ -99,7 +99,8 @@ def test_the_team_sees_it_and_is_told_the_client_does_not(client, db, alpha):
     review = client.get(f"/reporting/{PERIOD}/{alpha}").text
     assert "routes to admin rights to review" in review and "see this check in the portal" in review
     page = unescape(client.get(f"/tenants/{alpha}/report").text)
-    assert f"{TITLE}: this check has findings that Alpha Ltd doesn't see" in page
+    note = re.search(r"Alpha Ltd doesn't see the findings of \d+ checks[^:]*: ([^<]*)\.\n", page)[1]
+    assert TITLE in note.split("; ")
     assert "left out of Alpha Ltd's copy" not in page  # nobody left anything out themselves
     assert "Route " not in page
 
@@ -109,7 +110,8 @@ def test_the_team_sees_it_and_is_told_the_client_does_not(client, db, alpha):
     portal.save(db, PICKED, "admin", alpha)
     assert "see this check in the portal" not in client.get(f"/reporting/{PERIOD}/{alpha}").text
     page = unescape(client.get(f"/tenants/{alpha}/report").text)
-    assert "this check has findings that" not in page and "Route " in page
+    note = re.search(r"Alpha Ltd doesn't see the findings of [^<]*", page)
+    assert TITLE not in (note[0] if note else "") and "Route " in page
 
 
 # -- The month as it was approved -------------------------------------------------------------------------------
@@ -357,7 +359,9 @@ def test_the_alerts_preview_shows_both_emails(client, db, alpha, alert):
 
 def test_only_the_checks_behind_such_a_report_are_held_back(db, alpha):
     held = portal.checks_held_back(db, alpha)
-    assert held == {KEY} and set(portal.CHECKS_BY_NAME.values()) == portal.BY_NAME
+    assert held == set(portal.CHECKS_BY_NAME) and set(portal.CHECKS_BY_NAME.values()) > portal.BY_NAME
+    portal.save(db, portal.EVERYTHING, "admin", alpha)  # every report, but for the ones somebody has to tick
+    assert portal.checks_held_back(db, alpha) == {KEY}
     month = month_end.report_context(db, alpha, PERIOD, staff=False)["month_end"]
     assert month["hidden"] == month["held_back"] == {f"check:{KEY}"}
     view = delivery.ScheduledView("findings", "All", "", "csv")

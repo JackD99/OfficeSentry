@@ -77,7 +77,7 @@
     <ul class="list sched-list compact-sched">{% for s in coming_up %}{{ schedule_item(s) }}{% endfor %}</ul>
     <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Another one</a>
     {% else %}
-    <p class="muted small">A weekly email for your team of what falls due in the next 90 days: renewals and trials, expiring app secrets and certificates, mailboxes filling up, DMARC still at p=none and accepted risks to review. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
+    <p class="muted small">A weekly email for your team of what falls due in the next 90 days: renewals and trials, expiring app secrets and certificates, what Microsoft is switching off, mailboxes filling up, DMARC still at p=none and accepted risks to review. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
     <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Set up the weekly email</a>
     {% endif %}
   </section>

@@ -60,7 +60,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
 
-from .. import formatting, laptops, licences, phone_numbers, tasks
+from .. import azure, formatting, laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -254,6 +254,8 @@ class Rows:
             parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
+        if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
+            parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):

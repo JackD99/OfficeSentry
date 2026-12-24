@@ -117,10 +117,13 @@ def test_the_first_collection_is_the_starting_point(db, alpha, synced):
     assert not db.execute("SELECT 1 FROM findings WHERE check_update IS NOT NULL").fetchone()  # nor an update's doing
 
 
-def test_only_this_check_starts_quiet_and_only_the_sync_checks_lapse():
+def test_which_checks_start_quiet_and_which_lapse():
     """The two settings sit side by side on a check. Swapped, a new client's first collection would alert everyone."""
-    assert {r.key for r in RULES if r.starts_quiet} == {"admin_routes"}
-    assert {r.key for r in RULES if r.lapses} == {"directory_sync_running", "password_hash_sync"}
+    # Read only once somebody has switched them on or approved them, often long after the client was added.
+    later = {"software_attacks", "software_supported", "azure_server_backup", "azure_open_to_internet"}
+    assert {r.key for r in RULES if r.starts_quiet} == {"admin_routes", *later}
+    daily = {"antivirus_on", "dlp_test_mode", *later}  # what was fine two nights ago may not be now
+    assert {r.key for r in RULES if r.lapses} == {"directory_sync_running", "password_hash_sync", *daily}
 
 
 def test_a_client_from_before_the_upgrade_starts_the_same_way(client, db, alpha, synced, world):  # noqa: F811
@@ -448,6 +451,7 @@ def test_alerts_and_tickets_give_nothing_away(
     companies(db, (174, "Alpha Ltd"))
     autotask.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
     responses.post(HOOK, status=202)
+    names_company()
     accepts_tickets()
     names_company()
     assert alerts.after_sync(db, alerting, store.get_tenant(db, alpha), {"opened": [new["id"]]}) is True

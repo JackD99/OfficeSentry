@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 import pytest
 from openpyxl import load_workbook
 
-from officesentry import delivery, mailer
+from officesentry import client_portal, delivery, mailer
 from officesentry.reports import branding, cells, data_reports, docx_writer, tables, workbook
 from officesentry.reports.export import to_xlsx as review_xlsx
 from officesentry.reports.identity_reports import Money
@@ -187,6 +187,7 @@ def test_report_workbooks_lead_with_a_summary(db, two_tenants):
 def test_report_email_carries_the_brand_and_counts_every_failing_check(client, db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
+    client_portal.save(db, client_portal.EVERYTHING, "admin", alpha)  # no check is kept from the client's copy
     logo = branding.logo_data_uri(PNG)
     for key, value in (
         ("brand_name", "Harbour IT"),

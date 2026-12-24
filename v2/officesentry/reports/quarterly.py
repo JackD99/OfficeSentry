@@ -147,7 +147,8 @@ def _spend(lines: list[SkuLine]) -> list[SpendLine]:
 
 def build(conn, tenant, review: Report, now: datetime | None = None, without: Collection[str] = ()) -> Quarter:
     """The tenant's quarter, from stored data and the monthly review already built for it. ``without`` is the checks
-    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them."""
+    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them. What's
+    coming up leaves out what staff still have to check."""
     now = now or datetime.now(UTC)
     starts = _month_starts(now, MONTHS)
     since = start(now).strftime(ISO)
@@ -173,6 +174,6 @@ def build(conn, tenant, review: Report, now: datetime | None = None, without: Co
         projects=projects.assess(conn, tenant, now, snap, without),
         spend=_spend(review.licences.lines),
         currency=review.currency,
-        upcoming=[i for i in coming if i.window != upcoming.NO_DATE and i.check not in without],
+        upcoming=[i for i in coming if i.window != upcoming.NO_DATE and i.check not in without and not i.for_staff],
         score_start=_value_on_or_before(snap.history(SCORE_KEY), start(now)),
     )

@@ -130,7 +130,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
     known = parts.get(w.WEAKNESSES) == w.READ
     software = [s for s in _objects(snap, "weak_software") if positive(s.get("weaknesses"))] if known else []
-    software.sort(key=lambda s: (-_fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
+    software.sort(key=lambda s: (-w.fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
     seen = _devices(snap)
 
     ended = _ended(snap, seen, software, now.date())
@@ -165,14 +165,6 @@ def _name(s: dict) -> str:
     return w.software_name(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
 
 
-def _fixes(s: dict) -> int:
-    """How many weaknesses updating it would close: not those Microsoft says have no update, nor any the client
-    has decided in Defender to live with."""
-    if s.get("excepted") is True:
-        return 0
-    return max(positive(s.get("weaknesses")) - positive(s.get("unfixed")), 0)
-
-
 def _devices(snap: TenantSnapshot) -> dict[str, dict]:
     """The devices Defender protects, by its own ID: not those it has only noticed on the network. One Intune
     manages too has its name there, as in the other device reports, and its ``user``."""
@@ -202,12 +194,6 @@ def _device_name(d: dict) -> str:
 # -- What to update ---------------------------------------------------------------------------------
 
 
-def _component(s: dict) -> bool:
-    """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
-    nothing to install for the part itself."""
-    return as_text(s.get("advice")).lower().startswith("attention required")
-
-
 def _instruction(s: dict) -> str:
     """Microsoft's own advice, when it says what to do."""
     advice = as_text(s.get("advice"))
@@ -219,9 +205,9 @@ def _what_to_do(s: dict, unsupported: set[str]) -> str:
         return "Nothing: an exception is set in Defender"
     if _name(s) in unsupported:
         return REPLACE
-    if _component(s):
+    if w.component(s):
         return COMPONENT
-    if not _fixes(s):
+    if not w.fixes(s):
         return "No update yet: watch for one, or remove it"
     if advice := _instruction(s):
         return advice
@@ -376,10 +362,10 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], software: list[dict], to
         known = weak.get(name, {})
         if one["all"]:
             to_do = REPLACE if over else "Plan to replace it: every version is ending"
-        elif _component(known):
+        elif w.component(known):
             to_do = COMPONENT
         else:  # the same words as in Updates that close the most
-            to_do = (_instruction(known) if _fixes(known) else "") or (MOVE if over else "Move to a newer version")
+            to_do = (_instruction(known) if w.fixes(known) else "") or (MOVE if over else "Move to a newer version")
         table.add(
             [
                 name,
@@ -532,14 +518,14 @@ def _tiles(
 
 def _best(software: list[dict]) -> tuple[list[str], int]:
     """The fewest updates that close most of what can be closed, and how many weaknesses that is."""
-    software = [s for s in software if not _component(s)]  # there's no update for the part itself
-    closable = sum(map(_fixes, software))
+    software = [s for s in software if not w.component(s)]  # there's no update for the part itself
+    closable = sum(map(w.fixes, software))
     names, closed = [], 0
     for s in software[:MOST]:  # the ones that close the most come first
-        if not _fixes(s) or closed >= closable * ENOUGH:
+        if not w.fixes(s) or closed >= closable * ENOUGH:
             break
         names.append(_name(s))
-        closed += _fixes(s)
+        closed += w.fixes(s)
     return names, closed
 
 

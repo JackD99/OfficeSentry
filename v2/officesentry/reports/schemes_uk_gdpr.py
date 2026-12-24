@@ -13,7 +13,17 @@ Not ``strict``: the ICO judges what was appropriate to the risk, so a gap on a f
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import (
+    ANTI_MALWARE,
+    TRAINING,
+    Control,
+    Scheme,
+    Theme,
+    figures_admins,
+    figures_devices,
+    figures_mfa_users,
+    register,
+)
 
 OUTSIDE = "All of this. Answer from the organisation's own records."
 
@@ -178,8 +188,7 @@ PROTECT = Theme(
             "B.4",
             "System security: malware protection",
             "Every device is protected from malware.",
-            topic="anti_malware",
-            scope=OUTSIDE,
+            **ANTI_MALWARE,
         ),
         Control(
             "b5_training",

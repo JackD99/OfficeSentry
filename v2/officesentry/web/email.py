@@ -10,6 +10,7 @@ from flask import Blueprint, Response, abort, current_app, flash, g, redirect, r
 
 from .. import (
     alerts,
+    azure,
     client_portal,
     clouds,
     delivery,
@@ -1002,7 +1003,11 @@ def preview_alert(alert_id: int):
         email=built[shown].email if built else None,
         copies=list(built),
         shown=shown,
-        held_back=sorted(delivery.RULE_TITLES[key] for key in held_back),
+        held_back=sorted(
+            delivery.RULE_TITLES[key]
+            for key in held_back
+            if key not in azure.CHECKS or azure.shown(g.db, tenant)  # nothing to tell anyone
+        ),
         team_gets_it=bool(team),
         attachments=[],
         sender=mailer.sender_label(_settings()),
