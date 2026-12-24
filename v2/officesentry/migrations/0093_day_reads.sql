@@ -59,10 +59,12 @@ ALTER TABLE finding_alerts ADD COLUMN try_at TEXT;
 ALTER TABLE finding_alerts ADD COLUMN failing_since TEXT;
 
 -- A data source that started or stopped failing while nothing could be sent (a lockdown, or after a restore), and what
--- people last heard of it: 1 for failing. Once alerts go out again, it's told if that has changed (alerts.py).
+-- people last heard of it: 1 for failing. Once alerts go out again, it's told if that has changed (alerts.py), going by
+-- a run that ended then or later: a restore can put back runs from before what people last heard.
 CREATE TABLE held_run_alerts (
     tenant_id  INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     collector  TEXT NOT NULL,
     was_failed INTEGER NOT NULL,
+    since      TEXT NOT NULL,  -- when the first run that was held ended
     PRIMARY KEY (tenant_id, collector)
 ) WITHOUT ROWID;

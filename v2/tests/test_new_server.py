@@ -394,6 +394,13 @@ def test_a_copy_stored_long_after_its_date_is_pointed_out(new, old):
 # -- What comes back --------------------------------------------------------------------------------------------------
 
 
+def test_an_alert_held_on_the_old_server_isnt_held_on_the_new_one(new, old, two_tenants):
+    old.db.execute("INSERT INTO held_run_alerts VALUES (?, 'mailboxes', 0, ?)", (two_tenants[0], utcnow()))
+    old.night(2)
+    assert new.restore()["state"] == "done"
+    assert new.value("SELECT COUNT(*) FROM held_run_alerts") == 0
+
+
 def test_after_a_loss_everything_is_back_and_people_sign_in_as_they_did(new, old, cfg):
     own_keys = copying.deepcopy(new.cfg.encryption_keys)
     outcome = new.restore()

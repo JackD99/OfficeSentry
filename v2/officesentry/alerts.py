@@ -626,26 +626,30 @@ def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool
 def _hold_run(conn, run, failed: bool, was_failed: bool) -> None:
     if failed != was_failed:  # the first to be held says what people last heard
         conn.execute(
-            "INSERT OR IGNORE INTO held_run_alerts (tenant_id, collector, was_failed) VALUES (?, ?, ?)",
-            (run["tenant_id"], run["collector"], int(was_failed)),
+            "INSERT OR IGNORE INTO held_run_alerts (tenant_id, collector, was_failed, since) VALUES (?, ?, ?, ?)",
+            (run["tenant_id"], run["collector"], int(was_failed), run["finished_at"]),
         )
 
 
 def send_held(conn, alerting: Alerting) -> bool:
     """Tell of one data source that started or stopped failing while nothing could be sent, unless it's back to what
-    people last heard. Returns whether there was one. Call it when alerts go out (not ``gate.quiet``)."""
+    people last heard. After a restore it waits for the source's next run: those put back can be older than that.
+    Returns whether there was one. Call it when alerts go out (not ``gate.quiet``)."""
+    latest = (
+        f"SELECT MAX(id) FROM runs WHERE tenant_id = h.tenant_id AND collector = h.collector AND {_COUNTS}"
+        " AND finished_at >= h.since"
+    )
     with _telling:
-        held = conn.execute("SELECT * FROM held_run_alerts ORDER BY tenant_id, collector LIMIT 1").fetchone()
+        held = conn.execute(
+            f"SELECT h.*, ({latest}) AS run_id FROM held_run_alerts h WHERE run_id IS NOT NULL"
+            " ORDER BY tenant_id, collector LIMIT 1"
+        ).fetchone()
         if held is None or gate.quiet(conn):
             return False
-        run = conn.execute(
-            f"SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND {_COUNTS} ORDER BY id DESC LIMIT 1",
-            (held["tenant_id"], held["collector"]),
-        ).fetchone()
-        if run is not None:
-            _tell_of_run(conn, alerting, run, run["status"] == "failed", bool(held["was_failed"]))
-            if gate.quiet(conn):
-                return False  # it closed meanwhile
+        run = conn.execute("SELECT * FROM runs WHERE id = ?", (held["run_id"],)).fetchone()
+        _tell_of_run(conn, alerting, run, run["status"] == "failed", bool(held["was_failed"]))
+        if gate.quiet(conn):
+            return False  # it closed meanwhile
         conn.execute(
             "DELETE FROM held_run_alerts WHERE tenant_id = ? AND collector = ?", (held["tenant_id"], held["collector"])
         )
