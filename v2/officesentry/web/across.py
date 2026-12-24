@@ -115,7 +115,7 @@ def _rollup_or_404(key: str):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return rollups.build(g.db, _tenants_for(key), key, opens=opens_on)
+    return narrow(rollups.build(g.db, _tenants_for(key), key, opens=opens_on))
 
 
 def _picker() -> dict:
@@ -177,21 +177,34 @@ def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
     return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
 
 
-def rollup_page(data: rollups.Rollup, tenants: list | None = None, **extra):
-    """The Clients page for one rollup: the columns this person opens somewhere, the capability each cell
-    needs on its client, and the total row only over columns nobody listed is denied (``tenants``, when
-    rows may stay for a client some figures are closed on; a rollup opened through ``need_also`` has
-    already left those clients out)."""
+def narrow(data: rollups.Rollup) -> rollups.Rollup:
+    """``data`` with only what this person opens, for the page and its files alike: the columns they open
+    somewhere, each client's figures where they open the report behind them, and no total over a column with
+    figures left out. The monthly review counts what needs attention from findings, so that goes with them."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
     data.description = _describe(data, columns)
+    data.columns = columns
+    closed = set()
+    for row in data.rows:
+        tenant_id = row.tenant["id"]
+        for key, needed in capability.items():
+            if not can(needed, tenant_id):
+                closed.add(key)
+                for figures in (row.values, row.deltas, row.tones, row.links):
+                    figures.pop(key, None)
+        if data.key == "review" and not can("reports.security", tenant_id):
+            row.attention, row.partly = 0, ""
+    data.closed = frozenset(closed)
+    return data
+
+
+def rollup_page(data: rollups.Rollup, **extra):
+    """The Clients page for one rollup, already narrowed to what this person opens (``narrow``), with the
+    capability each cell needs on its client."""
+    capability = {c.key: column_capability(data, c) for c in data.columns}
+    columns = data.columns
     total = data.total_row()
-    if total is not None and tenants is not None:
-        for c in columns:
-            if not all(can(capability[c.key], t["id"]) for t in tenants):
-                total.values.pop(c.key, None)
-        if not total.values:
-            total = None
     read = last_read([r.tenant for r in data.rows], data.key)
     return render_template(
         "clients.html",
