@@ -482,7 +482,7 @@ def may_miss(conn, at: str) -> str:
 NOTE_LENGTH = 2000
 
 
-UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL"
+UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL"
 UNSNOOZE = "snoozed_until = NULL, snoozed_by = NULL, snoozed_at = NULL"
 
 
@@ -514,6 +514,11 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
         "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ? WHERE id = ?",
         (to_user_id, by, datetime.now(UTC).strftime(ISO), finding_id),
     )
+
+
+def do_by(conn, finding_id: int, day: str | None) -> None:
+    """The day whoever holds the finding should have it done by (YYYY-MM-DD), or no day (None)."""
+    conn.execute("UPDATE findings SET do_by = ? WHERE id = ?", (day, finding_id))
 
 
 def snooze(conn, finding_id: int, until: str | None, by: str) -> None:

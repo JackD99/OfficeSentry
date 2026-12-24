@@ -10,7 +10,7 @@
 {% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
 {% set ACTION = {'finding': 'Review', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
-<input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
+<input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}{% for i in e.deadlines %}<input type="hidden" name="item" value="{{ i.key }}">{% endfor %}
 {%- endmacro %}
 {#- A drop-down list in every line's menu makes a browser take a minute over a thousand lines, so each list is on the
     page once and today.js puts a copy in the menu that's opened. Without script every menu has its own. -#}

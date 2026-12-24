@@ -104,7 +104,7 @@ def test_a_deadline_still_to_come_is_never_called_due_now():
             upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
             for n, (days, urgent) in enumerate(items)
         ]
-        return [e.word for e in home._due({"id": 1, "name": "A"}, due, now)]
+        return [e.word for e in home.due_lines({"id": 1, "name": "A"}, due, now)]
 
     assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
     assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
