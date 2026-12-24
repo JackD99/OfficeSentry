@@ -375,6 +375,12 @@ Every client is collected at 02:00 every night. To change that, set these in `.e
 | `OFFICESENTRY_MAX_AGE_HOURS` | `12` | A collection is skipped if it already ran this recently (say, by hand that evening). Before a scheduled email goes out, anything older than this is collected again first, so the report is fresh. |
 | `OFFICESENTRY_WORKER_CONCURRENCY` | `4` | How many clients are collected at once. Each client still runs one data source at a time. With many clients, raise it (8 suits about 200) so the night's collection finishes before morning. |
 
+<!-- since 2.13.0 -->
+**A documentation tool or PSA on your own network.** Office Sentry only calls services at public addresses. If yours has an
+internal one, name its host in `.env`, with a comma between two: `OFFICESENTRY_PRIVATE_SERVICES=hudu.yourmsp.local`. It still
+needs https with a certificate the worker trusts.
+<!-- /since -->
+
 Some cron examples: `0 2 * * 1-5` is weeknights only, and `30 1,13 * * *` is twice a day, at 01:30 and 13:30.
 
 **What goes first.** "Run now", a client's first collection and the refresh before an emailed report go ahead of the

@@ -95,7 +95,7 @@ def clients(conn) -> list[dict]:
 
 def also_replace(conn, cfg) -> list[str]:
     """What else a copied server gives away here, in words."""
-    from . import alerts, autotask
+    from . import alerts, autotask, outside_services
 
     m = mailer.mail_settings(conn)
     held = [
@@ -111,6 +111,7 @@ def also_replace(conn, cfg) -> list[str]:
         held.append("The Teams, Slack or other webhook alerts are posted to")
     if autotask.credentials_saved(autotask.settings(conn)):
         held.append("The Autotask API user")
+    held += [c["service"].held for c in outside_services.connected(conn)]
     return [
         *held,
         "The monitoring token, if an uptime checker uses one",

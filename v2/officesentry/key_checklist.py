@@ -25,6 +25,7 @@ from . import (
     autotask,
     cloud_backups,
     mailer,
+    outside_services,
     own_app,
     reset_access,
     sso,
@@ -124,6 +125,7 @@ def baseline(conn) -> dict:
         "mail": mail.get("graph_thumbprint") or "",
         "recovery": cloud["recovery_public"] if cloud else "",
         "storage": cloud["key_id"] if cloud else "",
+        "services": {c["service"].key: c["change"] for c in outside_services.connected(conn)},
     }
 
 
@@ -438,6 +440,22 @@ def _the_rest(conn, began: str, was: dict) -> list[Step]:
                 "The old secret no longer works",
                 link=("autotask.settings", {}, "Open Autotask PSA"),
                 covers=tuple(f"setting {k}" for k in autotask.ENCRYPTED_KEYS),
+            )
+        )
+    for c in outside_services.connected(conn):
+        s = c["service"]
+        steps.append(
+            Step(
+                f"service_{s.key}",
+                REST,
+                s.held,
+                s.revoke,
+                "The old one no longer works",
+                link=(s.page, {}, f"Open {s.name}"),
+                covers=("column service_keys.value_enc",),
+                seen=Seen(text="Still the one from when you started", blocks=True)
+                if c["change"] == (was.get("services") or {}).get(s.key)
+                else Seen(text="A new one is in use"),
             )
         )
     since = max(began, _logged(conn, began, "backup_restored"))  # which brings the copy's token back

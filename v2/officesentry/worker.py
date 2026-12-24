@@ -664,6 +664,7 @@ JOB_MODULES = (
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.new_server",
+    "officesentry.outside_services",
 )
 TASK_MODULES = (
     "officesentry.delivery",
