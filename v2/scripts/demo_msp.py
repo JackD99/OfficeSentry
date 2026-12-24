@@ -35,7 +35,7 @@ from demo_world import PLANS, Client, World, answers, iso
 from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
-from officesentry import delivery, events, findings, month_end, projects, roles, store, tenant_groups, worker
+from officesentry import delivery, events, findings, month_end, projects, roles, standards, store, tenant_groups, worker
 from officesentry.collectors import core, phone_calls
 from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
@@ -515,7 +515,11 @@ def client_groups(db, ids: dict[str, int]) -> None:
     for category, groups in (("Tier", tiers), ("Sector", sectors)):
         for name, members in sorted(groups.items()):
             values = {"name": name, "category": category, "description": about.get(name, "")}
-            tenant_groups.set_members(db, tenant_groups.create(db, values, "sam.lead"), members)
+            gid = tenant_groups.create(db, values, "sam.lead")
+            tenant_groups.set_members(db, gid, members)
+            if category == "Tier":
+                promised = {*standards.STARTER, *(dd.MORE_PROMISED if name == "Managed+" else ())}
+                standards.save(db, None, name, promised, [gid], "sam.lead")
 
 
 GROUPED = {  # sectors small enough to share a group

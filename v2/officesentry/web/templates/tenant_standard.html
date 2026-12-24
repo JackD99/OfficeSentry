@@ -1,0 +1,77 @@
+{#- One client against the checks it was promised (web/standards.py): what's missing first, then what's agreed, what
+    couldn't be read and what's met. Staff only: it shows who accepted a risk and why. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tenant_header with context %}
+{% block title %}Our standard · {{ tenant.name }}{% endblock %}
+{% set missing, agreed, unread, met, nothing = row.having('missing'), row.having('exception'), row.having('unread'), row.having('met'), row.having('nothing') %}
+{% macro finding(i, view=none) -%}
+<a class="strong" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id, view=view) }}#check-{{ i.key }}">{{ i.title }}</a>
+{%- endmacro %}
+{% block content %}
+{{ tenant_header(tenant, 'standard', title='Our standard') }}
+{% if not row.held_to %}
+<div class="card empty">
+  <h2>{{ tenant.name }} has no standard yet</h2>
+  <p>A client is held to a standard once it's in a client group the standard is for.</p>
+  {% if manages %}<a class="btn" href="{{ url_for('standards.index') }}">Open our standards</a>{% endif %}
+</div>
+{% else %}
+<p class="intro-line"><span class="pill {{ {'below': 'bad', 'unsure': 'warn', 'meets': 'ok'}.get(row.result, '') }}">{{ row.label }}</span> {{ row.sentence }}</p>
+
+{% if missing %}
+<section class="card flush" id="missing">
+  <div class="card-head"><h2>Missing <span class="count-badge">{{ missing|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Check</th><th>What was found</th><th>Severity</th></tr></thead>
+    <tbody>
+    {% for i in missing %}
+    <tr><td>{{ finding(i) }}{% if i.slipped %} <span class="pill warn" title="Not missing on {{ since|day }}">Slipped since {{ since|day }}</span>{% endif %}<span class="sub muted">{{ i.category }}</span></td>
+      <td class="wrap" data-label="What was found">{{ i.summary }}{% if i.agreed %}<span class="sub muted">{{ i.agreed|length|plural('other') }} agreed as {{ 'an accepted risk' if i.agreed|length == 1 else 'accepted risks' }}</span>{% endif %}</td>
+      <td data-label="Severity">{% if i.severity %}<span class="sevtext {{ i.severity }}">{{ i.severity|capitalize }}</span>{% else %}<span class="faint">–</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if agreed %}
+<section class="card flush" id="exceptions">
+  <div class="card-head"><div><h2>Exceptions <span class="count-badge">{{ agreed|length }}</span></h2>
+    <p class="muted small">Not met, and agreed. Each one is an accepted risk on the client's findings, where it can be changed.</p></div></div>
+  <table class="stack-sm">
+    <thead><tr><th>Check</th><th>For</th><th>Agreed by</th><th>Why</th><th>Look again</th></tr></thead>
+    <tbody>
+    {% for i in agreed %}{% for a in i.agreed %}
+    <tr><td>{{ finding(i, 'accepted') }}</td><td class="wrap" data-label="For">{{ a.subject }}</td>
+      <td data-label="Agreed by">{{ a.by or '–' }}<span class="sub muted nowrap">{{ a.at|day }}</span></td><td class="wrap" data-label="Why">{{ a.note or '–' }}</td>
+      <td class="nowrap" data-label="Look again">{% if a.until %}{{ a.until|day }}{% else %}<span class="muted">No date set</span>{% endif %}</td></tr>
+    {% else %}<tr><td>{{ finding(i, 'accepted') }}</td><td class="wrap" data-label="For" colspan="4">{{ i.summary }}</td></tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if unread %}
+<section class="card flush" id="unread">
+  <div class="card-head"><div><h2>Couldn't be read <span class="count-badge">{{ unread|length }}</span></h2>
+    <p class="muted small">These don't count as met until they can be read.</p></div></div>
+  <table class="stack-sm">
+    <thead><tr><th>Check</th><th>Why</th></tr></thead>
+    <tbody>{% for i in unread %}<tr><td><b>{{ i.title }}</b><span class="sub muted">{{ i.category }}</span></td><td class="wrap" data-label="Why">{{ i.summary }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+
+{% for part, title, items, about in [('met', 'Met', met, ''), ('nothing', 'Nothing to check', nothing, "This client doesn't have the service these are about, so they aren't counted.")] if items %}
+<section class="card flush" id="{{ part }}">
+  <div class="card-head"><div><h2>{{ title }} <span class="count-badge">{{ items|length }}</span></h2>{% if about %}<p class="muted small">{{ about }}</p>{% endif %}</div></div>
+  <table class="stack-sm">
+    <thead><tr><th>Check</th><th>What was found</th></tr></thead>
+    <tbody>{% for i in items %}<tr><td><b>{{ i.title }}</b><span class="sub muted">{{ i.category }}</span></td><td class="wrap" data-label="What was found">{{ i.summary }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endfor %}
+<p class="footnote">{% if manages %}{% for s in row.held_to %}<a href="{{ url_for('standards.edit', standard_id=s.id) }}">Change {{ s.name }}</a> · {% endfor %}{% endif %}{% if can('clients.compare') %}<a href="{{ url_for('across.standard_page') }}">Every client against its standard</a>{% else %}From the latest collection.{% endif %}</p>
+{% endif %}
+{% endblock %}

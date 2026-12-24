@@ -10,7 +10,20 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, gate, laptops, licences, list_prices, month_end, price_list, refreshing, store, usage
+from .. import (
+    delivery,
+    findings,
+    gate,
+    laptops,
+    licences,
+    list_prices,
+    month_end,
+    price_list,
+    refreshing,
+    standards,
+    store,
+    usage,
+)
 from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
@@ -857,6 +870,7 @@ def _findings_page(t, resolved: bool, open_finding=None):
         on_view=on_view,
         lapsed=lapsed,
         held=_held(unresolved) if is_staff() else {},
+        has_standard=is_staff() and bool(standards.of_clients(g.db, [t["id"]])),
         links=views.headline_links(report, path),
         counts=counts,
         open_id=open_finding["id"] if open_finding is not None else None,

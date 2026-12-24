@@ -2957,7 +2957,7 @@ def logo_png(name: str, accent: str) -> bytes | None:
 
 def groups(db, ids: list[int]) -> None:
     """A few tenant groups, so the group picker and the Tenant groups page have something to show."""
-    from officesentry import tenant_groups
+    from officesentry import standards, tenant_groups
 
     north, fabrikam, contoso = ids[:3]
     for name, category, description, members in (
@@ -2967,6 +2967,12 @@ def groups(db, ids: list[int]) -> None:
     ):
         gid = tenant_groups.create(db, {"name": name, "category": category, "description": description}, "demo")
         tenant_groups.set_members(db, gid, members)
+        if name == "Managed+":
+            standards.save(db, None, "Managed+", {*standards.STARTER, *MORE_PROMISED}, [gid], "demo")
+
+
+# What the dearer service level promises on top of the suggested standard.
+MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers

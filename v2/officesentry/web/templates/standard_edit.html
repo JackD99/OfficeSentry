@@ -1,0 +1,66 @@
+{#- Make or change a standard: its name, its checks and the client groups it's for (web/standards.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}{{ standard.name if standard else 'New standard' }} · Our standards{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('standards.index') }}">&larr; Our standards</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ standard.name if standard else 'New standard' }}</h2>
+  <div class="sub">{% if standard %}Last changed {{ standard.updated_at|day }}{% if standard.updated_by %} by {{ standard.updated_by }}{% endif %}{% else %}Name it, choose the checks, then say who it's for. Nothing is saved until you press Save.{% endif %}</div></div>
+  {% if standard %}<div class="actions"><a class="btn" href="{{ url_for('standards.new', copy=standard.id) }}">Copy to a new standard</a></div>{% endif %}</div>
+{% if problem %}<div class="callout bad" role="alert">{{ icon('alert') }}<span class="grow">{{ problem }}</span></div>{% endif %}
+<form method="post" action="{{ url_for('standards.edit', standard_id=standard.id) if standard else url_for('standards.new') }}" class="grid-main standard-form" data-changes>
+  {{ csrf() }}
+  <section class="card">
+    <div class="card-head"><h2>Checks</h2><span class="meta" id="member-count">{{ checks|length }} of {{ areas|map(attribute=1)|map('length')|sum }} ticked</span></div>
+    <div class="member-tools">
+      <input class="search" type="search" id="member-filter" placeholder="Find a check…" aria-label="Find a check">
+      <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
+      <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
+    </div>
+    <div class="standard-checks" id="members">
+      {% for area, rules in areas %}
+      <div class="check-area"><h3 id="area-{{ loop.index }}">{{ area }}</h3>
+      <div class="member-grid" role="group" aria-labelledby="area-{{ loop.index }}">
+        {% for r, needs in rules %}
+        <label class="check" data-name="{{ r.title|lower }} {{ area|lower }}"><input type="checkbox" name="checks" value="{{ r.key }}"{% if r.key in checks %} checked{% endif %}>
+          <span>{{ r.title }}{% if needs %}<span class="sub faint small">Needs {{ needs }}</span>{% endif %}</span></label>
+        {% endfor %}
+      </div></div>
+      {% endfor %}
+    </div>
+    <p class="muted small">A client without the licence a check needs can't be judged on it, so it shows as “Couldn't be read” and never as met.</p>
+  </section>
+  <div>
+    <section class="card">
+      <label>Name <input name="name" value="{{ name }}" maxlength="60" required placeholder="Gold, Silver, Managed security…" autocomplete="off">
+        <span class="hint">Usually the service level it goes with.</span></label>
+    </section>
+    <section class="card">
+      <h2>Who it's for</h2>
+      {% if all_groups %}
+      <p class="muted small">Every client in these groups is held to it, including clients added later.</p>
+      {% for gr in all_groups %}
+      <label class="check"><input type="checkbox" name="groups" value="{{ gr.id }}"{% if gr.id in groups %} checked{% endif %}>
+        <span>{{ gr.name }} <span class="faint small">{{ gr.tenants|plural('client') }}</span>{% if gr.id in elsewhere %}<span class="sub faint small">Has {{ elsewhere[gr.id] }} now. Ticking it moves the group here.</span>{% endif %}</span></label>
+      {% endfor %}
+      {% else %}
+      <p class="muted">You have no client groups yet. Save the standard, then <a href="{{ url_for('groups.index') }}">make a group</a> for the clients it's for and come back to tick it.</p>
+      {% endif %}
+    </section>
+  </div>
+  <div class="form-actions across"><button class="primary">Save standard</button><a class="btn ghost" href="{{ url_for('standards.index') }}">Cancel</a></div>
+</form>
+{% if standard %}
+<section class="card narrow-lg danger-zone">
+  <h2>Delete standard</h2>
+  <p class="muted small">Its clients stay, with their findings and accepted risks. They're no longer held to it.</p>
+  <form method="post" action="{{ url_for('standards.delete', standard_id=standard.id) }}" data-confirm="Delete the standard {{ standard.name }}? Clients, findings and accepted risks are kept.">
+    {{ csrf() }}<button class="danger">Delete {{ standard.name }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
+{% include "_tick_clients.html" %}
+{% endblock %}

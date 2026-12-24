@@ -105,6 +105,17 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         CLIENTS,
+        "standards.index",
+        "Our standards",
+        "What do we promise each group of clients?",
+        "team",
+        "A standard decides which checks a client is held to. It changes no finding and no grade.",
+        keywords="baseline service level tier promise checks minimum sla",
+        also=("standards.new", "standards.edit"),
+        shown=manages_groups,
+    ),
+    Setting(
+        CLIENTS,
         "client_portal.settings",
         "Client portal",
         "What can a client's own people see?",

@@ -1506,6 +1506,15 @@ td .group-chips { margin-top: var(--space-1); }
   .group-picker select { flex: 1; max-width: none; }
   .member-grid { max-height: none; grid-template-columns: 1fr; }
 }
+.standard-checks { max-height: 70vh; overflow-y: auto; }
+.standard-checks .member-grid { max-height: none; }
+.standard-checks h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); }
+.check-area:not(:has(.check:not([hidden]))) { display: none; }
+@media (max-width: 900px) { /* the name before a long list */
+  .standard-form > div:not(.form-actions) { order: -1; }
+  .standard-checks { max-height: none; }
+}
+.standard-form .check .sub { display: block; }
 .group-help { margin: 0; padding-left: 18px; color: var(--text-2); }
 .group-help li + li { margin-top: var(--space-1-5); }
 /* -- Coming up (upcoming.html) ---------------------------------------------------- */
