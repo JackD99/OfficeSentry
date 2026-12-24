@@ -175,6 +175,7 @@ def _today(tenants, seen_at: datetime | None) -> home.Today:
         since_label="" if seen else "yesterday",
         include_replies=True,
         seen=seen,
+        reader=g.user["id"],
     )
 
 

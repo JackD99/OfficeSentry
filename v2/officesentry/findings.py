@@ -46,6 +46,10 @@ OPENED, CLOSED = "opened", "closed"
 # SQL conditions for a finding that is news about the client: new or back, and fixed.
 IS_NEWS = f"IFNULL(check_update, '') <> '{OPENED}'"
 IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
+# Open and not an accepted risk now, and that handed to somebody, whatever its age: a job stays theirs until it's
+# done. Each takes the time now (ISO) as its one parameter.
+IS_OPEN = "resolved_at IS NULL AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
+IS_HANDED = f"handed_to IS NOT NULL AND {IS_OPEN}"
 # For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
 # tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
 OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
@@ -54,10 +58,6 @@ OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS
 # How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
 SETTLE_DAYS = 14
 SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
-
-
-def finding_key(f) -> str:
-    return f.object_id or f.subject
 
 
 def said(rule_key: str, subject: str, detail: str | None) -> str:
@@ -69,6 +69,10 @@ def said(rule_key: str, subject: str, detail: str | None) -> str:
     if detail and subject in WHOLE_ORGANISATION:
         return detail
     return f"{subject_label(subject)}: {detail}" if detail else subject_label(subject)
+
+
+def finding_key(f) -> str:
+    return f.object_id or f.subject
 
 
 def by_key(findings) -> dict:
