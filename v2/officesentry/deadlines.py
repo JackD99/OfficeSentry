@@ -446,6 +446,7 @@ def _onedrive_limits(snap: TenantSnapshot, now: datetime) -> Match:
 
 # -- The list ------------------------------------------------------------------------------------------------
 
+ONEDRIVE_LIMITS = "onedrive-limits"
 LEARN = "https://learn.microsoft.com/en-us/"
 
 DEADLINES: tuple[Deadline, ...] = (
@@ -473,7 +474,7 @@ DEADLINES: tuple[Deadline, ...] = (
         said="January 2027",
     ),
     Deadline(
-        "onedrive-limits",
+        ONEDRIVE_LIMITS,
         "OneDrives given 1 TB by mistake",
         date(2027, 1, 1),
         "Microsoft puts each one back to what the person's plan allows, between 2 GB and 100 GB, by late January. A "

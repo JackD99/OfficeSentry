@@ -16,6 +16,7 @@ from .registry import report
 
 TABLE = "Changes that affect this client"
 WHO = "Who and what is affected"
+STORAGE = "Whose OneDrive is too full"
 NOT_CHECKED = "Couldn't be checked"
 NOTHING = "Nothing to do"
 
@@ -34,6 +35,7 @@ COLLECTORS = (
     "tenant_profile",
     "sharepoint_usage",
 )
+ONEDRIVE = "onedrive"  # the report with how much each person stores
 STATES = {d.AFFECTED: "Affected", d.CHECK: "Check it"}
 
 
@@ -49,6 +51,9 @@ STATES = {d.AFFECTED: "Affected", d.CHECK: "Check it"}
     "ews exchange web services sms text voice codes security questions custom controls memberof entra connect "
     "windows 11 sharepoint plan onedrive plan storage limit read-only mfa",
     uses=("quarterly",),
+    draws_on=(ONEDRIVE,),  # who has too much stored, and how much
+    unsent=(ONEDRIVE,),  # an email only says how many
+    alone=True,
 )
 def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not any(snap.has(c) for c in COLLECTORS):
@@ -95,6 +100,15 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         filter_columns=("What's ending", "Kind"),
         about=("Name", "What's ending"),
     )
+    # In a table of its own, for who can open OneDrive storage. That report says what changed.
+    storage = Section(
+        STORAGE,
+        ["Person", "What's ending", "Why they're listed", "Date"],
+        intro="Everyone whose OneDrive is over the limit it goes back to, or close to it.",
+        compare=False,
+        private=True,
+        about=("Person",),
+    )
     unread = Section(
         NOT_CHECKED,
         ["What's ending", "Date", "Why it couldn't be checked", "What stops", "Microsoft's page"],
@@ -121,9 +135,15 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
             affects.add(
                 [item.title, item.date_text, left, STATES[r.state], match.summary, item.stops, item.action, link], flag
             )
+            if item.key == d.ONEDRIVE_LIMITS:  # anyone who opens this report sees how many
+                who.intro += " People whose OneDrive is too full are listed apart."
+                who.empty = "Only the OneDrives above are affected by the changes Office Sentry could check."
+                for row in match.rows if out.may_use(ONEDRIVE) else ():
+                    storage.add([row.name, item.title, row.why, item.date_text])
+                continue
             for row in match.rows:
                 who.add([row.name, item.title, row.kind, row.why, item.date_text])
-    out.sections = [affects, who, unread, nothing]
+    out.sections = [affects, who, *([storage] if storage.rows else []), unread, nothing]
 
     hit = [r for r in results if r.state == d.AFFECTED]
     ahead = [r for r in results if r.state in STATES and r.deadline.when >= today]

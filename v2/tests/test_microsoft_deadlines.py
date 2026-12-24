@@ -2,12 +2,14 @@
 as nothing affected. Microsoft is simulated at the HTTP level (``tests.seed``, ``tests.deadlinesdata``)."""
 
 import copy
+import io
+import zipfile
 from datetime import UTC, date, datetime
 
 import pytest
 
-from officesentry import deadlines, devices, phone_codes, store
-from officesentry.reports import data_reports, month_changes, rollups
+from officesentry import deadlines, delivery, devices, phone_codes, report_access, store
+from officesentry.reports import data_reports, month_changes, rollups, views
 from officesentry.reports import microsoft_deadlines as page
 from officesentry.snapshot import TenantSnapshot
 from tests import deadlinesdata as dld
@@ -21,6 +23,8 @@ from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_auth_methods import _reg, _user
 from tests.test_collectors import SKUS
+from tests.test_mail_access import _row, _schedule
+from tests.test_people_and_leavers import reader
 
 NOW = datetime(2026, 12, 23, 9, tzinfo=UTC)
 ERROR = (500, {"error": {"code": "InternalServerError", "message": "x"}})
@@ -32,8 +36,8 @@ def _check(db, tenant_id, now=NOW) -> dict[str, deadlines.Match]:
     return {r.deadline.key: r.match for r in deadlines.check(snap, now)}
 
 
-def _report(db, tenant_id, now=NOW):
-    return data_reports.build(db, store.get_tenant(db, tenant_id), "microsoft-deadlines", now)
+def _report(db, tenant_id, now=NOW, opens=None):
+    return data_reports.build(db, store.get_tenant(db, tenant_id), "microsoft-deadlines", now, opens=opens)
 
 
 def _table(report, title) -> list[dict]:
@@ -359,6 +363,65 @@ def test_onedrives_going_back_to_a_smaller_limit(db, two_tenants, monkeypatch):
         "teams@x.com": "10 MB over the new limit. Stores 10 GB, and the new limit is 10 GB",
         "near@x.com": "Close to the new limit. Stores 1.9 GB, and the new limit is 2 GB",
     }
+
+
+def test_who_stores_too_much_needs_the_onedrive_report(client, db, two_tenants, monkeypatch, no_download_limits):
+    """Without it, the report and Coming up say how many people, but not who they are or what they store."""
+    alpha, _ = two_tenants
+    _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5.5))
+    for name, denied, shown in (("files", (), True), ("no-files", ("reports.files",), False)):
+        reader(db, name, alpha, *denied)
+        login(client, name)
+        text = client.get(f"/tenants/{alpha}/data/microsoft-deadlines").get_data(as_text=True)
+        assert ("Stores 5.5 GB" in text, "over@x.com" in text) == (shown, shown), name
+        assert "1 person: 1 over the new limit" in text
+        coming = client.get("/upcoming").get_data(as_text=True)
+        assert "1 person: 1 over the new limit" in coming and "over@x.com" not in coming
+        client.post("/logout")
+    table = next(s for s in _report(db, alpha, opens=data_reports.everything).sections if s.title == page.STORAGE)
+    assert table.rows and not table.compare  # What changed is worked out once, for everyone who opens this report
+
+
+def _text(files) -> str:
+    """Everything the sent files say, workbooks unpacked."""
+    out = []
+    for name, _type, data in files:
+        if name.endswith(".xlsx"):
+            book = zipfile.ZipFile(io.BytesIO(data))
+            data = b" ".join(book.read(n) for n in book.namelist() if n.endswith(".xml"))
+        out.append(data.decode())
+    return " ".join(out)
+
+
+def test_an_email_counts_full_onedrives_without_naming_them(app, db, two_tenants, monkeypatch):
+    """Everybody who's sent it gets the same file, so no copy says who, or what they store, whoever set it up."""
+    alpha, beta = two_tenants
+    _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5.5), ("near", ["f3", "copilot"], 1.9))
+    tenant, now = store.get_tenant(db, alpha), datetime.now(UTC)
+    query = f"sort={views.slug(page.STORAGE)}/person:asc&sort={views.slug(page.TABLE)}/date:asc"
+    chosen = [delivery.ScheduledView("microsoft-deadlines", "All of it", query, fmt) for fmt in ("xlsx", "csv")]
+    one = delivery._attachments(app, db, tenant, ["data:microsoft-deadlines"], True, now, chosen_views=chosen)
+    across = delivery.views_data(db, chosen, None, now)["views"]
+    texts = [_text(one), *(_text([("a.xlsx", "", data_reports.to_xlsx(v.report))]) for v in across)]
+    assert len(one) >= 3 and len(texts) == 3
+    for text in texts:
+        assert "2 people: 1 over the new limit, 1 close to the new limit" in text
+        assert not [secret for secret in ("over@x.com", "near@x.com", "Stores ", "5.5 GB", "1.9 GB") if secret in text]
+        assert page.STORAGE in text  # it says that table was left out, and where to see it
+    assert "Left out of emailed copies" in delivery.view_report(db, tenant, chosen[0], now).notes[-1]
+
+
+def test_who_can_be_emailed_it_is_as_before_onedrives(db, two_tenants):
+    """Nobody loses the email over a table that's never in it: it needs the report's own area, as in 2.14."""
+    alpha, _ = two_tenants
+    assert report_access.whole_report_capabilities("microsoft-deadlines") == {"reports.tenant"}
+    assert report_access.sent_report_capabilities(db, "data:microsoft-deadlines") == {"reports.tenant"}
+    assert report_access.sent_report_capabilities(db, "view:microsoft-deadlines") == {"reports.tenant"}
+    reader(db, "manager@msp.com", alpha, role="account_manager")  # no file reports
+    for key, gets in (("data:microsoft-deadlines", True), ("data:onedrive", False)):
+        schedule = _row(db, "email_schedules", _schedule(db, alpha, [(None, "manager@msp.com")], reports=(key,)))
+        got, left = delivery.who_gets(db, schedule)
+        assert (len(got), len(left)) == ((1, 0) if gets else (0, 1)), key
 
 
 def test_onedrives_with_room_or_already_corrected(db, two_tenants, monkeypatch):
