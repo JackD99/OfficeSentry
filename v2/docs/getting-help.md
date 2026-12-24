@@ -48,7 +48,7 @@ python -m officesentry support-package
 addresses, email addresses, IP addresses, or anything a report shows, such as users, mailboxes, devices and sign-ins. The
 only mail server settings in it are the port and security mode.
 
-Error messages and logs are cleaned first. Client names become `[client 3]`, user names become `[user]`, and anything that
+Error messages and logs are cleaned first. Client names become `[client 3]`, prospects become `[prospect]`, user names become `[user]`, and anything that
 looks like an address, a token, a key or an ID is replaced. Microsoft's error codes stay, because they help and identify
 nobody.
 

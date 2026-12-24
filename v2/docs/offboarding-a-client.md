@@ -17,7 +17,7 @@ still shows in lists, marked *Paused*, and their own people can still sign in to
 
 **Resume** picks up at the next nightly collection. An emailed report that came due in the meantime isn't sent late; the
 next one goes as usual. You can still approve and send a month from **Reviews**.
-An email that goes only when there's something new keeps what was on its list, so afterwards it tells you what was added meanwhile. <!-- since 2.14.0 -->
+An email that goes only when there's something new keeps what was on its list, so afterwards it tells you what was added meanwhile.
 
 **Archive** also pauses the client, and hides them from your lists, reports and digests and from their own people. Find
 them again under *Settings → Client settings → Archived*. **Restore** brings them back still paused, so press **Resume**
@@ -44,11 +44,9 @@ Press **Offboard…** and work down the page:
 If the client has a record in [Hudu or IT Glue](hudu-and-it-glue.md), the page also asks what happens to it: it's marked as no
 longer updated, or emptied if you tick that. Office Sentry never deletes it there.
 
-<!-- since 2.14.0 -->
 If the client is still in your own tools, the page has one more step, **Stop it in your own tools**. It covers tickets that may
 still be open in Autotask, ConnectWise or HaloPSA, the record in Hudu or IT Glue, and the seats you agreed. Office Sentry
 won't close those tickets or change your bills, so do that yourself.
-<!-- /since -->
 
 It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 
