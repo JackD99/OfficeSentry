@@ -307,9 +307,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The message after saving a view leads to its email, with the view chosen. The
     email follows the view: save it again under the same name and the next email
     sends it as it is then.
+  - Only the emails you can still change follow your view. Any other goes on sending the version it has. <!-- since 2.13.0 -->
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
+  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them. <!-- since 2.13.0 -->
   - A cross-client **digest** for your team, worst clients first.
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.

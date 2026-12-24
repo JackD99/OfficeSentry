@@ -18,6 +18,7 @@ from flask import (
     request,
     url_for,
 )
+from markupsafe import Markup
 from werkzeug.security import generate_password_hash
 
 from .. import (
@@ -25,6 +26,7 @@ from .. import (
     cert_lifecycle,
     clouds,
     defender_app,
+    delivery,
     entra,
     permission_batch,
     permissions,
@@ -41,7 +43,7 @@ from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..text import plural
 from . import sessions
-from .access import current, needs, out_of_reach, unseen_client_accounts, visible_tenants
+from .access import can_open, current, needs, out_of_reach, unseen_client_accounts, visible_tenants
 from .auth import password_problem
 from .confirm import confirm_first
 
@@ -235,6 +237,38 @@ def _end_tokens(user, why: str) -> int:
     return 0 if user["id"] == g.user["id"] else tokens.revoke_all(g.db, user["id"], g.user["username"], why)
 
 
+def _still_emailed(user) -> list[dict]:
+    """The contacts with this account's address, on the clients the signed-in person sees: who it's a contact of, and
+    the page to remove it on."""
+    names = {t["id"]: t["name"] for t in _manageable_tenants()}
+    out = []
+    for c in delivery.contacts_of(g.db, user):
+        if c["tenant_id"] is None:
+            page = url_for("email.overview", _anchor="team") if can_open("email.overview") else ""
+            out.append({"email": c["email"], "whose": "your team", "page": page})
+        elif c["tenant_id"] in names:
+            to = {"tenant_id": c["tenant_id"]}
+            page = url_for("email.tenant_emails", **to) if can_open("email.tenant_emails", **to) else ""
+            out.append({"email": c["email"], "whose": names[c["tenant_id"]], "page": page})
+    return out
+
+
+def _warn_still_emailed(user) -> None:
+    """After an account loses something: its address goes on getting emails until the contact is removed."""
+    if found := _still_emailed(user):
+        links = [
+            Markup('<a href="{}">{}</a>').format(f["page"], f["whose"]) if f["page"] else f["whose"] for f in found
+        ]
+        links = Markup(" and ").join([*([Markup(", ").join(links[:-1])] if links[1:] else []), links[-1]])
+        emails = " and ".join(dict.fromkeys(f["email"] for f in found))
+        flash(
+            Markup(
+                "{} is still a contact of {}, so emails go on being sent there. Remove the contact to stop them."
+            ).format(emails, links),
+            "warning",
+        )
+
+
 def _tokens_ended(count: int) -> str:
     return f" Revoked {plural(count, 'API token')} too." if count else ""
 
@@ -287,13 +321,14 @@ def edit_user(user_id: int):
             if elsewhere := [t["name"] for t in added if t and sso.directory_id(g.db, t) != user["entra_tid"]]:
                 flash(_OTHER_ORGANISATION.format(username=user["username"], names=", ".join(elsewhere)), "error")
                 return redirect(url_for("admin.edit_user", user_id=user_id))
+        groups_before = set(tenant_groups.user_groups(g.db, user_id))
         # Only staff can be granted a whole group (access.visible_tenants ignores it for clients). A group can
         # hold clients outside the signed-in person's scope, so only someone who sees every client grants them.
         if actor.sees_all:
             valid_groups = {gr["id"] for gr in tenant_groups.all_groups(g.db)}
             group_grants = {int(x) for x in request.form.getlist("groups") if x.isdigit()} & valid_groups
         else:
-            group_grants = set(tenant_groups.user_groups(g.db, user_id))
+            group_grants = groups_before
         group_grants = group_grants if staff else set()
         changed_access = disabled != user["disabled"] or all_tenants != user["all_tenants"]
         with transaction(g.db):
@@ -335,6 +370,9 @@ def edit_user(user_id: int):
                     audit(g.db, g.user["username"], "user_password_reset", detail=user["username"])
                     ended += _end_tokens(user, "password reset")
         flash("Saved." + _tokens_ended(ended), "success")
+        lost_client = before - grants or groups_before - group_grants or (user["all_tenants"] and not all_tenants)
+        if role_changed or lost_client or (disabled and not user["disabled"]):
+            _warn_still_emailed(user)
         return redirect(url_for("admin.edit_user", user_id=user_id))
     granted = {r["tenant_id"] for r in g.db.execute("SELECT tenant_id FROM user_tenants WHERE user_id = ?", (user_id,))}
     all_roles = roles.all_roles(g.db)
@@ -342,6 +380,7 @@ def edit_user(user_id: int):
     return render_template(
         "user_edit.html",
         user=user,
+        still_emailed=_still_emailed(user),
         role=current_role,
         access=roles.access_for(g.db, user),
         tenants=tenants,
@@ -497,6 +536,7 @@ def delete_user(user_id: int):
     g.db.execute("DELETE FROM users WHERE id = ?", (user_id,))
     audit(g.db, g.user["username"], "user_deleted", detail=user["username"])
     flash(f"Deleted {user['username']}.", "success")
+    _warn_still_emailed(user)
     return redirect(url_for("admin.users"))
 
 

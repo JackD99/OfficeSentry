@@ -569,6 +569,15 @@ def team_contacts(conn) -> list:
     return conn.execute("SELECT * FROM contacts WHERE tenant_id IS NULL ORDER BY name COLLATE NOCASE, email").fetchall()
 
 
+def contacts_of(conn, user) -> list:
+    """The contacts with an account's own address, the team's first. A contact isn't tied to an account, so it goes on
+    getting emails when the account is disabled or loses a client."""
+    own = [a for a in (user["username"], user["entra_upn"], user["alert_email"]) if a]
+    return conn.execute(
+        f"SELECT * FROM contacts WHERE email IN ({','.join('?' * len(own))}) ORDER BY tenant_id IS NOT NULL, id", own
+    ).fetchall()
+
+
 def add_contact(conn, tenant_id: int | None, name: str, email: str) -> int:
     """Add a contact, or return the existing one with that address (filling in a missing name)."""
     existing = conn.execute(
