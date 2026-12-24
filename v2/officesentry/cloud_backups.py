@@ -96,6 +96,13 @@ def recipient_problem(public: str) -> str | None:
     return None
 
 
+def key_code(public: str) -> str:
+    """The end of a recovery key's public half, short enough to compare by eye: which key a saved note is about. It's in
+    the note too, where the browser writes it (``recovery.js``)."""
+    end = public[-12:]
+    return "-".join(end[n : n + 4] for n in range(0, len(end), 4))
+
+
 def new_identity() -> tuple[str, str]:
     """A new key pair, (private, public), in age's own form."""
     made = pyrage.x25519.Identity.generate()

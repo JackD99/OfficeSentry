@@ -139,6 +139,7 @@ def index():
         storage=storage,
         provider=cloud_backups.provider_name(storage) if storage else None,
         note=_sheet(storage, key=False) if storage else None,
+        key_code=cloud_backups.key_code(storage["recovery_public"]) if storage else None,
         key_ends=_day(azure_blob.ends(storage["key_id"])) if storage else None,
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
@@ -274,9 +275,14 @@ GUIDES = (
 
 def _sheet(stored=None, key: bool = True) -> str:
     """What Copy puts beside the recovery key: all that's needed to find and check the copies from a new server.
-    ``{key}`` and ``{where}`` (from the form's own fields) are filled in by the browser (``recovery.js``)."""
+    ``{key}``, ``{code}`` and ``{where}`` (from the form's own fields) are filled in by the browser
+    (``recovery.js``)."""
     signer = (backup_copies.published(g.db) or {}).get("signer")
-    lines = ["Office Sentry cloud backups", *(["Recovery key: {key}"] if key else [])]
+    lines = ["Office Sentry cloud backups"]
+    if key:
+        lines += ["Recovery key: {key}", "Key code: {code}"]
+    else:
+        lines.append(f"Key code: {cloud_backups.key_code(stored['recovery_public'])}")
     if stored:
         lines += [f"Storage: {stored['endpoint']}", f"Bucket: {stored['bucket']}"]
         if stored["provider"] != "azure":

@@ -139,6 +139,8 @@
 <section class="card">
   <h2>Recovery key</h2>
   <p class="muted small">Needed to get your data back on a new server. Office Sentry doesn't have it and can't show it to you.</p>
+  <dl class="kv"><dt>Key code</dt><dd class="mono">{{ key_code }}</dd></dl>
+  <p class="muted small">The note you saved has the same code if it's for this key. An older note has no code: paste its key below instead.</p>
   <details data-recovery-test="{{ storage.recovery_public }}"><summary>Check I still have it</summary>
     <label>Recovery key<input type="text" autocomplete="off" spellcheck="false"><span class="hint">Checked in your browser. It isn't sent. <output></output></span></label></details>
   {% if current_user.role == 'admin' %}<details><summary>What to keep with it</summary>

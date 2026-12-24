@@ -152,6 +152,24 @@ def test_the_button_in_the_alert_stops_it_without_signing_in(form, client, db, w
     assert cloud_backups.destination(db) is not None
 
 
+def test_the_page_and_the_note_name_the_key_in_use(form, client, db):
+    _connect(client, form)
+    end = form["recovery_public"][-12:]
+    code = f"{end[:4]}-{end[4:8]}-{end[8:]}"
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert f'<dd class="mono">{code}</dd>' in page and f"Key code: {code}\n" in page
+    # A new key's code is filled in by the browser that makes it.
+    page = client.get("/admin/backups/recovery-key").get_data(as_text=True)
+    assert "Key code: {code}\n" in page and code not in page
+
+
+def test_a_new_recovery_key_is_kept_when_the_reason_is_missing(form, client, db):
+    _connect(client, form)
+    private, new = cloud_backups.new_identity()
+    answer = client.post("/admin/backups/recovery-key", data={"recovery_public": new})
+    assert answer.status_code == 400 and f'value="{new}"' in answer.get_data(as_text=True)
+
+
 def test_a_new_recovery_key_needs_a_reason(form, client, db):
     _connect(client, form)
     new = cloud_backups.new_identity()[1]

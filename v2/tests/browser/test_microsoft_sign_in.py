@@ -15,7 +15,7 @@ import responses
 import screenshots
 from playwright.sync_api import expect
 
-from officesentry import sso
+from officesentry import cloud_backups, sso
 from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate
@@ -141,6 +141,11 @@ def test_cloud_storage_asks_before_there_is_anything_to_lose(page, portal):
     expect(page).to_have_url(f"{server.url}/admin/backups/cloud")
     expect(page.locator("[data-recovery-key]")).to_contain_text("AGE-SECRET-KEY-1")
     expect(page.get_by_label("Your password")).to_have_count(0)
+    # The code that says which key a note is for is what the server works out from the public half.
+    public = page.locator('[name="recovery_public"]').input_value()
+    code = cloud_backups.key_code(public)
+    expect(page.locator("[data-recovery-code]").first).to_have_text(code)
+    assert f"\nKey code: {code}\n" in page.locator("#recovery-sheet").input_value()
 
 
 def test_someone_with_no_password_locks_down_and_lifts_it(page, portal):

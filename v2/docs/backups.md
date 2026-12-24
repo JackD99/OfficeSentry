@@ -164,6 +164,12 @@ client stays in the copies made before until they go, and a locked copy can't be
 
 ### Changing the recovery key
 
+<!-- since 2.14.0 -->
+Every recovery key has a short *key code*, such as `x7q2-9mfa-t4ke`. It's in the note you saved and under *Recovery key* on
+*Settings → Backups*. If the two are the same, your note is for the key in use. A note saved before 2.14 has no code: use
+*Check I still have it* on the page, which checks the key itself in your browser. The code is no secret.
+<!-- /since -->
+
 Press *Make a new one* on the page. The new key opens the copies made from a day after you save it.
 
 - **You lost the old one:** copies go on meanwhile under the old key.
