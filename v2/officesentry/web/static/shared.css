@@ -458,7 +458,7 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
    What's said beside a heading's name, the link to its rows together, and a sentence about all of them. */
 .group-row { display: flex; align-items: center; }
 .group-row .group-toggle { flex: 1; min-width: 0; }
-.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; overflow-wrap: anywhere; }
+.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .group-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .group-link .icon { width: 14px; height: 14px; }
 .group-line { margin: 0; padding: 0 var(--space-4) var(--space-2-5) calc(var(--space-4) + 16px + var(--space-2)); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; white-space: normal; }
