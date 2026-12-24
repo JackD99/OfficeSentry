@@ -29,7 +29,7 @@ from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from ..times import ISO
 from . import rollups
-from .data_reports import Many, Section, link_pages, page_index, people_index, user_path
+from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
 
@@ -166,9 +166,9 @@ def steps(recommendation: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'(])", text) if s.strip()]
 
 
-def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime) -> tuple[list, list, str]:
+def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime, opens: Opens) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
-    p = profile.build(conn, tenant, user_id, now)
+    p = profile.build(conn, tenant, user_id, now, opens=opens)
     if p is None:
         return [], [], ""
     wanted = {"Account type", "Sign-in", "Source", "Created", "Password last changed", "Password expires"}
@@ -254,10 +254,18 @@ def _elsewhere(conn, others: list, key: str, now: datetime) -> list[Elsewhere]:
 
 
 def build(
-    conn, tenant, finding, others: list = (), staff: bool = True, now: datetime | None = None, link: str = ""
+    conn,
+    tenant,
+    finding,
+    others: list = (),
+    staff: bool = True,
+    now: datetime | None = None,
+    link: str = "",
+    opens: Opens = everything,
 ) -> Sheet:
     """The sheet for one stored finding. ``others`` are the other clients the viewer sees (for "Elsewhere");
-    ``staff`` False leaves out the team's own notes. ``link`` is the sheet's address for the ticket text."""
+    ``staff`` False leaves out the team's own notes. ``link`` is the sheet's address for the ticket text.
+    ``opens`` is whether the viewer can open a report on this client, by its key, as on the account's own page."""
     now = now or datetime.now(UTC)
     f = dict(finding)
     rule = next((r for r in RULES if r.key == f["rule_key"]), None)
@@ -306,7 +314,7 @@ def build(
     if user_id:
         sheet.subject_kind = "Account"
         sheet.subject_href = user_path(tenant["id"], user_id)
-        sheet.evidence, sheet.attention, _ = _account_evidence(conn, tenant, user_id, sheet.category, now)
+        sheet.evidence, sheet.attention, _ = _account_evidence(conn, tenant, user_id, sheet.category, now, opens)
         sheet.attention = [a for a in sheet.attention if a.text not in sheet.detail][:3]
     else:
         sheet.subject_href = _object_href(snap, f["subject"])

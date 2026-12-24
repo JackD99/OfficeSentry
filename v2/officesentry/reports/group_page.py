@@ -31,13 +31,14 @@ from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
 from ..values import as_text
-from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, PageIndex, PageLink, Section
+from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
 from .distribution_lists import UNUSED_DAYS as MAIL_UNUSED_DAYS
 from .group_structure import NEW_DAYS, PROCESSING
 from .mail_reports import _size
 from .object_page import (
+    CLOSED,
     ObjectPage,
     Subject,
     _day,
@@ -180,8 +181,8 @@ class _People:
 class Group(Subject):
     kind = KIND
 
-    def __init__(self, snap: TenantSnapshot, g: dict, now: datetime):
-        super().__init__(snap, g, now)
+    def __init__(self, snap: TenantSnapshot, g: dict, now: datetime, opens: Opens = everything):
+        super().__init__(snap, g, now, opens)
         self.g = g
         self.name = as_text(g.get("displayName")) or self.id
         self.mail = as_text(g.get("mail"))
@@ -772,6 +773,9 @@ def admin_changes_part(m: Group) -> Part | None:
     if events is None:
         return None
     result = Part("admin", "Admin changes")
+    if not m.opens("admin-activity"):
+        result.unavailable, result.left_out = CLOSED, True
+        return result
     cutoff = (m.now - timedelta(days=ADMIN_CHANGE_DAYS)).strftime("%Y-%m-%d")
     mine = [
         e for e in events if any(m.named(t) for t in e.get("targets") or []) and as_text(e.get("time"))[:10] >= cutoff
@@ -950,17 +954,24 @@ def _reports(m: Group) -> list[tuple[str, str]]:
 
 
 def build(
-    conn, tenant, gid: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+    conn,
+    tenant,
+    gid: str,
+    now: datetime | None = None,
+    without: Collection[str] = (),
+    findings: bool = True,
+    opens: Opens = everything,
 ) -> ObjectPage | None:
     """The page for one group, or None when the latest Groups and Teams snapshot doesn't have it.
     ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
-    ``findings`` is False for one who can't open findings here at all: the page then has None."""
+    ``findings`` is False for one who can't open findings here at all: the page then has None. ``opens`` is
+    whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     g = find_group(snap, gid)
     if g is None:
         return None
-    m = Group(snap, g, now)
+    m = Group(snap, g, now, opens)
     tid = tenant["id"]
     page = ObjectPage(
         KIND,
@@ -983,6 +994,9 @@ def build(
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
+    page.closed = m.reader.closed
+    if page.closed:
+        page.nothing = "Nothing stands out in the reports you can open."
 
     page.badges = [(m.type, None)]
     if m.m365 and g.get("visibility"):
@@ -995,7 +1009,7 @@ def build(
         page.badges.append(("No active owner", "bad"))
 
     parts = {p.key: p for p in page.parts}
-    page.tiles = [attention_tile(page.attention)]
+    page.tiles = [attention_tile(page.attention, page.closed)]
     owners = parts.get("owners")
     if owners is not None:
         page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone))

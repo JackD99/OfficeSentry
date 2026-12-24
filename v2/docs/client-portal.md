@@ -35,6 +35,11 @@ the Monthly review as your team sees it, say when this check has found something
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.
 
+A person's, mailbox's, group's or site's page shows what it is and has: its details, licences, roles, settings and size. What
+it repeats from a log or from the files people share is there only with the report it comes from: *Sign-in activity*, *Legacy
+sign-ins*, *Risky users*, *Admin activity*, *Files and mailbox access* or *Shared files*. On a person's Timeline, that goes for
+every event. The page says when it left something out.
+
 An install that already had client accounts when it was upgraded keeps every page those accounts could open.
 
 **How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home

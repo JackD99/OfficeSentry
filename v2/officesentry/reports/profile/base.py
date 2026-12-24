@@ -14,12 +14,27 @@ from ... import adminactivity, devices, outsiders
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
-from ..data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
+from ..data_reports import (
+    DataReport,
+    Highlight,
+    Opens,
+    Section,
+    everything,
+    link_pages,
+    link_people,
+    page_index,
+    people_index,
+)
 from ..identity_reports import _roles
 from ..monthly_review import setting
 
 # In a page's downloads, for someone who can't open findings on this client: true whether there are any or not.
 FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, so they aren't included."
+# These pages show what an account, mailbox, group or site is and has to whoever opens them. What they repeat from a
+# log or from a scan of files (sign-ins, admin changes, the audit log, shared files) also takes the report it's from.
+# Said whether there was anything or not, and without naming the report: a client's people read it too.
+CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
+ATTENTION_CLOSED = "None in what you can open"
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
@@ -42,6 +57,7 @@ class Part:
     tables: list[Section] = field(default_factory=list)
     empty: str = ""  # shown when there are no facts or table rows
     unavailable: str = ""  # why this couldn't be checked; replaces everything else
+    left_out: bool = False  # unavailable to this reader (``CLOSED``), not unchecked
     note: str = ""  # what's partial or left out, in small print
     chart: str = ""  # a server-side SVG drawn above the tables (``reports/charts.py``)
 
@@ -72,6 +88,7 @@ class Profile:
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     sources: list[tuple[str, str | None]] = field(default_factory=list)
+    closed: list[str] = field(default_factory=list)  # the reports the reader can't open that something was left out for
 
     def as_report(self) -> DataReport:
         """The same content as a detail report, for the PDF and XLSX downloads."""
@@ -84,7 +101,11 @@ class Profile:
             sources=self.sources,
             highlights=self.tiles,
         )
-        todo = Section("Needs attention", ["What", "Area"], empty="Nothing needs attention.")
+        todo = Section(
+            "Needs attention",
+            ["What", "Area"],
+            empty=f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention.",
+        )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
             todo.add([a.text, titles.get(a.part, "Account")], a.severity)
@@ -140,11 +161,36 @@ def _clean(user: dict) -> dict:
     return {k: None if k in TEXT_FIELDS and not isinstance(v, str) else v for k, v in user.items()}
 
 
+class Reader:
+    """Which reports the person reading a page can open. A part asks before it repeats what one of them says."""
+
+    def __init__(self, opens: Opens = everything):
+        self._opens = opens
+        self.closed: list[str] = []  # the reports something was left out for, by key
+
+    def opens(self, report: str) -> bool:
+        if self._opens(report):
+            return True
+        if report not in self.closed:
+            self.closed.append(report)
+        return False
+
+
 class Person:
     """What every part needs: the snapshot, the account and the ways other data names it."""
 
-    def __init__(self, snap: TenantSnapshot, user: dict, now: datetime, roles: dict[str, dict] | None = None):
-        """``roles`` is everyone's (``identity_reports._roles``), when the caller reads many people."""
+    def __init__(
+        self,
+        snap: TenantSnapshot,
+        user: dict,
+        now: datetime,
+        roles: dict[str, dict] | None = None,
+        opens: Opens = everything,
+    ):
+        """``roles`` is everyone's (``identity_reports._roles``), when the caller reads many people. ``opens`` is
+        whether the reader can open a report on this client, by its key."""
+        self.reader = Reader(opens)
+        self.opens = self.reader.opens
         self.snap = snap
         self.user = user = _clean(user)
         self.id = user["_id"]

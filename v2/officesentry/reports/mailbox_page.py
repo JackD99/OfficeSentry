@@ -26,17 +26,20 @@ from .auto_replies import OUTSIDE, _at, first_seen, state
 from .data_reports import (
     PAGE_INDEXES,
     Highlight,
+    Opens,
     PageIndex,
     Section,
     UserLink,
     _describe_actions,
     _describe_conditions,
+    everything,
     user_path,
 )
 from .data_reports import _type as mailbox_type
 from .mail_reports import _account, _Directory, _grants, _size
 from .mobile_devices import ACCESS, APPS, _device, platform
 from .object_page import (
+    CLOSED,
     ObjectPage,
     Subject,
     _day,
@@ -110,8 +113,8 @@ def find_mailbox(snap: TenantSnapshot, mailbox_id: str) -> dict | None:
 class Mailbox(Subject):
     kind = KIND
 
-    def __init__(self, snap: TenantSnapshot, box: dict, now: datetime):
-        super().__init__(snap, box, now)
+    def __init__(self, snap: TenantSnapshot, box: dict, now: datetime, opens: Opens = everything):
+        super().__init__(snap, box, now, opens)
         self.box = box
         self.address = as_text(box.get("PrimarySmtpAddress"))
         self.name = as_text(box.get("DisplayName")) or self.address or self.id
@@ -332,7 +335,9 @@ def settings_part(m: Mailbox) -> Part:
         result.facts.append(("Created", _when(m.box["WhenMailboxCreated"], m.now)))
 
     status = (m.snap.objects("legacy_signins", "legacy_signin_status") or [None])[0]
-    if status and status.get("available"):
+    if not m.opens("legacy-auth"):
+        result.note = CLOSED
+    elif status and status.get("available"):
         mine = [
             r
             for r in m.snap.objects("legacy_signins", "legacy_signin") or []
@@ -600,17 +605,24 @@ def _reports(m: Mailbox) -> list[tuple[str, str]]:
 
 
 def build(
-    conn, tenant, mailbox_id: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+    conn,
+    tenant,
+    mailbox_id: str,
+    now: datetime | None = None,
+    without: Collection[str] = (),
+    findings: bool = True,
+    opens: Opens = everything,
 ) -> ObjectPage | None:
     """The page for one mailbox, or None when the latest Mailboxes snapshot doesn't have it.
     ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
-    ``findings`` is False for one who can't open findings here at all: the page then has None."""
+    ``findings`` is False for one who can't open findings here at all: the page then has None. ``opens`` is
+    whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     box = find_mailbox(snap, mailbox_id)
     if box is None:
         return None
-    m = Mailbox(snap, box, now)
+    m = Mailbox(snap, box, now, opens)
     tid = tenant["id"]
     page = ObjectPage(
         KIND,
@@ -634,6 +646,9 @@ def build(
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
+    page.closed = m.reader.closed
+    if page.closed:
+        page.nothing = "Nothing stands out in the reports you can open."
 
     parts = {p.key: p for p in page.parts}
     page.badges = [(TYPE_WORDS.get(m.type, m.type or "Mailbox"), None)]
@@ -656,7 +671,7 @@ def build(
     else:
         foot = "Not read" if not m.sizes_collected else "Size not returned"
     page.tiles = [
-        attention_tile(page.attention),
+        attention_tile(page.attention, page.closed),
         Highlight("Size", _size(m.total) if m.total is not None else "Not checked", foot, size.tone if size else None),
     ]
     access = parts.get("access")

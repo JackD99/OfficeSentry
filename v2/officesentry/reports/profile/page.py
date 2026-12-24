@@ -11,9 +11,9 @@ from ...checks import RULES
 from ...findings import open_findings
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
-from ..data_reports import Highlight
+from ..data_reports import Highlight, Opens, everything
 from ..identity_reports import P1
-from .base import PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
+from .base import ATTENTION_CLOSED, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
 from .licences import _skus
 
@@ -87,22 +87,25 @@ def build(
     leaver: bool = False,
     without: Collection[str] = (),
     findings: bool = True,
+    opens: Opens = everything,
 ) -> Profile | None:
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
     checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
-    who can't open findings here at all: the profile then has None."""
+    who can't open findings here at all: the profile then has None. ``opens`` is whether the reader can open a
+    report on this client, by its key: what the page repeats from a log or from shared files takes its report."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
     if user is None:
         return None
-    p = Person(snap, user, now)
+    p = Person(snap, user, now, opens=opens)
     user = p.user
     p.leaver = leaver  # show the leaver checklist even though sign-in is allowed
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
     profile.account = _account_facts(p)
+    profile.closed = p.reader.closed
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
     try:
@@ -135,8 +138,8 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            "Nothing to do" if not profile.attention else f"Worst: {worst}",
-            "bad" if worst in ("critical", "high") else ("warn" if worst else "ok"),
+            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.reader.closed else "Nothing to do"),
+            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.reader.closed else "ok")),
         ),
         Highlight("Sign-in", "Allowed" if p.enabled else "Blocked", sign_in_foot, "warn" if stale else None),
     ]

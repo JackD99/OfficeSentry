@@ -22,7 +22,7 @@ from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..text import plural
-from .access import can, is_staff, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .access import can, is_staff, needs, opens_on, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .current import app_config
 from .designs import PREVIEW_CSP
 from .groups import group_aware, scoped_tenants
@@ -68,6 +68,12 @@ def findings_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's page, and the lists of them, may say about open findings:
     nothing for someone who can't open findings on this client."""
     return {"findings": can("reports.security", tenant_id), "without": left_out_checks(tenant_id)}
+
+
+def page_seen(tenant_id: int) -> dict:
+    """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
+    repeats from the logs and shared files, each only with the report it's from."""
+    return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
 
 
 # -- Plans --------------------------------------------------------------------------------------

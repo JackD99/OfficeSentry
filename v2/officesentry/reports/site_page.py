@@ -32,8 +32,9 @@ from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import hidden, usage_sites
 from ..values import as_count, as_text
-from .data_reports import PAGE_INDEXES, REPORTS, Highlight, Link, PageIndex, PageLink, Section
+from .data_reports import PAGE_INDEXES, REPORTS, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .object_page import (
+    CLOSED,
     ObjectPage,
     Subject,
     _day,
@@ -128,8 +129,8 @@ def _storage_rows(snap: TenantSnapshot) -> dict[str, dict]:
 class Site(Subject):
     kind = KIND
 
-    def __init__(self, snap: TenantSnapshot, site: dict, now: datetime):
-        super().__init__(snap, site, now)
+    def __init__(self, snap: TenantSnapshot, site: dict, now: datetime, opens: Opens = everything):
+        super().__init__(snap, site, now, opens)
         self.site = site
         self.url = as_text(site.get("url"))
         self.key = site_key(site)
@@ -376,7 +377,9 @@ def sharing_part(s: Site) -> Part:
         )
 
     items = _shared_items(s)
-    if items is None:
+    if not s.opens("shared-files"):
+        result.note = CLOSED
+    elif items is None:
         result.note = "The files behind these links show once Shared files is scanned."
     elif items := [i for i in items if i.get("exposure")]:  # not those shared only with colleagues
         table = Section(
@@ -535,7 +538,7 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
         " ORDER BY finished_at, id",
         (tid,),
     ).fetchall()
-    if len(runs) >= 2:
+    if len(runs) >= 2 and s.opens("shared-files"):
         held: dict[int, set[str]] = {r["id"]: set() for r in runs}
         for _, _, run_id, d in store.matching_objects(conn, tid, "shared_files", "shared_item", "siteUrl", s.url):
             if run_id in held and not d.get("personal") and d.get("exposure") in ("anyone", "external"):
@@ -581,17 +584,24 @@ def _reports(s: Site) -> list[tuple[str, str]]:
 
 
 def build(
-    conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+    conn,
+    tenant,
+    key: str,
+    now: datetime | None = None,
+    without: Collection[str] = (),
+    findings: bool = True,
+    opens: Opens = everything,
 ) -> ObjectPage | None:
     """The page for one site, or None when the latest usage report doesn't have it.
     ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
-    ``findings`` is False for one who can't open findings here at all: the page then has None."""
+    ``findings`` is False for one who can't open findings here at all: the page then has None. ``opens`` is
+    whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     site = find_site(snap, key)
     if site is None:
         return None
-    s = Site(snap, site, now)
+    s = Site(snap, site, now, opens)
     tid = tenant["id"]
     page = ObjectPage(
         KIND,
@@ -617,6 +627,9 @@ def build(
     page.history, page.history_since = _history(s)
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
+    page.closed = s.reader.closed
+    if page.closed:
+        page.nothing = "Nothing stands out in the reports you can open."
 
     page.badges = [(s.type, None)]
     if site.get("externalSharing"):
@@ -627,7 +640,7 @@ def build(
     parts = {p.key: p for p in page.parts}
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
-    page.tiles = [attention_tile(page.attention), Highlight("Storage", size(s.used), foot, storage.tone)]
+    page.tiles = [attention_tile(page.attention, page.closed), Highlight("Storage", size(s.used), foot, storage.tone)]
     sharing = parts["sharing"]
     page.tiles.append(Highlight("Sharing", sharing.summary, "From Microsoft's link counts", sharing.tone))
     team = parts.get("team")
