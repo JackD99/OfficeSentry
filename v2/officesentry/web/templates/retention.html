@@ -86,7 +86,7 @@
       {{ number('call_months', label='Totals per person, counting the month it is now') }}
       {{ next_run(counts.call_months, 'monthly call total') }}
       <label class="check"><input type="checkbox" name="phone_numbers_full" value="1"{% if phone_numbers_full %} checked{% endif %}> Show phone numbers in full</label>
-      <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included. Otherwise they show the country code and the last three digits.</p>
+      <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included, and search can find who has a number. Otherwise they show the country code and the last three digits, and search doesn't look for them.</p>
     </div>
   </section>
 

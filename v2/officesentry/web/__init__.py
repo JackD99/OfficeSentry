@@ -98,7 +98,7 @@ from . import (
     reports,
     restore_pages,
     saved_views,
-    search,
+    search_page,
     seats,
     settings_pages,
     share,
@@ -690,7 +690,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)
     app.register_blueprint(activity.bp)
-    app.register_blueprint(search.bp)
+    app.register_blueprint(search_page.bp)
     app.register_blueprint(jump.bp)
     app.register_blueprint(reporting.bp)
     app.register_blueprint(groups.bp)
