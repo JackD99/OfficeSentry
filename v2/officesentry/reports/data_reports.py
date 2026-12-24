@@ -173,7 +173,10 @@ PAGE_INDEXES: list[PageIndex] = []  # one per kind of page (mailbox_page, group_
 
 
 def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str, str], bool] | None]]:
-    """Every kind of page's names and where they may be linked, for ``link_pages``."""
+    """Every kind of page's names and where they may be linked, for ``link_pages``. Read once for a snapshot: the
+    worker builds every report from one."""
+    if (known := snap.memo.get(("page_index", snap.as_of))) is not None:
+        return known
     out = []
     for index in PAGE_INDEXES:
         try:
@@ -183,6 +186,7 @@ def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str
             continue
         if found:
             out.append((found, index.where))
+    snap.memo["page_index", snap.as_of] = out
     return out
 
 
@@ -213,12 +217,15 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
 
 
 def people_index(snap: TenantSnapshot) -> dict[str, str]:
-    """Account object IDs by lower-cased sign-in name and email address."""
+    """Account object IDs by lower-cased sign-in name and email address. Read once for a snapshot."""
+    if (known := snap.memo.get(("people_index", snap.as_of))) is not None:
+        return known
     out: dict[str, str] = {}
     for u in snap.objects("users", "user") or []:
         for key in ("userPrincipalName", "mail"):
             if isinstance(u.get(key), str) and u[key]:
                 out.setdefault(u[key].lower(), u["_id"])
+    snap.memo["people_index", snap.as_of] = out
     return out
 
 
