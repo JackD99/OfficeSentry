@@ -11,6 +11,7 @@ from .base import Finding, _absent, _all_are, _nothing, _open_now, _too_old, _un
 from .devices import _device_label
 
 OFF_ON_MOST = "defender-off"  # the one finding for a client whose computers mostly have Defender off
+MOST, STILL_MOST = 0.5, 0.1  # the share of computers it starts at, and the share it stays until
 
 
 def _antivirus_only(report: dict) -> dict:
@@ -72,14 +73,19 @@ def antivirus_on(snap: TenantSnapshot, now: datetime):
             (off if state == laptops.OFF else others).append(found)
     heard, wrong = len(pcs) - len(silent), len(off) + len(others)
     already = _open_now(snap, "antivirus_on")
-    if len(off) > 1 and len(off) * 2 >= heard and not any(f.object_id in already for f in off):
-        # Another product's doing, most likely: one thing to find out, not a problem with each computer. Not once some
-        # of them are listed by name: those would close as fixed on the day one more is off.
+    rest = [f for f in off if f.object_id not in already]
+    share = STILL_MOST if OFF_ON_MOST in already else MOST
+    if rest and len(off) > 1 and len(off) >= heard * share and (OFF_ON_MOST in already or len(rest) > 1):
+        # Another product's doing, most likely: one thing to find out, not a problem with each computer. Those already
+        # listed by name stay, since they'd close as fixed on the day more are off. And the one finding stays until
+        # hardly any are left: a client near half would swap it for one for each computer and back, with an alert for
+        # every one, and lose the risk that was accepted on it.
+        named = f". {plural(len(off) - len(rest), 'of them is', 'of them are')} listed by name" if rest != off else ""
         detail = (
-            f"Microsoft Defender is off on {len(off)} of the {heard} Windows computers that reported. Another "
+            f"Microsoft Defender is off on {len(off)} of the {heard} Windows computers that reported{named}. Another "
             "antivirus product may be protecting them: Intune doesn't say, so check there"
         )
-        off = [Finding("medium", "Tenant", detail, OFF_ON_MOST)]
+        off = [f for f in off if f.object_id in already] + [Finding("medium", "Tenant", detail, OFF_ON_MOST)]
     findings = off + others
     unknown = f"; {len(silent)} with no recent and complete report" if silent else ""
     whole = plural(len(pcs), "Windows computer")

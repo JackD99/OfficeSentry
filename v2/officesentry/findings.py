@@ -5,7 +5,8 @@
     (and are reopened if they had been resolved);
   * open findings no longer reported are marked resolved.
 Checks that are "unavailable" leave their findings untouched, so missing data
-never looks like a fix; so does a check for the objects it lists in ``keep``.
+never looks like a fix; so does a check for the objects it lists in ``keep``,
+and for what's only missing because a source was read in part (``_keep_unread``).
 Several findings for one object are stored as one, at the worst severity.
 It returns counts, plus ``opened``: the ids of findings new or reopened by
 this sync (for alerts).
@@ -89,6 +90,28 @@ def _not_open_as_worse(found: dict, open_ids: Collection[str]) -> dict:
     return {k: f for k, f in found.items() if k in open_ids or not any(w in open_ids for w in f.worse)}
 
 
+def _keep_unread(snap: TenantSnapshot, results: list[RuleResult], again) -> None:
+    """Add to ``keep`` the open findings that are gone only because Microsoft didn't answer for part of a source: those
+    ``again`` (the check, given a snapshot and the keys to run) still finds with the last data read in full in its
+    place. They'd close as fixed, and alert as new once it answers. That's for a few days at most, and what another
+    source says is fixed closes all the same (``state_history.whole``)."""
+    whole = snap.read_in_full()
+    if whole is None:
+        return
+    gone: dict[str, set[str]] = {}
+    found = {r.key: by_key(r.findings) for r in results if r.status != "unavailable"}
+    rows = snap.conn.execute(
+        "SELECT rule_key, object_id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (snap.tenant["id"],)
+    )
+    for row in rows:
+        if row["object_id"] not in found.get(row["rule_key"], {row["object_id"]}):
+            gone.setdefault(row["rule_key"], set()).add(row["object_id"])
+    if gone:
+        still = {r.key: by_key(r.findings).keys() for r in again(whole, set(gone))}
+        for r in results:
+            r.keep = [*r.keep, *sorted(gone.get(r.key, set()) & still.get(r.key, set()))]
+
+
 def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
     """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
     in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
@@ -97,6 +120,7 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
     ts = now.strftime(ISO)
     snap = TenantSnapshot(conn, tenant)
     results = evaluate(snap, now)
+    _keep_unread(snap, results, lambda whole, keys: evaluate(whole, now, only=keys))
     stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
@@ -258,11 +282,13 @@ def judge(snap: TenantSnapshot, now: datetime | None = None, only: set[str] | No
 def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResult]:
     """Every check's result with the findings the Findings page lists under it, so a total means the same on
     every page: judged when the findings were last synced, one finding per account or item (``by_key``), and
-    with those ``sync`` leaves open because they couldn't be checked again (a check that couldn't run, or an
-    object in ``keep``). Accepted risks are still in them; ``lifecycle_map`` says which they are."""
+    with those ``sync`` leaves open because they couldn't be checked again (a check that couldn't run, an
+    object in ``keep``, or one a source read in part doesn't show). Accepted risks are still in them;
+    ``lifecycle_map`` says which they are."""
     conn, tenant_id = snap.conn, snap.tenant["id"]
     judged = judged_at(conn, tenant_id, now)
     results = judge(snap, now)
+    _keep_unread(snap, results, lambda whole, keys: judge(whole, now, only=keys))
     stored: dict[str, list] = {}
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)

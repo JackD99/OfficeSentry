@@ -84,6 +84,7 @@ class AppConsents(Collector):
                 assignments = ctx.paged(ctx.graph.get_all(f"/servicePrincipals/{sid}/appRoleAssignments"))
             except GraphError as exc:
                 ctx.log(f"Could not read permissions for {by_id[sid]['displayName']}: {exc.message}", "warning")
+                ctx.missed("app", exc)
                 continue
             for a in assignments:
                 rid = a.get("resourceId")
@@ -139,6 +140,7 @@ class AppConsents(Collector):
     def _app_roles(ctx: RunContext, resource_id: str) -> dict[str, str]:
         try:
             sp = ctx.graph.get(f"/servicePrincipals/{resource_id}", params={"$select": "appRoles"})
-        except GraphError:
+        except GraphError as exc:
+            ctx.missed("app service", exc)
             return {}
         return {r["id"]: r.get("value") or r.get("displayName") for r in sp.get("appRoles") or []}

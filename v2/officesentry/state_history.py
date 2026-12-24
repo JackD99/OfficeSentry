@@ -41,9 +41,11 @@ import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from . import retention, schedule, store
 from .text import plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +91,24 @@ VOLATILE: dict[str, tuple[str, ...]] = {
 HOLDS_OBJECTS = "(runs.object_count = 0 OR EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id))"
 # A run whose data can be read: from its snapshot, or rebuilt from the history.
 READABLE = f"({HOLDS_OBJECTS} OR EXISTS (SELECT 1 FROM state_runs s WHERE s.run_id = runs.id))"
+
+
+WHOLE_WITHIN = timedelta(days=3)  # how much older a run read in full may be than one that wasn't
+
+
+def whole(conn, run):
+    """The run to compare: ``run`` itself, or the last one read in full in the days before it when it was only read in
+    part. What Microsoft didn't answer for that night would look taken away, and new again the night after. A failed
+    run is passed over the same way. A source that's only ever read in part is compared as it is."""
+    if run is None or run["status"] != "partial" or not run["finished_at"]:
+        return run
+    since = (datetime.fromisoformat(run["finished_at"]) - WHOLE_WITHIN).strftime(ISO)
+    better = conn.execute(
+        "SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND status = 'succeeded' AND id < ?"
+        f" AND finished_at >= ? AND {READABLE} ORDER BY id DESC LIMIT 1",
+        (run["tenant_id"], run["collector"], run["id"], since),
+    ).fetchone()
+    return better or run
 
 
 def _skipped() -> frozenset[str]:

@@ -83,6 +83,12 @@ def is_transient(exc: Exception) -> bool:
     return isinstance(exc, GraphError) and exc.status in TRANSIENT_STATUSES
 
 
+def unanswered(exc: Exception) -> bool:
+    """Whether Microsoft gave no answer (an error of its own, a timeout, or too busy after every retry), so what was
+    read last is still the best there is. A refusal, or something that's locked or gone, is an answer."""
+    return getattr(exc, "status", None) in (*TRANSIENT_STATUSES, 429)
+
+
 @dataclass
 class PagedResult:
     items: list = field(default_factory=list)

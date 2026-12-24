@@ -77,6 +77,7 @@ class GroupNesting(Collector):
                 break
             except GraphError as exc:  # e.g. deleted since the list was read
                 ctx.log(f"Could not read the members of {rows[gid]['displayName']}: {exc.message}", "warning")
+                ctx.missed("group", exc)
         self._priorities(ctx, rows)
         ctx.objects("group", list(rows.items()))
 
@@ -105,6 +106,7 @@ class GroupNesting(Collector):
             )
         except GraphError as exc:
             ctx.log(f"Whether groups using memberOf moved to its replacement wasn't readable: {exc.message}")
+            ctx.missed("group setting", exc)
             return
         for g in groups.items:
             row = rows.get(g.get("id"))
