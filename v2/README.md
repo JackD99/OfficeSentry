@@ -450,8 +450,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   never reopens what was closed since (disabled accounts, ended tokens, deleted
   clients), and holds emails, alerts and tickets until someone has looked
   things over (DEPLOY.md, "Restoring a backup").
-  Azure Blob Storage is new as well, and not tried on a real Azure account
-  yet. If the
+  Backups can go to Azure Blob Storage too. If the
   server is lost or someone broke into it, a new one brings everything back from
   its first page, before there's an account: *Restore from a backup instead*
   (DEPLOY.md, "Restoring from the cloud").

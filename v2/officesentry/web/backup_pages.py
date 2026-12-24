@@ -231,8 +231,6 @@ def _tidy_or(expr: str) -> str:
 
 # -- Cloud storage ---------------------------------------------------------------------------------------
 
-# Not tried on a real account yet: the pages say so.
-NEW = ("Azure Blob Storage",)
 # How to make a bucket that can lock files, and a key for it alone, at each provider.
 GUIDES = (
     (
@@ -305,7 +303,7 @@ def _connect_page(form: dict, stored, ask_first: bool = False) -> str:
     if cloud_backups.recipient_problem(form["recovery_public"]):
         form = {**form, "recovery_public": ""}  # a private key pasted there by mistake isn't sent back
     form = {**form, "endpoint": form["endpoint"].partition("?")[0]}  # nor a SAS token pasted with its address
-    guides = [{"name": name, "steps": steps, "new": name in NEW} for name, *steps in GUIDES]
+    guides = [{"name": name, "steps": steps} for name, *steps in GUIDES]
     return render_template(
         "backup_cloud.html",
         form=form,

@@ -76,8 +76,9 @@ S3-compatible storage. Someone who takes over a server usually goes for its back
   can't read them.
 - **You hold the recovery key.** Your browser makes it when you connect, and only its public half reaches the server.
 
-Cloud copies are new in 2.10 and were tested with a stand-in, not yet at a real provider. Keep another copy off the server
-until *Settings → Backups* says one of yours was tested.
+Cloud copies are new in 2.10. Connecting, locking, sending a copy and opening it again have been tried on a real account at
+Azure. The other providers have only been tested with a stand-in, and nobody has restored a whole server from a real provider
+yet. Keep another copy off the server until *Settings → Backups* says one of yours was tested.
 
 ### Set it up
 
@@ -100,8 +101,8 @@ You need to be an Administrator.
 
 The file is locked for 30 days, as a copy is, and the worker also stores another over it, to see that the first is still
 there. Then it deletes the other one, which isn't locked. If the storage refuses that too, it may not be the lock that
-protects the first, so the page says the lock isn't confirmed. This check is new in 2.10 and hasn't been tried on a real
-provider yet, only on a stand-in. If the page says *not confirmed* on a bucket you know is locked, copies still go up:
+protects the first, so the page says the lock isn't confirmed. This check is new in 2.10. It has been tried on a real
+Azure account, and at the other providers only on a stand-in. If the page says *not confirmed* on a bucket you know is locked, copies still go up:
 please [say so](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 **The first copy goes a day later.** Otherwise someone signed in as an Administrator could have every client's data sent
@@ -134,10 +135,9 @@ To try one without waiting for the week, press *Test the newest copy* under *Clo
 
 ### Azure Blob Storage
 
-This is new in 2.10, and hasn't been tried on a real Azure account yet: it was tested with a stand-in that follows
-Microsoft's documentation, and in part with Microsoft's own emulator, which has no versions or locks. When you connect,
-Office Sentry checks your container and says what it can't confirm. Until you've seen a copy tested there (*Settings →
-Backups* says when), keep another copy off the server too.
+Tried on a real Azure account in December 2026, with version-level immutability and the Cool tier: Office Sentry connected,
+confirmed the lock, sent a copy, and downloaded and opened it again. Restoring a whole server from Azure hasn't been tried
+yet. When you connect, Office Sentry checks your container and says what it can't confirm.
 
 Use a storage account of your own company's,
 never one in a client's subscription, with versioning for blobs on and without a

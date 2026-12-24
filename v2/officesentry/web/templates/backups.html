@@ -149,7 +149,7 @@
     <dt>Keep</dt><dd>Every copy for 30 days, then one a month for a year</dd></dl>
   {% if cloud and cloud.check and cloud.check.ok and not cloud.check.protected %}<p class="small"><span class="pill warn">Not locked</span> This bucket lets files be deleted at once, so somebody who took over this server could delete these copies too. Use {% if storage.provider == 'azure' %}a container made with version-level immutability, and a SAS token that allows Immutable storage{% else %}a bucket made with Object Lock, and a key that may lock files{% endif %}.{% if cloud.check.why %} What it said: {{ cloud.check.why }}{% endif %}</p>{% endif %}
   {% if cloud and cloud.check and cloud.check.unsure %}<p class="small"><span class="pill warn">Lock not confirmed</span> The storage says files are locked. {{ cloud.check.unsure }}</p>{% endif %}
-  {% if storage.provider == 'azure' %}<p class="small"><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet.{% if cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %} The last check of yours stored a locked file and read it back. It could be neither replaced nor deleted.{% endif %}</p>{% endif %}
+  {% if storage.provider == 'azure' and cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %}<p class="muted small">The last check stored a locked file and read it back. It could be neither replaced nor deleted.</p>{% endif %}
   {% if cloud and cloud.strangers %}<p class="small"><span class="pill bad">Not this server's</span> {{ cloud.strangers|plural('file') }} in the storage {{ 'says it is a backup' if cloud.strangers == 1 else 'say they are backups' }}, and this server didn't store {{ 'it' if cloud.strangers == 1 else 'them' }}. Somebody else has the storage key: make a new one at your provider, delete the old one there, and enter the new one under Change.</p>{% endif %}
   {% if cloud and cloud.stuck %}<p class="small"><span class="pill warn">Old copies stay</span> The storage wouldn't delete {{ cloud.stuck|plural('old copy', 'old copies') }}. Give the key permission to delete files and their versions.</p>{% endif %}
   {% if cloud and cloud.last and cloud.last.ok is false %}<p class="small"><span class="pill bad">Last try failed</span> {{ cloud.last.error }} It's tried again every hour.</p>{% endif %}
@@ -200,7 +200,7 @@
 {% elif current_user.role == 'admin' and not public_demo %}
 <section class="card">
   <h2>Cloud storage</h2>
-  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them, and Azure, which is new and not tried on a real account yet.</p>
+  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them, and Azure.</p>
   <div class="form-actions"><a class="btn" href="{{ url_for('backups.cloud') }}">Connect cloud storage</a></div>
 </section>
 {% endif %}

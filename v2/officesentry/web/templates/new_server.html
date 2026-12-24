@@ -13,7 +13,7 @@
       <span class="hint">It fills in what it can below. The note itself isn't sent. <output data-note-said></output></span></label>
   </div>
   <label>Storage address <input name="endpoint" value="{{ form.endpoint }}" required maxlength="200" placeholder="s3.eu-central-003.backblazeb2.com" autocomplete="off" spellcheck="false"></label>
-  <p class="small" data-for="azure" hidden><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet.</p>
+  <p class="small" data-for="azure" hidden><span class="pill info">New</span> Copies in Azure are made and opened on a real account, but a whole server hasn't been restored from there yet.</p>
   <label><span data-for="s3">Bucket</span><span data-for="azure" hidden>Container</span> <input name="bucket" value="{{ form.bucket }}" required maxlength="63" autocomplete="off" spellcheck="false"></label>
   <label data-for="s3">Region <span class="faint">(optional)</span> <input name="region" value="{{ form.region }}" maxlength="40" autocomplete="off" spellcheck="false">
     <span class="hint">Only if your note has one.</span></label>
