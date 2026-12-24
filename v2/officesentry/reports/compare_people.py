@@ -637,7 +637,8 @@ def _why_not(c: Comparison, entry: Area) -> str:
             return "not read yet"
         if not c.a.snap.has(source):
             return f"not read by {_date(c.since)}" if c.since else "not read yet"
-        if c.since and c.a.snap.runs[source]["id"] == c.b.snap.runs[source]["id"]:
+        same_run = c.since and c.a.snap.runs[source]["id"] == c.b.snap.runs[source]["id"]
+        if same_run and source not in c.b.snap.day_reads:  # read by day, it still has the night's run
             return f"not read again since {_date(c.since)}"
     return ""
 

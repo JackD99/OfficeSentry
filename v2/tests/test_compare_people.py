@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import store
+from officesentry import day_pictures, store
 from officesentry.reports import compare_people as cp
+from officesentry.times import ISO
 from officesentry.web import as_of
 from tests.conftest import login, make_user
 from tests.test_newer_checks import stored
@@ -346,6 +347,23 @@ def test_a_source_not_read_again_since_is_not_called_the_same(db, alpha):
     c = since(db, alpha, 5)
     assert any(x.startswith("teams and groups (not read again since") for x in c.unread)
     assert not any("team or group" in x for x in c.same)
+
+
+def test_a_source_read_again_by_day_has_been_read_again(db, alpha):
+    """A read by day keeps the run of the night before it, with a picture only when something changed."""
+    collect(db, alpha, world(), 10)
+    runs = {r["collector"]: r["id"] for r in db.execute("SELECT id, collector FROM runs WHERE tenant_id = ?", (alpha,))}
+    assert any("not read again since" in x for x in since(db, alpha, 5).unread)
+    for source in ("users", "groups"):
+        db.execute(
+            "INSERT INTO day_reads (tenant_id, collector, base_run_id, read_at, next_read_at) VALUES (?, ?, ?, ?, ?)",
+            (alpha, source, runs[source], NOW.strftime(ISO), NOW.strftime(ISO)),
+        )
+    c = since(db, alpha, 5)
+    assert not rows(c) and not any("teams and groups" in x or "signing in" in x for x in c.unread)
+    found = {"group": {gid: data for gid, data in world()["groups"]["group"] if gid != "g-flo"}}
+    day_pictures.save(db, alpha, "groups", runs["groups"], NOW, found, {})
+    assert rows(since(db, alpha, 5), "groups") == {"Practice managers": ("Member", "No")}
 
 
 def test_a_night_read_in_part_is_not_a_change(db, alpha):
