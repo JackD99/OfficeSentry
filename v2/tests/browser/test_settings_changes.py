@@ -89,7 +89,7 @@ def test_the_portal_marks_what_differs(site, contexts):
     page.goto(server.url + f"/tenants/{ids[0]}/client-portal")
     only = page.get_by_role("button", name="Show only what differs")
     assert not only.is_visible()
-    group = page.locator("#portal-form details", has_text="Identity and access").first
+    group = page.locator("#portal-form details", has_text="Sign-in and MFA").first
     counted = group.locator("[data-count]")
     before = counted.inner_text()
     group.locator("summary").click()

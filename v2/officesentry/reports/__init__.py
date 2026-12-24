@@ -20,6 +20,7 @@ from . import (  # noqa: F401
     data_protection,
     data_reports,
     deleted_items,
+    device_page,
     distribution_lists,
     domain_registration,
     email_threats,

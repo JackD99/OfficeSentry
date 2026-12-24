@@ -298,7 +298,7 @@ def test_report(db, alpha):
     answers = {q: r["Answer"] for q, r in table(report, SUMMARY).items()}
     assert answers["Are there known weaknesses?"] == "Yes: 6, on 2 of 4 devices."
     assert answers["Which updates would help most?"] == "Updating Google Chrome would close 5 of them (83%)."
-    assert answers["Is there a known attack for any?"] == "Yes, for 2 of them, in Google Chrome."
+    assert answers["Is there a known attack for any?"] == "Yes, for 2 of them, all the same one, in Google Chrome."
     assert answers["Is any software no longer supported?"] == (
         "Yes: old versions of Microsoft Office. Support ends soon for Contoso Scanner."
     )

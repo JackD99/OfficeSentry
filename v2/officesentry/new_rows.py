@@ -51,6 +51,11 @@ _CODE = 16  # bytes of a row's code
 NEW, MAYBE = "new", "maybe"
 # A warning that says the client doesn't have something, which is the same every night: what was read is complete.
 _WITHOUT = re.compile(r"\bneeds?\b.*\b(licen[cs]e|permission|P1|P2)\b|\blicen[cs]es? don't include\b", re.IGNORECASE)
+# A report that says the client's licences don't include what it's made from: there's nothing to check, every night.
+_NOT_LICENSED = re.compile(
+    r"\b(tenant|client)( doesn't have\b| has neither\b| has no\b.*\blicence)|\blicences don't include\b"
+    r"|\b(needs|requires) Entra ID P[12]\b"
+)
 
 
 # -- Rows as codes ------------------------------------------------------------------------
@@ -226,7 +231,7 @@ def sources_of(conn, tenant, key: str, snap: TenantSnapshot, report: DataReport)
     """What ``report`` was made from. Call it before its names are linked, which reads sources of its own."""
     out = Sources()
     if report.unavailable:
-        out.problem = report.unavailable
+        out.problem = report.unavailable.rstrip(".")
         return out
     needed = set(data_reports.REPORTS[key][2])
     has_it = set(for_tenant(conn, tenant))
@@ -255,6 +260,9 @@ def sources_of(conn, tenant, key: str, snap: TenantSnapshot, report: DataReport)
         out.read[source] = {"at": run["finished_at"], "gaps": gaps}
     for part, how in report.parts.items():
         out.read[f"part {part}"] = {"at": None, "gaps": {} if how == "read" else {how: how == "waiting"}}
+    for section in report.sections:
+        if section.unread:  # its rows are known by other names, or are others, once it can be read
+            out.read[f"part {section.title}"] = {"at": None, "gaps": {"names": False}}
     if problems:
         titles = listed([_title(source) for source, _ in problems])
         when = max((at for _, at in problems if at), default=None)
@@ -583,6 +591,15 @@ def save(conn, checks: list[Check], now: datetime, *, said: bool) -> None:
         )
 
 
+def drop(conn, view_id: int, tenant_ids: Iterable[int]) -> None:
+    """Drop what's kept of some clients on one list, such as that it couldn't be checked before their licences were
+    known."""
+    conn.executemany(
+        "DELETE FROM view_checks WHERE view_id = ? AND tenant_id = ?",
+        [(view_id, tenant_id) for tenant_id in tenant_ids],
+    )
+
+
 def forget(conn, schedule_id: int, covered: Iterable[int] | None = None) -> None:
     """Drop a scheduled email's starting points: all of them, or those of clients it no longer covers. A client that's
     paused still counts as covered: what was on its list is kept for when it's back."""
@@ -638,6 +655,10 @@ def standing(conn, schedule) -> Standing:
         what = plural(len({r["tenant_id"] for r in bad}), "client") if across else plural(len(bad), "list")
         return Standing(f"{text}. {what} couldn't be checked.", "warn", [about(r) for r in bad])
     return Standing(f"{text}.")
+
+
+def not_licensed(problem: str) -> bool:
+    return bool(_NOT_LICENSED.search(problem))
 
 
 def of_findings(report_key: str) -> bool:

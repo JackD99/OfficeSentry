@@ -25,6 +25,12 @@ other report.
 2. Press **Sign in to Microsoft** and enter the code shown, as someone who can create app registrations in your tenant.
 3. Office Sentry creates **Office Sentry for Defender (read-only)** with a certificate of its own.
 
+<!-- since 2.14.0 -->
+**Never add its permissions to the main app.** The main app doesn't use them, and a client without Defender for Endpoint
+couldn't approve it any more. If they're there, the client's *Settings* tab says so. Set up this app first if you want the
+report, then take them off the main app, in your own tenant and in each client that granted them.
+<!-- /since -->
+
 If your Conditional Access blocks device sign-in, open **Create the app by hand instead** on the same page. Its
 certificate is replaced on **App connection**, like the main app's.
 

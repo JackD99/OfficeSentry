@@ -92,13 +92,19 @@ def words_of(text: str) -> list[str]:
     return out
 
 
-LINKING = frozenset(("a", "an", "and", "at", "for", "in", "of", "on", "the", "to"))
+# Words that say nothing about what's looked for, so a question typed whole ("who hasn't used their licence") finds
+# what its other words do. The report lists' search has the same ones (LINKING in static/tables.js).
+LINKING = frozenset(
+    "a an and any are at been being can do does find for has hasn't have haven't how in is isn't many "
+    "much need needs no not of on our show still that the their there they this to what what's when where "
+    "which who who's whose with without".split()
+)
 
 
 def tokens_of(q: str) -> list[str]:
     """The words typed, without those that only join the others ("mfa for contoso"). The last one stays, since it
     may be the start of a longer word ("contoso on", on the way to OneDrive)."""
-    tokens = q.lower().split()
+    tokens = q.lower().replace("\u2019", "'").rstrip("? ").split()
     return [t for i, t in enumerate(tokens, 1) if i == len(tokens) or t not in LINKING]
 
 
@@ -107,7 +113,8 @@ def word_score(token: str, word: str) -> int:
         return 3
     if word.startswith(token):
         return 2
-    if len(token) >= 3 and token.endswith("s") and word == token[:-1]:  # "pcs", "retirements"
+    one = token[:-2] if token.endswith(("xes", "ches", "shes", "sses")) else token[:-1]
+    if len(token) >= 3 and token.endswith("s") and word == one:  # "pcs", "mailboxes"
         return 2
     if len(token) >= 3 and token in word:
         return 1
@@ -181,7 +188,7 @@ class Row:
     title: str
     href: str
     where: str = ""  # the client, after the title: "MFA coverage · Northwind Traders"
-    detail: str = ""  # "Report · Identity and access"
+    detail: str = ""  # "Report · Sign-in and MFA"
     score: float = 0
     order: int = 0
 

@@ -205,6 +205,12 @@ Rules:
   flagged row carries its severity tag beside its first value. A figure that opens its rows looks like the
   figures around it until the pointer is on it. The row the keyboard is on (`j` and `k`) is tinted
   `--accent-soft` and edged in `--accent`.
+- **What a row opens** (`reports/rows.py`): what the row is about. A row about a person or thing opens its
+  page, any other its details in a panel, and a row with nothing more to say opens nothing and doesn't tint under
+  the pointer. Its first value is the link, so it's there for the keyboard and without a script; a name elsewhere
+  in the row keeps its own link. Never send someone to a person's page when they selected something that
+  happened to that person. A key figure and a line under *Needs attention* go to the part of the page they
+  count.
 - **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
   shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
 - **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty
@@ -233,7 +239,7 @@ Rules:
   word, never alone without a label or a tooltip. A chevron opens something here, an arrow goes to another page,
   and `external` marks a link that leaves Office Sentry.
 - **A report's heading**: the report's name is the page's title, under a small line saying where it sits
-  (Clients / Identity and access). Below it, one line in `--text-2` says whose data it is, from which date and
+  (Clients / Sign-in and MFA). Below it, one line in `--text-2` says whose data it is, from which date and
   how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
   of reports, so the name is still on the page with the menu closed. On one client's report the client is a
   line above the tabs with its switcher (`tenant_header(slim=true)`), so the page has one large title. The

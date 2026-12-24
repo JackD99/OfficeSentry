@@ -26,8 +26,11 @@ def _page(new_token: str | None = None, status: int = 200):
     health = public_demo.health() if g.public_demo else system_health.assess(g.db, cfg)
     s = alerts.settings(g.db)
     recent = g.db.execute("SELECT * FROM audit_log WHERE action = 'system_alert' ORDER BY id DESC LIMIT 8").fetchall()
+    mail_ready = mailer.is_configured(mailer.mail_settings(g.db))
+    gets, gone = delivery.system_contacts(g.db)
     channels = {
-        "email": len(delivery.team_contacts(g.db)) if mailer.is_configured(mailer.mail_settings(g.db)) else 0,
+        "email": len(gets) if mail_ready else 0,
+        "all_gone": mail_ready and gone and not gets,
         "webhook": alerts.FORMATS.get(s["alerts.format"])
         if s["alerts.enabled"] == "1" and s["alerts.url_enc"]
         else None,

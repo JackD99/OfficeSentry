@@ -32,8 +32,11 @@ class TenantSnapshot:
     run successfully, so callers can tell "no data" from "nothing found".
     """
 
-    def __init__(self, conn, tenant, as_of: datetime | None = None):
+    def __init__(self, conn, tenant, as_of: datetime | None = None, whole: bool = False):
+        """``whole`` is for comparing two days: a run that was only read in part gives way to the last one read in full
+        in the few days before it (``state_history.whole``)."""
         self.conn = conn
+        self.whole = whole
         self.tenant = tenant
         # When set, the snapshot is the data as it stood then: runs finished and metrics captured by that time.
         self.as_of = as_of.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of else None
@@ -45,6 +48,24 @@ class TenantSnapshot:
 
     @cached_property
     def runs(self) -> dict:
+        found = self._latest_runs()
+        if self.whole:
+            from . import state_history  # here: it imports the worker's schedule, which imports this
+
+            found = {collector: state_history.whole(self.conn, run) for collector, run in found.items()}
+        return found
+
+    def read_in_full(self) -> TenantSnapshot | None:
+        """The same with the last data read in full in place of what was only read in part (``whole``), or None when
+        that changes nothing."""
+        if self.whole or all(run["status"] != "partial" for run in self.runs.values()):
+            return None
+        other = TenantSnapshot(self.conn, self.tenant, whole=True)
+        other.as_of = self.as_of
+        same = all(run["id"] == self.runs[collector]["id"] for collector, run in other.runs.items())
+        return None if same else other
+
+    def _latest_runs(self) -> dict:
         if not self.as_of:
             latest = store.latest_runs_sql("status IN ('succeeded', 'partial')")
             rows = self.conn.execute(latest, {"tenant": self.tenant["id"]}).fetchall()
@@ -110,7 +131,7 @@ class TenantSnapshot:
         if key not in self._objects:
             from . import state_history
 
-            read = state_history.objects_of if self.as_of else store.run_objects
+            read = state_history.objects_of if self.as_of or self.whole else store.run_objects
             rows = read(self.conn, run["id"], kind)
             if key == ("groups", "group"):
                 rows = self._with_outsiders(rows)
@@ -123,7 +144,17 @@ class TenantSnapshot:
         """Groups read before 2.13 with their members from outside counted, so they compare with newer ones."""
         if all("outsideMemberCount" in g for g in groups if g.get("examined")):
             return groups
-        return outsiders.counted_in_groups(groups, self.objects("users", "user") or [])
+        return outsiders.counted_in_groups(groups, self.objects("users", "user") or [], self._first_counted)
+
+    def _first_counted(self, group_id: str) -> dict | None:
+        """A group as it was first read since 2.13, for a day before that. Only asked for one with more members than are
+        kept: who was among them then isn't known."""
+        if not self.as_of:
+            return None
+        from . import state_history
+
+        copies = state_history.object_copies(self.conn, self.tenant["id"], "groups", "group", group_id)
+        return next((g for _, g in copies if g.get("examined") and "outsideMemberCount" in g), None)
 
     def metric(self, key: str) -> float | None:
         """The value written by the same collector run the objects come from. Missing is not zero, and a

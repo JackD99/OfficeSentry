@@ -73,6 +73,7 @@ from tests import auditdata
 from tests import sharepoint_data as sd
 from tests import test_client_sign_in as csi
 from tests.conftest import login, make_user
+from tests.devicedata import MANAGED_DEVICES
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 
@@ -108,6 +109,7 @@ OTHER_ARGS = {
     "gid",
     "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
+    "device_id",
     "conn_id",
     "plan_id",
     "session_id",
@@ -480,6 +482,7 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         "mailbox_id": USERS[0]["id"],  # Ann's mailbox has her account's object ID
         "gid": "g1",  # the Sales team
         "site_id": sd.SITE_USAGE[0]["siteId"],  # Finance
+        "device_id": MANAGED_DEVICES[0]["id"],
     }
 
     def value(m):

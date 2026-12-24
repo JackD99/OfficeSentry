@@ -7,7 +7,7 @@ from html import unescape
 
 import pytest
 
-from officesentry import account_review, delivery, roles
+from officesentry import account_review, delivery, roles, tenant_groups
 from officesentry.web import saved_views
 from tests.conftest import login, make_user
 
@@ -59,6 +59,79 @@ def test_an_account_that_loses_access_says_its_address_still_gets_emails(boss, d
     assert STILL in page and '<a href="/emails#team">your team</a>' in page
     assert f'<a href="/tenants/{bravo}/schedules">Bravo Inc</a>' in page
     assert db.execute("SELECT COUNT(*) FROM contacts").fetchone()[0] == 2  # said, not done
+
+
+@pytest.fixture
+def in_groups(db, two_tenants):
+    """Sam sees Alpha directly, and Bravo through one group. Kim sees both through it, and Bravo directly."""
+    alpha, bravo = two_tenants
+    gold = tenant_groups.create(db, {"name": "Gold", "category": "", "description": ""}, "boss")
+    tenant_groups.set_members(db, gold, {alpha, bravo})
+    for name, own in (("sam@msp.com", [alpha]), ("kim@msp.com", [bravo])):
+        tenant_groups.set_user_groups(db, make_user(db, name, role="analyst", tenants=own), [gold])
+        for client in (None, alpha, bravo):
+            delivery.add_contact(db, client, "", name)
+    db.execute("UPDATE users SET alert_email = 'pager@msp.com' WHERE username = 'sam@msp.com'")
+    delivery.add_contact(db, bravo, "", "pager@msp.com")
+    return gold
+
+
+def ways_out(gold, alpha, bravo) -> dict:
+    return {
+        "the group": (f"/admin/groups/{gold}", {"name": "Gold", "tenants": [str(alpha)]}),
+        "the client": (f"/tenants/{bravo}/groups", {}),
+        "deleted": (f"/admin/groups/{gold}/delete", {}),
+    }
+
+
+@pytest.mark.parametrize("how", ["the group", "the client", "deleted"])
+def test_a_client_taken_away_through_a_group_says_whose_address_is_still_there(boss, db, two_tenants, in_groups, how):
+    alpha, bravo = two_tenants
+    url, data = ways_out(in_groups, alpha, bravo)[how]
+    page = _text(boss.post(url, data=data, follow_redirects=True))
+    team, client = '<a href="/emails#team">your team</a>', f'<a href="/tenants/{bravo}/schedules">Bravo Inc</a>'
+    if how == "deleted":  # Kim loses Alpha too
+        alone = f'<a href="/tenants/{alpha}/schedules">Alpha Ltd</a>'
+        said = f"kim@msp.com and sam@msp.com are still contacts of {team}, {alone} and {client}. Emails the accounts"
+    else:  # Kim still sees Bravo
+        said = f"sam@msp.com is still a contact of {team} and {client}. Emails the account"
+    assert f"{said} can't open no longer go there." in page
+    assert f"pager@msp.com is still a contact of {client}. It's only where their alerts went, so emails go on" in page
+    page = _text(boss.post(ways_out(in_groups, alpha, bravo)["the client"][0], data={}, follow_redirects=True))
+    assert STILL not in page  # nothing more was lost
+
+
+def test_only_what_was_lost_is_said_and_not_to_somebody_who_cannot_open_the_emails(
+    app, boss, db, two_tenants, in_groups
+):
+    alpha, bravo = two_tenants
+    url, both = f"/admin/groups/{in_groups}", {"name": "Gold", "tenants": [str(alpha), str(bravo)]}
+    assert STILL not in _text(boss.post(url, data=both, follow_redirects=True))
+    # Alpha leaves: Sam has it anyway, Kim doesn't.
+    page = _text(boss.post(url, data={"name": "Gold", "tenants": [str(bravo)]}, follow_redirects=True))
+    assert "kim@msp.com is still a contact of" in page and "Alpha" in page and "sam@msp.com is" not in page
+    lead = make_user(db, "lead", role="analyst", all_tenants=True)
+    who = db.execute("SELECT * FROM users WHERE id = ?", (lead,)).fetchone()
+    may = [
+        roles.Override("clients.manage", None, True),
+        *(roles.Override(k, None, False) for k in ("emails.manage", "emails.view")),
+    ]
+    roles.set_overrides(db, "boss", who, may)
+    browser = app.test_client()
+    login(browser, "lead")
+    page = _text(browser.post(url, data={"name": "Gold"}, follow_redirects=True))
+    assert "Saved. “Gold” has 0 clients." in page and "@msp.com" not in page
+
+
+def test_many_addresses_are_not_all_named(boss, db, two_tenants):
+    alpha, bravo = two_tenants
+    gold = tenant_groups.create(db, {"name": "Gold", "category": "", "description": ""}, "boss")
+    tenant_groups.set_members(db, gold, {bravo})
+    for n in range(7):
+        tenant_groups.set_user_groups(db, make_user(db, f"p{n}@msp.com", role="analyst"), [gold])
+        delivery.add_contact(db, bravo, "", f"p{n}@msp.com")
+    page = _text(boss.post(f"/admin/groups/{gold}/delete", follow_redirects=True))
+    assert "p3@msp.com, p4@msp.com and 2 more are still contacts of <a" in page and "p5@msp.com" not in page
 
 
 def test_somebody_who_manages_accounts_is_not_told_of_clients_they_do_not_see(app, boss, db, two_tenants):

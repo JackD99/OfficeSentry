@@ -456,7 +456,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     ("mailbox_usage",),
     group="email",
     order=50,
-    keywords="exo exchange online quota storage full large",
+    keywords="exo exchange online quota storage full large big biggest",
 )
 def mailbox_size(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     sizes = snap.objects("mailbox_usage", "mailbox_size")

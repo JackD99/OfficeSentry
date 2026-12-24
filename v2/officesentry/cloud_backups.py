@@ -96,6 +96,13 @@ def recipient_problem(public: str) -> str | None:
     return None
 
 
+def key_code(public: str) -> str:
+    """The end of a recovery key's public half, short enough to compare by eye: which key a saved note is about. It's in
+    the note too, where the browser writes it (``recovery.js``)."""
+    end = public[-12:]
+    return "-".join(end[n : n + 4] for n in range(0, len(end), 4))
+
+
 def new_identity() -> tuple[str, str]:
     """A new key pair, (private, public), in age's own form."""
     made = pyrage.x25519.Identity.generate()
@@ -605,8 +612,9 @@ def _who(conn, changes: str = CHANGES) -> str:
     return f"by {who}, from {readable(row['ip'], 64)}" if row["ip"] else f"by {who}, on the server's command line"
 
 
-def due(conn, cfg, now: datetime) -> str | None:
-    """What the worker should do about cloud storage now: "check", "copy", "test", or None."""
+def due(conn, cfg, now: datetime, asked: str = "") -> str | None:
+    """What the worker should do about cloud storage now: "check", "copy", "test", or None. ``asked`` is what somebody
+    pressed a button for: that's done without waiting for its time, and never during a lockdown or the first day."""
     cloud = notice(conn, cfg, destination(conn))
     if not cloud.get("for"):
         return None
@@ -624,17 +632,42 @@ def due(conn, cfg, now: datetime) -> str | None:
         return now - datetime.fromisoformat(at) if at else timedelta.max
 
     if not (cloud.get("check") or {}).get("ok"):
-        return "check" if ago("check") >= TRY_AGAIN else None
+        return "check" if asked or ago("check") >= TRY_AGAIN else None
     if not reader(cloud, now):
         return None
     sent = [c["name"] for c in backup_copies.in_cloud(cloud)]
-    newest = next(iter(backup_copies.good(backup_copies.record(cfg))), None)
-    if newest and newest["name"] not in sent and (cloud["last"].get("ok") is not False or ago("last") >= TRY_AGAIN):
+    newest = backup_copies.to_send(backup_copies.record(cfg))
+    tried = asked != "copy" and cloud["last"].get("ok") is False and ago("last") < TRY_AGAIN
+    if newest and newest["name"] not in sent and not tried:
         return "copy"
     wait = TEST_EVERY if (cloud.get("test") or {}).get("ok") else timedelta(days=1)
-    if sent and ago("test") >= wait and openers(cfg):
+    wanted = asked == "test" and not just_tested(cloud, now)
+    if sent and (wanted or ago("test") >= wait) and openers(cfg):
         return "test"
     return None
+
+
+def just_tested(cloud: dict, now: datetime) -> bool:
+    """Whether the newest cloud copy passed its test in the last hour. Every test downloads the whole copy, which most
+    providers charge for, and another one now would say the same."""
+    test, copies = cloud.get("test") or {}, backup_copies.in_cloud(cloud)
+    if not test.get("ok") or not copies or now - datetime.fromisoformat(test["at"]) >= TRY_AGAIN:
+        return False
+    return max(copies, key=lambda c: c["made_at"])["name"] == test.get("name")
+
+
+def include_newest(conn, cfg) -> None:
+    """Somebody asked for the newest copy to go, so it's no longer for this server alone. It goes when it may."""
+    newest = next(iter(backup_copies.good(backup_copies.record(cfg))), None)
+    if newest is None or not newest.get("server_only"):
+        return
+
+    def change(found: dict) -> None:
+        for c in found["copies"]:
+            if c["name"] == newest["name"]:
+                c.pop("server_only", None)
+
+    backup_copies.update(conn, cfg, change)
 
 
 def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | None:
@@ -644,7 +677,7 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
     with transaction(conn):
         opening = ensure_opener(cfg)
     found = backup_copies.record(cfg, keys)
-    newest = next(iter(backup_copies.good(found)), None)
+    newest = backup_copies.to_send(found)
     if newest is None:
         raise CloudError("There's no good backup on this server to send.")
     store, cloud = bucket(d, vault), state(found)
@@ -668,7 +701,7 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
             _record(conn, cfg, check={**cloud["check"], "protected": False, "why": why})
     progress("Tidying up old cloud copies")
     copies, stuck = _tidy(store, copies, now, protected)
-    _list(conn, cfg, keys, copies, stuck=stuck)
+    _list(conn, cfg, keys, copies, stuck=stuck, testable=bool(opening))
     _look_for_strangers(conn, cfg, store, d, copies, keys, now)
     return made
 

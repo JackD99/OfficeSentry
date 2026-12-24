@@ -70,7 +70,7 @@ def test_connecting_it(form, client, db):  # noqa: F811
     page = client.get("/admin/backups").get_data(as_text=True)
     assert "Azure Blob Storage" in page and "31 December 2028" in page and "Bucket: backups" in page
     assert "Region:" not in page and "sig=" not in page
-    assert "hasn&#39;t been tried with a real Azure account" in page.replace("hasn't", "hasn&#39;t")
+    assert "been tried" not in page
     # Saved again without the token, it's kept; for another container it has to be entered again.
     again = AZURE | {"key_id": d["key_id"], "secret": ""}
     assert _connect(client, form, **again).status_code == 302

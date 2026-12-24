@@ -128,7 +128,7 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
         assert _active(picker) == [] and re.findall(r'aria-current="page">([^<]+)<', picker) == [current]
         assert 'data-report-search="report-list"' in picker and '<label for="report-find"' in picker
         # Narrower screens get the same list as a select, which the Reports tab URL turns into the page.
-        assert '<option value="evidence"' in page and '<optgroup label="Identity and access">' in page
+        assert '<option value="evidence"' in page and '<optgroup label="Sign-in and MFA">' in page
     assert client.get(f"/tenants/{alpha}/data?key=evidence").headers["Location"].endswith(f"/tenants/{alpha}/evidence")
     assert client.get(f"/tenants/{alpha}/data?key=review").headers["Location"].endswith(f"/tenants/{alpha}/report")
     assert client.get(f"/tenants/{alpha}/data?key=designs").headers["Location"].endswith(f"/tenants/{alpha}/designs")
@@ -183,12 +183,12 @@ def test_report_picker_lists_custom_reports_and_saved_views(client, db, seeded):
 
 
 def _directory(page: str) -> str:
-    return page.split('id="report-directory"')[1].split("</section>")[0]
+    return page.split('id="report-directory"')[1].split('class="report-about"')[0]
 
 
 def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     """The Reports tab is the client's report catalogue: the summaries, the MSP's custom reports and the
-    person's saved views, then every detail report by area, with one search box; the overview's Reports card
+    person's saved views, then every detail report by group, with one search box; the overview's Reports card
     is the same list. A key that isn't there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too

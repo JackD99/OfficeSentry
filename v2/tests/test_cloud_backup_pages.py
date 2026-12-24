@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from officesentry import backup_copies, cloud_backups, cloud_log, permissions, roles, tenant_keys
+from officesentry import backup_copies, backups, cloud_backups, cloud_log, permissions, roles, tasks, tenant_keys
 from officesentry.crypto import Vault
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_backup_page import worker  # noqa: F401 (a fixture)
@@ -16,6 +16,8 @@ PAGES = (
     ("get", "/cloud"),
     ("post", "/cloud"),
     ("post", "/cloud/check"),
+    ("post", "/cloud/test"),
+    ("post", "/cloud/send"),
     ("post", "/cloud/off"),
     ("post", "/cloud/log"),
     ("post", "/cloud/log/off"),
@@ -119,6 +121,7 @@ def test_the_page_says_for_a_day_that_it_was_turned_on(form, client, db, worker)
     page = " ".join(client.get("/admin/backups").get_data(as_text=True).split())
     assert "Cloud backups were turned on" in page and "The first copy goes to Backblaze B2 on" in page
     assert "Until then nothing is sent, and backups go on being made on this server" in page
+    assert "docker compose exec worker python -m officesentry cloud-send-now" in page
     # One press, and no password: it only keeps data from leaving.
     assert client.post("/admin/backups/cloud/stop").status_code == 302
     assert cloud_backups.destination(db) is None and _actions(db)[-1] == "backup_cloud_stopped"
@@ -129,7 +132,8 @@ def test_the_page_says_for_a_day_that_it_was_turned_on(form, client, db, worker)
     cloud_backups.skip_wait(db, worker, cloud_backups.destination(db))
     client.post("/admin/backups/cloud/stop")
     assert cloud_backups.destination(db) is not None
-    assert "Stop cloud backups" not in client.get("/admin/backups").get_data(as_text=True)
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert "Stop cloud backups" not in page and "cloud-send-now" not in page
 
 
 def test_the_button_in_the_alert_stops_it_without_signing_in(form, client, db, worker):  # noqa: F811
@@ -150,6 +154,71 @@ def test_the_button_in_the_alert_stops_it_without_signing_in(form, client, db, w
     cloud_backups.skip_wait(db, worker, cloud_backups.destination(db))
     assert anyone.post(f"/admin/backups/stop/{cloud_backups.stop_code(worker, cloud)}").status_code == 404
     assert cloud_backups.destination(db) is not None
+
+
+def test_back_up_now_says_where_to(form, client, db, worker, monkeypatch):  # noqa: F811
+    stamps = iter(("20261223-033100", "20261223-101500", "20261223-111500"))
+    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
+
+    def page():
+        return " ".join(client.get("/admin/backups").get_data(as_text=True).split())
+
+    backup_copies.make(db, worker, "asked")  # the night's, which was due
+    assert "Server only" not in page() and "Back up now</button>" in page()  # one plain button without cloud storage
+    client.post("/admin/backups/now", data={"where": "server"})
+    assert db.execute("SELECT payload FROM tasks WHERE kind = 'backup'").fetchone()[0] == "{}"
+    db.execute("DELETE FROM tasks")
+
+    _connect(client, form)
+    db.execute("DELETE FROM tasks")
+    cloud_backups.notice(db, worker, cloud_backups.destination(db))
+    text = page()
+    assert "Server and cloud</strong>" in text and "Nothing goes to Backblaze B2 until" in text
+    assert "Send the newest to the cloud" not in text  # it can't go yet
+    cloud_backups.skip_wait(db, worker, cloud_backups.destination(db))
+    text = page()
+    assert "Saved on this server, then sent to Backblaze B2." in text and "Send the newest to the cloud" in text
+
+    client.post("/admin/backups/now", data={"where": "server"})
+    detail = db.execute("SELECT detail FROM audit_log WHERE action = 'backup_requested' ORDER BY id DESC").fetchone()[0]
+    assert detail == "on this server only"
+    monkeypatch.setattr(cloud_backups, "due", lambda *a: None)
+    tasks.drain(None, db, None, worker)
+    text = page()
+    assert "Server only<div" in text and "Isn't sent to the cloud" in text
+    assert client.post("/admin/backups/cloud/send").status_code == 302
+    assert json.loads(db.execute("SELECT payload FROM tasks ORDER BY id DESC").fetchone()[0]) == {"asked": "copy"}
+
+
+def test_testing_a_copy_is_noted_and_not_repeated_at_once(form, client, db, monkeypatch):
+    _connect(client, form)
+    db.execute("DELETE FROM tasks")
+    assert client.post("/admin/backups/cloud/test").status_code == 302
+    assert json.loads(db.execute("SELECT payload FROM tasks").fetchone()[0]) == {"asked": "test"}
+    assert _actions(db)[-1] == "backup_test_requested"
+    db.execute("DELETE FROM tasks")
+    monkeypatch.setattr(cloud_backups, "just_tested", lambda *a: True)
+    answer = client.post("/admin/backups/cloud/test", follow_redirects=True).get_data(as_text=True)
+    assert "passed its test less than an hour ago" in answer
+    assert not db.execute("SELECT 1 FROM tasks").fetchone() and _actions(db).count("backup_test_requested") == 1
+
+
+def test_the_page_and_the_note_name_the_key_in_use(form, client, db):
+    _connect(client, form)
+    end = form["recovery_public"][-12:]
+    code = f"{end[:4]}-{end[4:8]}-{end[8:]}"
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert f'<dd class="mono">{code}</dd>' in page and f"Key code: {code}\n" in page
+    # A new key's code is filled in by the browser that makes it.
+    page = client.get("/admin/backups/recovery-key").get_data(as_text=True)
+    assert "Key code: {code}\n" in page and code not in page
+
+
+def test_a_new_recovery_key_is_kept_when_the_reason_is_missing(form, client, db):
+    _connect(client, form)
+    private, new = cloud_backups.new_identity()
+    answer = client.post("/admin/backups/recovery-key", data={"recovery_public": new})
+    assert answer.status_code == 400 and f'value="{new}"' in answer.get_data(as_text=True)
 
 
 def test_a_new_recovery_key_needs_a_reason(form, client, db):
@@ -233,6 +302,8 @@ def test_only_an_administrator_changes_where_backups_go(form, client, db):
     assert [getattr(client, m)(f"/admin/backups{p}").status_code for m, p in PAGES] == [
         403,
         403,
+        302,
+        302,
         302,
         403,
         403,

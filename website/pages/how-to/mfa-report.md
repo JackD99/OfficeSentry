@@ -89,10 +89,8 @@ apart from **not set up**.
 - Each figure shows its change over four weeks, so the monthly review can say "MFA up from 81% to 94%".
 - **Conditional Access coverage** shows each policy in plain words and, for each person, which policy requires
   MFA and which ones exclude them, with groups expanded.
-<!-- since 2.13.0 -->
 - **Conditional Access in practice** shows what a report-only MFA policy would have done over the last 30 days:
   who would be asked for MFA, and which of them haven't set it up yet.
-<!-- /since -->
 - **Passwords and sign-in methods** goes further: who has a phishing-resistant method, and who relies on a
   text message or call.
   It counts the people with nothing else for each date Microsoft stops sending those codes (1 February 2027, and

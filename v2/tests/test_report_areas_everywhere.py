@@ -397,7 +397,7 @@ def _a_month_of_changes(db, tenant_id: int) -> None:
 
 
 GUEST = "g#EXT#@x.com"  # the deleted account
-ON_PAGE = f'<span class="strong">Accounts</span> {GUEST}'  # its key change on the Changes tab
+ON_PAGE = f">Accounts</a> {GUEST}"  # its key change on the Changes tab
 IN_CSV = f"Accounts,,Removed,{GUEST}"
 ON_OVERVIEW = '<span class="title">Accounts</span>'
 
@@ -422,7 +422,9 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     role_user(db, "am", "account_manager", tenants=[alpha])
     _switch(client, "am")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
-    assert ON_PAGE not in page and "Users with MFA" not in page and '<div class="label">New findings</div>' in page
+    assert (
+        ON_PAGE not in page and "Users with MFA" not in page and '<div class="label"><span>New findings</span>' in page
+    )
     assert "can&#39;t open them for this client: Identity and access, Email" in page
     csv = client.get(f"/tenants/{alpha}/changes.csv").data.decode()
     assert IN_CSV not in csv and "Admin activity," in csv  # their own areas stay
@@ -434,8 +436,8 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     _switch(client, "fl")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
     assert ON_PAGE in page and "Left out: you can't open findings for this client." in page
-    assert '<div class="label">New findings</div>' not in page
-    assert '<div class="label">Secure Score</div>' not in page  # the Secure Score trend is a tenant report
+    assert '<div class="label"><span>New findings</span>' not in page
+    assert '<div class="label"><span>Secure Score</span>' not in page  # the Secure Score trend is a tenant report
     assert "can&#39;t open them for this client: Findings, Files and Teams, Tenant and licences." in page
     assert "New findings" not in _sheets(client, f"/tenants/{alpha}/changes.xlsx")
     assert "new findings" not in client.get(f"/tenants/{alpha}").data.decode()

@@ -7,21 +7,22 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.12
+## Now: 2.13
 
-2.12 is the current release. It adds no reports: it makes Office Sentry dependable before 3.0.
+2.13 is the current release. It adds five reports, and connects to the tools you already work in:
 
-- **A simple way to 3.0, and to stay on it.** The Update button can install 3.0 when it's out, and you
-  choose whether to follow the long-term version or every release.
-- **Quicker with many clients**, and tested again with every report: 250 made-up clients with 83,000
-  accounts fit on a server with 4 GB of memory. [What size server?](v2/docs/server-size.md) has the results.
-- **Reporting fixes.** An earlier day keeps the risks accepted then, and a figure that may be short says so.
-- **An API to build on**, with every field described and a test that none disappears.
+- **Who can get in.** Which other organisations still reach something at a client, who could give themselves
+  admin rights, and what each Conditional Access policy really does.
+- **New starters** with what's still missing, and **domain names** that are about to run out.
+- **Seats to bill**: the people and computers at each client, beside the number you agreed.
+- **Tickets in ConnectWise PSA and HaloPSA**, and **a record of each client in Hudu or IT Glue**.
 
-2.11, just before it, added [reports on a client's Azure](v2/docs/azure.md), for the clients
-you switch it on for: what's there and what it costs, whether servers are backed up and up to date,
-and who can get in. They haven't been tried on a real Azure account yet. If you try them, please
+Those four connections are built from the vendors' documentation and haven't been tried on a real account
+yet, and nor have the [Azure reports](v2/docs/azure.md) from 2.11. If you try one, please
 [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
+
+2.12, just before it, made Office Sentry dependable: quicker with many clients, a settled
+[read-only API](v2/docs/api.md), and an Update button that can install 3.0 when it's out.
 
 2.10 was the first release since 2.8: what was planned for 2.9 is in it.
 It brought deeper reports, and made Office Sentry easier to run and protect:
@@ -85,7 +86,6 @@ that you can install, update and leave running. It adds no big features. It brin
 
 Some of these may make it in before 3.0. What other MSPs ask for decides which:
 
-- tickets in ConnectWise and HaloPSA, and pushes to Hudu and IT Glue;
 - API access for client accounts;
 - backup copies to a NAS or over SFTP;
 - encrypting collected data inside Office Sentry, on top of your server's disk encryption.

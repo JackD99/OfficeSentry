@@ -149,6 +149,9 @@ def mock_our_app(rsps, *, found=True, missing=(), roles=None):
         content_type="application/json",
     )
 
+    # The groups and directory roles it's a member of: none. A role it holds itself is in the assignments below.
+    rsps.get(f"{V1}/servicePrincipals/{gd.OUR_SP['id']}/transitiveMemberOf", json={"value": []})
+
     def resource(request):  # a resource app's roles, e.g. Microsoft Graph's permissions
         sid = request.path_url.split("?")[0].split("/")[3]
         return 200, {}, json.dumps(gd.RESOURCE_APP_ROLES.get(sid, gd.GRAPH_APP_ROLES))

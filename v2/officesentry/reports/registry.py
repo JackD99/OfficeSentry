@@ -10,11 +10,12 @@ Nothing else needs to change::
             keywords="multi-factor two-factor 2fa", uses=("insurance",))
     def mfa(snap, now, report): ...
 
-``group`` is the menu group (a key of ``GROUP_TITLES``; none puts it under
-"More reports") and ``order`` its place there, spaced by 10 so a new report
-slots in between. ``keywords`` are words people search the library for that
-aren't in the title or description, and ``uses`` adds it to jobs in
-``library.USES``. ``capability`` is for a report fewer people should open than the
+``group`` is the report's area (a key of ``GROUP_TITLES``), which decides who can open it
+(``permissions.AREA_CAPABILITY``), and ``order`` its place in that area's list, spaced by 10. Where it's *shown* is
+``SECTIONS`` below: the short groups of every menu and list, which take reports from more than one area. Add a new
+report's key there; one that's missing shows under "More reports", and ``tests/test_report_groups.py`` says so.
+``keywords`` are words people search the library for that aren't in the title or description, and ``uses`` adds it to
+jobs in ``library.USES``. ``capability`` is for a report fewer people should open than the
 rest of its group. A builder's module must be imported in ``reports/__init__.py``.
 
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
@@ -39,7 +40,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-# Menu groups, in menu order.
+# Report areas: who can open a report goes by these (``permissions.AREA_CAPABILITY``), and the API names them. Moving
+# a report to another one changes who sees it.
 GROUP_TITLES: tuple[tuple[str, str], ...] = (
     ("identity", "Identity and access"),
     ("email", "Email"),
@@ -47,6 +49,105 @@ GROUP_TITLES: tuple[tuple[str, str], ...] = (
     ("devices", "Devices and apps"),
     ("tenant", "Tenant and licences"),
 )
+
+# The groups people pick a report from, and each one's reports in order: the report menus, the Reports page, a client's
+# Reports tab, the search, the email forms and the README. Short enough to take in at a glance (``SECTION_MOST``), named
+# in words a client would use, and about what's shown only: moving a report here never changes who can open it.
+SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("users", "Users", ("all-users", "new-starters", "leavers", "inactive", "deleted-items")),
+    (
+        "sign-in",
+        "Sign-in and MFA",
+        ("mfa", "auth-methods", "conditional-access", "ca-in-practice", "legacy-auth", "hybrid"),
+    ),
+    (
+        "admin-rights",
+        "Admin rights",
+        ("admins", "routes-to-admin", "pim-activations", "access-reviews", "intune-admins", "admin-units"),
+    ),
+    (
+        "alerts",
+        "Alerts and activity",
+        ("people-first", "security-alerts", "risky-users", "sign-ins", "admin-activity", "files-and-mailboxes"),
+    ),
+    (
+        "outside",
+        "Sharing and outside access",
+        ("guests", "outside-organisations", "shared-files", "file-permissions", "trusted-access"),
+    ),
+    (
+        "sites",
+        "SharePoint and OneDrive",
+        ("sharepoint", "site-access", "site-permissions", "sharepoint-storage", "onedrive"),
+    ),
+    (
+        "teams",
+        "Teams, groups and phones",
+        ("teams", "groups", "group-membership", "group-structure", "phone-numbers", "phone-calls"),
+    ),
+    (
+        "mailboxes",
+        "Mailboxes",
+        (
+            "mailboxes",
+            "inbox-rules",
+            "mailbox-permissions",
+            "shared-mailboxes",
+            "mailbox-size",
+            "mailbox-holds",
+            "mailbox-auditing",
+            "auto-replies",
+            "distribution-lists",
+        ),
+    ),
+    (
+        "mail-security",
+        "Email security and delivery",
+        ("email-threats", "quarantine", "mail-protection", "domains", "mail-flow", "phishing-training", "mail-apps"),
+    ),
+    (
+        "computers",
+        "Computers and phones",
+        (
+            "devices",
+            "laptop-protection",
+            "software-weaknesses",
+            "installed-apps",
+            "intune-policies",
+            "autopilot",
+            "laptop-replacement",
+            "mobile-devices",
+        ),
+    ),
+    ("apps", "Apps and Copilot", ("apps", "unused-apps", "agents", "copilot-ready", "copilot")),
+    (
+        "licences",
+        "Licences and usage",
+        (
+            "licences",
+            "licence-rightsizing",
+            "subscriptions",
+            "licence-changes",
+            "licence-features",
+            "usage",
+            "cloud-pcs",
+        ),
+    ),
+    (
+        "whole-tenant",
+        "The whole tenant",
+        (
+            "secure-score",
+            "tenant-settings",
+            "data-protection",
+            "domain-names",
+            "microsoft-deadlines",
+            "service-health",
+        ),
+    ),
+    ("azure", "Azure", ("azure-overview", "azure-security", "azure-backup")),
+)
+SECTION_MOST = 9  # a group longer than this is split
 
 # The order ``REPORTS`` lists these reports in, which What changed follows within each area. It predates
 # declarations; a report that isn't listed comes after these, in menu order, so new reports leave it alone.
@@ -274,23 +375,34 @@ def hidden(conn, tenant=None) -> frozenset[str]:
     return frozenset(d.key for d in DECLARED.values() if d.shown is not None and not d.shown(conn, tenant))
 
 
+def _described(key: str, hide: frozenset[str], parts: bool) -> tuple[str, str, str]:
+    """(key, title, description), with the parts its reader also gets named, unless those are listed too."""
+    title, description = REPORTS[key][:2]
+    named = () if parts else (k for k in parts_of(key) if k not in hide)
+    return (key, title, with_parts(description, named))
+
+
 def grouped(hide: frozenset[str] = frozenset(), parts: bool = False) -> list[ReportGroup]:
-    """Every detail report, once, under its menu group, but those in ``hide`` (``hidden()``) and the parts of
-    another one that's listed. ``parts`` lists those too, each after its report, for a page where they're chosen one by
-    one (an email, a client's portal). Read at call time so new reports appear."""
+    """Every detail report, once, under the group it's picked from (``SECTIONS``), but those in ``hide``
+    (``hidden()``) and the parts of another one that's listed. ``parts`` lists those too, each after its report, for a
+    page where they're chosen one by one (an email, a client's portal). Read at call time so new reports appear."""
     seen: set[str] = set(hide) | {k for k in DECLARED if not parts and listed_as(k, hide) != k}
-
-    def describe(key: str) -> str:
-        named = () if parts else (k for k in parts_of(key) if k not in hide)
-        return with_parts(REPORTS[key][1], named)
-
     groups = []
-    for key, title, keys in GROUPS:
-        items = [(k, REPORTS[k][0], describe(k)) for k in keys if k in REPORTS and k not in seen]
-        seen.update(k for k, _, _ in items)
+    for section, title, keys in (*SECTIONS, ("more", "More reports", tuple(REPORTS))):
+        items = []
+        for key in (k for main in keys for k in (main, *parts_of(main))):
+            if key in REPORTS and key not in seen:
+                seen.add(key)
+                items.append(_described(key, hide, parts))
         if items:
-            groups.append(ReportGroup(key, title, items))
-    rest = [(k, v[0], describe(k)) for k, v in REPORTS.items() if k not in seen]
-    if rest:
-        groups.append(ReportGroup("more", "More reports", rest))
+            groups.append(ReportGroup(section, title, items))
     return groups
+
+
+def by_area(hide: frozenset[str] = frozenset()) -> list[ReportGroup]:
+    """Every detail report but those in ``hide``, parts too, under the area that decides who can open it (``GROUPS``):
+    for the API, and for saying which areas somebody doesn't see. People pick reports from ``grouped()``."""
+    areas = [ReportGroup(a, t, [_described(k, hide, True) for k in keys if k not in hide]) for a, t, keys in GROUPS]
+    placed = {k for _a, _t, keys in GROUPS for k in keys}
+    rest = [_described(k, hide, True) for k in REPORTS if k not in placed and k not in hide]
+    return [a for a in (*areas, ReportGroup("more", "More reports", rest)) if a.reports]

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header with context %}
+{% from "_summary.html" import list_tiles, only_these with context %}
 {% block title %}Sites · {{ tenant.name }}{% endblock %}
 {% set sees_findings = can('reports.security', tenant.id) %}
 {% block content %}
@@ -11,23 +12,16 @@
 {% elif not rows %}
 <div class="card empty"><h2>No sites</h2><p>Microsoft's usage report lists no SharePoint sites with a name for this client.</p></div>
 {% else %}
-<div class="tiles">
-  {% for h in tiles %}
-  <div class="tile">
-    <div class="label">{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</div>
-    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
-    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
-  </div>
-  {% endfor %}
-</div>
+{{ list_tiles(tiles, only) }}
 
 <section class="card flush">
   <div class="card-head toolbar">
-    <h2>Every site <span class="count-badge">{{ rows|length }}</span></h2>
+    <h2 id="list">{{ chosen.label if chosen else 'Every site' }} <span class="count-badge">{{ rows|length }}</span></h2>
     <div class="toolbar-actions">
       <input class="search sm" type="search" data-filter="sites" placeholder="Find a site…" aria-label="Find a site">
     </div>
   </div>
+  {{ only_these(chosen, all_rows) }}
   <p class="intro">Open any site to see its storage and what fills it, how it's shared, the team behind it, its activity and its history on one page. {% if sees_findings %}Sites with open findings or anyone links come first, system sites last.{% else %}Sites with anyone links come first, system sites last.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="sites">
   <table class="stack-sm sortable" id="sites">

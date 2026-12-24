@@ -460,6 +460,21 @@ def test_the_team_is_told_once_for_each_address(app, db, vault, cfg, listed):
     assert "1 address no longer gets some emails" in sends()[-1][2]["Subject"]
 
 
+def test_alerts_about_office_sentry_leave_out_whoever_is_gone(app, boss, db, vault, cfg, listed):
+    for address in ("off@msp.com", "desk@msp.com"):
+        delivery.add_contact(db, None, "", address)
+    make_user(db, "off@msp.com", role="analyst")
+    db.execute("UPDATE users SET disabled = 1 WHERE username = 'off@msp.com'")
+    assert left_out.tell(app, db, vault, cfg, NOW)
+    assert "Nobody gets these by email." not in _text(boss.get("/admin/status"))
+    # Sam still has an account, and these hold no client's data.
+    assert _went_to() == {SAM, "desk@msp.com"}
+    assert _last(db)["left_out"].count("the account") == 2
+    db.execute("DELETE FROM contacts WHERE email IN (?, 'desk@msp.com')", (SAM,))
+    assert delivery.system_contacts(db)[0] == []
+    assert "Nobody gets these by email." in _text(boss.get("/admin/status"))
+
+
 # -- Client groups ---------------------------------------------------------------------------------------------------
 
 

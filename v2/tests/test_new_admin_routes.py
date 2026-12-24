@@ -101,7 +101,7 @@ def refuse(db, tenant_id, collector):
     """A collection of one source where Microsoft refuses every call."""
     store.enqueue_run(db, tenant_id, collector)
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
-        rsps.get(re.compile("https://graph.microsoft.com/.*"), status=403, json=REFUSED[1])
+        rsps.get(re.compile(r"https://graph\.microsoft\.com/.*"), status=403, json=REFUSED[1])
         run = store.claim_next_run(db)
         client = GraphClient(lambda: "t", sleep=lambda s: None)
         assert execute_run(db, run, lambda *a: client) in ("failed", "partial")

@@ -93,6 +93,15 @@ DIRECTIONS = {
     "out": "Going out",
     "unknown": "Not given",
 }
+CLICK_MEANS = {  # said in a click's details (rows.py)
+    OUTCOMES[WENT_PAST]: "Safe Links showed its warning page, and the person may have chosen to go on to the site. Ask "
+    "them whether they did and what they typed. If they gave a password, reset it, sign them out everywhere and check "
+    "their sign-ins since the click.",
+    OUTCOMES[DURING_SCAN]: "The person went to the site while Safe Links was still checking it, and it was judged "
+    "dangerous afterwards. Ask what they saw and typed, and check their sign-ins since the click.",
+    OUTCOMES[BLOCKED]: "Safe Links stopped them before the site opened, so there's nothing to put right. Someone who "
+    "clicks several of these may be glad of a reminder of what to look for.",
+}
 LINK_ACTIONS = {
     "Allowed": "Opened, judged safe",
     "TenantAllowed": "Opened, because an admin allowed the link",
@@ -361,6 +370,7 @@ def _clicks(
         empty=empty,
         compare=False,
         optional=("Blocked by",),
+        meanings={"What happened": CLICK_MEANS},
     )
     counts: Counter = Counter()
     rank = list(OUTCOMES)

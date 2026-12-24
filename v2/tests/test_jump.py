@@ -78,7 +78,7 @@ def test_two_words_find_a_report_for_a_client(client, db, two_tenants):
     assert [(r["title"], r["where"], r["href"], r["kind"]) for r in pdf[:1]] == [
         ("Download MFA coverage", "Alpha Ltd", f"/tenants/{alpha}/data/mfa.pdf", "download")
     ]
-    assert pdf[0]["detail"] == "PDF · Identity and access" and all(r["kind"] == "download" for r in pdf)
+    assert pdf[0]["detail"] == "PDF · Sign-in and MFA" and all(r["kind"] == "download" for r in pdf)
     assert _rows(client, "xlsx alpha mfa")[0][2] == f"/tenants/{alpha}/data/mfa.xlsx"
     assert [h for _t, _w, h in _rows(client, "bravo download")[:2]] == [
         f"/tenants/{bravo}/report.pdf",

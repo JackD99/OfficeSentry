@@ -22,6 +22,7 @@ from .. import (
     nightly_backup,
     restoring,
     schedule,
+    sso,
     system_health,
     tasks,
 )
@@ -29,12 +30,14 @@ from ..db import audit, transaction
 from ..text import plural
 from . import public_demo
 from .access import needs
-from .confirm import confirm_first, confirmed_lately
+from .confirm import confirm_first, confirmed_lately, microsoft_first
 from .current import app_config
 
 bp = Blueprint("backups", __name__, url_prefix="/admin")
 
 EVERY = {1: "Every night", 2: "Twice a day", 4: "Four times a day"}
+# Skips the first day's wait. Only for somebody at the server: a button here would do it for an intruder too.
+SEND_NOW = "docker compose exec worker python -m officesentry cloud-send-now"
 WHY = {"scheduled": "", "asked": "Made by hand", "command": "Made by a command on the server"}
 STATES = {
     backup_copies.OK: ("ok", "Good"),
@@ -128,6 +131,7 @@ def index():
     told, jobs, storage, expr, keep = (found[k] for k in ("told", "jobs", "storage", "expr", "keep"))
     times, first = _chosen(expr)
     cloud = _cloud(told, storage)
+    newest = next(iter(backup_copies.good(told)), None)
     return render_template(
         "backups.html",
         check=found["check"],
@@ -138,9 +142,11 @@ def index():
         storage=storage,
         provider=cloud_backups.provider_name(storage) if storage else None,
         note=_sheet(storage, key=False) if storage else None,
+        key_code=cloud_backups.key_code(storage["recovery_public"]) if storage else None,
         key_ends=_day(azure_blob.ends(storage["key_id"])) if storage else None,
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
+        send_now=SEND_NOW,
         log_wanted=storage is not None and cloud_log.wanted(g.db),
         log_copied=(cloud or {}).get("log") or {},
         log_locked=cloud_log.LOCKED.days,
@@ -148,7 +154,8 @@ def index():
         safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
         restore_failed=found["failed"],
         signed=told.get("signed"),
-        newest=next(iter(backup_copies.good(told)), None),
+        newest=newest,
+        newest_sent=newest is not None and newest["name"] in [c["name"] for c in (cloud or {}).get("copies") or []],
         offsite=jobs.get("offsite"),
         tested=jobs.get("restore_check"),
         next_at=schedule.iso(schedule.next_fire(expr, found["timezone"], now)) if expr else None,
@@ -175,10 +182,11 @@ def _day(when: datetime | None) -> str | None:
 @bp.post("/backups/now")
 @needs("system.manage")
 def now():
+    server_only = request.form.get("where") == "server" and cloud_backups.destination(g.db) is not None
     with transaction(g.db):
         if not _waiting():
-            nightly_backup.back_up_now(g.db, g.user["username"])
-            audit(g.db, g.user["username"], "backup_requested")
+            nightly_backup.back_up_now(g.db, g.user["username"], server_only)
+            audit(g.db, g.user["username"], "backup_requested", detail="on this server only" if server_only else None)
     return redirect(url_for("backups.index"))
 
 
@@ -223,8 +231,6 @@ def _tidy_or(expr: str) -> str:
 
 # -- Cloud storage ---------------------------------------------------------------------------------------
 
-# Not tried on a real account yet: the pages say so.
-NEW = ("Azure Blob Storage",)
 # How to make a bucket that can lock files, and a key for it alone, at each provider.
 GUIDES = (
     (
@@ -273,9 +279,14 @@ GUIDES = (
 
 def _sheet(stored=None, key: bool = True) -> str:
     """What Copy puts beside the recovery key: all that's needed to find and check the copies from a new server.
-    ``{key}`` and ``{where}`` (from the form's own fields) are filled in by the browser (``recovery.js``)."""
+    ``{key}``, ``{code}`` and ``{where}`` (from the form's own fields) are filled in by the browser
+    (``recovery.js``)."""
     signer = (backup_copies.published(g.db) or {}).get("signer")
-    lines = ["Office Sentry cloud backups", *(["Recovery key: {key}"] if key else [])]
+    lines = ["Office Sentry cloud backups"]
+    if key:
+        lines += ["Recovery key: {key}", "Key code: {code}"]
+    else:
+        lines.append(f"Key code: {cloud_backups.key_code(stored['recovery_public'])}")
     if stored:
         lines += [f"Storage: {stored['endpoint']}", f"Bucket: {stored['bucket']}"]
         if stored["provider"] != "azure":
@@ -288,18 +299,19 @@ def _sheet(stored=None, key: bool = True) -> str:
     return "\n".join(lines)
 
 
-def _connect_page(form: dict, stored) -> str:
+def _connect_page(form: dict, stored, ask_first: bool = False) -> str:
     if cloud_backups.recipient_problem(form["recovery_public"]):
         form = {**form, "recovery_public": ""}  # a private key pasted there by mistake isn't sent back
     form = {**form, "endpoint": form["endpoint"].partition("?")[0]}  # nor a SAS token pasted with its address
-    guides = [{"name": name, "steps": steps, "new": name in NEW} for name, *steps in GUIDES]
+    guides = [{"name": name, "steps": steps} for name, *steps in GUIDES]
     return render_template(
         "backup_cloud.html",
         form=form,
         stored=stored,
         guides=guides,
         sheet=_sheet(),
-        confirmed=confirmed_lately(),
+        ask_first=ask_first,
+        ask_password=sso.has_password(g.user) and not confirmed_lately(),
         locked_days=cloud_backups.LOCKED.days,
         nightly_days=cloud_backups.NIGHTLY.days,
     )
@@ -314,7 +326,7 @@ def cloud():
     stored = cloud_backups.destination(g.db)
     form = {k: stored[k] if stored else "" for k in FIELDS}
     form["endpoint"] = form["endpoint"].removeprefix("https://")
-    return _connect_page(form, stored)
+    return _connect_page(form, stored, ask_first=microsoft_first())
 
 
 def _sent(stored) -> tuple[dict, dict, str | None, str | None]:
@@ -390,6 +402,32 @@ def check_cloud():
     if g.public_demo or cloud_backups.destination(g.db) is None:
         abort(404)
     nightly_backup.check_cloud_now(g.db, g.user["username"])
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/send")
+@needs("system.manage")
+def send_newest():
+    """The newest backup, when it isn't in the cloud yet. In the first day it waits like any other."""
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    with transaction(g.db):
+        nightly_backup.send_newest_now(g.db, g.user["username"])
+        audit(g.db, g.user["username"], "backup_send_requested")
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/test")
+@needs("system.manage")
+def test_cloud():
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    if cloud_backups.just_tested((backup_copies.published(g.db) or {}).get("cloud") or {}, datetime.now(UTC)):
+        flash("The newest cloud copy passed its test less than an hour ago.", "info")
+        return redirect(url_for("backups.index"))
+    with transaction(g.db):
+        nightly_backup.test_cloud_now(g.db, g.user["username"])
+        audit(g.db, g.user["username"], "backup_test_requested")
     return redirect(url_for("backups.index"))
 
 
@@ -484,12 +522,16 @@ def stop_from_alert(code: str):
 def recovery_key():
     if (stored := cloud_backups.destination(g.db)) is None:
         abort(404)
-    return _recovery_page(stored)
+    return _recovery_page(stored, ask_first=microsoft_first())
 
 
-def _recovery_page(stored) -> str:
-    why = request.form.get("why")
-    return render_template("backup_recovery_key.html", sheet=_sheet(stored), why=why)
+def _recovery_page(stored, ask_first: bool = False) -> str:
+    why, public = (request.form.get(f, "").strip() for f in ("why", "recovery_public"))
+    if cloud_backups.recipient_problem(public):  # a private key pasted there by mistake isn't sent back
+        public = ""
+    return render_template(
+        "backup_recovery_key.html", sheet=_sheet(stored), why=why, public=public, ask_first=ask_first
+    )
 
 
 @bp.post("/backups/recovery-key")

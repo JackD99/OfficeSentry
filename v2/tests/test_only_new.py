@@ -18,6 +18,7 @@ from officesentry import client_portal, delivery, new_lists, new_rows, once, sto
 from officesentry.checks import evaluate
 from officesentry.db import transaction
 from officesentry.graph import GraphClient
+from officesentry.reports import data_reports
 from officesentry.snapshot import TenantSnapshot
 from officesentry.times import ISO
 from officesentry.worker import execute_run
@@ -126,6 +127,20 @@ def rows_in(message) -> list[list]:
     files = [p for p in message.iter_attachments() if p.get_filename().endswith(".xlsx")]
     book = openpyxl.load_workbook(io.BytesIO(files[0].get_content()))
     return [[c.value for c in r] for sheet in book for r in sheet.iter_rows()]
+
+
+def test_a_list_whose_names_were_not_read_says_so(db, alpha):
+    """Secure Score's controls show Microsoft's codes while their names can't be read."""
+    tenant = store.get_tenant(db, alpha)
+    night(db, alpha, 0, [], reads=("secure_score",))
+    report = data_reports.build(db, tenant, "secure-score")
+    whole = new_rows.sources_of(db, tenant, "secure-score", TenantSnapshot(db, tenant), report)
+    assert not whole.gaps()
+    where = next(s for s in report.sections if s.title == "Where the points are")
+    where.unread = ("Control",)
+    part = new_rows.sources_of(db, tenant, "secure-score", TenantSnapshot(db, tenant), report)
+    assert set(part.gaps()) == {("part Where the points are", "names")}
+    assert not any(part.gaps().values())  # not something the client simply doesn't have
 
 
 # -- The first run, and a week later -----------------------------------------------------------------------------------
@@ -303,7 +318,7 @@ def test_a_table_an_update_brought_starts_quietly(db, alpha, send):
     sid = email_of(db, alpha)
     send(sid, night(db, alpha, 0, [guest(1)]))
     db.execute("DELETE FROM view_check_rows WHERE tbl = 'guest-accounts'")
-    db.execute("UPDATE view_checks SET version = '2.13.0'")
+    db.execute("UPDATE view_checks SET version = '2.12.0'")
     out, went = send(sid, night(db, alpha, 1, [guest(1), guest(2)]))
     assert isinstance(out, new_lists.NothingSent) and not went
 
@@ -537,6 +552,44 @@ def test_a_client_added_later_starts_quietly_and_one_that_left_is_forgotten(db, 
     db.execute("DELETE FROM tenant_group_members WHERE tenant_id = ?", (bravo,))
     send(sid, night(db, alpha, 3, [guest(1), guest(3)]))
     assert [r[0] for r in db.execute("SELECT tenant_id FROM view_checks")] == [alpha]
+
+
+def risky(db, tenant_id: int, n: int, *names, licensed: bool = True) -> datetime:
+    """One night's risky users, or that the licences don't include them. Returns the morning after."""
+    at = START + timedelta(days=n)
+    said = {"available": True} if licensed else {"available": False, "reason": "licence"}
+    risk = {"level": "high", "state": "atRisk", "deleted": False, "updated": "2026-11-30T00:00:00Z"}
+    for source in ("tenant_profile", "risky_users"):
+        run = store.enqueue_run(db, tenant_id, source)
+        db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run,))
+        if source == "risky_users":
+            store.add_objects(db, run, "risky_user_status", [("status", said)])
+            store.add_objects(db, run, "risky_user", [(x, {"user": f"{x}@x.com", "name": x, **risk}) for x in names])
+        store.finish_run(db, run, "succeeded")
+        db.execute("UPDATE runs SET finished_at = ? WHERE id = ?", (at.strftime(ISO), run))
+    return at + timedelta(hours=5)
+
+
+def test_a_client_without_the_licence_is_no_gap(db, two_tenants, send):
+    """It would be "couldn't be checked" in every email and on Emailed reports for as long as the client is there."""
+    _smtp_ready(db)
+    alpha, bravo = two_tenants
+    sid = email_of(db, None, ("risky-users", "Risky", ""), kind="digest")
+    risky(db, bravo, 0, licensed=False)
+    out, went = send(sid, risky(db, alpha, 0, "ann"))
+    assert out is None and "1 client doesn't have the licence it needs, so it isn't checked" in said(went[0])
+    assert "couldn't be checked" not in said(went[0])
+    risky(db, bravo, 5, licensed=False)
+    out, went = send(sid, risky(db, alpha, 5, "ann"))
+    assert isinstance(out, new_lists.NothingSent) and "couldn't" not in out and not went
+    assert new_rows.standing(db, row(db, sid)).tone == ""
+    # Once it has the licence it starts quietly, and losing the licence is worth telling about.
+    risky(db, bravo, 6, "bob")
+    out, went = send(sid, risky(db, alpha, 6, "ann", "cat"))
+    assert "1 new" in said(went[0]) and "Bravo Inc: Checked from today on. It has 1 row now." in said(went[0])
+    risky(db, bravo, 7, licensed=False)
+    send(sid, risky(db, alpha, 7, "ann", "cat"))
+    assert "Bravo Inc" in new_rows.standing(db, row(db, sid)).details[0]
 
 
 def test_no_name_is_stored_a_second_time(db, vault, alpha, send):

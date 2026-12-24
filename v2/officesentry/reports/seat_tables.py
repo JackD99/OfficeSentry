@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from .. import seats
+from .. import devices, seats
 from ..formatting import day
 from ..seat_records import Figure, Names, Row
 from ..text import plural
-from .data_reports import DataReport, Section, Tile, UserLink, user_path
+from .data_reports import DataReport, PageLink, Section, Tile, UserLink, user_path
 from .tables import Table
 
 KEY = "seats-to-bill"
@@ -62,7 +62,12 @@ def client_report(
 
 
 def _name(tenant_id: int, line: str, item: seats.Item):
-    return UserLink(item.name, user_path(tenant_id, item.key)) if line == seats.PEOPLE else item.name
+    """A counted person's or computer's name, which opens their page."""
+    if line == seats.PEOPLE:
+        return UserLink(item.name, user_path(tenant_id, item.key))
+    if line == seats.COMPUTERS:  # its key is one of its IDs, marked with whose it is when that isn't its device ID
+        return PageLink(item.name, devices.page_path(tenant_id, item.key.split(":", 1)[-1]))
+    return item.name
 
 
 def _moved(tenant_id: int, month: str, names: Names, private: bool) -> Section | None:

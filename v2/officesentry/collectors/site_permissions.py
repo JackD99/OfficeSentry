@@ -253,6 +253,7 @@ class SitePermissions(Collector):
                     raise
                 budget.requests += 1
                 ctx.log(f"Couldn't read the {what} of {url}: {exc.message}", "warning")
+                ctx.missed("site detail", exc)
                 return None
 
         budget.requests += 1

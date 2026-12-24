@@ -1,5 +1,5 @@
 """Favourite reports: the detail reports a person starred, listed first in the Change report menu
-(``_macros.report_picker``) and on a client's Reports tab (``_macros.report_directory``), on every client.
+(``_macros.report_picker``) and on a client's Reports tab (``_report_list.report_directory``), on every client.
 
 The star is on a detail report's page (``_favourite.html``). A favourite is a report key kept for the person
 (``report_favourites``, migration 0054), not for a client, so it lists on each client where that report is there
@@ -41,8 +41,8 @@ def is_favourite(key: str) -> bool:
     return any(k in keys() for k in (key, *registry.parts_of(key)))
 
 
-def entries(tenant_id: int) -> list[library.Entry]:
-    """The person's favourites that open on this client, as the report menus list them."""
+def entries(tenant_id: int | None) -> list[library.Entry]:
+    """The person's favourites that open on this client (None: on some client), as the report menus list them."""
     hide = hidden_reports(tenant_id)
     starred = list(dict.fromkeys(registry.listed_as(k, hide) for k in keys()))
     if not starred:

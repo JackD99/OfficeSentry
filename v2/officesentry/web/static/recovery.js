@@ -45,6 +45,9 @@
   function publicOf(key) {
     return crypto.subtle.exportKey('jwk', key).then(function (jwk) { return encode('age', raw(jwk.x)); });
   }
+  function code(open) {  // as cloud_backups.key_code
+    return (open.slice(-12).match(/.{1,4}/g) || []).join('-');
+  }
   function make() {
     return crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits']).then(function (pair) {
       return crypto.subtle.exportKey('jwk', pair.privateKey).then(function (jwk) {
@@ -66,7 +69,10 @@
     function write() {  // what Copy takes: the key, and where the copies it opens will be
       var where = fields.endpoint ? ['Storage: ' + fields.endpoint.value, 'Bucket: ' + fields.bucket.value]
         .concat(fields.region.value ? ['Region: ' + fields.region.value] : []).join('\n') : '';
-      sheet.value = sheet.defaultValue.replace('{key}', secret).replace('{where}', where);
+      sheet.value = sheet.defaultValue.replace('{key}', secret).replace('{code}', code(open.value)).replace('{where}', where);
+    }
+    function name() {
+      box.querySelectorAll('[data-recovery-code]').forEach(function (el) { el.textContent = code(open.value); });
     }
     function byHand() {  // no X25519 here: an older browser, or a page that isn't https
       part('auto').hidden = true;
@@ -91,6 +97,7 @@
         open.value = key.open;
         part('key').textContent = key.secret;
         secret = key.secret;
+        name();
         write();
         part('shown').hidden = false;
         part('again').hidden = true;
@@ -103,6 +110,7 @@
     part('another').addEventListener('click', function () { pasted.value = ''; fresh(); });
     if (open.value) {  // made before the server sent the form back
       part('again').hidden = false;
+      name();
       check();
     } else {
       fresh();

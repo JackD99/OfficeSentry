@@ -15,7 +15,7 @@ import responses
 import screenshots
 from playwright.sync_api import expect
 
-from officesentry import sso
+from officesentry import cloud_backups, sso
 from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate
@@ -86,19 +86,66 @@ def _sign_in_with_microsoft(page, server):
     expect(page).to_have_url(f"{server.url}/today")
 
 
+def _confirm_in_a_new_tab(page):
+    """Confirm with Microsoft in the tab the button opens. ``page`` keeps the change, and is left ready to continue."""
+    with page.context.expect_page() as opened:
+        page.get_by_role("button", name="Confirm with Microsoft").click()
+    tab = opened.value
+    tab.sent, tab.person = page.sent, page.person
+    _through_microsoft(tab)
+    expect(tab.get_by_role("heading", name="Confirmed")).to_be_visible()
+    expect(page.get_by_text("Microsoft confirmed it's you.")).to_be_visible()
+    tab.close()
+
+
 def test_someone_with_no_password_confirms_with_microsoft_and_makes_the_change(page, portal):
     server, _ = portal
     _sign_in_with_microsoft(page, server)
     page.goto(f"{server.url}/admin/api")
     page.get_by_role("button", name="Turn API on for everyone").click()
-    page.get_by_role("button", name="Confirm with Microsoft").click()
-    _through_microsoft(page)
+    _confirm_in_a_new_tab(page)
 
     assert page.sent[-1]["prompt"] == "login"  # Microsoft asks again, whatever its own session says
-    expect(page).to_have_url(f"{server.url}/admin/api")
-    expect(page.get_by_text("Make the change within")).to_be_visible()
-    page.get_by_role("button", name="Turn API on for everyone").click()
+    page.get_by_role("button", name="Continue").click()
     expect(page.get_by_role("heading", name="API access is on")).to_be_visible()
+
+
+def test_what_they_typed_is_saved_and_only_the_secret_is_typed_again(page, portal):
+    server, db = portal
+    _sign_in_with_microsoft(page, server)
+    page.goto(f"{server.url}/admin/users")
+    page.get_by_text("Add a user").first.click()
+    form = page.locator('form[action$="/admin/users"]')
+    form.locator('[name="username"]').fill("sam")
+    form.locator('[name="password"]').fill(PASSWORD)
+    form.locator("button.primary").click()
+    expect(page.get_by_role("heading", name="Confirm it's you")).to_be_visible()
+    page.get_by_label("Their password, again").fill(PASSWORD)
+    page.get_by_role("button", name="Continue").click()  # too early: it asks again
+    expect(page.get_by_text("Microsoft hasn't confirmed it's you yet")).to_be_visible()
+    _confirm_in_a_new_tab(page)
+    page.get_by_label("Their password, again").fill(PASSWORD)
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_role("heading", name="Confirm it's you")).to_have_count(0)
+    assert db.execute("SELECT COUNT(*) FROM users WHERE username = 'sam'").fetchone()[0] == 1
+
+
+def test_cloud_storage_asks_before_there_is_anything_to_lose(page, portal):
+    """A recovery key is made by the page itself, so leaving that page would lose the one just saved."""
+    server, _ = portal
+    _sign_in_with_microsoft(page, server)
+    page.goto(f"{server.url}/admin/backups/cloud")
+    expect(page.locator("[data-recovery]")).to_have_count(0)
+    page.get_by_role("button", name="Confirm with Microsoft").click()
+    _through_microsoft(page)
+    expect(page).to_have_url(f"{server.url}/admin/backups/cloud")
+    expect(page.locator("[data-recovery-key]")).to_contain_text("AGE-SECRET-KEY-1")
+    expect(page.get_by_label("Your password")).to_have_count(0)
+    # The code that says which key a note is for is what the server works out from the public half.
+    public = page.locator('[name="recovery_public"]').input_value()
+    code = cloud_backups.key_code(public)
+    expect(page.locator("[data-recovery-code]").first).to_have_text(code)
+    assert f"\nKey code: {code}\n" in page.locator("#recovery-sheet").input_value()
 
 
 def test_someone_with_no_password_locks_down_and_lifts_it(page, portal):
@@ -112,10 +159,9 @@ def test_someone_with_no_password_locks_down_and_lifts_it(page, portal):
         db.execute("UPDATE sessions SET confirmed_at = NULL")
         db.commit()
         page.get_by_role("button", name=button).click()
-        page.get_by_role("button", name="Confirm with Microsoft").click()
-        _through_microsoft(page)
+        _confirm_in_a_new_tab(page)
+        page.get_by_role("button", name="Continue").click()
         expect(page).to_have_url(f"{server.url}/admin/trouble")
-        page.get_by_role("button", name=button).click()
         expect(page.get_by_text(said).first).to_be_visible()
 
 
@@ -123,13 +169,12 @@ def test_back_from_microsoft_is_the_page_the_change_is_on(page, portal):
     """Not the page that sends the browser on, which would send it straight to Microsoft again."""
     server, _ = portal
     _sign_in_with_microsoft(page, server)
-    page.goto(f"{server.url}/admin/api")
-    page.get_by_role("button", name="Turn API on for everyone").click()
+    page.goto(f"{server.url}/admin/backups/cloud")
     page.get_by_role("button", name="Confirm with Microsoft").click()
     expect(page.get_by_role("heading", name="Microsoft", exact=True)).to_be_visible()
     page.go_back()
 
-    expect(page).to_have_url(f"{server.url}/admin/api")
+    expect(page).to_have_url(f"{server.url}/admin/backups/cloud")
     button = page.get_by_role("button", name="Confirm with Microsoft").first
     expect(button).to_be_enabled()
     expect(button).not_to_have_attribute("aria-busy", "true")

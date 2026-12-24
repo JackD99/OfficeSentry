@@ -54,6 +54,7 @@ NOT_PAGES = {
     "auth.new_password": "only part-way through signing in",
     "sso.start": "goes to Microsoft",
     "sso.callback": "Microsoft comes back here",
+    "sso.confirmed_page": "only for somebody who has no password, in the tab they confirmed in",
     "tenants.consent_callback": "Microsoft comes back here",
     "home.index": "redirects to the person's home page",
     "across.index": "redirects to the Clients page, or the report its key names",

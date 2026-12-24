@@ -188,7 +188,7 @@ def test_personal_addresses_are_kept_apart(db, alpha):
     assert found["gil@gmail.com"]["Name"] == "Gil Home" and found["gil@gmail.com"]["Status"] == ACTIVE
     assert found["ann@gmail.com"]["Status"] == SENT
     assert "gmail.com" not in organisations(report)
-    assert {r["Organisation"] for r in rows(report, ITEMS) if r["Who"].endswith("gmail.com")} == {"Personal address"}
+    assert {r["Organisation"] for r in rows(report, ITEMS) if r["Who"].endswith("@gmail.com")} == {"Personal address"}
 
 
 def test_what_cannot_be_put_down_to_a_company_is_counted(db, alpha):
@@ -320,7 +320,7 @@ def test_a_member_of_staff_sees_only_their_areas(client, db, alpha):
     login(client, "nofiles")
     for path in (KEY, f"{KEY}.csv?section=3"):
         text = client.get(f"/tenants/{alpha}/data/{path}").get_data(as_text=True)
-        assert "supplier.com" in text
+        assert "pat@supplier.com" in text
         assert "Budget.xlsx" not in text and "other.com" not in text
 
 
@@ -334,10 +334,10 @@ def test_page_and_all_clients(client, db, alpha, two_tenants):
     make_user(db, "boss", role="admin")
     login(client, "boss")
     page = client.get(f"/tenants/{alpha}/data/{KEY}").get_data(as_text=True)
-    assert "supplier.com" in page and "Personal addresses" in page
+    assert " data-row>supplier.com</a>" in page and "Personal addresses" in page
     assert client.get(f"/tenants/{alpha}/data/{KEY}.xlsx").status_code == 200
     assert client.get(f"/across/{KEY}").status_code == 200
-    assert "supplier.com" in client.get(f"/across/{KEY}/rows/{KEY}").get_data(as_text=True)
+    assert " data-row>supplier.com</a>" in client.get(f"/across/{KEY}/rows/{KEY}").get_data(as_text=True)
 
 
 @pytest.mark.parametrize(

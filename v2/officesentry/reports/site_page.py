@@ -643,16 +643,27 @@ def build(
     parts = {p.key: p for p in page.parts}
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
-    page.tiles = [attention_tile(page.attention, page.closed), Highlight("Storage", size(s.used), foot, storage.tone)]
+    page.tiles = [
+        attention_tile(page.attention, page.closed),
+        Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
+    ]
     sharing = parts["sharing"]
-    page.tiles.append(Highlight("Sharing", sharing.summary, "From Microsoft's link counts", sharing.tone))
+    page.tiles.append(
+        Highlight("Sharing", sharing.summary, "From Microsoft's link counts", sharing.tone, part=sharing.key)
+    )
     team = parts.get("team")
     if team is not None:
-        page.tiles.append(Highlight(team.title, team.summary, "Its members can open the site", team.tone))
+        page.tiles.append(
+            Highlight(team.title, team.summary, "Its members can open the site", team.tone, part=team.key)
+        )
     activity = parts["activity"]
     page.tiles.append(
         Highlight(
-            "Last activity", _day(as_text(site.get("lastActivityDate"))) or "None", activity.summary, activity.tone
+            "Last activity",
+            _day(as_text(site.get("lastActivityDate"))) or "None",
+            activity.summary,
+            activity.tone,
+            part=activity.key,
         )
     )
     return page
@@ -739,8 +750,26 @@ def directory(
     tiles = [
         Highlight("Sites", len(user), f"plus {plural(system, 'system site')}" if system else ""),
         Highlight("Storage used", size(sum(r.storage_sort for r in out)), "Every site together"),
-        Highlight("With anyone links", len(shared), "Files open without signing in", "bad" if shared else "ok"),
-        Highlight("Inactive", len(idle), f"No activity in {INACTIVE_DAYS} days", "warn" if idle else None),
-        Highlight("Near their limit", len(full), f"Over {NEAR_LIMIT:.0%} of their own limit", "warn" if full else None),
+        Highlight(
+            "With anyone links",
+            len(shared),
+            "Files open without signing in",
+            "bad" if shared else "ok",
+            ids=frozenset(r.key for r in shared),
+        ),
+        Highlight(
+            "Inactive",
+            len(idle),
+            f"No activity in {INACTIVE_DAYS} days",
+            "warn" if idle else None,
+            ids=frozenset(r.key for r in idle),
+        ),
+        Highlight(
+            "Near their limit",
+            len(full),
+            f"Over {NEAR_LIMIT:.0%} of their own limit",
+            "warn" if full else None,
+            ids=frozenset(r.key for r in full),
+        ),
     ]
     return out, tiles, CONCEALED_NOTICE if concealed else ""

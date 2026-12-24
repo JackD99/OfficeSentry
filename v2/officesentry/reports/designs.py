@@ -18,12 +18,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from .. import client_portal, grades
 from ..db import utcnow
+from ..formatting import day, when
 from ..severity import PROBLEMS
 from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
 
@@ -1048,6 +1050,26 @@ def detail_reports(row) -> set[str]:
 
 def list_designs(conn) -> list:
     return conn.execute("SELECT * FROM report_designs ORDER BY name COLLATE NOCASE, id").fetchall()
+
+
+def apart(rows) -> dict[int, str]:
+    """What to put after a design's name where another one has the same name, so people can tell which is which: the
+    day it was made, with the time when both were made that day."""
+    names = Counter(r["name"].strip().casefold() for r in rows)
+    days = Counter((r["name"].strip().casefold(), day(r["created_at"])) for r in rows)
+    out = {}
+    for r in rows:
+        name, made = r["name"].strip().casefold(), day(r["created_at"])
+        if names[name] > 1:
+            out[r["id"]] = f"made {when(r['created_at']) if days[name, made] > 1 else made}"
+    return out
+
+
+def free_name(conn, name: str) -> str:
+    """``name``, or with the next number after it when a design has that name already ("Executive summary 2")."""
+    taken = {r["name"].strip().casefold() for r in list_designs(conn)}
+    names = (name, *(f"{name} {n}" for n in range(2, len(taken) + 3)))
+    return next(n for n in names if n.casefold() not in taken)
 
 
 def document(row) -> dict:

@@ -139,6 +139,36 @@ def test_one_more_computer_with_defender_off_fixes_none_of_the_others(db, alpha,
     assert sum(s["resolved"] for s in synced) == 0 and news(db, synced) == [("antivirus_on", "PC-4")]
 
 
+def test_a_client_near_half_keeps_its_one_finding(db, alpha, synced):
+    """Another product on half the computers: one computer more or less isn't an alert for each of the others."""
+    computers(db, alpha, *[OFF] * 10, *[{}] * 10)
+    sync(db, alpha)
+    (one,) = opened(db, alpha, "antivirus_on").values()
+    findings.accept(db, one["id"], "sam", "Sophos protects them", None)
+    synced.clear()
+    for off in (9, 11, 3):
+        computers(db, alpha, *[OFF] * off, *[{}] * (20 - off))
+        sync(db, alpha)
+        (one,) = opened(db, alpha, "antivirus_on").values()
+        assert one["accepted_by"] == "sam" and f"off on {off} of the 20" in one["detail"]
+    assert news(db, synced) == [] and sum(s["resolved"] for s in synced) == 0
+    computers(db, alpha, OFF, *[{}] * 19)  # the last one is that computer's own problem
+    sync(db, alpha)
+    assert set(opened(db, alpha, "antivirus_on")) == {"PC-0"}
+
+
+def test_another_product_put_on_everywhere_is_one_alert(db, alpha, synced):
+    """One computer had Defender off before. It stays listed, and the rest are one question."""
+    computers(db, alpha, OFF, *[{}] * 9)
+    sync(db, alpha)
+    synced.clear()
+    computers(db, alpha, *[OFF] * 10)
+    sync(db, alpha)
+    found = opened(db, alpha, "antivirus_on")
+    assert set(found) == {"PC-0", "Tenant"} and "1 of them is listed by name" in found["Tenant"]["detail"]
+    assert news(db, synced) == [("antivirus_on", "Tenant")] and sum(s["resolved"] for s in synced) == 0
+
+
 @pytest.mark.parametrize("states, status", [([{}, {}], "pass"), ([{}, None], "pass"), ([{}, None, None], None)])
 def test_a_few_good_reports_do_not_speak_for_the_rest(db, alpha, states, status):
     computers(db, alpha, *states)

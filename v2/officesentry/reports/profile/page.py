@@ -141,8 +141,15 @@ def build(
             len(profile.attention),
             f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.closed else "Nothing to do"),
             "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.closed else "ok")),
+            part="attention",
         ),
-        Highlight("Sign-in", "Allowed" if p.enabled else "Blocked", sign_in_foot, "warn" if stale else None),
+        Highlight(
+            "Sign-in",
+            "Allowed" if p.enabled else "Blocked",
+            sign_in_foot,
+            "warn" if stale else None,
+            part=next((k for k in ("signins", "activity") if k in parts), ""),
+        ),
     ]
     for key, label in (("mfa", "MFA"), ("roles", "Admin roles"), ("licences", "Licences"), ("devices", "Devices")):
         x = parts.get(key)
@@ -157,7 +164,7 @@ def build(
         elif key == "roles" and not x.unavailable and x.summary != "None":
             n = len(x.tables[0].rows) if x.tables else 0
             value, foot = str(n), x.summary
-        profile.tiles.append(Highlight(label, value, foot, x.tone))
+        profile.tiles.append(Highlight(label, value, foot, x.tone, part=key))
     sources = (
         "users",
         "mfa_registration",

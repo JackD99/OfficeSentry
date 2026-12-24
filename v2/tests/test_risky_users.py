@@ -172,8 +172,8 @@ def test_check_is_unavailable_when_the_list_was_cut_short(db, two_tenants):
     assert result.status == "unavailable"
 
 
-def test_listed_with_identity_reports_and_found_by_search():
-    group = next(g for g in data_reports.grouped() if g.key == "identity")
+def test_listed_with_alerts_and_found_by_search():
+    group = next(g for g in data_reports.grouped() if g.key == "alerts")
     assert "risky-users" in [k for k, _, _ in group.reports]
     entry = next(e for a in library.catalogue() for e in a.entries if e.key == "risky-users")
     assert "compromised" in entry.search

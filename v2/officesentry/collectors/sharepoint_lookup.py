@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from .. import store
-from ..graph import GraphError, PermissionMissing
+from ..graph import GraphError, PermissionMissing, unanswered
 from ..text import plural
 from ..times import ISO
 from .base import RunContext
@@ -66,6 +66,11 @@ def is_system_site(url: str | None, template: str | None = None) -> bool:
     )
 
 
+def plain(stored: dict) -> dict:
+    """A stored object without the keys the snapshot adds, to store it again."""
+    return {k: v for k, v in stored.items() if k[0] != "_"}
+
+
 def _covers(stored: str | None, needed: str) -> bool:
     return set(needed.split(",")) <= set((stored or "").split(","))
 
@@ -92,6 +97,7 @@ class Lookups:
         self._sites_complete = False
         self._drives: dict[str, dict] = {}  # user id -> {"drive": dict | None, "fields": str, "checked": iso}
         self._known: dict[str, dict] = {}
+        self.unread: set[str] = set()  # sign-in names, in lower case, of people Microsoft didn't answer for
         self.reused_sites = False
         self.reused_drives = 0
         recent = (self.now - timedelta(hours=REUSE_HOURS)).strftime(ISO)
@@ -133,6 +139,8 @@ class Lookups:
                 try:
                     drive = self.ctx.graph.get(f"/users/{uid}/drive", {"$select": self.drive_fields})
                 except GraphError as exc:
+                    if unanswered(exc):
+                        self.unread.add((user.get("userPrincipalName") or "").lower())
                     if exc.status != 404:
                         return None  # not "has none": don't remember it, ask again next time
                     drive = None

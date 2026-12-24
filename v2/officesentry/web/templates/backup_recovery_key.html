@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf with context %}
+{% from "_macros.html" import csrf, microsoft_first with context %}
 {% from "_recovery_key.html" import recovery_key %}
 {% block title %}New recovery key · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('backups.index') }}">Backups</a><span>/</span><span>New recovery key</span></div>
 <div class="page-head"><div><h2 class="page-title">Make a new recovery key</h2>
   <div class="sub">Copies open with it from a day after you save it.</div></div></div>
+{% if ask_first %}{{ microsoft_first("Your browser makes the new key on this page.", url_for('backups.index')) }}{% else %}
 <div class="grid-main">
 <form method="post" class="card" action="{{ url_for('backups.save_recovery_key') }}">{{ csrf() }}
   <fieldset class="choices"><legend class="label-sm">Why do you need a new one?</legend>
@@ -15,7 +16,7 @@
     <label class="choice"><input type="radio" name="why" value="leaked"{% if why == 'leaked' %} checked{% endif %}>
       <span class="grow"><span class="choice-title">Somebody else may have the old one</span>
       <span class="hint">No new copy opens with it. Nothing goes to the cloud for a day, then copies go on under the new key alone.</span></span></label></fieldset>
-  {{ recovery_key("", sheet) }}
+  {{ recovery_key(public, sheet) }}
   <div class="form-actions"><button class="primary">Use this key</button><a class="btn ghost" href="{{ url_for('backups.index') }}">Cancel</a></div>
 </form>
 <section class="card"><h2>Keep the old one too</h2>
@@ -23,4 +24,5 @@
   <p class="muted small">If somebody else has the old key, they'd still need your storage to use it, so change the storage key at your provider too. The copies already there go on opening with the old key.</p></section>
 </div>
 <script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endif %}
 {% endblock %}

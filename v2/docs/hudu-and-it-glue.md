@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # Hudu and IT Glue
 
 Office Sentry can keep **one record per client in Hudu or IT Glue** that says how their Microsoft 365 is set up: tenant ID,
@@ -104,6 +103,9 @@ It also stays under *Old records* if it can't be found there any more, because t
 company now. Look in the tool: if the record is there, empty it by hand or let the key see the company again. Then take it off
 the list.
 
+From Office Sentry 2.14, matching the client to that company again later uses the record that was emptied there instead of
+making another. It only does so for the same client, and only if nobody has changed or archived the record since.
+
 An emptied record's **earlier versions stay in the tool's history**, where anyone who can open the company may read them. To
 remove them, delete the record there.
 
@@ -174,4 +176,3 @@ Nobody has run this against a real Hudu or IT Glue yet. These are the points the
 - **Both:** how they tidy the HTML of a table, how long a text box may be, and how many requests a minute they allow. Office
   Sentry keeps well under the figures that are quoted.
 - **Both:** the menu names above, which can differ between versions.
-<!-- /since -->

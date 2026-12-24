@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ... import devices
 from ...text import plural as _plural
-from ..data_reports import COMPLIANCE, Section, _device_issues
+from ..data_reports import COMPLIANCE, Section, _device_issues, device_link
 from .base import Part, Person, part
 
 
@@ -33,7 +33,7 @@ def devices_part(p: Person) -> Part:
         days = devices.days_since(d.get("lastSyncDateTime"), p.now)
         table.add(
             [
-                d.get("deviceName"),
+                device_link(p.snap, d),
                 devices.os_label(d),
                 COMPLIANCE.get(d.get("complianceState"), d.get("complianceState")),
                 d.get("isEncrypted") if devices.is_computer(d) else "",
