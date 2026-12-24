@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from .. import adminactivity, events, retention, signins
+from .. import adminactivity, events, expected_changes, retention, signins
 from ..auditlog import addon
 from ..text import plural
 from . import charts
@@ -77,7 +77,7 @@ class Page:
     chart: str
     chart_label: str
     months: list[Month]
-    review: list[dict]  # normalised admin events with "severity" and "why"
+    review: list[adminactivity.Action]
     review_total: int
     policy: retention.Policy
     addon: dict | None = None  # the audit log add-on's state and records kept, where it was asked for
@@ -187,18 +187,18 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     ]
 
     # Admin changes worth a second look.
-    review: list[dict] = []
+    review: list[adminactivity.Action] = []
     review_recent = 0
     history = adminactivity.from_history(
         conn, tenant_id, now - timedelta(days=REVIEW_DAYS), now, adminactivity.REVIEWED
     )
-    for e in history[0] if history else []:
-        flag = adminactivity.review(e)
-        if not flag:
+    words = expected_changes.words(conn, tenant_id)
+    for a in adminactivity.actions(history[0]) if history else []:
+        if not a.review or words.on(a):
             continue
-        if (e.get("time") or "") >= recent_first.isoformat():
+        if (a.time or "") >= recent_first.isoformat():
             review_recent += 1
-        review.append({**e, "severity": flag[0], "why": flag[1]})
+        review.append(a)
 
     total = sum(t.sign_ins for t in recent)
     failed = sum(t.failed for t in recent)

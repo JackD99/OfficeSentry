@@ -236,6 +236,8 @@ def delete_tenant(conn, tenant, user: str, delete_users: list[int] = (), empty_r
 PERSONAL_DETAIL = (
     "finding_accepted",
     "finding_unaccepted",
+    "change_expected",
+    "change_expected_undone",
     "contact_added",
     "contact_removed",
     "email_retried",

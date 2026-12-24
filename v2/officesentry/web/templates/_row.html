@@ -33,6 +33,7 @@
     </div>
     {% endif %}
   </div>
+  {% if row and caller %}{{ caller() }}{% endif %}
   {% if row %}
   <section>
     <dl class="kv">{% for name, v in row.facts %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endfor %}</dl>

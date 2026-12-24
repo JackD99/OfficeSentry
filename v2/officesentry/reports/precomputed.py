@@ -67,6 +67,7 @@ from .. import (
     client_portal,
     day_pictures,
     emergency,
+    expected_changes,
     formatting,
     laptops,
     licences,
@@ -108,6 +109,8 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
 DAY_KINDS = ("rollup:files-and-mailboxes",)
+# And with What changed's, those that say which admin changes somebody confirmed.
+CONFIRMED_KINDS = ("rollup:admin-activity",)
 
 
 def _saved_answers(conn, tenant_id: int) -> list:
@@ -281,6 +284,8 @@ class Rows:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
+        if self.kind in CONFIRMED_KINDS or self.kind.startswith("changes"):
+            parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "evidence":

@@ -36,7 +36,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, row_details, saved_views
+from . import as_of, expected_changes, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -468,12 +468,15 @@ def data_report(tenant_id: int, key: str):
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
     shown = views.table_views(report, view, path)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if row["row_asked"]:
+        row["row_change"] = expected_changes.shown(t, key, row["row"], bool(day.on))
+        row["tenant"] = t
     if alone := row_details.fragment(row):
         return alone
     return render_template(
         "data_report.html",
-        **row,
-        tenant=t,
+        **(row | {"tenant": t}),
+        expects=expected_changes.ways_in(shown, key, t["id"], bool(day.on)),
         report=report,
         groups=groups,
         group=active,

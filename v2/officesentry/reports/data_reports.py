@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
-from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, hybrid, outsiders
+from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, expected_changes, hybrid, outsiders
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -32,7 +32,7 @@ from ..mailflow import (
 )
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import day, plural, verb
 from . import workbook
 from .registry import (  # noqa: F401  (read from here)
     DECLARED,
@@ -951,9 +951,7 @@ def _when(iso: str | None) -> str:
     return f"{iso[:10]} {iso[11:16]}" if iso and len(iso) >= 16 else (iso or "")
 
 
-def _targets(e: dict) -> str:
-    names = ", ".join(e.get("targets") or [])
-    return names + (f" and {e['more_targets']} more" if e.get("more_targets") else "")
+CONFIRMED = "Confirmed"  # a column only the clients with a change somebody confirmed have
 
 
 @report(
@@ -988,7 +986,8 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         if to_review:
             older = adminactivity.with_snapshot(([], history[1]), events)
             made, people = adminactivity.count_history(*year)
-            counted = made + len(older), people | {e.get("actor") or "Unknown" for e in older}
+            routine = sum(e.get("kind") not in adminactivity.REVIEWED for e in older)
+            counted = made + routine, people | {e.get("actor") or "Unknown" for e in older}
         events, cov = adminactivity.with_snapshot(history, events), history[1]
         start = datetime.fromtimestamp(cov.detailed_from, UTC)
         span = (end - start).days
@@ -999,18 +998,35 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 else f"the {span} days since {start.day} {start:%b %Y}, when Office Sentry started keeping this "
                 "tenant's audit log"
             )
-    events = sorted(events, key=lambda e: e.get("time") or "", reverse=True)
     adminactivity.mark_own(events, snap.own_app_ids)
+    actions = adminactivity.actions(events)
 
     review = Section(
         "Changes to review",
         ["When (UTC)", "Change", "By", "Target", "Detail", "Why it matters"],
         compare=False,
         intro="Domain sign-in (federation) changes, new app secrets and certificates, powerful permissions approved "
-        "for an app across the whole organisation, admin roles granted, and "
+        "for an app, apps given access as an administrator, admin roles granted, and "
         f"Conditional Access policies deleted or switched off, in {covered}. Each is worth confirming with the "
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",
+    )
+    expected = Section(
+        "Expected changes",
+        [
+            "When (UTC)",
+            "Change",
+            "By",
+            "Target",
+            "Detail",
+            "Severity",
+            "Confirmed by",
+            "Confirmed on",
+            "Why it was expected",
+        ],
+        compare=False,
+        intro="Changes worth a second look that somebody has confirmed, newest first. They're no longer counted under "
+        "Changes to review, and stay among all admin changes.",
     )
     every = Section(
         "All admin changes",
@@ -1022,37 +1038,35 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         optional=("Area", "IP address"),
         ask="By",
     )
+    words = expected_changes.words(snap.conn, snap.tenant["id"], snap.as_of)
+    confirmed = {id(a): word for a in actions if a.review and (word := words.on(a))}
+    if confirmed:
+        every.columns.append(CONFIRMED)
+    else:
+        every.absent = (CONFIRMED,)
     actors: dict[str, dict] = {}
-    for e in events:
-        flag = adminactivity.review(e)
-        if flag:
-            review.add(
-                [_when(e.get("time")), e.get("activity"), e.get("actor"), _targets(e), e.get("detail"), flag[1]],
-                flag[0],
-            )
+    for a in actions:
+        flag, detail = a.review, Many(a.parts, a.detail) if len(a.parts) > 1 else a.detail
+        word, key = confirmed.get(id(a)), expected_changes.key_of(a)
+        on = day(word.at) if word else ""
+        if word:
+            said = [flag[0].capitalize(), word.who, on, word.note]
+            expected.add([_when(a.time), a.activity, a.actor, a.targets, detail, *said], key=key)
+            flag = None
+        elif flag:
+            review.add([_when(a.time), a.activity, a.actor, a.targets, detail, flag[1]], flag[0], key)
         if counted:
             continue
-        result = (
-            "Succeeded"
-            if e.get("result") == "success"
-            else ("Failed" + (f": {e['reason']}" if e.get("reason") else ""))
-        )
+        failed = "Failed" + (f": {a.lead['reason']}" if a.lead.get("reason") else "")
+        result = "Succeeded" if a.lead.get("result") == "success" else failed
         every.add(
-            [
-                _when(e.get("time")),
-                e.get("area"),
-                e.get("activity"),
-                e.get("actor"),
-                _targets(e),
-                e.get("detail"),
-                result,
-                e.get("ip"),
-            ],
+            [_when(a.time), a.lead.get("area"), a.activity, a.actor, a.targets, detail, result, a.ip]
+            + ([f"{word.by}, {on}" if word else ""] if confirmed else []),
             flag[0] if flag else None,
         )
-        a = actors.setdefault(e.get("actor") or "Unknown", {"type": e.get("actor_type"), "count": 0, "last": ""})
-        a["count"] += 1
-        a["last"] = max(a["last"], e.get("time") or "")
+        by = actors.setdefault(a.actor or "Unknown", {"type": a.lead.get("actor_type"), "count": 0, "last": ""})
+        by["count"] += 1
+        by["last"] = max(by["last"], a.latest)
     review.worst_first()
 
     who = Section(
@@ -1064,29 +1078,30 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     )
     for name, a in sorted(actors.items(), key=lambda kv: (-kv[1]["count"], kv[0].lower())):
         who.add([name, {"user": "User", "app": "App"}.get(a["type"], ""), a["count"], _when(a["last"])])
-    report.sections = [review, every, who]
+    report.sections = [review, *([expected] if confirmed else []), every, who]
     if counted:
-        every.unmade, who.unmade = counted[0], len(counted[1])
+        reviewed = sum(a.lead.get("kind") in adminactivity.REVIEWED for a in actions)
+        every.unmade, who.unmade = counted[0] + reviewed, len(counted[1])
         return
 
     # Headline figures cover the last 30 days, whatever the tables cover, so clients compare side by side.
-    recent = [e for e in events if _in_last_30_days(e.get("time"), now)]
-    worth = [adminactivity.review(e) for e in recent]
-    worth = [f[0] for f in worth if f]
+    recent = [a for a in actions if _in_last_30_days(a.time, now)]
+    worth = [a.review[0] for a in recent if a.review and id(a) not in confirmed]
+    settled = sum(id(a) in confirmed for a in recent)
     kept = adminactivity.covered_days(window)
     month = f"Last {kept} days, all the audit log keeps" if kept < 30 and history is None else "Last 30 days"
     report.tiles = [
         Tile(
             "Changes to review",
             len(worth),
-            month,
+            month + (f". {settled} more {verb(settled, 'was', 'were')} expected" if settled else ""),
             ("bad" if {"critical", "high"} & set(worth) else "warn") if worth else "ok",
             Rows(review.title, age=("When (UTC)", "lt30")),
         ),
         Tile("Admin changes", len(recent), month, rows=Rows(every.title, age=("When (UTC)", "lt30"))),
         Tile(
             "People and apps making changes",
-            len({e.get("actor") or "Unknown" for e in recent}),
+            len({a.actor or "Unknown" for a in recent}),
             month,
             rows=Rows(who.title, age=("Last change (UTC)", "lt30")),
         ),

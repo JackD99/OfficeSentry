@@ -2686,7 +2686,8 @@ class World:
 
         for p in self.c.people:
             if 0 <= p.left:
-                add("UserManagement", "Delete user", p.left, msp, [target("User", None, p.address)])
+                done = "Disable account" if p in self.leavers else "Delete user"  # the ones still there are blocked
+                add("UserManagement", done, p.left, msp, [target("User", None, p.address, tid=p.uid)])
             if self.c.chance("reset", p.uid) < 0.12:
                 day = 1 + self._n("reset day", p.uid, days)
                 add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address)])

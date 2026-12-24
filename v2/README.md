@@ -503,6 +503,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
+<!-- since 2.17.0 -->
+  Below it, **What was done, and when** is a dated record: the last sign-in,
+  sign-in blocked, password reset, signed out everywhere, licences, admin
+  roles, sign-in methods, computers and phones removed, and the mailbox
+  changed to a shared one or its forwarding turned off. It starts 30 days
+  before sign-in was blocked, and says how many days things have been left
+  open since. The time and who did it come from the client's audit log when
+  one event there can be the one, for whoever can open Admin activity.
+  Otherwise it says which two nightly reads it happened between. The PDF
+  has the same record.
+<!-- /since -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
@@ -1057,6 +1068,31 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   across the whole organisation (Office Sentry's own aside), role grants,
   Conditional Access policies deleted or switched off and security defaults
   turned off are listed first, then every change and who made them.
+<!-- since 2.17.0 -->
+  Each row is one thing somebody did, though Microsoft logs one event for each
+  permission or role. Those made by the same person, to the same thing, within a
+  minute are one row, such as "Admin consent for everyone: 14 permissions,
+  including Mail.ReadWrite", which opens to list them. The counts are of rows.
+  A row is as serious as the worst event in it, and failed attempts and other
+  IP addresses stay apart.
+  An app that renewed its own certificate says so, and is still listed.
+  An approval that covers one person says who. It's worth a second look when
+  that person is an administrator, or when it reaches mail, files or accounts.
+  *We expected this*, beside each change to review, records that somebody
+  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
+  accept risks can use it. The change moves to *Expected changes*, with who
+  confirmed it and when, and is no longer counted as one to review. It stays
+  under *All admin changes* and on What changed, and findings and alerts
+  don't look at it. It says so when the same person made the change and
+  confirmed it, where that can be told. Taking it back is recorded too, and
+  nothing said is ever edited. It's kept as long as the client's audit log.
+  Each confirmation is for that change alone: the next one like it is there to
+  review, and says when the last was confirmed. A client who can open the
+  report sees who confirmed a change and why. All of this stays in Office
+  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
+  counts how many changes there were in the last 30 days, and how many were
+  confirmed.
+<!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Sharing and outside access

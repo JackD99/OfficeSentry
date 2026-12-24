@@ -2854,6 +2854,82 @@ def judged(signins: list[dict], policies: list[dict], managed: set[str] | None =
     return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
 
 
+def approval() -> list[dict]:
+    """An admin approving an app, which Microsoft logs as an event for each permission."""
+    a = adminactivitydata
+    allowed = (
+        "User.Read.All",
+        "Group.Read.All",
+        "Mail.ReadWrite",
+        "Calendars.Read",
+        "Files.Read.All",
+        "Sites.Read.All",
+    )
+    app = a.prop("ServicePrincipal.DisplayName", "Payroll Sync"), a.prop("ServicePrincipal.ObjectID", "sp-payroll")
+    return [
+        a.event(
+            f"approve{n}",
+            "ApplicationManagement",
+            "Add app role assignment to service principal",
+            a.ago(8),
+            a.by_user(a.ADMIN),
+            [a.target("ServicePrincipal", "Microsoft Graph", props=[a.prop("AppRole.Value", name), *app])],
+        )
+        for n, name in enumerate(allowed)
+    ]
+
+
+def renewal() -> list[dict]:
+    """An app replacing its own certificate."""
+    a = adminactivitydata
+    me = {"user": None, "app": {"displayName": "Backup Connector", "appId": None, "servicePrincipalId": "sp-backup"}}
+    old, new = (f"[KeyIdentifier=demo{n},KeyType=AsymmetricX509Cert,KeyUsage=Verify]" for n in (1, 2))
+    text = lambda *keys: json.dumps(list(keys))  # noqa: E731
+    steps = (("Add", text(old, new), text(old)), ("Remove", text(new), text(old, new)))
+    return [
+        a.event(
+            f"renew{n}",
+            "ApplicationManagement",
+            f"{what} service principal credentials",
+            a.ago(5),
+            me,
+            [
+                a.target(
+                    "ServicePrincipal",
+                    "Backup Connector",
+                    props=[a.prop("KeyDescription", after, before, raw=True)],
+                    tid="sp-backup",
+                )
+            ],
+        )
+        for n, (what, after, before) in enumerate(steps)
+    ]
+
+
+def leaving(user: dict) -> list[dict]:
+    """What an admin did on the day somebody left."""
+    a = adminactivitydata
+    them = a.target("User", user["userPrincipalName"], tid=user["_id"])
+    done = ("Disable account", "Reset user password", "Update StsRefreshTokenValidFrom Timestamp")
+    return [
+        a.event(f"left{n}", "UserManagement", name, a.ago(0), a.by_user(a.ADMIN), [them]) for n, name in enumerate(done)
+    ]
+
+
+def confirm_a_change(db, tenant_id: int) -> None:
+    """Somebody has said the older new secret was expected, so the next one says so."""
+    from officesentry import expected_changes
+    from officesentry.snapshot import TenantSnapshot
+
+    found = expected_changes.actions(TenantSnapshot(db, store.get_tenant(db, tenant_id)), datetime.now(UTC)) or []
+    who = {"username": "sam.lead", "entra_upn": None, "alert_email": None, "entra_oid": None}
+    change = next(
+        (a for a in reversed(found) if a.lead["kind"] == "app_credential" and expected_changes.key_of(a)), None
+    )
+    if change:
+        expected_changes.say(db, tenant_id, change, who, expected=True, note="Yearly renewal, ticket 4417")
+
+
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
     """Four months of sign-ins and a few admin changes in the activity history, so its page, each person's
     sign-ins by month and the Admin activity report have something to show (the fixtures hold a few days)."""
@@ -2913,6 +2989,9 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
             (adminactivitydata.CA_DISABLED, 41),
             (adminactivitydata.SECRET_ADDED, 12),
             (adminactivitydata.CA_ADDED, 90),
+            *((event, 8) for event in approval()),
+            *((event, 5) for event in renewal()),
+            *((event, 36) for u in snap.objects("users", "user") or [] if u["_id"] == "u2" for event in leaving(u)),
         )
         events.add_audits(
             base,
@@ -2928,6 +3007,7 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
         cov.since = min(cov.since or start, start)
         cov.read_to = cov.read_to or int(now.timestamp())
         events.save_coverage(db, tenant_id, cov)
+    confirm_a_change(db, tenant_id)
 
 
 def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> None:

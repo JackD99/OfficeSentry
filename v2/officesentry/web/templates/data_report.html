@@ -4,7 +4,6 @@
 {% from "_report_table.html" import report_table with context %}
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
-{% from "_row.html" import row_sheet %}
 {% from "_last_read.html" import last_read, refresh_now with context %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
@@ -55,7 +54,9 @@
 </section>
 {% else %}
 {% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
-{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **day.query) ~ ('&' ~ download_query if download_query), **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% set csv = url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **day.query) ~ ('&' ~ download_query if download_query) %}
+{% if expects and tv.rows and tv.slug == 'changes-to-review' %}{% call(change) report_table(tv, csv, action='Expected?') %}{% if change in expects %}<a class="btn sm row-open" href="{{ expects[change] }}" data-row>We expected this</a>{% endif %}{% endcall %}
+{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}{% endif %}
 {% if tv.folded %}</details>{% endif %}
 {% endif %}
 {% endmacro %}
@@ -76,7 +77,7 @@
 <div class="report-layout">
 {{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none) }}
 <div class="report-main" id="report" tabindex="-1">
-{% if row_asked and not report.unavailable %}{{ row_sheet(row, row_back, row_day) }}{% endif %}
+{% if row_asked and not report.unavailable %}{% include "row_details.html" %}{% endif %}
 {#- The report's name, the date of its data and its description, then what can be done with it. -#}
 <div class="report-top">
   <div class="report-name">

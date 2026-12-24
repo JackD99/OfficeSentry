@@ -179,6 +179,7 @@ def losses(conn, made_at: str) -> list[str]:
             " (SELECT 1 FROM today.finding_acceptances WHERE finding_id = f.id AND ended_at > :at)"
         )
         + count("today.finding_notes WHERE created_at > :at")
+        + count("today.expected_changes WHERE said_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
         + count("today.emergency_accounts WHERE confirmed_at > :at")
     )
@@ -189,7 +190,11 @@ def losses(conn, made_at: str) -> list[str]:
     ).fetchone()[0]
     for number, one, many in (
         (count("today.users t WHERE NOT EXISTS (SELECT 1 FROM main.users WHERE " + SAME_USER + ")"), "account", None),
-        (notes, "note, action or accepted risk", "notes, actions and accepted risks"),
+        (
+            notes,
+            "note, action, accepted risk or confirmed change",
+            "notes, actions, accepted risks and confirmed changes",
+        ),
         (
             count("today.report_reviews WHERE updated_at > :at"),
             "change to a month-end report",
