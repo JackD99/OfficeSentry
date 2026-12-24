@@ -243,7 +243,7 @@ def test_the_page_walks_through_it(client, db, vault, alpha):
     make_user(db, "admin", all_tenants=True)
     login(client, "admin")
     page = _page(client, alpha)
-    assert "Switch on for Alpha Ltd" in page and "Tenant Root Group" not in page
+    assert "Switch on Azure</button>" in page and "Tenant Root Group" not in page
     home = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     assert "azure-overview" not in home
 
