@@ -1405,9 +1405,11 @@ send people a code and ask them to type it on Microsoft's real page, which gets 
 without Entra ID P1, or on Security Defaults, because neither can block it. It doesn't count towards a grade.
 <!-- /since -->
 
-77 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
-Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
-settings and Threats. Each check has a title that states its goal ("No inactive
+There are 85 checks. <!-- since 2.15.0 -->
+
+The checks come in 16 areas: Accounts, Admins, Apps, Azure, Data protection,
+Devices, Email, Groups, Guests, Hybrid identity, Identity, Licences, Sharing,
+Storage, Tenant settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
 a recommendation that says what to do and where, and, when it fails, a
 severity taken from its worst finding. A check whose data hasn't been
