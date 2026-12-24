@@ -64,6 +64,7 @@
         <a class="title" href="{{ hit.href }}">{{ hit.title }}</a>
         {% if hit.detail %}<div class="desc">{{ hit.detail }}</div>{% endif %}
       </div>
+      {% if hit.everywhere and can_open(hit.everywhere) %}<a class="small" href="{{ hit.everywhere }}" title="Every client that has this app">Every client</a>{% endif %}
     </li>
     {% endfor %}
   </ul>

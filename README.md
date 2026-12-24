@@ -302,6 +302,7 @@ as SMTP AUTH, the sheet says who used it in the last 30 days, so you know who to
 - **Over time** shows one measure for every client, month by month over the last year, with the ones that slipped first.
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
+- **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
 <table>
@@ -323,6 +324,7 @@ as SMTP AUTH, the sheet says who used it in the last 30 days, so you know who to
 - **Risky changes** in a client's tenant, noticed at each collection: a new Global Administrator, a Conditional Access policy
   turned off, a sign-in method removed from an admin. With the audit log add-on you also hear about forwarding rules, mass
   deletions and admins opening other people's mailboxes.
+- **Apps that gain access:** a new secret or certificate on an app, or an app given an admin role or powerful access across the organisation. <!-- since 2.18.0 -->
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
 - **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears

@@ -7,6 +7,7 @@ name is made up.
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from tests import adminroutesdata, graphdata, groupdata
@@ -48,6 +49,11 @@ def role_group(swaps: dict, admin: dict, owner: dict) -> None:
     _plus(swaps, graphdata, "ROLE_ASSIGNMENTS", [held])
 
 
+def app_id(name: str) -> str:
+    """An app's ID, in Microsoft's form and the same at every client, as one maker's app is."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://demo.invalid/apps/{name}"))
+
+
 def apps_with_roles(swaps: dict) -> None:
     """An app that holds an admin role is in the client's list of apps too, as it always is at Microsoft."""
     given = swaps.get(graphdata, {})
@@ -58,7 +64,7 @@ def apps_with_roles(swaps: dict) -> None:
             apps.add(holder["id"])
             app = {
                 "id": holder["id"],
-                "appId": f"app-{holder['id']}",
+                "appId": app_id(f"{holder['displayName']} {holder['id']}"),
                 "displayName": holder["displayName"],
                 "appOwnerOrganizationId": f"org-{holder['id']}",
                 "publisherName": f"{holder['displayName']} Ltd",
@@ -72,7 +78,7 @@ def left_over_app(swaps: dict, owner: dict) -> None:
     """The mailbox move finished long ago; its app still has everything it was given, and somebody's name on it."""
     app = {
         "id": APP,
-        "appId": f"app-{APP}",
+        "appId": app_id("Mailbox Mover"),
         "displayName": "Mailbox Mover",
         "appOwnerOrganizationId": f"org-{APP}",
         "publisherName": "Mailbox Mover Ltd",
@@ -85,5 +91,10 @@ def left_over_app(swaps: dict, owner: dict) -> None:
         for p in ("RoleManagement.ReadWrite.Directory", "User.Read.All")
     ]
     _plus(swaps, graphdata, "APP_ROLE_ASSIGNMENTS", {APP: given})
-    _plus(swaps, graphdata, "APP_SIGN_INS", [graphdata._activity(f"app-{APP}", applicationAuthenticationClient=540)])
+    _plus(
+        swaps,
+        graphdata,
+        "APP_SIGN_INS",
+        [graphdata._activity(app_id("Mailbox Mover"), applicationAuthenticationClient=540)],
+    )
     _plus(swaps, adminroutesdata, "OWNERS", {APP: [_user(owner)]})
