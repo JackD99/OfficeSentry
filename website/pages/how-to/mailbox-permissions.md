@@ -25,8 +25,8 @@ $mailboxes = Get-EXOMailbox -ResultSize Unlimited -Properties GrantSendOnBehalfT
 $mailboxes | ForEach-Object {
     $box = $_.UserPrincipalName
     Get-EXOMailboxPermission -Identity $box |
-        Where-Object { $_.AccessRights -contains "FullAccess" -and -not $_.IsInherited -and
-            -not $_.Deny -and $_.User -ne "NT AUTHORITY\SELF" } |
+        Where-Object { $_.AccessRights -like "Full*" -and $_.IsInherited -eq $false -and
+            $_.Deny -eq $false -and $_.User -ne "NT AUTHORITY\SELF" } |
         Select-Object @{ Name = "Mailbox"; Expression = { $box } }, User
 } | Export-Csv full-access.csv -NoTypeInformation
 ```

@@ -7,8 +7,11 @@ site at a time and leaves out the riskiest links.
 ## 1. What the settings allow
 
 In the SharePoint admin centre, **Policies → Sharing** has the limit for the whole tenant. A site can be stricter than that
-limit, but not looser. To list every site's own setting, use the SharePoint Online PowerShell module as a SharePoint
-Administrator, with the tenant's name in place of `contoso`:
+limit, but not looser.
+
+To list what every site allows, open Windows PowerShell 5.1, the one built into Windows, and install Microsoft's SharePoint
+module: `Install-Module Microsoft.Online.SharePoint.PowerShell -Scope CurrentUser`. Sign in as a SharePoint Administrator, and put
+the tenant's name in place of `contoso`. These commands only read, although that role can change settings:
 
 ```powershell
 Connect-SPOService -Url https://contoso-admin.sharepoint.com
@@ -19,7 +22,10 @@ Get-SPOSite -Limit All |
 ```
 
 It asks for each site a second time on purpose. When you list them all at once, Microsoft leaves the sharing setting out and may
-show a default instead.
+show a default instead. OneDrive isn't in the list.
+
+Microsoft says you also need to be an administrator of each site. If a site gives an error, it's missing from the file, so check
+that one in the admin centre: **Sites → Active sites**, then the site's **Settings** tab.
 
 | `SharingCapability` | Who files can be shared with |
 |---|---|
@@ -31,6 +37,9 @@ show a default instead.
 Look at the last kind first.
 
 ## 2. Which guests exist
+
+This uses the Microsoft Graph PowerShell module (`Install-Module Microsoft.Graph -Scope CurrentUser`) and only reads. The first
+time, an administrator has to approve `User.Read.All`, which is read-only too.
 
 ```powershell
 Connect-MgGraph -Scopes "User.Read.All"
