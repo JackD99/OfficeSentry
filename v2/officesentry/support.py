@@ -147,6 +147,8 @@ def names_to_hide(conn, cfg: Config | None = None) -> dict[str, str]:
     if conn is None:
         return names
     names.update(_past_names(conn))
+    for row in conn.execute("SELECT domain, company FROM prospect_assessments").fetchall():
+        names[row["domain"]] = names[row["company"] or ""] = "[prospect]"
     for row in conn.execute("SELECT id, name, tenant_ref FROM tenants").fetchall():
         names[row["name"]] = f"[client {row['id']}]"
         names[row["tenant_ref"]] = f"[client {row['id']}]"
@@ -179,6 +181,7 @@ USER_NAMED = (
     "user_deleted",
     "user_access_changed",
 )
+PROSPECT_NAMED = ("prospect_checked", "prospect_deleted")  # by domain
 # Entries that name companies a client was matched to in a connected service, each with its ID: "A (#1) to B (#2)",
 # "B (#2), was A (#1)", "none to A (#1)", "record 5 in A (#1)". A service adds its own here.
 COMPANY_NAMED: tuple[str, ...] = (
@@ -200,21 +203,23 @@ def companies_named(detail: str) -> list[str]:
 
 def _past_names(conn) -> dict[str, str]:
     """The names the activity log keeps for clients renamed or deleted since, for the companies they were matched to
-    in a connected service, and for accounts deleted since, read from its entries as ``web/tenant_admin.py``,
-    ``lifecycle.py``, ``web/admin.py`` and each service (``COMPANY_NAMED``) write them. Without these the Redactor
-    only knows today's names."""
+    in a connected service, for prospects and for accounts deleted since, read from its entries as
+    ``web/tenant_admin.py``, ``lifecycle.py``, ``web/admin.py``, ``prospects.py`` and each service (``COMPANY_NAMED``)
+    write them. Without these the Redactor only knows today's names."""
     names: dict[str, str] = {}
     for row in _tolerant(
         conn,
         "SELECT action, tenant_id, detail FROM audit_log"
         " WHERE detail != '' AND (action LIKE 'tenant%' OR action LIKE 'user%'"
         " OR action = 'autotask_companies_mapped'"
-        f" OR action IN ({','.join('?' * len(COMPANY_NAMED))})) ORDER BY id",
-        COMPANY_NAMED,
+        f" OR action IN ({','.join('?' * len((*COMPANY_NAMED, *PROSPECT_NAMED)))})) ORDER BY id",
+        (*COMPANY_NAMED, *PROSPECT_NAMED),
     ):
         action, detail, client = row["action"], row["detail"], f"[client {row['tenant_id']}]"
         if action in TENANT_NAMED:
             names[detail] = client
+        elif action in PROSPECT_NAMED:
+            names[detail] = "[prospect]"
         elif action == "tenant_created":  # "<ref>", "<ref> (gcc-high)", "... (CSV import)"
             names[detail.split(" ")[0]] = client
         elif action == "tenant_updated":  # "name 'Old' -> 'New'; tenant old -> new; ..."
