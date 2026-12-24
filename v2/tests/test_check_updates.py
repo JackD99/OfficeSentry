@@ -132,7 +132,10 @@ def test_a_new_clients_first_findings_are_ordinary_ones(db, two_tenants):
     seed_tenant(db, alpha)
     assert not db.execute("SELECT 1 FROM findings WHERE check_update IS NOT NULL").fetchone()
     held = {r["rule_key"]: r["revised"] for r in db.execute("SELECT * FROM check_revisions")}
-    assert held == {r.key: r.revised for r in RULES if r.revised}
+    # One that starts from what was there waits until everything was read, and here an app's owners weren't all read.
+    waiting = {r.key for r in RULES if r.starts_quiet}
+    assert all(held.pop(key).startswith("2.13 since ") for key in waiting)
+    assert held == {r.key: r.revised for r in RULES if r.revised and not r.starts_quiet}
 
 
 def test_a_computer_keeps_its_finding_when_it_enrols_in_intune(db, two_tenants, monkeypatch):

@@ -137,13 +137,19 @@ class AdminRoles(Collector):
                         },
                     )
                 )
-        except (LicenseRequired, PermissionMissing):
+            roles_state = "read"
+        except (LicenseRequired, PermissionMissing) as exc:
             ctx.log("PIM eligibility not available (needs Entra ID P2); active assignments only")
+            roles_state = "unlicensed" if isinstance(exc, LicenseRequired) else "failed"
 
-        through, pim_state, limits_state = _through_groups(ctx, rows)
+        through, owners, pim_state, limits_state = _through_groups(ctx, rows)
         rows += through
         ctx.objects("role_assignment", rows)
-        ctx.objects("pim_groups_status", [("status", {"state": pim_state, "limits": limits_state})])
+        ctx.objects("role_group_owner", owners)
+        # "roles" is how reading who can activate a role themselves went; the others are about groups that hold one.
+        ctx.objects(
+            "pim_groups_status", [("status", {"state": pim_state, "limits": limits_state, "roles": roles_state})]
+        )
         ctx.objects("role_setting_status", [("status", {"state": _role_settings(ctx, roles)})])
         data = [r for _, r in rows]
         # Groups aren't people: their members are counted through their own rows.
@@ -225,10 +231,12 @@ def _role_settings(ctx: RunContext, roles: dict[str, dict]) -> str:
     return "read"
 
 
-def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list[tuple[str, dict]], str, str]:
-    """A row per member of every group that holds a role, active or eligible, marked with the group, then the
-    state of reading who can activate membership of those groups (``_eligible_members``) and of reading when
-    members' time in them ends (``_limited_members``).
+def _through_groups(
+    ctx: RunContext, rows: list[tuple[str, dict]]
+) -> tuple[list[tuple[str, dict]], list[tuple[str, dict]], str, str]:
+    """A row per member of every group that holds a role, active or eligible, marked with the group; a row per
+    person who can activate ownership of one (an owner can change who is in it); then the state of reading who can
+    activate either (``_eligible_people``) and of reading when members' time in them ends (``_limited_members``).
 
     A role-assignable group passes its roles to its members, so without these an admin who holds
     Global Administrator through a group is invisible to every admin check. Such groups can't
@@ -272,7 +280,7 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
                     },
                 )
             )
-    eligible, state = _eligible_members(ctx, list(groups)[:ROLE_GROUP_LIMIT])
+    eligible, owners, state = _eligible_people(ctx, list(groups)[:ROLE_GROUP_LIMIT])
     for row_id, r in rows:
         for e in eligible.get(r["principalId"], []) if r["principalType"] == "group" else []:
             out.append(
@@ -289,46 +297,49 @@ def _through_groups(ctx: RunContext, rows: list[tuple[str, dict]]) -> tuple[list
                     },
                 )
             )
-    return out, state, limits_state
+    can_own = [(f"{gid}:{o['principalId']}", {**o, "groupId": gid}) for gid, found in owners.items() for o in found]
+    return out, can_own, state, limits_state
 
 
-def _eligible_members(ctx: RunContext, group_ids: list[str]) -> tuple[dict[str, list[dict]], str]:
-    """By group: the people who can activate membership of a group that holds a role (PIM for groups), and how
-    reading them went: "read", "none" (no group holds a role), "unlicensed" (needs Entra ID P2), "waiting" (the
-    client hasn't approved the permission) or "failed"."""
+def _eligible_people(ctx: RunContext, group_ids: list[str]) -> tuple[dict[str, list[dict]], dict[str, list[dict]], str]:
+    """By group: the people who can activate membership of a group that holds a role (PIM for groups), those who
+    can activate ownership of it, and how reading them went: "read", "none" (no group holds a role), "unlicensed"
+    (needs Entra ID P2), "waiting" (the client hasn't approved the permission) or "failed"."""
     if not group_ids:
-        return {}, "none"
+        return {}, {}, "none"
     if ctx.capabilities.get("entra_p2") is False:
-        return {}, "unlicensed"
+        return {}, {}, "unlicensed"
     if awaiting(ctx, PIM_GROUPS):
         ctx.log(f"Waiting for the client to approve {PIM_GROUPS}; eligible members of role groups are skipped")
-        return {}, "waiting"
-    found: dict[str, list[dict]] = {}
+        return {}, {}, "waiting"
+    members: dict[str, list[dict]] = {}
+    owners: dict[str, list[dict]] = {}
     for gid in group_ids:
         try:
             schedules = ctx.paged(
                 ctx.graph.get_all(GROUP_ELIGIBILITY, params={"$filter": f"groupId eq '{gid}'", "$expand": "principal"})
             )
         except LicenseRequired:
-            return {}, "unlicensed"
+            return {}, {}, "unlicensed"
         except PermissionMissing as exc:  # a new permission, so a refusal means not approved yet
             ctx.log(f"Eligible members of role groups skipped: {PIM_GROUPS} isn't approved yet ({exc.message})")
-            return {}, "waiting"
+            return {}, {}, "waiting"
         except GraphError as exc:
             ctx.warn(f"Couldn't read who can activate membership of a group that holds an admin role: {exc.message}")
-            return found, "failed"
-        found[gid] = [
-            _principal_summary(s.get("principal"), s["principalId"])
-            for s in schedules
-            if s.get("accessId") == "member" and s.get("principalId")
-        ]
-    return found, "read"
+            return members, owners, "failed"
+        for found, access in ((members, "member"), (owners, "owner")):
+            found[gid] = [
+                _principal_summary(s.get("principal"), s["principalId"])
+                for s in schedules
+                if s.get("accessId") == access and s.get("principalId")
+            ]
+    return members, owners, "read"
 
 
 def _limited_members(ctx: RunContext, group_ids: list[str]) -> tuple[dict[tuple[str, str], dict], str]:
     """By (group, person): when the membership of a group that holds a role ends, and whether the person activated
     it for a few hours or was given it until a date (PIM for groups). A member who isn't here is one for good.
-    The second value says how reading them went, in ``_eligible_members``' words."""
+    The second value says how reading them went, in ``_eligible_people``'s words."""
     if not group_ids:
         return {}, "none"
     if ctx.capabilities.get("entra_p2") is False:

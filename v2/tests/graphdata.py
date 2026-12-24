@@ -491,6 +491,7 @@ def _role_id(permission: str) -> str:
 
 
 def _resource_roles():
+    from officesentry.admin_routes import PERMISSION_POWERS
     from officesentry.entra import (
         EXCHANGE_APP_ID,
         GRAPH_APP_ID,
@@ -500,7 +501,8 @@ def _resource_roles():
         SHAREPOINT_APP_ID,
     )
 
-    graph = [{"id": "r-mailread", "value": "Mail.Read"}] + [{"id": _role_id(p), "value": p} for p in GRAPH_PERMISSIONS]
+    graph = [{"id": "r-mailread", "value": "Mail.Read"}]
+    graph += [{"id": _role_id(p), "value": p} for p in (*GRAPH_PERMISSIONS, *PERMISSION_POWERS)]
     return {
         "sp-graph": {"id": "sp-graph", "appId": GRAPH_APP_ID, "appRoles": graph},
         "sp-exchange": {

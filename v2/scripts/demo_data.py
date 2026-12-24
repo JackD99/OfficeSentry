@@ -48,7 +48,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_azure, demo_domains, demo_phones, demo_seats  # noqa: E402
+from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2714,6 +2714,12 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         }
         policies = seed.pop("ca", None) or ca_policies(t)
         seed.setdefault("signins", judged([*graphdata.SIGNINS, *graphdata.LEGACY_SIGNINS], policies))
+        ann, working = everyone[0], [u for u in users if u["accountEnabled"]]
+        if t["base"] == "northwindtraders":
+            demo_admin_routes.role_group(extras, ann, working[2])
+        if t["base"] != "contoso":
+            demo_admin_routes.left_over_app(extras, working[5])
+        demo_admin_routes.apps_with_roles(extras)
         with Swapped(extras):
             seed_tenant(
                 db,

@@ -58,6 +58,7 @@ from . import (  # noqa: F401
     quarantine,
     risk_detections,
     risky_users,
+    routes_to_admin,
     security_alerts,
     service_health,
     sharepoint,

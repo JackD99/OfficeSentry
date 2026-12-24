@@ -214,6 +214,10 @@ From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
+<!-- since 2.13.0 -->
+From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
+<!-- /since -->
+
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
 domains in public DNS, and, for a domain that publishes an MTA-STS record, its

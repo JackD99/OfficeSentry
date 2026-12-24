@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .. import coverage, outsiders
+from ..admin_routes import COLLECTOR as ROUTES_COLLECTOR
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
+from ..route_finder import UNLICENSED, Finder
 from ..snapshot import TenantSnapshot
-from ..text import day, every, plural, verb
-from .base import Finding, _all_are, _label, _names, _unavailable, rule
+from ..text import day, every, listed, plural, verb
+from .base import Finding, _all_are, _label, _names, _nothing_in_part, _unavailable, rule
 
 
 def _enabled(policy: dict) -> bool:
@@ -446,6 +448,69 @@ def service_principal_admins(snap: TenantSnapshot, now: datetime):
         ("fail", f"{plural(len(findings), 'app')} with privileged roles", findings)
         if findings
         else ("pass", "No apps hold privileged roles", [])
+    )
+
+
+MAYBE_AN_ADMIN = "This may be somebody who's already an admin through a group that couldn't be read"
+
+
+def _routes_read_in_full(snap: TenantSnapshot) -> bool:
+    finder = Finder(snap, lambda report: True)
+    return not finder.missing() and not finder.gaps()
+
+
+@rule(
+    "admin_routes",
+    "Nobody can give themselves admin rights",
+    "Admins",
+    "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
+    "the risk. If nobody knows why it's there, find out who set it up before closing it.",
+    revised="2.13",
+    settled=_routes_read_in_full,
+    starts_quiet=True,
+)
+def admin_routes(snap: TenantSnapshot, now: datetime):
+    """The routes through a group or an app somebody controls. Findings, alerts and tickets reach people who can't
+    open Routes to admin, so nothing here names the account, the group, the app or even which of them it's through."""
+    if not snap.has("admin_roles") or not snap.has(ROUTES_COLLECTOR):
+        return _unavailable("Routes to admin hasn't been collected yet")
+    finder = Finder(snap, lambda report: True)
+    if missing := finder.missing():
+        return _unavailable(f"Couldn't read {missing}, so no route counts as new or closed")
+    finder.by_group()
+    finder.by_app()
+    gaps = finder.gaps()
+    # Without Entra ID P2 nobody can switch anything on, but that may only be how the licences read today.
+    unlicensed = UNLICENSED in (finder.pim.get("state"), finder.pim.get("roles"))
+    findings = [
+        Finding(
+            r.severity,
+            f"Route {r.reference}",
+            "An account could give itself admin rights. Routes to admin has the details under this reference"
+            + (f". {MAYBE_AN_ADMIN}" if r.maybe_held else ""),
+            f"{'later' if r.later else 'now'}|{r.reference}",
+            # Read in part, it can seem to reach less than it did.
+            worse=(f"now|{r.further}", f"later|{r.further}") if gaps and r.further else (),
+        )
+        for r in finder.routes
+    ]
+    if gaps:
+        # What's found is real, and one thing that can never be read mustn't hide it. Nothing closes, though: a route
+        # that isn't here may only be out of sight, unless its account turns out to be a Global Administrator.
+        unread = f"Couldn't read {listed(gaps, len(gaps))}, so no route counts as closed. Routes to admin says which"
+        keep = ["now", "later"]
+        known = ["now"] if unlicensed else keep
+        closed = [f"{when}|{reference}" for when in known for reference in sorted(finder.closed)]
+        return (
+            ("fail", f"Routes to admin rights to review. {unread}", findings, None, keep, "", False, closed)
+            if findings
+            else _nothing_in_part(f"No routes to admin rights in what could be read. {unread}", keep, closed)
+        )
+    keep = ["later"] if unlicensed else []
+    return (
+        ("fail", f"{plural(len(findings), 'route')} to admin rights to review", findings, None, keep)
+        if findings
+        else ("pass", "No account can give itself admin rights through something it controls", [], None, keep)
     )
 
 

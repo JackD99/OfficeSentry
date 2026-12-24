@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import delivery, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
@@ -55,8 +55,9 @@ def report_extras(tenant, *, page: bool) -> dict:
 
 def left_out_checks(tenant_id: int) -> frozenset[str]:
     """The checks a client account doesn't see on its Findings and What changed pages, or on the pages and lists of
-    its people, mailboxes, groups and sites: those the reviewer left out of the client's copy of this month, so
-    they agree with the portal home and the review. None for staff."""
+    its people, mailboxes, groups and sites: those left out of the client's copy of this month, by its reviewer or
+    because their report wasn't picked for the client, so they agree with the portal home and the review. None for
+    staff."""
     if is_staff():
         return frozenset()
     month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
@@ -526,6 +527,7 @@ def review(period: str, tenant_id: int):
         admin=can("month_end.approve"),
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
+        held_back=client_portal.checks_held_back(g.db, t["id"]),
         parts=month_end.PARTS,
         contents=_contents(plan),
     )

@@ -24,6 +24,15 @@ These settings only decide what's shown. They never give anyone a role or access
 | Emailed reports | Which reports are emailed to them, and when | No |
 
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
+<!-- since 2.13.0 -->
+**All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
+those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of
+their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
+it has something from this check, the client's email leaves it out and your team gets an email of its own with everything.
+The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
+from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
+the Monthly review as your team sees it, say when this check has found something.
+<!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.

@@ -719,6 +719,43 @@ Each report is listed under its area in the report menu, in menu order.
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
+<!-- since 2.13.0 -->
+- *Routes to admin*: who could end up with admin rights they don't hold all
+  the time, and by which route: owning a group that holds an admin role,
+  owning an app that can hand out admin rights, holding a role that can do
+  more than its name says, or being able to switch a role on. One row for each
+  person or app, the most serious first, with how it works and how to close it.
+  Then the apps that could hand out admin rights with nobody signed in, and
+  who owns each. It ends with everything it looked at: what couldn't be read,
+  isn't licensed or hasn't been collected says so, and a figure of nought then
+  reads *Not known*. It draws on *Admins and roles*, *Apps and consents*,
+  *Empty, nested and dynamic groups* and *Administrative units*, and leaves out
+  what comes from one you can't open. The roles and permissions it goes by were
+  compared with Microsoft's own lists on 24 December 2026. An empty list isn't
+  proof: the page names what it doesn't look at, such as roles inside Exchange,
+  Intune and Azure, who could reset somebody's password, access packages, and
+  accounts synced from a client's own servers. A client's own people see it
+  only when you select it by name for their portal. It needs no new permission.
+  The check *Nobody can give themselves admin rights* watches for a new way in
+  through a group or an app somebody controls, and alerts like any other check.
+  The first complete collection is each client's starting point: those routes
+  are listed as findings, and nobody is alerted. If two weeks go by without a
+  complete one, what could be read by then is the starting point. After that,
+  a collection that misses part of what it needs, such as the owners of one
+  app, still opens new routes but closes none, and the check says what's
+  missing. One that misses a whole source, such as who holds admin roles,
+  opens and closes nothing. When the members of a group that holds an admin
+  role couldn't be read, the finding says that it may be somebody who's already
+  an admin through that group. The finding, the alert
+  and the ticket carry only a reference, such as *Route 7KQ2M9XA*: who it is,
+  and how, is next to the same reference in the report, for people who can
+  open it. A route to full control is rated high; one with less reach, or being
+  able to switch on owning a group, medium. A client's own people see the check
+  only when the report is selected for them. Otherwise it's left out of their
+  pages, their downloads and what you email them, and Reviews says so. An alert
+  that goes to them and to your team is then sent as two emails: theirs without
+  it, and your team's with everything.
+<!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they

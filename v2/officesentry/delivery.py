@@ -37,7 +37,21 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
-from . import alerts, grades, home, issued, mailer, numerals, once, schedule, store, tasks, tenant_groups, upcoming
+from . import (
+    alerts,
+    client_portal,
+    grades,
+    home,
+    issued,
+    mailer,
+    numerals,
+    once,
+    schedule,
+    store,
+    tasks,
+    tenant_groups,
+    upcoming,
+)
 from .checks import RULES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
@@ -329,7 +343,7 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
 
 def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
     """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed.
-    ``left_out`` is what the month's reviewer left out of the client's copy: those checks aren't in a view of the
+    ``left_out`` is what's left out of the client's copy of the month: those checks aren't in a view of the
     findings."""
     from .month_end import checks_left_out  # imports this module
 
@@ -1370,18 +1384,63 @@ def alert_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[al
     return [i for i in items if i.data["reopened"] or i.data["first_seen"] != first]
 
 
-def build_alert_email(app, conn, alert, tenant, items: list[alerts.Item], contacts, *, preview: bool = False) -> Built:
+CLIENT_COPY, TEAM_COPY = "client", "team"
+
+
+@dataclass(frozen=True)
+class AlertCopy:
+    """One email of an alert: who gets it and what it lists."""
+
+    contacts: list
+    items: list[alerts.Item]
+    to: str = ""  # CLIENT_COPY or TEAM_COPY when they get an email each, "" when everyone gets the same one
+    held_back: tuple[str, ...] = ()  # the checks here that the client's own contacts aren't told about, by title
+
+
+def alert_copies(conn, tenant, contacts, items: list[alerts.Item], only: str = "") -> list[AlertCopy]:
+    """The emails an alert goes out as. The client's own contacts aren't told about the checks they don't see in the
+    portal (``client_portal.checks_held_back``): when there are any here, they get an email without them and the
+    team gets its own with everything. ``only`` is the one to send again (``AlertCopy.to``)."""
+    theirs = [c for c in contacts if c["tenant_id"] is not None]
+    team = [c for c in contacts if c["tenant_id"] is None]
+    held_back = client_portal.checks_held_back(conn, tenant["id"]) if theirs else ()
+    left_out = {i.data["check"]: i.title for i in items if i.data["check"] in held_back}
+    if not left_out and not only:
+        return [AlertCopy(contacts, items)] if items else []
+    told = [i for i in items if i.data["check"] not in left_out]
+    copies = (
+        AlertCopy(theirs, told, CLIENT_COPY),
+        AlertCopy(team, items, TEAM_COPY, tuple(sorted(left_out.values()))),
+    )
+    return [c for c in copies if c.contacts and c.items and only in ("", c.to)]
+
+
+def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: bool = False) -> Built:
+    items = part.items
     n = len(items)
     level = "critical" if alert["min_severity"] == "critical" else "critical or high"
     subject = f"{n} new {level} finding{'s' if n != 1 else ''} in {tenant['name']}"
     look, inline = email_brand(conn)
+    note = ""
+    if part.held_back:
+        note = f"Not sent to {tenant['name']}'s own contacts: {', '.join(part.held_back)}. Nobody has chosen the "
+        note += "report behind it for them."
     html = render(
-        app, "emails/alert.html", subject=subject, tenant=tenant, items=items, level=level, preview=preview, **look
+        app,
+        "emails/alert.html",
+        subject=subject,
+        tenant=tenant,
+        items=items,
+        level=level,
+        preview=preview,
+        note=note,
+        **look,
     )
     lines = [subject, ""]
     for i in items:
         lines.append(f"[{i.severity.upper()}] {i.title}: {i.subject}" + (f" ({i.detail})" if i.detail else ""))
-    to, bcc = split_recipients(contacts)
+    lines += ["", note] if note else []
+    to, bcc = split_recipients(part.contacts)
     return Built(Email(to=to, bcc=bcc, subject=subject, text="\n".join(lines), html=html, inline=inline), [])
 
 
@@ -1832,7 +1891,7 @@ def send_alert(
     vault,
     alert,
     tenant,
-    items: list[alerts.Item],
+    part: AlertCopy,
     *,
     trigger: str = "schedule",
     user: str | None = None,
@@ -1841,22 +1900,22 @@ def send_alert(
     once_key: str | None = None,
     retry_of: int | None = None,
 ) -> str | None:
-    """Email one alert. An automatic send that fails is tried again by ``tick()`` with backoff, unless it may have
-    arrived. ``retry_of`` is the failed delivery this one tries again, which then stops waiting for it."""
+    """Send one of an alert's emails. An automatic send that fails is tried again by ``tick()`` with backoff, unless
+    it may have arrived. ``retry_of`` is the failed delivery this one tries again, which then stops waiting for it."""
     now = now or datetime.now(UTC)
-    contacts = recipients(conn, "alert", alert["id"])
     retry_at = None
     if trigger == "schedule" and attempt < MAX_ATTEMPTS:
         retry_at = (now + RETRY_DELAYS[attempt - 1]).strftime(ISO)
     out = _attempt(
         conn,
         vault,
-        lambda: build_alert_email(app, conn, alert, tenant, items, contacts),
+        lambda: build_alert_email(app, conn, alert, tenant, part),
         "alert",
         once_key,
         tenant["id"],
     )
-    to, bcc = split_recipients(contacts)
+    to, bcc = split_recipients(part.contacts)
+    ids = [i.data["id"] for i in part.items]
 
     def write() -> None:
         record(
@@ -1870,7 +1929,7 @@ def send_alert(
             user=user,
             alert_id=alert["id"],
             tenant_id=tenant["id"],
-            payload=json.dumps([i.data["id"] for i in items]),
+            payload=json.dumps({"findings": ids, "to": part.to} if part.to else ids),
             attempt=attempt,
             retry_at=None if out.unconfirmed else retry_at,
             to=to if out.unconfirmed else (),
@@ -1882,6 +1941,19 @@ def send_alert(
 
     _recorded(conn, write)
     return out.error
+
+
+def _send_copies(app, conn, vault, alert, tenant, copies, key: str | None, retry_of=None, **kwargs) -> list[str | None]:
+    """Send an alert's emails that haven't gone yet, and return how each went. Each has a ``once`` key of its own, so
+    a worker that stops between the two sends only the other. The failed delivery they try again (``retry_of``) stops
+    waiting with the last of them."""
+    out = []
+    for part in copies:
+        own = f"{key}:{TEAM_COPY}" if key and part.to == TEAM_COPY else key
+        if once.state(conn, own) != once.DONE:
+            last = retry_of if part is copies[-1] else None
+            out.append(send_alert(app, conn, vault, alert, tenant, part, once_key=own, retry_of=last, **kwargs))
+    return out
 
 
 def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None, once_key: str = "") -> int:
@@ -1905,33 +1977,35 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
     for a in rows:
         key = f"{once_key}:alert:{a['id']}" if once_key else None
         try:
-            if once.state(conn, key) == once.DONE:
+            contacts = recipients(conn, "alert", a["id"])
+            if not contacts:
                 continue
             items = alert_items(conn, tenant["id"], finding_ids, a["min_severity"])
-            if not items or not recipients(conn, "alert", a["id"]):
-                continue
-            error = send_alert(app, conn, vault, a, tenant, items, once_key=key)
-            attempted += 1
-            if run_id is not None:
-                store.log_event(
-                    conn,
-                    run_id,
-                    "warning" if error else "info",
-                    f"Alert email not sent: {error}"[:500] if error else "Alert email sent",
-                )
+            for error in _send_copies(app, conn, vault, a, tenant, alert_copies(conn, tenant, contacts, items), key):
+                attempted += 1
+                if run_id is not None:
+                    store.log_event(
+                        conn,
+                        run_id,
+                        "warning" if error else "info",
+                        f"Alert email not sent: {error}"[:500] if error else "Alert email sent",
+                    )
         except Exception:
             log.exception("Alert email %s failed", a["id"])
     return attempted
 
 
 def _alert_resend(conn, delivery) -> tuple:
-    """(alert, tenant, items) to send a failed alert again; items are only what is still open."""
+    """(alert, tenant, copies) to send a failed alert again, to the people it was for; it lists only what is still
+    open."""
     alert = conn.execute("SELECT * FROM email_alerts WHERE id = ?", (delivery["alert_id"],)).fetchone()
     tenant = store.get_tenant(conn, delivery["tenant_id"]) if delivery["tenant_id"] else None
     if alert is None or tenant is None:
         return alert, tenant, []
-    ids = json.loads(delivery["payload"] or "[]")
-    return alert, tenant, alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
+    payload = json.loads(delivery["payload"] or "[]")
+    ids, only = (payload["findings"], payload["to"]) if isinstance(payload, dict) else (payload, "")
+    items = alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
+    return alert, tenant, alert_copies(conn, tenant, recipients(conn, "alert", alert["id"]), items, only)
 
 
 def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | None = None) -> str | None:
@@ -1995,12 +2069,13 @@ def retry_delivery(app, conn, vault, delivery, user: str) -> str | None:
         return send_schedule(app, conn, vault, schedule, trigger="retry", user=user)
     if delivery["alert_id"] and delivery["payload"]:
         conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (delivery["id"],))
-        alert, tenant, items = _alert_resend(conn, delivery)
+        alert, tenant, copies = _alert_resend(conn, delivery)
         if alert is None or tenant is None:
             return "That alert has been removed"
-        if not items:
-            return "Those findings have been fixed or accepted since, so there's nothing to send"
-        return send_alert(app, conn, vault, alert, tenant, items, trigger="retry", user=user)
+        if not copies:
+            return "Those findings have been fixed or accepted since, or nobody is left to tell, so nothing was sent"
+        errors = _send_copies(app, conn, vault, alert, tenant, copies, None, trigger="retry", user=user)
+        return next(filter(None, errors), None)
     return "This email can't be sent again"
 
 
@@ -2154,16 +2229,14 @@ def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
 
 
 def _retry_alert(app, conn, vault, d, now: datetime) -> bool:
-    alert, tenant, items = _alert_resend(conn, d)
-    if alert is None or not alert["enabled"] or tenant is None or not tenant["enabled"] or not items:
+    alert, tenant, copies = _alert_resend(conn, d)
+    if alert is None or not alert["enabled"] or tenant is None or not tenant["enabled"] or not copies:
         # A paused (or archived) tenant's alerts aren't retried.
         conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (d["id"],))
         return False
     # The failed row waits for its retry until the retry is recorded, so a worker that stops first tries again.
     key = f"alert-again:{d['id']}"
-    send_alert(
-        app, conn, vault, alert, tenant, items, attempt=d["attempt"] + 1, now=now, once_key=key, retry_of=d["id"]
-    )
+    _send_copies(app, conn, vault, alert, tenant, copies, key, retry_of=d["id"], attempt=d["attempt"] + 1, now=now)
     return True
 
 

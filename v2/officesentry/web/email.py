@@ -10,6 +10,7 @@ from flask import Blueprint, Response, abort, current_app, flash, g, redirect, r
 
 from .. import (
     alerts,
+    client_portal,
     clouds,
     delivery,
     issued,
@@ -819,9 +820,9 @@ def preview_schedule_body(schedule_id: int):
     return _email_body(_build_preview(_schedule_or_404(schedule_id)).email.html_for_browser())
 
 
-def _alert_example(a):
-    """Open findings at the alert's level, as an example of what an alert looks like.
-    An alert for every tenant uses the tenant with the most recent such finding."""
+def _alert_example(a) -> dict[str, delivery.Built]:
+    """Open findings at the alert's level, as an example of each email the alert goes out as, by who it's for
+    (``delivery.AlertCopy.to``). An alert for every tenant uses the tenant with the most recent such finding."""
     levels = delivery.ALERT_LEVELS[a["min_severity"]]
     marks = ",".join("?" * len(levels))
     tenant_id = (
@@ -836,7 +837,7 @@ def _alert_example(a):
         )[0]
     )
     if tenant_id is None:
-        return None
+        return {}
     ids = [
         r[0]
         for r in g.db.execute(
@@ -845,18 +846,25 @@ def _alert_example(a):
             (tenant_id, *levels),
         )
     ]
-    items = alerts.opened_items(g.db, tenant_id, ids, a["min_severity"])[:5]
-    if not items:
-        return None
-    return delivery.build_alert_email(
-        current_app,
-        g.db,
-        a,
-        store.get_tenant(g.db, tenant_id),
-        items,
-        delivery.recipients(g.db, "alert", a["id"]),
-        preview=True,
-    )
+    contacts = delivery.recipients(g.db, "alert", a["id"])
+    items = alerts.opened_items(g.db, tenant_id, ids, a["min_severity"])
+    tenant = store.get_tenant(g.db, tenant_id)
+    built = {}
+    for copy in delivery.alert_copies(g.db, tenant, contacts, items):
+        few = copy.items[:5]
+        # The team's own email is there for what the client isn't told, so one of those is always among the few.
+        if copy.held_back and not any(i.title in copy.held_back for i in few):
+            few[-1] = next(i for i in copy.items if i.title in copy.held_back)
+        built[copy.to] = delivery.build_alert_email(
+            current_app, g.db, a, tenant, dataclasses.replace(copy, items=few), preview=True
+        )
+    return built
+
+
+def _alert_shown(built: dict) -> str | None:
+    """Which of the alert's emails the preview shows: the one asked for (``?to=``), else the first."""
+    asked = request.args.get("to", "")
+    return asked if asked in built else next(iter(built), None)
 
 
 @bp.get("/alerts/<int:alert_id>/preview")
@@ -864,16 +872,24 @@ def _alert_example(a):
 def preview_alert(alert_id: int):
     a = _alert_or_404(alert_id)
     built = _alert_example(a)
+    shown = _alert_shown(built)
+    alert = _decorate_alert(a)
     tenant = tenant_or_404(a["tenant_id"]) if a["tenant_id"] else None
+    theirs = any(c["tenant_id"] is not None for c in alert["recipients"])
+    held_back = client_portal.checks_held_back(g.db, tenant["id"]) if tenant and theirs else ()
     return render_template(
         "email_preview.html",
         tenant=tenant,
         s=None,
-        alert=_decorate_alert(a),
-        email=built.email if built else None,
+        alert=alert,
+        email=built[shown].email if built else None,
+        copies=list(built),
+        shown=shown,
+        held_back=sorted(delivery.RULE_TITLES[key] for key in held_back),
+        team_gets_it=any(c["tenant_id"] is None for c in alert["recipients"]),
         attachments=[],
         sender=mailer.sender_label(_settings()),
-        body_url=url_for("email.preview_alert_body", alert_id=a["id"]),
+        body_url=url_for("email.preview_alert_body", alert_id=a["id"], to=shown or None),
     )
 
 
@@ -881,9 +897,9 @@ def preview_alert(alert_id: int):
 @needs("emails.view", "reports.security", kind="staff")
 def preview_alert_body(alert_id: int):
     built = _alert_example(_alert_or_404(alert_id))
-    if built is None:
+    if not built:
         abort(404)
-    return _email_body(built.email.html_for_browser())
+    return _email_body(built[_alert_shown(built)].email.html_for_browser())
 
 
 # -- Contacts --------------------------------------------------------------------------------

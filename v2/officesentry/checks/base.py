@@ -9,8 +9,10 @@ Each check returns ``(status, summary, findings)``, where status is
 and may add advice that replaces the default recommendation (None keeps it),
 then the object ids it couldn't check this time (``RuleResult.keep``), whose
 stored findings stay as they are, then why there's nothing to check
-(``RuleResult.absent``). ``_unavailable``, ``_absent`` and ``_nothing``
-build the unavailable ones. Checks never call Graph; they only read stored
+(``RuleResult.absent``), then whether part of the data was looked at
+(``RuleResult.looked``), then the ids in ``keep`` that are no problem after
+all (``RuleResult.closed``). ``_unavailable``, ``_absent``, ``_nothing`` and
+``_nothing_in_part`` build the unavailable ones. Checks never call Graph; they only read stored
 snapshots.
 """
 
@@ -37,6 +39,9 @@ class Finding:
     # The id the same thing was found under before (a computer's Entra ID record, once it's in Intune), so its
     # finding carries on rather than closing and a new one opening.
     former: str = ""
+    # Ids the same thing may be open under as something worse. This isn't opened while one of them is: with only
+    # part of the data read, it can look less than it is.
+    worse: tuple[str, ...] = ()
 
     def __post_init__(self):
         # A name read from a damaged stored object may not be text; fall back to the ID so the
@@ -65,12 +70,18 @@ class RuleResult:
     # read, so evidence doesn't count it as something left unchecked. What was found before stays as it is for
     # "kept", and is gone for "none".
     absent: str = ""
+    # Unavailable because only part of the data could be read, and that part showed nothing: for a check that starts
+    # quiet, a look at the client all the same.
+    looked: bool = False
+    # Object ids that were checked after all and aren't a problem, though ``keep`` would leave them: closed.
+    closed: list[str] = field(default_factory=list)
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
     # checks of the same severity that were.
     unconfirmed: bool = False
 
     def keeps(self, object_id: str) -> bool:
-        return object_id in self.keep or object_id.split("|", 1)[0] in self.keep
+        kept = object_id in self.keep or object_id.split("|", 1)[0] in self.keep
+        return kept and object_id not in self.closed
 
     @property
     def severity(self) -> str | None:
@@ -106,6 +117,9 @@ class Rule:
     # A pass that's only good for so long after its data was read, so pages judge this check by the time now, even
     # when nothing has been collected since (``findings.judge``).
     lapses: bool = False
+    # A check for what's new: what it finds the first time it can judge a client is where that client starts, also
+    # for a client added later, so it's stored and nobody is alerted. Needs ``revised``.
+    starts_quiet: bool = False
 
 
 RULES: list[Rule] = []
@@ -121,9 +135,10 @@ def rule(
     revised: str = "",
     settled: Callable[[TenantSnapshot], bool] | None = None,
     lapses: bool = False,
+    starts_quiet: bool = False,
 ):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled, lapses))
+        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled, lapses, starts_quiet))
         return fn
 
     return decorator
@@ -142,6 +157,12 @@ def _absent(reason: str) -> tuple:
 def _nothing(reason: str) -> tuple:
     """Like ``_absent``, but earlier findings are closed: the check no longer applies to what they were about."""
     return ("unavailable", reason, [], None, [], "none")
+
+
+def _nothing_in_part(reason: str, keep: list[str], closed: list[str]) -> tuple:
+    """Unavailable because only part of the data could be read, and that part showed nothing. Earlier findings stay,
+    but for those in ``closed``."""
+    return ("unavailable", reason, [], None, keep, "", True, closed)
 
 
 def _subjects(findings: list[Finding]) -> int:
@@ -201,6 +222,8 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 findings,
                 list(extra[1]) if len(extra) > 1 else [],
                 extra[2] if len(extra) > 2 and status == "unavailable" else "",
+                bool(len(extra) > 3 and extra[3] and status == "unavailable"),
+                list(extra[4]) if len(extra) > 4 else [],
             )
         )
     return results
