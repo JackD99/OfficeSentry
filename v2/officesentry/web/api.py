@@ -477,13 +477,15 @@ def clients():
     data = []
     for t, row in zip(chunk, review.rows, strict=True):
         figures, changes = _review_figures(review, row, t["id"])
+        # How many checks ran goes with the findings, as on the Clients page.
+        partly = row.partly if can("reports.security", t["id"]) else ""
         entry = {
             **_client(t),
             "tenant": t["tenant_ref"],
             "status": _status(t),
             "figures": figures,
             "changes_4_weeks": changes,
-            "note": row.note or row.partly or None,
+            "note": row.note or partly or None,
             "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         }
         if t["id"] in letters:
