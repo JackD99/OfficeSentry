@@ -473,7 +473,10 @@ WHATS_NEW = [
                 "link": "Check catalogue",
             },
         ],
-        "also": ["the search box only offers reports you've switched on"],
+        "also": [
+            'no more false "Not syncing" findings after an update',
+            "the search box only offers reports you've switched on",
+        ],
     },
     {
         "version": "2.10.0",

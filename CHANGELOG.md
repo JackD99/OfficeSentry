@@ -12,7 +12,8 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 ## [2.11.0] - 2026-12-24
 
 Reports on a client's Azure, for the clients you switch it on for: what's there and what it costs, whether servers are backed
-up and up to date, and who can get in.
+up and up to date, and who can get in. It also stops a false "Not syncing" finding that 2.10.0 opened for clients that sync from
+Active Directory.
 
 ### Action required
 
@@ -57,6 +58,17 @@ real one. Compare a client's first reports with their own Azure portal before yo
 
 ### Fixed
 
+- **No more false "Directory sync has stopped".** Office Sentry compared the last sync with the time now, not with when
+  it was read, so installing an update, which runs the checks again on last night's data, opened a high finding for
+  clients whose sync was fine. The *Hybrid identity* report said Late every afternoon for the same reason. Both now go
+  by the last collection, and a sync that really had stopped is still found. If nothing has been collected for two days,
+  a sync that was running then is shown as not known. A false finding from 2.10.0 closes at the client's first good
+  collection.
+- Unused accounts, devices that haven't checked in, old device records, unused Cloud PCs, unaccepted guest invitations
+  and access reviews are judged by when they were read too, so a client that can't be collected for a while doesn't gain
+  findings only because time went by.
+- *Not checking in* and *Not seen for 90 days* open exactly the devices they count, even when the data is a few days
+  old, and the *Guests* report counts inactive guests from when they were read.
 - The search box no longer offers *Files and mailbox access* for all clients while the audit log add-on is off, which opened a
   *not found* page.
 - *Licence features* no longer counts reports that are switched off for the client, such as the audit log add-on's.
