@@ -22,7 +22,8 @@
       {% for c in setup.problems[:3] %}<li><span class="pill {{ c.state }}">{{ c.title }}</span><span class="grow desc">{{ c.summary }}</span></li>{% endfor %}
     </ul>
     {% endif %}
-    {% if not_connected %}<p class="footnote">{{ not_connected }}</p>{% endif %}
+    {% if not_connected %}<p class="footnote">{{ not_connected }}</p>
+    {% if not tenant.consented_at and can('clients.manage') %}<div class="form-actions"><a class="btn primary" href="{{ url_for('tenants.tenant', tenant_id=tenant.id) }}">Finish setting up {{ icon('arrow') }}</a></div>{% endif %}{% endif %}
     <p class="footnote"><a href="{{ url_for('tenant_admin.manage', tenant_id=tenant.id) }}">Connection health, permissions and settings</a></p>
   </section>
   <section class="card">
@@ -55,6 +56,16 @@
     </tbody>
   </table>
 {% endmacro %}
+{% if not_connected and not latest %}
+{#- Nothing can be read before the client approves, so a list of sources that never ran says nothing is wrong here. -#}
+<section class="card flush">
+  <div class="card-head toolbar"><h2>Data sources</h2><span class="meta">Read every night once {{ tenant.name }} is connected</span></div>
+  <details class="sources-fine">
+    <summary>Show the {{ sources|length }} sources Office Sentry will read</summary>
+    {{ source_rows(others) }}
+  </details>
+</section>
+{% else %}
 <section class="card flush">
   <div class="card-head toolbar"><h2>Data sources</h2>
     <span class="meta">{% if not others %}All {{ fine|length }} collected fine{% else %}{{ fine|length }} of {{ sources|length }} collected fine · {{ others|length }} to look at{% endif %} · collected automatically every night</span></div>
@@ -86,4 +97,5 @@
   </div>
   {% else %}<div class="empty"><p>No runs yet.</p></div>{% endif %}
 </section>
+{% endif %}
 {% endblock %}
