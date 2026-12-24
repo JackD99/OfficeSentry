@@ -984,7 +984,7 @@ def evidence_scheme(tenant_id: int, scheme: str):
         data["since"] = {
             "since": _iso(r.since.since),
             "available": r.since.available,
-            "note": r.since.note or None,
+            "note": r.since.note or r.since.caveat or None,
             "changes": [
                 {
                     "control": c.control.key,
@@ -1038,7 +1038,8 @@ def across_rollup(key: str):
             "client": _client(row.tenant),
             "values": {c.key: _figure(c, row.values.get(c.key), data.currency) for c in opened},
             "changes": {c.key: cell(row.deltas[c.key]) for c in opened if c.key in row.deltas},
-            "note": row.note or None,
+            # Which checks couldn't run isn't for somebody who can't open them, as on the page.
+            "note": row.note or (row.partly if key != "review" or can("reports.security", tid) else "") or None,
         }
 
     return _page(

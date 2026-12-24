@@ -732,6 +732,7 @@ def all_changes_table(tc: TenantChanges) -> Table:
         for c in s.changes
     ]
     rows += [[r.title, "", NOT_COMPARED, "", r.note] for r in tc.reports if r.note]
+    rows += [["", "", "Note", "", n] for n in tc.notes]
     return Table("Changes", ["Area or report", "Table", "Change", "Subject", "Detail"], rows)
 
 

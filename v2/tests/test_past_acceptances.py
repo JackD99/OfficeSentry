@@ -1,4 +1,4 @@
-"""Risks accepted in the past (migration 0079): renewing or withdrawing one doesn't change what an earlier day showed."""
+"""Risks accepted in the past (migration 0079): ending one now doesn't change what an earlier day showed."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -135,8 +135,8 @@ def test_the_upgrade_reads_them_from_the_activity_log(cfg, monkeypatch):
 
     def finding(i, tenant, subject, accepted=None):
         conn.execute(
-            "INSERT INTO findings (id, tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
-            " accepted_at) VALUES (?, ?, 'admin_mfa', ?, 'high', ?, 'd', 'x', 'x', ?)",
+            "INSERT INTO findings (id, tenant_id, rule_key, object_id, severity, subject, detail, first_seen,"
+            " last_seen, accepted_at) VALUES (?, ?, 'admin_mfa', ?, 'high', ?, 'd', 'x', 'x', ?)",
             (i, tenant, f"o{i}", subject, accepted),
         )
 

@@ -122,7 +122,7 @@
         {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
         {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
-        {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
+        {%- if row.partly and (not review or can('reports.security', t.id)) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
       {% if row.note %}
       <td colspan="{{ columns|length + (1 if reviews else 0) }}" class="muted" data-label="Status">{{ 'No data yet' if review else 'Not available' }}</td>
       {% else %}

@@ -363,6 +363,7 @@ class DataReport:
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, finished_at)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
+    gaps: str = ""  # why its figures may be short, for a list of clients that shows them without its notes
     chart: str = ""  # server-side SVG
     chart_title: str = ""
     # The chart comes before the first table only where change over time is the report's question; elsewhere the
@@ -2315,6 +2316,10 @@ def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
             f"{title} not collected {when}, so these may be missing something: {', '.join(names)}. {fix}".strip()
         )
     report.notes = notes + report.notes
+    # Every source it reads, not only those a figure can't do without: how many rows are flagged rests on them all.
+    if short := [REGISTRY[c].title for c in REPORTS[report.key][2] if not snap.has(c)]:
+        why = f"{' and '.join(short)} not collected {when}, so figures may be missing something"
+        report.gaps = f"{report.gaps}. {why}" if report.gaps else why
 
 
 def detail_removed(conn, collector: str, run) -> bool:

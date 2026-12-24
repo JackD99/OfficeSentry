@@ -94,6 +94,12 @@ def url_key(url) -> str:
     return (url if isinstance(url, str) else "").lower().rstrip("/")
 
 
+def names_read(snap: TenantSnapshot) -> dict[str, str]:
+    """For ``DataReport.parts``: whether ``site_names`` had anything to read. Without it every site goes by its
+    address, so a comparison with a day that had them would show each one removed and added."""
+    return {"site names": "read" if snap.has("sharepoint_storage") else "failed"}
+
+
 def site_names(snap: TenantSnapshot) -> dict[str, str]:
     """Site names by address (``url_key``), from SharePoint storage. Microsoft's usage report, which lists the
     sites, has no names."""
@@ -297,6 +303,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     before = _objects_before(snap, "sharepoint_usage", "site", now - timedelta(days=GROWTH_DAYS - 2))
     by_site = {o["siteId"]: o for o in (before or {}).values() if o.get("siteId")}  # Microsoft stopped giving addresses
     names = site_names(snap)
+    report.parts |= names_read(snap)
     if unnamed := sum(not r.get("url") and not hidden(r) for r in rows):
         report.notes.append(_unnamed_note(snap, unnamed))
     user_sites = [r for r in rows if site_type(r) != "System"]

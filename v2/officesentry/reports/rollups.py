@@ -418,7 +418,7 @@ def _data_row(
     opens: data_reports.Opens | None = None,
 ) -> dict:
     """One tenant's line on a detail report's rollup, from the store or built (and stored):
-    {note, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
+    {note, partly, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
     tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
     reports already built from ``snap`` by key (``month_changes.Current``). The store only ever holds the whole
@@ -432,8 +432,10 @@ def _data_row(
     report = built.get(key) if built is not None else None
     if report is None:
         report = data_reports.build(conn, tenant, key, now, snap=snap, opens=opens)
-    data = {"note": report.unavailable or "", "flagged": 0, "flag_link": "", "first": [], "headlines": [], "tables": []}
+    data = {"note": report.unavailable or "", "partly": "", "flagged": 0, "flag_link": "", "first": []}
+    data |= {"headlines": [], "tables": []}
     if not report.unavailable:
+        data["partly"] = report.gaps
         data["flagged"] = len(to_review(report))
         data["flag_link"] = views.flagged_link(report) if data["flagged"] else ""
         data["first"] = worst_rows(report)
@@ -504,6 +506,7 @@ def data_rollup(
             row.note = data["note"]
             rows.append(row)
             continue
+        row.partly = data["partly"]
         row.values["_flagged"] = data["flagged"]
         row.attention = data["flagged"]
         row.first = data["first"]

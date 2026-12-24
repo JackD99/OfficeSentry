@@ -93,6 +93,8 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     check_titles = {r.key: r.title for r in RULES}
     features = _features(caps, provided, people, users is not None, report_titles, check_titles)
     asked = _asked_and_missing(snap)
+    # What Microsoft hadn't been asked about by then isn't something the licences have left out since.
+    report.parts |= {collector: "read" if snap.has(collector) else "failed" for _, collector, *_ in ASKED_FIRST}
     report.sections = [features, _inside(skus, users, by_sku), _blocked(caps, asked, report_titles, check_titles)]
 
     covered = sum(1 for flag in capabilities.FLAGS if caps.get(flag))
