@@ -224,6 +224,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   group. Sign the TV in with an account that holds only what the board should
   show. Like any session it ends after `OFFICESENTRY_SESSION_HOURS` (8 unless
   you set it), so the TV is signed in again each morning.
+  <!-- since 2.15.0 -->
+  A client you've just added says *New client* for a day. What its first read
+  found isn't counted as new.
+  <!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
   and the Renewals and costs page. A licence's price is your own price for it when you've

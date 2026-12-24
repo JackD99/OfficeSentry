@@ -298,7 +298,7 @@ def test_every_page_records_a_pdf_after_making_it():
     not_downloads = {("share.py", "_files"), ("styleguide.py", "report_components_pdf")}
     made = 0
     for path in sorted(Path(printing.__file__).parent.glob("*.py")):
-        for view in ast.walk(ast.parse(path.read_text())):
+        for view in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(view, ast.FunctionDef):
                 continue
             calls = [c for c in ast.walk(view) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)]
