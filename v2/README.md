@@ -509,10 +509,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   group, site or device opens its page. A row about something that happened, or
   a setting, opens its details beside the table: every column, what its result
   means, the rows elsewhere in the report about the same thing, and a button to
-  the person or device it names. The name itself still opens the person. Its
-  address (`?row=`) can be shared with anyone who can open the report; it holds
-  no name or email address, and once newer data no longer has the row, the page
-  says so. A row with nothing more to say doesn't open.
+  the person or device it names. The small icon beside the name goes straight to
+  that person or device. The details have an address (`?row=`) to share with
+  anyone who can open the report; it holds no name or email address, and once
+  newer data no longer has the row, the page says so. A row with nothing more to
+  say doesn't open.
   <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by
