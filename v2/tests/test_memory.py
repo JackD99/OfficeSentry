@@ -171,11 +171,11 @@ def being_made(monkeypatch):
     done()
 
 
-def _ask(answers: list, seconds: float | None) -> threading.Thread:
+def _ask(answers: list, seconds: float | None, who=None) -> threading.Thread:
     def ask():
         large = "L" * (export.LARGE_PDF + 1)
         try:
-            with export.waiting_at_most(seconds) if seconds is not None else contextlib.nullcontext():
+            with export.waiting_at_most(seconds, who) if seconds is not None else contextlib.nullcontext():
                 answers.append(export.to_pdf(large, ""))
         except export.Busy:
             answers.append("busy")
@@ -196,6 +196,24 @@ def test_one_person_waits_for_a_long_pdf_and_the_next_is_told_at_once(being_made
     waiting.join(5)
     assert first == [b"%PDF"]
     assert not export._next_large.locked() and not export._large_pdf.locked()
+
+
+def test_each_person_has_one_long_pdf_at_a_time(monkeypatch):
+    go = threading.Event()
+    monkeypatch.setattr(export, "_draw", lambda html, base_url: go.wait(5) and b"%PDF")
+    first, second, other = [], [], []
+    making = _ask(first, 10, who=1)
+    while not export._large_pdf.locked():
+        time.sleep(0.01)
+    _ask(second, 10, who=1).join(5)
+    assert second == ["busy"] and not export._next_large.locked()
+    waiting = _ask(other, 10, who=2)
+    while not export._next_large.locked():
+        time.sleep(0.01)
+    go.set()
+    for t in (making, waiting):
+        t.join(5)
+    assert first == other == [b"%PDF"] and not export._asking
 
 
 def test_a_wait_ends(being_made):
@@ -242,8 +260,9 @@ def test_someone_waiting_gets_a_page_that_asks_again_and_other_pages_still_open(
 def test_a_form_waits_for_its_pdf_as_the_browser_cant_ask_for_it_again(app, being_made, monkeypatch):
     monkeypatch.setattr(printing, "render_template", lambda *a, **k: "L" * (export.LARGE_PDF + 1))
     monkeypatch.setattr(printing, "PDF_WAIT", 0.01)
-    with app.test_request_context(method="GET"), pytest.raises(export.Busy):
-        printing.pdf_response("a.html", "a")
+    for method in ("GET", "HEAD"):  # a HEAD runs the same view
+        with app.test_request_context(method=method), pytest.raises(export.Busy):
+            printing.pdf_response("a.html", "a")
     threading.Timer(0.3, being_made).start()
     with app.test_request_context(method="POST"):
         assert printing.pdf_response("a.html", "a").data == b"%PDF"
@@ -258,7 +277,8 @@ def test_a_pdfs_fonts_go_with_it_and_with_a_process_that_was_stopped(monkeypatch
     left = tmp_path / f"officesentry-pdf-{gone.pid}-abc"
     being_made = tmp_path / f"officesentry-pdf-{os.getpid()}-abc"
     someone_elses = tmp_path / "weasyprint-abc"
-    for folder in (left, being_made, someone_elses):
+    no_number = tmp_path / f"officesentry-pdf-{'9' * 30}-abc"
+    for folder in (left, being_made, someone_elses, no_number):
         folder.mkdir()
         (folder / "font").write_bytes(b"x")
     during = []
@@ -270,8 +290,8 @@ def test_a_pdfs_fonts_go_with_it_and_with_a_process_that_was_stopped(monkeypatch
     )
     assert export.to_pdf(html, export.STATIC_DIR.as_uri() + "/").startswith(b"%PDF")
     assert any(f.name.startswith("weasyprint-") for f in tmp_path.iterdir())
-    assert during and all(left not in seen and len(seen) == 3 for seen in during)  # its fonts are in our folder
-    assert sorted(tmp_path.iterdir()) == sorted([being_made, someone_elses])
+    assert during and all(left not in seen and len(seen) == 4 for seen in during)  # its fonts are in our folder
+    assert sorted(tmp_path.iterdir()) == sorted([being_made, someone_elses, no_number])
 
 
 def test_the_portal_does_it_and_the_worker_does_it_between_jobs():

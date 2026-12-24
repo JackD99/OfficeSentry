@@ -18,7 +18,7 @@ import dataclasses
 from contextlib import nullcontext
 from pathlib import Path
 
-from flask import Response, render_template, request, url_for
+from flask import Response, g, render_template, request, url_for
 
 from ..reports import export
 from ..reports.data_reports import DataReport
@@ -47,6 +47,12 @@ def file_response(body: bytes, filename: str, ext: str) -> Response:
     )
 
 
+def _who() -> int | None:
+    """Whose long PDF it is, for one at a time each. The demo's visitors share an account, so there it's nobody's."""
+    user = g.get("user")
+    return None if user is None or g.get("public_demo") else user["id"]
+
+
 def pdf_response(template: str, filename: str, **context) -> Response:
     """``filename`` without ``.pdf``. ``context`` is what the template needs besides the PDF flags."""
     if isinstance(context.get("report"), DataReport):
@@ -68,7 +74,8 @@ def pdf_response(template: str, filename: str, **context) -> Response:
             **context,
         )
         # The browser asks again by itself, which it can't do for a form: sharing a pack with an auditor makes its PDF.
-        with export.waiting_at_most(PDF_WAIT) if request.method == "GET" else nullcontext():
+        asks_again = request.method in ("GET", "HEAD")
+        with export.waiting_at_most(PDF_WAIT, _who()) if asks_again else nullcontext():
             body = export.to_pdf(html, STATIC_DIR.as_uri() + "/")
         return Response(
             body,

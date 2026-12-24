@@ -113,7 +113,9 @@ _short_pdf = threading.Lock()
 _next_large = threading.Lock()  # held by the one person waiting for it
 
 
-_patience: ContextVar[float | None] = ContextVar("pdf_patience", default=None)
+_patience: ContextVar[tuple[float, object] | None] = ContextVar("pdf_patience", default=None)
+_asking: set = set()  # who a large PDF is being made for, or waits for its turn
+_asking_lock = threading.Lock()
 
 
 class Busy(Exception):
@@ -121,11 +123,12 @@ class Busy(Exception):
 
 
 @contextmanager
-def waiting_at_most(seconds: float) -> Iterator[None]:
+def waiting_at_most(seconds: float, who: object = None) -> Iterator[None]:
     """For someone waiting at a browser: a large PDF made in here is ``Busy`` when its turn takes longer than this, or
     at once when somebody is waiting already, because each person who waits keeps one of the process's few threads from
-    everybody's pages. Anywhere else it waits as long as it takes: a report that's emailed still has to go out."""
-    before = _patience.set(seconds)
+    everybody's pages. ``who`` is asking: each person has one large PDF at a time, and another of theirs is
+    ``Busy`` at once. Anywhere else it waits as long as it takes: a report that's emailed still has to go out."""
+    before = _patience.set((seconds, who))
     try:
         yield
     finally:
@@ -133,8 +136,30 @@ def waiting_at_most(seconds: float) -> Iterator[None]:
 
 
 @contextmanager
+def _only_one_for(who: object) -> Iterator[None]:
+    if who is None:
+        yield
+        return
+    with _asking_lock:
+        if who in _asking:
+            raise Busy
+        _asking.add(who)
+    try:
+        yield
+    finally:
+        with _asking_lock:
+            _asking.discard(who)
+
+
+@contextmanager
 def _turn() -> Iterator[None]:
-    wait = _patience.get()
+    wait, who = _patience.get() or (None, None)
+    with _only_one_for(who), _large(wait):
+        yield
+
+
+@contextmanager
+def _large(wait: float | None) -> Iterator[None]:
     if wait is None:
         _large_pdf.acquire()
     elif not _large_pdf.acquire(blocking=False):
@@ -159,7 +184,7 @@ def _running(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    except OSError:  # somebody else's
+    except (OSError, OverflowError):  # somebody else's, or no process's number at all
         return True
     return True
 
