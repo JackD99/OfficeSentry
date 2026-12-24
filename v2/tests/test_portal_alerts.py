@@ -3,16 +3,32 @@ and the rest of alerts.PORTAL_ALERTS (portal_alerts.py)."""
 
 from __future__ import annotations
 
+import copy
+import errno
 import json
 import sqlite3
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import responses
 
-from officesentry import alerts, mailer, portal_alerts, retention, roles, schedule, system_health, worker
-from officesentry.db import audit
+from officesentry import (
+    alerts,
+    backup_copies,
+    mailer,
+    own_app,
+    portal_alerts,
+    retention,
+    roles,
+    schedule,
+    system_health,
+    tenant_keys,
+    worker,
+)
+from officesentry.db import audit, transaction
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_system_health import HOOK, SEND_MAIL, channels, public_dns  # noqa: F401
 
@@ -525,9 +541,9 @@ def test_a_state_that_cant_be_read_is_said_and_everyone_is_listed_again(db, alex
     assert any("so it started over" in s for s in said) and "alex is now an Administrator" in said
 
 
-def test_what_the_worker_notices_meanwhile_doesnt_hide_a_damaged_state(db, alex):
+def test_what_the_worker_notices_meanwhile_doesnt_hide_a_damaged_state(db, cfg, alex):
     _set_state(db, "{")
-    portal_alerts.tell(db, "backups", "high", "Cloud backups were turned on", "by alex", "one")
+    portal_alerts.tell(db, cfg, "backups", "high", "Cloud backups were turned on", "by alex", "one")
     assert any("so it started over" in s for s in _both_are_told(db))
     assert "Cloud backups were turned on" in str(_state(db)["pending"])
 
@@ -650,3 +666,377 @@ def test_a_job_that_fails_in_a_transaction_doesnt_stop_them(app, db, vault, cfg,
     worker._load_modules()
     monkeypatch.setattr(schedule, "PERIODIC", {"first": fail, "portal_alerts": portal_alerts._job})
     assert "mallory is now an Administrator" in _a_minute(app, db, vault, cfg)
+
+
+# -- The worker's own file -------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def own(cfg, db, alex, tmp_path):
+    """The worker's configuration, with a folder the portal (``cfg``) can't write to, and where things stand noted."""
+    made = copy.copy(cfg)
+    made.tenant_keys_file = tmp_path / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(made.tenant_keys_file, [tenant_keys.new_key()])
+    assert portal_alerts.look(db, NOW, made) == []
+    portal_alerts._publish(db, made)
+    return made
+
+
+def _waiting(db, own) -> list[str]:
+    return [i["subject"] for i in portal_alerts._load(db, own).get("pending", [])]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DELETE FROM settings WHERE key = 'portal_alerts.state'",
+        "UPDATE settings SET value = x'ff' WHERE key = 'portal_alerts.state'",
+        'UPDATE settings SET value = \'{"pending": [], "cursor": 999999, "holders": {}}\''
+        " WHERE key = 'portal_alerts.state'",
+        'UPDATE settings SET value = \'{"pending": [1], "told": 3, "broke": 5}\' WHERE key = \'portal_alerts.state\'',
+    ],
+)
+def test_a_row_that_changed_or_went_loses_no_alert(db, own, change):
+    assert (own.tenant_keys_file.parent / portal_alerts.OWN).exists() and "cursor" not in _state(db)
+    portal_alerts.tell(db, own, "backups", "high", "Cloud backups were turned on", "by alex", "one")
+    db.execute(change)
+    make_user(db, "morgan")
+    audit(db, "morgan", "api_turned_on")
+    portal_alerts.look(db, NOW, own)
+    db.execute(change)
+    said = _waiting(db, own)
+    assert said == ["Cloud backups were turned on", "morgan turned the API on", "morgan is now an Administrator"]
+    portal_alerts._publish(db, own)
+    assert set(_state(db)) == {"told"}  # and what the portal needs is put right
+
+
+def test_what_was_kept_in_the_database_is_taken_over(db, cfg, alex, tmp_path):
+    _row(db, "api_turned_on")
+    _look(db)
+    made = copy.copy(cfg)
+    made.tenant_keys_file = tmp_path / "tenant-keys" / tenant_keys.FILE_NAME
+    tenant_keys.write_file(made.tenant_keys_file, [tenant_keys.new_key()])
+    _row(db, "share_links_turned_on")
+    assert [i.subject for i in portal_alerts.look(db, NOW, made)] == ["alex turned links for auditors on"]
+    assert _waiting(db, made) == ["alex turned the API on", "alex turned links for auditors on"]
+    # And a whole state that comes with a restored backup isn't.
+    _set_state(
+        db, json.dumps({"cursor": 1, "pending": [asdict(portal_alerts.item("alerts", "high", "old", "x", "x"))]})
+    )
+    assert portal_alerts.look(db, NOW, made) == [] and "old" not in _waiting(db, made)
+
+
+def test_the_portals_own_warnings_are_taken_in_and_cant_push_out_the_workers(db, own):
+    portal_alerts.tell(db, own, "backups", "medium", "from the worker", "x", "one")
+    for n in range(12):
+        left = [asdict(portal_alerts.item("channels", "critical", f"{n}-{i}", "x", f"{n}-{i}")) for i in range(100)]
+        _set_state(db, json.dumps({"pending": left, "warned": ["a@msp.example"]}))
+        portal_alerts.look(db, NOW, own)
+    said = _waiting(db, own)
+    assert "from the worker" in said and "0-0" in said and len(said) <= portal_alerts.MAX_PENDING // 2
+
+
+def _stop_page(db, own) -> str:
+    items = [alerts.Item(**i) for i in portal_alerts._load(db, own)["pending"]]
+    return portal_alerts.message("https://portal.example", items).link.removeprefix("https://portal.example")
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_only_the_worker_says_what_the_button_opens(db, own, whole):
+    left = portal_alerts.item("backups", "critical", "from the portal", "x", "left")
+    left.data["stop"] = "/admin/backups/stop/" + "0" * 40
+    _set_state(db, json.dumps({"pending": [asdict(left)]} | ({"cursor": 1} if whole else {})))
+    if whole:  # taken over from the database, on the worker's first pass with a folder of its own
+        (own.tenant_keys_file.parent / portal_alerts.OWN).unlink()
+    portal_alerts.look(db, NOW, own)
+    assert "from the portal" in _waiting(db, own) and _stop_page(db, own) == portal_alerts.HELP_PATH
+    page = "/admin/backups/stop/" + "1" * 40
+    portal_alerts.tell(db, own, "backups", "high", "from the worker", "x", "one", stop=page)
+    _set_state(db, json.dumps({"pending": [asdict(left) | {"key": "later"}]}))
+    portal_alerts.look(db, NOW, own)
+    assert len(_waiting(db, own)) >= 3 and _stop_page(db, own) == page
+
+
+@pytest.mark.parametrize("how", ["ROLLBACK, 'no'", "ABORT, 'no'", "FAIL, 'no'", "IGNORE"])
+def test_a_database_that_refuses_what_the_alerts_write_changes_nothing(app, db, vault, own, monkeypatch, how):
+    sent = []
+    monkeypatch.setattr(portal_alerts, "send", lambda _a, _c, _v, _u, items, also=(): sent.extend(items) or True)
+    left = asdict(portal_alerts.item("channels", "high", "from the portal", "x", "left"))
+    _set_state(db, json.dumps(_state(db) | {"pending": [left]}))
+    for what in ("INSERT", "UPDATE"):
+        db.execute(
+            f"CREATE TRIGGER refuse_{what} BEFORE {what} ON settings WHEN NEW.key = 'portal_alerts.state'"
+            f" BEGIN SELECT RAISE({how}); END"
+        )
+    with transaction(db):
+        portal_alerts.tell(db, own, "backups", "high", "from the worker", "x", "one")
+        db.execute("UPDATE users SET disabled = 0")
+    make_user(db, "morgan")
+    audit(db, "morgan", "api_turned_on")
+    for _ in range(3):
+        _pass(app, db, vault, own)
+    assert sorted(i.subject for i in sent) == [
+        "from the portal",
+        "from the worker",
+        "morgan is now an Administrator",
+        "morgan turned the API on",
+    ]
+
+
+def test_a_warning_left_while_the_worker_looks_isnt_lost(db, own):
+    portal_alerts.look(db, NOW, own)
+    left = asdict(portal_alerts.item("channels", "high", "from the portal", "x", "left"))
+    _set_state(db, json.dumps(_state(db) | {"pending": [left]}))
+    portal_alerts._publish(db, own)
+    assert _state(db)["pending"] == [left]
+    portal_alerts.look(db, NOW, own)
+    portal_alerts._publish(db, own)
+    assert "pending" not in _state(db) and _waiting(db, own) == ["from the portal"]
+
+
+def _another_log(db, days: int, entries: int = 30) -> None:
+    """The database of a restored backup, whose newest entry is ``days`` old."""
+    db.execute("DELETE FROM audit_log")
+    db.execute("DELETE FROM settings WHERE key = ?", (portal_alerts.STATE_KEY,))
+    for n in range(entries, 0, -1):
+        _row(db, "api_turned_on", at=NOW - timedelta(days=days, minutes=n))
+
+
+@pytest.mark.parametrize("had", [0, 5, 100])
+def test_after_a_restore_with_a_log_of_its_own_only_the_last_day_is_told(db, own, had):
+    for _ in range(had):
+        _row(db, "report_viewed")
+    portal_alerts.look(db, NOW, own)
+    _another_log(db, days=3)
+    _row(db, "share_links_turned_on", at=NOW - timedelta(hours=2))
+    said = [i.subject for i in portal_alerts.look(db, NOW, own)]
+    assert said == [
+        "The activity log on this server was replaced, or its last entry was changed",
+        "alex turned links for auditors on",
+        "alex is now an Administrator",
+    ]
+    assert portal_alerts.look(db, NOW, own) == []
+
+
+def test_a_last_entry_that_isnt_the_one_read_is_said(db, own):
+    _row(db, "report_viewed", at=NOW - timedelta(hours=1))
+    portal_alerts.look(db, NOW, own)
+    db.execute("DELETE FROM audit_log WHERE id = (SELECT MAX(id) FROM audit_log)")
+    _row(db, "api_turned_on")
+    said = [i.subject for i in portal_alerts.look(db, NOW, own)]
+    assert "alex turned the API on" in said and any("its last entry was changed" in s for s in said)
+
+
+def test_the_last_entry_deleted_for_its_age_is_nothing_to_say(db, own):
+    _row(db, "login_failed")
+    portal_alerts.look(db, NOW, own)
+    db.execute("DELETE FROM audit_log")
+    later = NOW + timedelta(days=90)
+    assert portal_alerts.look(db, later, own) == []
+    _row(db, "api_turned_on", at=later)
+    assert [i.subject for i in portal_alerts.look(db, later, own)] == ["alex turned the API on"]
+
+
+def test_the_workers_file_damaged_is_said(db, own):
+    (own.tenant_keys_file.parent / portal_alerts.OWN).write_text("{", encoding="utf-8")
+    said = [i.subject for i in portal_alerts.look(db, NOW, own)]
+    assert "alex is now an Administrator" in said and any("so it started over" in s for s in said)
+
+
+def _record(own):
+    return own.tenant_keys_file.parent / portal_alerts.OWN
+
+
+def test_a_record_that_cant_be_read_is_said_and_starts_over(app, db, vault, own, monkeypatch):
+    sent = []
+    monkeypatch.setattr(portal_alerts, "send", lambda _a, _c, _v, _u, items, also=(): sent.extend(items) or True)
+    real, refuse = Path.read_bytes, [True]
+
+    def read_bytes(self):
+        if self.name == portal_alerts.OWN and refuse:
+            refuse.pop()
+            raise PermissionError(13, "Permission denied")
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    for _ in range(3):
+        _pass(app, db, vault, own)
+    said = [i.subject for i in sent]
+    assert len(said) == 2 and "so it started over" in said[0] and said[1] == "alex is now an Administrator"
+    assert portal_alerts.trouble(db) == ""
+
+
+@pytest.fixture
+def full(own, monkeypatch):
+    """The worker's record can't be written until ``full["disk"]`` is False. Yields that, and has every message."""
+    now, real = {"disk": True, "sent": []}, portal_alerts.plainfile.replace
+
+    def replace(path, *args, **kwargs):
+        if now["disk"]:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(path, *args, **kwargs)
+
+    def send(_app, _conn, _vault, _url, items, also=()):
+        now["sent"].append([i.subject for i in items])
+        return now.get("took", True)
+
+    monkeypatch.setattr(portal_alerts.plainfile, "replace", replace)
+    monkeypatch.setattr(portal_alerts, "send", send)
+    monkeypatch.setattr(portal_alerts, "_held", {})
+    return now
+
+
+CANT = "The worker can't write down which security alerts it has sent"
+
+
+def _minutes(app, db, vault, own, *minutes, tell=None, stop=""):
+    for m in minutes:
+        if tell:
+            with transaction(db):
+                portal_alerts.tell(
+                    db, own, "backups", "critical", tell, "by alex", f"cloud:{m}", stop and stop + str(m)
+                )
+        _pass(app, db, vault, own, NOW + timedelta(minutes=m))
+
+
+def test_alerts_go_out_once_while_the_record_cant_be_written(app, db, vault, own, full):
+    before = _record(own).read_bytes()
+    make_user(db, "morgan")
+    left = asdict(portal_alerts.item("channels", "high", "from the portal", "x", "left"))
+    _set_state(db, json.dumps(_state(db) | {"pending": [left]}))
+    _minutes(app, db, vault, own, 0, 1, 2, 3, tell="Cloud backups were turned on")
+    assert sorted(s for one in full["sent"] for s in one) == [
+        "Cloud backups were turned on",
+        CANT,
+        "from the portal",
+        "morgan is now an Administrator",
+    ]
+    assert "The worker can't write alerts-record.json" in portal_alerts.trouble(db)
+    worker.beat(db)
+    check = system_health.check_worker(db, own, datetime.now(UTC))
+    assert (check.status, check.summary) == (system_health.WARN, "Security alerts aren't working")
+    # It doesn't need the row, and keeps nothing there.
+    make_user(db, "eve")
+    portal_alerts.look(db, NOW, own)
+    db.execute("DELETE FROM settings WHERE key = ?", (portal_alerts.STATE_KEY,))
+    _minutes(app, db, vault, own, 4)
+    assert full["sent"][-1] == ["eve is now an Administrator"]
+    assert not {"cursor", "pending", "holders"} & set(_state(db)) and _record(own).read_bytes() == before
+    # Once it can, a new one goes out at once, and nothing goes again.
+    full["disk"] = False
+    _minutes(app, db, vault, own, 5, tell="Cloud backups were turned on")
+    assert full["sent"][-1] == ["Cloud backups were turned on"] and portal_alerts.trouble(db) == ""
+    sent = len(full["sent"])
+    _minutes(app, db, vault, own, 6, 7)
+    assert len(full["sent"]) == sent and not portal_alerts._held
+
+
+def test_a_worker_that_restarts_meanwhile_tells_it_once_more(app, db, vault, own, full):
+    make_user(db, "morgan")
+    _minutes(app, db, vault, own, 0, 1)
+    portal_alerts._held.clear()
+    _minutes(app, db, vault, own, 2, 3)
+    assert [sorted(s) for s in full["sent"]] == [[CANT, "morgan is now an Administrator"]] * 2
+
+
+def test_what_is_noticed_every_minute_doesnt_push_out_the_rest_when_nothing_can_be_sent(app, db, vault, own, full):
+    full["took"] = False
+    make_user(db, "morgan")
+    page = "/admin/backups/stop/" + "0" * 37
+    _minutes(app, db, vault, own, *range(100, 100 + portal_alerts.MAX_PENDING + 5), tell="Cloud backups on", stop=page)
+    assert sorted(_waiting(db, own)) == ["Cloud backups on", CANT, "morgan is now an Administrator"]
+    assert _stop_page(db, own) == page + str(100 + portal_alerts.MAX_PENDING + 4)  # the newest one's
+
+
+def test_a_disk_that_fills_up_now_and_then_is_said_once_a_day(app, db, vault, own, full):
+    for m in range(6):
+        full["disk"] = m % 2 == 0
+        _minutes(app, db, vault, own, m)
+    assert full["sent"] == [[CANT]]
+
+
+def test_a_transaction_that_cant_be_saved_isnt_left_open(db):
+    db.execute("CREATE TABLE a (id INTEGER PRIMARY KEY, b INTEGER REFERENCES a (id) DEFERRABLE INITIALLY DEFERRED)")
+    with pytest.raises(sqlite3.IntegrityError), transaction(db):  # refused at its COMMIT, as on a full disk
+        db.execute("INSERT INTO a (b) VALUES (5)")
+    assert not db.in_transaction and db.execute("SELECT COUNT(*) FROM a").fetchone()[0] == 0
+
+
+def test_what_was_found_about_our_app_goes_once_when_it_cant_be_marked(app, db, vault, own, full, monkeypatch):
+    full["disk"] = False
+    told = own_app.Told("critical", "Someone signed in as us", "in Contoso", "own_app:1:1")
+    monkeypatch.setattr(own_app, "to_tell", lambda *_: ([told], [1]))
+    monkeypatch.setattr(own_app, "told", lambda *_: 1 / 0)
+    _minutes(app, db, vault, own, 0, 1, 2)
+    assert full["sent"] == [["Someone signed in as us"]] and portal_alerts.trouble(db) == ""
+
+
+@responses.activate
+def test_an_email_that_went_counts_whatever_the_database_says(app, db, vault, cfg, channels, alex):  # noqa: F811
+    db.execute("DELETE FROM settings WHERE key LIKE 'alerts.%'")
+    responses.post(SEND_MAIL, status=202)
+    for table in ("email_deliveries", "audit_log"):
+        db.execute(f"CREATE TRIGGER no_{table} BEFORE INSERT ON {table} BEGIN SELECT RAISE(ABORT, 'no'); END")
+    portal_alerts.tell(db, cfg, "backups", "high", "Cloud backups were turned on", "x", "one")
+    for m in (0, 20, 40):
+        _pass(app, db, vault, cfg, NOW + timedelta(minutes=m))
+    assert len(_calls(responses, SEND_MAIL)) == 1
+
+
+def test_the_worker_doesnt_go_back_to_the_database_when_its_folder_cant_be_written(db, own, monkeypatch):
+    portal_alerts.tell(db, own, "backups", "high", "from the worker", "x", "one")
+    monkeypatch.setattr(backup_copies.os, "access", lambda *_: False)
+    assert portal_alerts._own(own) == _record(own) and _waiting(db, own) == ["from the worker"]
+
+
+def test_the_worker_goes_by_its_own_record_of_whom_it_told(db, own, alex):
+    db.execute("UPDATE users SET alert_email = 'alex@msp.example' WHERE id = ?", (alex,))
+    portal_alerts.look(db, NOW, own)
+    db.execute("UPDATE users SET alert_email = 'new@msp.example' WHERE id = ?", (alex,))
+    _set_state(db, json.dumps({"warned": ["alex@msp.example"]}))
+    said = [i.subject for i in portal_alerts.look(db, NOW, own)]
+    assert said == ["alex's security alerts no longer go to alex@msp.example"]
+    assert portal_alerts._load(db, own)["also"] == ["alex@msp.example"]
+
+
+def test_system_status_shows_what_isnt_working_to_the_portal(db, own, monkeypatch):
+    monkeypatch.setattr(portal_alerts, "_refusals", lambda *_: 1 / 0)
+    portal_alerts.look(db, NOW, own)
+    portal_alerts._publish(db, own)
+    assert "refused pages" in portal_alerts.trouble(db)
+
+
+@responses.activate
+def test_an_address_the_mail_service_refuses_doesnt_keep_it_from_the_others(app, db, vault, cfg, channels, alex):  # noqa: F811
+    db.execute("UPDATE users SET alert_email = 'alex@msp.example' WHERE id = ?", (alex,))
+    db.execute("UPDATE users SET alert_email = 'no@msp.example' WHERE id = ?", (make_user(db, "sam"),))
+    _start_over(db)
+
+    def answer(request):
+        to = [r["emailAddress"]["address"] for r in json.loads(request.body)["message"]["toRecipients"]]
+        return (400, {}, "{}") if "no@msp.example" in to else (202, {}, "")
+
+    responses.add_callback(responses.POST, SEND_MAIL, callback=answer)
+    responses.post(HOOK, status=500)
+    _row(db, "api_turned_on")
+    _look(db)
+    assert portal_alerts.send_pending(app, db, vault, cfg, NOW) is True
+    assert [_to(c) for c in _calls(responses, SEND_MAIL)][-2:] == [["alex@msp.example"], ["no@msp.example"]]
+    kept = db.execute("SELECT recipients, status, error FROM email_deliveries ORDER BY id").fetchall()
+    assert [(r["recipients"], r["status"], bool(r["error"])) for r in kept] == [
+        ("no@msp.example", "failed", True),
+        ("alex@msp.example", "sent", False),
+    ]
+    said = db.execute("SELECT detail FROM audit_log WHERE action = 'alert_sent' AND detail LIKE '%email%'").fetchone()
+    assert said[0].endswith("but 1 of 2 addresses didn't get it")
+
+
+def test_a_part_of_the_state_nobody_knows_is_left_out(db, alex):
+    _set_state(db, json.dumps(_state(db))[:-1] + ', "other": ' + "[" * 600 + "]" * 600 + "}")
+    said = _both_are_told(db)
+    assert not any("started over" in s for s in said) and "other" not in _state(db)
+
+
+@pytest.mark.parametrize("address", ["a@b.example\n", "a\x07@b.example", "a@b", ""])
+def test_an_address_nothing_could_send_to_isnt_one(address):
+    assert not mailer.valid_email(address)

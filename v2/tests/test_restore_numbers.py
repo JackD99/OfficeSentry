@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from officesentry import __main__ as cli
-from officesentry import backups, events, store
+from officesentry import backups, cloud_log, download_limits, events, own_app, store
 from officesentry import db as db_module
 from officesentry.db import connect
 from tests import graphdata as gd
@@ -171,3 +171,39 @@ def test_a_backup_from_before_the_activity_history(cfg, db, opened, monkeypatch,
     new = _client(conn, "New")
     assert new > old and _signed_in(conn, new, "nina") > was
     assert _people(conn, new) == {"nina@example.com"}
+
+
+def test_a_restore_on_a_new_server_doesnt_trust_the_old_ones_address(cfg, db, opened):
+    """The old one may be broken into and still running (``own_app``)."""
+    db.execute("INSERT INTO own_app_addresses VALUES ('203.0.113.10', 'x', 'x', 'x', 'x', 'boss')")
+    db.execute("INSERT INTO own_app_tokens VALUES ('token', 'x')")
+    copy = _back_up(cfg)
+    _restore(cfg, copy)
+    conn = opened(cfg)
+    for table in ("own_app_addresses", "own_app_tokens"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+    assert own_app.restored_at(conn)  # so each client's sign-ins are read again
+
+
+def test_the_download_limits_it_brings_back_are_said(cfg, db, capsys):
+    download_limits.save(db, download_limits.Limits(ask=0, stop=1200))
+    db.commit()
+    copy = _back_up(cfg)
+    download_limits.save(db, download_limits.Limits(ask=25, stop=300))
+    db.commit()
+    _restore(cfg, copy)
+    assert "never asks, stops at 1200 files" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("storage", [True, False])
+def test_the_copy_of_the_activity_log_stays_on_if_the_backup_has_storage(cfg, db, opened, storage):
+    if storage:
+        db.execute(
+            "INSERT INTO backup_destinations (provider, endpoint, region, bucket, key_id, secret_enc, folder,"
+            " recovery_public, change, created_at, created_by) VALUES"
+            " ('other', 'e', 'r', 'b', 'k', '', 'f', 'p', '', 'x', 'x')"
+        )
+    copy = _back_up(cfg)
+    cloud_log.switch(db, True)
+    _restore(cfg, copy)
+    assert cloud_log.wanted(opened(cfg)) is storage

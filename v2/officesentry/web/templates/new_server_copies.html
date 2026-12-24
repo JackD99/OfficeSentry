@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Choose a backup · Office Sentry{% endblock %}
+{% block auth %}
+<h1>{{ 'Looking for your backups' if looking else 'Choose a backup' }}</h1>
+<p class="sub">In {{ storage.bucket }} at {{ storage.endpoint.removeprefix('https://') }}. <a href="{{ url_for('new_server.storage') }}">Change</a></p>
+{% if failed %}<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>The restore didn't work.</strong> <span class="fix">{{ failed }}</span></span></div>{% endif %}
+{% if worker.status != 'ok' %}<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>The background worker isn't running, and it does all of this.</strong> <span class="fix">{{ worker.fix }}</span></span></div>{% endif %}
+{% if looking %}
+<p role="status" data-until-done="{{ url_for('new_server.progress') }}">{{ progress or 'Waiting for the worker' }}. This can take a minute.</p>
+{% elif not result %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>The storage couldn't be looked through.</strong> <span class="fix">{{ problem or 'Enter it again.' }}</span></span></div>
+<a class="btn primary" href="{{ url_for('new_server.storage') }}">Enter it again</a>
+{% elif not result.copies %}
+<div class="callout warn" role="status">{{ icon('alert') }}<span>{% if result.others %}<strong>None of the {{ result.others|plural('copy', 'copies') }} there {{ 'fits' if result.others == 1 else 'fit' }} your signature check.</strong> <span class="fix">{{ 'It' if result.others == 1 else 'They' }} may be somebody else's: anyone who could write to the bucket can put a copy there. The signature check changes with the old server's keys, so try the one in each note you've saved.</span>{% else %}<strong>There's no copy of Office Sentry's in that bucket.</strong> <span class="fix">Check the bucket's name with your storage provider.</span>{% endif %}</span></div>
+<a class="btn primary" href="{{ url_for('new_server.storage') }}">Change it</a>
+{% else %}
+{% if result.others %}<div class="callout warn" role="status">{{ icon('alert') }}<span>{{ result.others|plural('copy', 'copies') }} there {{ 'doesn\'t' if result.others == 1 else 'don\'t' }} fit your signature check, so {{ 'it isn\'t' if result.others == 1 else 'they aren\'t' }} listed. Anyone who could write to the bucket may have put {{ 'it' if result.others == 1 else 'them' }} there.</span></div>{% endif %}
+{% for line in result.said %}<div class="callout warn" role="status">{{ icon('alert') }}<span>{{ line }}</span></div>{% endfor %}
+{% set unchecked = result.copies|selectattr('unchecked')|list %}
+<form method="post">{{ csrf() }}
+  <fieldset><legend><h2>What happened to the old server?</h2></legend>
+  <div class="check-list">
+    <label class="check"><input type="radio" name="why" value="lost" required><span><strong>It was lost</strong><br><span class="small muted">The disk failed, say.{% if not unchecked %} People sign in with the password they had.{% endif %}</span></span></label>
+    <label class="check"><input type="radio" name="why" value="broke_in"><span><strong>Someone broke in, or I'm not sure</strong><br><span class="small muted">Every password and two-step sign-in is reset. Choose a copy from before they got in.</span></span></label>
+  </div></fieldset>
+  <fieldset><legend><h2>Which copy?</h2></legend>
+  <div class="check-list copy-list">
+  {% for c in result.copies %}{% if loop.changed(c.folder) and (result.copies|map(attribute='folder')|unique|list|length) > 1 %}<h3>From {{ c.folder }}</h3>{% endif %}
+    <label class="check"><input type="radio" name="copy" value="{{ loop.index0 }}" required{% if c.db_version > db_version %} disabled{% endif %}><span><strong>{{ c.made_at|when('%d %B %Y, %H:%M') }}</strong>{% if loop.first %} <span class="faint">newest</span>{% endif %}<br>
+      <span class="small muted">{% if c.release %}Version {{ c.release }}, {% endif %}{{ size(c.bytes) }}{% if c.unchecked or c.late %}, in the storage since {{ c.stored|when('%d %B, %H:%M') }}{% endif %}</span>
+      {% if c.db_version > db_version %}<br><span class="pill warn">From a newer version</span>{% endif %}
+      {% if c.late %}<br><span class="pill warn">Stored long after it says it was made</span>{% endif %}</span></label>
+  {% endfor %}
+  {% if result.found > result.copies|length %}<p class="small muted">And {{ result.found - result.copies|length }} older. The command on the server lists every one (DEPLOY.md, "Restoring from the cloud").</p>{% endif %}
+  </div></fieldset>
+  {% if unchecked %}<div class="callout warn">{{ icon('alert') }}<span><strong>Nothing shows that these copies came from your server.</strong> Anyone who could write to the bucket may have put them there. Compare the time each was stored with when you'd expect it. Everyone chooses a new password, whatever happened to the old server.
+    <label class="check"><input type="checkbox" name="unchecked" value="1" required><span>I know, and want to use one anyway</span></label></span></div>{% endif %}
+  <label>Your recovery key <input type="password" name="recovery" required maxlength="2000" autocomplete="off">
+    <span class="hint">The line that starts with AGE-SECRET-KEY-1, or your whole note. Used once and never kept.</span></label>
+  <button class="primary">Restore this copy</button>
+  <details class="footnote"><summary>What happens</summary><ol class="steps"><li>The worker downloads the copy and checks it. Until it's in place, nothing here changes.</li>
+    <li>Every browser, API token and auditor link from the old server stops working.</li>
+    <li>Emails, alerts and tickets stay paused until an Administrator has looked things over.</li>
+    <li>The certificates your apps sign in with were on the old server alone. You get new ones, to add in Microsoft Entra. No client has to approve anything again. If you saved the old server's <code>tenant-keys.json</code> and nobody broke in, put it back before you start (DEPLOY.md, "Where the keys are").</li></ol></details>
+</form>
+{% endif %}
+<p class="footnote center"><a href="{{ url_for('auth.setup') }}">Start fresh instead</a></p>
+{% endblock %}

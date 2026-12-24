@@ -46,8 +46,8 @@ def test_turned_off_and_on_with_a_new_key_ends_it_too(cloud):  # noqa: F811
     assert cloud.state["strangers"] == 1
     cloud_backups.disconnect(cloud.db)
     cloud.minute()
-    cloud.storage.key_id, cloud.storage.secret = "NEWKEY99", "s2"  # noqa: S105
-    cloud.connect(secret="s2", key_id="NEWKEY99")  # noqa: S106
+    cloud.storage.renew()
+    cloud.connect()
     cloud.dont_wait()
     cloud.night(2)
     assert cloud.state["strangers"] == 0

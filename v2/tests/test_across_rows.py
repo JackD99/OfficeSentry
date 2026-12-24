@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -12,7 +13,7 @@ from flask import g
 from openpyxl import load_workbook
 
 from officesentry import findings
-from officesentry.reports import data_reports, rollups, views
+from officesentry.reports import data_reports, registry, rollups, views
 from officesentry.reports.data_reports import Section
 from officesentry.reports.identity_reports import Money
 from officesentry.web.across import last_read
@@ -42,6 +43,8 @@ def widgets(monkeypatch):
         ]
 
     monkeypatch.setitem(data_reports.REPORTS, "widgets", ("Widgets", "Test widgets", (), builder))
+    declared = replace(registry.DECLARED["mfa"], key="widgets", title="Widgets", builder=builder, draws_on=())
+    monkeypatch.setitem(registry.DECLARED, "widgets", declared)
     return "widgets"
 
 

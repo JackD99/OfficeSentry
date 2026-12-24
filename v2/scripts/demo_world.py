@@ -27,9 +27,13 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_data as dd
+import demo_phones
+import demo_weaknesses
 from demo_sectors import FIRST_NAMES, LAST_NAMES, SECTORS
 
+from officesentry import defender_app
 from officesentry import devices as device_rules
+from officesentry.collectors import phone_calls
 from officesentry.licences import sku_name
 from tests import (
     adminactivitydata,
@@ -48,6 +52,7 @@ from tests import (
     licencedata,
     mailflowdata,
     phishingdata,
+    purviewdata,
     quarantinedata,
     securitydata,
     sharepoint_data,
@@ -55,6 +60,7 @@ from tests import (
     tenantsettingsdata,
     trustdata,
     usagedata,
+    weaknessdata,
 )
 
 GB, MB = dd.GB, dd.MB
@@ -101,6 +107,7 @@ DIFFICULTY = {
     # Low
     "spf": 64,
     "app_registration": 60,
+    "payroll_open": 58,
     "personal_enrolment": 72,
     "forgotten_app": 62,
     "guest_reviews": 80,
@@ -154,10 +161,15 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
     "SPB": (
         "sku-bp",
         18.10,
-        ("AAD_PREMIUM", "INTUNE_A", "EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD", "ATP_ENTERPRISE"),
+        ("AAD_PREMIUM", "INTUNE_A", "EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD", "ATP_ENTERPRISE", "MDE_SMB")
+        + ("BPOS_S_DlpAddOn", "MIP_S_CLP1"),
     ),
     "SPE_F1": ("sku-f3", 7.90, ("AAD_PREMIUM", "INTUNE_A", "EXCHANGE_S_DESKLESS", "SHAREPOINTDESKLESS")),
-    "SPE_E3": ("sku-e3", 33.10, ("AAD_PREMIUM", "INTUNE_A", "EXCHANGE_S_ENTERPRISE", "SHAREPOINTENTERPRISE")),
+    "SPE_E3": (
+        "sku-e3",
+        33.10,
+        ("AAD_PREMIUM", "INTUNE_A", "EXCHANGE_S_ENTERPRISE", "SHAREPOINTENTERPRISE", "MIP_S_CLP1"),
+    ),
     "SPE_E5": (
         "sku-e5",
         51.20,
@@ -168,6 +180,8 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
             "SHAREPOINTENTERPRISE",
             "ATP_ENTERPRISE",
             "THREAT_INTELLIGENCE",
+            "MIP_S_CLP2",
+            "WINDEFATP",
         ),
     ),
     "AAD_PREMIUM_P2": ("sku-p2", 7.40, ("AAD_PREMIUM_P2",)),
@@ -177,6 +191,40 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
     "POWER_BI_PRO": ("sku-pbi", 11.50, ("BI_AZURE_P2",)),
     "THREAT_INTELLIGENCE": ("sku-mdo2", 4.10, ("THREAT_INTELLIGENCE",)),
     dd.CLOUD_PC: ("sku-cpc", 32.90, ()),
+    demo_phones.CALLING_PLAN: ("sku-calling", 9.00, (demo_phones.CALLING_PLAN,)),
+}
+PHONES = {  # who has Teams phone numbers: who provides them, how many staff have one, and how many are spare
+    "northwindtraders": ("operatorConnect", 9, 2),
+    "fabrikam": ("callingPlan", 14, 5),
+    "contoso": ("directRouting", 7, 1),
+    "brackenthwick": ("operatorConnect", 12, 6),
+    "quillhaven": ("callingPlan", 8, 1),
+    "ottersby": ("operatorConnect", 16, 3),
+    "tidewick": ("directRouting", 22, 7),
+    "larkspindle": ("callingPlan", 6, 0),
+    "copperthorne": ("operatorConnect", 18, 4),
+    "wexmoor": ("callingPlan", 10, 0),
+    "fennimoor": ("directRouting", 26, 5),
+    "thistlecombe": ("operatorConnect", 11, 1),
+    "kestlewick": ("callingPlan", 20, 8),
+    "osprelle": ("operatorConnect", 10, 4),
+    "vantrel": ("directRouting", 12, 2),
+    "greywether": ("callingPlan", 18, 1),
+    "calderwyke": ("operatorConnect", 13, 5),
+    "silvermarsh": ("callingPlan", 12, 3),
+    "embercroft": ("operatorConnect", 9, 1),
+    "zephyrine": ("callingPlan", 5, 2),
+}
+CALLS_BEFORE = 100  # days of calls from before a client was taken on, which its first collection reads
+FICTION = {  # the numbers Ofcom keeps for fiction: a city's own, or 01632 for everywhere else
+    "London": "+442079460",
+    "Manchester": "+441614960",
+    "Birmingham": "+441214960",
+    "Leeds": "+441134960",
+    "Sheffield": "+441144960",
+    "Edinburgh": "+441314960",
+    "Glasgow": "+441414960",
+    "Swansea": "+442920180",
 }
 EVERYONE_HAS = ("AAD_PREMIUM_P2", "THREAT_INTELLIGENCE")  # add-ons bought for all staff, however many that is
 SKU_PART = {sku: part for part, (sku, _, _) in PLANS.items()}
@@ -249,6 +297,20 @@ class Client:
         """Has Defender for Office 365 Plan 2, and sends its people a phishing simulation every quarter."""
         return self.plan == "e5" or "THREAT_INTELLIGENCE" in self.add_ons
 
+    @cached_property
+    def weaknesses(self) -> bool:
+        """Has Defender for Business or Defender for Endpoint Plan 2, which know the weaknesses in its software."""
+        return bool(defender_app.PLANS.intersection(PLANS[MIXES[self.plan][0]][2]))
+
+    @cached_property
+    def defender_app(self) -> str:
+        """Where the Defender app has got to: "approved", "sent" or not asked yet (""). Only those it would show
+        something for are asked."""
+        if not self.weaknesses:
+            return ""
+        chance = self.chance("weaknesses app")
+        return "" if chance < 0.1 else "sent" if chance < 0.2 else "approved"
+
     def chance(self, *what) -> float:
         """A number from 0 to 1 that is always the same for this client and ``what``."""
         return zlib.crc32("|".join(map(str, (self.base, *what))).encode()) / 0xFFFFFFFF
@@ -281,6 +343,13 @@ class Client:
 
     def named(self, who: str) -> Person:
         return self.roles[who]
+
+    @cached_property
+    def call_log(self) -> dict:
+        """Every phone call since it was taken on, by whoever has a number today."""
+        today = World(self, 0)
+        phones = {**today.t, "phones": today.phones}
+        return demo_phones.calls(phones, today.users, today.now, self.since + CALLS_BEFORE)
 
     @cached_property
     def roles(self) -> dict[str, Person]:
@@ -438,10 +507,35 @@ class World:
         main, second, _ = MIXES[self.c.plan]
         plans = [main if p.desk else second]
         order = sorted((q for q in self.c.people if q.desk and q.left < 0), key=lambda q: self.c.chance("add", q.uid))
+        kind, staff, _ = PHONES.get(self.c.base, ("", 0, 0))
+        if kind == "callingPlan" and p.uid in self.on_the_phone(staff + (2 if self.c.level < 80 else 0)):
+            plans.append(demo_phones.CALLING_PLAN)
         for product, n in self.c.add_ons.items():
             if product in EVERYONE_HAS or p.uid in {q.uid for q in order[:n]}:
                 plans.append(product)
         return plans
+
+    def on_the_phone(self, n: int) -> set[str]:
+        """The first ``n`` of the staff to be given a Teams phone number."""
+        staff = [p for p in self.c.people if p.desk and p.left < 0 and p.uid != "u2"]
+        return {p.uid for p in sorted(staff, key=lambda p: self.c.chance("phone", p.uid))[:n]}
+
+    @cached_property
+    def phones(self) -> dict | None:
+        """Its Teams phone numbers, in the shape of ``demo_phones.CLIENTS``."""
+        if self.c.base not in PHONES:
+            return None
+        kind, staff, spare = PHONES[self.c.base]
+        kept = {p.uid for p in self.leavers[:1]}  # a leaver whose number nobody took back
+        city = self.c.cities[0]
+        block = (0, 1, 2, 3, 4, 6, 7, 8, 9)[int(self.c.chance("numbers") * 8.99)]  # 5 is everyone else's
+        return {
+            "kind": kind,
+            "start": f"{FICTION.get(city, '+441632960')}{block}",
+            "city": city,
+            "spare": spare,
+            "holders": self.on_the_phone(staff) | kept,
+        }
 
     @cached_property
     def licences(self) -> dict[str, list[str]]:
@@ -1767,6 +1861,60 @@ class World:
         }
 
     @cached_property
+    def software(self) -> dict:
+        """What Defender for Endpoint says about the software on its Windows computers."""
+        t = {**self.t, "mfa": (0, self.c.level_at(self.age) / 100)}
+        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False)
+
+    @cached_property
+    def purview(self) -> dict:
+        """Data loss rules, sensitivity labels and retention: nothing at first, then tried out, then on."""
+        d, level = purviewdata, self.c.level_at(self.age)
+        nothing = {command: [] for command in d.ANSWERS} | {"Get-ProtectionAlert": d.ALERT_RULES[:1]}
+        if not self.c.p1 or level < 36:
+            return nothing
+        on, all_in = level > 58, level > 78
+        everywhere = {"SharePointLocation": d.ALL, "OneDriveLocation": d.ALL}
+        name = ("Card and passport numbers", "Bank and card details", "Personal data")[int(self.c.chance("dlp") * 2.99)]
+        policies = [
+            d.dlp_policy(
+                d.CARDS,
+                name,
+                "Enable" if on else "TestWithNotifications",
+                ExchangeLocation=d.ALL,
+                **(everywhere if level > 50 else {}),
+                **({"TeamsLocation": d.ALL} if all_in and self.c.p2 else {}),
+            )
+        ]
+        rules = [{**d.DLP_RULES[0], "ParentPolicyName": name}]
+        if all_in and "Microsoft_365_Copilot" in self.c.add_ons:
+            policies.append(d.COPILOT_POLICY)
+            rules.append(d.COPILOT_RULE)
+        finance = [{"DisplayName": "Finance", "Name": f"finance@{self.c.domain}"}]
+        kept = [
+            {**d.RETENTION_POLICIES[0], "Name": "Keep email for 7 years", "RestrictiveRetention": self.sector.holds}
+        ]
+        if on:
+            kept.append({**d.RETENTION_POLICIES[1], "Name": "Keep client files", **everywhere})
+        alerts = [
+            d.ALERT_RULES[0],
+            {**d.ALERT_RULES[1], "Disabled": not on, "NotifyUser": [self.ann.address]},
+        ]
+        return nothing | {
+            "Get-DlpCompliancePolicy": policies,
+            "Get-DlpComplianceRule": rules,
+            "Get-Label": d.LABELS if all_in else d.LABELS[:3] if on else [],
+            "Get-LabelPolicy": [
+                {**d.LABEL_POLICIES[0], "Settings": d.LABEL_POLICIES[0]["Settings"] if all_in else []},
+                {**d.LABEL_POLICIES[1], "ExchangeLocation": finance},
+            ][: 2 if all_in else 1 if on else 0],
+            "Get-RetentionCompliancePolicy": kept if level > 46 else [],
+            "Get-RetentionComplianceRule": d.RETENTION_RULES[: len(kept)] if level > 46 else [],
+            "Get-ComplianceTag": d.RETENTION_LABELS if all_in else [],
+            "Get-ProtectionAlert": alerts,
+        }
+
+    @cached_property
     def detected_apps(self) -> list[dict]:
         if not self.c.p1:
             return []
@@ -1897,6 +2045,17 @@ class World:
             ("finance", "Supplier contracts/Framework agreement.pdf", False, "carol", 100, [("link", "view", [c], -5)]),
             ("intranet", "Policies/Staff handbook.pdf", False, "ann", 260, [("org", "view")]),
         ]
+        if self.has("payroll_open"):  # to the whole organisation, so Copilot could find it for anybody
+            rows.append(
+                (
+                    "finance",
+                    "Payroll/Payroll summary.xlsx",
+                    False,
+                    "ann",
+                    75,
+                    [("direct", "read", [dd.EVERYONE_HERE], None)],
+                )
+            )
         if self.has("outside_edit"):
             rows.append((first, f"{folders[1]}/Working draft.xlsx", False, "eve", 48, [("link", "edit", [b], None)]))
         if self.has("anyone_view"):
@@ -2770,7 +2929,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     usage, groups, apps = w.usage, w.groups, w.apps
     swaps = {
         graphdata: {
-            "EXCHANGE": w.exchange,
+            "EXCHANGE": {**w.exchange, **w.purview},
             "ROLE_DEFINITIONS": dd.role_definitions(),
             "ROLE_ASSIGNMENTS": w.role_assignments,
             "ROLE_ELIGIBILITY": w.eligible,
@@ -2812,6 +2971,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         tenantsettingsdata: {"ADMIN_CONSENT_POLICY": w.consent_requests},
         devicedata: w.devices,
         laptopdata: w.laptops,
+        weaknessdata: w.software,
+        phone_calls: {"_now": lambda: w.now - timedelta(days=age)},  # it asks for the months up to then
         deadlinesdata: w.deadlines,
         autopilotdata: w.autopilot,
         cloudpcdata: {"CLOUD_PCS": w.cloud_pcs},
@@ -2825,6 +2986,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         swaps[graphdata] |= _admin_units(w)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
+    phones = {**w.t, "phones": w.phones}
     seed = {
         "users": w.users,
         "skus": w.skus,
@@ -2849,6 +3011,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
         "auto_replies": w.auto_replies,
+        "phones_kw": {"numbers": demo_phones.numbers(phones, w.users)},
+        "calls_kw": client.call_log,
     }
     return w, swaps, seed
 

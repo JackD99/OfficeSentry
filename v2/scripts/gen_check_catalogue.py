@@ -23,9 +23,10 @@ import textwrap
 import types
 from collections.abc import Callable
 
+from officesentry import defender_app
 from officesentry.checks import RULES
 from officesentry.collectors import REGISTRY, core
-from officesentry.entra import PERMISSIONS
+from officesentry.entra import DEFENDER_PERMISSIONS, PERMISSIONS
 from officesentry.reports.data_reports import REPORTS
 
 PACKAGE = "officesentry"
@@ -231,6 +232,9 @@ def render() -> str:
         if permission in PERMISSIONS:
             resource, name, purpose = PERMISSIONS[permission]
             api = resource.name.removeprefix("Office 365 ")
+        elif permission in defender_app.PERMISSIONS:
+            name = defender_app.PERMISSIONS[permission]
+            api, purpose = "Defender for Endpoint (the Defender app)", DEFENDER_PERMISSIONS[name]
         else:
             api, name, purpose = "?", permission, "Not in the app's permission list"
         used = _codes(users[permission]) if users[permission] else "not used by a collector yet"

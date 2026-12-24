@@ -11,11 +11,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-from .. import store
+from .. import defender_api, purview, store
 from ..auditlog.feed import FeedClient
 from ..db import transaction
+from ..defender_api import DefenderClient
 from ..exchange import ExchangeClient
 from ..graph import GraphClient
+from ..purview import PurviewClient
 from ..text import plural
 
 REGISTRY: dict[str, type[Collector]] = {}
@@ -57,6 +59,9 @@ class RunContext:
     _exchange: ExchangeClient | None = None
     feed_factory: Callable[[], FeedClient] | None = None
     _feed: FeedClient | None = None
+    defender_factory: Callable[[], DefenderClient] | None = None
+    _defender: DefenderClient | None = None
+    _purview: PurviewClient | None = None
 
     @property
     def exchange(self) -> ExchangeClient:
@@ -76,6 +81,40 @@ class RunContext:
                 raise RuntimeError("no audit feed client configured for this run")
             self._feed = self.feed_factory()
         return self._feed
+
+    @property
+    def defender(self) -> DefenderClient:
+        """Defender for Endpoint's API (``defender_api.py``), signed in as the Defender app (``defender_app.py``),
+        created on first use. Without a factory it signs in as Graph's app does, which only ``live-test``'s one test
+        app is allowed to. Raises ``DefenderAccessDenied`` when there's nothing to sign in as."""
+        if self._defender is None:
+            self._defender = self.defender_factory() if self.defender_factory else defender_api.beside(self.graph)
+            if self._defender is None:
+                raise defender_api.DefenderAccessDenied(401, "no_app", "no app is set up to sign in to Defender with")
+        return self._defender
+
+    @property
+    def purview(self) -> PurviewClient:
+        """Microsoft Purview's read-only commands (``purview.py``), signed in as the same app as Graph, created on
+        first use. A refusal raises ``PurviewAccessDenied`` (an ``ExchangeAccessDenied``) and says nothing about
+        Exchange."""
+        if self._purview is None:
+            self._purview = purview.beside(self.graph, self._first_domain())
+            if self._purview is None:
+                raise purview.PurviewAccessDenied(401, "no_certificate", "this app connection can't sign in to Purview")
+        return self._purview
+
+    def _first_domain(self) -> str:
+        """The domain the client's tenant was made with (contoso.onmicrosoft.com): from its last profile, or asked for
+        when there's none yet (a new client's first collection). Without it Purview answers 500 to every command."""
+        run = store.latest_run(self.conn, self.tenant["id"], "tenant_profile")
+        orgs = store.run_objects(self.conn, run["id"], "organization") if run else []
+        orgs = orgs or self.graph.get("/organization", params={"$select": "verifiedDomains"}).get("value", [])
+        for org in orgs:
+            for domain in org.get("verifiedDomains") or []:
+                if domain.get("isInitial") and isinstance(domain.get("name"), str):
+                    return domain["name"]
+        return ""
 
     def log(self, message: str, level: str = "info") -> None:
         store.log_event(self.conn, self.run_id, level, message)
@@ -100,14 +139,15 @@ class RunContext:
         return result.items
 
     def note_exchange_cuts(self) -> None:
-        """After the collector ran: a warning for each cmdlet whose answer the Exchange client cut at its
+        """After the collector ran: a warning for each cmdlet whose answer the Exchange or Purview client cut at its
         page cap (``ExchangeClient.truncated``), so the run is partial and says what's missing."""
-        if self._exchange is None:
-            return
-        for cmdlet, pages in self._exchange.truncated.items():
-            self.truncated = True
-            self.warn(f"{cmdlet} returned more than {pages} pages of results; the rest were left out")
-        self._exchange.truncated.clear()
+        for client in (self._exchange, self._purview):
+            if client is None:
+                continue
+            for cmdlet, pages in client.truncated.items():
+                self.truncated = True
+                self.warn(f"{cmdlet} returned more than {pages} pages of results; the rest were left out")
+            client.truncated.clear()
 
     def sign_in_failure(self) -> Exception | None:
         """Why signing in to Graph or Exchange failed during the run, if it did. A collector that reads item by

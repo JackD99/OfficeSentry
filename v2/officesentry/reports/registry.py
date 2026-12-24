@@ -14,7 +14,8 @@ Nothing else needs to change::
 "More reports") and ``order`` its place there, spaced by 10 so a new report
 slots in between. ``keywords`` are words people search the library for that
 aren't in the title or description, and ``uses`` adds it to jobs in
-``library.USES``. A builder's module must be imported in ``reports/__init__.py``.
+``library.USES``. ``capability`` is for a report fewer people should open than the
+rest of its group. A builder's module must be imported in ``reports/__init__.py``.
 
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
 Not everyone who opens it can open all of those, so its builder asks ``report.may_use(key)`` before it uses
@@ -88,6 +89,8 @@ class Declaration:
     # An add-on's report: (conn, tenant or None) -> whether it's there for that tenant (or, without one, at all).
     # None for every other report, which is always there.
     shown: Callable | None = None
+    # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
+    capability: str = ""
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
 
 
@@ -116,6 +119,7 @@ def report(
     uses: tuple[str, ...] = (),
     keywords: str = "",
     shown: Callable | None = None,
+    capability: str = "",
     draws_on: tuple[str, ...] = (),
 ):
     """Declare a detail report; see the module docstring."""
@@ -136,6 +140,7 @@ def report(
             tuple(uses),
             keywords,
             shown,
+            capability,
             tuple(draws_on),
         )
         _rebuild()

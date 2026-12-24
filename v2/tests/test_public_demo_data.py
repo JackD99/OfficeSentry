@@ -31,7 +31,7 @@ from demo_sectors import SECTORS  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
-# in good shape and somewhere Exchange refuses. All thirty-two take a minute and a half, which is the container's
+# in good shape and somewhere Exchange refuses. All thirty-two take two and a half minutes, which is the container's
 # business, not every pull request's.
 SOME = (*MICROSOFTS_OWN, "Pellbrook School Trust", "Wexmoor Wealth", "Vantrel Robotics", demo_msp.NO_EXCHANGE)
 REAL_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -119,6 +119,10 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
             "microsoft-deadlines",
             "laptop-replacement",
             "laptop-protection",
+            "copilot-ready",
+            "software-weaknesses",
+            "phone-numbers",
+            "phone-calls",
         )
     }
 
@@ -133,10 +137,22 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
         ("microsoft-deadlines", "Affect this client"),
         ("laptop-replacement", "Replace now"),
         ("laptop-protection", "Need attention"),
+        ("copilot-ready", "Files shared with everyone"),
+        ("software-weaknesses", "Known weaknesses"),
+        ("phone-numbers", "Nobody uses"),
     ):
         assert figure(poor, key, label) > figure(good, key, label), key
     for key, label in (("email-threats", "Phishing caught"), ("laptop-protection", "Protected")):
         assert len({figure(name, key, label) for name in SOME if name != demo_msp.NO_EXCHANGE}) >= 5, key
+
+
+def test_phone_calls_go_back_a_year(demo):
+    fabrikam = next(t for t in _tenants(demo) if t["name"] == "Fabrikam Dental Group")
+    report = data_reports.build(demo, fabrikam, "phone-calls", opens=lambda k: True)
+    months = next(s for s in report.sections if s.title == "Month by month").rows
+    assert len(months) >= 12
+    made = [row[1] for row in months[1:]]  # this month has only begun
+    assert min(made) > max(made) / 2  # each read in full
 
 
 def test_the_homepages_finding_is_in_the_demo(demo):
@@ -172,6 +188,7 @@ def test_the_settings_pages_are_filled_in(demo):
         "/admin/activity": "Break-glass account, reviewed",
         "/admin/branding": "Harbour IT service desk",
         "/admin/connections": "Harbour IT app",
+        "/admin/defender": "Office Sentry reads Defender for Endpoint every night.",
         "/admin/status": "Everything is working.",
         "/admin/tenants": "Contoso Legal LLP",
         "/admin/prices": "895",

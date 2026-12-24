@@ -1,10 +1,9 @@
 """Every call Office Sentry makes to Microsoft: path, version, permission, throttle limits and fallback.
 
-One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT`` and, for the audit log add-on, ``MANAGEMENT``) says, for each
-Graph path, Exchange cmdlet, SharePoint REST path and audit feed path the collectors use, which permission it needs,
-which of Microsoft's
-throttling limits (``LIMITS``) it counts against and how many units it costs,
-and what the collector does when Microsoft can't answer. The shared limiter
+One list (``GRAPH``, ``EXCHANGE``, ``SHAREPOINT``, ``PURVIEW``, ``DEFENDER`` and, for the audit log add-on,
+``MANAGEMENT``) says, for each Graph path, Exchange or Purview cmdlet, SharePoint REST path, Defender path and audit
+feed path the collectors use, which permission it needs, which of Microsoft's throttling limits (``LIMITS``) it counts
+against and how many units it costs, and what the collector does when Microsoft can't answer. The shared limiter
 (``ratelimit.py``) reads it before each request, and run telemetry groups
 requests by its paths. ``tests/test_ratelimit.py`` fails when a collector
 calls something that isn't listed here.
@@ -21,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
-from .entra import SHAREPOINT_APP_ID, label
+from .entra import DEFENDER_APP_ID, PURVIEW_APP_ID, SHAREPOINT_APP_ID, label
 
 GRAPH_DOCS = "https://learn.microsoft.com/graph/throttling-limits"
 SHAREPOINT_DOCS = (
@@ -32,6 +31,8 @@ FEED_DOCS = (
     "https://learn.microsoft.com/office/office-365-management-api/"
     "office-365-management-activity-api-reference#api-throttling"
 )
+DEFENDER_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-assessment-software-vulnerabilities"
+DEFENDER_MACHINE_DOCS = "https://learn.microsoft.com/defender-endpoint/api/get-machines"
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,7 @@ class Limit:
     resource_units: bool = False
 
 
+CALLS_DOCS = "https://learn.microsoft.com/graph/api/callrecords-callrecord-getpstncalls"
 LIMITS: dict[str, Limit] = {
     limit.name: limit
     for limit in (
@@ -78,7 +80,11 @@ LIMITS: dict[str, Limit] = {
         # Microsoft's lowest per-app-per-tenant rate for the Teams calls made (installed apps; channels and
         # members allow 60), in requests per second.
         Limit("teams", 30, 1, "tenant", "Microsoft Teams"),
+        # Teams call logs: 50 a minute for each kind of log, 200 a minute for all of a tenant's together.
+        Limit("call_logs", 50, 60, "api", "Teams call logs", CALLS_DOCS),
+        Limit("call_logs_tenant", 200, 60, "tenant", "Teams call logs, together", CALLS_DOCS),
         Limit("exchange", None, 0, "tenant", "Exchange admin API"),  # no documented rate
+        Limit("purview", None, 0, "tenant", "Microsoft Purview commands"),  # no documented rate
         Limit(
             "message_trace",
             100,
@@ -89,6 +95,11 @@ LIMITS: dict[str, Limit] = {
         ),
         # The audit log add-on's feed: a baseline per tenant that Microsoft raises for larger and E5 tenants.
         Limit("audit_feed", 2_000, 60, "tenant", "Microsoft 365 audit log feed", FEED_DOCS),
+        # Defender for Endpoint: Microsoft gives each call its own rate, by the minute and by the hour.
+        Limit("defender_export", 30, 60, "api", "Defender for Endpoint exports", DEFENDER_DOCS),
+        Limit("defender_export_hour", 1_000, 3_600, "api", "Defender for Endpoint exports, an hour", DEFENDER_DOCS),
+        Limit("defender", 100, 60, "tenant", "Defender for Endpoint", DEFENDER_MACHINE_DOCS),
+        Limit("defender_hour", 1_500, 3_600, "tenant", "Defender for Endpoint, an hour", DEFENDER_MACHINE_DOCS),
     )
 }
 
@@ -126,6 +137,10 @@ class Endpoint:
             return f"Exchange {self.path}"
         if self.api == "sharepoint":
             return f"SharePoint {self.path}"
+        if self.api == "purview":
+            return f"Purview {self.path}"
+        if self.api == "defender":
+            return f"Defender {self.path}"
         if self.api == "management":
             return f"Audit feed {self.path}"
         return f"{version or self.versions[0]} {self.path}" + (f" ({self.select})" if self.select else "")
@@ -193,6 +208,8 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/directory/administrativeUnits", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/directory/administrativeUnits/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/applications", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/applications/{id}/federatedIdentityCredentials", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/applications/{id}/owners", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory",)),
     # AI agents (permission added in 2.6; skipped while the client hasn't approved it). Before the entry below,
     # which its path would match too.
@@ -205,6 +222,7 @@ GRAPH: tuple[Endpoint, ...] = (
     ),
     Endpoint("/servicePrincipals/{id}", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals/{id}/appRoleAssignments", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/servicePrincipals/{id}/transitiveMemberOf", V1, "Application.Read.All", ("directory",)),
     Endpoint("/oauth2PermissionGrants", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/roleManagement/directory/roleDefinitions", V1, "RoleManagement.Read.Directory", ("directory",)),
     Endpoint("/roleManagement/directory/roleAssignments", V1, "RoleManagement.Read.Directory", ("directory",)),
@@ -293,8 +311,9 @@ GRAPH: tuple[Endpoint, ...] = (
         "AuditLog.Read.All",
         ("identity_reports_tenant", "identity_reports"),
         fallback="Timeouts split into one-day windows",
-        beta="authenticationRequirement (MFA or password only) is only in beta; asks for events.SIGNIN_FIELDS "
-        "only, since returning every field brings Microsoft's Deprecation and Sunset headers",
+        beta="authenticationRequirement (MFA or password only) is only in beta, as are sign-ins by apps "
+        "(collectors/own_app.py); asks for events.SIGNIN_FIELDS only, since returning every field brings "
+        "Microsoft's Deprecation and Sunset headers",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
     Endpoint(
@@ -572,6 +591,25 @@ GRAPH: tuple[Endpoint, ...] = (
         fallback="Needs Intune; skipped until the client approves the permission",
         beta="Settings catalog and endpoint security policies (firewall, antivirus, disk encryption) are only in beta",
     ),
+    # Teams phone (permissions added in 2.10; skipped while the client hasn't approved them).
+    Endpoint(
+        "/admin/teams/telephoneNumberManagement/numberAssignments",
+        V1,
+        "TeamsTelephoneNumber.Read.All",
+        ("teams",),
+        fallback="Commercial cloud only; shown as waiting until the client approves the permission (2.10)",
+    ),
+    *(
+        Endpoint(
+            f"/communications/callRecords/{call}(fromDateTime={{from}},toDateTime={{to}})",
+            V1,
+            "CallRecord-PstnCalls.Read.All",
+            ("call_logs", "call_logs_tenant"),
+            fallback="Microsoft's page names only CallRecords.Read.All, which reads every call record: never ask for "
+            "that instead. Shown as waiting until the client approves the permission (2.10)",
+        )
+        for call in ("getPstnCalls", "getDirectRoutingCalls")
+    ),
     # Mailbox settings.
     Endpoint("/users/{id}/mailFolders/inbox/messageRules", V1, "MailboxSettings.Read", ("outlook",)),
     Endpoint("/users/{id}/mailboxSettings/automaticRepliesSetting", V1, "MailboxSettings.Read", ("outlook",)),
@@ -818,7 +856,64 @@ MANAGEMENT: tuple[Endpoint, ...] = tuple(
     )
 )
 
+# Microsoft Purview's commands (``purview.py``), read once a night, each on its own: one that fails is shown as unread.
+# Microsoft documents no rate for them, so a 429 is what slows them down, apart from Exchange's: it's another service.
+PURVIEW: tuple[Endpoint, ...] = tuple(
+    Endpoint(
+        cmdlet,
+        ("beta",),
+        f"{label(PURVIEW_APP_ID, 'Exchange.ManageAsApp')} and Global Reader",
+        ("purview",),
+        api="purview",
+        fallback=f"Documented through PowerShell only. Without it the Data protection report says {what} couldn't be "
+        "read",
+    )
+    for cmdlet, what in (
+        ("Get-DlpCompliancePolicy", "data loss policies"),
+        ("Get-DlpComplianceRule", "what data loss rules do"),
+        ("Get-Label", "sensitivity labels"),
+        ("Get-LabelPolicy", "who is given which label"),
+        ("Get-AutoSensitivityLabelPolicy", "automatic labels"),
+        ("Get-RetentionCompliancePolicy", "retention policies"),
+        ("Get-RetentionComplianceRule", "how long things are kept"),
+        ("Get-ComplianceTag", "retention labels"),
+        ("Get-ProtectionAlert", "alert rules"),
+    )
+)
+
+# Defender for Endpoint's own API (``defender_api.py``), read once a night. Paths are what follows ``/api``.
+DEFENDER: tuple[Endpoint, ...] = tuple(
+    Endpoint(path, ("v1.0",), label(DEFENDER_APP_ID, permission), limits, api="defender", fallback=fallback)
+    for path, permission, limits, fallback in (
+        (
+            "/machines",
+            "Machine.Read.All",
+            ("defender", "defender_hour"),
+            "Without it devices are named by the exports, and how recently each reported isn't known",
+        ),
+        (
+            "/machines/SoftwareInventoryByMachine",
+            "Software.Read.All",
+            ("defender_export", "defender_export_hour"),
+            "Without it the report says software out of support couldn't be read",
+        ),
+        (
+            "/machines/SoftwareVulnerabilitiesByMachine",
+            "Vulnerability.Read.All",
+            ("defender_export", "defender_export_hour"),
+            "Without it the report says weaknesses couldn't be read",
+        ),
+        (
+            "/recommendations",
+            "SecurityRecommendation.Read.All",
+            ("defender", "defender_hour"),
+            "Without it the report can't say which version to update to",
+        ),
+    )
+)
+
 _EXCHANGE = {e.path: e for e in EXCHANGE}
+_PURVIEW = {e.path: e for e in PURVIEW}
 _ID = re.compile(
     r"/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|b![^/]+|[^/]*,[^/]*)(?=/|$)", re.IGNORECASE
 )
@@ -863,6 +958,10 @@ def exchange(cmdlet: str) -> Endpoint | None:
     return _EXCHANGE.get(cmdlet)
 
 
+def purview(cmdlet: str) -> Endpoint | None:
+    return _PURVIEW.get(cmdlet)
+
+
 def sharepoint_path(url: str) -> str:
     """The part of a SharePoint REST URL after the site's ``/_api`` (``/web/sitegroups``)."""
     path = urlsplit(url).path
@@ -880,6 +979,22 @@ def sharepoint_key(url: str) -> str:
     if endpoint is not None:
         return endpoint.key()
     return "SharePoint " + re.sub(r"\(guid'[^']*'\)", "({id})", sharepoint_path(url))
+
+
+def defender_path(url: str) -> str:
+    """The part of a Defender for Endpoint URL after ``/api`` (``/machines``)."""
+    return urlsplit(url).path.removeprefix("/api")
+
+
+def defender(url: str) -> Endpoint | None:
+    """The catalogue entry for a Defender for Endpoint request (full URL)."""
+    path = defender_path(url)
+    return next((e for e in DEFENDER if e.pattern.match(path)), None)
+
+
+def defender_key(url: str) -> str:
+    endpoint = defender(url)
+    return endpoint.key() if endpoint is not None else "Defender " + defender_path(url)
 
 
 def management_path(url: str) -> str:

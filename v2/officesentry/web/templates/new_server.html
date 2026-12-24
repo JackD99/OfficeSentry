@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Restore from a backup · Office Sentry{% endblock %}
+{% block auth %}
+<h1>Restore from a backup</h1>
+<p class="sub">This server is new and empty. Bring everything back from your cloud storage.</p>
+{% if not private %}
+<div class="callout bad" role="status">{{ icon('alert') }}<span><strong>Open this page over https first.</strong> <span class="fix">Somebody on the way could read the keys you type here. Or restore on the server itself: <code>docker compose run --rm worker python -m officesentry cloud-restore</code>.</span></span></div>
+{% else %}
+<form method="post" data-note-form data-storage-form>{{ csrf() }}
+  <div data-note hidden>
+    <label>Paste the note you saved with your recovery key<textarea rows="3" autocomplete="off" spellcheck="false" data-note-text></textarea>
+      <span class="hint">It fills in what it can below. The note itself isn't sent. <output data-note-said></output></span></label>
+  </div>
+  <label>Storage address <input name="endpoint" value="{{ form.endpoint }}" required maxlength="200" placeholder="s3.eu-central-003.backblazeb2.com" autocomplete="off" spellcheck="false"></label>
+  <p class="small" data-for="azure" hidden><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet.</p>
+  <label><span data-for="s3">Bucket</span><span data-for="azure" hidden>Container</span> <input name="bucket" value="{{ form.bucket }}" required maxlength="63" autocomplete="off" spellcheck="false"></label>
+  <label data-for="s3">Region <span class="faint">(optional)</span> <input name="region" value="{{ form.region }}" maxlength="40" autocomplete="off" spellcheck="false">
+    <span class="hint">Only if your note has one.</span></label>
+  <label>Signature check <span class="faint">(optional)</span> <input name="check" value="{{ form.check }}" maxlength="80" autocomplete="off" spellcheck="false">
+    <span class="hint">From the note. It shows which copies really came from your server.</span></label>
+  <label data-for="s3">Key ID <input name="key_id" value="{{ form.key_id }}" required maxlength="200" autocomplete="off" spellcheck="false">
+    <span class="hint">Best a new key, made at your storage provider for this server. One that can only read is enough.</span></label>
+  <label><span data-for="s3">Secret key</span><span data-for="azure" hidden>SAS token</span> <input type="password" name="secret" required maxlength="500" autocomplete="off">
+    <span class="hint"><span data-for="azure" hidden>Best a new one for this container, made for this server. Allowing Read and List is enough. </span>Only the background worker can read it. It's forgotten when you're done, or after an hour.</span></label>
+  <button class="primary">Find my backups</button>
+</form>
+{% endif %}
+<p class="footnote center"><a href="{{ url_for('auth.setup') }}">Start fresh instead</a></p>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='storage.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='new_server.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

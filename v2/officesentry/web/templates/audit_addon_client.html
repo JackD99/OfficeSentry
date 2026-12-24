@@ -15,8 +15,9 @@
     <div class="value small-value"><span class="pill {{ state.tone }}">{{ state.label }}</span></div>
     <div class="foot">{{ state.detail }}</div></div>
   <div class="tile"><div class="label">Last read</div>
-    <div class="value small-value">{% if last_run %}{{ ts(last_run.finished_at or last_run.created_at) }}{% else %}Not yet{% endif %}</div>
-    <div class="foot">{% if last_run and last_run.status == 'failed' %}Failed: {{ last_run.error }}{% elif last_run %}Read every night with the rest of {{ tenant.name|possessive }} data.{% else %}Once the feed is on, every night.{% endif %}</div></div>
+    {% set at_night = (last_run.finished_at or last_run.created_at) if last_run else '' %}{% set last_read = [at_night, (row.read_at if row else none) or '']|max %}
+    <div class="value small-value">{% if last_read %}{{ ts(last_read) }}{% else %}Not yet{% endif %}</div>
+    <div class="foot">{% if last_run and last_run.status == 'failed' %}The night's collection failed: {{ last_run.error }}{% elif by_day and row.read_failures %}Trying again by itself: {{ row.read_error }}{% elif by_day %}Read every 30 minutes for {% if can('settings.manage') %}<a href="{{ url_for('alerts.settings') }}">alerts</a>{% else %}alerts{% endif %}, and every night with the rest of {{ tenant.name|possessive }} data.{% elif last_run %}Read every night with the rest of {{ tenant.name|possessive }} data.{% else %}Once the feed is on, every night.{% endif %}</div></div>
   <div class="tile"><div class="label">Events kept</div>
     <div class="value">{{ '{:,}'.format(stored) }}</div>
     <div class="foot">Kept {{ retention }}.</div></div>
@@ -88,7 +89,7 @@
   <li class="{{ 'done' if started else ('current' if confirmed and not (row and row.stopped_at) else '') }}">
     <div class="step-title">The feed starts</div>
     <div class="step-body">
-      {% if started %}Started {{ ts(row.started_at) }}{% if row.started_by %}, as {{ row.started_by }} asked{% endif %}. Office Sentry reads the client's new audit records every night.
+      {% if started %}Started {{ ts(row.started_at) }}{% if row.started_by %}, as {{ row.started_by }} asked{% endif %}. Office Sentry reads the client's new audit records {{ 'through the day and ' if by_day }}every night.
       {% elif confirmed and not row.wanted_at and not row.stopped_at %}
       The client approved, but nobody here has asked for the add-on on {{ tenant.name }} yet. Switching it on asks Microsoft to start the feed.
       <form method="post" action="{{ url_for('audit_addon.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="sm primary">Switch on</button></form>

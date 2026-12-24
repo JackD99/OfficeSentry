@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf with context %}
+{% from "_restore_steps.html" import restore_steps with context %}
+{% block title %}{{ 'Restoring a backup' if steps else 'Which Administrator are you?' }} · Office Sentry{% endblock %}
+{% block auth %}
+{% if steps %}
+<h1>Restoring your backup</h1>
+<p class="sub">It usually takes a few minutes, longer on a large install. This page moves on by itself.</p>
+{{ restore_steps(steps) }}
+{% elif admins %}
+<h1>Which Administrator are you?</h1>
+<p class="sub">Everything is back, as it was {{ made_at|when('on %d %B at %H:%M') }}. Every password was reset, so choose a new one for your account first.</p>
+<form method="post">{{ csrf() }}
+  <fieldset><legend><h2>Administrators</h2></legend>
+  <div class="check-list">{% for a in admins %}<label class="check"><input type="radio" name="user" value="{{ a.id }}" required><span><strong>{{ a.username }}</strong><br><span class="small muted">{% if a.last_login_at %}Last signed in {{ a.last_login_at|when('on %d %B %Y') }}{% else %}Never signed in{% endif %}</span></span></label>{% endfor %}</div></fieldset>
+  <button class="primary">Choose a password</button>
+</form>
+<p class="footnote">Nobody else can sign in with a password until you've done this. This page works in this browser only, for an hour.</p>
+{% else %}
+<h1>There's no Administrator to sign in as</h1>
+<p>Everything is back, but every Administrator in this copy was disabled. Make a new one on the server: <code>docker compose exec web python -m officesentry create-admin</code>.</p>
+{% endif %}
+{% endblock %}

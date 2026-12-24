@@ -117,8 +117,12 @@ def need_also(*capabilities: str, tenant_id: int | None = None) -> None:
 
 
 def report_capability(key: str) -> str:
-    """The capability a detail report needs, from its menu group."""
-    return permissions.area_capability(DECLARED[key].group if key in DECLARED else None)
+    """The capability a detail report needs: its own when it declares one, else its menu group's. One this version
+    doesn't know (made by a newer one, say) could hold anything, so it takes managing settings."""
+    declared = DECLARED.get(key)
+    if declared is None:
+        return "settings.manage"
+    return declared.capability or permissions.area_capability(declared.group)
 
 
 def whole_report_capabilities(key: str) -> set[str]:
@@ -512,9 +516,17 @@ def tenant_or_404(tenant_id: int):
     if status is not None:
         refused(why)
         abort(status)
+    given_to_token([tenant_id])
     if (request.view_args or {}).get("tenant_id") == tenant_id:
         g.open_client = tenant  # the client this page is about: the menu names it
     return tenant
+
+
+def given_to_token(tenant_ids) -> None:
+    """Note that this request's API token is being given these clients' report data (``web/download_limits.py`` keeps
+    it once the request has worked)."""
+    if g.get("api_token") is not None and "export" in (g.get("needed") or ()):
+        g.setdefault("api_given", set()).update(tenant_ids)
 
 
 def _refusal(tenant_id: int, needed, endpoint=None, values=None) -> tuple[object, int | None, str]:

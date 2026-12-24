@@ -388,6 +388,8 @@ def _rotate_tenant_keys(conn, vault, cfg, new: bool) -> None:
             with transaction(conn):
                 backup_signing.rotate(cfg)
                 cloud_backups.rotate_opener(cfg)
+            if not cfg.backup_signing_keys:  # that one is changed where it comes from
+                audit(conn, "cli", "worker_keys_rotated")
             print(f"New worker key written to {cfg.tenant_keys_file}. Save a copy of that file too.")
             keys = vault.tenant_keys
         else:
@@ -546,7 +548,7 @@ def _worker_running(cfg) -> bool:
 def _restore(cfg, source, events, force: bool) -> None:
     """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
     ``backups.restore_events``."""
-    from . import restore_command, restoring
+    from . import download_limits, history_check, restore_command, restoring
     from .backups import RestoreError, restore
     from .db import latest_version
 
@@ -562,6 +564,7 @@ def _restore(cfg, source, events, force: bool) -> None:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             clear_setup_token(cfg.data_dir)  # made while the new server had no admin; the backup has one
         longer = restore_command.keep(conn, cfg, before)
+        limits = download_limits.described(download_limits.limits(conn))
     if result.get("damaged"):
         print(
             f"The database it replaced was damaged, so it couldn't be copied: it was moved aside whole as "
@@ -572,6 +575,12 @@ def _restore(cfg, source, events, force: bool) -> None:
     print(f"Restored {source} (database version {result['version']}).")
     if result.get("events"):
         print(f"Put back {plural(result['events'], 'missing activity history file')} from the backup folder.")
+    if result.get("history_missing"):
+        gone = history_check.named(result["history_missing"])
+        print(
+            f"Not in the activity history that came with this backup: {gone}. "
+            "If you have an older copy, its events folder may still have it."
+        )
     if result.get("history_forgotten"):
         print(
             "No activity history came with this backup (no events folder beside it), so sign-ins and audit "
@@ -584,6 +593,7 @@ def _restore(cfg, source, events, force: bool) -> None:
         print("Shorter just before the restore, now as in the backup: " + "; ".join(longer.than_today) + ".")
     if longer.than_copy or longer.than_today:
         print("To delete sooner, change that in Settings > Data retention, or for one client in its Settings tab.")
+    print(f"Downloads are limited as in the backup (Settings > Alerts): Office Sentry {limits}.")
     if result["version"] < latest_version():
         print(f"It's upgraded to version {latest_version()} when the portal starts.")
     with closing(connect(cfg.db_path)) as conn:
@@ -599,13 +609,32 @@ def cmd_cloud_restore(args, cfg):
         sys.exit("Not restored: the worker is running. Stop both first (docker compose stop web worker).")
     try:
         cloud_restore.run(
-            cfg, lambda source, events: _restore(cfg, source, events, args.force), input, getpass.getpass, print
+            cfg,
+            lambda source, events: _restore(cfg, source, events, args.force),
+            input,
+            getpass.getpass,
+            print,
+            args.keep_sign_ins,
         )
     except cloud_restore.Stop as exc:
         sys.exit(f"Not restored: {exc}")
     except (EOFError, KeyboardInterrupt):
         sys.exit("\nNot restored: nothing was changed.")
     print("Start the portal and the worker: docker compose up -d")
+
+
+def cmd_cloud_log(args, cfg):
+    """Save the copy of the activity log in cloud storage as a CSV file, and say what's missing from it."""
+    from pathlib import Path
+
+    from . import cloud_log_reader, cloud_restore
+
+    try:
+        cloud_log_reader.run(cfg, Path(args.file), input, getpass.getpass, print)
+    except cloud_restore.Stop as exc:
+        sys.exit(f"Not saved: {exc}")
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nNot saved.")
 
 
 def cmd_cloud_send_now(args, cfg):
@@ -680,11 +709,14 @@ def cmd_check_backup(args, cfg):
     source = Path(args.file)
     try:
         genuine, why = backup_copies.verdict(source, cfg)
-        if genuine is False:  # unsigned is said, not refused: copies from before 2.9 are
+        if genuine is False:  # unsigned is said, not refused: copies from before 2.10 are
             raise RestoreError(why)
         if genuine is None and args.record and backup_signing.signer(cfg):  # the drill, on a server that signs them
             raise RestoreError(why)
-        found = inspect(source, cfg)
+        listed = Path(args.history).read_text(encoding="utf-8").splitlines() if args.history else None
+        found = inspect(source, cfg, listed)
+        if problem := found["history"].problem:
+            raise RestoreError(problem)
     except (RestoreError, OSError, sqlite3.Error) as exc:
         if args.record:
             record_status(cfg.data_dir, "restore_check", False, f"{source.name}: {exc}")
@@ -698,6 +730,7 @@ def cmd_check_backup(args, cfg):
         f"{found['bytes'] / 2**20:,.1f} MB unpacked."
     )
     print(why)
+    print(found["history"].note)
     if found["keys_note"]:
         print(found["keys_note"])
 
@@ -935,6 +968,7 @@ def cmd_live_test(args, cfg):
             args.connection,
             args.dns_over_https,
             Path(args.canary) if args.canary else None,
+            args.permissions,
         )
     )
 
@@ -1059,6 +1093,11 @@ def main(argv=None):
     check = sub.add_parser("check-backup", help="check a backup is sound and say what's in it, without restoring it")
     check.add_argument("file", help="the backup to check (.db or .db.gz)")
     check.add_argument("--record", action="store_true", help="record the result as the restore check")
+    check.add_argument(
+        "--history",
+        metavar="FILE",
+        help="a list of the off-site storage's activity history files, one a line, when they aren't beside the copy",
+    )
     check.set_defaults(func=cmd_check_backup)
 
     newest = sub.add_parser("newest-backup", help="name the newest backup in a folder that this worker signed")
@@ -1077,7 +1116,19 @@ def main(argv=None):
         "cloud-restore", help="fetch a copy from cloud storage and restore it; asks for the storage and recovery keys"
     )
     cloud.add_argument("--force", action="store_true", help="restore even if the worker seems to be running")
+    cloud.add_argument(
+        "--keep-sign-ins",
+        action="store_true",
+        help="if you know that a copy that can't be checked is yours: let the people in it sign in as before",
+    )
     cloud.set_defaults(func=cmd_cloud_restore)
+
+    cloud_log = sub.add_parser(
+        "cloud-log",
+        help="save the copy of the activity log in cloud storage as CSV; asks for the storage and recovery keys",
+    )
+    cloud_log.add_argument("file", nargs="?", default="activity-log.csv", help="the file to make (activity-log.csv)")
+    cloud_log.set_defaults(func=cmd_cloud_log)
 
     now = sub.add_parser(
         "cloud-send-now", help="send cloud copies without waiting a day after the storage or recovery key changed"
@@ -1157,6 +1208,12 @@ def main(argv=None):
         "--dns-over-https",
         action="store_true",
         help="look DNS records up over HTTPS, where this machine's DNS is blocked",
+    )
+    live.add_argument(
+        "--permissions",
+        action="store_true",
+        help="only try the permissions added in 2.10 (Teams phone, Purview, Defender for Endpoint) and print whether "
+        "each one answered: counts, field names and error codes, never anything from the tenant",
     )
     live.set_defaults(func=cmd_live_test)
 

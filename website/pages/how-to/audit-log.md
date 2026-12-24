@@ -74,6 +74,7 @@ months to seven years, or forever):
 - **Needs attention** at the top picks out an admin opening someone else's mailbox, a rule that forwards or
   deletes mail, a new anyone link, auditing switched off, and anyone deleting 100 files or more within an
   hour.
+- **Alerts through the day** tell you, usually within about two hours, when mail is forwarded outside, someone deletes 100 files or more in an hour, or auditing is switched off.
 - Each person's page shows what they did beside their sign-ins.
 - The check *The Microsoft 365 audit log is on* runs for every client, with or without the add-on, so a
   client whose log is off is found before anyone needs it.

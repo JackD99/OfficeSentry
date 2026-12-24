@@ -43,7 +43,7 @@ from . import clouds, gate, once, outbound
 from .db import is_locked
 from .text import nouns, one_line
 
-EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+\Z")
 MAX_RECIPIENTS = 20
 GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
 
@@ -136,13 +136,13 @@ class Email:
 def parse_recipients(raw: str) -> list[str] | None:
     """Split a comma/semicolon/newline separated list; None if any address is invalid."""
     addrs = [a.strip() for a in re.split(r"[,;\s]+", raw or "") if a.strip()]
-    if not addrs or len(addrs) > MAX_RECIPIENTS or not all(EMAIL_RE.match(a) for a in addrs):
+    if not addrs or len(addrs) > MAX_RECIPIENTS or not all(valid_email(a) for a in addrs):
         return None
     return list(dict.fromkeys(addrs))
 
 
 def valid_email(addr: str) -> bool:
-    return bool(EMAIL_RE.match(addr or ""))
+    return bool(EMAIL_RE.fullmatch(addr or "")) and addr.isprintable()
 
 
 def mail_settings(conn) -> dict:

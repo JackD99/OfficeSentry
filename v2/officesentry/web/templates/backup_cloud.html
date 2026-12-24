@@ -7,25 +7,26 @@
 <div class="page-head"><div><h2 class="page-title">{{ 'Change cloud storage' if stored else 'Connect cloud storage' }}</h2>
   <div class="sub">Everything is encrypted before it leaves this server. The storage provider can't read it.</div></div></div>
 <div class="grid-main">
-<form method="post" class="card" action="{{ url_for('backups.save_cloud') }}">{{ csrf() }}
+<form method="post" class="card" data-storage-form action="{{ url_for('backups.save_cloud') }}">{{ csrf() }}
   <ol class="setup-steps flush-steps">
     <li class="current"><div class="step-title">Make a bucket and a key</div>
-      <div class="step-body"><p>A bucket is a private folder at a storage company. Pick a different company from the one that runs this server, and turn on <strong>Object Lock</strong> when you make the bucket: it can't be turned on later at most of them.</p>
-      {% for g in guides %}<details class="small"><summary>{{ g.name }}</summary><ol>{% for s in g.steps %}<li>{{ s }}</li>{% endfor %}</ol></details>{% endfor %}</div></li>
+      <div class="step-body"><p>A bucket is a private folder at a storage company. Pick a different company from the one that runs this server, and turn on <strong>Object Lock</strong> when you make the bucket: it can't be turned on later at most of them. Azure calls a bucket a container, and the lock version-level immutability.</p>
+      {% for g in guides %}<details class="small"><summary>{{ g.name }}{% if g.new %} <span class="pill info">New, not tried on a real account yet</span>{% endif %}</summary><ol>{% for s in g.steps %}{% set say, _, run = s.partition('\n') %}<li>{{ say }}{% if run %}<pre class="secret recovery-key">{{ run }}</pre>{% endif %}</li>{% endfor %}</ol></details>{% endfor %}</div></li>
     <li class="current"><div class="step-title">Enter where it is</div>
       <div class="step-body">
       <label>Address<input name="endpoint" value="{{ form.endpoint }}" required maxlength="200" placeholder="s3.eu-central-003.backblazeb2.com" autocomplete="off" spellcheck="false"><span class="hint">Your provider calls it the endpoint.</span></label>
-      <label>Bucket<input name="bucket" value="{{ form.bucket }}" required maxlength="63" autocomplete="off" spellcheck="false"></label>
-      <label>Region <span class="faint">(optional)</span><input name="region" value="{{ form.region }}" maxlength="40" autocomplete="off" spellcheck="false"><span class="hint">Worked out from the address for Backblaze B2, Wasabi, Amazon S3 and Hetzner.</span></label>
-      <label>Key ID<input name="key_id" value="{{ form.key_id }}" required maxlength="200" autocomplete="off" spellcheck="false"><span class="hint">Or access key.</span></label>
-      <label>Secret key<input type="password" name="secret" autocomplete="new-password" maxlength="500"{% if not stored %} required{% endif %}><span class="hint">{% if stored %}Leave empty to keep the one saved, unless you change the address, bucket or key ID. {% endif %}Only the background worker can read it once it's saved.</span></label>
+      <p class="small" data-for="azure" hidden><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet, only with a stand-in that follows Microsoft's documentation. Connecting checks yours, and says what it can't confirm. Until you've seen it work, keep another copy off this server too.</p>
+      <label><span data-for="s3">Bucket</span><span data-for="azure" hidden>Container</span><input name="bucket" value="{{ form.bucket }}" required maxlength="63" autocomplete="off" spellcheck="false"></label>
+      <label data-for="s3">Region <span class="faint">(optional)</span><input name="region" value="{{ form.region }}" maxlength="40" autocomplete="off" spellcheck="false"><span class="hint">Worked out from the address for Backblaze B2, Wasabi, Amazon S3 and Hetzner.</span></label>
+      <label data-for="s3">Key ID<input name="key_id" value="{{ form.key_id }}" required maxlength="200" autocomplete="off" spellcheck="false"><span class="hint">Or access key.</span></label>
+      <label><span data-for="s3">Secret key</span><span data-for="azure" hidden>SAS token</span><input type="password" name="secret" autocomplete="new-password" maxlength="500"{% if not stored %} required{% endif %}><span class="hint">{% if stored %}Leave empty to keep the one saved, unless you change <span data-for="s3">the address, bucket or key ID</span><span data-for="azure" hidden>the address or container</span>. {% endif %}Only the background worker can read it once it's saved.</span></label>
       </div></li>
     {% if not stored %}
     <li class="current"><div class="step-title">Save your recovery key</div>
       <div class="step-body">{{ recovery_key(form.recovery_public, sheet) }}</div></li>
     {% endif %}
     <li class="current"><div class="step-title">{{ 'Check it' if stored else 'Connect it' }}</div>
-      <div class="step-body"><p>Office Sentry saves a small locked file, reads it back and tries to delete it, which the storage should refuse.</p>
+      <div class="step-body"><p>Office Sentry saves a small file, locked for {{ locked_days }} days, and reads it back. Then it tries to replace it and to delete it, which the storage shouldn't allow. If the lock can't be confirmed, Backups says so.</p>
       <p>{% if stored %}If you change the address or the bucket, nothing{% else %}Nothing{% endif %} else goes there for a day, in case somebody other than you did this: every Administrator is told, and can stop it. Backups go on being made on this server.</p>
       {% if not confirmed %}{{ confirm_here(current_user) }}{% endif %}
       <div class="form-actions"><button class="primary">{{ 'Save and check' if stored else 'Connect' }}</button><a class="btn ghost" href="{{ url_for('backups.index') }}">Cancel</a></div></div></li>
@@ -41,4 +42,5 @@
 </div>
 </div>
 <script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='storage.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

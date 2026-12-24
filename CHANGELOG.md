@@ -9,27 +9,38 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.9.0] - 2026-12-24
+## [2.10.0] - 2026-12-24
 
-Backups and restores from the app, one place to deal with a break-in, settings for a single client, six new reports, and
-a clearer look with one menu in both layouts.
+Backups and restores from the app, one place to deal with a break-in, eleven new reports, settings for a single client, and
+a clearer look with one menu in both layouts. It also holds everything planned for 2.9, which wasn't released by itself: this
+is the version after 2.8.
 
 ### Action required
 
-1. **Save the worker's key file again** after the first backup on 2.9.0:
+1. **Save the worker's key file again** after the first backup on 2.10.0:
    `docker compose exec worker cat /tenant-keys/tenant-keys.json`. It now also holds the key that signs backups. If you
    connect cloud storage, save it once more that day.
 2. **Check an earlier restore.** If you've used the `restore` command since 2.1.0, open *Activity history* for each client
    that was first collected after that backup was made. The people listed should be that client's own. If they aren't,
-   save any reports you need, delete the client and add it again: that clears it, and new clients are safe from 2.9.0. If
+   save any reports you need, delete the client and add it again: that clears it, and new clients are safe from 2.10.0. If
    you've never used `restore`, there's nothing to do.
-3. **Read a client's evidence pack again** before you send or rely on one from 2.8. The checks behind some answers are
+3. **Three new read-only permissions.** Press *Update the app* under *Settings → App connection*, then send each client the
+   approval link on its *What's new* page, which is there the morning after the update. Until a client approves, only the reports that need them say they're waiting.
+   Everything else carries on ([v2/docs/updating.md](v2/docs/updating.md#when-a-release-adds-permissions)).
+4. **For *Software weaknesses*, create the Defender app** under *Settings → Defender for Endpoint*, and send its link to the
+   clients that have Defender for Business or Defender for Endpoint Plan 2. Skip this if you don't want the report
+   ([v2/docs/defender-app.md](v2/docs/defender-app.md)).
+5. **Read a client's evidence pack again** before you send or rely on one from 2.8. The checks behind some answers are
    stricter (see Changed).
-4. **A backup job of your own** that runs `backup` in the `web` container still works, but its copies aren't signed and the
+6. **A backup job of your own** that runs `backup` in the `web` container still works, but its copies aren't signed and the
    worker makes one as well. Change `web` to `worker`, or remove the job.
-5. **Kubernetes:** delete the old backup job, `kubectl -n officesentry delete cronjob officesentry-backup`. The worker's
+7. **Off-site backups with `deploy/jobs.sh`:** download this release's `jobs.sh` over yours. The old one still makes backups,
+   but its restore check can't tell when months of activity history are missing.
+8. **Kubernetes:** delete the old backup job, `kubectl -n officesentry delete cronjob officesentry-backup`. The worker's
    own nightly backup replaces it. With Kubernetes or a container manager, give the worker, never the portal,
    `OFFICESENTRY_BACKUP_SIGNING_KEY` to have backups signed ([v2/docs/backups.md](v2/docs/backups.md)).
+9. **If you filter what the server can reach**, allow `*.ps.compliance.protection.outlook.com` for Data protection and
+   `api.security.microsoft.com` for Software weaknesses.
 
 **Shared files are all read again after the update**, to tell a file's own permissions from the ones it inherits. For a
 client with a lot of files that can take several nights. Until then, File and folder permissions says it still shows what
@@ -37,14 +48,46 @@ the earlier version read.
 
 ### New Microsoft permissions
 
-None. No client needs to approve anything.
+Three read-only application permissions, released together so each client approves once:
+
+| Permission | API | For |
+|---|---|---|
+| `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers |
+| `CallRecord-PstnCalls.Read.All` | Microsoft Graph | Calls to and from outside numbers, kept as monthly totals |
+| `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | The data protection rules in Microsoft Purview |
+
+The last is the only permission Microsoft offers for those rules. Office Sentry runs nine commands with it, which only read,
+and the Global Reader role it uses can't change anything. Microsoft doesn't offer the phone permissions in every national
+cloud, and clients there aren't asked for them. No client has to give Office Sentry a new role.
+
+Four more are in the separate Defender app, for the clients you send it to: `Machine.Read.All`, `Software.Read.All`,
+`Vulnerability.Read.All` and `SecurityRecommendation.Read.All` (WindowsDefenderATP). Microsoft refuses a whole approval if the
+client has never had one of the services in it, so Defender has an app and a link of its own.
 
 ### Database upgrade
 
 Yes, applied on start as usual, after a copy of the database is made. 2.8.0 refuses the upgraded database, so going back
-means restoring that copy. Migrations 63 to 72 add tables and columns for client settings, the Administrators' alert
-address, cloud backups, recently viewed reports, changed checks, assistant connections, emails that couldn't be confirmed
-and what each person has seen on Today. They take no time, and nothing already stored changes.
+means restoring that copy. Migrations 63 to 77 add tables and columns for client settings, the Administrators' alert
+address, cloud backups, recently viewed reports, changed checks, assistant connections, emails that couldn't be confirmed,
+what each person has seen on Today, the Defender app, who can open phone calls, the watch on Office Sentry's own app and
+audit log alerts. They're quick on any size of database, and nothing you've collected changes. There are no migrations 66, 68 and 74.
+
+### Not tried on a real account yet
+
+These were tested against stand-ins that follow the provider's documentation. Keep another copy off the server until you've
+seen them work, and please [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose):
+
+- **Azure Blob Storage** for cloud backups.
+- **The stricter check that cloud storage really locks copies.** If it can't confirm a lock, copies still go up and Backups
+  says so.
+- **The copy of the activity log** in cloud storage.
+- **Cloud backups as a whole**, on Backblaze B2, Wasabi, Amazon S3 or Hetzner, and restoring from them. Look at *Settings →
+  Backups* after the first weekly test.
+- **Audit log alerts through the day**, and **Is anyone else using our app?**, on a live client.
+
+The new permissions were tried on a real tenant, and Microsoft answered, but it had little to show. So check the figures in
+Teams phone numbers, Teams phone calls, Data protection and Software weaknesses against Microsoft's own pages for your first
+client.
 
 ### Added
 
@@ -55,11 +98,19 @@ and what each person has seen on Today. They take no time, and nothing already s
 - **Cloud backups**: send every backup to S3-compatible storage of your own, such as Backblaze B2, Wasabi, Amazon S3 or
   Hetzner. Copies are encrypted before they leave the server. With Object Lock, nobody can delete them for 30 days. The
   worker downloads and checks the newest one every week.
+- **Azure Blob Storage** works for cloud backups too. It needs a container with version-level immutability and a SAS token for
+  that container alone, and you're told a month before the token ends.
 - **A recovery key**, made in your browser and never sent to the server, opens your cloud copies on a new server with
   `cloud-restore`. `cloud-send-now` sends the first copy without the day's wait.
 - **Restore from the app**: an Administrator can restore a copy from the server or the cloud. The worker tries it to one
   side first, and the page lists what you'd lose and who could see or do more. *Undo* works for 30 days. After a restore,
   no email, alert or ticket goes out until an Administrator has gone down a short list.
+- **Restore onto a new server in the browser.** If a server is lost, or someone broke into it, install Office Sentry on a new
+  one and choose *Restore from a backup instead* on its first page. It finds your copies in the cloud storage, brings one
+  back and lists what's left to do. After a break-in it resets every sign-in, leaves Microsoft sign-in off until you've
+  checked it, and trusts nothing the old server knew.
+- **The restore check notices missing months of activity history**, and names them. Every restore says which months didn't
+  come back.
 - System alerts when a backup is less than half the size of the one before, when the newest copy is changed or goes
   missing, and when files turn up in your cloud storage that the server didn't put there.
 
@@ -71,6 +122,16 @@ and what each person has seen on Today. They take no time, and nothing already s
 - **Security alerts about Office Sentry itself**, by email to every Administrator with an alert address and to the alert
   webhook: sign-ins from a new address, new Administrators, resets, API tokens, unusual downloads and more. If a part of
   them fails, the rest carry on and every Administrator is told.
+- **Is anyone else using our app?** Each night Office Sentry checks its own Microsoft app in every client for a secret,
+  certificate or permission that shouldn't be there, and for sign-ins that weren't Office Sentry's or came from an address
+  that isn't your server's. You're alerted, and *Something's wrong* says what to do about each. Microsoft only shows the
+  sign-ins to clients with Entra ID P1, and the page says where it couldn't look.
+- **Replace every key**: a checklist of everything secret your installation holds, in the order to replace it, for after a
+  break-in or once a year. A step is only done when the old key has stopped working.
+- **A copy of the activity log outside the server.** With cloud backups connected, each entry can go to the same storage
+  within a minute, so somebody who takes over the server can't take back what has gone. It's encrypted to your recovery key,
+  locked for 90 days, and off until you turn it on under *Settings → Backups*. `python -m officesentry cloud-log` saves it as
+  a CSV and says what's missing.
 - A guide: [If someone gets in](v2/docs/if-someone-gets-in.md).
 
 **Clients and settings**
@@ -86,6 +147,17 @@ and what each person has seen on Today. They take no time, and nothing already s
 
 **Reports**
 
+- **Data protection**: whether anything stops sensitive data from leaving by email, SharePoint, OneDrive, Teams or computers,
+  which rules are only testing, who can use which sensitivity label, and how long things are kept. It reads the rules set up
+  in Microsoft Purview, never the files or messages they protect.
+- **Ready for Copilot**: what people could suddenly find if Microsoft 365 Copilot were switched on, from sites everyone can
+  open to files shared with everyone, with what to do first. The sites and files part needs no Copilot licence.
+- **Software weaknesses**: which updates would close the most known weaknesses on a client's devices, which weaknesses
+  already have a published attack, and which software is no longer supported. It needs the Defender app.
+- **Teams phone numbers**: every number, what each is used for, the ones nobody uses, and people paying for a Calling Plan
+  without a number. Numbers show only their country code and last three digits unless an Administrator chooses otherwise.
+- **Teams phone calls**: what calls cost each month, who made them, where they went, which numbers had none and which
+  unassigned numbers people still ring. Where a phone company bills the calls, it says so instead of showing a cost of zero.
 - **People to look at first**: whose account would worry you most if it were stolen, with the reasons in words.
 - **Leavers, fully closed**: every blocked account with what's still open on it, and what to do about each.
 - **What email protection stopped**: the phishing, malware and spam caught each day for 90 days, dangerous links people
@@ -101,6 +173,15 @@ and what each person has seen on Today. They take no time, and nothing already s
 - **Security alerts** counts data loss prevention and insider risk alerts apart from the rest. **Empty, nested and dynamic
   groups** flags dynamic groups on the memberOf rule Microsoft stopped updating.
 - **Recently viewed**: the last five reports you opened, on any computer. Press `/` to see them.
+
+**Alerts from the audit log add-on**
+
+- **Through the day.** Office Sentry now looks every 30 minutes for what can't wait: mail forwarded outside, a rule that
+  looks like a hacked mailbox, a mass delete, auditing turned off, a mailbox export or malware. You usually hear within about
+  two hours instead of the next morning. It needs nothing new from clients, and *Settings → Alerts* can put it back to once a
+  night.
+- An alert when a client's audit log can't be read any more, because the add-on was removed or its feed was stopped.
+- Rules that move mail to a folder nobody opens, such as RSS Feeds, show under *Needs attention* and alert.
 
 **Today, Reviews and the report editor**
 
@@ -166,6 +247,10 @@ and what each person has seen on Today. They take no time, and nothing already s
 - **Shorter guides.** Updating, backups, restoring, keys and server size each have a short page of their own.
 - **A new front page on the website**, following one finding from the client's review to the engineer's check. The
   comparisons with CIPP and AdminDroid were checked again.
+- **Audit log alerts** put identical changes on one line with their number and always say how many more there were. Forwarding
+  to one of the client's own mailboxes, and rules that only delete mail, wait for the night's message. If someone goes on to
+  delete more files than an alert said, you're told again. The generic webhook's `events` each have a new `count`.
+- A client's tabs are easier to tap on a phone, and a link under a page's heading is underlined.
 - For contributors: CI no longer tests the same files twice after a merge.
 
 ### Fixed
@@ -176,7 +261,13 @@ and what each person has seen on Today. They take no time, and nothing already s
 - **Confirm with Microsoft** and **Connect my Microsoft account** go to Microsoft again in Chrome and Edge.
 - **After a crash or restart**, a report email no longer goes to a client twice, alerts for new findings are no longer lost,
   findings are brought up to date within about five minutes, and a half-made Autotask ticket is tried again.
-- An update that a power cut stopped while the new version was starting finishes by itself. This helps updates from 2.9.0 on.
+- An update that a power cut stopped while the new version was starting finishes by itself. This helps updates from 2.10.0 on.
+- An audit log alert that couldn't be sent, or was found just before the worker stopped, is kept and sent again for up to 3
+  days, and *Recent alerts* says if Office Sentry gives up.
+- The daily history no longer builds on a collection that doesn't read back exactly as it was stored.
+- Collecting sign-ins or audit events for two clients at the same moment at the start of a month could fail one of them with
+  "database is locked".
+- `/` opens the search box again straight after Escape closed it.
 - One background step that fails no longer keeps the ones after it from running.
 - Two backups started at the same moment no longer make each other fail, and what an interrupted one left behind is removed.
 - **File and folder permissions** listed files that only inherit their site's permissions, and left out a file with a link
@@ -212,8 +303,22 @@ and what each person has seen on Today. They take no time, and nothing already s
   stops working.
 - A change to the alert webhook, email delivery or an Administrator's alert address is sent to the old one first.
 - **The worker signs each backup** with a key only it has. `restore` refuses a copy that was changed or isn't signed unless
-  you add `--unsigned`, which is how to restore a copy from before 2.9.0. If that key may have been stolen,
+  you add `--unsigned`, which is how to restore a copy from before 2.10.0. If that key may have been stolen,
   `rotate-keys --distrust-old-backups` stops older copies being trusted.
+- **Download limits.** After downloading about 25 different clients in an hour, the next download asks for your password and
+  code again, or for Microsoft sign-in. After 300 files in an hour, downloads stop for that person until the oldest are an
+  hour old, and every Administrator is told. Emailed reports and the month-end run aren't affected. Change or turn off either
+  under *Settings → Alerts*.
+- An alert when an API token reads far more clients in an hour than it usually does.
+- **Phone calls are only ever kept as monthly totals**: never a call, its time or the number at the other end. Totals per
+  person are kept for three months unless you choose otherwise, and are left out of emailed and approved reports. *Phone
+  calls* is a capability of its own: Administrators, Team leaders and Account managers have it to start with, and nobody else
+  until you give it to them.
+- Security alerts still waiting to be sent are kept in the worker's own record. An alert that one address refuses still goes
+  to the others, and alerts go out when the server's disk is full.
+- **A cloud copy that can't be checked isn't trusted.** Nobody in such a copy can sign in afterwards, the server keeps its
+  own keys, and emails stay paused until an Administrator has looked things over. On the command line, `--keep-sign-ins`
+  leaves the accounts as they were.
 - Nothing goes to newly connected or changed cloud storage for a day. Every Administrator is emailed when it changes, with a
   button to stop it.
 - Cloud copies include `secrets.json`, encrypted to your recovery key alone. Copies on the server still never have it, and
@@ -2773,7 +2878,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.9.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.9.0
+[2.10.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.10.0
 [2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
 [2.6.5]: https://github.com/JackD99/OfficeSentry/compare/v2.6.4...v2.6.5

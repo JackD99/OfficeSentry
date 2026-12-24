@@ -121,7 +121,7 @@ The page follows along, through the portal's restart, and the activity log recor
 5. **Checks it's working.** The portal and the worker must report healthy on exactly that image.
 6. **Restarts the updater** on the new version too.
 
-From 2.9.0 the updater stops the portal and the worker first, and has the new version copy and upgrade the database while
+From 2.10.0 the updater stops the portal and the worker first, and has the new version copy and upgrade the database while
 nothing else is running. It keeps a fingerprint (SHA-256) of that copy where the portal can't write, and going back only
 restores a copy that still matches it. The copy's name also has 16 random letters and digits after the time. The portal is
 down for a few seconds longer than before, about ten more for each 3 GB of database.
@@ -158,7 +158,8 @@ they come together so each client approves once. After updating:
 1. **Update your app, once.** *Settings → App connection* shows "Update this app" on each connection that needs it. Press
    *Update the app* and sign in to your own (the MSP's) tenant as a Global Administrator, Application Administrator or Cloud
    Application Administrator. Office Sentry adds the new permissions and keeps everything else.
-2. **Ask each client to approve.** *Settings → Onboarding* lists the ones to ask. Each one's *What's new*
+2. **Ask each client to approve**, from the morning after the update: Office Sentry sees who hasn't approved when it collects
+   that night. *Settings → Onboarding* lists the ones to ask. Each one's *What's new*
    page has the email to send, the approval link and a PDF saying what each new permission reads and adds. Office Sentry
    re-reads a client's permissions when they come back from Microsoft's page.
 

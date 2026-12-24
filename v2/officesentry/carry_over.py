@@ -14,10 +14,20 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   disabled (``Asked.over_break_in``).
 * A client left out of AI assistants stays out. A connection for assistants that a team shares is ended: the copy
   may have it reading more than it was later left with (``_team_connections``).
+* Phone numbers are shown in full only if the copy and today both say so.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
-  a shorter time that came back would cut it, and the activity history no copy holds, the next night.
+  a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
+  totals per person are kept for the shorter, and what has run out goes from the copy at once.
+* The watch for a break-in (``_watch``) trusts nothing from before. No address counts as this server's until it's proven
+  again, since the old server may still be running in someone else's hands. (Undoing a restore keeps the ones the copy
+  and today both have.) What was found out about our own Microsoft app is kept from both, and explained only where both
+  say so. A download limit is the lower of the two.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
+* The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
+  worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
+* A new, empty server (``onto_new_server``) has no today to go by. What a backup can't know was closed since is closed:
+  every browser, API token and auditor link. Who left, or lost access, since then is for an Administrator to look over.
 
 ``losses`` says what a restore takes away, for the page that asks. ``regained`` compares who can see and do what,
 by asking the same code that decides it, so whatever the rules above miss is still shown to an Administrator.
@@ -30,7 +40,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import backup_copies, client_settings, retention, share_links, sso
+from . import (
+    backup_copies,
+    client_settings,
+    cloud_log,
+    download_limits,
+    own_app,
+    phone_numbers,
+    retention,
+    share_links,
+    sso,
+)
 from .api import assistants, tokens
 from .client_portal import for_tenant
 from .db import transaction, utcnow
@@ -80,11 +100,12 @@ class Asked:
     by: str  # the Administrator who asked, by name
     bring_back: tuple[int, ...] = ()  # deleted clients to have back
     over_break_in: bool = False  # undoing a restore, and the copy may be as an intruder left it
+    unchecked: bool = False  # nothing shows that the copy came from a server of ours (``new_server.py``)
 
     @property
     def resets(self) -> bool:
         """Whether every sign-in is reset (``reset_access``)."""
-        return self.why == BROKE_IN or self.over_break_in
+        return self.why == BROKE_IN or self.over_break_in or self.unchecked
 
     @property
     def access_is_todays(self) -> bool:
@@ -235,12 +256,33 @@ def _carry(conn, asked: Asked) -> Carried:
     _ways_in(conn, asked)
     _settings(conn, asked)
     _assistants(conn, asked)
+    _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
     _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
     _nothing_twice(conn)
     _no_id_twice(conn)
     return done
+
+
+def onto_new_server(conn, by: str, why: str) -> None:
+    """Change the copy (``main``) for a server that was empty until now (``today``: ``new_server.py``). The server it
+    comes from may still be running, in somebody else's hands."""
+    asked = Asked(why, by)
+    with transaction(conn, immediate=False):
+        conn.execute("PRAGMA defer_foreign_keys = ON")
+        _signed_out(conn)
+        _team_connections(conn, asked)
+        for user in conn.execute("SELECT id FROM main.users").fetchall():
+            tokens.revoke_all(conn, user["id"], by, "restored onto a new server")
+        share_links.revoke_every(conn, by)
+        # Which of the security alerts were sent goes by the activity log, and that's the copy's here.
+        _take_settings(conn, tuple(k for k in SERVERS_OWN if k != "portal_alerts."))
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+        _watch(conn, asked)
+        _store(conn, own_app.RESTORED, utcnow())  # so each client's sign-ins are read as far back as there are any
+        _nothing_twice(conn)
+        _no_id_twice(conn)
 
 
 def _replace(conn, table: str, where: str) -> None:
@@ -310,7 +352,8 @@ def _clients(conn, asked: Asked) -> None:
     )
     here = "tenant_id IN (SELECT id FROM main.tenants)"
     # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
-    for table in ("audit_feeds", "event_cursors"):
+    # What was read and not yet alerted on goes with it, since it won't be read again.
+    for table in ("audit_feeds", "defender_approvals", "event_cursors", "audit_alerts"):
         _replace(conn, table, here)
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(
@@ -340,7 +383,11 @@ def _people(conn, asked: Asked, done: Carried) -> None:
         "UPDATE main.users SET session_version = 1 + MAX(session_version, COALESCE((SELECT t.session_version"
         f" FROM today.users t WHERE {SAME_USER}), 0))"
     )
-    # Signed-in browsers and half-finished sign-ins to Microsoft.
+    _signed_out(conn)
+
+
+def _signed_out(conn) -> None:
+    """End signed-in browsers and half-finished sign-ins to Microsoft."""
     for table in ("sessions", "consent_requests", "setup_sign_ins"):
         conn.execute(f"DELETE FROM main.{table}")
 
@@ -506,15 +553,23 @@ def _ways_in(conn, asked: Asked) -> None:
 
 
 def _settings(conn, asked: Asked) -> None:
-    keys = SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ())
-    where = " OR ".join("substr(key, 1, ?) = ?" if k.endswith(".") else "key = ?" for k in keys)
-    params = [v for k in keys for v in ((len(k), k) if k.endswith(".") else (k,))]
-    conn.execute(f"DELETE FROM main.settings WHERE {where}", params)
-    conn.execute(f"INSERT INTO main.settings (key, value) SELECT key, value FROM today.settings WHERE {where}", params)
+    _take_settings(conn, SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ()))
     if asked.access_is_todays:  # after a break-in, the storage from before it: today's may be the intruder's
         _replace(conn, "backup_destinations", "1")
     else:
         _no_looser(conn, asked.why)
+        _log_copy_stays_on(conn)
+    shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
+    if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+
+
+def _take_settings(conn, keys: tuple[str, ...]) -> None:
+    """Today's settings for ``keys``, and none where today has none. One that ends in a dot is all that start so."""
+    where = " OR ".join("substr(key, 1, ?) = ?" if k.endswith(".") else "key = ?" for k in keys)
+    params = [v for k in keys for v in ((len(k), k) if k.endswith(".") else (k,))]
+    conn.execute(f"DELETE FROM main.settings WHERE {where}", params)
+    conn.execute(f"INSERT INTO main.settings (key, value) SELECT key, value FROM today.settings WHERE {where}", params)
 
 
 def _store(conn, key: str, value: str) -> None:
@@ -541,6 +596,16 @@ def _no_looser(conn, why: str) -> None:
         was, now = both(key)
         if was == "1" and now != "1":
             _store(conn, key, "0")
+
+
+def _log_copy_stays_on(conn) -> None:
+    """The activity log goes on being copied to the storage if the backup or today says so, unless the backup has no
+    storage: storage connected later is asked about on its own."""
+    on = any(cloud_log.wanted(conn, f"{db}.settings") for db in ("main", "today"))
+    storage = conn.execute("SELECT 1 FROM main.backup_destinations").fetchone() is not None
+    conn.execute("DELETE FROM main.settings WHERE key = ?", (cloud_log.SETTING,))
+    if on and storage:
+        _store(conn, cloud_log.SETTING, "1")
 
 
 def _assistants(conn, asked: Asked) -> None:
@@ -579,6 +644,97 @@ def _team_connections(conn, asked: Asked) -> None:
             "INSERT INTO main.audit_log (ts, username, action, detail) VALUES (?, ?, ?, ?)",
             (now, asked.by, "assistant_team_connections_ended", f"{ended}, by restoring a backup"),
         )
+
+
+def _watch(conn, asked: Asked) -> None:
+    """The watch for a break-in (``own_app``, ``key_checklist``, ``download_limits``): a restore never quiets it."""
+    if asked.why == UNDO:
+        both = (
+            "EXISTS (SELECT 1 FROM temp.held m WHERE m.address = today.own_app_addresses.address AND m.{} IS NOT NULL)"
+        )
+        conn.execute("CREATE TEMP TABLE held AS SELECT * FROM main.own_app_addresses")
+        conn.execute("DELETE FROM main.own_app_addresses")
+        proven, confirmed = both.format("proven_at"), both.format("confirmed_at")
+        conn.execute(
+            "INSERT INTO main.own_app_addresses (address, first_seen, last_seen, proven_at, confirmed_at, confirmed_by)"
+            f" SELECT address, first_seen, last_seen, IIF({proven}, proven_at, NULL),"
+            f" IIF({confirmed}, confirmed_at, NULL), IIF({confirmed}, confirmed_by, NULL) FROM today.own_app_addresses"
+        )
+        conn.execute("DELETE FROM main.own_app_addresses WHERE proven_at IS NULL AND confirmed_at IS NULL")
+        conn.execute("DROP TABLE temp.held")
+        _replace(conn, "own_app_tokens", "1")
+    else:
+        own_app.start_again(conn)
+    _signs(conn)
+    _key_checklist(conn, asked)
+    _replace(
+        conn,
+        "download_claims",
+        "(tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)) AND user_id IN"
+        f" (SELECT main.users.id FROM main.users JOIN today.users t ON {SAME_USER})",
+    )
+    for key in download_limits.KEYS:
+        now = [
+            int(r[0]) if r and r[0].isdecimal() else download_limits.DEFAULTS[key]
+            for db in ("main", "today")
+            for r in [conn.execute(f"SELECT value FROM {db}.settings WHERE key = ?", (key,)).fetchone()]
+        ]
+        _store(conn, key, str(min((n for n in now if n), default=0)))  # 0 is no limit at all
+
+
+def _signs(conn) -> None:
+    """What was found out about our app, by the copy or today. One counts as explained only where both say so. One
+    that's gone today but wasn't in the copy is looked at again: the next night says whether it is."""
+    chosen = ", ".join(c for c in _columns(conn, "own_app_signs") if c != "id")
+    same = "(tenant_id, client_id, kind, subject)"
+    conn.execute("CREATE TEMP TABLE held AS SELECT * FROM main.own_app_signs")
+    conn.execute("DELETE FROM main.own_app_signs")
+    conn.execute(
+        f"INSERT INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM today.own_app_signs"
+        " WHERE tenant_id IN (SELECT id FROM main.tenants)"
+    )
+    conn.execute(f"INSERT OR IGNORE INTO main.own_app_signs ({chosen}) SELECT {chosen} FROM temp.held")
+    explained = " AND ".join(
+        f"{same} IN (SELECT tenant_id, client_id, kind, subject FROM {t} WHERE known_at IS NOT NULL)"
+        for t in ("temp.held", "today.own_app_signs")
+    )
+    conn.execute(f"UPDATE main.own_app_signs SET known_at = NULL, known_by = NULL, note = NULL WHERE NOT ({explained})")
+    conn.execute(
+        f"UPDATE main.own_app_signs SET gone_at = NULL WHERE {same} IN (SELECT tenant_id, client_id, kind, subject"
+        " FROM temp.held WHERE gone_at IS NULL)"
+    )
+    conn.execute("DROP TABLE temp.held")
+
+
+def _key_checklist(conn, asked: Asked) -> None:
+    """Today's, and the copy's when it has one under way that today knows nothing of. (``key_checklist`` itself leaves
+    out what was done before a restore that brought it back.)"""
+    kept = None
+    if (
+        asked.why != UNDO
+        and not conn.execute("SELECT 1 FROM today.key_replacements WHERE finished_at IS NULL").fetchone()
+    ):
+        kept = conn.execute(
+            "SELECT * FROM main.key_replacements m WHERE finished_at IS NULL AND NOT EXISTS (SELECT 1 FROM"
+            " today.key_replacements t WHERE t.started_at = m.started_at)"
+        ).fetchone()
+    steps = conn.execute(
+        "SELECT * FROM main.key_replacement_steps WHERE replacement_id = ?", (kept["id"] if kept else None,)
+    ).fetchall()
+    conn.execute("DELETE FROM main.key_replacement_steps")
+    for table in ("key_replacements", "key_replacement_steps"):
+        _replace(conn, table, "1")
+    if kept is None:
+        return
+    again = {k: kept[k] for k in kept.keys() if k != "id"}  # noqa: SIM118 (a row, not a dict)
+    marks = ", ".join("?" * len(again))
+    ident = conn.execute(
+        f"INSERT INTO main.key_replacements ({', '.join(again)}) VALUES ({marks})", tuple(again.values())
+    ).lastrowid
+    conn.executemany(
+        "INSERT INTO main.key_replacement_steps (replacement_id, step, state, done_at, done_by) VALUES (?, ?, ?, ?, ?)",
+        [(ident, s["step"], s["state"], s["done_at"], s["done_by"]) for s in steps],
+    )
 
 
 def _nothing_twice(conn) -> None:
@@ -625,7 +781,7 @@ def kept_for(conn, cfg) -> KeptFor:
 
 
 def _has_own_times(conn) -> bool:
-    """Not before 2.9. On the server's command line, a restored database isn't upgraded yet."""
+    """Not before 2.10. On the server's command line, a restored database isn't upgraded yet."""
     return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'client_settings'").fetchone() is not None
 
 
@@ -639,7 +795,8 @@ class Longer:
 
 def keep_longer(copy, cfg, today: KeptFor) -> Longer:
     """Keep each kind of data, and backups, as long as the longer of the two says, client by client. By what applies,
-    so a time that isn't set counts as the default."""
+    so a time that isn't set counts as the default. Phone call totals per person go by the shorter
+    (``retention.longest``), and those that ran out since the copy are deleted from it here."""
     was = kept_for(copy, cfg)
     if today.backups > was.backups:
         backup_copies.store_setting(copy, backup_copies.KEEP, str(today.backups))
@@ -661,6 +818,8 @@ def keep_longer(copy, cfg, today: KeptFor) -> Longer:
                 if getattr(policy, name) != getattr(now.policy(t), name):
                     value = retention.stored_value(name, getattr(policy, name))
                     client_settings.save(copy, t, key, value, "a restore")
+    for policy, whose in kept_for(copy, cfg).plan.groups("call_months"):
+        retention.prune_calls(copy, policy.call_months, whose=whose)
 
     def than(before: retention.Plan) -> list[str]:
         for_all = retention.lengthened(before.default, default)

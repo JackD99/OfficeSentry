@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% block title %}Our app · Something's wrong{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('trouble.index') }}">&larr; Something's wrong</a></div>
+<div class="page-head"><div><h2 class="page-title">Our app</h2>
+  <div class="sub">Office Sentry reads every client as one Microsoft app. Each night it checks that nobody else can sign in as that app, and that nobody did.</div></div></div>
+
+<p class="intro-line">{% if o.signs %}<span class="pill bad">Look at this</span>{% elif o.count('clear') == o.clients|length and o.clients %}<span class="pill ok">All clear</span>{% endif %} {{ o.sentence }}</p>
+
+<div class="grid-main">
+<div class="stack">
+{% if o.signs %}
+<section class="card flush">
+  <div class="card-head"><h2>To explain <span class="count">{{ o.signs|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>What</th><th>Client</th><th>Last seen</th><th></th></tr></thead>
+    <tbody>{% for s in o.signs %}
+    <tr><td><span class="sev sev-{{ severity(s.kind, s.subject) }}">{{ severity(s.kind, s.subject)|capitalize }}</span> <strong>{{ what(s) }}</strong></td><td data-label="Client">{{ s.client }}</td><td data-label="Last seen" class="nowrap">{{ ts(s.last_seen) }}</td>
+      <td class="right"><a class="btn sm" href="{{ url_for('own_app.sign', sign_id=s.id) }}">What to do</a></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if o.unsettled %}
+<section class="card flush" id="addresses">
+  <div class="card-head"><h2>Which of these is your server?</h2></div>
+  <p class="intro">The app was signed in to from {{ 'this address' if o.unsettled|length == 1 else 'these addresses' }}, and Office Sentry can't tell yet whether {{ 'it is' if o.unsettled|length == 1 else 'they are' }} its own. Look up your server's public address at your hosting company first. Don't go by which one looks familiar or was used most: someone with a copy of the certificate would be listed here too.</p>
+  <table class="stack-sm">
+    <thead><tr><th>Address</th><th>Where</th><th class="num">Clients</th><th class="num">Sign-ins</th><th>First seen</th><th></th></tr></thead>
+    <tbody>{% for a in o.unsettled %}
+    <tr><td class="mono">{{ a.address }}</td><td data-label="Where">{{ [a.city, a.country]|select|join(', ') or 'Unknown' }}</td><td data-label="Clients" class="num">{{ a.clients }}</td><td data-label="Sign-ins" class="num">{{ a.count }}</td><td data-label="First seen" class="nowrap">{{ ts(a.first) }}</td>
+      <td class="right"><form method="post" action="{{ url_for('own_app.address') }}">{{ csrf() }}<input type="hidden" name="address" value="{{ a.address }}"><button class="sm">This is my server</button></form></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card flush">
+  <div class="card-head"><h2>Clients <span class="count">{{ o.clients|length }}</span></h2></div>
+  {% if o.clients %}
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>Who can sign in as the app</th><th>Sign-ins by it</th><th>Looked at</th></tr></thead>
+    <tbody>{% for c in o.clients %}
+    <tr><td><strong>{{ c.tenant.name }}</strong></td><td data-label="Who can sign in">{% if c.open %}<span class="pill bad">{{ c.who }}</span>{% else %}{{ c.who }}{% endif %}</td><td data-label="Sign-ins">{{ c.sign_ins }}</td><td data-label="Looked at" class="nowrap">{% if c.looked_at %}{{ ts(c.looked_at) }}{% if c.state == 'unknown' %} <span class="pill warn">Not up to date</span>{% endif %}{% else %}<span class="faint">Not yet</span>{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="footnote table-note">Clients that are paused, archived or not connected yet aren't looked at. Nor are roles the app was given inside Exchange or Azure. Microsoft only shows an app's sign-ins to clients with Entra ID P1, and can take some hours to list one.</p>
+  {% else %}<div class="empty compact">No clients yet.</div>{% endif %}
+</section>
+</div>
+
+<div class="stack">
+<section class="card" id="registration">
+  <h2>{{ icon('shield') }} The app itself</h2>
+  {% for r in o.registrations %}
+  <h3>{{ r.name }}</h3>
+  <p>Checked in {{ r.client.name }}, which owns it.</p>
+  <dl class="kv stacked">
+    <dt>Owners, who can add a secret at any time</dt><dd>{{ r.owners|join(', ') or 'None' }}</dd>
+    <dt>Locked against secrets added in clients</dt><dd>{% if r.locked %}<span class="pill ok">Yes</span>{% else %}<span class="pill warn">No</span> In <a href="{{ r.admin_centre }}" rel="noopener" target="_blank">your Entra</a>: <em>App registrations</em> → the app → <em>Authentication</em> → <em>App instance property lock</em> → <em>Configure</em>, turn it on and tick all properties.{% endif %}</dd>
+  </dl>{% endfor %}
+  {% for r in o.unseen %}
+  <h3>{{ r.name }}</h3>
+  <p><span class="pill warn">Can't be checked from here</span></p>
+  <p class="muted small">A secret added to the app in your own Entra would open every client. Office Sentry can only see that if the Microsoft 365 that owns the app is one of your clients here. Add it, or look yourself now and then: <a href="{{ r.admin_centre }}" rel="noopener" target="_blank">your Entra</a>, <em>App registrations</em>, <span class="mono">{{ r.client_id }}</span>, <em>Certificates &amp; secrets</em>. There should be one certificate, and nothing under the other two tabs.</p>{% endfor %}
+  {% if not o.registrations and not o.unseen %}<p class="muted small">No app is connected yet.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>This server's addresses</h2>
+  {% if o.addresses %}<dl class="kv stacked">{% for a in o.addresses %}<dt class="mono">{{ a.address }}</dt><dd class="small">{% if a.proven_at %}Proven by its own sign-ins{% else %}{{ a.confirmed_by }} said so{% endif %}, last seen {{ ts(a.last_seen) }}
+    <form method="post" action="{{ url_for('own_app.forget') }}" class="inline">{{ csrf() }}<input type="hidden" name="address" value="{{ a.address }}"><button class="link">Not this server</button></form></dd>{% endfor %}</dl>
+  {% else %}<p class="muted small">Not known yet, so a sign-in from another address can't be told apart. Office Sentry learns it from its own sign-ins, usually by the second night.</p>{% endif %}
+</section>
+</div>
+</div>
+{% endblock %}

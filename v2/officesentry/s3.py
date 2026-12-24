@@ -8,6 +8,8 @@ Signature Version 4. Only https, and only to a public address, checked once and 
 **Versions matter.** In a bucket with Object Lock a delete without a version only hides the object, and storing
 one again under the same name puts a newer version in front of it. Both work with a stolen key, and neither
 harms the version underneath, so everything here names or lists versions, never just "the object".
+
+Azure Blob Storage is the other kind of storage (``azure_blob.py``), with a ``Bucket`` of its own that does the same.
 """
 
 from __future__ import annotations
@@ -111,6 +113,9 @@ def endpoint_problem(endpoint: str) -> str | None:
 
 
 class Bucket:
+    REFUSED = REFUSED
+    _token = None  # what adds the key to a request about to go, where it isn't in what ``_signed`` returns
+
     def __init__(self, endpoint: str, region: str, bucket: str, key_id: str, secret: str, clock=None):
         if problem := endpoint_problem(endpoint):
             raise StorageError(problem)
@@ -178,6 +183,7 @@ class Bucket:
                     method,
                     url,
                     headers={**send, **extra},
+                    auth=self._token,
                     data=body or None,
                     timeout=TIMEOUT,
                     allow_redirects=False,
@@ -195,20 +201,25 @@ class Bucket:
                 break
         raise problem
 
-    @staticmethod
-    def _refusal(reply) -> StorageError:
+    @classmethod
+    def _refusal(cls, reply) -> StorageError:
         code = ""
         try:
             code = _text(_parse(_limited(reply, 65536)), "Code")
         except StorageError:
             pass
         code = re.sub(r"[^A-Za-z0-9.]", "", code)[:60]
-        words = REFUSED.get(code) or (
+        words = cls.REFUSED.get(code) or (
             "The storage is busy or broken just now. It's tried again with the next backup."
             if reply.status_code >= 500 or reply.status_code == 429
             else f"The storage said no ({code or reply.status_code})."
         )
         return StorageError(words, code, reply.status_code)
+
+    @staticmethod
+    def _of(version: str) -> dict:
+        """What names one version of a file in a request, or the newest for ""."""
+        return {"versionId": version} if version else {}
 
     # -- Files ---------------------------------------------------------------------------------------------
 
@@ -231,7 +242,7 @@ class Bucket:
         return version
 
     def _is_locked(self, key: str, version: str, until: datetime) -> bool:
-        reply = self._send("HEAD", key, {"versionId": version} if version else {})
+        reply = self._send("HEAD", key, self._of(version))
         mode = reply.headers.get("x-amz-object-lock-mode", "")
         try:
             date = datetime.fromisoformat(reply.headers.get("x-amz-object-lock-retain-until-date", ""))
@@ -281,7 +292,7 @@ class Bucket:
 
     def read(self, key: str, version: str = "", limit: int = 2**20) -> bytes:
         """A small file, whole. One bigger than ``limit`` isn't what it should be, so it's refused."""
-        with self._open("GET", key, {"versionId": version} if version else {}) as reply:
+        with self._open("GET", key, self._of(version)) as reply:
             return _limited(reply, limit, key)
 
     def fetch(self, key: str, version: str, dest: Path, size: int) -> str:
@@ -290,7 +301,7 @@ class Bucket:
         hashed, count = hashlib.sha256(), 0
         try:
             with (
-                self._open("GET", key, {"versionId": version} if version else {}) as reply,
+                self._open("GET", key, self._of(version)) as reply,
                 open(dest, "r+b", opener=plainfile.plain) as f,
             ):
                 for block in reply.iter_content(2**20):
@@ -303,11 +314,11 @@ class Bucket:
             raise StorageError(f"The download stopped part way: {type(exc).__name__}. Try again.") from exc
         return hashed.hexdigest()
 
-    def versions(self, prefix: str, pages: int = MOST_PAGES) -> Iterator[Version]:
+    def versions(self, prefix: str, pages: int = MOST_PAGES, after: str = "") -> Iterator[Version]:
         """Every version of every file under ``prefix``, hidden ones too, newest first for each name. It's read as
         it's used, since anyone with the storage key can make the list long. One that has no end, or is longer than
-        ``pages`` answers, is an error (``TooMany``)."""
-        marks = {}
+        ``pages`` answers, is an error (``TooMany``). With ``after``, only names that come after it."""
+        marks = {"key-marker": after} if after else {}
         for _ in range(pages):
             root = _parse(self._send("GET", "", {"versions": "", "prefix": prefix, **marks}).body)
             for e in root:
@@ -334,7 +345,7 @@ class Bucket:
         self._send("PUT", key, {"retention": "", "versionId": version}, body=body.encode())
 
     def delete(self, key: str, version: str) -> None:
-        self._send("DELETE", key, {"versionId": version} if version else {})
+        self._send("DELETE", key, self._of(version))
 
 
 def _limited(reply: requests.Response, limit: int, what: str = "An answer") -> bytes:

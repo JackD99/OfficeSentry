@@ -18,16 +18,13 @@ from croniter import croniter
 
 from . import store
 from .collectors import REGISTRY, core, for_tenant
+from .db import iso
 
 log = logging.getLogger(__name__)
 
 DEFAULT_COLLECT_CRON = "0 2 * * *"
 # An emailed report waits this long for its refresh runs, then goes out anyway.
 REFRESH_WAIT = timedelta(hours=3)
-
-
-def iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def cron_problem(expr: str) -> str | None:

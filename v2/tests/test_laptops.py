@@ -1,4 +1,4 @@
-"""Laptop replacement plan and Laptop protection (2.9): the collector, both reports, and the price they use. Graph is
+"""Laptop replacement plan and Laptop protection (2.10): the collector, both reports, and the price they use. Graph is
 simulated at the HTTP level (``tests.seed``, ``tests.laptopdata``). Whatever Microsoft doesn't say must show as not
 known, never as zero or as fine."""
 

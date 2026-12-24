@@ -1,4 +1,5 @@
-"""Reading new entries of the activity log (``audit_log``) from where the last read stopped, for ``portal_alerts``.
+"""Reading new entries of the activity log (``audit_log``) from where the last read stopped, for ``portal_alerts``
+and ``cloud_log``.
 
 An entry is read whatever is in its columns, and a number Office Sentry never gives doesn't move the place that was
 got to: after the highest number there can be, SQLite gives new entries random ones.
@@ -6,6 +7,7 @@ got to: after the highest number there can be, SQLite gives new entries random o
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 
 from .text import readable
@@ -37,6 +39,11 @@ def entry(conn, number: int) -> dict | None:
         if getattr(exc, "sqlite_errorcode", 0) & 0xFF not in _DAMAGED:
             raise
         return {"id": number, "tenant_id": None} | dict.fromkeys(LENGTHS, "") | {"action": UNREADABLE}
+
+
+def mark(row: dict) -> str:
+    """What of an entry never changes. (A count goes up, and a deleted client account's name is taken out.)"""
+    return hashlib.sha256(f"{row['id']}\n{row['ts']}\n{row['action']}".encode()).hexdigest()
 
 
 def new(conn, after: int, limit: int, seen=(), most: int = 0, upto: int = HIGHEST) -> tuple[list[int], int]:

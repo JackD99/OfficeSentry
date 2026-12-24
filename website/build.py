@@ -198,6 +198,12 @@ SECTIONS = [
                 "someone else's mailbox.",
             ),
             Doc(
+                "v2/docs/defender-app.md",
+                "defender-app",
+                blurb="A second app that reads the software on devices and its known weaknesses, for clients with "
+                "Defender for Endpoint.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
@@ -422,18 +428,18 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.9.0",
-        "title": "Backups from the app, help after a break-in and six new reports",  # the band's heading
+        "version": "2.10.0",
+        "title": "Backups from the app, help after a break-in and eleven new reports",  # the band's heading
         # a sentence under it
         "summary": "Make, check and restore backups from a page, and send copies to cloud storage of your own. One "
-        "page has the buttons for a break-in. No client needs to approve anything.",
-        "chip": "Backups, break-in help and six reports",  # a few words for the link at the top of the page
+        "page has the buttons for a break-in. Clients approve three new read-only permissions, once.",
+        "chip": "Backups, break-in help and eleven reports",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
                 "icon": "history",
                 "title": "Backups you can see and restore",
                 "text": "See that backups work, make one now, and restore one without a command line. Copies in your "
-                "own cloud storage are encrypted before they leave your server.",
+                "own cloud storage are encrypted before they leave your server, and come back on a new one.",
                 "href": "/docs/backups/",
                 "link": "Backups",
             },
@@ -463,11 +469,19 @@ WHATS_NEW = [
             },
             {
                 "icon": "shield",
-                "title": "People to look at first",
-                "text": "Whose account would worry you most if it were stolen, and which leavers still have something "
-                "open, with what to do about each.",
+                "title": "Ready for Copilot, and data protection",
+                "text": "What people could suddenly find if Copilot were switched on, and whether anything stops "
+                "sensitive data from leaving.",
                 "href": "/docs/checks/",
                 "link": "Check catalogue",
+            },
+            {
+                "icon": "device",
+                "title": "Software weaknesses",
+                "text": "Which updates would close the most known weaknesses on a client's devices, and which already "
+                "have a published attack.",
+                "href": "/docs/defender-app/",
+                "link": "The Defender app",
             },
             {
                 "icon": "table",
@@ -480,7 +494,9 @@ WHATS_NEW = [
         ],
         "also": [  # smaller changes, a few words each
             "one menu in both layouts, with refreshed colours",
-            "Microsoft's deadlines and what email protection stopped, for each client",
+            "people to look at first, leavers, Microsoft's deadlines and what email protection stopped",
+            "Teams phone numbers, and what calls cost each month",
+            "audit log alerts through the day",
             "What changed opens in seconds with hundreds of clients",
         ],
     },

@@ -1,7 +1,10 @@
-"""Copies of the backups in cloud storage (cloud_backups.py, s3.py), against stand-in storage (fake_s3.py)."""
+"""Copies of the backups in cloud storage (cloud_backups.py), against stand-in storage of both kinds: S3-compatible
+(s3.py, fake_s3.py) and Azure's (azure_blob.py, fake_azure.py)."""
 
+import contextlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 from datetime import timedelta
@@ -27,10 +30,11 @@ from officesentry import (
 )
 from officesentry.crypto import Vault
 from officesentry.db import audit
-from tests.fake_s3 import ENDPOINT, Storage
+from tests import fake_azure, fake_s3
 from tests.test_backup_copies import NIGHT, Clock, folder, names, night, worker  # noqa: F401 (worker is a fixture)
 
 DAY = timedelta(days=1)
+STORAGES = {"s3": fake_s3.Storage, "azure": fake_azure.Storage}
 
 
 class Cloud:
@@ -49,13 +53,14 @@ class Cloud:
         cloud_backups.notice(self.db, self.own, cloud_backups.destination(self.db))
         cloud_backups.skip_wait(self.db, self.own, cloud_backups.destination(self.db))
 
-    def connect(self, secret="storage-secret", leaked=False, **changes):  # noqa: S107
+    def connect(self, secret="", leaked=False, **changes):
+        secret = self.storage.secret if secret == "" else secret
         fields = {
-            "provider": "other",
-            "endpoint": ENDPOINT,
-            "region": "eu-test-1",
+            "provider": cloud_backups.provider_of(self.storage.endpoint)[0],
+            "endpoint": self.storage.endpoint,
+            "region": self.storage.region,
             "bucket": "backups",
-            "key_id": "KEYID123",
+            "key_id": self.storage.key_id,
             "recovery_public": self.public,
         }
         cloud_backups.save(self.db, self.portal, fields | changes, secret, "someone", leaked)
@@ -91,21 +96,27 @@ class Cloud:
         return (self.health(who).data["cloud_moved"] or {}).get("summary")
 
 
+@pytest.fixture(params=STORAGES)
+def storage_kind(request):
+    """Every test here is run against both kinds."""
+    return request.param
+
+
 @pytest.fixture
-def new_cloud(worker, cfg, db, monkeypatch):  # noqa: F811
+def new_cloud(worker, cfg, db, monkeypatch, storage_kind):  # noqa: F811
     """Storage connected a moment ago, so nothing goes there for a day."""
-    return _connected(worker, cfg, db, monkeypatch)
+    return _connected(worker, cfg, db, monkeypatch, storage_kind)
 
 
 @pytest.fixture
-def cloud(worker, cfg, db, monkeypatch):  # noqa: F811
+def cloud(worker, cfg, db, monkeypatch, storage_kind):  # noqa: F811
     """Storage that copies go to from the first night."""
-    made = _connected(worker, cfg, db, monkeypatch)
+    made = _connected(worker, cfg, db, monkeypatch, storage_kind)
     made.dont_wait()
     return made
 
 
-def _connected(worker, cfg, db, monkeypatch):  # noqa: F811
+def _connected(worker, cfg, db, monkeypatch, storage_kind):  # noqa: F811
     monkeypatch.setattr(cloud_backups, "datetime", Clock)
     monkeypatch.setattr(cloud_backups, "utcnow", lambda: cloud_backups.iso(Clock.at))
     monkeypatch.setattr(nightly_backup, "datetime", Clock)
@@ -115,7 +126,7 @@ def _connected(worker, cfg, db, monkeypatch):  # noqa: F811
     conn.execute("CREATE TABLE signin (id TEXT)")
     conn.commit()
     conn.close()
-    return Cloud(worker, cfg, db, Storage(clock=lambda: Clock.at).use(monkeypatch))
+    return Cloud(worker, cfg, db, STORAGES[storage_kind](clock=lambda: Clock.at).use(monkeypatch))
 
 
 def _identity(text):
@@ -195,7 +206,8 @@ def test_someone_with_the_storage_key_cant_take_a_copy_away_or_pass_one_off(clou
     for part in cloud_backups._parts(copy):
         with pytest.raises(s3.StorageError):
             store.delete(part["key"], part["version"])
-        store.delete(part["key"], "")  # hides it
+        with contextlib.suppress(s3.StorageError):  # Azure refuses this too
+            store.delete(part["key"], "")  # hides it
         store.put(part["key"], b"theirs")  # and something else in its place
     store.put(f"{where}/copies/officesentry-20991231-000000.json", store.read(manifest, copy["manifest"]["version"]))
     fake = {**copy, "name": "officesentry-20991231-000000.db.gz", "made_at": "2099-12-31T00:00:00Z"}
@@ -327,7 +339,7 @@ def test_every_administrator_is_told_of_each_change_whatever_the_settings(new_cl
 
     def told():
         sent.clear()
-        portal_alerts.look(cloud.db, Clock.at)
+        portal_alerts.look(cloud.db, Clock.at, cloud.own)
         portal_alerts.send_pending(None, cloud.db, cloud.vault, cloud.own, Clock.at)
         return [(i.subject, i.detail, bool(i.data.get("stop"))) for i in sent]
 
@@ -469,14 +481,16 @@ def test_distrusted_copies_never_take_the_place_of_others():
 @pytest.mark.parametrize(
     "how, says",
     [
-        ("wrong secret", "refused the secret key"),
+        ("wrong secret", "refused the "),
         ("wrong key", "doesn't know that key ID"),
-        ("wrong bucket", "no bucket with that name"),
+        ("wrong bucket", "no bucket with that name|Check the container's name"),
         ("down", "Couldn't reach the storage"),
         ("not public", "only go to storage on the internet"),
     ],
 )
-def test_the_check_says_whats_wrong(cloud, monkeypatch, how, says):
+def test_the_check_says_whats_wrong(cloud, monkeypatch, storage_kind, how, says):
+    if (storage_kind, how) == ("azure", "wrong key"):
+        pytest.skip("a SAS token has no key ID")
     if how == "down":
         cloud.storage.down = True
     elif how == "not public":
@@ -487,7 +501,7 @@ def test_the_check_says_whats_wrong(cloud, monkeypatch, how, says):
             **{"wrong secret": {"secret": "x"}, "wrong key": {"key_id": "NO"}, "wrong bucket": {"bucket": "other"}}[how]
         )
     result = cloud_backups.check(cloud.db, cloud.own, cloud.vault)
-    assert not result["ok"] and says in result["error"]
+    assert not result["ok"] and re.search(says, result["error"])
 
 
 @pytest.mark.parametrize("how", ["no locks", "ignores locks"])
@@ -497,10 +511,51 @@ def test_storage_that_cant_lock_works_and_says_it_isnt_protected(cloud, monkeypa
     else:
         put = cloud.storage.put
         monkeypatch.setattr(cloud.storage, "put", lambda key, data, locked=None: put(key, data))
-        monkeypatch.setattr(s3.Bucket, "extend", lambda *a: None)
+        monkeypatch.setattr(type(cloud.store), "extend", lambda *a: None)
     assert cloud.night() == []
     assert cloud.state["check"]["ok"] and not cloud.state["check"]["protected"]
     assert cloud.state["copies"][0]["file"]["until"] is None
+
+
+def test_the_check_tries_the_lock(cloud):
+    result = cloud_backups.check(cloud.db, cloud.own, cloud.vault)
+    assert (result["ok"], result["protected"], result["unsure"]) == (True, True, "")
+    ((key, versions),) = cloud.storage.objects.items()  # the one stored over it is gone again
+    assert "/check/" in key and len(versions) == 1 and versions[0]["locked"] >= Clock.at + 30 * DAY
+
+
+@pytest.mark.parametrize("how", ["replaced", "no id"])
+def test_a_lock_on_a_file_that_can_be_replaced_is_worth_nothing(cloud, monkeypatch, how):
+    put = type(cloud.store).put
+
+    def replacing(self, key, *args):
+        if how == "replaced" and "/check/" in key:
+            cloud.storage.objects.pop(key, None)
+        version = put(self, key, *args)
+        return version if how == "replaced" else ""
+
+    monkeypatch.setattr(type(cloud.store), "put", replacing)
+    result = cloud_backups.check(cloud.db, cloud.own, cloud.vault)
+    assert result["ok"] and not result["protected"] and "doesn't keep versions" in result["why"]
+
+
+def test_a_lock_that_cant_be_tried_is_used_and_said_to_be_unconfirmed(cloud):
+    cloud.storage.can_delete = False  # locked or not: so it says nothing about the lock
+    assert cloud.night() == []
+    result = cloud.state["check"]
+    assert result["ok"] and result["protected"] and "without a lock either" in result["unsure"]
+    assert cloud.state["copies"][0]["file"]["until"]
+    cloud.storage.can_delete = True
+    assert cloud_backups.check(cloud.db, cloud.own, cloud.vault)["unsure"] == ""
+
+
+def test_storage_that_stops_answering_while_the_lock_is_tried_confirms_nothing(cloud, monkeypatch):
+    def busy(*args):
+        raise s3.StorageError("The storage is busy.", "ServerBusy", 503)
+
+    monkeypatch.setattr(type(cloud.store), "delete", busy)
+    result = cloud_backups.check(cloud.db, cloud.own, cloud.vault)
+    assert (result["ok"], result["protected"], result["error"]) == (False, False, "The storage is busy.")
 
 
 def test_a_key_that_cant_delete_is_said(cloud):
@@ -561,7 +616,7 @@ def test_changing_the_worker_key_keeps_the_storage_key_and_old_copies_open(cloud
     assert cloud_backups.test(db, cloud.own, cloud.vault)["ok"]
 
 
-def test_big_files_go_up_in_parts(cloud, monkeypatch, tmp_path):
+def test_big_files_go_up_in_parts(cloud, monkeypatch, tmp_path, storage_kind):
     monkeypatch.setattr(s3, "PART", 1000)
     big = tmp_path / "big"
     big.write_bytes(os.urandom(4500))
@@ -570,7 +625,8 @@ def test_big_files_go_up_in_parts(cloud, monkeypatch, tmp_path):
     assert store.read("x/big", version) == big.read_bytes()
     with pytest.raises(s3.StorageError, match="changed on this server"):
         store.put("x/other", big, None, "0" * 64)
-    assert not cloud.storage.names("x/other") and not cloud.storage.uploads
+    assert not cloud.storage.names("x/other")
+    assert not cloud.storage.uploads or storage_kind == "azure"  # which forgets them by itself, after a week
 
 
 def test_a_long_list_is_read_whole(cloud):
@@ -666,8 +722,8 @@ def test_the_team_hears_of_files_somebody_else_stored_until_the_key_is_changed(c
         assert check.summary == "Somebody else has put files in your cloud backup storage", check.summary
         assert "2 files there say they are backups" in check.fix and "Make a new key" in check.fix
     # A new key at the provider, entered here: what was put there before is old news.
-    cloud.storage.key_id, cloud.storage.secret = "KEYID456", "new-secret"  # noqa: S105
-    cloud.connect(secret="new-secret", key_id="KEYID456")  # noqa: S106
+    cloud.storage.renew()
+    cloud.connect()
     cloud.night(2)
     assert cloud.state["strangers"] == 0 and "Somebody else" not in cloud.health().summary
     Clock.at += timedelta(hours=1)

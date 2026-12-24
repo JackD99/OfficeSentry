@@ -33,12 +33,13 @@ from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
 from officesentry import delivery, events, findings, month_end, projects, roles, store, tenant_groups, worker
-from officesentry.collectors import core
+from officesentry.collectors import core, phone_calls
+from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
 from officesentry.reports import precomputed
 from officesentry.worker import execute_run
-from tests import auditdata, seed
+from tests import auditdata, graphdata, seed
 
 CA_POLICIES = f"{seed.V1}/identity/conditionalAccess/policies"
 DAILY = 33  # days of daily Conditional Access collections
@@ -198,6 +199,7 @@ class Answer:
     """As much of a ``requests.Response`` as the clients read."""
 
     reason = ""
+    is_redirect = False
 
     def __init__(self, status: int, body, headers=None):
         self.status_code, self.ok, self.headers = status, status < 400, headers or {"content-type": "application/json"}
@@ -237,7 +239,7 @@ class Microsoft:
             url += ("&" if "?" in url else "?") + urlencode(params, doseq=True)
         return self.answer("GET", Request(requote_uri(url)))
 
-    def post(self, url, json=None, headers=None, timeout=None):  # noqa: A002 (requests' own name for it)
+    def post(self, url, json=None, headers=None, timeout=None, allow_redirects=True):  # noqa: A002 (requests' own)
         return self.answer("POST", Request(url, _dumps(json)))
 
     def instead(self, url: str, items: list) -> None:
@@ -305,22 +307,40 @@ def collect(db, tenant_id: int, client: Client, age: int, until: int = 0, waitin
         seed.mock_tenant(rsps, signins=[], audits=[], **given)
         session = Microsoft(rsps.registered())
         session.patterns.insert(0, (-1, sign_in_methods(world)))
+        session.instead(f"{seed.V1}/servicePrincipals/{graphdata.OUR_SP['id']}/transitiveMemberOf", [])
 
         def graph(tenant, connection):
             sign_in = lambda host: lambda: "t"  # noqa: E731
-            return GraphClient(lambda: "t", session=session, sleep=lambda s: None, resource_tokens=sign_in)
+            return GraphClient(
+                lambda: "t",
+                session=session,
+                sleep=lambda s: None,
+                tenant=tenant["tenant_ref"],
+                resource_tokens=sign_in,
+            )
 
         def exchange(tenant, connection):
             return ExchangeClient(tenant["tenant_ref"], lambda: "t", session=session, sleep=lambda s: None)
 
+        def not_approved(conn, tenant):
+            raise DefenderAccessDenied(401, "not_approved", "the client hasn't approved the Defender app")
+
+        defender = None if client.defender_app == "approved" and not waiting else not_approved
         for key in core():
             store.enqueue_run(db, tenant_id, key)
         while (run := store.claim_next_run(db)) is not None:
-            status = execute_run(db, run, graph, exchange)
+            status = execute_run(db, run, graph, exchange, defender_factory=defender)
             if status not in ("succeeded", "partial") and not waiting:
                 raise RuntimeError(f"{client.name}, {age} days ago: {run['collector']} ended {status}")
         db.execute("DELETE FROM tasks WHERE kind = 'precompute' AND status = 'queued'")
         _date_back(db, tenant_id, age, before, began)
+        # A month's calls can only be read for a while afterwards, so they're collected between the others too.
+        for day in range(age - 45, until + 15, -45):
+            before = db.execute("SELECT MAX(id) FROM runs").fetchone()[0]
+            with dd.Swapped({phone_calls: {"_now": lambda day=day: world.now - timedelta(days=day)}}):
+                store.enqueue_run(db, tenant_id, phone_calls.PhoneCalls.key)
+                worker._collect(db, store.claim_next_run(db), graph, exchange, None)
+            _date_back(db, tenant_id, day, before, began)
         for day in range(min(age, DAILY) - 1, until, -1) if client.p1 else ():
             before = db.execute("SELECT MAX(id) FROM runs").fetchone()[0]
             session.instead(CA_POLICIES, World(client, day).policies)
@@ -662,6 +682,20 @@ def audit_log(db, vault, ids: dict[str, int]) -> None:
             raise RuntimeError(f"The audit log collection for {c.name} ended {status}")
 
 
+def defender_approvals(db, vault, ids: dict[str, int]) -> None:
+    """The Defender app: most clients with the licence have approved it, and a few still have the link."""
+    asked = [c for c in CLIENTS if c.defender_app and c.name in ids and c.name != NO_EXCHANGE]
+    dd.defender_approvals(db, vault, [ids[c.name] for c in asked])
+    for c in asked:
+        approved = c.defender_app == "approved"
+        sent = min(80, c.since) if approved else 9
+        db.execute(
+            "UPDATE defender_approvals SET sent_by = 'priya.tech', sent_at = ?, created_at = ?, consented_at = ?,"
+            " granted = CASE WHEN ? THEN granted END WHERE tenant_id = ?",
+            (iso(sent), iso(sent), iso(sent - 1) if approved else None, approved, ids[c.name]),
+        )
+
+
 def report_design(db, ids: dict[str, int]) -> None:
     from officesentry.reports import designs
 
@@ -696,6 +730,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
     for c in clients or CLIENTS:
         ids[c.name] = add_client(db, cid, c)
         say(f"{c.name}: {len(c.staff_at(0))} people")
+    defender_approvals(db, vault, ids)
     look = {
         "brand_name": "Harbour IT",
         "brand_accent": "#2b4a6b",

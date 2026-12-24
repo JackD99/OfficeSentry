@@ -5,7 +5,8 @@ One process, no broker. Run it with ``python -m officesentry worker``. Inside
 it, ``cfg.worker_concurrency`` collector threads each claim and execute runs
 (one tenant per thread at a time, see ``store.claim_next_run``) and
 ``TASK_THREADS`` task threads run ``tasks.py`` work (month-end approvals,
-due report emails and each tenant's precomputed cross-tenant rows), while the main thread does the once-a-minute
+due report emails and each tenant's precomputed cross-tenant rows), two more read
+the audit log add-on's clients through the day (``auditlog/day.py``), while the main thread does the once-a-minute
 housekeeping, so a long collection or a month-end of PDFs doesn't hold up the
 schedule. Every thread has its own SQLite connection. Claimed runs and tasks
 carry a lease the heartbeat thread renews; one whose worker died is failed
@@ -39,6 +40,8 @@ from . import (
     app_setup,
     audit_alerts,
     clouds,
+    defender_app,
+    download_limits,
     findings,
     formatting,
     gate,
@@ -54,8 +57,9 @@ from . import (
     tasks,
     tenant_keys,
     throttle,
+    token_ids,
 )
-from .auditlog import addon
+from .auditlog import addon, day
 from .auditlog.feed import FeedClient, FeedError
 from .collectors import REGISTRY, RunContext
 from .collectors.base import NothingToRead
@@ -63,6 +67,7 @@ from .config import Config
 from .connection_check import explain
 from .crypto import Vault
 from .db import connect, migrate, prune_audit, utcnow, while_locked
+from .defender_api import DefenderClient, DefenderError
 from .exchange import ExchangeClient, ExchangeError
 from .graph import GraphClient, GraphError, LicenseRequired, PermissionMissing
 from .reports import benchmark, monthly_review, precomputed
@@ -84,7 +89,7 @@ PASSING_STATUSES = {0, 429, 500, 502, 503, 504}
 def passing(exc: BaseException) -> bool:
     """Whether a run that failed with ``exc`` may work if tried again later, with nobody changing anything
     (``store.plan_retry``). A permission, a licence, a sign-in Microsoft refused or a bug needs someone first."""
-    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError):
+    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError | DefenderError):
         return exc.status in PASSING_STATUSES
     if isinstance(exc, sqlite3.OperationalError):  # the database stayed locked past the busy timeout
         return any(word in str(exc) for word in ("locked", "busy"))
@@ -161,11 +166,22 @@ def default_exchange_factory(vault: Vault):
     return factory
 
 
-def default_feed_factory(vault: Vault):
+def default_feed_factory(vault: Vault, **options):
     """The audit log add-on's feed client for a tenant, signed in as the add-on's own app in its cloud."""
 
     def factory(conn, tenant: dict) -> FeedClient:
-        return addon.client_for(conn, vault, tenant, session=_session(), shared=True, limiter=ratelimit.LIMITER)
+        return addon.client_for(
+            conn, vault, tenant, session=_session(), shared=True, limiter=ratelimit.LIMITER, **options
+        )
+
+    return factory
+
+
+def default_defender_factory(vault: Vault):
+    """Defender for Endpoint's API for a tenant, signed in as the Defender app in its cloud."""
+
+    def factory(conn, tenant: dict) -> DefenderClient:
+        return defender_app.client_for(conn, vault, tenant, session=_session(), limiter=ratelimit.LIMITER)
 
     return factory
 
@@ -178,13 +194,15 @@ def execute_run(
     alerting: alerts.Alerting | None = None,
     client_id: str | None = None,
     feed_factory=None,
+    defender_factory=None,
     follow_up: bool = False,
 ) -> str:
     """Execute one claimed run. Returns the final status.
 
     ``client_id`` is the app the graph client signs in as, when that isn't the
     tenant's app connection (``live-test`` signs in with a separate test app).
-    ``feed_factory`` makes the audit log add-on's feed client (``default_feed_factory``).
+    ``feed_factory`` makes the audit log add-on's feed client (``default_feed_factory``), and
+    ``defender_factory`` Defender for Endpoint's (``default_defender_factory``).
 
     Findings are synced (and alerted on) once the tenant has nothing else queued
     or running, so a night's collection evaluates the checks once on complete
@@ -193,7 +211,7 @@ def execute_run(
     With ``follow_up`` the caller has more to do after the run (``_execute``: its alerts), and says when that's
     done (``store.followed_up``).
     """
-    status = _collect(conn, run, graph_factory, exchange_factory, client_id, feed_factory)
+    status = _collect(conn, run, graph_factory, exchange_factory, client_id, feed_factory, defender_factory)
     _update_findings(conn, run, alerting)
     if not follow_up:
         store.followed_up(conn, run["id"])
@@ -269,16 +287,24 @@ def _sync(conn, tenant, run_id: int, alerting: alerts.Alerting | None) -> None:
         store.log_event(conn, run_id, "error", "Updating findings failed:\n" + traceback.format_exc())
 
 
-def _collect(conn, run, graph_factory, exchange_factory, client_id: str | None, feed_factory=None) -> str:
+def _collect(
+    conn, run, graph_factory, exchange_factory, client_id: str | None, feed_factory=None, defender_factory=None
+) -> str:
     """Run the collector, then store how many requests it made to Microsoft (whatever the outcome)."""
     telemetry = ratelimit.Telemetry()
     try:
-        return _run_collector(conn, run, graph_factory, exchange_factory, client_id, telemetry, feed_factory)
+        return _run_collector(
+            conn, run, graph_factory, exchange_factory, client_id, telemetry, feed_factory, defender_factory
+        )
     finally:
         try:
             ratelimit.save(conn, run["id"], telemetry)
         except Exception:  # counting must never fail a collection
             log.exception("Storing request telemetry for run %s failed", run["id"])
+        try:
+            token_ids.keep(conn)  # the IDs of the tokens it got, so tomorrow its sign-ins are known to be ours
+        except Exception:  # kept in memory for the next one
+            log.warning("Storing the IDs of new tokens failed", exc_info=True)
 
 
 def _run_collector(
@@ -289,6 +315,7 @@ def _run_collector(
     client_id: str | None,
     telemetry: ratelimit.Telemetry,
     feed_factory=None,
+    defender_factory=None,
 ) -> str:
     run_id = run["id"]
     tenant = store.get_tenant(conn, run["tenant_id"])
@@ -326,6 +353,14 @@ def _run_collector(
                 return client
 
             ctx.feed_factory = feed
+        if defender_factory is not None:
+
+            def defender() -> DefenderClient:
+                client = defender_factory(conn, dict(tenant))
+                client.telemetry = telemetry
+                return client
+
+            ctx.defender_factory = defender
         if why := clouds.missing(clouds.of(tenant), collector_cls.key):
             ctx.warn(why)  # Microsoft doesn't offer it in this national cloud: partial, not failed
         else:
@@ -342,6 +377,7 @@ def _run_collector(
         ExchangeError,
         FeedError,
         SharePointError,
+        DefenderError,
         addon.AddonError,
     ) as exc:
         _rollback(conn)  # whatever the collector left half-written isn't wanted, and mustn't hold the next write
@@ -374,8 +410,10 @@ def _run_collector(
         state_history.record_finished(conn, run_id)
     except Exception:  # the history is a second copy, written in shadow: it must never fail a collection
         log.exception("Recording run %s in the state history failed", run_id)
-    if collector_cls.addon:
-        return status  # read as an add-on's own app, so it says nothing about the shared app's consent
+    if collector_cls.addon or (
+        collector_cls.permissions and set(collector_cls.permissions) <= set(defender_app.PERMISSIONS)
+    ):
+        return status  # read as an app of its own, so it says nothing about the shared app's consent
     # Data came back, so consent exists even if it was granted outside Office Sentry's consent link.
     conn.execute(
         "UPDATE tenants SET consented_at = COALESCE(consented_at, ?) WHERE id = ?", (utcnow(), run["tenant_id"])
@@ -617,7 +655,10 @@ JOB_MODULES = (
     "officesentry.lifecycle",
     "officesentry.updates",
     "officesentry.auditlog.jobs",
+    "officesentry.defender_jobs",
     "officesentry.nightly_backup",
+    "officesentry.cloud_log",
+    "officesentry.new_server",
 )
 TASK_MODULES = (
     "officesentry.delivery",
@@ -626,10 +667,13 @@ TASK_MODULES = (
     "officesentry.onboarding",
     "officesentry.lifecycle",
     "officesentry.auditlog.addon",
+    "officesentry.defender_app",
     "officesentry.nightly_backup",
+    "officesentry.cloud_log",
     "officesentry.prospects",
     "officesentry.signin_checks",
     "officesentry.restoring",
+    "officesentry.new_server",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 
@@ -679,6 +723,8 @@ def prune(conn, cfg: Config) -> int:
     tasks.prune(conn)
     once.prune(conn)
     app_setup.prune(conn)
+    token_ids.prune(conn)
+    download_limits.prune(conn)
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     try:
@@ -700,14 +746,23 @@ def _rollback(conn) -> None:
             log.warning("Rollback after a failed housekeeping pass failed", exc_info=True)
 
 
-def _execute(conn, run, graph_factory, exchange_factory, alerting, liveness: Liveness, feed_factory=None) -> None:
+def _execute(
+    conn, run, graph_factory, exchange_factory, alerting, liveness: Liveness, feed_factory=None, defender_factory=None
+) -> None:
     # Every line logged until the run ends names it (logs.py), so an error can be matched to the run.
     with logs.context(run=run["id"], tenant=run["tenant_id"], collector=run["collector"]):
         log.info("Run started")
         liveness.start_run(run["id"])
         try:
             status = execute_run(
-                conn, run, graph_factory, exchange_factory, alerting, feed_factory=feed_factory, follow_up=True
+                conn,
+                run,
+                graph_factory,
+                exchange_factory,
+                alerting,
+                feed_factory=feed_factory,
+                defender_factory=defender_factory,
+                follow_up=True,
             )
             _follow(conn, run, status, alerting)
         finally:
@@ -745,6 +800,7 @@ def _collector_thread(
     alerting,
     liveness: Liveness | None = None,
     feed_factory=None,
+    defender_factory=None,
 ) -> threading.Thread:
     """Claim and execute queued runs until ``stop`` is set, then finish the current run."""
     liveness = liveness or Liveness()
@@ -764,7 +820,16 @@ def _collector_thread(
                         if left:
                             _resume(conn, run, alerting, liveness)
                         else:
-                            _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
+                            _execute(
+                                conn,
+                                run,
+                                graph_factory,
+                                exchange_factory,
+                                alerting,
+                                liveness,
+                                feed_factory,
+                                defender_factory,
+                            )
                 except Exception:  # say, the database stayed locked: keep the thread alive
                     log.exception("Run %s could not be finished", run["id"])
                     _rollback(conn)
@@ -903,6 +968,7 @@ def _run_worker(
     exchange_factory=None,
     stop: threading.Event | None = None,
     feed_factory=None,
+    defender_factory=None,
 ):
     cfg = replace(cfg, is_worker=True)
     conn = connect(cfg.db_path)
@@ -918,7 +984,9 @@ def _run_worker(
         return AGAIN
     graph_factory = graph_factory or default_graph_factory(vault)
     exchange_factory = exchange_factory or default_exchange_factory(vault)
+    day_feeds = feed_factory or default_feed_factory(vault, max_retries=1)  # it's read again in half an hour anyway
     feed_factory = feed_factory or default_feed_factory(vault)
+    defender_factory = defender_factory or default_defender_factory(vault)
     from .web import create_app
 
     app = create_app(cfg, portal=False)  # for rendering emailed reports and alert emails
@@ -936,7 +1004,7 @@ def _run_worker(
             while (run := _claim_follow_up(conn, cfg)) is not None:
                 _resume(conn, run, alerting, liveness)
             while (run := _claim(conn, cfg)) is not None:
-                _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory)
+                _execute(conn, run, graph_factory, exchange_factory, alerting, liveness, feed_factory, defender_factory)
             tasks.drain(app, conn, vault, cfg)
         finally:
             conn.close()
@@ -956,10 +1024,13 @@ def _run_worker(
         schedule.next_fire(cfg.collect_cron, cfg.timezone, datetime.now(UTC)).isoformat(),
     )
     collectors = [
-        _collector_thread(cfg, n + 1, stop, graph_factory, exchange_factory, alerting, liveness, feed_factory)
+        _collector_thread(
+            cfg, n + 1, stop, graph_factory, exchange_factory, alerting, liveness, feed_factory, defender_factory
+        )
         for n in range(cfg.worker_concurrency)
     ]
     collectors += [_task_thread(app, vault, cfg, n + 1, stop, liveness) for n in range(TASK_THREADS)]
+    collectors += day.start(cfg, stop, alerting, day_feeds, liveness)
 
     last_day = daily = None
     again = False

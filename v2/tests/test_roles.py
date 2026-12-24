@@ -40,6 +40,8 @@ ANYONE = {
     "reports.overview",
     "tenants.dashboard",
     "tenants.tenant",
+    "downloads.ask",  # confirming it's them, on the way to a file that checks for itself who may have it
+    "downloads.ready",
     "views.save",
     "views.delete",
     "views.rename",  # only one's own
@@ -57,6 +59,12 @@ PUBLIC = {
     "health_ready",
     "auth.login",
     "auth.setup",
+    "new_server.storage",  # before any account exists: only the browser with the setup code (tests/test_new_server.py)
+    "new_server.look",
+    "new_server.copies",
+    "new_server.progress",
+    "new_server.start",
+    "new_server.now",
     "branding.brand_css",
     "branding.logo",
     "share.pack",  # links for auditors: a secret in the address, or 404 (tests/test_share_links.py)

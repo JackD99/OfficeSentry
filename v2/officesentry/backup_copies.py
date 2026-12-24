@@ -107,11 +107,11 @@ def overdue_after(conn, cfg, now: datetime) -> timedelta:
 # -- The record ----------------------------------------------------------------------------------------
 
 
-def _record_path(cfg) -> tuple[Path, bool]:
-    """Where the worker's record is, and whether the portal can write there."""
+def record_path(cfg, name: str = RECORD) -> tuple[Path, bool]:
+    """Where a file of the worker's own is, its record of the backups say, and whether the portal can write there."""
     if cfg.tenant_keys_file and cfg.tenant_keys_file.exists() and os.access(cfg.tenant_keys_file.parent, os.W_OK):
-        return cfg.tenant_keys_file.with_name(RECORD), False
-    return cfg.data_dir / RECORD, True
+        return cfg.tenant_keys_file.with_name(name), False
+    return cfg.data_dir / name, True
 
 
 def is_worker(cfg) -> bool:
@@ -126,7 +126,7 @@ def _own_folder(cfg) -> bool:
 
 def record(cfg, keys=None) -> dict | None:
     """The worker's record, or None in a process that can't see it (the portal), or before there is one."""
-    path, shared = _record_path(cfg)
+    path, shared = record_path(cfg)
     try:
         text = plainfile.read(path)
         found = json.loads(text)
@@ -213,7 +213,7 @@ def _empty(conn) -> dict:
 
 
 def _save(cfg, found: dict, keys) -> None:
-    path, _ = _record_path(cfg)
+    path, _ = record_path(cfg)
     text = keys.sign(found, backup_signing.RECORD) if keys else json.dumps(found, indent=2)
     try:
         if plainfile.read(path) == text:
@@ -248,6 +248,20 @@ def in_cloud(cloud: dict) -> list[dict]:
     return [c for c in cloud.get("copies") or [] if not c.get("distrusted")]
 
 
+def log_trouble(log: dict) -> str:
+    """What's wrong with the copy of the activity log, by its part of the record or what's published of it, or "": not
+    a try that failed, which it says itself (``fails``)."""
+    if log.get("broke"):
+        return str(log.get("error") or "")
+    if (log.get("far_told") or 0) > 1:
+        return (
+            "The log has too many entries with numbers Office Sentry never gives. New ones wait until those are gone."
+        )
+    if log.get("untold"):
+        return "An alert about it couldn't be written to the database."
+    return str(log.get("trouble") or "")
+
+
 def _shown_cloud(cloud: dict) -> dict:
     """The cloud part for the portal: not where each file is, which only the worker uses."""
     if not cloud:
@@ -258,6 +272,9 @@ def _shown_cloud(cloud: dict) -> dict:
         | {"bytes": c["file"]["bytes"], "until": c["file"]["until"], "keys": bool(c["keys"])}
         for c in in_cloud(cloud)
     ]
+    log = cloud.get("log") or {}
+    said = ("on", "ending", "since", "sent_at", "tried_at", "fails", "error")
+    log = {k: log.get(k) for k in said} | {"trouble": log_trouble(log)} if log else None
     shown = (
         "for",
         "since",
@@ -272,7 +289,7 @@ def _shown_cloud(cloud: dict) -> dict:
         "stuck",
         "strangers",
     )
-    return {k: cloud.get(k) for k in shown} | {"copies": copies}
+    return {k: cloud.get(k) for k in shown} | {"copies": copies, "log": log}
 
 
 def current(conn, cfg) -> dict | None:
@@ -306,7 +323,7 @@ def _is_cloud(cloud) -> bool:
     """Whether the cloud part is shaped as ``_shown_cloud`` writes it: the portal can write this setting too."""
     try:
         return (
-            all(isinstance(cloud.get(k) or {}, dict) for k in ("check", "last", "test"))
+            all(isinstance(cloud.get(k) or {}, dict) for k in ("check", "last", "test", "log"))
             and all(isinstance(c["name"] + c["made_at"], str) and c["bytes"] >= 0 for c in cloud["copies"])
             and all(datetime.fromisoformat(cloud[k]).tzinfo for k in ("since", "wait_from"))
             and {"ready", "reader", "recovery"} <= cloud.keys()

@@ -21,7 +21,7 @@ import re
 import shutil
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -731,6 +731,7 @@ def _restore(
         "saved": saved,
         "damaged": damaged is not None,
         "events": events,
+        "history_missing": () if forgotten else _history_missing(db_path, source, hashes),
         "history_forgotten": forgotten,
     }
 
@@ -761,6 +762,18 @@ def _end_team_connections(db_path: Path) -> int:
         conn.close()
 
 
+def _history_missing(db_path: Path, source: Path, hashes: dict[str, str] | None) -> tuple:
+    """The months of activity history that didn't come back (``history_check.not_back``)."""
+    from . import history_check  # it reads this module
+
+    listed = hashes or _read_manifest(source.parent / EVENTS)
+    conn = connect(db_path)
+    try:
+        return history_check.not_back(conn, listed, db_path.parent / EVENTS)
+    finally:
+        conn.close()
+
+
 def _forget_history(db_path: Path) -> int:
     """For a backup restored without its activity history (no ``events`` folder beside it, and none in the data
     folder), forget how far each client's sign-in and audit logs were read. Otherwise the restored cursors say
@@ -787,11 +800,14 @@ def _save_live(db_path: Path, folder: Path) -> Path:
         live.close()
 
 
-def inspect(source: Path, cfg=None) -> dict:
+def inspect(source: Path, cfg=None, history: Iterable[str] | None = None) -> dict:
     """The ``check-backup`` command and the restore drill: check that a backup (``.db`` or ``.db.gz``) is a
     sound Office Sentry database without restoring it, and say what's in it. A gzipped one is unpacked next
     to itself for the check, so that folder needs room for the database. With ``cfg``, also what its
-    certificate keys need (``tenant_keys.backup_note``)."""
+    certificate keys need (``tenant_keys.backup_note``) and whether its activity history is all there
+    (``history_check.py``, which has ``history``)."""
+    from . import history_check  # it reads this module
+
     source = Path(source)
     with _unpacked(source, source.parent) as plain:
         version = check_backup(plain, shown=source)
@@ -801,7 +817,15 @@ def inspect(source: Path, cfg=None) -> dict:
             tenants = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
             newest = conn.execute("SELECT MAX(finished_at) FROM runs").fetchone()[0]
             note = tenant_keys.backup_note(conn, cfg) if cfg else None
+            found = history_check.check(conn, source, cfg, history) if cfg else None
         finally:
             conn.close()
         size = plain.stat().st_size
-    return {"version": version, "tenants": tenants, "newest_run": newest, "bytes": size, "keys_note": note}
+    return {
+        "version": version,
+        "tenants": tenants,
+        "newest_run": newest,
+        "bytes": size,
+        "keys_note": note,
+        "history": found,
+    }

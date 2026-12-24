@@ -37,7 +37,7 @@ log = logging.getLogger(__name__)
 SUFFIX = backups.SIGNATURE
 ENTRY = "backup_signing"  # in tenant-keys.json: {"keys": [private keys], "old": [public halves of dropped ones]}
 # What a signature is for, which is signed with it, so one can't be used as another's.
-COPY, RECORD, HISTORY, CLOUD = "backup", "record of backups", "activity history", "cloud copy"
+COPY, RECORD, HISTORY, CLOUD, LOG = "backup", "record of backups", "activity history", "cloud copy", "activity log"
 # The only names a backup made by the ``backup`` command or the worker ever has: never a path.
 NAME = re.compile(r"officesentry-[0-9]{8}-[0-9]{6}\.db(?:\.gz)?")
 

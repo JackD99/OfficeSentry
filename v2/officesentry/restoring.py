@@ -31,6 +31,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager, suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 from cryptography.fernet import InvalidToken
@@ -42,6 +43,7 @@ from . import (
     carry_over,
     cloud_backups,
     gate,
+    history_check,
     own_schema,
     plainfile,
     reset_access,
@@ -125,10 +127,10 @@ def updating(data_dir: Path) -> bool:
     return bool(state.running_job or updates.waiting(data_dir, state))
 
 
-def ask(cfg, name: str, why: str, by: str, bring_back=(), way_in: str = "") -> str:
+def ask(cfg, name: str, why: str, by: str, bring_back=(), way_in: str = "", new_server: dict | None = None) -> str:
     """Ask the worker for a restore. ``way_in`` is the SHA-256 of what the browser it's asked from keeps, for when
-    nobody's password works afterwards (``web.restore_pages.restoring_now``). Raises ``Problem`` when it can't be
-    now."""
+    nobody's password works afterwards (``web.restore_pages.restoring_now``). ``new_server`` is which copy in the
+    storage, for one with nothing of its own yet (``new_server.py``). Raises ``Problem`` when it can't be now."""
     if busy(cfg.data_dir):
         raise Problem("A restore is already under way.")
     was = _as_it_is(cfg)
@@ -141,6 +143,7 @@ def ask(cfg, name: str, why: str, by: str, bring_back=(), way_in: str = "") -> s
         "by": by,
         "bring_back": sorted(bring_back),
         "way_in": way_in,
+        **({"new_server": new_server} if new_server else {}),
     }
     plainfile.replace(cfg.data_dir / FILE, json.dumps({**asked, "asked_at": iso(datetime.now(UTC))}, indent=1))
     if updating(cfg.data_dir):  # looked at after writing ours, as the updater does the other way round
@@ -209,6 +212,14 @@ def _history(cfg, facts: dict, folder: Path) -> dict[str, str] | None:
     return backup_copies.signed_events(folder / facts["name"], cfg)
 
 
+def _not_back(cfg, plain: Path, facts: dict, folder: Path, *also: Path) -> str:
+    """The months of activity history that the restored database (``plain``) has no files for on this server, or in
+    ``also``, in words, or ""."""
+    listed = _history(cfg, facts, folder) or backups._read_manifest(folder / backups.EVENTS)
+    with closing(connect(plain)) as conn:
+        return history_check.named(history_check.not_back(conn, listed, cfg.data_dir / backups.EVENTS, *also))
+
+
 # -- Getting it ready ----------------------------------------------------------------------------------------------
 
 
@@ -268,12 +279,13 @@ def _asked(conn, why: str, by: str, facts: dict, bring_back=()) -> carry_over.As
     return carry_over.Asked(why, by, tuple(bring_back), over_break_in)
 
 
-def _sign_off(copy, asked: carry_over.Asked, made_at: str, ident: str) -> None:
+def _sign_off(copy, asked: carry_over.Asked, made_at: str, ident: str, where: str = "") -> None:
     with transaction(copy):
         backup_copies.store_setting(copy, DONE_KEY, ident)
         backup_copies.store_setting(copy, tenant_keys.WIPE_SETTING, "1")  # what's replaced is still in the log
         why = {BROKE_IN: ", because someone broke in", UNDO: ", undoing a restore"}.get(asked.why, "")
-        audit(copy, asked.by, "backup_restored", detail=f"The copy from {made_at}{why}")
+        reset = f". {reset_access.WITH_RESTORE}" if asked.resets else ""
+        audit(copy, asked.by, "backup_restored", detail=f"The copy from {made_at}{where}{why}{reset}")
 
 
 def _keys_fit(copy, vault) -> None:
@@ -327,12 +339,13 @@ def _look(ctx) -> dict:
         with _work_folder(ctx.cfg) as work:
             ctx.progress("Opening the copy")
             opened = _opened(ctx.cfg, ctx.conn, ctx.vault, ctx.payload["name"], work, ctx.progress)
-            with opened as (plain, facts, _):
+            with opened as (plain, facts, folder):
                 version = backups.check_backup(plain)
                 ctx.progress("Trying the restore to one side")
                 asked = _asked(ctx.conn, ctx.payload["why"], ctx.task["requested_by"], facts)
                 said = _ready(ctx.cfg, ctx.vault, plain, asked, facts["made_at"], None)
                 said.pop("history")
+                said["history_missing"] = _not_back(ctx.cfg, plain, facts, folder, folder / backups.EVENTS)
             return {**said, "version": version, "at": iso(datetime.now(UTC))}
     except (Problem, backups.RestoreError, cloud_backups.CloudError, s3.StorageError) as exc:
         raise tasks.TaskFailed(str(exc)) from exc
@@ -411,12 +424,19 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
         _write(cfg.data_dir, step=key)
 
     try:
+        if found.get("new_server"):
+            from . import new_server  # it needs this module
+
+            with _beating(cfg), _work_folder(cfg) as work:
+                _not_updating(cfg)
+                new_server.put_in_place(conn, cfg, vault, found, work, step, partial(_write, cfg.data_dir))
+            _write(cfg.data_dir, step="start")
+            return True
         why, name = found.get("why"), str(found.get("name"))
         if why not in carry_over.REASONS:
             raise Problem("It doesn't say why, so it wasn't started.")
         by, bring_back = str(found.get("by")), [i for i in found["bring_back"] if type(i) is int]
-        if updating(cfg.data_dir):
-            raise Problem("Office Sentry is being updated. Try again when that's finished.")
+        _not_updating(cfg)
         with _beating(cfg), _work_folder(cfg) as work:
             step("check")
             with _opened(cfg, conn, vault, name, work, log.info) as (plain, facts, folder):
@@ -431,6 +451,8 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
                 backups.restore_events(
                     folder / backups.EVENTS, cfg.data_dir / backups.EVENTS, _history(cfg, facts, folder)
                 )
+                said["history_missing"] = _not_back(cfg, plain, facts, folder)
+                _write(cfg.data_dir, said=said)
                 step("swap")
                 if not gate.holding(cfg.data_dir):  # an earlier restore's, still to be looked over, stays its own
                     gate.hold(cfg.data_dir, asked.by, found["id"])
@@ -447,6 +469,11 @@ def _restore(conn, cfg, vault, found: dict) -> bool:
         return True
     _failed(conn, cfg, found, f"{problem} Nothing was changed.")
     return False
+
+
+def _not_updating(cfg) -> None:
+    if updating(cfg.data_dir):
+        raise Problem("Office Sentry is being updated. Try again when that's finished.")
 
 
 def _swap(conn, plain: Path) -> None:

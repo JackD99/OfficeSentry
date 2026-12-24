@@ -387,7 +387,9 @@ def test_the_newest_settings_pages_make_up_what_they_say_about_the_server(demo_a
 def test_every_settings_page_is_opened_or_kept_shut_on_purpose(demo_app):
     """A page added to Settings needs a decision: list it in SETTINGS_PAGES, or here with why it stays shut."""
     shut = {
+        "key_checklist.index",  # for an Administrator, which a visitor never is
         "onboarding.index",  # links that approve a client's consent
+        "own_app.index",  # for an Administrator
         "share.settings",  # links that open a client's evidence
     }
     listed = {s.endpoint for s in settings_pages.SETTINGS}

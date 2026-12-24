@@ -55,6 +55,8 @@ listed.
 - **Outgoing HTTPS.** To Microsoft (sign-in, Graph, Exchange Online and each client's SharePoint, plus
   `manage.office.com` for the audit log add-on), to `ghcr.io` for updates, and once a day to `api.github.com` for
   the list of releases, which *Settings → Updates* can turn off.
+  Data protection reports read Microsoft Purview at `ps.compliance.protection.outlook.com` and the address of each client's region, such as `eur01b.ps.compliance.protection.outlook.com`: allow `*.ps.compliance.protection.outlook.com`.
+  The Defender app reads Defender for Endpoint at `api.security.microsoft.com`.
 - **Very little incoming.** Only people using the portal need to reach it, plus a client's administrator coming
   back from Microsoft's consent page (`/consent/callback`). Microsoft never connects to it.
 

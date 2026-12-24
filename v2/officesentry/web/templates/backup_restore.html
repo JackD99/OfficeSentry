@@ -40,7 +40,8 @@
 </form>
 <div class="stack">
 <section class="card"><h2>What you'd lose</h2><p class="small muted">Changes made since {{ made }}:</p>
-  <ul class="list compact">{% for line in found.lost %}<li><span>{{ line }}</span></li>{% endfor %}</ul></section>
+  <ul class="list compact">{% for line in found.lost %}<li><span>{{ line }}</span></li>{% endfor %}</ul>
+  {% if found.history_missing %}<p class="small"><span class="pill warn">Not here either</span> There's no activity history for {{ found.history_missing }}, in this copy or on this server. An older copy may still have it.</p>{% endif %}</section>
 <section class="card"><h2>Who could see or do more</h2>
   {% if copy.safety %}{% if found.regained %}<p class="small muted">Than they can today:</p>{{ people(found.regained) }}{% else %}<p>Nobody.</p>{% endif %}
   {% else %}{% for why, them in [('If something was lost', found.regained), ('If someone broke in', found.regained_broke_in or [])] %}<h3>{{ why }}</h3>{% if them %}{{ people(them) }}{% else %}<p>Nobody.</p>{% endif %}{% endfor %}{% endif %}</section>

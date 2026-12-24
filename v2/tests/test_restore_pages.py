@@ -10,6 +10,7 @@ from officesentry import backup_copies, carry_over, gate, restoring, store, task
 from officesentry.db import utcnow
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_confirm_first import asking  # noqa: F401 (a fixture)
+from tests.test_history_check import _month_files
 from tests.test_public_demo import demo_app  # noqa: F401 (a fixture)
 from tests.test_restoring import install  # noqa: F401 (a fixture)
 
@@ -82,6 +83,24 @@ def test_a_restore_from_the_page_and_the_list_afterwards(portal, install, db, tw
         "backup_restored",
         "restore_looked_over",
     ]
+
+
+def test_months_of_history_that_wont_come_back_are_named_before_and_after(portal, install, db, two_tenants):  # noqa: F811
+    _month_files(install.cfg, "2026-06", "2026-07", "2026-08", "2026-09")
+    name = install.backup()
+    for gone in (install.cfg.data_dir / "events", backup_copies.folder(install.cfg) / "events"):
+        for file in (gone / "signins").glob("2026-07.db*"):
+            file.unlink()
+    (install.cfg.data_dir / "events" / "signins" / "2026-08.db").unlink()  # which the copy still has
+    page = _look(install, portal, name)
+    assert "There's no activity history for sign-ins for July 2026, in this copy or on this server." in page
+    form = {"why": "lost", "word": "restore"}
+    assert portal.post(f"/admin/backups/restore/{name}", data=form).status_code == 302
+    for _ in range(2):  # the worker restores it, and starts again
+        install.start()
+    login(portal, "boss")
+    page = _text(portal.get("/admin/backups/restored"))
+    assert "There's nothing for sign-ins for July 2026. An older copy may still have it." in page
 
 
 def test_after_a_break_in_only_the_browser_that_asked_gets_back_in(portal, install, db):  # noqa: F811

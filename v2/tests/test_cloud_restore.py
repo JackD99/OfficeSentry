@@ -7,16 +7,25 @@ import sqlite3
 from contextlib import closing
 
 import pytest
+from werkzeug.security import generate_password_hash
 
 from officesentry import __main__ as cli
-from officesentry import backup_signing, cloud_backups, tenant_keys
+from officesentry import backup_signing, cloud_backups, download_limits, gate, sso, tenant_keys
 from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect
-from tests.test_backup_copies import worker  # noqa: F401 (a fixture)
+from officesentry.web import create_app
+from tests.conftest import PASSWORD, login, make_user
+from tests.test_backup_copies import night, worker  # noqa: F401 (a fixture)
 from tests.test_cloud_backups import DAY, Clock, cloud  # noqa: F401 (a fixture)
 
 STORAGE = ["s3.eu-test-1.storage.example/", "backups", "eu-test-1", "KEYID123"]
+ANSWERS = {"s3": STORAGE, "azure": ["msptest.blob.core.windows.net", "backups"]}  # to where the storage is
+KEPT = generate_password_hash("a password in the copy")
+CAME_WITH_IT = (
+    "CREATE TRIGGER later AFTER INSERT ON audit_log BEGIN"
+    f" UPDATE users SET password_hash = '{KEPT}' WHERE username = 'morgan'; END"
+)
 
 
 @pytest.fixture
@@ -35,13 +44,13 @@ def new(cloud, tmp_path):  # noqa: F811
 def answer(monkeypatch, capsys):
     """Run the command with ``answers`` to its questions, all of which have to be asked. Returns what it said."""
 
-    def run(cfg, answers, hidden):
+    def run(cfg, answers, hidden, keep_sign_ins=False):
         left, left_hidden = iter(answers), iter(hidden)
         monkeypatch.setattr("builtins.input", lambda prompt="": next(left))
         monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(left_hidden))
         capsys.readouterr()
         try:
-            cli.cmd_cloud_restore(type("Args", (), {"force": False}), cfg)
+            cli.cmd_cloud_restore(type("Args", (), {"force": False, "keep_sign_ins": keep_sign_ins}), cfg)
             why = ""
         except SystemExit as exc:
             why = str(exc)
@@ -143,10 +152,139 @@ def test_anything_wrong_changes_nothing(cloud, new, answer, answers, hidden, say
     assert _untouched(new, before)
 
 
-def test_without_anything_to_check_it_with_it_says_so_and_still_works(cloud, new, answer):  # noqa: F811
-    said = answer(new, [*STORAGE, "", "", "yes", "yes"], ["storage-secret", cloud.recovery])
-    assert "Nothing shows that this copy came from your server" in said and "stored 2026-12-24" in said
-    assert "Not restored" not in said and new.db_path.exists()
+NO_CONFIRMING = {"disable_csrf": True, "disable_confirm": True}
+UNCHECKED = [*STORAGE, "", "", "yes", "yes"]  # with no signature check
+
+
+@pytest.fixture
+def theirs(cloud, new):  # noqa: F811
+    """A copy without a check to go by, with an Administrator, a trigger and Microsoft sign-in of its own."""
+
+    for name in ("boss", "morgan"):
+        make_user(cloud.db, name)
+    cloud.db.execute("UPDATE users SET password_hash = ? WHERE username = 'morgan'", (KEPT,))
+    cloud.db.execute(CAME_WITH_IT)
+    sso.save(cloud.db, {"sso_enabled": "1", "sso_tenant": "t", "sso_client_id": "x", "sso_thumbprint": "x"})
+    for key in ("sso_key_enc", "smtp_password_enc"):
+        cloud.db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (key, cloud.portal.encrypt("a secret")))
+    cloud.night(2)
+    return cloud
+
+
+def _signs_in(cfg, name, password) -> bool:
+    browser = create_app(load_config(**_where(cfg), testing=True, require_mfa="off", extra=NO_CONFIRMING)).test_client()
+    login(browser, name, password)
+    return browser.get("/account").status_code == 200
+
+
+def _where(cfg):
+    return {"data_dir": cfg.data_dir, "secrets_file": cfg.secrets_file, "tenant_keys_file": cfg.tenant_keys_file}
+
+
+def test_nobody_in_a_copy_that_cant_be_checked_can_sign_in(theirs, new, answer):
+    before = _keys(new)
+    said = answer(new, UNCHECKED, ["storage-secret", theirs.recovery])
+    assert "Nothing shows that this copy came from your server" in said and "stored 2026-12-25" in said
+    assert "Not restored" not in said and "create-admin NAME" in said and "keep-sign-ins" not in said
+    assert "Emails, alerts and tickets are paused" in said and gate.holding(new.data_dir)
+    assert not _signs_in(new, "morgan", "a password in the copy") and not _signs_in(new, "boss", PASSWORD)
+    with closing(connect(new.db_path)) as conn:
+        assert not sso.shown(sso.settings(conn))
+        assert (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND sql = ?", (CAME_WITH_IT,)).fetchone()
+            is None
+        )
+        assert cloud_backups.destination(conn)["bucket"] == "backups"  # it's encrypted to the key that was typed
+        # This server's own keys stay, and open everything without the copy's.
+        assert Vault(before["encryption_keys"]).decrypt(_setting(conn, "smtp_password_enc")) == "a secret"
+    assert _keys(new) == before and "secrets.json" not in said
+
+
+def _setting(conn, key):
+    return conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()[0]
+
+
+def test_somebody_who_knows_its_theirs_can_keep_the_sign_ins(theirs, new, answer):
+    before = _keys(new)
+    said = answer(new, UNCHECKED, ["storage-secret", theirs.recovery], keep_sign_ins=True)
+    assert "Nothing shows" in said and "create-admin" not in said
+    assert "Emails, alerts and tickets are paused" in said and gate.holding(new.data_dir)
+    assert _signs_in(new, "boss", PASSWORD)
+    with closing(connect(new.db_path)) as conn:
+        assert sso.shown(sso.settings(conn))
+        assert (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND sql = ?", (CAME_WITH_IT,)).fetchone()
+            is None
+        )
+        assert Vault(before["encryption_keys"]).decrypt(_setting(conn, "smtp_password_enc")) == "a secret"
+    assert _keys(new) == before
+
+
+def test_a_copy_that_can_be_checked_is_trusted(theirs, new, answer):
+    answer(new, [*STORAGE, _signature(theirs), "", "yes"], ["storage-secret", theirs.recovery])
+    assert _signs_in(new, "boss", PASSWORD) and len(_keys(new)["encryption_keys"]) == 2
+    assert not gate.holding(new.data_dir)
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_an_unchecked_copys_storage_goes_when_somebody_else_could_read_it(cloud, new, answer, keep):  # noqa: F811
+    other = cloud_backups.new_identity()[1]
+    cloud.db.execute("UPDATE backup_destinations SET recovery_public = ?", (other,))
+    night(cloud.own, cloud.db, 2)  # the database says so, and the copy still opens with ours
+    cloud.db.execute("UPDATE backup_destinations SET recovery_public = ?", (cloud.public,))
+    cloud.minute()
+    said = answer(new, UNCHECKED, ["storage-secret", cloud.recovery], keep_sign_ins=keep)
+    assert "Cloud backups will be off" in said
+    with closing(connect(new.db_path)) as conn:
+        assert cloud_backups.destination(conn) is None
+
+
+def test_an_unchecked_copy_with_a_changed_table_changes_nothing(cloud, new, answer):  # noqa: F811
+    cloud.db.execute("ALTER TABLE users ADD COLUMN theirs TEXT")
+    cloud.night(2)
+    before = _keys(new)
+    said = answer(new, UNCHECKED[:-1], ["storage-secret", cloud.recovery])
+    assert "Nothing was changed. Choose another copy." in said and _untouched(new, before)
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_an_unchecked_copy_that_fails_to_go_in_leaves_emails_as_they_were(cloud, new, answer, monkeypatch, earlier):  # noqa: F811
+    if earlier:  # another restore that nobody has looked over yet
+        new.data_dir.mkdir(parents=True, exist_ok=True)
+        gate.hold(new.data_dir, "boss", "another")
+
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError("disk full")
+
+    monkeypatch.setattr("officesentry.backups._remove_stale_journal", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        answer(new, UNCHECKED, ["storage-secret", cloud.recovery])
+    assert gate.holding(new.data_dir) is earlier
+
+
+def test_emails_stay_paused_when_it_stops_after_the_copy_went_in(theirs, new, answer):
+    """At a setting in the copy that can't be read."""
+    theirs.db.execute("INSERT INTO settings (key, value) VALUES (?, x'41')", (download_limits.ASK_KEY,))
+    theirs.night(3)
+    with pytest.raises(AttributeError):
+        answer(new, UNCHECKED, ["storage-secret", theirs.recovery])
+    with closing(connect(new.db_path)) as conn:
+        assert conn.execute("SELECT 1 FROM users WHERE username = 'morgan'").fetchone()
+    assert gate.holding(new.data_dir)
+
+
+def test_an_administrator_looks_things_over_and_turns_emails_back_on(theirs, new, answer):
+    answer(new, UNCHECKED, ["storage-secret", theirs.recovery])
+    with closing(connect(new.db_path)) as conn:
+        make_user(conn, "me")
+    app = create_app(load_config(**_where(new), testing=True, require_mfa="off", extra=NO_CONFIRMING))
+    browser = app.test_client()
+    login(browser, "me", PASSWORD)
+    assert "Look things over" in browser.get("/account").get_data(as_text=True)
+    page = browser.get("/admin/backups/restored").get_data(as_text=True)
+    assert "who has access, and where emails, backups and alerts go" in page
+    browser.post("/admin/backups/restored/finish", data={"access": "1"})
+    assert not gate.holding(new.data_dir)
 
 
 def test_a_restore_that_fails_puts_the_keys_back(cloud, new, answer, monkeypatch):  # noqa: F811

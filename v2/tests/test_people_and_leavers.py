@@ -1,4 +1,4 @@
-"""People to look at first and Leavers, fully closed (2.9): two reports put together from what others show.
+"""People to look at first and Leavers, fully closed (2.10): two reports put together from what others show.
 
 Microsoft is simulated at the HTTP level (``tests.seed``). Beyond the content, they must say what couldn't be read
 instead of showing it as nothing, and must never show somebody a part of a report they can't open, wherever the

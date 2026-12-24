@@ -15,10 +15,11 @@ from .. import (
     autotask,
     client_settings,
     delivery,
+    download_limits,
     mailer,
     portal_alerts,
 )
-from ..auditlog import addon
+from ..auditlog import addon, watch
 from ..db import audit, transaction
 from ..text import plural
 from . import client_overrides
@@ -134,7 +135,7 @@ def settings():
     s = alerts.settings(g.db)
     recent = g.db.execute(
         "SELECT a.*, t.name AS tenant_name FROM audit_log a LEFT JOIN tenants t ON t.id = a.tenant_id"
-        " WHERE a.action IN ('alert_sent', 'alert_failed') ORDER BY a.id DESC LIMIT 10"
+        " WHERE a.action IN ('alert_sent', 'alert_failed', 'alert_dropped') ORDER BY a.id DESC LIMIT 10"
     ).fetchall()
     email_alerts = g.db.execute("SELECT COUNT(*) FROM email_alerts WHERE enabled = 1").fetchone()[0]
     team, mail_ready = len(delivery.team_contacts(g.db)), mailer.is_configured(mailer.mail_settings(g.db))
@@ -154,12 +155,16 @@ def settings():
         administrators=administrators,
         audit=alerts.AUDIT_ALERTS,
         audit_chosen=alerts.audit_kinds(s),
+        audit_urgent=watch.URGENT,
+        audit_when=alerts.AUDIT_WHEN,
         addon_on=addon.enabled(g.db),
         team=team,
         mail_ready=mail_ready,
         recent=recent,
         email_alerts=email_alerts,
         differing=client_overrides.differing(*client_settings.ALERT_KEYS),
+        download_limits=download_limits.limits(g.db),
+        download_choices=download_limits.CHOICES,
     )
 
 
@@ -185,8 +190,11 @@ def save():
         "alerts.email": "1" if request.form.get("email") == "1" else "0",
         "alerts.portal": ",".join(k for k in alerts.PORTAL_ALERTS if k in request.form.getlist("portal")),
     }
-    if addon.enabled(g.db):  # offered only while the add-on is on; otherwise the choice is kept as it is
+    if addon.enabled(g.db):  # both offered only while the add-on is on; otherwise the choice is kept as it is
         values["alerts.audit"] = ",".join(k for k in alerts.AUDIT_ALERTS if k in request.form.getlist("audit"))
+        values["alerts.audit_when"] = request.form.get("audit_when", current["alerts.audit_when"])
+        if values["alerts.audit_when"] not in alerts.AUDIT_WHEN:
+            abort(400)
     url = request.form.get("url", "").strip()
     url_change = "kept"
     if url:
@@ -230,7 +238,9 @@ def save():
             f"failures={values['alerts.on_failures']} recovery={values['alerts.on_recovery']} "
             f"reports={values['alerts.on_reports']} system={values['alerts.system']} "
             f"activity={values['alerts.activity'] or 'none'} "
-            f"audit={values.get('alerts.audit', current['alerts.audit']) or 'none'} email={values['alerts.email']} "
+            f"audit={values.get('alerts.audit', current['alerts.audit']) or 'none'} "
+            f"audit_when={values.get('alerts.audit_when', current['alerts.audit_when'])} "
+            f"email={values['alerts.email']} "
             f"security={values['alerts.portal'] or 'none'} "
             f"url={url_change} secret={signing_state}",
         )
@@ -256,6 +266,38 @@ def _quieter(old: dict, new: dict, url_change: str, signing_state: str) -> str |
             "turned off security alerts for: " + "; ".join(v for k, v in alerts.PORTAL_ALERTS.items() if k in off)
         )
     return " and ".join(said) or None
+
+
+def _asked_limits() -> download_limits.Limits | None:
+    """The limits in the form, or None when either isn't one that's offered (or the one that's set)."""
+    now = download_limits.limits(g.db)
+    asked = [request.form.get(k, "") for k in ("ask", "stop")]
+    offered = ({*c, held} for c, held in zip(download_limits.CHOICES.values(), (now.ask, now.stop), strict=True))
+    if not all(a.isdecimal() and int(a) in o for a, o in zip(asked, offered, strict=True)):
+        return None
+    return download_limits.Limits(*map(int, asked))
+
+
+def _loosens() -> bool:
+    asked = _asked_limits()
+    return asked is not None and download_limits.looser(download_limits.limits(g.db), asked)
+
+
+@bp.post("/alerts/downloads")
+@needs("settings.manage")
+@confirm_first("let people download more", when=_loosens)
+def save_download_limits():
+    asked, before = _asked_limits(), download_limits.limits(g.db)
+    if asked is None:
+        abort(400)
+    if asked != before:
+        action = "download_limits_loosened" if download_limits.looser(before, asked) else "download_limits_changed"
+        with transaction(g.db):
+            download_limits.save(g.db, asked)
+            detail = f"{download_limits.described(asked)} (before: {download_limits.described(before)})"
+            audit(g.db, g.user["username"], action, detail=detail)
+        flash("Download limits saved.", "success")
+    return redirect(url_for("alerts.settings", _anchor="downloads"))
 
 
 @bp.post("/alerts/test")

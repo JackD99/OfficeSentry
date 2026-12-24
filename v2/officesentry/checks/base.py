@@ -96,7 +96,7 @@ class Rule:
     # Licence capabilities (``capabilities.FLAGS``) without which this check can't run, so pages can say
     # which licence a client is missing rather than only that the check is unavailable.
     needs: tuple[str, ...] = ()
-    # The release that added this check or last changed what it finds ("2.9"). The first time a client is judged
+    # The release that added this check or last changed what it finds ("2.10"). The first time a client is judged
     # with it, what opens and closes isn't news about the client (``findings.sync``).
     revised: str = ""
     # For a changed check whose data takes several nights to be read again: whether this client's has been. Until
