@@ -665,7 +665,7 @@ def followed(data: dict, tenant_id: int, about: str, *, opens: Opens, hide: froz
     mine = [
         k
         for k in there
-        if opens(k) and opens(registry.listed_as(k, hide)) and data_reports.whole(k, opens)  # the index has it whole
+        if opens(k) and opens(registry.listed_as(k, hide)) and data_reports.fullest(k, opens)  # the index has it whole
     ]
     name, held, words = _unpack(data["things"][_piece(about)]).get(about) or ["", {}, []]
     titles = {k: data_reports.REPORTS[k][0] for k in mine}

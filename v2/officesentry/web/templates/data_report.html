@@ -82,7 +82,7 @@
   <div class="report-name">
     <h1>{{ report.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
-    {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, view_query) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
+    {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, [strip.query|urlencode if strip else '', view_query]|select|join('&')) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
     {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description }}</p>{% endif %}
   </div>
   <div class="report-side">

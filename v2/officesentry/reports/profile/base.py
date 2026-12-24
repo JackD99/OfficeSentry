@@ -9,7 +9,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
-from typing import TYPE_CHECKING
 
 from ... import adminactivity, devices, outsiders
 from ...happenings import Happening
@@ -31,9 +30,6 @@ from ..data_reports import (
 )
 from ..identity_reports import _roles
 from ..monthly_review import setting
-
-if TYPE_CHECKING:
-    from ..about import Followed
 
 # In a page's downloads, for someone who can't open findings on this client: true whether there are any or not.
 FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, so they aren't included."
@@ -97,7 +93,7 @@ class Profile:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
-    followed: Followed | None = None  # which reports name them (``about.add_to``), for the team
+    followed: object = None  # which reports name them (``about.Followed``), for the team
 
     @property
     def left_out(self) -> str:

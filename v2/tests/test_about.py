@@ -162,7 +162,7 @@ def test_a_report_put_together_from_others_is_left_out_unless_all_of_them_open(d
     for key in made:
         index.things[ANN][1][key] = [1, 1, "high", "Something."]
     for key in made:
-        for source in registry.DECLARED[key].draws_on:
+        for source in (*registry.DECLARED[key].draws_on, *registry.DECLARED[key].quietly):
             told = _seen(index.data(), alpha, ANN, lambda k, source=source: k != source)
             assert key not in {m.key for m in told.named}, (key, source)
 

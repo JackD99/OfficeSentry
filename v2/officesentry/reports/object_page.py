@@ -16,7 +16,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
 
 from .. import devices
@@ -50,9 +49,6 @@ from .profile.base import (  # noqa: F401
 )
 from .views import slug
 
-if TYPE_CHECKING:
-    from .about import Followed
-
 
 @dataclass
 class ObjectPage:
@@ -79,7 +75,7 @@ class ObjectPage:
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # the reports the reader can't open that something was left out for
-    followed: Followed | None = None  # which reports name it (``about.add_to``), for the team
+    followed: object = None  # which reports name it (``about.Followed``), for the team
     nothing: str = "Nothing stands out in the data collected."  # under "Nothing needs attention"
 
     @property
