@@ -333,3 +333,48 @@ KEPT = [
 
 # Newest first, as Graph returns them.
 DIRECTORY_AUDITS = sorted(KEPT + NOISE, key=lambda e: e["activityDateTime"], reverse=True)
+
+
+# As Microsoft logs a permission given straight through Graph: its first target is what the permissions open, and the
+# app that was given them has only its ID in the client's directory.
+def delegated_grant(
+    scopes: str, everyone: bool = True, to: str = "sp-script", when: str | None = None, name: str | None = None
+) -> dict:
+    given = [
+        prop("DelegatedPermissionGrant.Scope", scopes),
+        prop("DelegatedPermissionGrant.ConsentType", "AllPrincipals" if everyone else "Principal"),
+        prop("ServicePrincipal.ObjectID", to),
+        prop("ServicePrincipal.DisplayName", name),
+        prop("ServicePrincipal.AppId", None),
+        prop("TargetId.ServicePrincipalNames", f"https://graph.microsoft.com;{GRAPH};{GRAPH}/ags.windows.net"),
+    ]
+    made = event(
+        f"grant-{to}-{scopes}",
+        "ApplicationManagement",
+        "Add delegated permission grant",
+        when or ago(1),
+        by_user(ADMIN),
+        [
+            target("ServicePrincipal", "Microsoft Graph", props=given, tid="sp-graph"),
+            target("ServicePrincipal", tid=to),
+        ],
+    )
+    return {**made, "additionalDetails": [{"key": "AppId", "value": GRAPH}]}
+
+
+GRAPH = "00000003-0000-0000-c000-000000000000"
+# Its name has a dash and spaces of its own (tests/fixtures/live_tenant.json).
+APP_CREATED_WITH_SECRET = event(
+    "cred4",
+    "ApplicationManagement",
+    "Create application – Certificates and secrets management ",
+    ago(1.2),
+    by_user(ADMIN),
+    [
+        target(
+            "Application",
+            "Night Script",
+            props=[prop("KeyDescription", '["[KeyIdentifier=k1,KeyType=Password,KeyUsage=Verify]"]', "[]", raw=True)],
+        )
+    ],
+)
