@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from . import share_links, sso
 from .api import tokens
 from .db import audit, transaction
+from .desks import DESKS
 from .sso import NO_PASSWORD
 from .text import plural
 from .times import ISO
@@ -64,6 +65,8 @@ SETTINGS = {
     "report_plan_created": ("Report plans", "reporting.plans"),
     "report_plan_saved": ("Report plans", "reporting.plans"),
     "autotask_settings_updated": ("Autotask", "autotask.settings"),
+    # Until 2.12, every client's match in one entry (since then, _MATCHES).
+    "autotask_companies_mapped": ("Where clients' tickets go in Autotask", "autotask.settings"),
     "connectwise_settings_updated": ("ConnectWise PSA", "connectwise.settings"),
     "halopsa_settings_updated": ("HaloPSA", "halopsa.settings"),
     "hudu_settings_saved": ("Hudu", "documentation.settings"),
@@ -91,6 +94,8 @@ _CLIENTS = {
     "documentation_matched": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "client_setting_cleared": ("A client's own settings", "client_overrides.page", None),
 }
+# The company one client's tickets go to, in each PSA: (label, the page with every client on it, at that client).
+_MATCHES = {f"{d.key}_company_matched": (f"Where its tickets go in {d.name}", d.endpoint) for d in DESKS}
 
 
 def since(now: datetime | None = None) -> str:
@@ -151,18 +156,22 @@ def _emails(conn, username: str, after: str) -> list[Left]:
 
 def _settings(conn, username: str, after: str) -> list[Left]:
     found: dict[tuple, Left] = {}
-    for r in _rows(conn, username, after, (*SETTINGS, *_CLIENTS)):
+    for r in _rows(conn, username, after, (*SETTINGS, *_CLIENTS, *_MATCHES)):
         tenant_id, args = None, {}
         if r["action"] in SETTINGS:
             label, endpoint = SETTINGS[r["action"]]
         else:
-            label, one, every = _CLIENTS[r["action"]]
-            tenant_id, endpoint = r["tenant_id"], one if r["tenant_id"] else every
+            tenant_id = r["tenant_id"]
             if tenant_id and not conn.execute("SELECT 1 FROM tenants WHERE id = ?", (tenant_id,)).fetchone():
                 continue
+            if r["action"] in _MATCHES:
+                label, page = _MATCHES[r["action"]]
+                endpoint, args = page if tenant_id else None, {"_anchor": f"client-{tenant_id}"}
+            else:
+                label, one, every = _CLIENTS[r["action"]]
+                endpoint, args = one if tenant_id else every, {"tenant_id": tenant_id} if tenant_id else {}
             if endpoint is None:  # the client has been deleted since
                 continue
-            args = {"tenant_id": tenant_id} if tenant_id else {}
         found.setdefault((label, tenant_id), Left("Setting it changed", label, r["ts"], endpoint, args, tenant_id))
     return list(found.values())
 

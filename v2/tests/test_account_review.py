@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import account_review, permissions, roles
+from officesentry import account_review, permissions, roles, store
 from officesentry.api import tokens
 from officesentry.db import audit
+from officesentry.desks import DESKS
 from tests.conftest import login, make_user
 from tests.test_share_links import _no_pdf, make, shared  # noqa: F401
 
@@ -124,6 +125,30 @@ def test_a_change_to_one_clients_own_settings_leads_to_that_client(boss, intrude
     assert (changed, "A client's own settings", None) not in _left(db)
 
 
+@pytest.mark.parametrize("desk", DESKS, ids=lambda d: d.key)
+def test_where_it_sent_a_clients_tickets_leads_to_that_client(boss, intruder, db, two_tenants, desk):
+    """Matched on the real page, so what the activity log says is what's read back."""
+    alpha, bravo = two_tenants
+    named = store.get_tenant(db, alpha)["name"]
+    db.execute(f"INSERT INTO {desk.key}_company_list (company_id, name) VALUES (174, ?)", (named,))
+    intruder.post(f"/admin/{desk.key}/companies", data={f"company-{alpha}": f"{named} (#174)"})
+    assert desk.mappings(db)[alpha]["company_id"] == 174
+    what = f"Where its tickets go in {desk.name}"
+    assert _left(db) == {("Setting it changed", what, alpha)}
+    page = boss.get(f"/admin/trouble/account?user={_id(db, 'alex')}").get_data(as_text=True)
+    assert what in page and f'href="/admin/{desk.key}#client-{alpha}"' in page
+    assert f'<tr id="client-{alpha}">' in boss.get(f"/admin/{desk.key}").get_data(as_text=True)
+
+    audit(db, "alex", f"{desk.key}_company_matched", bravo, "none, was Bravo (#9)")  # taking one out counts too
+    audit(db, "alex", f"{desk.key}_company_matched", None, "none to Gone (#7)")  # that client has been deleted since
+    assert _left(db) == {("Setting it changed", what, alpha), ("Setting it changed", what, bravo)}
+
+
+def test_autotask_matches_from_before_each_had_its_own_entry(db):
+    audit(db, "alex", "autotask_companies_mapped", detail="Alpha: Alpha Ltd; Bravo: none")
+    assert _left(db) == {("Setting it changed", "Where clients' tickets go in Autotask", None)}
+
+
 def test_only_this_account_and_only_lately(db):
     audit(db, "alex", "alert_settings_updated")
     audit(db, "sam", "email_settings_updated")
@@ -161,6 +186,7 @@ def test_every_page_it_links_to_exists(app):
     named = {e for _, e in account_review.SETTINGS.values()} | {
         e for _, one, every in account_review._CLIENTS.values() for e in (one, every) if e
     }
+    named |= {page for _, page in account_review._MATCHES.values()}
     assert named <= set(app.view_functions)
 
 

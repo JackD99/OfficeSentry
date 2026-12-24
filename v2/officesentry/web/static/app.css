@@ -2260,7 +2260,7 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 .overrides .override[open] > summary { margin-bottom: var(--space-2); }
 .overrides .override form { display: grid; gap: var(--space-2); max-width: 22rem; }
 .overrides .override form > :is(label, .form-actions) { margin: 0; }
-.overrides tr:target > td { background: var(--accent-soft); }
+.overrides tr:target > td, #clients tr:target > td { background: var(--accent-soft); }
 
 /* Settings > Backups */
 .backup-copies + .footnote.pad, .more-copies + .footnote.pad, .registries + .footnote.pad { max-width: none; }

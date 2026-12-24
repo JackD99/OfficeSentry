@@ -671,10 +671,15 @@
       if (loaded && was.used) window.scrollTo(0, was.scroll);
     });
   });
-  /* A table folded to its heading opens when a link goes to it. */
+  /* A table folded to its heading opens when a link goes to it, and so does a long one's row past "Show all". */
   function unfold(el) {
     var fold = el && el.closest('details.folded');
     if (fold) fold.open = true;
+    var row = el && el.closest('tr.over-cap'), table = row && row.closest('table');
+    if (!table || !table.cap) return;
+    table.cap.shown = Infinity;
+    showCap(table);
+    el.scrollIntoView();
   }
   main.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');

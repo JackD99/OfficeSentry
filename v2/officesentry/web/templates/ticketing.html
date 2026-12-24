@@ -186,7 +186,7 @@
     <thead><tr><th>Client</th><th>{{ desk.name }} {{ desk.company }}</th></tr></thead>
     <tbody>
     {% for t in tenants %}{% set m = mapped.get(t.id) %}{% set guess = suggested.get(t.id) %}
-    <tr><td>{{ t.name }}</td>
+    <tr id="client-{{ t.id }}"><td>{{ t.name }}</td>
       <td data-label="{{ desk.name }} {{ desk.company }}"><input name="company-{{ t.id }}" list="{{ desk.key }}-companies" autocomplete="off" maxlength="300" aria-label="{{ desk.name }} {{ desk.company }} for {{ t.name }}"
         value="{{ listed_name(m.company_name, m.company_id) if m else '' }}" placeholder="{{ 'Your own company' if s.unmapped != 'skip' else 'No tickets' }}">
         {% if guess %}<label class="check"><input type="checkbox" name="use-{{ t.id }}" value="{{ guess.company_id }}"> Use {{ listed_name(guess.name, guess.company_id) }}</label>{% endif %}
