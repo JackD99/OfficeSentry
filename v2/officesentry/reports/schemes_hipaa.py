@@ -20,6 +20,7 @@ from .schemes import (
     Control,
     Scheme,
     Theme,
+    figures_admin_changes,
     figures_admins,
     figures_devices,
     figures_mfa_users,
@@ -55,6 +56,7 @@ ADMINISTRATIVE = Theme(
             topic="log_review",
             support=("defender_alerts",),
             report="admin-activity",
+            figures=figures_admin_changes,
             scope="Microsoft 365 shows the audit log is on and kept; describe who reviews it and how often.",
         ),
         Control(

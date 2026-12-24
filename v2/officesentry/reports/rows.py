@@ -72,6 +72,7 @@ class Details:
     notes: list[tuple[str, object]] = field(default_factory=list)  # what it means and what to do, in sentences
     pages: list[Page] = field(default_factory=list)
     related: list[Related] = field(default_factory=list)
+    key: object = None  # its section's key for it (``Section.keys``), for a page that lets something be done to it
 
 
 def page_kind(href: str) -> str:
@@ -313,6 +314,8 @@ def find(report: DataReport, tables: list[views.TableView], asked: str) -> Detai
         for value in views.values_of(v):
             if meaning := section.meanings.get(name, {}).get(value):
                 details.notes.append(("What it means", meaning))
+    if section.keys:
+        details.key = section.keys[at]
     details.pages = _pages(cells)
     details.related = _related(opener, at)
     return details

@@ -222,6 +222,7 @@ FORMS = {
     "reporting.save_commentary": lambda ids: {"commentary": "A quiet month."},
     "reporting.set_state": lambda ids: {"state": "in_review"},
     "reporting.update_action": lambda ids: {"op": "save", "status": "in_progress", "target_month": ""},
+    "expected_changes.say": lambda ids: {"change": "0" * 32, "note": "Yearly renewal", "say": "expected"},
     "finding.hand": lambda ids: {"to": ""},
     "finding.note": lambda ids: {"note": "Waiting on the client"},
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},

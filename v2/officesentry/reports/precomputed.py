@@ -61,7 +61,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from time import monotonic
 
-from .. import azure, day_pictures, formatting, laptops, licences, phone_numbers, tasks
+from .. import azure, day_pictures, expected_changes, formatting, laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -97,6 +97,8 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
 DAY_KINDS = ("rollup:files-and-mailboxes",)
+# And with What changed's, those that say which admin changes somebody confirmed.
+CONFIRMED_KINDS = ("rollup:admin-activity",)
 
 
 def _last_found(conn, tenant_id: int) -> str | None:
@@ -254,6 +256,8 @@ class Rows:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
+        if self.kind in CONFIRMED_KINDS or self.kind.startswith("changes"):
+            parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "upcoming":  # what's switched off in Azure goes with Azure

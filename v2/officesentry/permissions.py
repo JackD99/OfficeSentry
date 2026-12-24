@@ -143,7 +143,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "findings.manage",
         "Accept risks and annotate",
-        "Accept risks, keep notes on findings and hand them to colleagues, override evidence answers.",
+        "Accept risks, keep notes on findings and hand them to colleagues, confirm admin changes were expected, "
+        "override evidence answers.",
         "work",
     ),
     Capability(

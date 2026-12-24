@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
-from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid, outsiders
+from .. import adminactivity, clouds, coverage, devices, dnscheck, expected_changes, hybrid, outsiders
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -31,7 +31,7 @@ from ..mailflow import (
 )
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import day, plural, verb
 from . import workbook
 from .registry import (  # noqa: F401  (read from here)
     DECLARED,
@@ -903,6 +903,9 @@ def _when(iso: str | None) -> str:
     return f"{iso[:10]} {iso[11:16]}" if iso and len(iso) >= 16 else (iso or "")
 
 
+CONFIRMED = "Confirmed"  # a column only the clients with a change somebody confirmed have
+
+
 @report(
     "admin-activity",
     "Admin activity",
@@ -960,6 +963,23 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",
     )
+    expected = Section(
+        "Expected changes",
+        [
+            "When (UTC)",
+            "Change",
+            "By",
+            "Target",
+            "Detail",
+            "Severity",
+            "Confirmed by",
+            "Confirmed on",
+            "Why it was expected",
+        ],
+        compare=False,
+        intro="Changes worth a second look that somebody has confirmed, newest first. They're no longer counted under "
+        "Changes to review, and stay among all admin changes.",
+    )
     every = Section(
         "All admin changes",
         ["When (UTC)", "Area", "Change", "By", "Target", "Detail", "Result", "IP address"],
@@ -970,17 +990,30 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         optional=("Area", "IP address"),
         ask="By",
     )
+    words = expected_changes.words(snap.conn, snap.tenant["id"], snap.as_of)
+    confirmed = {id(a): word for a in actions if a.review and (word := words.on(a))}
+    if confirmed:
+        every.columns.append(CONFIRMED)
+    else:
+        every.absent = (CONFIRMED,)
     actors: dict[str, dict] = {}
     for a in actions:
         flag, detail = a.review, Many(a.parts, a.detail) if len(a.parts) > 1 else a.detail
-        if flag:
-            review.add([_when(a.time), a.activity, a.actor, a.targets, detail, flag[1]], flag[0])
+        word, key = confirmed.get(id(a)), expected_changes.key_of(a)
+        on = day(word.at) if word else ""
+        if word:
+            said = [flag[0].capitalize(), word.who, on, word.note]
+            expected.add([_when(a.time), a.activity, a.actor, a.targets, detail, *said], key=key)
+            flag = None
+        elif flag:
+            review.add([_when(a.time), a.activity, a.actor, a.targets, detail, flag[1]], flag[0], key)
         if counted:
             continue
         failed = "Failed" + (f": {a.lead['reason']}" if a.lead.get("reason") else "")
         result = "Succeeded" if a.lead.get("result") == "success" else failed
         every.add(
-            [_when(a.time), a.lead.get("area"), a.activity, a.actor, a.targets, detail, result, a.ip],
+            [_when(a.time), a.lead.get("area"), a.activity, a.actor, a.targets, detail, result, a.ip]
+            + ([f"{word.by}, {on}" if word else ""] if confirmed else []),
             flag[0] if flag else None,
         )
         by = actors.setdefault(a.actor or "Unknown", {"type": a.lead.get("actor_type"), "count": 0, "last": ""})
@@ -997,7 +1030,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     )
     for name, a in sorted(actors.items(), key=lambda kv: (-kv[1]["count"], kv[0].lower())):
         who.add([name, {"user": "User", "app": "App"}.get(a["type"], ""), a["count"], _when(a["last"])])
-    report.sections = [review, every, who]
+    report.sections = [review, *([expected] if confirmed else []), every, who]
     if counted:
         reviewed = sum(a.lead.get("kind") in adminactivity.REVIEWED for a in actions)
         every.unmade, who.unmade = counted[0] + reviewed, len(counted[1])
@@ -1005,14 +1038,15 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
 
     # Headline figures cover the last 30 days, whatever the tables cover, so clients compare side by side.
     recent = [a for a in actions if _in_last_30_days(a.time, now)]
-    worth = [a.review[0] for a in recent if a.review]
+    worth = [a.review[0] for a in recent if a.review and id(a) not in confirmed]
+    settled = sum(id(a) in confirmed for a in recent)
     kept = adminactivity.covered_days(window)
     month = f"Last {kept} days, all the audit log keeps" if kept < 30 and history is None else "Last 30 days"
     report.tiles = [
         Tile(
             "Changes to review",
             len(worth),
-            month,
+            month + (f". {settled} more {verb(settled, 'was', 'were')} expected" if settled else ""),
             ("bad" if {"critical", "high"} & set(worth) else "warn") if worth else "ok",
             Rows(review.title, age=("When (UTC)", "lt30")),
         ),

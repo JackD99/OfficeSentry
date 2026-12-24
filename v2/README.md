@@ -1015,9 +1015,24 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Each row is one thing somebody did, though Microsoft logs one event for each
   permission or role. Those made by the same person, to the same thing, within a
   minute are one row, such as "Admin consent for everyone: 14 permissions,
-  including Mail.ReadWrite", which opens to list them. The counts are of rows. A row is as serious as
-  the worst event in it, and failed attempts and other IP addresses stay apart.
+  including Mail.ReadWrite", which opens to list them. The counts are of rows.
+  A row is as serious as the worst event in it, and failed attempts and other
+  IP addresses stay apart.
   An app that renewed its own certificate says so, and is still listed.
+  *We expected this*, beside each change to review, records that somebody
+  checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
+  accept risks can use it. The change moves to *Expected changes*, with who
+  confirmed it and when, and is no longer counted as one to review. It stays
+  under *All admin changes* and on What changed, and findings and alerts
+  don't look at it. It says so when the same person made the change and
+  confirmed it, where that can be told. Taking it back is recorded too, and
+  nothing said is ever edited. It's kept as long as the client's audit log.
+  Each confirmation is for that change alone: the next one like it is there to
+  review, and says when the last was confirmed. A client who can open the
+  report sees who confirmed a change and why. All of this stays in Office
+  Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
+  counts how many changes there were in the last 30 days, and how many were
+  confirmed.
 <!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 

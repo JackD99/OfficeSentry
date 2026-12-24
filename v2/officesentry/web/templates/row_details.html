@@ -1,2 +1,3 @@
 {% from "_row.html" import row_sheet %}
-{{ row_sheet(row, row_back, row_day) }}
+{% from "_expected_change.html" import expected_change with context %}
+{% if row_change %}{% call row_sheet(row, row_back, row_day) %}{{ expected_change(row_change, tenant) }}{% endcall %}{% else %}{{ row_sheet(row, row_back, row_day) }}{% endif %}

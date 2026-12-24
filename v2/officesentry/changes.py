@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import adminactivity, outsiders, store
+from . import adminactivity, expected_changes, outsiders, store
 from .devices import clean as clean_device
 from .devices import parse_ts
 from .formatting import day
@@ -332,17 +332,16 @@ def audit_changes(conn, tenant_id: int, before: str, until: str | None = None) -
     )
     if history is None:
         return []
-    out = []
+    out, words = [], expected_changes.words(conn, tenant_id, until)
     for a in reversed(adminactivity.actions(history[0])):
         if not a.review:
             continue
         on = day(a.time)  # "6 Oct 2026", as dates read everywhere else
         detail = f"{a.activity} by {a.actor or 'someone'}" + (f" on {on}" if on else "")
-        out.append(
-            Change(
-                "Admin activity", "changed", a.targets or "the tenant", detail + (f": {a.detail}" if a.detail else "")
-            )
-        )
+        detail += f": {a.detail}" if a.detail else ""
+        if word := words.on(a):
+            detail += f". Confirmed as expected by {word.who}, {day(word.at)}"
+        out.append(Change("Admin activity", "changed", a.targets or "the tenant", detail))
     return out
 
 
