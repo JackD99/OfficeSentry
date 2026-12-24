@@ -19,6 +19,9 @@ aren't in the title or description, and ``uses`` adds it to jobs in
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
 Not everyone who opens it can open all of those, so its builder asks ``report.may_use(key)`` before it uses
 anything that report shows (``data_reports.build``).
+
+``compared=False`` is for a report of events, histories or figures that move by themselves: every table in it is
+``Section(compare=False)``, so What changed doesn't build it a second time as it stood at the start of the period.
 """
 
 from __future__ import annotations
@@ -89,6 +92,7 @@ class Declaration:
     # None for every other report, which is always there.
     shown: Callable | None = None
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
+    compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
 
 
 @dataclass
@@ -117,6 +121,7 @@ def report(
     keywords: str = "",
     shown: Callable | None = None,
     draws_on: tuple[str, ...] = (),
+    compared: bool = True,
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -137,6 +142,7 @@ def report(
             keywords,
             shown,
             tuple(draws_on),
+            compared,
         )
         _rebuild()
         return builder

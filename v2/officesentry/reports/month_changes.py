@@ -41,6 +41,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
+from .registry import DECLARED
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -290,20 +291,13 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
     # Rows whose key another row shares: compared whole (ignoring volatile columns), as multisets.
     old_loose = [r for r in old_rows if _key(r, width) in shared]
     new_loose = [r for r in new_rows if _key(r, width) in shared]
-    remaining = [stable(r) for r in old_loose]
-    for row in new_loose:
-        s = stable(row)
-        if s in remaining:
-            remaining.remove(s)
-        else:
-            out.changes.append(RowChange("added", row))
-    leftover = [stable(r) for r in new_loose]
-    for row in old_loose:
-        s = stable(row)
-        if s in leftover:
-            leftover.remove(s)
-        else:
-            out.changes.append(RowChange("removed", row))
+    for kind, rows, others in (("added", new_loose, old_loose), ("removed", old_loose, new_loose)):
+        left = Counter(stable(r) for r in others)
+        for row in rows:
+            if left[s := stable(row)] > 0:
+                left[s] -= 1
+            else:
+                out.changes.append(RowChange(kind, row))
     out.changes += [RowChange("removed", row) for key, row in before.items() if key not in after]
     for change in out.changes:
         change.columns = columns
@@ -377,12 +371,15 @@ def compare_report(
             f"the retention policy keeps {'it' if len(gone) == 1 else 'them'} for less time than the daily history."
         )
         return result
-    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap, opens=data_reports.everything)
     new = built.get(key) if built is not None else None
     if new is None:
         new = data_reports.build(conn, tenant, key, now=now, snap=new_snap, opens=data_reports.everything)
         if built is not None:
             built[key] = new
+    if not DECLARED[key].compared:  # nothing in it is, so how it stood then would only be built to be thrown away
+        result.note = new.unavailable or ""
+        return result
+    old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap, opens=data_reports.everything)
     if old.unavailable or new.unavailable:
         # Why it can't be built now still holds; why it couldn't be then (waiting for a permission the client
         # has since approved, say) doesn't.

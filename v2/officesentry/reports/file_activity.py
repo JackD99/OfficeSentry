@@ -146,6 +146,7 @@ def _rows(a: events.Activity, cloud: clouds.Cloud) -> list:
     keywords="audit log unified purview deleted downloaded shared anyone link mailbox access forwarding inbox "
     "rule delegate full access send as mailitemsaccessed",
     shown=_shown,
+    compared=False,
 )
 def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     conn, tenant = snap.conn, snap.tenant

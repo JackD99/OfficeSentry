@@ -92,6 +92,7 @@ def _value(value):
     group="tenant",
     order=81,
     keywords="message center service health posts updated",
+    compared=False,
 )
 def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     revised = Section(

@@ -742,6 +742,7 @@ def _targets(e: dict) -> str:
     group="tenant",
     order=70,
     keywords="audit log directory changes who changed",
+    compared=False,
 )
 def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     events = snap.objects("admin_activity", "admin_event")
