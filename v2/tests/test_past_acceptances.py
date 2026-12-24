@@ -192,3 +192,19 @@ def test_pages_that_look_further_back_than_the_upgrade_say_so(client, db, alpha)
     db.execute("INSERT INTO settings (key, value) VALUES ('acceptances_since', ?)", (iso(0),))
     for url in pages:
         assert said in client.get(url).text.replace("'", "&#39;"), url
+
+
+def test_the_dashboards_line_leaves_out_risks_only_while_they_were_accepted(db, alpha):
+    """Each week counts what was open and not accepted that day, whatever has been fixed or withdrawn since."""
+    a, b, c, *rest = severe(db, alpha)
+    accept(db, [a], 60)
+    withdraw(db, a)
+    db.execute("UPDATE finding_acceptances SET ended_at = ? WHERE finding_id = ?", (iso(30), a))
+    accept(db, [b], 45)
+    db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (iso(50), iso(20), c))
+    row = monthly_review.rollup_row(db, store.get_tenant(db, alpha))
+    line = monthly_review.dashboard_trends(db, [row], NOW)["severe_trend"].values
+    weeks = [7 * n for n in range(len(line) - 1, 0, -1)]  # days ago of every figure but today's
+    assert len(weeks) >= 10
+    for days, value in zip(weeks, line, strict=False):
+        assert value == len(rest) + (not 60 >= days > 30) + (days > 45) + (50 >= days > 20), days
